@@ -767,7 +767,8 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     `WAT1`), and text (CSV, ECSV, columns).
   - Every reader passes one conformance suite. Real products are tested when `VERBINAL_REAL_SPECTRA` names
     a folder (skipped in CI).
-  - Next: the FITS viewer's table plot moves onto `Spectrum1D`.
+  - The FITS viewer's table plot moves onto `Spectrum1D` in 1.2, drawn by the new renderer, so that one
+    plot draws both viewers.
 - **0.4a Renderer (passed).**
   - The prototype: a min/max pyramid with a `Canvas` envelope over 10⁶ points, release build.
   - Building the pyramid takes 4.2 ms (+7.8 MB).
