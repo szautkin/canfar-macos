@@ -608,6 +608,8 @@ final class AppState {
     /// FITS tools and the Research UI must share one store so ids
     /// survive relaunch and in-session downloads are visible both ways.
     let researchModel = ResearchModel()
+    /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'. Mac only (D10).
+    let specViewer = SpecViewerModel()
     #endif
     /// Where downloads go: the person's choice (plan 34 F).
     let downloadFolder = DownloadFolderSetting()
@@ -638,8 +640,6 @@ final class AppState {
     let cubeTabHost = CubeTabHostModel()
     /// Compatibility façade for existing controls; always the active cube tab.
     var cubeViewer: CubeViewerModel { cubeTabHost.activeTab }
-    /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'.
-    let specViewer = SpecViewerModel()
     #if os(macOS)
     /// Shared bookmark store: the panel and the agent bookmark tools must
     /// mutate the same live instance (it persists to disk, but two

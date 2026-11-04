@@ -151,6 +151,8 @@ every later agent is told; **read** = pure data.
 | UI interaction | Tool | Kind |
 |---|---|---|
 | Open Spectrum…, a dropped file, a recent file | `open_spectrum` (`path` or `downloaded_observation_id`; `choice`) | live |
+| FITS Viewer ▸ a table's Open in Spec Viewer | `open_spectrum` `fromViewer: "fits"` | live |
+| Cube Viewer ▸ spectrum probe ▸ Send to Spec Viewer | `open_spectrum` `fromViewer: "cube"` | live |
 | The sources open, what was read, the display | `get_spec_view` | read |
 | Select a source; Spectrum (a file's other spectra) | `set_spec_view` `source`, `choice` | live |
 | Spectral unit and Flux unit menus | `set_spec_view` `spectralUnit`, `fluxUnit` | live |

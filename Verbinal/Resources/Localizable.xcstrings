@@ -210,6 +210,26 @@
         }
       }
     },
+    "Measure it: units, lines, bands — and the analyses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mesurer : unités, raies, bandes — et les analyses"
+          }
+        }
+      }
+    },
+    "Measure this spectrum in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesurer ce spectre dans la Visionneuse Spec"
+          }
+        }
+      }
+    },
     "None in the file" : {
       "localizations" : {
         "fr" : {
@@ -226,6 +246,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Observé"
+          }
+        }
+      }
+    },
+    "Open in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir dans la Visionneuse Spec"
           }
         }
       }
@@ -270,6 +300,16 @@
         }
       }
     },
+    "Probe a pixel first: its spectrum is what is sent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sondez d’abord un pixel : c’est son spectre qui est envoyé"
+          }
+        }
+      }
+    },
     "Read as" : {
       "localizations" : {
         "fr" : {
@@ -310,6 +350,16 @@
         }
       }
     },
+    "Send to Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer à la Visionneuse Spec"
+          }
+        }
+      }
+    },
     "Show as the File" : {
       "localizations" : {
         "fr" : {
@@ -336,6 +386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher la bande ±1σ issue de l’incertitude du fichier"
+          }
+        }
+      }
+    },
+    "spaxel (%lld, %lld) of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spaxel (%lld, %lld) de %@"
           }
         }
       }
@@ -376,6 +436,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supposé, car le fichier ne le dit pas"
+          }
+        }
+      }
+    },
+    "The cube has no spectral axis" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le cube n’a pas d’axe spectral"
+          }
+        }
+      }
+    },
+    "The cube's third axis (%@) is no spectral axis" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le troisième axe du cube (%@) n’est pas un axe spectral"
           }
         }
       }

@@ -447,7 +447,10 @@ struct FITSTabView: View {
                 Spacer()
             case .open:
                 if let table = activeModel.table {
-                    FITSTableContentView(content: table, caption: activeModel.figureCaption)
+                    FITSTableContentView(content: table, caption: activeModel.figureCaption,
+                                         openInSpecViewer: activeModel.fileURL.map { url in
+                                             { appState.openInSpecViewer(url, choiceID: "hdu\(activeModel.selectedHDUIndex)") }
+                                         })
                 } else if activeModel.renderedImage != nil {
                     FITSImageView(model: activeModel, tabHost: tabHost, marks: appState.fitsMarkEditor)
                     Divider()

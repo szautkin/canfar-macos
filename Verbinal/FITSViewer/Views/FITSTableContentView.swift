@@ -15,6 +15,8 @@ import VerbinalKit
 struct FITSTableContentView: View {
     let content: FITSTableContent
     let caption: FITSFigureCaption
+    /// Opens this table's spectrum in Spec Viewer (plan 55); nil hides the button.
+    var openInSpecViewer: (() -> Void)?
 
     @State private var message: String?
 
@@ -26,6 +28,11 @@ struct FITSTableContentView: View {
                 HStack {
                     if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
                     Spacer()
+                    if let openInSpecViewer {
+                        Button("Open in Spec Viewer", action: openInSpecViewer)
+                            .help(Text("Measure it: units, lines, bands — and the analyses"))
+                            .pointable("fits.openInSpecViewer")
+                    }
                     Menu("Export Figure") {
                         Button("PNG 2×") { save(spectrum, .png, scale: 2) }
                         Button("PNG 4×") { save(spectrum, .png, scale: 4) }

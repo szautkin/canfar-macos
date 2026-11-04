@@ -112,6 +112,22 @@ final class SpecViewerModel {
         }.value
     }
 
+    /// Adds a spectrum made from part of a file — a cube's spaxel — as a
+    /// source of its own, or selects it when it is open already.
+    @discardableResult
+    func add(_ spectrum: Spectrum1D, id choiceID: String, name: String, from url: URL) -> SpecSource {
+        if let open = sources.first(where: { $0.url == url && $0.choices.contains { $0.id == choiceID } }) {
+            selectedID = open.id
+            return open
+        }
+        let source = SpecSource(url: url, identity: identity(url),
+                                choices: [SpectrumChoice(id: choiceID, name: name, spectrum: spectrum)])
+        sources.append(source)
+        selectedID = source.id
+        if !document.state.isOpen { document.send(.begin); document.send(.opened) }
+        return source
+    }
+
     func openRecent(_ recent: RecentFile) {
         guard let url = recentFiles.resolve(recent) else {
             document.send(.begin)

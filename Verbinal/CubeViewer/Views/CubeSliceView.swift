@@ -10,6 +10,7 @@ import SwiftUI
 /// `FITSRenderEngine`), a floating cursor readout, a WCS + spectral coordinate
 /// bar, a timeline scrubber (play + waveform), and click-to-probe spectrum.
 struct CubeSliceView: View {
+    @Environment(AppState.self) private var appState
     let model: CubeViewerModel
     /// Marks drawn and edited on the slice.
     var marks: MarkEditor?
@@ -155,6 +156,14 @@ struct CubeSliceView: View {
                         Text("Spectrum probe").font(.caption.bold())
                     }
                     Spacer()
+                    Button("Send to Spec Viewer") {
+                        if let why = appState.sendCubeSpectrumToSpecViewer() { model.toast = why }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .disabled(model.probeSpectrum == nil)
+                    .help(Text("Measure this spectrum in Spec Viewer"))
+                    .pointable("cube.sendSpectrum")
                     Button { model.clearProbe() } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }

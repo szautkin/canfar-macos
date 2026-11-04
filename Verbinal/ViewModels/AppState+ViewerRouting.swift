@@ -31,6 +31,42 @@ extension AppState {
         return "\(filename) is still loading in the \(name) — it is large, not failed. Do not open it again (a second open only switches to its tab); check \(read) or list_open_tabs until it is there."
     }
 
+    /// Opens `url` in Spec Viewer and brings it up, showing the spectrum
+    /// `choiceID` when the file offers it (a FITS table's `hdu<n>`) — from
+    /// another viewer's button (plan 55 tier 1.5).
+    #if os(macOS)
+    @discardableResult
+    func openInSpecViewer(_ url: URL, choiceID: String? = nil) -> Task<Void, Never> {
+        navigateTo(.specViewer)
+        return Task {
+            guard let source = await specViewer.open(url), let choiceID,
+                  source.choices.contains(where: { $0.id == choiceID }) else { return }
+            specViewer.choose(choiceID, of: source.id)
+        }
+    }
+
+    /// The Cube Viewer's spectrum probe, sent to Spec Viewer as a source of
+    /// its own on the cube's spectral axis (plan 55 tier 1.5, Q6); why not,
+    /// when there is no probe or the axis is no spectrum.
+    func sendCubeSpectrumToSpecViewer() -> String? {
+        let cube = cubeViewer
+        guard let values = cube.probeSpectrum, let point = cube.probePoint, let url = cube.fileURL else {
+            return String(localized: "Probe a pixel first: its spectrum is what is sent")
+        }
+        guard let axis = cube.wcs?.spectral else { return String(localized: "The cube has no spectral axis") }
+        var observation = Spectrum1D.Observation()
+        observation.object = cube.fileName
+        let what = String(localized: "spaxel (\(point.x), \(point.y)) of \(url.lastPathComponent)")
+        guard let spectrum = Spectrum1D.fromCube(values, axis: axis, bunit: cube.bunit, what: what, observation: observation) else {
+            return String(localized: "The cube's third axis (\(axis.ctype)) is no spectral axis")
+        }
+        specViewer.add(spectrum, id: "spaxel-\(point.x)-\(point.y)",
+                       name: String(localized: "Spaxel (\(point.x), \(point.y))"), from: url)
+        navigateTo(.specViewer)
+        return nil
+    }
+    #endif
+
     /// Open a FITS file in the right viewer. Plain 2D images go to the FITS
     /// Viewer; NAXIS≥3 files prompt for 2D vs Cube (spectral cubes default
     /// to Cube). Detection reads only the header. Fire-and-forget for UI

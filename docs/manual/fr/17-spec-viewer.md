@@ -12,6 +12,11 @@ mesures viennent ensuite.
 
 - **Ouvrir un spectre…** dans la visionneuse vide, ou déposez-y un fichier.
 - Avec des spectres ouverts, **Ouvrir un spectre…** sous la liste en ajoute un autre.
+- Depuis la [Visionneuse FITS](04-fits-viewer.md) : une table qui contient un spectre a
+  **Ouvrir dans la Visionneuse Spec**.
+- Depuis la [Visionneuse Cube](05-cube-viewer.md) : **Envoyer à la Visionneuse Spec**, dans la sonde de
+  spectre, envoie le spectre du pixel sondé, sur l’axe spectral du cube. Un axe de vitesse est affiché
+  en fréquences, d’après la fréquence de repos du cube, et la Visionneuse Spec le dit.
 - Elle lit :
   - les tables FITS, comme un `_x1d` de HST, un `x1d` de JWST ou un spectre SDSS ;
   - les images dont les rangées sont un spectre, comme les produits ESPaDOnS du CFHT ;

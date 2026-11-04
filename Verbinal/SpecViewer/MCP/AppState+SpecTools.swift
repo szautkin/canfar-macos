@@ -26,6 +26,7 @@ extension AppState {
         let store = researchModel.observationStore
         return SpecViewerTools.open { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
+            if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer) }
             let url: URL
             do { url = try await self.specFileURL(args, store: store) } catch let failure as ToolFailureReason {
                 return .failure(failure)
@@ -48,6 +49,25 @@ extension AppState {
         }
     }
 
+    /// `open_spectrum` from another viewer: the FITS Viewer's table on show,
+    /// or the Cube Viewer's probe — what their buttons send.
+    private func openSpectrum(fromViewer viewer: String) async -> Result<SpecViewSnapshot, ToolFailureReason> {
+        switch viewer {
+        case "fits":
+            guard let tab = fitsTabHost.activeTab, tab.table?.spectrum != nil, let url = tab.fileURL else {
+                return .failure(.targetNotResolved("The FITS Viewer shows no table with a spectrum"))
+            }
+            await openInSpecViewer(url, choiceID: "hdu\(tab.selectedHDUIndex)").value
+            logSpec("open_spectrum", "Opened \(url.lastPathComponent) from the FITS Viewer in Spec Viewer")
+        case "cube":
+            if let why = sendCubeSpectrumToSpecViewer() { return .failure(.targetNotResolved(why)) }
+            logSpec("open_spectrum", "Sent the Cube Viewer's spectrum probe to Spec Viewer")
+        default:
+            return .failure(.invalidArgument("fromViewer is \"fits\" or \"cube\""))
+        }
+        return .success(specSnapshot())
+    }
+
     /// The file `args` names, readable here: a local path the app may read,
     /// or a Research record's file.
     private func specFileURL(_ args: SpecViewerTools.OpenArgs, store: ObservationStore) async throws -> URL {
@@ -65,7 +85,7 @@ extension AppState {
             let record = try store.recordForTool(id)
             return try Self.resolveAccessibleFileURL(for: record).url
         default:
-            throw ToolFailureReason.invalidArgument("Give `path` or `downloaded_observation_id`, one of them")
+            throw ToolFailureReason.invalidArgument("Give `path`, `downloaded_observation_id` or `fromViewer`, one of them")
         }
     }
 

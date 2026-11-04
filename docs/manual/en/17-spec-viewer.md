@@ -10,6 +10,10 @@ This chapter grows with Verbinal 1.4.3: the plot, units, lines, marks and measur
 
 - **Open Spectrum…** on the empty viewer, or drop a file onto it.
 - With spectra open, **Open Spectrum…** under the list adds another.
+- From the [FITS Viewer](04-fits-viewer.md): a table that holds a spectrum has **Open in Spec Viewer**.
+- From the [Cube Viewer](05-cube-viewer.md): the spectrum probe's **Send to Spec Viewer** sends the
+  spectrum of the pixel probed, on the cube's spectral axis. A velocity axis is shown as frequencies,
+  from the cube's rest frequency, and Spec Viewer says so.
 - It reads:
   - FITS tables, such as an HST `_x1d`, a JWST `x1d` or an SDSS spectrum;
   - images whose rows are a spectrum, such as CFHT ESPaDOnS products;

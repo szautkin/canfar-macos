@@ -35,3 +35,32 @@ final class SpectrumBinningTests: XCTestCase {
         XCTAssertEqual(bins[0].map(\.x), (50...59).map { 5000 + Double($0) })
     }
 }
+
+/// A cube's spaxel as a spectrum (plan 55 tier 1.5, Q6).
+final class CubeSpectrumTests: XCTestCase {
+    func testAWavelengthCubeKeepsItsAxisAndUnits() throws {
+        let axis = SpectralWCS(ctype: "WAVE", cunit: "um", restfrq: nil, table: nil, crval: 4.9, crpix: 1, cdelt: 0.001)
+        let s = try XCTUnwrap(Spectrum1D.fromCube([1, 2, .nan, 4], axis: axis, bunit: "MJy/sr", what: "spaxel (3, 4)"))
+        XCTAssertEqual(s.spectralUnit, .micrometres)
+        XCTAssertEqual(s.segments[0].spectral[1], 4.901, accuracy: 1e-12)
+        XCTAssertTrue(s.segments[0].flux[2].isNaN, "a blank channel stays a gap")
+        XCTAssertEqual(s.fluxUnit.kind, .perFrequency)
+        XCTAssertTrue(s.fluxUnit.perSolidAngle)
+        XCTAssertEqual(s.medium, .vacuum)
+        XCTAssertEqual(s.provenance.detail, "spaxel (3, 4)")
+    }
+
+    func testAVelocityCubeBecomesFrequenciesAndSaysSo() throws {
+        let axis = SpectralWCS(ctype: "VRAD", cunit: "km/s", restfrq: 230.538e9, table: nil, crval: -10, crpix: 1, cdelt: 1)
+        let s = try XCTUnwrap(Spectrum1D.fromCube([1, 1, 1], axis: axis, bunit: "Jy/beam", what: "spaxel (0, 0)"))
+        XCTAssertEqual(s.spectralUnit, .gigahertz)
+        // −10 km/s radio: ν = ν₀ (1 − v/c), higher than ν₀; ascending order puts it last.
+        XCTAssertEqual(s.segments[0].spectral.last ?? 0, 230.538 * (1 + 10 / 299_792.458), accuracy: 1e-9)
+        XCTAssertTrue(s.provenance.assumptions.contains { $0.contains("radio velocity axis") })
+    }
+
+    func testAnAxisThatIsNoSpectrumIsNil() {
+        let axis = SpectralWCS(ctype: "STOKES", cunit: "", restfrq: nil, table: nil, crval: 1, crpix: 1, cdelt: 1)
+        XCTAssertNil(Spectrum1D.fromCube([1, 2], axis: axis, bunit: "", what: "x"))
+    }
+}

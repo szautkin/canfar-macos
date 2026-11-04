@@ -14,6 +14,9 @@ enum SpecViewerTools {
     struct OpenArgs: Decodable, Sendable {
         let path: String?
         let downloaded_observation_id: String?
+        /// "fits": the FITS Viewer's table on show (its Open in Spec Viewer);
+        /// "cube": the Cube Viewer's spectrum probe (its Send to Spec Viewer).
+        let fromViewer: String?
         let choice: String?
     }
 
@@ -62,13 +65,14 @@ enum SpecViewerTools {
     static func open(_ perform: @escaping @Sendable (OpenArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<OpenArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
             name: "open_spectrum",
-            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder) or `downloaded_observation_id` (a Research record). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), 1D images with a wavelength WCS, and CSV or ECSV tables; a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. A file already open is selected, not opened again. Answers the view, with what was read and every assumption made (a unit the file did not say). Live-applied; no proposal.",
+            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder), `downloaded_observation_id` (a Research record), or `fromViewer`: \"fits\" opens the FITS Viewer's table on show (its Open in Spec Viewer button), \"cube\" sends the Cube Viewer's spectrum probe on the cube's spectral axis (its Send to Spec Viewer). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), 1D images with a wavelength WCS, and CSV or ECSV tables; a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. A file already open is selected, not opened again. Answers the view, with what was read and every assumption made (a unit the file did not say). Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
               "properties": {
                 "path": { "type": "string", "minLength": 1, "description": "Absolute path of a local file." },
                 "downloaded_observation_id": { "type": "string", "description": "A Research record's id (or its start), publisher id, or observation id." },
+                "fromViewer": { "type": "string", "enum": ["fits", "cube"], "description": "The FITS Viewer's table on show, or the Cube Viewer's spectrum probe." },
                 "choice": { "type": "string", "description": "Which of the file's spectra to show, by id or name (e.g. \"UnNormalized\")." }
               },
               "additionalProperties": false
