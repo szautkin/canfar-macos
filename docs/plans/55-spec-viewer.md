@@ -1,0 +1,986 @@
+# Plan 55 — Spec Viewer: spectra, photometry, and what is measured from them
+
+**Status: planned on branch `1_4_3`** (from `main` at `ced7bb4d`, tag `v1.4.2`, verified equal to
+`origin/main` after a fetch). Every decision is taken. D14–D16 are the person's own choices; D1–D13 take their recommendations
+("looks good, proceed", 2026-11-04). Tier 0 has started.
+
+History:
+- **2026-11-04, first pass.** The plan was written.
+- **2026-11-04, second pass.** The person asked what Python Verbinal has, then gave a new direction (quoted
+  below). The plan was reviewed against it; see "Review of this plan (second pass)".
+  - Analyses run on Remote Compute only. Nothing depends on another app.
+  - The compute environment is verified before it is trusted.
+  - Without a CANFAR account, a native Swift subset works on this Mac.
+- **2026-11-04, D16 decided.** Suggest images, let the person choose their own, show what is missing, and
+  install it when the person ticks the option, in one clear workflow: see "Getting ready for analyses".
+- **2026-11-04, D14 and D15 decided.** One Spec Viewer tile. A signed-out person sees the one quiet line,
+  option (a).
+- **2026-11-04, D1–D13 accepted as recommended.** D9's reference stars are still to be named by the
+  person.
+
+The person (2026-11-04):
+- "let's plan new work on spectrum and photometry feature … Spec Viewer app in the landing page; we need to
+  plan the work around simplifying workflow to generate photometry, spectrum and related analysis; consider
+  to think as an astronomer researcher, check this project with posters … the idea is to really simplify
+  that process, make it gui alike, with smart hints and guidance if user needed, fully 100% AI agent
+  accessible, with annotation marks as well, dynamic charts and robust outstanding ui/ux there a must; ETC
+  SOLID DRY and Orthogonality, and other relevant principles from Progmatic programmer is a must; detailed
+  plan first"
+- "we need to use remote compute for analysis, but it should be seamlessly as separate tools within that
+  new feature"
+- "priorities to store data in the VO space unless user direct to keep work within local machine (user
+  accomodation is a priority here)"
+- "do not worry about other projects, focus on running anapysis in remote compute only, consider to have a
+  remote compute env verification (whether the Python env has everything for our work) however, we need to
+  keep something for local machine if user does not havea canfar account, we can have 1) separate tile for
+  canfar users and lock untill user logs in, 2) inside the Spec app hide remote compute heavy functionality
+  but keep something that we can do locally using native swift code based on the Python libraries ... re
+  consider this part please and review plans"
+- On D16: "we need to suggest available image for work, but user can select theirs, in this case we need to
+  show missed packages/readiness for analysis, we can install misssed ones if user check this option, it
+  should be a nice clear workflow"
+- On D14 and D15: "D14 one tile, and D15, option a"
+
+Words used here:
+- **Spec Viewer:** the new area (`Verbinal/SpecViewer/`) and its Home tile.
+- **Project:** one piece of analysis work. It holds its sources, marks, apertures, runs and products in one
+  folder, in the person's CANFAR storage by default.
+- **Source:** a spectrum, an image or series of images, or a photometry table that a project uses. It is
+  known by its file identity (`vos:`, `caom:`, or a path; `FileOrigins`).
+- **Analysis:** one of Verbinal's own measurements. Each one is a tool on screen and a tool for an assistant.
+  Each analysis has exactly one engine:
+  - **CANFAR analysis:** a Python **recipe** that ships with Verbinal, is versioned and readable, and runs on
+    Remote Compute next to the data. These are the heavy, authoritative and batch analyses.
+  - **Native analysis:** Swift in VerbinalKit, running on this Mac. It is a faithful port of a function of
+    astropy, specutils or photutils, held to it by golden tests. It is instant, works without an account,
+    and stays live while the person drags.
+- **Run:** one analysis applied to its inputs. It records its parameters, result, products, engine, who
+  asked for it and why.
+- **Product:** a file that a run writes: a table, a normalized or model spectrum, a figure.
+- **Environment check:** the verification that the person's compute image and their account's Python on
+  CANFAR have what the recipes need, and that those recipes compute the right numbers there.
+- **Suggestion:** a next step that the viewer proposes from the state of the data, with its reason. It is
+  not a UI hint (plan 27), which points at a control, but a suggestion can use one to show where its
+  control is.
+- **Mark:** an annotation kept with a file, as today. Spectra get their own space for marks.
+- **Aperture:** a photometry measurement region: a centre, a radius and a background annulus. It is drawn
+  with the same geometry as marks, but it is not a mark.
+
+## What the review found
+
+1. **A spectrum can be shown, but nothing can be measured from it.**
+   - The FITS viewer plots a table HDU's spectrum (`FITSTableContentView`, `FITSSpectrum`) with Swift Charts.
+     It bins to 4,000 points before drawing, and offers Export Figure. There is no zoom, cursor readout,
+     unit choice, line list, redshift or marks.
+   - The Cube Viewer's spectrum panel (`CubeSpectrumView`) is a `Path` through one spaxel, with a channel
+     marker. `get_cube_channel_profile` gives an assistant binned means. There is no region extraction and
+     no way to send the spectrum anywhere.
+   - `FITSSpectrum.read` reads binary tables only. A spectrum stored as a 1D image with a linear or
+     log-linear wavelength WCS, or as an image whose rows are wavelength, flux and error, is not read as a
+     spectrum. **Step 0.1 checks real DAO and ESPaDOnS products from CADC**, rather than assuming.
+2. **Photometry has no home at all.** No code does aperture photometry, zero points, light curves or SEDs.
+3. **The two research workflows that cover this hand the science to hand-written code.**
+   - In `dao-espadons-spectroscopy`, 3 of 9 steps are `run_code`: normalize, measure RVs and EWs, compare
+     epochs.
+   - In `variable-star-photometry`, 3 of 10 steps are `run_code`: write the photometry code, measure each
+     epoch, search for variability.
+4. **Each analysis would be new code every time.** `run_code` runs any code an assistant writes. The person
+   cannot easily check that code, and nothing records it as a reusable measurement. The channel is a file
+   drop on `/arc`: polled every 5 s, a cold session takes minutes, and the result is stdout of at most 1 MB.
+   That is fine for a measurement that matters, but too slow for anything that should follow the mouse.
+5. **Verbinal has no Python on the Mac, and will not get one.**
+   - Python exists only in the compute images on CANFAR.
+   - Image Discovery already records each image's interpreter and packages (`ImageManifest.pythonPackages`).
+     But the manifest is of the *image*: it cannot see the account's own `~/.local` packages on `/arc`,
+     which shadow the image's.
+   - `clear_user_site` already exists, because a `pip install --user` that bumped numpy across a major
+     version broke later jobs.
+6. **Spectral units are converted in three places:**
+   - `Search/Helpers/SpectralConverter.swift`;
+   - `VerbinalKit/Cube/CubeWCS.swift`;
+   - `FITSSpectrum` (LOGLAM).
+
+   There are no flux units at all.
+7. **Marks have no place on a spectrum.** Their spaces are `imagePixel`, `sky` and `data`, and their kinds
+   are circle, rect, callout and text.
+8. **Results go to the Mac first.** `ResultDestination` sends a result to storage only when the person chose
+   that. The person now wants analysis work in CANFAR storage first.
+9. **Swift Charts is the wrong engine for an interactive spectrum.** It makes a mark per point, and binning
+   before zooming hides narrow lines. This is the same trap as the SwiftUI List at 10k rows.
+10. **Legal lists no third-party code.** The native ports (BSD-3-Clause: astropy, specutils, photutils) need
+    their notices shown.
+
+## Goals
+
+- **G1. From a file to a measured number with nothing to code**, in three clicks.
+- **G2. Every number is reproducible.** It is recorded with its engine, its recipe or port and version, its
+  parameters, its inputs (by identity and checksum) and the environment. It can be copied as Python.
+- **G3. Real analysis runs on Remote Compute, next to the data, as separate named tools.** The person never
+  meets `run_code` unless they ask to see the code.
+- **G4. The compute environment is verified before it is trusted.** Packages, where they came from, and a
+  known-answer test of the numbers. When something is missing, the person is told what and offered the fix.
+- **G5. Spec Viewer is for everyone.** Without a CANFAR account, the person can view, annotate, and measure
+  with the native analyses. What needs CANFAR stays out of their way until they sign in.
+- **G6. Work is kept in the person's CANFAR storage by default,** and on this Mac only when they choose or
+  have no account.
+- **G7. Whatever the person can do, an assistant can do**, through the same code. The parity guardrails
+  hold.
+- **G8. Guidance when it is wanted, silence when it is not.**
+- **G9. A plot that is a pleasure to use:**
+  - instant at a million points;
+  - linked panels, lines, marks and units;
+  - live measurements while dragging;
+  - light and dark figures;
+  - VoiceOver and audio graphs.
+
+**Not in 1.4.3:**
+- reduction from raw frames;
+- PSF and forward-model photometry (8FYXLW);
+- photometric redshifts (L8WEQ3);
+- full SED modelling (WXZLEG);
+- telluric correction (MNGQUJ);
+- iOS (D10).
+
+## Who can do what
+
+| | No CANFAR account | Signed in, compute not ready | Signed in, compute verified |
+|---|---|---|---|
+| Open, view, units, z, line lists, marks, figures | yes | yes | yes |
+| Native analyses (on this Mac) | yes | yes | yes |
+| CANFAR analyses | hidden; one quiet line: "More analyses run on CANFAR — Sign in" (D15) | listed, each saying what it needs: "Choose a compute image", "Verify the environment", "Needs photutils ≥ 2.0" | yes |
+| Where a new project goes | this Mac, said so | CANFAR storage (or the Mac, by choice) | CANFAR storage (or the Mac, by choice) |
+| Collecting SED photometry (VizieR, NED: public) | yes | yes | yes |
+
+**Option 1 or option 2 (D14).** The person asked which of these fits, and chose option 2.
+
+- **Option 1: a second tile, locked until sign-in.** For example *Spec Analysis*, beside an open *Spec
+  Viewer*.
+  - It says clearly what needs an account, as Portal, Storage and Remote Compute already do.
+  - But it splits one task in two places. A person looking at a line who wants a better measurement has to
+    leave the screen they are on.
+  - It also duplicates navigation, state and the tool map.
+- **Option 2 (chosen): one tile, open to everyone, with CANFAR analyses hidden until they can run.**
+  - This is how the FITS and Cube viewers already work: open to all, with only the account's own screens
+    locked (plan 49 took the same line on iOS).
+  - The task stays in one place. Signing in widens the Analyses list where the person already is, and their
+    project, marks and native results carry on.
+  - The account's compute still has its own locked tile, Remote Compute, which is where its sessions and
+    runs are managed.
+
+Within option 2, "hide" is taken literally for the person:
+- **The person** sees no locked rows, only the one quiet line at the end of the Analyses list (D15, chosen:
+  option a).
+- **An assistant** still sees every analysis, with `available: false` and the reason (`signIn`,
+  `computeNotSetUp`, `environment`). It can tell the person what signing in would let them do; hiding them
+  would leave it guessing (G7).
+
+## Thinking as the astronomer: the six questions
+
+| # | The question | Without an account (native) | Signed in (CANFAR) |
+|---|---|---|---|
+| Q1 | "What is this galaxy's or QSO's redshift?" | *Find lines*, then *Redshift from lines*: z ± σ, the matched lines as marks, and alternatives with their scores. A z slider to check by eye | *Template redshift*: cross-correlation against a template library, giving z ± σ and the correlation peak |
+| Q2 | "What is the EW of Li 6708? The flux of Hα?" | Drag a band. *Line measures* show flux, EW, centroid, FWHM and S/N **live while dragging**. *Gaussian fit* (1 component) gives values ± σ from the covariance | *Fit line profile*: 1–3 Gaussian or Voigt components with Monte Carlo σ, χ²ᵣ and residuals; it starts from the native fit |
+| Q3 | "Does this star's RV change?" | — (needs barycentric correction and many epochs) | *Radial velocity*: CCF against a template or epoch 1 with barycentric correction, then the RV-against-time chart; *Periodogram* is native |
+| Q4 | "Is this star variable?" | *Aperture photometry* on one image (exact overlap, annulus background, CCD-equation σ). *Periodogram* of a light curve the person brings | *Light curve from images*: WCS-aligned, ensemble-differential photometry over a series, next to the data; then the native *Periodogram* and phase fold |
+| Q5 | "What is this source's SED?" | *Collect photometry* (VizieR, NED's new API), plotted as νFν; *Blackbody fit* (1 component) | *Fit SED*: two components, a modified blackbody, a power law plus blackbody, with Monte Carlo σ |
+| Q6 | "What is the spectrum of this region of my cube?" | *Send spectrum to Spec Viewer* (sum or mean over a box or circle mark), then the native line measures | *Fit line profile* on it |
+
+Each question is a guide-rail task and a workflow (tier 4). The steps that need CANFAR say so and offer
+signing in.
+
+## The design
+
+### The place
+
+```
+┌ Project ▾ │ + Source │ λ Å▾  F Fλ▾ │ z 0.02340 ◀━━●━━▶ │ Lines ▾ │ Guide ◐ │ CANFAR ● verified │ Export ▾ ┐
+├──────────────┬──────────────────────────────────────────────────────┬───────────────────────────────┤
+│ SOURCES      │  Main plot: spectrum, ±σ band, orders, mask,         │ ANALYSES                      │
+│ ▾ HD 12345   │  continuum/model, line list at (1+z), marks          │  On this Mac                  │
+│   2019-03-01 │                                                      │   Line measures      ← live   │
+│   2021-07-12 │  ─────────────────────────────────────────────────── │   Gaussian fit                │
+│ ▸ Images (12)│  Residuals (after a fit), linked x                   │   Quick continuum             │
+│ ▸ Photometry │  ─────────────────────────────────────────────────── │   Find lines · Redshift       │
+│              │  Overview strip: whole range, brush to zoom          │  On CANFAR                    │
+│ SUGGESTIONS  │                                                      │   Fit line profile    ▸       │
+│ • Normalize  │  cursor: 6563.12 Å · 1.82e-15 · S/N 41 · −12 km/s Hα │   Radial velocity · …         │
+│              │                                                      │ PARAMETERS · RESULT ± σ       │
+├──────────────┴──────────────────────────────────────────────────────┴───────────────────────────────┤
+│ RUNS: analysis · engine · source · value ± σ · when · who (you/assistant) · status · products ↗     │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **One area, three modes chosen by the source:** *Spectrum*; *Photometry* (the image pane with
+  apertures, and the light curve); *SED*. One plot engine draws every kind of series.
+- **Every control is `.pointable("spec.…")`,** so `point_at_ui`, `show_ui_hints`, tours and the AX tests all
+  reach it.
+- **The CANFAR chip** shows the state of the compute session and of the environment check: *sign in*,
+  *choose an image*, *not verified*, *starting*, *verified*, *needs attention*. It opens the environment
+  report. Opening Spec Viewer never starts a session (D13).
+
+### The plot engine (dynamic charts)
+
+- **The renderer.**
+  - A SwiftUI `Canvas`, not Swift Charts. Each series builds a min/max pyramid once. Each redraw takes the
+    min and max of each pixel column's visible stretch, so extrema and narrow lines survive at every zoom.
+  - The same renderer draws the screen and figures (`ImageRenderer` for PNG and PDF).
+  - Spike 0.4 proves it at 10⁶ points.
+- **Interactions:**
+  - scroll or pinch zooms x, ⌥ zooms y, drag pans, a box zooms;
+  - double-click fits, ⌘0 resets;
+  - dragging along the x axis selects a *band*, which offers *Line measures* (live), *Gaussian fit*,
+    *Continuum window*, *Exclude*, *Add mark*, *Zoom*, and, when signed in, *Fit line profile on CANFAR*;
+  - a crosshair reads λ, flux, local S/N, and the velocity from the nearest listed line.
+- **Live measures.**
+  - While a band is dragged, the native line measures recompute on each frame, debounced to the frame
+    (feedback: debounce heavy ops). The result card follows the band.
+  - Letting go records a run.
+  - Each measure is a few O(n) passes over the band, so it costs nothing at frame rate.
+- **Linked panels:** the overview strip with its brush, the main plot, residuals after a fit, and the CCF, RV
+  and phase charts. Their x ranges and selections are linked. Selecting a run highlights its window
+  (VPGBBE).
+- **Overlays:** the ±σ band (with the plan 21 D4 note), the mask, echelle orders, continuum, model and
+  residuals, the line list at (1+z) with labels that never overlap, and other epochs overlaid or stacked.
+- **Units are a display choice and never change the data:**
+  - x in Å, nm, µm, Hz, GHz, cm⁻¹, or velocity (radio, optical or relativistic), in air or vacuum;
+  - y in Fλ, Fν, νFν, Jy or AB mag.
+- **Light curves:** time as MJD, BJD_TDB or calendar dates, with the magnitude axis inverted; error bars,
+  colour by band, and a live phase-fold slider.
+- **SED:** log-log axes, points by catalogue, upper limits as arrows, and model curves.
+- **Accessibility:** an `AXChartDescriptor` (audio graph), a VoiceOver summary, keyboard moves between lines
+  and points, and a palette safe for colour-blind people, in both themes.
+
+### Analyses: one catalogue, two engines
+
+**One descriptor.** `AnalysisDescriptor` is one Swift value per analysis, with:
+- `id`, `version`, title and summary;
+- `engine: .native | .canfar`;
+- inputs and typed parameters (with units, ranges and defaults);
+- outputs (values with unit and σ, series, products);
+- what it needs (for CANFAR: packages and minimum versions);
+- its usual time;
+- for a native analysis, the library function it ports (`basedOn: "specutils.analysis.equivalent_width"`).
+
+**From that one value come:**
+- the Inspector's form;
+- the MCP tool's name, schema and description;
+- the dispatch (a Swift function, or a Python recipe name);
+- the provenance record;
+- the manual's table of analyses, generated and held by a test.
+
+A new analysis is one value plus its function or its recipe. No `switch` is edited (open/closed).
+
+**One engine per analysis: nothing is implemented twice.** When a quick and a full method both exist, they
+are two analyses with different names and methods. Native *Gaussian fit* (1 component, covariance σ) and
+CANFAR *Fit line profile* (1–3 Gaussian or Voigt components, Monte Carlo σ) are separate, and the second
+can start from the first's result. Every run records its engine and method, so two numbers never pass for
+the same measurement.
+
+**`AnalysisRunner` is the one front.** It dispatches by the descriptor's engine:
+- **`NativeEngine`:** VerbinalKit functions, run off the main actor, with no network.
+- **`CanfarEngine`:** recipes through `RemoteComputeService.submit`, the one compute channel.
+- **`FixtureEngine`:** for tests.
+
+The viewer only knows `AnalysisRunner` (orthogonality). Results, the runs table, marks and provenance are
+the same whichever engine ran.
+
+#### Native analyses (Swift, in VerbinalKit, on this Mac, for everyone)
+
+The code lives in `shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/`: pure functions on arrays, using
+Accelerate (vDSP and LAPACK least squares). They are tested in VerbinalKit without an app host.
+
+| Native analysis | Ports (BSD-3-Clause) | Gives |
+|---|---|---|
+| Smooth: box, Gaussian, median | `specutils.manipulation` `box_smooth`, `gaussian_smooth`, `median_smooth` | a smoothed spectrum (previewed live; a product when kept) |
+| Resample: flux-conserving, linear | `specutils.manipulation` `FluxConservingResampler`, `LinearInterpolatedResampler` | spectra on a common grid |
+| Line measures in a band: flux, EW, centroid, FWHM, Gaussian σ width, S/N, DER_SNR | `specutils.analysis` `line_flux`, `equivalent_width`, `centroid`, `fwhm`, `gaussian_sigma_width`, `snr`, `snr_derived` | each value with its propagated σ, **live** |
+| Gaussian fit, 1 component, on a local linear continuum | `astropy.modeling` `Gaussian1D` with a Levenberg–Marquardt fitter | centre, σ, amplitude, flux ± σ (covariance), residuals |
+| Quick continuum: polynomial or Chebyshev with iterative σ-clipping | `astropy.stats.sigma_clip` and `astropy.modeling` fitting | continuum, normalized spectrum |
+| Find lines: threshold | `specutils.fitting.find_lines_threshold` | candidates (emission and absorption) |
+| Redshift from lines | our own scoring of candidates against the line list over a z grid | z ± σ, matched lines, alternatives |
+| σ-clipped statistics | `astropy.stats.sigma_clipped_stats` | used by the rest |
+| Aperture photometry: circular aperture plus annulus, exact overlap | `photutils.aperture` (`CircularAperture`, `CircularAnnulus`, `aperture_photometry` `method="exact"`, `ApertureStats`) | sum, background, net, σ from the CCD equation (`GAIN` and `RDNOISE` from the header), flags |
+| Centroid: centre of mass, 2D Gaussian | `photutils.centroids` `centroid_com`, `centroid_2dg` | snaps an aperture to its star |
+| Radial profile and FWHM | `photutils.profiles.RadialProfile` | suggests aperture radii |
+| Periodogram: Lomb–Scargle, Baluev false-alarm probability | `astropy.timeseries.LombScargle` (standard method) | power and best periods; the phase fold is live |
+| Blackbody fit, 1 component | `astropy.modeling.physical_models.BlackBody` | T and scale ± σ |
+| Cube region spectrum: sum or mean in a mark | — (the data is in memory) | a spectrum, axis from `CubeWCS` |
+
+**Held to the libraries by golden tests.**
+- `scripts/spec-golden/make_golden.py` runs the real Python functions, at pinned versions, on fixed inputs
+  (synthetic, plus small real fixtures from 0.1). It writes their outputs as JSON to
+  `shared/VerbinalKit/Tests/VerbinalKitTests/Fixtures/SpecGolden/`.
+- The Swift tests must match within a stated tolerance: 1e-9 relative for integrals, 1e-4 for fits.
+- The CI Python job regenerates the fixtures and fails when a library release changes an answer (D9). The
+  person learns of library drift instead of shipping it.
+- **Copy as Python** for a native run gives the equivalent library call with the same parameters. The
+  golden tests are what make that equivalence true.
+
+**Licence.**
+- Each ported file names its source function and the library's copyright.
+- Legal gains *Acknowledgements* with the BSD-3-Clause notices of astropy, specutils and photutils, and the
+  manual says the same.
+
+#### CANFAR analyses (Python recipes on Remote Compute)
+
+| Analysis (tool) | What it does | Returns | From the posters |
+|---|---|---|---|
+| Normalize continuum (`spec_normalize_continuum`) | Iterative σ-clipped spline or running median; leaves out found lines and the person's bands; merges echelle orders | continuum, normalized spectrum (FITS) | QWVPDJ, HTF7EV |
+| Template redshift (`spec_template_redshift`) | Cross-correlation against a template library kept on CANFAR | z ± σ, peak, alternatives | H3RAWD |
+| Fit line profile (`spec_fit_line_profile`) | 1–3 Gaussian or Voigt components, Monte Carlo σ | parameters ± σ, χ²ᵣ, residuals | UULBVK |
+| Radial velocity (`spec_radial_velocity`) | CCF against a template or epoch, with barycentric correction (astropy `radial_velocity_correction`) | RV ± σ for each epoch, CCFs | — |
+| Stack epochs (`spec_stack_epochs`) | Common grid, combine or compare many files | stack, residuals | — |
+| Detect sources (`phot_detect_sources`) | `DAOStarFinder` or segmentation on full images | sources, FWHM | — |
+| Light curve from images (`phot_light_curve`) | WCS-aligned, ensemble-differential aperture photometry over a series, next to the data | light curve (ECSV), quality, check-star rms | D3GNAM |
+| Calibrate zero point (`phot_calibrate`) | Cross-match with a reference catalogue (D6) | ZP ± σ, matched stars | — |
+| Fit SED (`sed_fit`) | Two blackbodies, a modified blackbody, power law plus blackbody, Monte Carlo σ | parameters ± σ, model | WXZLEG |
+| Check the environment (`verify_compute_env`) | See "Verifying the compute environment" | the report | — |
+
+**The Python package `verbinal_analysis`.**
+- It ships as a folder resource. Its `requirements.json` is the one list of packages and minimum versions,
+  read by both the app and the session (DRY).
+- Each recipe is `run(inputs, workdir) -> envelope`:
+
+  ```json
+  { "analysis": "spec_fit_line_profile", "version": "1.0.0", "status": "ok",
+    "values": { "flux": { "value": 3.1e-15, "sigma": 0.2e-15, "unit": "erg / (s cm2)" } },
+    "series": { "model": { "x": [], "y": [] } },
+    "products": ["products/HD12345_2019-03-01_Halpha_profile.ecsv"],
+    "warnings": [ { "code": "noErrorColumn", "text": "…" } ],
+    "env": { "python": "3.12.4", "numpy": "2.1.0", "astropy": "7.1", "specutils": "2.0", "photutils": "2.2" },
+    "timing": { "seconds": 1.8 } }
+  ```
+
+- A recipe checks its inputs and answers `invalidInput`, saying which input and why. The person never reads
+  a traceback; the full log is behind **Details**.
+
+**A run on CANFAR:**
+1. **Ready?** The person is signed in, a compute image is chosen, the session is ready or starting, and the
+   environment check holds for this analysis (next section).
+2. **The package.**
+   - It is deployed at `~/.verbinal/analysis/<version>/`, once per version.
+   - At import, the package checks its own files against its manifest. A mismatch (someone edited a file in
+     their home) answers `packageChanged`, and the app redeploys. It is never used silently.
+3. **Inputs, without moving data:**
+   - a `vos:` source is read in place;
+   - a `caom:` source is fetched by the session into the project's `cache/`, content-addressed;
+   - a source in a project on the Mac is staged for the run (D4).
+4. **The request.** `runs/<runId>/run.json` goes into the project folder. The code sent is a three-line stub
+   that calls the package.
+5. **The result.**
+   - The envelope comes back on stdout (≤ 1 MB, so series are binned).
+   - Products are written into `products/` on `/arc` atomically: written beside, then renamed on the same
+     filesystem.
+   - Runs are append-only, so a session reaped in the middle and a request run twice are both harmless
+     (the compute image spec warns that both can happen).
+6. **Cache.** The key is a hash of the analysis id, version, parameters and input checksums. The same key
+   gives the earlier result at once. **Run again** forces a new run.
+
+**`RemoteComputeService` keeps its role:**
+- `ComputeRun` gains `purpose: .analysis(id, project, runId)`, so Remote Compute's list names the analysis,
+  not code.
+- Adaptive polling (1 s for 30 s, then 5 s) while someone waits on an analysis, once spike 0.4 has measured
+  the cost.
+
+**Permissions use the kinds that exist; no new `ChangeKind`:**
+- A CANFAR analysis by an assistant is `allocationSessions` + `addToStorage`.
+- A native analysis's run record is `notesAndSaved` (project on the Mac) or `addToStorage` (project in
+  storage).
+- Installing missing packages adds files only to Verbinal's own folder (see "Getting ready for
+  analyses"), so it is `addToStorage`. An assistant's install applies only when the person has ticked
+  *Install what's missing*; otherwise it waits for them.
+- Removing runs or products is `removeAssistantMade` or `removeFromStorage`.
+- D12 offers a separate kind for analyses instead.
+
+**Cost is stated.** "Starts your compute session (image X, 2 cores, 4 GB) — about 1–2 min" is said before a
+run that needs a session. Every run shows its time.
+
+### Verifying the compute environment
+
+What the CANFAR analyses need is known in one place, `requirements.json`. The check proves the person's
+environment meets it **and computes correctly**, in three layers, from cheapest to most certain.
+
+1. **The image manifest (on the Mac, no session).**
+   - Image Discovery's cached manifest of the chosen image gives `python3`'s version and packages. These are
+     compared with the requirements.
+   - It answers early, before any session starts: "This image has no photutils."
+   - It is stale when the manifest is, and blind to the account's `~/.local`.
+2. **The live check (`env.check`, on the session).** It reports, for `python3` *as the watcher runs it*:
+   - the interpreter's path and version;
+   - for each requirement: whether it imports, its version (`importlib.metadata`), and **where it came
+     from**: the image, Verbinal's package folder, or the account's `~/.local`. A user-site package that
+     shadows the image's is called out;
+   - whether numpy's linear algebra works (a small solve);
+   - whether the project folder and `cache/` can be written;
+   - whether CADC files can be fetched (proxy certificate present, a `HEAD` on a known data URL);
+   - scratch space, and cores and RAM against the request;
+   - the deployed package's checksum.
+3. **The known-answer test (on the session).** Each recipe runs on a tiny bundled input and must give the
+   expected values.
+   - These are the golden fixtures that hold the native ports: one set of truths for both engines (DRY).
+   - It catches what imports cannot, such as a numpy-2 ABI break in an old scipy that only fails when called.
+
+**The report.** `ComputeEnvReport` has:
+- `verifiedAt`;
+- the image and its content hash;
+- fingerprints of the account's user site and of Verbinal's package folder for the image (the modification
+  times of `~/.local/lib/python3.*/site-packages` and `~/.verbinal/analysis/packages/<image>/`, read from
+  the Mac through VOSpace, with no session needed);
+- the recipe package version;
+- the requirements, each `ok`, `missing`, `tooOld`, `broken` or `shadowed`, with what was found;
+- the analyses ready, and those blocked with why.
+
+It is kept on the Mac: a device-only store, declared in the guardrail.
+
+**When it runs:**
+- The first CANFAR analysis on a session that has no valid report runs the live check and the known-answer
+  test first, in the same request. There is no extra cold start: the person asked for an analysis and gets
+  its check with it.
+- **Verify now**, in Settings ▸ AI Compute, on the CANFAR chip, and as `verify_compute_env`.
+- **It is marked stale, never silently trusted,** when:
+  - the image changes;
+  - Verbinal updates the recipe package;
+  - the user-site fingerprint changes;
+  - a run fails with an import or ABI error.
+
+**What the person sees:**
+- **In Settings ▸ AI Compute, an *Analyses* row:**
+  - "✓ Ready for Spec Viewer analyses — verified 10:42 on image X";
+  - or "⚠ 2 analyses blocked: photutils is missing".
+- **In Spec Viewer:**
+  - the CANFAR chip shows the same state;
+  - a blocked analysis says what it needs, in one line.
+- **Every fix goes through one workflow,** *Get Ready for Analyses* (next section). A shadowing package in
+  `~/.local` is explained there, with the existing `clear_user_site` offered (destructive; it waits).
+
+**For assistants:** `verify_compute_env` (it runs the check) and `get_compute_env` (it reads the last
+report). `get_compute_state` gains `analyses: ready | blocked(why) | unverified`.
+
+### Getting ready for analyses (D16, decided 2026-11-04)
+
+One sheet, **Get Ready for Analyses**. It opens from:
+- the CANFAR chip;
+- a blocked analysis's *What's needed*;
+- Settings ▸ AI Compute ▸ Analyses.
+
+It has three numbered steps, all on one page, so the person sees the whole path at once:
+
+```
+┌ Get Ready for Analyses ───────────────────────────────────────────────────────────┐
+│ 1  IMAGE                                                                          │
+│    ● astro-analysis:2026.10      Recommended · has everything                     │
+│    ○ scipy-notebook:1.8          missing photutils                                │
+│    ○ myimage:dev (yours, now)    missing specutils, photutils · astropy too old   │
+│    ○ survey-tools:3.2            not looked inside yet — Look inside (~2 min)     │
+│      Choose another image…                                                        │
+│                                                                                   │
+│ 2  READINESS · myimage:dev                       from the image's package list    │
+│    numpy 2.1 ✓   scipy 1.14 ✓   astropy 6.0 ⚠ needs ≥ 6.1                         │
+│    specutils ✗   photutils ✗                                                      │
+│    Analyses: 3 of 9 ready. Fit line profile, Template redshift, Normalize          │
+│    continuum need specutils; Detect sources, Light curve need photutils           │
+│    The analyses on this Mac need none of this.                                    │
+│                                                                                   │
+│    ☐ Install what's missing, for Verbinal's analyses only                         │
+│        astropy>=6.1  specutils>=2.0  photutils>=2.0 · keeps the image's own       │
+│        numpy and scipy · into ~/.verbinal/analysis/packages/… · Show command      │
+│                                                                                   │
+│ 3  [ Get Ready ]   Starts your compute session (myimage:dev, 2 cores, 4 GB)       │
+│    ✓ Session ready   ✓ Installed 3 packages   ✓ Checked   ✓ Tested 9 of 9         │
+│    Ready — verified 10:42                                                         │
+└───────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Step 1 — Verbinal suggests; the person chooses.**
+- **Candidates** come from Image Discovery: images whose cached package lists meet `requirements.json`
+  (the same logic as `find_images_with_packages`). They are ranked as follows:
+  - everything present;
+  - then the fewest missing;
+  - then newer versions of what is needed;
+  - then the images the person has used.
+
+  The first is marked *Recommended*.
+- **The person's current image is always listed**, labelled *yours, now*, ready or not. Their choice is
+  respected, and the sheet shows what that choice means.
+- **Choose another image…** opens the existing image picker.
+- **The choice is the same setting as in Settings ▸ AI Compute.** The sheet is a second face of it, not a
+  copy (DRY).
+- **An image never looked inside** says *Look inside (~2 min)*. That is Image Discovery's probe, a batch job
+  (`allocationBatch`), started by the person.
+- **The image is the person's decision** (AGENTS.md). An assistant can read the suggestions and point at
+  them, and its proposal of an image waits for the person.
+
+**Step 2 — readiness, before anything runs.**
+- **Before the check:**
+  - each requirement shows ✓ present, ✗ missing or ⚠ too old, with versions;
+  - each analysis is ready, or blocked by the package it names;
+  - the source is labelled honestly: "from the image's package list" until a check confirms it.
+- **After a check:**
+  - the label becomes "checked on the session, 10:42";
+  - each package shows where it came from (the image, Verbinal's packages, or `~/.local`), with shadowing
+    called out.
+- **The native analyses** are said to need none of this, so a person who never gets ready loses nothing on
+  the Mac.
+
+**The install option: off until the person ticks it.**
+- **Where it installs.** Not into `~/.local`, but into Verbinal's own folder for that image,
+  `~/.verbinal/analysis/packages/<image content hash>/`:
+
+  ```
+  python3 -m pip install --target <folder> -c <the image's pip freeze> <what is missing>
+  ```
+
+  - The constraints keep the image's own packages (numpy, scipy…) exactly as they are.
+  - The recipes put that folder first on `sys.path`. Nothing else uses it.
+- **Why not `--user`.** It would change every session the person starts with any image of that Python,
+  their own work included. That is the breakage `clear_user_site` exists for. Verbinal's folder changes only
+  Verbinal's analyses, and removing it undoes the install completely.
+- **When the constraints cannot be met** (a package needs a newer numpy than the image has), the sheet says
+  so, names the package, and points to the recommended image. It never upgrades the image's own packages.
+- **Show command** shows the exact command before it runs. Its output is behind *Details*.
+- **The tick is remembered** for that image ("Install what's missing" in Settings ▸ AI Compute ▸ Analyses).
+  When it is ticked, an assistant's `install_analysis_packages` applies. When it is not, the install waits
+  for the person.
+- **Remove Verbinal's packages** is in the readiness view.
+  - It removes that folder.
+  - It is `removeAssistantMade` when an assistant installed them, otherwise the person's own action.
+
+**Step 3 — Get Ready: one button, a visible checklist.**
+- **The steps,** each with its state and time:
+  - start or reuse the session;
+  - install, when ticked;
+  - check the environment (layer 2);
+  - test the analyses (layer 3, the known answers);
+  - then *Ready*, or exactly what is still missing.
+- **One request.** Once the session is up, install, check and test go as a single compute request, with no
+  extra round trips. Cancel stops between steps.
+- **What a pass leaves.** The result is the `ComputeEnvReport`. The CANFAR chip turns *verified*, and the
+  blocked analyses unlock where the person is.
+- **Failures say what and why**, with what to do:
+  - the session cannot reach PyPI;
+  - a package has no wheel for the image's Python;
+  - a known answer is wrong (the report names the analysis and the value).
+
+**The same path from an analysis.** Running a CANFAR analysis on an image that is not ready never sends
+it. The Inspector says "Needs photutils — Get Ready…", which opens the sheet at step 2.
+
+### Guidance: suggestions, the guide rail, workflows
+
+- **`SpecAdvisor`** is a set of pure rules over the project's state, plus the account and environment
+  state. They give suggestions with why, how sure, and an action (an analysis with parameters filled in, or
+  a view change). A suggestion can be dismissed for the project. The advisor only reads.
+- **Examples, each a table-tested rule:**
+  - *No error column.* "σ will be estimated from the continuum's scatter."
+  - *A band is selected on a flux that is not normalized.* "Line measures use a local continuum from the
+    band's edges; or normalize first."
+  - *z is unknown and there are three or more strong lines.* "Redshift from lines."
+  - *A saturated absorption goes below zero.* "The zero level may be wrong" (QWVPDJ).
+  - *The target's peak is above `SATURATE`.* A warning.
+  - *Fewer than three comparison stars.* "Add 5–10 of similar brightness."
+  - *Sampling gaps near 1 day.* An aliasing note.
+  - *Bands are far apart, or apertures differ.* A caution (UULBVK).
+  - *Signed in, and a native Gaussian fit has a χ²ᵣ well above 1.* "Fit line profile on CANFAR (more
+    components, Monte Carlo σ)." Suggestions say when a native result is not enough. Without an account
+    they never advertise CANFAR, apart from the one quiet line (D15).
+- **The guide rail.**
+  - **Guide** shows the chosen task's steps (Q1–Q6), ticked from the state, each pointing at its control
+    with the plan 27 hints.
+  - The tasks *are* workflows. Each step's completion is an advisor predicate named by the step's id.
+  - Steps that need CANFAR show "Sign in" when the person is signed out.
+- **Workflows.** Rewrite `dao-espadons-spectroscopy` and `variable-star-photometry` to use the new
+  analyses, not `run_code`. Add *Measure a spectral line*, *Redshift of a galaxy*, *Light curve of a
+  variable*, *Build an SED* and *A line in a cube region*.
+- **Assistants.** `get_spec_suggestions` returns the very list the person sees.
+
+### Marks on spectra (annotation)
+
+- **A new space.** `Mark.Anchor.Space.spectral` puts x in the canonical SI unit of its axis and y in the
+  source's flux unit. A mark is converted when drawn, so it stays on its feature in every unit.
+- **Two new kinds:** `band` (an x range, full height) and `line` (a vertical line with a label). `callout`
+  and `text` work as they are.
+- **Lines from analyses.** Accepted lines from *Find lines*, *Redshift from lines* or *Template redshift*
+  become `line` marks ("Hα 6562.8 → z 0.0234"), with an assistant's in its own ink (CXU8Q3).
+- **Bands are also measurement windows.** A run records the extents of the marks it used, so editing a mark
+  later never rewrites a past result.
+- **One owner of marks, two places.** `MarkStore` keeps owning marks; `MarkPlace` decides where a `MarkSet`
+  is kept: the device file (as today, with `MarkSync`) or the project folder.
+- **No parallel tool set.** The existing mark tools take `space: "spectral"` and the new kinds.
+- **Apertures** are their own model in the project: an anchor in the sky or in pixels, r, r_in, r_out, and
+  a role (target, comparison or check). They are drawn with `MarkGeometry` and `MarkProjection`. A mark
+  annotates; an aperture measures.
+
+### Where the work is kept: CANFAR storage first
+
+- **A project is a folder.** By default it is `Verbinal-Analysis/<Project name>/` in the person's home (D3).
+
+  ```
+  Verbinal-Analysis/HD 12345 RV/
+    project.json     sources (identity + checksum), units, z, line list, apertures, settings, revision
+    marks/           one MarkSet per source
+    runs/<runId>/    run.json (analysis, engine, version, parameters, inputs) · result.json · log.txt
+    products/        normalized spectra (FITS), tables (ECSV/FITS), figures (PDF/PNG)
+    cache/           inputs fetched for compute (caom:), content-addressed — safe to remove
+  ```
+
+- **The Mac keeps a cache** for offline viewing, with offline edits sent up by plan 45's revision and
+  field-merge primitives. The engine is shared; the project is not a sync collection. The store guardrail
+  gains a third answer: *kept in the person's storage*.
+- **Native analyses follow the project's place.** Their runs and products are written into the project
+  folder, in storage when the project is in storage.
+- **"Keep on this Mac" is the person's choice,** when they create a project or later.
+  - CANFAR runs then stage their inputs in `.verbinal/exec/scratch/<runId>/`, removed after (D4).
+  - Products come back through `ResultDestination` (a new `analysis` area).
+- **Without an account,** projects are kept on the Mac, and the viewer says so once. After signing in, the
+  project's menu offers *Move to CANFAR storage…*, never automatically.
+- **Moving a project is the person's confirmed, reversible action.** An assistant may propose it; the part
+  that removes the old copy always waits.
+
+### Entry points
+
+- **Home:** the *Spec Viewer* tile after Cube Viewer, never locked: "Spectra, photometry & SEDs",
+  `chart.xyaxis.line` (D1). Its `navigate_to` key is `specViewer`.
+- **FITS viewer:** a table spectrum gets *Open in Spec Viewer*; an image gets *Measure photometry…*, with its
+  circle marks offered as apertures.
+- **Cube Viewer:** *Send spectrum to Spec Viewer*, for the spaxel or a box or circle mark.
+- **Research, Storage and Search results:** *Open in Spec Viewer* for products whose `dataProductType` is
+  `spectrum`, and for files.
+- **Routing:** `AppState+ViewerRouting` and `choose_viewer` learn `spec`.
+
+### For assistants (100% parity)
+
+The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecViewer/MCP/`.
+
+| Need | Tool | Kind |
+|---|---|---|
+| Projects and their places | `list_spec_projects` | read |
+| What the viewer shows | `get_spec_view` | read |
+| A spectrum's values, binned, over a range, in any units | `get_spectrum` | read |
+| The plot as shown | `get_spec_image` | read |
+| Every analysis, its engine, its schema, and whether it can run now (and why not) | `list_analyses` | read |
+| A run, or the runs | `get_analysis_run`, `list_analysis_runs` | read |
+| The suggestions the person sees | `get_spec_suggestions` | read |
+| Photometry, light curve, SED tables | `get_photometry`, `get_light_curve`, `get_sed` | read |
+| The compute environment's report / check it now | `get_compute_env` / `verify_compute_env` | read / write (`allocationSessions`) |
+| Open a file, observation, storage path or cube region | `open_spectrum` | live |
+| Range, units, z, line list, overlays, panels, guide | `set_spec_view` | live |
+| Select a source or run | `select_spec_source` | live |
+| Create or change a project; sources; apertures | `create_spec_project`, `update_spec_project` | write |
+| Move a project between places | `move_spec_project` | write (the removal waits) |
+| Each native analysis | `spec_line_measures`, `spec_gaussian_fit`, `spec_smooth`, `spec_resample`, `spec_quick_continuum`, `spec_find_lines`, `spec_redshift_from_lines`, `phot_apertures`, `phot_centroid`, `phot_radial_profile`, `ts_periodogram`, `sed_blackbody`, `cube_region_spectrum`, generated | write (the run record) |
+| Each CANFAR analysis | `spec_normalize_continuum`, `spec_template_redshift`, `spec_fit_line_profile`, `spec_radial_velocity`, `spec_stack_epochs`, `phot_detect_sources`, `phot_light_curve`, `phot_calibrate`, `sed_fit`, generated | write (`allocationSessions` + `addToStorage`) |
+| Images ranked for analyses, with what each lacks | `suggest_analysis_images` | read |
+| Install what is missing into Verbinal's package folder for the image | `install_analysis_packages` | write (`addToStorage`; applies only when the person ticked the option, else waits) |
+| Remove Verbinal's packages for an image | `remove_analysis_packages` | write (`removeAssistantMade` when an assistant installed them) |
+| Collect SED photometry | `sed_collect` | write (`notesAndSaved`) |
+| Marks on spectra | the existing mark tools, `space: "spectral"` | as today |
+| Figure, table | `export_spec_figure`, `export_analysis_table` | write |
+| Guided tasks | `use_workflow` | as today |
+
+- CANFAR analysis tools take `wait` (as `run_code` does). Native ones answer at once.
+- Every analysis tool is generated from its descriptor, so a descriptor without a tool cannot exist.
+  `AgentToolCatalogParityTests`, `ToolMapTests` and the parity doc hold it.
+- Typed tools beat `run_code` for an assistant: fewer tokens, fewer errors, the same result each time
+  (FPG39R, U3X8EN).
+
+## How it is built (Pragmatic principles, applied)
+
+- **DRY. One of each:**
+  - one descriptor for the form, the tool, the dispatch, the provenance and the manual;
+  - one `requirements.json` for the manifest check, the live check and the install fix;
+  - one set of golden truths for the native tests, the recipe tests and the session's known-answer test;
+  - one unit model, one spectrum model, one mark store, one renderer;
+  - one compute channel, and one revision primitive.
+- **Orthogonality:**
+  - The viewer does not know engines (`AnalysisRunner`).
+  - Engines do not know the UI.
+  - The place is a strategy (`ProjectPlace`).
+  - Display transforms never change data.
+  - The advisor only reads.
+  - Account state reaches the area as one value (`SpecAccess`), not as checks scattered through the views.
+- **SOLID:**
+  - *S:* readers, store, runner, engines, environment checker, advisor and renderer each have one job.
+  - *O:* registries of descriptors, readers and line lists.
+  - *L:* every engine honours the run contract, and every `SpectrumReading` the reader contract, held by
+    shared conformance suites.
+  - *I:* `SpectrumReading`, `AnalysisEngine`, `ProjectPlace`, `PlotSeries`, `EnvironmentProbe`.
+  - *D:* protocols injected by `AppState`, which grows only through `SpecViewer/MCP/AppState+SpecTools.swift`.
+- **One engine per analysis.** The same algorithm is never written twice. A port is pinned to its library
+  by golden tests, so it is a faithful copy, not a second version of the truth.
+- **Design by contract.** Parameters are checked against their descriptor before a run. Recipes check again,
+  and so does the environment report: a blocked analysis is never sent.
+- **Tracer bullet through the riskiest path.**
+  - Tier 2 ends with: open an `_x1d`, run the environment check, run *Fit line profile* on CANFAR, and see
+    the mark, the result and the run record in the project in VOSpace, by hand and through MCP.
+  - The native analyses come after it.
+- **Prototypes to learn, thrown away.** Spike 0.4: the renderer at 10⁶ points, the compute round trip, a
+  `caom:` fetch, and `env.check` on two real images.
+- **Don't program by coincidence.** Synthetic truths and calibrated σ (68% within 1σ over 200 draws), plus
+  golden parity with the libraries.
+- **Reversible.** Append-only runs, explicit removal, movable projects, a removable cache, and installs
+  undone with `clear_user_site`.
+- **No broken windows.** The 600-line budget, tools in their area, and stores declared.
+- **Honest about time and state.** The environment is never assumed: "verified 10:42" or "not verified",
+  never a silent pass.
+
+## Steps
+
+**Tier 0 — groundwork (no UI change)**
+- 0.1 **Real products.** Fixtures from DAO, ESPaDOnS (CADC), HST `_x1d`, JWST `x1d`, SDSS, a CADC cube, a
+  1D-image spectrum and an image of rows.
+- 0.2 **Units.** Move `SpectralUnit` and its kin to VerbinalKit, and add `FluxUnit`, air↔vacuum and velocity
+  conventions. Switch Search and `CubeWCS` to use them.
+- 0.3 **`Spectrum1D` and its readers**, with a conformance suite. The FITS viewer's table plot runs through
+  it.
+- 0.4 **Spikes**, each with numbers written into this plan:
+  - the renderer at 10⁶ points;
+  - the round-trip latency at 5 s and 1 s polls;
+  - a `vos:` read in place and a `caom:` fetch from the session;
+  - an `env.check` prototype on two real CANFAR images, to see what is really in them, user site included.
+
+**Tier 1 — the viewer**
+- 1.1 `AppMode.specViewer`, the tile (never locked), `navigate_to`, routing, `describe_app`, `list_apps`.
+- 1.2 `SpecViewerModel` and its views: sources, plot, overview, cursor, units, z, line lists (D7), error
+  band, orders, mask.
+- 1.3 Projects: the model and `SpecProjectStore` with `ProjectPlace`; the cache with revision; the third
+  store answer; `SpecAccess` (account, compute and environment states into one value).
+- 1.4 Marks on spectra and `MarkPlace`.
+- 1.5 Entry points.
+- 1.6 MCP read and live tools, `get_spec_image`, AX targets, parity rows.
+
+**Tier 2 — CANFAR analyses and the environment check (the tracer bullet)**
+- 2.1 `AnalysisDescriptor`, its registry and `AnalysisRunner`; schema and manual generation; `FixtureEngine`.
+- 2.2 `verbinal_analysis`: the envelope, `requirements.json`, the self-checksum, `env.check`, the
+  known-answer test, and pytest (D9).
+- 2.3 `CanfarEngine`:
+  - deploy and redeploy;
+  - inputs (`vos:`, `caom:`, staged);
+  - submit, then adaptive polling;
+  - the envelope, cache, atomic products and provenance;
+  - `ComputeRun.purpose`.
+- 2.4 Environment verification:
+  - the manifest layer;
+  - the live layer and the report store;
+  - the stale triggers (image, package version, user-site fingerprint, import errors);
+  - the Settings ▸ AI Compute *Analyses* row and the CANFAR chip;
+  - the *Get Ready for Analyses* sheet:
+    - suggested images, ranked, with the person's own always listed;
+    - readiness before and after the check;
+    - the install option into Verbinal's package folder, constrained to the image, remembered per image;
+    - the Get Ready checklist as one request;
+    - Remove Verbinal's packages;
+  - `verify_compute_env`, `get_compute_env`, `suggest_analysis_images`, `install_analysis_packages`,
+    `remove_analysis_packages`.
+- 2.5 First recipe: `spec_fit_line_profile`. Then `spec_normalize_continuum` and `spec_template_redshift`.
+- 2.6 The Inspector: the analyses list grouped by engine, the form, run and cancel, the result, residuals,
+  the runs table, *Show code*, *Copy as Python*.
+- 2.7 Generated MCP analysis tools; proposals; session-log entries.
+
+**Tier 3 — native analyses (everyone)**
+- 3.1 `scripts/spec-golden/make_golden.py` and its fixtures; a golden test harness in VerbinalKit.
+- 3.2 Spectrum ports: smooth, resample, line measures (live), Gaussian fit, quick continuum, find lines,
+  redshift from lines, σ-clipped statistics.
+- 3.3 Photometry ports: apertures with exact overlap, centroids, radial profile.
+- 3.4 Periodogram, blackbody fit, cube region spectrum.
+- 3.5 The no-account experience:
+  - CANFAR analyses hidden behind one line (D15);
+  - projects on the Mac;
+  - *Move to CANFAR storage…* after sign-in;
+  - the AX and `capture_view` checks of both states.
+- 3.6 Acknowledgements in Legal and in the manual (BSD-3-Clause notices).
+
+**Tier 4 — guidance**
+- 4.1 `SpecAdvisor`, the suggestions list and `get_spec_suggestions`.
+- 4.2 The guide rail from workflows, with hint pointing.
+- 4.3 The two workflows rewritten and five new ones.
+
+**Tier 5 — photometry**
+- 5.1 Photometry mode: the image pane (reusing `FITSRenderEngine`), an image series by time and filter.
+- 5.2 Apertures: the model, drawing and editing, circle marks offered as apertures, MCP.
+- 5.3 CANFAR `phot_detect_sources`, `phot_light_curve`, `phot_calibrate`; the light-curve chart; the
+  native periodogram on it.
+
+**Tier 6 — radial velocities and SEDs**
+- 6.1 CANFAR `spec_radial_velocity` and `spec_stack_epochs`; the RV chart.
+- 6.2 `sed_collect` through the Search clients (VizieR, NED's new API; cached, few queries); the SED chart;
+  native `sed_blackbody`; CANFAR `sed_fit`.
+
+**Tier 7 — finishing**
+- 7.1 Figures and tables.
+- 7.2 Documentation: the manual chapter in English and French, the glossary, shortcuts, ARCHITECTURE.md,
+  the area README, AGENTS.md if the tool-count wording changes, README, CHANGELOG.
+- 7.3 QA handout 56. It covers:
+  - Q1–Q6 signed out and signed in;
+  - an unverified environment, a missing package, a shadowed package and a broken ABI;
+  - both places, a cold session, offline;
+  - an assistant doing each question alone.
+- 7.4 Release 1.4.3, with one tag.
+
+## Tests
+
+- **VerbinalKit:**
+  - units;
+  - readers;
+  - decimation keeps extrema;
+  - `Spectrum1D`;
+  - the cube region sum;
+  - **golden parity of every native analysis**;
+  - live measures within the frame budget (generous in CI).
+- **Python:**
+  - recipes against synthetic truth with calibrated σ;
+  - edge cases;
+  - the envelope schema;
+  - `env.check` against fake environments: missing, too old, shadowed, broken import;
+  - the self-checksum;
+  - the CI job regenerates the golden fixtures and fails on drift.
+- **Runner and engines:**
+  - cache keys and typed failures;
+  - a reaped session and a request run twice (append-only, atomic products);
+  - staging cleaned up;
+  - a blocked analysis never sent.
+- **Environment:**
+  - the report from each layer;
+  - the stale triggers;
+  - the *Analyses* row and the chip for every state;
+  - the image ranking (everything present, fewest missing, newer, used);
+  - the install builds `--target` with the image's constraints, and never touches `~/.local` or the
+    image's own versions;
+  - an unmeetable constraint names the package and points to the recommended image;
+  - an assistant's install applies only with the person's tick, otherwise it waits;
+  - removing Verbinal's packages undoes an install completely.
+- **Access:** `SpecAccess` for each account state, against what the Inspector shows (the one quiet line) and
+  what `list_analyses` says (all, with reasons).
+- **Advisor:** state → suggestions, as tables, including signed out (no CANFAR advertising).
+- **MCP:**
+  - catalogue parity and the tool map;
+  - each schema equal to its descriptor;
+  - the proposals' kinds.
+- **UI:**
+  - an XCUITest tour of Q2 signed out (live measures) and signed in (CANFAR fit);
+  - `capture_view` checks;
+  - the minimum window size.
+
+## Review of this plan (second pass, 2026-11-04)
+
+What changed, and why:
+
+1. **A file drop cannot follow the mouse.** Five-second polls, `/arc` propagation and cold starts make a
+   live measurement impossible through CANFAR. → Native analyses do the live, interactive work for
+   everyone. CANFAR does the heavy, authoritative and batch work.
+2. **Two engines for one measurement would give two truths.** → One engine per analysis. A quick method
+   and a full method are two analyses with two names. Ports are pinned to their libraries by golden tests,
+   and runs record their engine.
+3. **The no-account path was "view only",** too thin for students, outreach and a first look. → Native
+   analyses: line measures, a Gaussian fit, aperture photometry, a periodogram, a blackbody, from the
+   libraries astronomers already trust.
+4. **Option 1 or 2.** → Option 2, chosen by the person: one open tile (D14), with the one quiet line for a
+   signed-out person (D15).
+5. **The plan trusted the image manifest for packages.** But it cannot see `~/.local`, which shadows the
+   image (the reason `clear_user_site` exists), and an import that works can still compute wrongly. → Three
+   layers of verification, a report, stale triggers, and fixes that are the person's.
+6. **The first verification would cost a cold start of its own.** → It rides along with the first analysis
+   that needs it.
+7. **Recipe files in the person's home can be edited.** → The package checks its own files at import, and
+   the app redeploys on a mismatch.
+8. **A session can be reaped mid-run, and a request may run twice.** → Append-only runs and atomic products.
+9. **Ports of BSD code need their notices.** → Acknowledgements in Legal and in the manual.
+10. **The first pass mentioned the Notebook add-on.** → Removed. This plan depends only on Verbinal and
+    Remote Compute.
+11. **The tracer bullet stays on the riskiest path,** CANFAR, before the native tier.
+12. **An assistant would see nothing of what is hidden from the person.** → `list_analyses` lists every
+    analysis with its availability and reason.
+13. **iOS, later.** The native analyses live in VerbinalKit, so a later iOS Spec Viewer gets them without
+    a port. That is not a goal for 1.4.3.
+14. **(D16) Installing with `--user` would change the person's own work too.** → Verbinal's packages go into
+    its own folder for each image, constrained to the image's versions, and can be removed whole. The
+    person's chosen image is always shown with what it lacks, beside the suggested ones.
+
+## Decisions
+
+D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's own choices.
+
+- **D1. Name and tile.**
+  - **Recommended:** *Spec Viewer*, never locked, "Spectra, photometry & SEDs".
+- **D2. Which analyses are native.**
+  - **Recommended:** the list in "Native analyses": the cheap, well-defined, interactive functions of
+    specutils, photutils and astropy.
+  - Everything iterative, batch, data-heavy, or needing ephemerides or templates is CANFAR.
+- **D3. Where projects go in storage.**
+  - **Recommended:** `Verbinal-Analysis/<project>/` at the top of the home folder; another folder can be
+    chosen for any project.
+  - *Alternative:* inside `Verbinal-Results/analysis/`.
+- **D4. A project on the Mac, and CANFAR analyses.**
+  - **Recommended:** inputs are staged in `.verbinal/exec/scratch/<run>/` for the run and removed after it,
+    said before the first run.
+  - *Alternative:* CANFAR analyses only for projects in storage.
+- **D5. What the recipes need.**
+  - **Recommended:** numpy, scipy, astropy, specutils and photutils, at minimum versions in
+    `requirements.json`, verified as above, and fixed through *Get Ready for Analyses* (D16).
+  - *Alternative:* a Verbinal analysis image, which needs compute-image spec work.
+- **D6. The reference catalogue for zero points.**
+  - **Recommended:** Gaia DR3 synthetic photometry, then Pan-STARRS or APASS by band.
+- **D7. Line lists.**
+  - **Recommended:** curated lists in the repository, with sources cited; Splatalogue and NIST later.
+- **D8. Collecting SED photometry.**
+  - **Recommended:** in the app, through the Search area's clients, so it works without an account.
+- **D9. CI for the science.**
+  - **Recommended:** a GitHub Actions job (Ubuntu, pinned pip packages) that runs the recipe tests and
+    regenerates the golden fixtures, failing on drift.
+  - Reference data: synthetic, plus 2–3 public CADC spectra with published values. The person names the
+    stars.
+- **D10. iOS.**
+  - **Recommended:** not in 1.4.3.
+- **D11. The guide's default.**
+  - **Recommended:** on for a person's first project, then as they leave it.
+- **D12. Permission kinds for analyses.**
+  - **Recommended:** the existing kinds.
+  - *Alternative:* a new kind, "Run Verbinal's analyses", so the person can allow vetted recipes but ask
+    for `run_code`.
+- **D13. Warming compute.**
+  - **Recommended:** opening Spec Viewer never starts a session. The first run says what it starts.
+- **D14. One tile or two — decided 2026-11-04: one tile.** Spec Viewer is open to everyone, and the CANFAR
+  analyses appear on the same screen once they can run.
+- **D15. What a signed-out person sees of the CANFAR analyses — decided 2026-11-04: option (a).** One quiet
+  line at the end of the Analyses list, "More analyses run on CANFAR — Sign in", with nothing else listed.
+  An assistant still sees every analysis, with why it cannot run.
+- **D16. Images and installing — decided 2026-11-04.**
+  - Suggest the images that are ready, and let the person choose their own.
+  - Show what is missing and what is ready for analysis.
+  - Install what is missing when the person ticks the option.
+  - All of it in one clear workflow: *Get Ready for Analyses*.
+  - The plan installs into Verbinal's own folder for the image, constrained to the image's versions, not
+    into `~/.local`.
+
+## References: ADASS XXXVI posters (Perth, November 2026)
+
+These are kept for later reference, as the person asked. The source is the poster browser at
+`~/Downloads/spoters_adass26` (repository `szautkin/adass_26_posters`):
+- abstracts are in `src/data/posters.json` (from Pretalx);
+- the board photos' OCR is in `raw/ocr/` (`src/data/photo-map.json` maps photo → code).
+
+Each poster's page is `https://pretalx.adass.org/adass2026/talk/<CODE>/`.
+
+| Code | Poster | Authors | What we take | Where |
+|---|---|---|---|---|
+| VPGBBE | Exploring Roman Space Telescope Data in the Cloud: Integrating ipyaladin and Jdaviz in the Roman Research Nexus | T. Donaldson et al. (STScI) | Connected views (image ↔ spectrum ↔ table, selections synced); "any mix of point-and-click and scripting via a Python API" is our UI ↔ MCP parity; Jdaviz (Specviz, Cubeviz) is the closest reference tool | linked panels, entry points, parity |
+| HTF7EV | grex: A Python Pipeline for SOFIA/GREAT Spectral Data Reduction | J. L. Verbena, C. Buchbender (Köln) | "One row, one spectrum": what is derived (masks, weights, metrics) travels with the spectrum; windows declared in physical units (velocity) and converted through each spectrum's own WCS; baselines guarded by automatic line detection; configuration only, stages rebuilt only when changed | `Spectrum1D`, bands in SI, continuum recipe, run cache |
+| QWVPDJ | Modeling the sky in VLT/ESPRESSO spectra | S. Di Stefano, G. Lacopo | Running-median continuum/sky model; the zero-level problem in saturated absorption | continuum recipe, advisor rule |
+| H3RAWD | The ALMA spectral line search is now online | F. Stoehr et al. (ESO, JAO, NAOJ, NRAO) | Detected lines made searchable, with honest caveats (wrong z guesses, incompleteness): "use your own scientific judgement" | redshift analyses return alternatives and confidence; accepting lines is the person's. (DER_SNR, a native measure, is Stoehr et al. 2008) |
+| UULBVK | A reproducible workflow for multi-frequency radio continuum spectral mapping | C. Murugeshan, J. Collier (AusSRC) | Sanity checks that *warn*; uncertainty and goodness-of-fit products always; reproducible | advisor cautions, χ²ᵣ and σ on every fit, Copy as Python |
+| WXZLEG | Disentangling AGN and stellar contributions to the Cosmic SED (GAMA, SWAG-X, EMU, eFEDS) | Kavin Kumar N R et al. (ICRAR) | SED from X-ray to radio in one view; "no single band or technique identifies all AGN" | SED mode, `sed_fit` |
+| D3GNAM | A Configurable and Reusable Batch-Processing Pipeline for Time-Domain Astronomical Data | Linying Mi | Modular steps with defined inputs, outputs, parameters and quality metrics; provenance per step; rerun one stage | run model, runs table, Run again |
+| XWZK7V | NED's new API | Xiuqin Wu (IPAC) | Use NED's new API: the old one is deprecated and misses data since Jan 2026 | `sed_collect` |
+| LFJZE3 | VizieR versus increasing bot scraping | G. Landais, G. Mantelet, P. Fernique (CDS) | Be a good client: cache, few queries | `sed_collect`, `phot_calibrate` |
+| CXU8Q3 | Astellum: A Morphological Feature Annotation Tool for Astronomy Outreach | Amy Tang, Junsheng He | Annotations kept in ICRS and reprojected; AI-assisted readings, *human-reviewed*; outreach users without accounts | marks, an assistant's marks reviewed, the native no-account path |
+| U3X8EN | Beyond XMMGPT: Agentic AI for Science Operations Centres | A. Ibarra et al. (ESA) | The LLM orchestrates trusted scientific tools rather than reproducing them; schema validation, human oversight, provenance | typed analysis tools, not `run_code` |
+| FPG39R | MANNA: an MCP Architecture for NOIRLab, NRAO, and additional Archives | Dan Gause | Structured MCP access improved efficiency for every model tested | tool design |
+| QSYMQC | Bring Your Own Model: Treating AI as a Replaceable Part of the Science Platform | Serhii Zautkin | The data should not move; the model is a replaceable part | CANFAR next to the data in VOSpace; agent-agnostic MCP |
+| CDFZ9G | How Should We Build the Next Generation of Science Platforms? | J. Ballester Arenas (ESA) | Bring the code to the data | CANFAR storage first |
+| ZRC3FQ | The NEOCC Observations Analysis Tool | D. Oliviero, E. Alonso Peleato, F. Gianotto (ESA) | Interactive residual plots with filtering and statistics | residual panel under every fit |
+| GHWH8H | A new CARTA controller for scalable deployment across regional centres | Angus Comrie | CARTA's spectral profiler as a reference for region spectra | Q6 |
+| VTTC3P | VROOM-SBI: Amortized Bayesian QU-Fitting | P. Jagannathan, Arpan | Calibrated uncertainties, model comparison | σ calibration tests; later: polarization |
+| SHQ98B | The FIFI-LS Pipeline at the SOFIA Data Center | Aaron Bryant | Science-ready products generated automatically | products; later: telluric |
+| MNGQUJ | ATRAN_SDC — Modelling Atmospheric Transmission Spectra | Aaron Bryant | Telluric transmission models | later: a telluric overlay |
+| L8WEQ3 | RAIL: Photometric Redshifts for LSST and Beyond | J. Scora et al. | Plug-in wrappers so algorithms fit one workflow; answers as PDFs | the descriptor (open/closed); later: photo-z |
+| 8FYXLW | AstroPhot | Connor Stone | Forward-model photometry | later |
+| 9ZAVQS | Visualizing Multiband Data in HSV Colour Space | Hansen Jiang et al. | Multiband display of spectral differences | later: photometry mode |
+| XZAGQJ | ThumP! | Lukas Steinwender | Fast grids for inspecting many objects | later: light-curve triage |
