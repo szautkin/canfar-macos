@@ -1,8 +1,8 @@
 # Plan 55 — Spec Viewer: spectra, photometry, and what is measured from them
 
 **Status: planned on branch `1_4_3`** (from `main` at `ced7bb4d`, tag `v1.4.2`, verified equal to
-`origin/main` after a fetch). Every decision is taken. D14–D16 are the person's own choices; D1–D13 take their recommendations
-("looks good, proceed", 2026-11-04). Tier 0 has started.
+`origin/main` after a fetch). D1–D16 are decided: D14–D16 by the person, D1–D13 as recommended ("looks good, proceed",
+2026-11-04). D17 (NED) is open. Tier 0 is done, but for a second compute image's check.
 
 History:
 - **2026-11-04, first pass.** The plan was written.
@@ -149,7 +149,7 @@ Words used here:
 | Native analyses (on this Mac) | yes | yes | yes |
 | CANFAR analyses | hidden; one quiet line: "More analyses run on CANFAR — Sign in" (D15) | listed, each saying what it needs: "Choose a compute image", "Verify the environment", "Needs photutils ≥ 2.0" | yes |
 | Where a new project goes | this Mac, said so | CANFAR storage (or the Mac, by choice) | CANFAR storage (or the Mac, by choice) |
-| Collecting SED photometry (VizieR, NED: public) | yes | yes | yes |
+| Collecting SED photometry (VizieR catalogues: public) | yes | yes | yes |
 
 **Option 1 or option 2 (D14).** The person asked which of these fits, and chose option 2.
 
@@ -182,7 +182,7 @@ Within option 2, "hide" is taken literally for the person:
 | Q2 | "What is the EW of Li 6708? The flux of Hα?" | Drag a band. *Line measures* show flux, EW, centroid, FWHM and S/N **live while dragging**. *Gaussian fit* (1 component) gives values ± σ from the covariance | *Fit line profile*: 1–3 Gaussian or Voigt components with Monte Carlo σ, χ²ᵣ and residuals; it starts from the native fit |
 | Q3 | "Does this star's RV change?" | — (needs barycentric correction and many epochs) | *Radial velocity*: CCF against a template or epoch 1 with barycentric correction, then the RV-against-time chart; *Periodogram* is native |
 | Q4 | "Is this star variable?" | *Aperture photometry* on one image (exact overlap, annulus background, CCD-equation σ). *Periodogram* of a light curve the person brings | *Light curve from images*: WCS-aligned, ensemble-differential photometry over a series, next to the data; then the native *Periodogram* and phase fold |
-| Q5 | "What is this source's SED?" | *Collect photometry* (VizieR, NED's new API), plotted as νFν; *Blackbody fit* (1 component) | *Fit SED*: two components, a modified blackbody, a power law plus blackbody, with Monte Carlo σ |
+| Q5 | "What is this source's SED?" | *Collect photometry* (VizieR catalogues: Gaia, 2MASS, AllWISE, GALEX, Pan-STARRS, SDSS), plotted as νFν; *Blackbody fit* (1 component) | *Fit SED*: two components, a modified blackbody, a power law plus blackbody, with Monte Carlo σ |
 | Q6 | "What is the spectrum of this region of my cube?" | *Send spectrum to Spec Viewer* (sum or mean over a box or circle mark), then the native line measures | *Fit line profile* on it |
 
 Each question is a guide-rail task and a workflow (tier 4). The steps that need CANFAR say so and offer
@@ -776,8 +776,37 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     points.
   - All 300 three-point lines and the one-point spike are kept.
   - Drawing takes 1.4 ms per frame at @2x, against 17.5 ms for all 10⁶ points as one path.
-- **0.4b–d need the person.** The compute round trip, a `caom:` fetch from a session, and `env.check` on two
-  images need the person signed in, with Verbinal built and connected.
+- **0.4b Round trip (measured 2026-11-04,** warm session on `verbinal-execution:0.0.2`, 4 cores, 8 GB).
+  - Submit: 1.2 s (one sessions call plus one storage PUT). The first run of an app launch takes 3.9 s,
+    because the folder tree is checked first.
+  - Pickup by the watcher: under 1 s.
+  - A trivial `print`: 1.8 s, which is Python start with the user site on `/arc`.
+  - The result is readable about 2 s after it is written.
+  - **A trivial run takes about 4–6 s end to end with 1 s polls.** Importing astropy, specutils and
+    photutils adds about 3 s, so a real analysis takes 5–10 s.
+  - This confirms the split: anything that follows the mouse is native, and CANFAR batches its steps (Get
+    Ready's install, check and test go as one request). Adaptive polling is worth it, since each poll is one
+    storage GET of about 0.5 s and a 404 until the result exists.
+- **0.4c Data without moving it (passed).**
+  - A FITS file in the person's storage was read in place on the session (a WFC3 `_drz`, 6 HDUs, header in
+    0.42 s).
+  - CADC DataLink was asked from the session (2.1 s), and the ESPaDOnS product fetched with the person's
+    proxy certificate: 10.3 MB in 0.78 s (13 MB/s) from `cadc-west-01…/raven/files/cadc:CFHT/1525350i.fits`.
+    Its header matches what the Swift reader found.
+  - So a `caom:` source never passes through the Mac.
+- **0.4d `env.check` prototype on `verbinal-execution:0.0.2` (passed).**
+  - Python 3.11.15 in `/opt/venv`: numpy 2.4.6, scipy 1.17.1, astropy 8.0.1, **specutils 2.4.0**,
+    **photutils 3.0.0**, matplotlib 3.11.1, astroquery 0.4.11 and pyvo 1.9.1, all loaded from the image.
+    lmfit and emcee are absent, so the recipes must not need them.
+  - The known answers came out right: EW 2.5066, centroid 6563.000, aperture sum 25132.6, Lomb–Scargle
+    period 2.5, and 1 Jy at 5500 Å = 9.9105e-13 erg s⁻¹ cm⁻² Å⁻¹. That last value is the one the Swift
+    `FluxUnit` test asserts: native and CANFAR already agree.
+  - The proxy certificate is present on the session.
+  - The account has user sites for `python3.11`, `python3.12` and `python3.6` in `~/.local/lib`. This is
+    the shadowing risk the live check exists to catch, and why D16 installs into Verbinal's own folder.
+  - **specutils 2 deprecates `Spectrum1D` for `Spectrum`;** the recipes use `Spectrum`.
+  - A second image is still to check, chosen by the person: probes are headless jobs, which the person's
+    rule reserves for them to direct.
 - **Blocker, resolved the same day.** Xcode 27.2 needs its Metal Toolchain downloaded (`xcodebuild
   -downloadComponent metaltoolchain`) before the app builds at all. The person downloaded it, and the Debug
   build is back where the `verbinal-canfar` MCP config points.
@@ -846,7 +875,7 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
 
 **Tier 6 — radial velocities and SEDs**
 - 6.1 CANFAR `spec_radial_velocity` and `spec_stack_epochs`; the RV chart.
-- 6.2 `sed_collect` through the Search clients (VizieR, NED's new API; cached, few queries); the SED chart;
+- 6.2 `sed_collect` through the Search area's VizieR client (cached, few queries; NED only if D17); the SED chart;
   native `sed_blackbody`; CANFAR `sed_fit`.
 
 **Tier 7 — finishing**
@@ -903,6 +932,62 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   - an XCUITest tour of Q2 signed out (live measures) and signed in (CANFAR fit);
   - `capture_view` checks;
   - the minimum window size.
+
+## What the person's own guides require (third pass, 2026-11-04)
+
+The person keeps standing rules for every assistant in Verbinal: their guide tools, read in full at the
+start of each session. Six bear on this plan. What each changes:
+
+- **`spectral_line_measurement_pitfalls`** (from a JWST NIRSpec replication). These become requirements of
+  the analyses, native and CANFAR alike, each with a test:
+  1. **σ comes from the per-channel error array**, never from the spectrum's scatter, whenever the file
+     has one.
+     - The scatter is used only when there is no error array, and the result says so.
+     - **The advisor flags an inflated error array** (σ well above its local median inside the band): a
+       ~9× inflation turned a "10σ line" into S/N 1.2.
+     - Looking at data generates hypotheses; the errors adjudicate them.
+  2. **Fits run on scaled parameters.** The flux is normalized (e.g. ×10²¹) and the wavelength fitted as an
+     offset from the band's centre. Unscaled, a Gaussian fit mixes amplitudes near 1e-21 with wavelengths
+     near 5, and diverged. A golden test fits a 1e-21 line.
+  3. **The instrumental width is shown.** From the resolving power (`R`, from the header or the person), the
+     instrumental FWHM is drawn at the cursor. A line narrower than it is "unresolved", never dismissed or
+     accepted for narrowness alone.
+  4. **The method is reported with the S/N.** A free-σ Gaussian gives a lower S/N than a matched narrow-band
+     measure on the same line (2.9 against 6.2). The result card shows both, and error bars use the
+     conservative one.
+  5. **RA offsets wrap:** ((a − b + 180) mod 360) − 180. This is a kit function, used by apertures, cube
+     regions and every offset in the sky; a test uses CRVAL1 −170.894 against RA 189.106.
+  6. **Photometry checks for a pedestal.**
+     - The background is always an annulus median, and is never left out.
+     - Neighbours are rejected with the product's segmentation map when it has one (`segm.fits`, through
+       DataLink).
+     - The advisor warns when the background is a large share of the aperture sum. A mosaic's 21.5 nJy/pixel
+       made a 0.91 nJy source read as 131 nJy.
+- **`canfar_storage_and_network_facts`.**
+  - On the session, `urllib` works where `curl` and `wget` are absent. Products are fetched straight to
+    `/arc`, at about 45 MB/s for large files (13 MB/s measured for a 10 MB one, 0.4c).
+  - Never staged through the Mac.
+  - Storage room is read from `get_storage_quota`, never `disk_usage`, which reports the cluster's capacity.
+    Quoted as 200 GB decimal.
+- **`verbinal_three_tier_data_model`.**
+  - The viewers cannot read CANFAR storage. A project kept in storage is shown from the Mac's cache, filled
+    by the app's own storage client.
+  - A source too large for the Mac is cut on CANFAR (the subcube bridge: a spectral window, or a region's
+    spectrum), and only the cut travels.
+  - A large cube in Q6 is extracted on CANFAR.
+- **`storage_rules`.** Work goes to the person's storage, in a folder named for the work. This is D3, with
+  the folder named from the project's title.
+- **`headless_jobs_rules`.**
+  - No headless job unless the person directs it; `run_code` always. The analyses use `run_code`'s channel
+    only.
+  - An Image Discovery probe is a headless job, so *Look inside* in Get Ready is the person's own click.
+    An assistant never starts a probe unless the person asks.
+- **`cds_vizier_queries`.**
+  - CDS is reached only through `vizier_cone_search`, and only Verbinal's tools and CADC or VizieR mirrors
+    may use the network. **SED collection is therefore VizieR catalogues only:** Gaia DR3, 2MASS, AllWISE,
+    GALEX, Pan-STARRS and SDSS, cone-searched by the existing client, with every point's catalogue cited.
+  - NED's new API (XWZK7V) waits on the person (D17).
+  - Zero points (D6) come from Gaia DR3 through the same tool.
 
 ## Review of this plan (second pass, 2026-11-04)
 
@@ -967,6 +1052,11 @@ D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's
   - **Recommended:** curated lists in the repository, with sources cited; Splatalogue and NIST later.
 - **D8. Collecting SED photometry.**
   - **Recommended:** in the app, through the Search area's clients, so it works without an account.
+  - Narrowed on 2026-11-04 by the person's `cds_vizier_queries` rule: VizieR catalogues only.
+- **D17. NED as a source of SED photometry (open).**
+  - The person's rule allows only Verbinal's tools and CADC or VizieR mirrors on the network.
+  - **Recommended:** not in 1.4.3. VizieR's catalogues cover the bands Q5 needs.
+  - Adding NED's new API (XWZK7V) would be a new sanctioned service, and that is the person's decision.
 - **D9. CI for the science.**
   - **Recommended:** a GitHub Actions job (Ubuntu, pinned pip packages) that runs the recipe tests and
     regenerates the golden fixtures, failing on drift.
