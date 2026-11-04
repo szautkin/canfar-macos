@@ -107,6 +107,27 @@ final class ViewerLayoutTests: XCTestCase {
         return found
     }
 
+    /// Spec Viewer with a spectrum open: its list, its plot and what was read
+    /// all fit, in a short window too (plan 55 tier 1.2).
+    func testSpecViewerWithASpectrumFits() async throws {
+        let state = AppState()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString).csv")
+        var text = "wavelength [nm],flux (Jy),err\n"
+        for i in 0..<2000 { text += "\(400 + Double(i) * 0.1),\(1 + sin(Double(i) / 30)),0.05\n" }
+        try Data(text.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        await state.specViewer.open(url)
+        for _ in 0..<200 where state.specViewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNotNil(state.specViewer.plot)
+        state.currentMode = .specViewer
+        for size in windows {
+            laidOut(ContentView().environment(state), in: size) { host in
+                XCTAssertEqual(controlsOutsideTheirPanes(host), [], "\(Int(size.width))×\(Int(size.height))")
+                assertSplitsFit(in: host, size)
+            }
+        }
+    }
+
     private func spin(_ seconds: TimeInterval) {
         let until = Date().addingTimeInterval(seconds)
         while Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }

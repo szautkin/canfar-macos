@@ -47,6 +47,16 @@
         }
       }
     },
+    "%@ — as the file" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — comme le fichier"
+          }
+        }
+      }
+    },
     "%@, %@ km/s" : {
       "localizations" : {
         "fr" : {
@@ -100,6 +110,26 @@
         }
       }
     },
+    "Auto Flux" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux automatique"
+          }
+        }
+      }
+    },
+    "Band %@–%@ %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bande %@–%@ %@"
+          }
+        }
+      }
+    },
     "Choose a spectrum: a FITS file, or a CSV or ECSV table" : {
       "localizations" : {
         "fr" : {
@@ -110,12 +140,42 @@
         }
       }
     },
+    "Clear Band" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer la bande"
+          }
+        }
+      }
+    },
     "Could not read %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de lire %@"
+          }
+        }
+      }
+    },
+    "Flux unit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unité de flux"
+          }
+        }
+      }
+    },
+    "Frequency" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquence"
           }
         }
       }
@@ -200,6 +260,16 @@
         }
       }
     },
+    "Preparing the plot…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparation du graphique…"
+          }
+        }
+      }
+    },
     "Read as" : {
       "localizations" : {
         "fr" : {
@@ -220,12 +290,42 @@
         }
       }
     },
+    "Relative flux" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux relatif"
+          }
+        }
+      }
+    },
     "Resolving power" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pouvoir de résolution"
+          }
+        }
+      }
+    },
+    "Show the whole spectrum (double-click the plot)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher tout le spectre (double-clic sur le graphique)"
+          }
+        }
+      }
+    },
+    "Show the ±1σ band from the file's uncertainty" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la bande ±1σ issue de l’incertitude du fichier"
           }
         }
       }
@@ -250,12 +350,52 @@
         }
       }
     },
+    "Spectral unit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unité spectrale"
+          }
+        }
+      }
+    },
     "Taken, as the file does not say" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supposé, car le fichier ne le dit pas"
+          }
+        }
+      }
+    },
+    "The flux axis's unit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’unité de l’axe du flux"
+          }
+        }
+      }
+    },
+    "The flux range chosen from what is in view (⌥-scroll zooms the flux)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La plage du flux choisie d’après ce qui est affiché (⌥-défilement zoome le flux)"
+          }
+        }
+      }
+    },
+    "The spectral axis's unit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’unité de l’axe spectral"
           }
         }
       }
@@ -276,6 +416,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Longueurs d’onde"
+          }
+        }
+      }
+    },
+    "Wavenumber" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre d’onde"
+          }
+        }
+      }
+    },
+    "±1σ" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "±1σ"
           }
         }
       }

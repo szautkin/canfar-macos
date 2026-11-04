@@ -44,3 +44,23 @@ qui est affiché.
 - **Supposé, car le fichier ne le dit pas** : chaque unité ou fait que le fichier omet, et ce que la
   Visionneuse Spec a pris à sa place. Un produit ESPaDOnS, par exemple, écrit ses longueurs d’onde en
   nm sans le dire.
+
+## Le graphique
+
+Le spectre sélectionné est tracé en pleine résolution à tout zoom : une raie étroite n’est jamais
+moyennée au point de disparaître. Les ordres échelle alternent en bleu et en orange, de sorte que là
+où ils se recouvrent, vous voyez les deux. Le curseur lit la longueur d’onde et le flux sous lui, et,
+quand le fichier donne une incertitude, σ et le S/B.
+
+- Faites défiler, ⌘-défilez ou pincez pour zoomer autour du pointeur ; balayez ou faites glisser pour
+  vous déplacer le long du spectre.
+- ⌥-défiler zoome le flux ; **Flux automatique** rend la plage à ce qui est affiché.
+- ⌘-glisser sélectionne une bande ; **Effacer la bande**, ou Échap, l’efface.
+- Double-cliquez sur le graphique, ou **Ajuster**, pour afficher tout le spectre.
+- La bande sous le graphique est le spectre entier, avec ce qui est affiché encadré : faites-la glisser
+  ou cliquez dessus pour déplacer la vue.
+
+Au-dessus du graphique, le menu **Unité spectrale** affiche l’axe en Å, nm, µm, cm⁻¹, GHz, MHz ou keV,
+et le menu **Unité de flux** affiche le flux dans toute unité vers laquelle il se convertit, comme le Jy
+ou les magnitudes AB. Le choix d’une unité ne change que ce que vous voyez : les mesures se font sur les
+données dans leurs propres unités. **±1σ** affiche ou masque la bande de l’incertitude du fichier.

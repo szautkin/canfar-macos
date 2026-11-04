@@ -24,9 +24,11 @@ struct SpecViewerRootView: View {
             } else {
                 HSplitView {
                     SpecSourcesList(model: model)
-                        .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
-                    detail
+                        .frame(minWidth: 170, idealWidth: 210, maxWidth: 300)
+                    plotPane
                         .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                    detail
+                        .frame(minWidth: 220, idealWidth: 280, maxWidth: 380, maxHeight: .infinity)
                 }
             }
         }
@@ -36,6 +38,23 @@ struct SpecViewerRootView: View {
             guard let url = urls.first else { return false }
             Task { await model.open(url) }
             return true
+        }
+    }
+
+    /// The plot, its units over it and the whole spectrum under it.
+    private var plotPane: some View {
+        VStack(spacing: 0) {
+            SpecPlotToolbar(model: model)
+            Divider()
+            if let plot = model.plot, plot.sourceID == model.selected?.id {
+                SpectrumPlotView(model: model, data: plot)
+                    .padding(.trailing, 4)
+                Divider()
+                SpectrumOverview(model: model, data: plot)
+            } else {
+                ProgressView { Text("Preparing the plot…").font(.caption) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 

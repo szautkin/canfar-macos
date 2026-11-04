@@ -25,14 +25,14 @@ struct SpecSourceDetail: View {
                     if !spectrum.provenance.assumptions.isEmpty { assumptions(spectrum.provenance.assumptions) }
                 }
             }
-            .padding(20)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(source.title).font(.title2.bold()).textSelection(.enabled)
+            Text(source.title).font(.title3.bold()).textSelection(.enabled)
             Text(source.url.lastPathComponent).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
         }
     }
@@ -49,7 +49,8 @@ struct SpecSourceDetail: View {
         let o = spectrum.observation
         return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
             row("Read as", "\(spectrum.provenance.reader) — \(spectrum.provenance.detail)")
-            row("Points", String(localized: "\(spectrum.pointCount) in \(spectrum.segments.count) segments"))
+            row("Points", spectrum.segments.count == 1 ? spectrum.pointCount.formatted()
+                : String(localized: "\(spectrum.pointCount) in \(spectrum.segments.count) segments"))
             if let range = spectrum.spectralRange {
                 row("Range", "\(range.lowerBound.formatted(.number.precision(.significantDigits(6))))–\(range.upperBound.formatted(.number.precision(.significantDigits(6)))) \(spectrum.spectralUnit.label)")
             }

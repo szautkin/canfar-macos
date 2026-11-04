@@ -20,9 +20,18 @@ import UniformTypeIdentifiers
 @MainActor
 final class SpecViewerModel {
     private(set) var sources: [SpecSource] = []
-    var selectedID: SpecSource.ID?
+    var selectedID: SpecSource.ID? {
+        didSet { if selectedID != oldValue { display.xRange = nil; display.yRange = nil; display.band = nil; refreshPlot() } }
+    }
     /// The file being read now: one at a time, as the viewers do.
     let document = Machine<DocumentMachine>(.empty)
+    /// How the selected spectrum is shown.
+    var display = SpecDisplay()
+    /// The selected spectrum ready to draw in the display's units; nil
+    /// while it is prepared, or when the units do not apply to it.
+    private(set) var plot: SpecPlotData?
+    /// The latest preparation: an older one that finishes later is dropped.
+    @ObservationIgnored private var plotGeneration = 0
     @ObservationIgnored let recentFiles: RecentFiles
     /// Says which file a source is, for marks, projects and tools.
     @ObservationIgnored private let identity: @MainActor (URL) -> String
@@ -113,11 +122,120 @@ final class SpecViewerModel {
         guard let index = sources.firstIndex(where: { $0.id == sourceID }),
               sources[index].choices.contains(where: { $0.id == choiceID }) else { return }
         sources[index].chosen = choiceID
+        if sourceID == selected?.id { refreshPlot() }
     }
 
     func close(_ sourceID: SpecSource.ID) {
         sources.removeAll { $0.id == sourceID }
         if selectedID == sourceID { selectedID = sources.last?.id }
         if sources.isEmpty { document.send(.close) }
+        refreshPlot()
+    }
+
+    // MARK: - The plot
+
+    /// The units the selected spectrum is shown in.
+    var shownSpectralUnit: SpectralUnit? { display.spectralUnit ?? selected?.spectrum?.spectralUnit }
+    var shownFluxUnit: FluxUnit? { display.fluxUnit ?? selected?.spectrum?.fluxUnit }
+
+    /// Flux units the selected spectrum can be shown in: its own, and the
+    /// ones it converts to.
+    var fluxUnitChoices: [FluxUnit] {
+        guard let own = selected?.spectrum?.fluxUnit else { return [] }
+        return [own] + FluxUnit.displayUnits.filter { $0 != own && own.converts(to: $0) }
+    }
+
+    /// Prepares the selected spectrum in the display's units, off the main actor.
+    func refreshPlot() {
+        plotGeneration += 1
+        let generation = plotGeneration
+        guard let source = selected, let spectrum = source.spectrum,
+              let spectral = shownSpectralUnit, let flux = shownFluxUnit else {
+            plot = nil
+            return
+        }
+        if let plot, plot.sourceID == source.id, plot.choiceID == source.chosen,
+           plot.spectrum.spectralUnit == spectral, plot.spectrum.fluxUnit == flux { return }
+        let (sourceID, choiceID) = (source.id, source.chosen)
+        Task {
+            let made = await Task.detached(priority: .userInitiated) {
+                SpecPlotData.make(spectrum, sourceID: sourceID, choiceID: choiceID, spectral: spectral, flux: flux)
+            }.value
+            guard generation == plotGeneration else { return }
+            plot = made
+        }
+    }
+
+    /// Shows the spectral axis in `unit` (nil: the spectrum's own), keeping
+    /// what is in view: the range and the band move with the unit.
+    func setSpectralUnit(_ unit: SpectralUnit?) {
+        guard let from = shownSpectralUnit else { return }
+        let to = unit ?? selected?.spectrum?.spectralUnit ?? from
+        func convert(_ range: ClosedRange<Double>?) -> ClosedRange<Double>? {
+            guard let range, let a = SpectralUnit.convert(range.lowerBound, from: from, to: to),
+                  let b = SpectralUnit.convert(range.upperBound, from: from, to: to) else { return nil }
+            return min(a, b)...max(a, b)
+        }
+        display.xRange = convert(display.xRange)
+        display.band = convert(display.band)
+        display.spectralUnit = unit
+        refreshPlot()
+    }
+
+    /// Shows the flux in `unit` (nil: the spectrum's own); the flux range starts afresh.
+    func setFluxUnit(_ unit: FluxUnit?) {
+        display.fluxUnit = unit
+        display.yRange = nil
+        refreshPlot()
+    }
+
+    /// The whole spectrum, its flux range chosen afresh.
+    func fit() {
+        display.xRange = nil
+        display.yRange = nil
+    }
+
+    /// Zooms the spectral axis by `factor` (below 1 is in) around `x`.
+    func zoom(by factor: Double, around x: Double) {
+        guard let full = plot?.fullRange else { return }
+        let range = display.xRange ?? full
+        let span = (range.upperBound - range.lowerBound) * factor
+        let minimum = (full.upperBound - full.lowerBound) * 1e-6
+        guard span > minimum else { return }
+        if span >= full.upperBound - full.lowerBound { display.xRange = nil; return }
+        let share = (x - range.lowerBound) / (range.upperBound - range.lowerBound)
+        let low = x - share * span
+        display.xRange = clamped(low...(low + span), within: full)
+    }
+
+    /// Zooms the flux axis by `factor` (below 1 is in) around `y`, from
+    /// `shown` — the range on screen, which is the automatic one until the
+    /// person sets their own.
+    func zoomFlux(by factor: Double, around y: Double, shown: ClosedRange<Double>) {
+        let span = (shown.upperBound - shown.lowerBound) * factor
+        guard span.isFinite, span > 0 else { return }
+        let share = (y - shown.lowerBound) / (shown.upperBound - shown.lowerBound)
+        let low = y - share * span
+        display.yRange = low...(low + span)
+    }
+
+    /// Moves the view along the spectral axis by `fraction` of what is in view.
+    func pan(by fraction: Double) {
+        guard let full = plot?.fullRange, let range = display.xRange else { return }
+        let shift = (range.upperBound - range.lowerBound) * fraction
+        display.xRange = clamped((range.lowerBound + shift)...(range.upperBound + shift), within: full)
+    }
+
+    /// Shows `range` of the spectral axis; nil or all of it is the whole.
+    func show(_ range: ClosedRange<Double>?) {
+        guard let full = plot?.fullRange, let range else { display.xRange = nil; return }
+        display.xRange = range.lowerBound <= full.lowerBound && range.upperBound >= full.upperBound
+            ? nil : clamped(range, within: full)
+    }
+
+    private func clamped(_ range: ClosedRange<Double>, within full: ClosedRange<Double>) -> ClosedRange<Double> {
+        let span = min(range.upperBound - range.lowerBound, full.upperBound - full.lowerBound)
+        let low = min(max(range.lowerBound, full.lowerBound), full.upperBound - span)
+        return low...(low + span)
     }
 }

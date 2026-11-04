@@ -24,6 +24,9 @@ struct ScrollCaptureView: NSViewRepresentable {
     var onDrag: ((CGFloat, CGFloat) -> Void)?
     var onHover: ((CGPoint) -> Void)?
     var onMagnify: ((CGFloat) -> Void)?
+    /// ⌥-scroll, where a view zooms another axis (Spec Viewer's flux); nil:
+    /// ⌥ changes nothing.
+    var onOptionScroll: ((CGFloat, CGPoint) -> Void)?
     /// The pointer left the view.
     var onHoverEnd: (() -> Void)?
     var pointer: ScrollCaptureNSView.Pointer?
@@ -52,6 +55,7 @@ struct ScrollCaptureView: NSViewRepresentable {
         view.onDrag = onDrag
         view.onHover = onHover
         view.onMagnify = onMagnify
+        view.onOptionScroll = onOptionScroll
         view.onHoverEnd = onHoverEnd
         view.takesKeyFocus = takesKeyFocus
         let drawing = (pointer?.drawing ?? false) || (area?.armed ?? false)
@@ -101,6 +105,7 @@ class ScrollCaptureNSView: NSView {
     var onDrag: ((CGFloat, CGFloat) -> Void)?
     var onHover: ((CGPoint) -> Void)?
     var onHoverEnd: (() -> Void)?
+    var onOptionScroll: ((CGFloat, CGPoint) -> Void)?
     var pointer: Pointer?
     var area: Area?
     var drawCursor = false
@@ -117,6 +122,12 @@ class ScrollCaptureNSView: NSView {
 
     override func scrollWheel(with event: NSEvent) {
         let location = flippedLocation(for: event)
+
+        if event.modifierFlags.contains(.option), let onOptionScroll {
+            let delta = event.scrollingDeltaY
+            if abs(delta) > 0.1 { onOptionScroll(delta, location) }
+            return
+        }
 
         if event.modifierFlags.contains(.command) {
             // Cmd+scroll = zoom toward crosshair/cursor (matches Windows Ctrl+scroll)

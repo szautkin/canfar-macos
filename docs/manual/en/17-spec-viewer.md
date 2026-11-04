@@ -40,3 +40,21 @@ Beside the list, Spec Viewer says what it read and how:
   again.
 - **Taken, as the file does not say**: every unit or fact the file left out, and what Spec Viewer took
   for it. An ESPaDOnS product, for one, writes its wavelengths in nm without saying so.
+
+## The plot
+
+The selected spectrum is drawn at full resolution at every zoom: a narrow line is never averaged away.
+Echelle orders alternate in blue and orange, so where they overlap you see both. The cursor reads the
+wavelength and flux under it, and, when the file gives an uncertainty, σ and S/N.
+
+- Scroll, ⌘-scroll or pinch to zoom around the pointer; swipe or drag to move along the spectrum.
+- ⌥-scroll zooms the flux; **Auto Flux** gives the range back to what is in view.
+- ⌘-drag selects a band; **Clear Band**, or Esc, clears it.
+- Double-click the plot, or **Fit**, to show the whole spectrum.
+- The strip under the plot is the whole spectrum, with what is shown framed on it: drag or click it to
+  move the view.
+
+Over the plot, the **Spectral unit** menu shows the axis in Å, nm, µm, cm⁻¹, GHz, MHz or keV, and the
+**Flux unit** menu shows the flux in any unit it converts to, such as Jy or AB magnitudes. A choice of
+unit only changes what you see: measurements are made on the data in its own units. **±1σ** shows or
+hides the band of the file's uncertainty.

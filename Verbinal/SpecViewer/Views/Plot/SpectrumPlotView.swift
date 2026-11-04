@@ -1,0 +1,287 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import SwiftUI
+import VerbinalKit
+
+/// Where the pointer is over the plot, and a band being dragged out. Its
+/// own object, so a hover redraws the cursor and nothing else.
+@Observable
+@MainActor
+final class SpecPlotPointer {
+    /// In the plot view's points.
+    var location: CGPoint?
+    /// A band being dragged out, in the data area's columns.
+    var dragging: ClosedRange<CGFloat>?
+}
+
+/// The spectrum plot (plan 55 tier 1.2): the data drawn from its envelopes
+/// on a Canvas, a cursor that reads what is under it, and the gestures of
+/// the FITS viewer's canvas — ⌘-scroll or pinch zooms, a swipe or a drag
+/// moves along the axis, scrolling zooms around the pointer, ⌥-scroll
+/// zooms the flux, ⌘-drag selects a band, a double-click shows it all.
+struct SpectrumPlotView: View {
+    @Bindable var model: SpecViewerModel
+    let data: SpecPlotData
+    @State private var pointer = SpecPlotPointer()
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let frame = SpecPlotFrame(data: data, display: model.display, size: geometry.size) {
+                ZStack(alignment: .topLeading) {
+                    SpectrumPlotLayer(frame: frame, token: data.token, display: model.display)
+                        .equatable()
+                        .accessibilityChartDescriptor(SpectrumChartDescriptor(frame: frame, title: title))
+                    capture(frame)
+                        .frame(width: frame.plot.width, height: frame.plot.height)
+                        .offset(x: frame.plot.minX, y: frame.plot.minY)
+                    SpectrumCursorLayer(frame: frame, data: data, pointer: pointer)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .pointableCanvas("spec.plot", label: String(localized: "Spectrum of \(title)"))
+    }
+
+    private var title: String { data.spectrum.observation.object ?? model.selected?.title ?? "" }
+
+    private func capture(_ frame: SpecPlotFrame) -> some View {
+        let width = Double(frame.plot.width)
+        func value(_ point: CGPoint) -> Double { frame.x(atColumn: point.x) }
+        func hovered() -> Double {
+            pointer.location.map { frame.x(atColumn: $0.x - frame.plot.minX) }
+                ?? (frame.xRange.lowerBound + frame.xRange.upperBound) / 2
+        }
+        return ScrollCaptureView(
+            onScroll: { delta, location in model.zoom(by: exp(-Double(delta) * 0.03), around: value(location)) },
+            onPan: { dx, dy in
+                if dx != 0 { model.pan(by: -Double(dx) / width) }
+                if dy != 0 { model.zoom(by: exp(Double(dy) * 0.01), around: hovered()) }
+            },
+            onDrag: { dx, _ in model.pan(by: -Double(dx) / width) },
+            onHover: { pointer.location = CGPoint(x: $0.x + frame.plot.minX, y: $0.y + frame.plot.minY) },
+            onMagnify: { model.zoom(by: max(0.2, 1 - Double($0)), around: hovered()) },
+            onOptionScroll: { delta, location in
+                model.zoomFlux(by: exp(-Double(delta) * 0.03), around: frame.y(atRow: location.y), shown: frame.yRange)
+            },
+            onHoverEnd: { pointer.location = nil },
+            pointer: .init(press: { _ in false }, drag: { _ in }, release: {},
+                           doubleClick: { _ in model.fit(); return true }, menu: { _ in nil },
+                           key: { key in
+                               guard key == .escape, model.display.band != nil else { return false }
+                               model.display.band = nil
+                               return true
+                           }, drawing: false),
+            area: .init(armed: false,
+                        changed: { rect in pointer.dragging = rect.map { $0.minX...$0.maxX } },
+                        ended: { start, end in
+                            pointer.dragging = nil
+                            let a = value(start), b = value(end)
+                            model.display.band = min(a, b)...max(a, b)
+                        },
+                        disarm: { pointer.dragging = nil }))
+    }
+}
+
+/// The data: grid, axes, the ±1σ band, the flux, the selected band. Drawn
+/// again only when the data, the view or the size change (`Equatable`).
+struct SpectrumPlotLayer: View, Equatable {
+    let frame: SpecPlotFrame
+    let token: UUID
+    let display: SpecDisplay
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.token == b.token && a.display == b.display && a.frame.size == b.frame.size
+    }
+
+    /// Okabe–Ito blue and orange: echelle orders alternate, and stay apart for every eye.
+    static let segmentColours = [Color(red: 0, green: 0.447, blue: 0.698), Color(red: 0.902, green: 0.624, blue: 0)]
+
+    var body: some View {
+        Canvas { context, _ in
+            drawGrid(context)
+            var clipped = context
+            clipped.clip(to: Path(frame.plot))
+            if let band = display.band { drawBand(band, in: clipped) }
+            for (index, drawing) in frame.drawings.enumerated() {
+                let colour = Self.segmentColours[index % Self.segmentColours.count]
+                if let low = drawing.low, let high = drawing.high {
+                    clipped.fill(errorBand(low: low, high: high, start: drawing.startColumn), with: .color(colour.opacity(0.22)))
+                }
+                clipped.stroke(line(drawing.flux, start: drawing.startColumn), with: .color(colour), lineWidth: 1)
+            }
+            drawAxes(context)
+        }
+    }
+
+    private func drawGrid(_ context: GraphicsContext) {
+        var grid = Path()
+        for tick in frame.xAxis.ticks { let x = frame.px(tick); grid.move(to: CGPoint(x: x, y: frame.plot.minY)); grid.addLine(to: CGPoint(x: x, y: frame.plot.maxY)) }
+        for tick in frame.yAxis.ticks { let y = frame.py(tick); grid.move(to: CGPoint(x: frame.plot.minX, y: y)); grid.addLine(to: CGPoint(x: frame.plot.maxX, y: y)) }
+        context.stroke(grid, with: .color(.secondary.opacity(0.18)), lineWidth: 0.5)
+    }
+
+    private func drawBand(_ band: ClosedRange<Double>, in context: GraphicsContext) {
+        let a = frame.px(band.lowerBound), b = frame.px(band.upperBound)
+        context.fill(Path(CGRect(x: a, y: frame.plot.minY, width: max(1, b - a), height: frame.plot.height)),
+                     with: .color(.yellow.opacity(0.16)))
+    }
+
+    private func drawAxes(_ context: GraphicsContext) {
+        var box = Path()
+        box.addRect(frame.plot)
+        context.stroke(box, with: .color(.secondary.opacity(0.6)), lineWidth: 0.75)
+        for tick in frame.xAxis.ticks {
+            context.draw(Text(frame.xAxis.label(tick)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
+                         at: CGPoint(x: frame.px(tick), y: frame.plot.maxY + 3), anchor: .top)
+        }
+        for tick in frame.yAxis.ticks {
+            context.draw(Text(frame.yAxis.label(tick)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
+                         at: CGPoint(x: frame.plot.minX - 4, y: frame.py(tick)), anchor: .trailing)
+        }
+        context.draw(Text(frame.xTitle).font(.caption).foregroundColor(.secondary),
+                     at: CGPoint(x: frame.plot.midX, y: frame.size.height - 2), anchor: .bottom)
+        var vertical = context
+        vertical.translateBy(x: 10, y: frame.plot.midY)
+        vertical.rotate(by: .degrees(-90))
+        vertical.draw(Text(frame.yTitle).font(.caption).foregroundColor(.secondary), at: .zero, anchor: .center)
+    }
+
+    /// The flux: every point when few, else a stroke per column from its
+    /// lowest to its highest value, joined column to column. NaN breaks it.
+    private func line(_ rendering: SeriesEnvelope.Rendering, start: CGFloat) -> Path {
+        var path = Path()
+        switch rendering {
+        case .points(let points):
+            var down = false
+            for p in points {
+                guard p.y.isFinite else { down = false; continue }
+                let point = CGPoint(x: frame.px(p.x), y: frame.py(p.y))
+                if down { path.addLine(to: point) } else { path.move(to: point); down = true }
+            }
+        case .columns(let columns):
+            var previous: CGPoint?
+            for (i, column) in columns.enumerated() {
+                guard let column else { previous = nil; continue }
+                let x = frame.plot.minX + start + CGFloat(i) + 0.5
+                if let previous { path.move(to: previous); path.addLine(to: CGPoint(x: x, y: frame.py(column.first))) }
+                let top = frame.py(column.high), bottom = frame.py(column.low)
+                path.move(to: CGPoint(x: x, y: top))
+                path.addLine(to: CGPoint(x: x, y: max(bottom, top + 0.5)))
+                previous = CGPoint(x: x, y: frame.py(column.last))
+            }
+        }
+        return path
+    }
+
+    /// The ±1σ band: per column from the lowest flux − σ to the highest flux
+    /// + σ; between points, a shape along both edges, broken at gaps.
+    private func errorBand(low: SeriesEnvelope.Rendering, high: SeriesEnvelope.Rendering, start: CGFloat) -> Path {
+        var path = Path()
+        switch (low, high) {
+        case (.columns(let lows), .columns(let highs)):
+            for (i, (l, h)) in zip(lows, highs).enumerated() {
+                guard let l, let h else { continue }
+                let x = frame.plot.minX + start + CGFloat(i)
+                let top = frame.py(h.high), bottom = frame.py(l.low)
+                path.addRect(CGRect(x: x, y: top, width: 1, height: max(0.5, bottom - top)))
+            }
+        case (.points(let lows), .points(let highs)):
+            var run: [(CGFloat, CGFloat, CGFloat)] = []
+            func close() {
+                guard run.count > 1 else { run = []; return }
+                path.move(to: CGPoint(x: run[0].0, y: run[0].1))
+                for p in run.dropFirst() { path.addLine(to: CGPoint(x: p.0, y: p.1)) }
+                for p in run.reversed() { path.addLine(to: CGPoint(x: p.0, y: p.2)) }
+                path.closeSubpath()
+                run = []
+            }
+            for (l, h) in zip(lows, highs) {
+                guard l.y.isFinite, h.y.isFinite else { close(); continue }
+                run.append((frame.px(h.x), frame.py(h.y), frame.py(l.y)))
+            }
+            close()
+        default: break
+        }
+        return path
+    }
+}
+
+/// The pointer's line and what the spectrum is there; a band being dragged.
+private struct SpectrumCursorLayer: View {
+    let frame: SpecPlotFrame
+    let data: SpecPlotData
+    let pointer: SpecPlotPointer
+
+    var body: some View {
+        Canvas { context, _ in
+            if let dragging = pointer.dragging {
+                context.fill(Path(CGRect(x: frame.plot.minX + dragging.lowerBound, y: frame.plot.minY,
+                                         width: dragging.upperBound - dragging.lowerBound, height: frame.plot.height)),
+                             with: .color(.yellow.opacity(0.25)))
+            }
+            guard let location = pointer.location, frame.plot.contains(location),
+                  let point = data.nearest(to: frame.x(atColumn: location.x - frame.plot.minX)) else { return }
+            var line = Path()
+            let x = frame.px(point.x)
+            line.move(to: CGPoint(x: x, y: frame.plot.minY))
+            line.addLine(to: CGPoint(x: x, y: frame.plot.maxY))
+            context.stroke(line, with: .color(.primary.opacity(0.45)), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
+            let dot = CGRect(x: x - 3, y: frame.py(point.flux) - 3, width: 6, height: 6)
+            context.fill(Path(ellipseIn: dot), with: .color(.primary.opacity(0.8)))
+            let text = Text(readout(point)).font(.caption.monospacedDigit())
+            let resolved = context.resolve(text)
+            let size = resolved.measure(in: CGSize(width: 600, height: 40))
+            let box = CGRect(x: frame.plot.minX + 6, y: frame.plot.minY + 6, width: size.width + 12, height: size.height + 6)
+            context.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.88)))
+            context.draw(resolved, at: CGPoint(x: box.minX + 6, y: box.midY), anchor: .leading)
+        }
+    }
+
+    private func readout(_ point: (x: Double, flux: Double, sigma: Double?)) -> String {
+        let unit = data.spectrum.spectralUnit.label
+        let flux = frame.yAxis.exponent == 0
+            ? point.flux.formatted(.number.precision(.significantDigits(4)))
+            : (point.flux / pow(10, Double(frame.yAxis.exponent))).formatted(.number.precision(.significantDigits(4)))
+        var parts = ["\(point.x.formatted(.number.precision(.significantDigits(8)))) \(unit)", flux]
+        if let sigma = point.sigma, sigma > 0 {
+            let scaled = sigma / pow(10, Double(frame.yAxis.exponent))
+            parts.append("σ \(scaled.formatted(.number.precision(.significantDigits(2))))")
+            parts.append("S/N \((point.flux / sigma).formatted(.number.precision(.fractionLength(1))))")
+        }
+        return parts.joined(separator: "  ·  ")
+    }
+}
+
+/// The plot as VoiceOver and the audio graph read it: its axes, and the
+/// spectrum sampled across the view.
+struct SpectrumChartDescriptor: AXChartDescriptorRepresentable {
+    let frame: SpecPlotFrame
+    let title: String
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let x = AXNumericDataAxisDescriptor(title: frame.xTitle, range: frame.xRange.lowerBound...frame.xRange.upperBound,
+                                            gridlinePositions: frame.xAxis.ticks) { $0.formatted(.number.precision(.significantDigits(6))) }
+        let y = AXNumericDataAxisDescriptor(title: frame.yTitle, range: frame.yRange.lowerBound...frame.yRange.upperBound,
+                                            gridlinePositions: frame.yAxis.ticks) { frame.yAxis.label($0) }
+        var points: [AXDataPoint] = []
+        for drawing in frame.drawings {
+            switch drawing.flux {
+            case .points(let values):
+                points += values.filter { $0.y.isFinite }.map { AXDataPoint(x: $0.x, y: $0.y) }
+            case .columns(let columns):
+                let step = max(1, columns.count / 200)
+                for i in stride(from: 0, to: columns.count, by: step) {
+                    guard let column = columns[i] else { continue }
+                    points.append(AXDataPoint(x: frame.x(atColumn: drawing.startColumn + CGFloat(i)), y: (column.low + column.high) / 2))
+                }
+            }
+        }
+        let series = AXDataSeriesDescriptor(name: title, isContinuous: true, dataPoints: Array(points.prefix(400)))
+        return AXChartDescriptor(title: title, summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
+    }
+}
