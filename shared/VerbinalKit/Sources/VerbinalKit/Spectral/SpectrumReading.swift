@@ -1,0 +1,172 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+
+/// One spectrum a file offers. A file can offer several: an ESPaDOnS
+/// product holds four (normalized or not, with or without the automatic
+/// wavelength correction), and a person picks among them.
+public struct SpectrumChoice: Sendable, Equatable, Identifiable {
+    /// Stable within the file: "hdu1", "hdu0/2".
+    public let id: String
+    /// What the person reads: "Normalized", "SCI".
+    public let name: String
+    public let spectrum: Spectrum1D
+
+    public init(id: String, name: String, spectrum: Spectrum1D) {
+        self.id = id
+        self.name = name
+        self.spectrum = spectrum
+    }
+}
+
+/// A way a FITS HDU can hold a spectrum. Each reader answers nil for an
+/// HDU it does not read, and every one keeps the same contract
+/// (`SpectrumReaderConformanceTests`): segments ascending, every array as
+/// long as its axis, assumptions said.
+public protocol SpectrumReading: Sendable {
+    /// For provenance: "FITS table".
+    var name: String { get }
+    func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]?
+}
+
+/// The spectra in a file, by the readers that know its shapes. A new shape
+/// is a new reader in `readers`; nothing else changes (plan 55: open/closed).
+public enum SpectrumFile {
+    public static let readers: [any SpectrumReading] = [
+        RowsImageSpectrumReader(),
+        TableSpectrumReader(),
+        WCSImageSpectrumReader(),
+    ]
+
+    /// Every spectrum the file holds, HDU by HDU; FITS or text (CSV, ECSV,
+    /// columns). Empty when it holds none.
+    public static func read(data: Data, url: URL? = nil) -> [SpectrumChoice] {
+        if isFITS(data) {
+            guard let file = try? FITSParser.parse(from: data, url: url) else { return [] }
+            return file.hdus.flatMap { hdu in
+                readers.lazy.compactMap { $0.read(hdu, in: file, data: data) }.first ?? []
+            }
+        }
+        guard let text = String(data: data.prefix(TextSpectrumReader.maxBytes), encoding: .utf8) else { return [] }
+        return TextSpectrumReader().read(text: text).map { [$0] } ?? []
+    }
+
+    static func isFITS(_ data: Data) -> Bool {
+        data.count >= 2880 && data.prefix(6) == Data("SIMPLE".utf8)
+    }
+}
+
+// MARK: - What every reader reads the same way
+
+extension FITSHeader {
+    /// A card's text with its quotes and padding gone; nil when absent or empty.
+    func text(_ key: String) -> String? {
+        guard let value = string(key)?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+        return value
+    }
+
+    /// The comment cards' texts, in order.
+    var comments: [String] {
+        orderedCards.filter { $0.keyword == "COMMENT" }.map { $0.value.trimmingCharacters(in: .whitespaces) }
+    }
+}
+
+enum SpectrumHeader {
+    /// What a header says of the observation, primary header first, then the HDU's own.
+    static func observation(_ headers: [FITSHeader]) -> Spectrum1D.Observation {
+        var o = Spectrum1D.Observation()
+        func first(_ keys: String...) -> String? {
+            for header in headers { for key in keys { if let v = header.text(key) { return v } } }
+            return nil
+        }
+        func number(_ keys: String...) -> Double? {
+            for header in headers {
+                for key in keys where header.contains(key) {
+                    if let v = Double(header.text(key) ?? "") { return v }
+                }
+            }
+            return nil
+        }
+        o.object = first("OBJECT", "TARGNAME")
+        o.instrument = first("INSTRUME")
+        o.telescope = first("TELESCOP")
+        o.dateObs = first("DATE-OBS", "DATE_OBS")
+        o.mjd = number("MJD-OBS", "MJD_OBS", "EXPSTART")
+        o.exposure = number("EXPTIME", "EXPOSURE")
+        if let ra = first("RA_TARG", "RA", "OBJRA") {
+            o.rightAscension = Double(ra) ?? Sexagesimal.rightAscension(ra)
+        }
+        if let dec = first("DEC_TARG", "DEC", "OBJDEC") {
+            o.declination = Double(dec) ?? Sexagesimal.declination(dec)
+        }
+        o.resolvingPower = number("SPECRES", "RESOLUTN") ?? first("INSTMODE").flatMap(resolvingPower(in:))
+        return o
+    }
+
+    /// "Polarimetry, R=65,000" → 65000.
+    static func resolvingPower(in text: String) -> Double? {
+        guard let range = text.range(of: #"R\s*=\s*([0-9][0-9,]*)"#, options: .regularExpression) else { return nil }
+        let digits = text[range].filter(\.isNumber)
+        return Double(digits)
+    }
+
+    /// Air or vacuum, from the header or a column's name; space telescopes observe in vacuum.
+    static func medium(_ headers: [FITSHeader], columnName: String? = nil, ctype: String? = nil) -> Spectrum1D.Medium {
+        let name = (columnName ?? "").uppercased()
+        if name.contains("AIR") || ctype?.uppercased().hasPrefix("AWAV") == true { return .air }
+        if name.contains("VAC") || ctype?.uppercased().hasPrefix("WAVE") == true { return .vacuum }
+        for header in headers {
+            if let said = header.text("AIRORVAC")?.lowercased() ?? header.text("VACUUM")?.lowercased() {
+                if said.hasPrefix("air") || said == "f" { return .air }
+                if said.hasPrefix("vac") || said == "t" { return .vacuum }
+            }
+        }
+        let space = ["HST", "JWST", "SPITZER", "IUE", "FUSE", "GALEX", "EUCLID", "ROMAN", "GAIA"]
+        if let telescope = headers.lazy.compactMap({ $0.text("TELESCOP")?.uppercased() }).first,
+           space.contains(where: { telescope.hasPrefix($0) }) { return .vacuum }
+        return .unknown
+    }
+
+    /// "Heliocentric velocity of observer towards star : -24.324 km/s"
+    /// after "Correcting wavelength scale from Earth motion": the correction
+    /// Libre-ESpRIT applied.
+    static func frameCorrection(_ comments: [String]) -> Spectrum1D.FrameCorrection? {
+        guard comments.contains(where: { $0.localizedCaseInsensitiveContains("correcting wavelength scale") }),
+              let line = comments.first(where: { $0.localizedCaseInsensitiveContains("heliocentric velocity") }),
+              let colon = line.lastIndex(of: ":") else { return nil }
+        let number = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            .components(separatedBy: " ").first.flatMap(Double.init)
+        return number.map { Spectrum1D.FrameCorrection(frame: "heliocentric", velocity: $0 * 1000) }
+    }
+}
+
+/// The unit of a spectral axis whose file names none — always said as an
+/// assumption. The instrument first (what its pipeline writes), then the
+/// values' size; nil when neither tells.
+enum SpectralUnitGuess {
+    static let instrumentUnits: [String: SpectralUnit] = [
+        "ESPADONS": .nanometres, "NARVAL": .nanometres, "SPIROU": .nanometres,
+        "STIS": .angstroms, "COS": .angstroms, "FOS": .angstroms, "GHRS": .angstroms,
+    ]
+
+    static func guess(values: [Double], instrument: String?) -> (unit: SpectralUnit, reason: String)? {
+        if let instrument, let unit = instrumentUnits[instrument.uppercased()] {
+            return (unit, "\(unit.label) — what \(instrument) products are written in")
+        }
+        let finite = values.filter { $0.isFinite && $0 > 0 }.sorted()
+        guard !finite.isEmpty else { return nil }
+        let median = finite[finite.count / 2]
+        let unit: SpectralUnit
+        switch median {
+        case 3000..<50_000: unit = .angstroms
+        case 90..<1000: unit = .nanometres
+        case 0.1..<40: unit = .micrometres
+        default: return nil
+        }
+        return (unit, "\(unit.label) — the file names no unit, and values near \(Int(median.rounded())) read as \(unit.label)")
+    }
+}

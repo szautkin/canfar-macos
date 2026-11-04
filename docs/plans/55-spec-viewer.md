@@ -737,6 +737,50 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   - a `vos:` read in place and a `caom:` fetch from the session;
   - an `env.check` prototype on two real CANFAR images, to see what is really in them, user site included.
 
+**Tier 0 — where it stands (2026-11-04)**
+
+- **0.1 Real products (partly done).** Read with the new readers:
+  - *HST STIS `_x1d`* (`oezt010e0`): a table, 1,024 points over 5,259–10,250 Å, Fλ, vacuum.
+  - *CFHT ESPaDOnS* (`1525350i`, `1573200i`, Upena 1.0 / Libre-ESpRIT 2.12): an **image of rows**, 12
+    rows × 213,578 points.
+    - `COL1`–`COL12` name the rows, and each card's comment names the variant: normalized or not, each with
+      or without the automatic wavelength correction. That makes 4 choices of (wavelength, intensity,
+      error).
+    - The wavelength is in **nm**, though the file never says so. The 37 echelle orders are concatenated,
+      overlapping where the wavelength steps back.
+    - The **heliocentric correction is already applied** ("Heliocentric velocity of observer towards
+      star : −24.324 km/s"). A radial velocity measured on it must not be corrected again; the reader keeps
+      it as `frameCorrection`.
+    - **Still to check:** whether Upena writes air or vacuum wavelengths (read as *unknown* until then).
+  - *A JWST MIRI cube, an OMM image, a CFHT image:* correctly no spectrum. Cube regions come in 1.5.
+  - **DAO is still to find.** A TAP query for DAO calibrated spectra took longer than 11 minutes on
+    `argus`. Find one through Search in the app, or the person names one.
+- **0.2 Units (done).** The app builds. Its formatter, unit-switching and guardrail tests pass (98), and
+  the kit builds for the iOS simulator.
+  - `VerbinalKit/Spectral/`: `PhysicalUnit` (FITS/VO unit strings by their dimensions), `SpectralUnit`
+    (+ wavenumber), `PhysicalConstants` (`.codata2018`, `.ccda`), `FluxUnit` (Fλ, Fν, νFν, photons, AB, with
+    uncertainties), `Doppler` (radio, optical, relativistic), `AirVacuum` (Morton 2000 / VALD).
+  - Search keeps only its formatter, with `.ccda`.
+  - `CubeWCS` reads its units through the kit; its readouts are unchanged, held by their tests.
+- **0.3 `Spectrum1D` and readers (done in VerbinalKit).**
+  - Readers: FITS table (over `FITSSpectrum`), image of rows, 1D image WCS (linear, log, `WAVE-LOG`, IRAF
+    `WAT1`), and text (CSV, ECSV, columns).
+  - Every reader passes one conformance suite. Real products are tested when `VERBINAL_REAL_SPECTRA` names
+    a folder (skipped in CI).
+  - Next: the FITS viewer's table plot moves onto `Spectrum1D`.
+- **0.4a Renderer (passed).**
+  - The prototype: a min/max pyramid with a `Canvas` envelope over 10⁶ points, release build.
+  - Building the pyramid takes 4.2 ms (+7.8 MB).
+  - An envelope over 2,000 columns takes 0.49 ms at full view, 0.05 ms at 10% zoom and 0.01 ms at raw
+    points.
+  - All 300 three-point lines and the one-point spike are kept.
+  - Drawing takes 1.4 ms per frame at @2x, against 17.5 ms for all 10⁶ points as one path.
+- **0.4b–d need the person.** The compute round trip, a `caom:` fetch from a session, and `env.check` on two
+  images need the person signed in, with Verbinal built and connected.
+- **Blocker, resolved the same day.** Xcode 27.2 needs its Metal Toolchain downloaded (`xcodebuild
+  -downloadComponent metaltoolchain`) before the app builds at all. The person downloaded it, and the Debug
+  build is back where the `verbinal-canfar` MCP config points.
+
 **Tier 1 — the viewer**
 - 1.1 `AppMode.specViewer`, the tile (never locked), `navigate_to`, routing, `describe_app`, `list_apps`.
 - 1.2 `SpecViewerModel` and its views: sources, plot, overview, cursor, units, z, line lists (D7), error

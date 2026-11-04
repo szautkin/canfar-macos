@@ -1,0 +1,180 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+
+/// The values of the constants a conversion uses. Science uses CODATA's;
+/// the Search table uses the CADC web client's, so a converted cell reads
+/// exactly as it does there (plan 55 tier 0.2: one conversion, explicit
+/// constants, rather than two converters).
+public struct PhysicalConstants: Sendable, Equatable {
+    /// m s⁻¹.
+    public let speedOfLight: Double
+    /// J s.
+    public let planck: Double
+    /// J.
+    public let electronVolt: Double
+
+    public init(speedOfLight: Double, planck: Double, electronVolt: Double) {
+        self.speedOfLight = speedOfLight
+        self.planck = planck
+        self.electronVolt = electronVolt
+    }
+
+    /// CODATA 2018 — the SI defining values.
+    public static let codata2018 = PhysicalConstants(speedOfLight: 299_792_458, planck: 6.626_070_15e-34,
+                                                     electronVolt: 1.602_176_634e-19)
+    /// The CADC search web client's (CCDA): c = 2.997925e8, h = 6.6262e-27 erg s, 1 eV = 1.602192e-12 erg.
+    public static let ccda = PhysicalConstants(speedOfLight: 2.997925e8, planck: 6.6262e-34, electronVolt: 1.602192e-19)
+}
+
+/// What a spectral axis measures.
+public enum SpectralDimension: String, Sendable, Codable, CaseIterable {
+    /// Base: metres.
+    case wavelength
+    /// Base: hertz.
+    case frequency
+    /// Base: electron-volts.
+    case energy
+    /// Base: per metre.
+    case wavenumber
+}
+
+/// A unit of a spectral axis.
+public struct SpectralUnit: Sendable, Hashable, Codable {
+    /// Stable key (lowercase), kept in stores — Search's `ColumnUnitStore`.
+    public let id: String
+    /// What the person reads. Case-sensitive.
+    public let label: String
+    public let dimension: SpectralDimension
+    /// One of this unit in its dimension's base: `nm` is 1e-9 (metres).
+    public let factorFromBase: Double
+
+    public init(id: String, label: String, dimension: SpectralDimension, factorFromBase: Double) {
+        self.id = id
+        self.label = label
+        self.dimension = dimension
+        self.factorFromBase = factorFromBase
+    }
+
+    // Wavelength (base: metres)
+    public static let metres = SpectralUnit(id: "m", label: "m", dimension: .wavelength, factorFromBase: 1)
+    public static let centimetres = SpectralUnit(id: "cm", label: "cm", dimension: .wavelength, factorFromBase: 1e-2)
+    public static let millimetres = SpectralUnit(id: "mm", label: "mm", dimension: .wavelength, factorFromBase: 1e-3)
+    public static let micrometres = SpectralUnit(id: "um", label: "μm", dimension: .wavelength, factorFromBase: 1e-6)
+    public static let nanometres = SpectralUnit(id: "nm", label: "nm", dimension: .wavelength, factorFromBase: 1e-9)
+    public static let angstroms = SpectralUnit(id: "a", label: "Å", dimension: .wavelength, factorFromBase: 1e-10)
+
+    // Frequency (base: hertz)
+    public static let hertz = SpectralUnit(id: "hz", label: "Hz", dimension: .frequency, factorFromBase: 1)
+    public static let kilohertz = SpectralUnit(id: "khz", label: "kHz", dimension: .frequency, factorFromBase: 1e3)
+    public static let megahertz = SpectralUnit(id: "mhz", label: "MHz", dimension: .frequency, factorFromBase: 1e6)
+    public static let gigahertz = SpectralUnit(id: "ghz", label: "GHz", dimension: .frequency, factorFromBase: 1e9)
+
+    // Energy (base: electron-volts)
+    public static let electronVolts = SpectralUnit(id: "ev", label: "eV", dimension: .energy, factorFromBase: 1)
+    public static let kiloElectronVolts = SpectralUnit(id: "kev", label: "keV", dimension: .energy, factorFromBase: 1e3)
+    public static let megaElectronVolts = SpectralUnit(id: "mev", label: "MeV", dimension: .energy, factorFromBase: 1e6)
+    public static let gigaElectronVolts = SpectralUnit(id: "gev", label: "GeV", dimension: .energy, factorFromBase: 1e9)
+
+    // Wavenumber (base: per metre)
+    public static let perMetre = SpectralUnit(id: "m-1", label: "m⁻¹", dimension: .wavenumber, factorFromBase: 1)
+    public static let perCentimetre = SpectralUnit(id: "cm-1", label: "cm⁻¹", dimension: .wavenumber, factorFromBase: 1e2)
+
+    /// The units the archive's wavelength columns offer — as CADC's web client does.
+    public static let archiveUnits: [SpectralUnit] = [
+        .metres, .centimetres, .millimetres, .micrometres, .nanometres, .angstroms,
+        .hertz, .kilohertz, .megahertz, .gigahertz,
+        .electronVolts, .kiloElectronVolts, .megaElectronVolts, .gigaElectronVolts,
+    ]
+
+    /// Every named unit, in menu order.
+    public static let all: [SpectralUnit] = archiveUnits + [.perCentimetre, .perMetre]
+
+    public static func unit(withID id: String) -> SpectralUnit? {
+        all.first { $0.id == id.lowercased() }
+    }
+
+    /// The unit a FITS or VO file names ("Angstroms", "um", "GHz", "cm-1",
+    /// "keV"): a named one when it is one, else one made for it; nil when
+    /// the text is no spectral unit.
+    public static func parse(_ text: String) -> SpectralUnit? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        guard let unit = PhysicalUnit.parse(trimmed), unit.magnitude == nil, !unit.isRelative else {
+            return lowercaseSpellings[trimmed.lowercased()]
+        }
+        let dimension: SpectralDimension
+        var factor = unit.scale
+        switch unit.dimensions {
+        case .length: dimension = .wavelength
+        case .frequency: dimension = .frequency
+        case .energy: dimension = .energy; factor = unit.scale / PhysicalConstants.codata2018.electronVolt
+        case .wavenumber: dimension = .wavenumber
+        default: return nil
+        }
+        if let named = all.first(where: { $0.dimension == dimension && abs($0.factorFromBase / factor - 1) < 1e-9 }) {
+            return named
+        }
+        return SpectralUnit(id: trimmed.lowercased(), label: trimmed, dimension: dimension, factorFromBase: factor)
+    }
+
+    /// Spellings that lose their SI case ("ghz", "MHZ", "kev") but say what
+    /// they mean on a spectral axis, where a millihertz is never meant.
+    static let lowercaseSpellings: [String: SpectralUnit] = [
+        "hz": .hertz, "khz": .kilohertz, "mhz": .megahertz, "ghz": .gigahertz,
+        "ev": .electronVolts, "kev": .kiloElectronVolts, "mev": .megaElectronVolts, "gev": .gigaElectronVolts,
+        "um": .micrometres, "nm": .nanometres, "mm": .millimetres, "cm": .centimetres,
+    ]
+
+    // MARK: - Converting
+
+    /// `value` of this unit as a wavelength in metres; nil when it is no
+    /// place on the spectrum (zero, negative, not finite).
+    public func metres(_ value: Double, constants: PhysicalConstants = .codata2018) -> Double? {
+        guard value.isFinite, value > 0 else { return nil }
+        let base = value * factorFromBase
+        switch dimension {
+        case .wavelength: return base
+        case .frequency: return constants.speedOfLight / base
+        case .energy: return constants.planck * constants.speedOfLight / (base * constants.electronVolt)
+        case .wavenumber: return 1 / base
+        }
+    }
+
+    /// A wavelength of `metres`, in this unit; nil when it is no place on the spectrum.
+    public func value(fromMetres metres: Double, constants: PhysicalConstants = .codata2018) -> Double? {
+        guard metres.isFinite, metres > 0 else { return nil }
+        let base: Double
+        switch dimension {
+        case .wavelength: base = metres
+        case .frequency: base = constants.speedOfLight / metres
+        case .energy: base = constants.planck * constants.speedOfLight / (constants.electronVolt * metres)
+        case .wavenumber: base = 1 / metres
+        }
+        return base / factorFromBase
+    }
+
+    /// `value` of `from` in `to` — across dimensions too (λ → ν, λ → E, ν → σ).
+    public static func convert(_ value: Double, from: SpectralUnit, to: SpectralUnit,
+                               constants: PhysicalConstants = .codata2018) -> Double? {
+        if from.dimension == to.dimension {
+            guard value.isFinite else { return nil }
+            return value * from.factorFromBase / to.factorFromBase
+        }
+        return from.metres(value, constants: constants).flatMap { to.value(fromMetres: $0, constants: constants) }
+    }
+}
+
+/// A wavelength in metres, as another spectral unit — TAP keeps its
+/// `energy_bounds` and `energy_restwav` in metres.
+public enum SpectralConverter {
+    /// Nil on zero, negative or non-finite input: c/λ and hc/λ would divide by zero.
+    public static func convert(metres: Double, to unit: SpectralUnit,
+                               constants: PhysicalConstants = .codata2018) -> Double? {
+        unit.value(fromMetres: metres, constants: constants)
+    }
+}

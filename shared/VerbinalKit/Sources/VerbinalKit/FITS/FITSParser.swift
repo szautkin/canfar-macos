@@ -313,6 +313,41 @@ public enum FITSParser {
         return pixels
     }
 
+    /// `count` big-endian samples from the start of `slice` as Doubles, with
+    /// an integer `blank` as NaN and BSCALE/BZERO applied — `decodeSamples`'
+    /// twin for a spectrum's rows, whose wavelengths a Float would round
+    /// (plan 55 tier 0.3). Reads unaligned, as a slice of a file may be.
+    static func decodeDoubles(_ slice: Data, bitpix: Int, count: Int, blank: Int64?,
+                              bscale: Double, bzero: Double) throws -> [Double] {
+        guard count > 0 else { return [] }
+        let width = abs(bitpix) / 8
+        guard [8, 16, 32, 64, -32, -64].contains(bitpix) else { throw FITSError.unsupportedBitpix(bitpix) }
+        guard slice.count >= count * width else { throw FITSError.invalidFile("Truncated data") }
+        return slice.withUnsafeBytes { raw -> [Double] in
+            (0..<count).map { i in
+                let at = i * width
+                let integer: Int64?
+                let value: Double
+                switch bitpix {
+                case 8: integer = Int64(raw.load(fromByteOffset: at, as: UInt8.self))
+                case 16: integer = Int64(Int16(bigEndian: raw.loadUnaligned(fromByteOffset: at, as: Int16.self)))
+                case 32: integer = Int64(Int32(bigEndian: raw.loadUnaligned(fromByteOffset: at, as: Int32.self)))
+                case 64: integer = Int64(bigEndian: raw.loadUnaligned(fromByteOffset: at, as: Int64.self))
+                default: integer = nil
+                }
+                if let integer {
+                    if integer == blank { return .nan }
+                    value = Double(integer)
+                } else if bitpix == -32 {
+                    value = Double(Float(bitPattern: UInt32(bigEndian: raw.loadUnaligned(fromByteOffset: at, as: UInt32.self))))
+                } else {
+                    value = Double(bitPattern: UInt64(bigEndian: raw.loadUnaligned(fromByteOffset: at, as: UInt64.self)))
+                }
+                return bzero + bscale * value
+            }
+        }
+    }
+
     /// The viewer's first look and its Auto button: ``LinearCut/firstLook(samples:)``.
     public static func autoCut(pixels: [Float]) -> (min: Float, max: Float) {
         let cut = LinearCut.firstLook(samples: pixels)

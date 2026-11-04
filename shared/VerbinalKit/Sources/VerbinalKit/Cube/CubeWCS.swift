@@ -52,40 +52,44 @@ public struct SpectralWCS: Sendable {
         return crval + (Double(channel) + 1 - crpix) * cdelt
     }
 
+    /// The unit of a frequency, wavelength or wavenumber axis, read from
+    /// CUNIT3 by the shared units (plan 55 tier 0.2); FITS's default for the
+    /// axis (Hz, m, m⁻¹) when CUNIT3 is empty or not one. Nil for any other axis.
+    public var spectralUnit: SpectralUnit? {
+        let t = ctype.uppercased()
+        let fallback: SpectralUnit
+        if t.hasPrefix("FREQ") { fallback = .hertz } else if t.hasPrefix("WAVN") { fallback = .perMetre } else if t.hasPrefix("WAVE") || t.hasPrefix("AWAV") {
+            fallback = .metres
+        } else { return nil }
+        guard let parsed = SpectralUnit.parse(cunit) else { return fallback }
+        if parsed.dimension == fallback.dimension { return parsed }
+        // A wavenumber axis whose CUNIT3 names a length ("cm") means per that length.
+        if fallback.dimension == .wavenumber, parsed.dimension == .wavelength {
+            return SpectralUnit(id: parsed.id + "-1", label: parsed.label + "⁻¹", dimension: .wavenumber,
+                                factorFromBase: 1 / parsed.factorFromBase)
+        }
+        return fallback
+    }
+
+    /// The convention of a velocity axis; nil when the axis is no velocity.
+    public var velocityConvention: VelocityConvention? { VelocityConvention(ctype: ctype) }
+
+    /// A velocity axis's value in m/s: CUNIT3 km/s or m/s (FITS's default).
+    private func metresPerSecond(_ value: Double) -> Double {
+        cunit.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("km") ? value * 1000 : value
+    }
+
     /// A channel's wavelength in metres — what a cutout's band is written
     /// in — from a frequency, wavelength, wavenumber or (with a rest
     /// frequency) velocity axis. Nil when the axis is none of those.
     public func wavelengthMetres(atChannel channel: Int) -> Double? {
         let v = value(atChannel: channel)
-        let t = ctype.uppercased()
-        let unit = cunit.trimmingCharacters(in: .whitespaces).lowercased()
-        let c = 299_792_458.0
-        if t.hasPrefix("FREQ") {
-            let scale: Double = unit == "ghz" ? 1e9 : unit == "mhz" ? 1e6 : unit == "khz" ? 1e3 : 1
-            return v != 0 ? c / (v * scale) : nil
+        if let convention = velocityConvention {
+            guard let rest = restfrq, rest > 0 else { return nil }
+            return Doppler.wavelength(velocity: metresPerSecond(v),
+                                      rest: PhysicalConstants.codata2018.speedOfLight / rest, convention: convention)
         }
-        if t.hasPrefix("WAVN") {
-            let perMetre = unit.hasPrefix("cm") ? v * 100 : v
-            return perMetre != 0 ? 1 / perMetre : nil
-        }
-        if t.hasPrefix("WAVE") || t.hasPrefix("AWAV") {
-            let scale: Double = switch unit {
-            case "cm": 1e-2
-            case "mm": 1e-3
-            case "um", "µm", "micron", "microns": 1e-6
-            case "nm": 1e-9
-            case "angstrom", "a": 1e-10
-            default: 1
-            }
-            return v * scale
-        }
-        if let rest = restfrq, rest > 0, t.hasPrefix("VRAD") || t.hasPrefix("VOPT") || t.hasPrefix("VELO") {
-            let speed = unit.hasPrefix("km") ? v * 1000 : v
-            if t.hasPrefix("VOPT") { return c / rest * (1 + speed / c) }
-            let frequency = t.hasPrefix("VRAD") ? rest * (1 - speed / c) : rest * ((c - speed) / (c + speed)).squareRoot()
-            return frequency > 0 ? c / frequency : nil
-        }
-        return nil
+        return spectralUnit?.metres(v)
     }
 
     /// The spectral axis (3) of a header, without a lookup table.
@@ -103,21 +107,22 @@ public struct SpectralWCS: Sendable {
         let cKMS = 299_792.458
 
         if t.hasPrefix("FREQ") {
-            let hz = cunit == "GHz" ? v * 1e9 : (cunit == "MHz" ? v * 1e6 : v)
+            let hz = v * (spectralUnit?.factorFromBase ?? 1)
             let vel = restfrq.map { cKMS * (1 - hz / $0) }
             return Readout(primary: String(format: "%.5f GHz", hz / 1e9),
                            secondary: vel.map { String(format: "%.2f km/s", $0) },
                            axisLabel: restfrq != nil ? "VELOCITY km/s" : "FREQ GHz")
         }
         if t.hasPrefix("WAVN") {
-            let nm = v != 0 ? 1e7 / v : 0
-            return Readout(primary: String(format: "%.3f cm⁻¹", v),
+            let unit = spectralUnit ?? .perCentimetre
+            let perCm = SpectralUnit.convert(v, from: unit, to: .perCentimetre) ?? v
+            let nm = unit.metres(v).map { $0 * 1e9 } ?? 0
+            return Readout(primary: String(format: "%.3f cm⁻¹", perCm),
                            secondary: String(format: "λ %.2f nm", nm),
                            axisLabel: "WAVENUMBER cm⁻¹")
         }
         if t.hasPrefix("WAVE") {
-            let lc = cunit.lowercased()
-            let um = cunit == "m" ? v * 1e6 : (lc == "angstrom" ? v * 1e-4 : (cunit == "nm" ? v * 1e-3 : v))
+            let um = SpectralUnit.convert(v, from: spectralUnit ?? .metres, to: .micrometres) ?? v
             return Readout(primary: String(format: "%.4f µm", um), secondary: nil, axisLabel: "WAVELENGTH µm")
         }
         if t.hasPrefix("VRAD") || t.hasPrefix("VELO") || t.hasPrefix("VOPT") {

@@ -1,0 +1,88 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+
+/// A spectrum written as a one-dimensional image whose axis is given by
+/// its WCS: CRVAL1 + (p − CRPIX1)·CDELT1 (or CD1_1), in log₁₀ when
+/// `DC-FLAG = 1` (IRAF), or `WAVE-LOG` (FITS Paper III). A 1×N or N×1
+/// image is one too. The unit is CUNIT1, else IRAF's `WAT1_001 units=`,
+/// else assumed and said.
+struct WCSImageSpectrumReader: SpectrumReading {
+    let name = "1D image WCS"
+
+    /// CTYPE1s that are a spectral axis; IRAF writes LINEAR, or nothing.
+    static let spectralTypes = ["WAVE", "AWAV", "FREQ", "WAVN", "LINEAR", "LAMBDA"]
+
+    static func isSpectral(ctype: String) -> Bool {
+        ctype.isEmpty || spectralTypes.contains { ctype.hasPrefix($0) }
+    }
+
+    func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]? {
+        let h = hdu.header
+        guard !hdu.isTable, !hdu.isCompressed, h.naxis >= 1, h.naxis <= 2 else { return nil }
+        let length = h.naxis == 1 || h.int("NAXIS2", fallback: 1) == 1 ? h.naxis1 : 0
+        let ctype = (h.text("CTYPE1") ?? "").uppercased()
+        let base = String(ctype.prefix(4)).trimmingCharacters(in: .init(charactersIn: "-"))
+        guard length > 1, h.contains("CRVAL1"), h.contains("CDELT1") || h.contains("CD1_1"),
+              Self.isSpectral(ctype: ctype),
+              !h.contains("COL1"),
+              hdu.dataOffset + hdu.dataLength <= data.count,
+              let flux = try? FITSParser.decodeDoubles(data[hdu.dataOffset..<(hdu.dataOffset + hdu.dataLength)],
+                                                      bitpix: h.bitpix, count: length,
+                                                      blank: h.contains("BLANK") ? Int64(h.int("BLANK")) : nil,
+                                                      bscale: h.bscale, bzero: h.bzero)
+        else { return nil }
+
+        let crval = h.double("CRVAL1"), crpix = h.double("CRPIX1", fallback: 1)
+        let cdelt = h.contains("CDELT1") ? h.double("CDELT1") : h.double("CD1_1")
+        let logarithmic = h.int("DC-FLAG") == 1
+        let waveLog = ctype.hasPrefix("WAVE-LOG")
+        let axis: [Double] = (0..<length).map { i in
+            let offset = Double(i + 1) - crpix
+            if waveLog { return crval * exp(cdelt * offset / crval) }
+            let value = crval + offset * cdelt
+            return logarithmic ? pow(10, value) : value
+        }
+
+        let primary = hdu.id == 0 ? [] : (file.hdus.first.map { [$0.header] } ?? [])
+        let headers = primary + [h]
+        let observation = SpectrumHeader.observation(headers)
+        var assumptions: [String] = []
+        let named = h.text("CUNIT1").flatMap(SpectralUnit.parse) ?? Self.irafUnit(h).flatMap(SpectralUnit.parse)
+        let spectralUnit: SpectralUnit
+        if let named {
+            spectralUnit = named
+        } else if base == "FREQ" {
+            spectralUnit = .hertz
+        } else if let guess = SpectralUnitGuess.guess(values: axis, instrument: observation.instrument) {
+            spectralUnit = guess.unit
+            assumptions.append(guess.reason)
+        } else {
+            return nil
+        }
+
+        let fluxText = h.text("BUNIT")
+        let fluxUnit = fluxText.flatMap(FluxUnit.parse) ?? .relative
+        if fluxText == nil { assumptions.append("the file names no flux unit: shown as relative") }
+        guard let segment = Spectrum1D.Segment.make(spectral: axis, flux: flux),
+              let spectrum = Spectrum1D(spectralUnit: spectralUnit, fluxUnit: fluxUnit, fluxUnitText: fluxText,
+                                        medium: SpectrumHeader.medium(headers, ctype: ctype), segments: [segment],
+                                        observation: observation,
+                                        provenance: .init(reader: name, hdu: hdu.id,
+                                                          detail: "\(length) pixels, \(logarithmic || waveLog ? "log-" : "")linear axis",
+                                                          assumptions: assumptions))
+        else { return nil }
+        return [SpectrumChoice(id: "hdu\(hdu.id)", name: h.text("EXTNAME") ?? "HDU \(hdu.id)", spectrum: spectrum)]
+    }
+
+    /// IRAF's `WAT1_001 = 'wtype=linear label=Wavelength units=angstroms'`.
+    static func irafUnit(_ h: FITSHeader) -> String? {
+        guard let wat = h.text("WAT1_001"),
+              let range = wat.range(of: #"units=([A-Za-z]+)"#, options: .regularExpression) else { return nil }
+        return String(wat[range].dropFirst("units=".count))
+    }
+}

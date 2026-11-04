@@ -89,7 +89,7 @@ enum CellFormatterRegistry {
     /// columns. Declared separately so future spectral columns only need a
     /// one-line entry in `sets`.
     private static let spectralSet: ColumnFormatSet = ColumnFormatSet(
-        choices: SpectralUnit.all.map { unit in
+        choices: SpectralUnit.archiveUnits.map { unit in
             ColumnFormatChoice(unitID: unit.id, label: unit.label,
                                formatter: SpectralFormatter(unit: unit))
         },
