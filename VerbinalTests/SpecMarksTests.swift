@@ -67,7 +67,8 @@ final class SpecMarksTests: XCTestCase {
         let listed = try await call(state, "list_spectrum_annotations", "{}")
         let marks = try XCTUnwrap(listed.body["marks"] as? [[String: Any]])
         XCTAssertEqual(marks.count, 2)
-        XCTAssertEqual((marks[0]["at"] as? [Double])?.first ?? 0, 550, accuracy: 1e-9)
+        XCTAssertEqual(marks[0]["at"] as? [Double], [540, 560], "in order along the axis: the band starts first")
+        XCTAssertEqual((marks[1]["at"] as? [Double])?.first ?? 0, 550, accuracy: 1e-9)
         XCTAssertEqual(marks[0]["author"] as? String, "agent")
 
         let id = try XCTUnwrap(marks[0]["id"] as? String)

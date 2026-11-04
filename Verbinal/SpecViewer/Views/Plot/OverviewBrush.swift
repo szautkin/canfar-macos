@@ -1,0 +1,109 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import CoreGraphics
+import Foundation
+
+/// What a press and drag on the overview do (plan 55 tier 1.4), apart from
+/// the view so it can be tested: in the window, the drag moves it; on an
+/// edge, it moves that edge; elsewhere it draws a new window from where it
+/// began, and a click there centres the window on it.
+struct OverviewBrush {
+    enum Grip: Equatable {
+        /// The window, held `offset` (in data) from its low end.
+        case window(offset: Double)
+        case low
+        case high
+        /// A new window, from this value.
+        case new(from: Double)
+    }
+
+    /// The whole spectrum, in the unit shown.
+    let full: ClosedRange<Double>
+    let width: CGFloat
+    /// How near an edge a press takes it, in points.
+    static let edge: CGFloat = 5
+    /// A drag shorter than this draws nothing.
+    static let least: CGFloat = 3
+
+    var span: Double { full.upperBound - full.lowerBound }
+
+    func value(_ x: CGFloat) -> Double { full.lowerBound + Double(min(max(x, 0), width) / max(width, 1)) * span }
+    func px(_ value: Double) -> CGFloat { CGFloat((value - full.lowerBound) / span) * width }
+
+    /// What a press at `x` holds, with `shown` in view (nil: all of it).
+    func grip(at x: CGFloat, shown: ClosedRange<Double>?) -> Grip {
+        guard let shown else { return .new(from: value(x)) }
+        let a = px(shown.lowerBound), b = px(shown.upperBound)
+        // A narrow window is all edges: its middle moves it.
+        if b - a > 3 * Self.edge {
+            if abs(x - a) <= Self.edge { return .low }
+            if abs(x - b) <= Self.edge { return .high }
+        }
+        if x >= a - Self.edge, x <= b + Self.edge { return .window(offset: value(x) - shown.lowerBound) }
+        return .new(from: value(x))
+    }
+
+    /// The range to show after `grip` is dragged to `x`; nil: leave it.
+    func range(_ grip: Grip, to x: CGFloat, shown: ClosedRange<Double>?) -> ClosedRange<Double>? {
+        let least = Double(Self.least / max(width, 1)) * span
+        switch grip {
+        case .window(let offset):
+            guard let shown else { return nil }
+            let length = shown.upperBound - shown.lowerBound
+            let low = min(max(value(x) - offset, full.lowerBound), full.upperBound - length)
+            return low...(low + length)
+        case .low:
+            guard let shown else { return nil }
+            return min(value(x), shown.upperBound - least)...shown.upperBound
+        case .high:
+            guard let shown else { return nil }
+            return shown.lowerBound...max(value(x), shown.lowerBound + least)
+        case .new(let from):
+            let to = value(x)
+            guard abs(px(to) - px(from)) >= Self.least else { return nil }
+            return min(from, to)...max(from, to)
+        }
+    }
+
+    /// A click at `x` (no drag): the window centred there, when zoomed in.
+    func click(at x: CGFloat, shown: ClosedRange<Double>?) -> ClosedRange<Double>? {
+        guard let shown else { return nil }
+        let length = shown.upperBound - shown.lowerBound
+        let low = min(max(value(x) - length / 2, full.lowerBound), full.upperBound - length)
+        return low...(low + length)
+    }
+}
+
+/// Where the labels of lines and bands go over the plot (plan 55 tier 1.4):
+/// in rows from the top, so none is written over another. Seen on screen
+/// (2026-11-04): two lines 0.7 nm apart printed "Test # 12".
+enum MarkLabelLayout {
+    struct Label {
+        let x: CGFloat
+        let width: CGFloat
+        /// Placed before the others: the mark picked out.
+        var first = false
+    }
+
+    /// Each label's row, in the order given; nil where every row is taken
+    /// there — its line is still drawn.
+    static func rows(_ labels: [Label], rows: Int, gap: CGFloat = 6) -> [Int?] {
+        var taken = Array(repeating: [ClosedRange<CGFloat>](), count: max(0, rows))
+        var out = [Int?](repeating: nil, count: labels.count)
+        let order = labels.indices.sorted { a, b in
+            labels[a].first != labels[b].first ? labels[a].first : labels[a].x < labels[b].x
+        }
+        for index in order {
+            let label = labels[index]
+            let span = label.x...(label.x + label.width + gap)
+            guard let row = taken.indices.first(where: { r in !taken[r].contains { $0.overlaps(span) } }) else { continue }
+            taken[row].append(span)
+            out[index] = row
+        }
+        return out
+    }
+}

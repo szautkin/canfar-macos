@@ -1,0 +1,166 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import VerbinalKit
+
+/// What of a spectrum is exported (plan 55 tier 1.4), as in the FITS and
+/// Cube viewers' Export: all of it, the view on screen, the band selected,
+/// the stretch around a mark, or — for the tools — a stretch given.
+enum SpecExportRegion: Hashable, Sendable {
+    case whole
+    case view
+    case band
+    case mark(String)
+    /// In the unit shown.
+    case range(ClosedRange<Double>)
+}
+
+/// Why a region cannot be exported.
+struct SpecExportProblem: Error, Equatable {
+    let message: String
+}
+
+/// The figure or the table of a region, as the sheet and `export_spectrum`
+/// make them: one place that says what a region is and what is written.
+enum SpecExport {
+    /// Around a line: ±0.5 % of its wavelength — ±1,500 km/s, a line's
+    /// wings and its neighbours' — and around a band, its width again on
+    /// each side.
+    static let lineWindow = 0.005
+
+    /// The stretch of the axis `region` is, in the unit shown; nil: all of it.
+    @MainActor
+    static func range(_ region: SpecExportRegion, model: SpecViewerModel, marks: [Mark]) throws(SpecExportProblem) -> ClosedRange<Double>? {
+        switch region {
+        case .whole:
+            return nil
+        case .view:
+            return model.display.xRange
+        case .band:
+            guard let band = model.display.band else { throw SpecExportProblem(message: String(localized: "No band is selected")) }
+            return band
+        case .mark(let id):
+            guard let mark = marks.first(where: { $0.id == id }), let unit = model.shownSpectralUnit,
+                  let around = around(mark, in: unit) else {
+                throw SpecExportProblem(message: String(localized: "No mark “\(id)” on this spectrum"))
+            }
+            return around
+        case .range(let range):
+            guard range.upperBound > range.lowerBound else { throw SpecExportProblem(message: String(localized: "The stretch has no width")) }
+            return range
+        }
+    }
+
+    /// The stretch around `mark`, in `unit`.
+    static func around(_ mark: Mark, in unit: SpectralUnit) -> ClosedRange<Double>? {
+        let x = mark.anchor.x
+        let half = mark.kind == .band ? (mark.extent?.halfWidth ?? 0) * 3 : x * lineWindow
+        guard let a = unit.value(fromMetres: x - half), let b = unit.value(fromMetres: x + half), a != b else { return nil }
+        return min(a, b)...max(a, b)
+    }
+
+    /// `range` (in `from`) in `to`; nil stays nil.
+    static func convert(_ range: ClosedRange<Double>?, from: SpectralUnit, to: SpectralUnit) -> ClosedRange<Double>? {
+        guard let range, let a = SpectralUnit.convert(range.lowerBound, from: from, to: to),
+              let b = SpectralUnit.convert(range.upperBound, from: from, to: to) else { return nil }
+        return min(a, b)...max(a, b)
+    }
+
+    /// A file's name: the object, then the stretch when it is one.
+    static func baseName(_ source: SpecSource, range: ClosedRange<Double>?, unit: SpectralUnit) -> String {
+        let stem = source.spectrum?.observation.object ?? source.url.deletingPathExtension().lastPathComponent
+        let safe = stem.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
+        guard let range else { return String(safe) }
+        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)).grouping(.never)
+        return "\(String(safe))_\(range.lowerBound.formatted(f))-\(range.upperBound.formatted(f))\(UnitText.machine(unit.label))"
+    }
+
+    /// What an ECSV says of where its spectrum came from.
+    static func meta(_ source: SpecSource, spectrum: Spectrum1D, range: ClosedRange<Double>?) -> [(String, String)] {
+        let o = spectrum.observation
+        var meta: [(String, String)] = []
+        if let object = o.object { meta.append(("object", object)) }
+        if let telescope = o.telescope { meta.append(("telescope", telescope)) }
+        if let instrument = o.instrument { meta.append(("instrument", instrument)) }
+        if let date = o.dateObs { meta.append(("date_obs", date)) }
+        if let r = o.resolvingPower { meta.append(("resolving_power", "\(Int(r))")) }
+        meta.append(("source_file", source.url.lastPathComponent))
+        meta.append(("source", source.identity))
+        meta.append(("spectrum", source.choice?.name ?? ""))
+        meta.append(("wavelengths", spectrum.medium.rawValue))
+        if let frame = o.frameCorrection {
+            meta.append(("already_corrected", "\(frame.frame) \((frame.velocity / 1000).formatted(.number.precision(.fractionLength(3)))) km/s"))
+        }
+        if let range {
+            meta.append(("stretch", "\(range.lowerBound)-\(range.upperBound) \(UnitText.machine(spectrum.spectralUnit.label))"))
+        }
+        if !spectrum.provenance.assumptions.isEmpty { meta.append(("assumptions", spectrum.provenance.assumptions.joined(separator: "; "))) }
+        meta.append(("written_by", "Verbinal Spec Viewer"))
+        return meta
+    }
+
+    /// The table of `region` of the selected source: in the units shown, or
+    /// the file's own (`asFile`).
+    @MainActor
+    static func table(_ region: SpecExportRegion, model: SpecViewerModel, marks: [Mark], format: SpectrumTable.Format,
+                      asFile: Bool) throws(SpecExportProblem) -> (text: String, name: String, points: Int) {
+        guard let source = model.selected, let own = source.spectrum, let shownUnit = model.shownSpectralUnit else {
+            throw SpecExportProblem(message: String(localized: "No spectrum is open in Spec Viewer"))
+        }
+        let shownRange = try range(region, model: model, marks: marks)
+        var spectrum = own
+        if !asFile {
+            guard let flux = model.shownFluxUnit, let converted = own.converted(spectral: shownUnit, flux: flux) else {
+                throw SpecExportProblem(message: String(localized: "This spectrum cannot be written in the units shown: write it as the file"))
+            }
+            spectrum = converted
+        }
+        let written = asFile ? convert(shownRange, from: shownUnit, to: own.spectralUnit) : shownRange
+        let points = SpectrumTable.count(spectrum, over: written)
+        guard points > 0 else { throw SpecExportProblem(message: String(localized: "No point of the spectrum is in that stretch")) }
+        let text = SpectrumTable.text(spectrum, over: written, format: format, meta: meta(source, spectrum: spectrum, range: written))
+        return (text, baseName(source, range: written, unit: spectrum.spectralUnit), points)
+    }
+}
+
+/// What `export_spectrum` asks for: a figure or a table of a region of the
+/// selected source. Style left out is what the person last chose.
+struct SpecExportRequest: Codable, Sendable, Equatable {
+    enum What: String, Codable, Sendable { case figure, data }
+    var what: What = .figure
+    /// whole, view, band, mark or range.
+    var region = "whole"
+    var mark: String?
+    var range: [Double]?
+    /// png or pdf for a figure; csv or ecsv for data.
+    var format: String?
+    var scale: Double = 2
+    /// Data in the file's own units, not the ones shown.
+    var asFile = false
+    var marks: Bool?
+    var dark: Bool?
+    var annotate: Bool?
+
+    /// The region it names, or why it names none.
+    func exportRegion() throws(SpecExportProblem) -> SpecExportRegion {
+        switch region {
+        case "whole": return .whole
+        case "view": return .view
+        case "band": return .band
+        case "mark":
+            guard let mark else { throw SpecExportProblem(message: "region \"mark\" needs `mark`, a mark's id") }
+            return .mark(mark)
+        case "range":
+            guard let range, range.count == 2, range.allSatisfy(\.isFinite), range[0] < range[1] else {
+                throw SpecExportProblem(message: "region \"range\" needs `range` [low, high] in the unit shown")
+            }
+            return .range(range[0]...range[1])
+        default:
+            throw SpecExportProblem(message: "region is whole, view, band, mark or range")
+        }
+    }
+}

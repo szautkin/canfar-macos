@@ -57,13 +57,21 @@ moyennée au point de disparaître. Les ordres échelle alternent en bleu et en 
 où ils se recouvrent, vous voyez les deux. Le curseur lit la longueur d’onde et le flux sous lui, et,
 quand le fichier donne une incertitude, σ et le S/B.
 
+Tout ce que fait le graphique a une commande au-dessus de lui. **?** liste chaque geste.
+
+- **Déplacer · Sélectionner une bande · Marquer une raie** dit ce que fait un glissement sur le
+  graphique : se déplacer le long du spectre, sélectionner une bande, ou, d’un clic, marquer une raie.
+  Échap revient à **Déplacer**.
+- Les loupes réduisent et agrandissent autour du milieu de la vue (⌘− et ⌘+) ; **Ajuster**, ⌥⌘0 ou un
+  double-clic affiche tout le spectre.
 - Faites défiler, ⌘-défilez ou pincez pour zoomer autour du pointeur ; balayez ou faites glisser pour
   vous déplacer le long du spectre.
 - ⌥-défiler zoome le flux ; **Flux automatique** rend la plage à ce qui est affiché.
-- ⌘-glisser sélectionne une bande ; **Effacer la bande**, ou Échap, l’efface.
-- Double-cliquez sur le graphique, ou **Ajuster**, pour afficher tout le spectre.
-- La bande sous le graphique est le spectre entier, avec ce qui est affiché encadré : faites-la glisser
-  ou cliquez dessus pour déplacer la vue.
+- ⌘-glisser sélectionne une bande, quel que soit l’outil ; **Effacer la bande**, ou Échap, l’efface.
+- La bande sous le graphique est le spectre entier, avec ses marques et la bande sélectionnée, et
+  l’intervalle que montre le graphique encadré. Faites glisser le cadre pour le déplacer, un de ses bords
+  pour l’élargir ou le rétrécir, ou ailleurs pour en tracer un nouveau ; un clic le centre à cet endroit,
+  et un double-clic affiche tout.
 
 Au-dessus du graphique, le menu **Unité spectrale** affiche l’axe en Å, nm, µm, cm⁻¹, GHz, MHz ou keV,
 et le menu **Unité de flux** affiche le flux dans toute unité vers laquelle il se convertit, comme le Jy
@@ -76,11 +84,42 @@ Les marques nomment ce que vous trouvez sur un spectre : une raie, ou une bande 
 celui-ci, comme la fenêtre d’une raie ou du continu. Elles sont gardées avec le fichier, en longueurs
 d’onde, de sorte qu’elles restent sur leur détail dans toute unité où vous affichez le spectre.
 
-- ⌘-glissez une bande, puis **Marquer la bande**.
-- Cliquez avec le bouton droit sur le graphique, puis **Marquer une raie ici**.
-- La liste **Marques** à côté du graphique nomme chaque marque et l’endroit où elle se trouve. Tapez le
-  libellé d’une marque et appuyez sur Retour pour le garder ; cliquez sur une marque pour centrer la vue
-  dessus ; sa corbeille la supprime. Cliquez avec le bouton droit sur une marque du graphique pour la
-  retirer.
+- Avec **Sélectionner une bande** (ou ⌘-glisser), sélectionnez une bande, puis **Marquer la bande**.
+- Avec **Marquer une raie**, cliquez sur le graphique là où est la raie. Ou cliquez avec le bouton droit
+  sur le graphique, puis **Marquer une raie ici**.
+- La liste **Marques** à côté du graphique donne chaque marque et sa position dans l’unité affichée,
+  dans l’ordre le long du spectre comme le graphique les trace. Tapez le libellé d’une marque et appuyez
+  sur Retour pour le garder ; cliquez sur une marque pour la mettre en évidence et centrer la vue dessus ;
+  sa corbeille la supprime. Cliquez avec le bouton droit sur une marque du graphique pour la retirer.
+- ⌘Z annule une marque ajoutée, renommée ou supprimée ; ⇧⌘Z la rétablit.
+- **Filtrer les marques…** trouve les marques par les mots de leurs libellés ou par leur position :
+  « Hα », « Ha » et « H alpha » trouvent tous Hα, « OIII » trouve [O III], et « 656 » trouve ce qui est à
+  656 nm. Son menu n’affiche que les raies, les bandes ou les étiquettes, et seulement les vôtres ou
+  celles de l’assistant. La liste compte ce qui est trouvé (« 2 sur 7 »), le graphique et la bande
+  montrent le reste en pâle, et les mots trouvent aussi les marques des autres spectres ouverts, sous
+  **Dans les autres sources** : un clic affiche ce spectre à sa marque.
+- **‹ ›** passent à la marque précédente ou suivante le long du spectre, parmi celles trouvées.
+
+Les libellés proches sont écrits l’un sous l’autre, de sorte qu’aucun n’en couvre un autre.
 
 Vos marques sont vermillon, celles d’un assistant vert bleuté.
+
+## Exporter
+
+**Exporter…** au-dessus du graphique enregistre une figure du spectre ou ses données, en entier ou en
+partie, comme le font les visionneuses FITS et de cubes :
+
+- **Spectre entier**, la **Vue à l’écran**, la **Bande sélectionnée**, ou **Autour** de la marque mise en
+  évidence (une bande avec sa largeur de nouveau de chaque côté ; une raie avec ±0,5 % de sa longueur
+  d’onde, ±1 500 km/s).
+- Une **Figure** est le graphique tel que vous le voyez — ses unités, sa bande ±1σ et ses marques — sur
+  une planche avec l’objet, l’instrument, la date et le fichier, et une légende avec l’intervalle, l’unité
+  de flux et le nombre de points. Choisissez son thème, sa police, la couleur et l’échelle du texte ; la
+  Visionneuse Spec garde vos choix. Avec un fond transparent, l’aperçu montre un damier là où la page
+  transparaîtra : l’encre foncée de Journal clair est pour une page claire, l’encre claire de Cockpit
+  sombre pour une page sombre. Enregistrez-la en PNG 2× ou 4×, ou en PDF.
+- Les **Données** sont un tableau des points : ECSV, qu’astropy lit avec ses unités et ce que l’on sait du
+  spectre, ou CSV, avec l’unité de chaque colonne dans son nom. Écrivez-le dans les unités affichées ou
+  dans celles du fichier. La Visionneuse Spec ouvre ce qu’elle écrit.
+
+Quand vous gardez vos résultats dans le stockage CANFAR, les exports y vont aussi (Réglages ▸ Stockage).

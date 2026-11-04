@@ -64,14 +64,33 @@ struct FITSExportStyle: Equatable {
 
     /// The style last set in the Export Figure sheet.
     static func stored(_ defaults: UserDefaults = .standard) -> FITSExportStyle {
+        stored(defaults, keys: Keys(prefix: "fitsExport"))
+    }
+
+    /// Where a viewer's sheet keeps its own choices — the FITS viewer's
+    /// under `fitsExport.`, Spec Viewer's under `specExport.` (plan 55): one
+    /// style, each viewer's choices its own — shared, the FITS viewer's
+    /// transparent background turned the person's spectra white on white.
+    struct Keys {
+        let prefix: String
+        var theme: String { "\(prefix).theme" }
+        var font: String { "\(prefix).font" }
+        var scale: String { "\(prefix).scale" }
+        var annotate: String { "\(prefix).annotate" }
+        var transparent: String { "\(prefix).transparent" }
+        var textColor: String { "\(prefix).textColor" }
+        var marks: String { "\(prefix).marks" }
+    }
+
+    static func stored(_ defaults: UserDefaults = .standard, keys: Keys) -> FITSExportStyle {
         FITSExportStyle(
-            theme: Theme(rawValue: defaults.string(forKey: Key.theme) ?? "") ?? .light,
-            font: FontKind(rawValue: defaults.string(forKey: Key.font) ?? "") ?? .sans,
-            scale: defaults.object(forKey: Key.scale) as? Double ?? 1.0,
-            annotate: defaults.object(forKey: Key.annotate) as? Bool ?? true,
-            transparent: defaults.object(forKey: Key.transparent) as? Bool ?? false,
-            textColor: TextColor(rawValue: defaults.string(forKey: Key.textColor) ?? "") ?? .auto,
-            marks: defaults.object(forKey: Key.marks) as? Bool ?? true)
+            theme: Theme(rawValue: defaults.string(forKey: keys.theme) ?? "") ?? .light,
+            font: FontKind(rawValue: defaults.string(forKey: keys.font) ?? "") ?? .sans,
+            scale: defaults.object(forKey: keys.scale) as? Double ?? 1.0,
+            annotate: defaults.object(forKey: keys.annotate) as? Bool ?? true,
+            transparent: defaults.object(forKey: keys.transparent) as? Bool ?? false,
+            textColor: TextColor(rawValue: defaults.string(forKey: keys.textColor) ?? "") ?? .auto,
+            marks: defaults.object(forKey: keys.marks) as? Bool ?? true)
     }
 }
 

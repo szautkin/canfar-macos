@@ -12,6 +12,8 @@ import VerbinalKit
 /// lately. Opens from the file picker or a dropped file.
 struct SpecViewerRootView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
+    @State private var exporting = false
     private var model: SpecViewerModel { appState.specViewer }
 
     var body: some View {
@@ -34,6 +36,11 @@ struct SpecViewerRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { problemBanner }
+        .uiPresented("Export Spectrum", .sheet, isPresented: $exporting)
+        .sheet(isPresented: $exporting) {
+            let actions = marks
+            SpecExportView(model: model, marks: actions.list.shown, selectedMark: actions.selected)
+        }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }
             Task { await model.open(url) }
@@ -43,16 +50,19 @@ struct SpecViewerRootView: View {
 
     /// The plot, its units over it and the whole spectrum under it.
     private var plotPane: some View {
-        VStack(spacing: 0) {
-            SpecPlotToolbar(model: model, markBand: model.display.band == nil ? nil : { markBand() })
+        let actions = marks
+        let list = actions.list
+        return VStack(spacing: 0) {
+            SpecPlotToolbar(model: model, markBand: model.display.band == nil ? nil : { actions.markBand() },
+                            export: model.plot == nil ? nil : { exporting = true })
             Divider()
             switch model.plotState {
             case .ready(let plot) where plot.sourceID == model.selected?.id:
-                SpectrumPlotView(model: model, data: plot, marks: marks, selectedMark: selectedMark,
-                                 markLine: { markLine(at: $0) }, removeMark: { removeMark($0) })
+                SpectrumPlotView(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected,
+                                 markLine: { actions.markLine(at: $0) }, removeMark: { actions.remove($0) })
                     .padding(.trailing, 4)
                 Divider()
-                SpectrumOverview(model: model, data: plot)
+                SpectrumOverview(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected)
             case .unavailable(let why):
                 ContentUnavailableView {
                     Label(why, systemImage: "chart.xyaxis.line")
@@ -71,59 +81,20 @@ struct SpecViewerRootView: View {
     @ViewBuilder
     private var detail: some View {
         if let source = model.selected {
-            SpecSourceDetail(source: source, choose: { model.choose($0, of: source.id) }) {
-                SpecMarksSection(marks: marks, selected: selectedMark, select: { selectMark($0) },
-                                 rename: { renameMark($0, $1) }, remove: { removeMark($0) })
+            let actions = marks
+            SpecSourceDetail(source: source, focus: actions.selected, choose: { model.choose($0, of: source.id) }) {
+                SpecMarksSection(filter: Bindable(model).display.markFilter, list: actions.list,
+                                 unit: model.shownSpectralUnit ?? source.spectrum?.spectralUnit ?? .angstroms,
+                                 selected: actions.selected, elsewhere: actions.elsewhere(),
+                                 select: { actions.select($0) }, selectElsewhere: { actions.select($0, in: $1) },
+                                 step: { actions.step(forward: $0) }, rename: { actions.rename($0, $1) },
+                                 remove: { actions.remove($0) })
             }
         }
     }
 
-    // MARK: - Marks (plan 55 tier 1.4)
-
-    /// The selected source's marks on its spectral axis.
-    private var marks: [Mark] {
-        guard let target = model.markTarget else { return [] }
-        return appState.marks.marks(on: target).filter { $0.anchor.space == .spectral }
-    }
-
-    private var selectedMark: String? {
-        guard let picked = appState.marks.selected, picked.target == model.markTarget else { return nil }
-        return picked.id
-    }
-
-    private func markLine(at value: Double) {
-        guard let target = model.markTarget, let unit = model.plot?.spectrum.spectralUnit,
-              let mark = SpectralMarks.line(at: value, unit: unit, text: "", author: .user, id: appState.marks.newID(on: target))
-        else { return }
-        try? appState.marks.add(mark, to: target)
-        appState.marks.selected = (target, mark.id)
-    }
-
-    private func markBand() {
-        guard let target = model.markTarget, let unit = model.plot?.spectrum.spectralUnit, let band = model.display.band,
-              let mark = SpectralMarks.band(band, unit: unit, text: "", author: .user, id: appState.marks.newID(on: target))
-        else { return }
-        try? appState.marks.add(mark, to: target)
-        appState.marks.selected = (target, mark.id)
-        model.display.band = nil
-    }
-
-    private func selectMark(_ id: String) {
-        guard let target = model.markTarget else { return }
-        appState.marks.selected = (target, id)
-        if let mark = appState.marks.marks(on: target).first(where: { $0.id == id }) { model.centre(onMetres: mark.anchor.x) }
-    }
-
-    private func renameMark(_ id: String, _ text: String) {
-        guard let target = model.markTarget else { return }
-        _ = try? appState.marks.update(id, on: target) { $0.text = text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    }
-
-    private func removeMark(_ id: String) {
-        guard let target = model.markTarget else { return }
-        try? appState.marks.remove(id, from: target)
-        if selectedMark == id { appState.marks.selected = nil }
-    }
+    /// The marks, as the person changes them: ⌘Z takes a change back (plan 55 tier 1.4).
+    private var marks: SpecMarkActions { SpecMarkActions(marks: appState.marks, viewer: model, undo: undoManager) }
 
     private var emptyState: some View {
         ViewerEmptyState(icon: "chart.xyaxis.line", title: "Spec Viewer",

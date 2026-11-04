@@ -21,6 +21,11 @@ History:
   "Everything through Verbinal, and jobs for pipelines".
 - **2026-11-04, D1–D13 accepted as recommended.** D9's reference stars are still to be named by the
   person.
+- **2026-11-04, fifth pass: the person's look at the viewer.** Marks were missing from the overview, it
+  had no window to draw, marks could not be looked for, zoom had no buttons, gestures were hidden, and
+  there was no export. Built, and judged by Norman's principles and Nielsen's heuristics (NN/g), as the
+  person asked: see "Working the viewer (fifth pass)". Projects (1.3) follow, kept on the Mac when the
+  person has no CANFAR storage.
 
 The person (2026-11-04):
 - "let's plan new work on spectrum and photometry feature … Spec Viewer app in the landing page; we need to
@@ -1074,6 +1079,53 @@ there differs.
 - The JSON is committed. CI checks the Swift ports against it, with no Python in CI.
 - The recipes' own tests run the same way during development, and as Get Ready's known-answer test in the
   product.
+
+## Working the viewer (fifth pass, 2026-11-04)
+
+The person's review, with the viewer on screen: "marks are not visible in the bottom widget… window in the
+bottom widget? search and filtering by marks/labels? all the UI targets? MCP tools? translations?", then
+"zoom in/out buttons alongside the Fit button? any other functionality visible and obvious for users?",
+"use Norman principles for ux/ui — nngroup.com", "the export feature as cube and fits viewers have, the
+whole and partial (selection)", and, of the first exports, "axis are missing".
+
+**The design rules** (Don Norman, *The Design of Everyday Things*; Jakob Nielsen, *10 Usability Heuristics
+for User Interface Design*, nngroup.com/articles/ten-usability-heuristics/), as this viewer applies them:
+
+| Rule | In Spec Viewer |
+|---|---|
+| Visibility, discoverability | Every gesture has a control in sight: the drag tool (Move · Select Band · Mark Line), zoom −/+, Fit, Export, **?** |
+| Signifiers, affordances | The overview's window has grips; the pointer turns to resize, hand or crosshair; the plot's pointer is a crosshair while a tool is armed |
+| Feedback, status | "2 of 7" found; the mark picked out is heavier on the plot, in the strip and in the list, which scrolls to it; the export sheet previews the figure or the table and counts its points |
+| Mapping | The list runs along the spectrum as the plot draws it (in GHz, the other way); ‹ › step left and right; the strip is the axis |
+| Constraints, error prevention | Buttons are disabled where they cannot act; regions the sheet cannot export are not offered; the tools refuse with the reason |
+| Consistency, standards | ⌘+ ⌘− ⌥⌘0 as in the FITS viewer; "Filter marks…" as in the image viewers; the FITS viewer's figure style and sheet, with Spec Viewer's own choices of it; Esc clears, then goes back to Move |
+| User control, freedom | ⌘Z and ⇧⌘Z for marks added, renamed and removed (the person's; an assistant's are not on their undo stack) |
+| Recognition rather than recall | **?** lists every gesture; search finds "Hα" from "Ha", "H alpha", or the place "656" |
+| Flexibility, efficiency | Gestures and keys for the practised; tools and buttons for everyone |
+| Minimalist design | The toolbar fits one line where it can — short tool names before it wraps; it wraps rather than cut a control |
+| Recover from errors | "No marks here match." with Clear Filter; an export's problem said in the sheet |
+
+**What was built:**
+- The overview: marks (bands shaded, lines as ticks, labels at the top), the band, the window with grips;
+  drag it, resize an edge, draw a new one, click to centre, double-click for all (`OverviewBrush`).
+- The plot: labels in rows so none covers another (`MarkLabelLayout`); the marks not looked for faint;
+  the drag tool; zoom buttons; **?**; the toolbar wraps on a narrow pane (`FlowLayout`, shared with Image
+  Discovery's chips).
+- The Marks list: the place in the unit shown; in order along the axis; search by words, kind and whose
+  (`SpecMarkFilter`, its matching shared with the image viewers' filter: Greek letters by name, every word);
+  ‹ ›; **In other sources**; ⌘Z (`SpecMarkActions`, one place for the view and the tools).
+- Export: figure (PNG 2×, 4×, PDF) or data (ECSV for astropy, CSV), of the whole spectrum, the view, the
+  band, around a mark, or a stretch (tools). The figure draws its axes in the theme's ink — drawn off
+  screen, the window's "secondary" came out near white, the person's first exports had no axes — and
+  serif is STIX Two, which has the superscripts the system serif lacks. Spectra keep their own choices
+  (`specExport.*`): sharing the FITS viewer's, its transparent background made a dark-theme spectrum
+  white on white, and the sheet's dark preview box hid it; a transparent figure is now previewed over a
+  checkerboard, with a line on which ink suits which page. The table writer is in the kit
+  (`SpectrumTable`) and reads back.
+- For assistants: `set_spec_view` `zoom`, `tool`, `markFilter`, `clearMarkFilter`, `stepMark`;
+  `list_spectrum_annotations` `query`, `kind`, `author`, `allSources`; `get_spec_view` reports the tool, the
+  filter and the marks' count; `export_spectrum` (proposal, `filesOnMac`). UI targets for every new control.
+- French for every new string.
 
 ## Review of this plan (second pass, 2026-11-04)
 

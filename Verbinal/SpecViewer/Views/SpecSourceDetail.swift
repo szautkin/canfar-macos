@@ -13,23 +13,32 @@ import VerbinalKit
 /// several, which spectrum is shown.
 struct SpecSourceDetail<Extra: View>: View {
     let source: SpecSource
+    /// A row of `extra` brought into sight when it changes — the mark
+    /// picked out on the plot or stepped to.
+    var focus: String?
     let choose: (String) -> Void
     /// What follows the source's facts — its marks.
     @ViewBuilder var extra: Extra
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                if source.choices.count > 1 { choicePicker }
-                if let spectrum = source.spectrum {
-                    facts(spectrum)
-                    if !spectrum.provenance.assumptions.isEmpty { assumptions(spectrum.provenance.assumptions) }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+                    if source.choices.count > 1 { choicePicker }
+                    if let spectrum = source.spectrum {
+                        facts(spectrum)
+                        if !spectrum.provenance.assumptions.isEmpty { assumptions(spectrum.provenance.assumptions) }
+                    }
+                    extra
                 }
-                extra
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .onChange(of: focus) { _, id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
+            }
         }
     }
 
@@ -89,8 +98,13 @@ struct SpecSourceDetail<Extra: View>: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    static func medium(_ medium: Spectrum1D.Medium) -> String {
-        switch medium {
+    static func medium(_ medium: Spectrum1D.Medium) -> String { medium.said }
+}
+
+extension Spectrum1D.Medium {
+    /// Where the wavelengths are measured, as the person reads it.
+    var said: String {
+        switch self {
         case .vacuum: String(localized: "In vacuum")
         case .air: String(localized: "In air")
         case .unknown: String(localized: "Air or vacuum: not said")

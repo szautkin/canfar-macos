@@ -26,6 +26,8 @@ final class ResultDestination {
         case searches
         /// Figures exported from the viewers.
         case figures
+        /// Spectra exported from Spec Viewer as tables, whole or a stretch (plan 55).
+        case spectra
     }
 
     /// A result to send: where it is on the Mac, and the folder it goes to.

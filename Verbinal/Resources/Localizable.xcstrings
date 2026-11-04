@@ -47,6 +47,22 @@
         }
       }
     },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
     "%@ — as the file" : {
       "localizations" : {
         "fr" : {
@@ -67,12 +83,52 @@
         }
       }
     },
+    "%@, %lld marks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld marques"
+          }
+        }
+      }
+    },
     "%lld in %lld segments" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld en %lld segments"
+          }
+        }
+      }
+    },
+    "%lld marks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld marques"
+          }
+        }
+      }
+    },
+    "%lld of %lld marks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld marques sur %2$lld"
+          }
+        }
+      }
+    },
+    "%lld points" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld points"
           }
         }
       }
@@ -86,6 +142,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "— un portail scientifique CANFAR"
+          }
+        }
+      }
+    },
+    "Add Mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une marque"
           }
         }
       }
@@ -106,6 +172,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déjà corrigé"
+          }
+        }
+      }
+    },
+    "Anyone's" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De tous"
+          }
+        }
+      }
+    },
+    "As shown, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comme affiché, %@"
+          }
+        }
+      }
+    },
+    "As the file, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comme le fichier, %@"
           }
         }
       }
@@ -150,12 +246,62 @@
         }
       }
     },
+    "Choose Select Band or Mark Line over the plot, or right-click it, to mark a feature." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Sélectionner une bande ou Marquer une raie au-dessus du graphique, ou cliquez dessus avec le bouton droit, pour marquer un élément."
+          }
+        }
+      }
+    },
     "Clear Band" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Effacer la bande"
+          }
+        }
+      }
+    },
+    "Clear Filter" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer le filtre"
+          }
+        }
+      }
+    },
+    "Clear the band, then go back to Move" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer la bande, puis revenir à Déplacer"
+          }
+        }
+      }
+    },
+    "Clear the words" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer les mots"
+          }
+        }
+      }
+    },
+    "Click, with Mark Line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cliquer, avec Marquer une raie"
           }
         }
       }
@@ -170,12 +316,182 @@
         }
       }
     },
+    "Could not save the spectrum: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'enregistrer le spectre : %@"
+          }
+        }
+      }
+    },
+    "CSV" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CSV"
+          }
+        }
+      }
+    },
+    "Data" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Données"
+          }
+        }
+      }
+    },
+    "Delete the mark (⌘Z takes it back)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la marque (⌘Z l'annule)"
+          }
+        }
+      }
+    },
+    "Double-click" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-clic"
+          }
+        }
+      }
+    },
+    "Drag" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glisser"
+          }
+        }
+      }
+    },
+    "Drag its window to move it, an edge to resize it, elsewhere to draw a new one" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glissez sa fenêtre pour la déplacer, un bord pour la redimensionner, ailleurs pour en tracer une nouvelle"
+          }
+        }
+      }
+    },
+    "Drag or swipe" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glisser ou balayer"
+          }
+        }
+      }
+    },
+    "ECSV — astropy reads its units" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ECSV — astropy lit ses unités"
+          }
+        }
+      }
+    },
+    "Esc" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échap"
+          }
+        }
+      }
+    },
+    "Every Kind" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les types"
+          }
+        }
+      }
+    },
+    "Export a figure or the data — all of the spectrum, the view, the band selected or around a mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter une figure ou les données — tout le spectre, la vue, la bande sélectionnée ou autour d'une marque"
+          }
+        }
+      }
+    },
+    "Export Spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter le spectre"
+          }
+        }
+      }
+    },
+    "Figure" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figure"
+          }
+        }
+      }
+    },
+    "Filter by kind or whose" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtrer par type ou par auteur"
+          }
+        }
+      }
+    },
+    "flux in %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "flux en %@"
+          }
+        }
+      }
+    },
     "Flux unit" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unité de flux"
+          }
+        }
+      }
+    },
+    "Format" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
           }
         }
       }
@@ -200,12 +516,42 @@
         }
       }
     },
+    "How to work the plot" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment manier le graphique"
+          }
+        }
+      }
+    },
+    "How to Work the Plot" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment manier le graphique"
+          }
+        }
+      }
+    },
     "In air" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans l’air"
+          }
+        }
+      }
+    },
+    "In other sources" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans les autres sources"
           }
         }
       }
@@ -230,12 +576,42 @@
         }
       }
     },
+    "Labels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étiquettes"
+          }
+        }
+      }
+    },
     "line" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "raie"
+          }
+        }
+      }
+    },
+    "Line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raie"
+          }
+        }
+      }
+    },
+    "Lines" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raies"
           }
         }
       }
@@ -250,12 +626,42 @@
         }
       }
     },
+    "Mark a line there" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer une raie à cet endroit"
+          }
+        }
+      }
+    },
+    "Mark a line, or remove the mark under the pointer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer une raie, ou supprimer la marque sous le pointeur"
+          }
+        }
+      }
+    },
     "Mark Band" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marquer la bande"
+          }
+        }
+      }
+    },
+    "Mark Line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer une raie"
           }
         }
       }
@@ -280,12 +686,102 @@
         }
       }
     },
+    "Mine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les miennes"
+          }
+        }
+      }
+    },
+    "Move along the spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se déplacer le long du spectre"
+          }
+        }
+      }
+    },
+    "Next Mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marque suivante"
+          }
+        }
+      }
+    },
+    "No band is selected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune bande n'est sélectionnée"
+          }
+        }
+      }
+    },
+    "No mark “%@” on this spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune marque « %@ » sur ce spectre"
+          }
+        }
+      }
+    },
+    "No marks here match." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune marque ne correspond ici."
+          }
+        }
+      }
+    },
+    "No point of the spectrum is in that stretch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun point du spectre ne se trouve dans cet intervalle"
+          }
+        }
+      }
+    },
+    "No spectrum is open in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun spectre n'est ouvert dans Spec Viewer"
+          }
+        }
+      }
+    },
     "None in the file" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune dans le fichier"
+          }
+        }
+      }
+    },
+    "Nothing to draw." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien à tracer."
           }
         }
       }
@@ -350,6 +846,16 @@
         }
       }
     },
+    "Previous Mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marque précédente"
+          }
+        }
+      }
+    },
     "Probe a pixel first: its spectrum is what is sent" : {
       "localizations" : {
         "fr" : {
@@ -390,12 +896,32 @@
         }
       }
     },
+    "Remove Mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la marque"
+          }
+        }
+      }
+    },
     "Remove “%@”" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer « %@ »"
+          }
+        }
+      }
+    },
+    "Rename Mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer la marque"
           }
         }
       }
@@ -410,12 +936,92 @@
         }
       }
     },
+    "Right-click" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clic droit"
+          }
+        }
+      }
+    },
+    "Saved %@: %lld points" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ enregistré : %2$lld points"
+          }
+        }
+      }
+    },
+    "Save…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer…"
+          }
+        }
+      }
+    },
+    "Scroll or pinch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Défiler ou pincer"
+          }
+        }
+      }
+    },
+    "Select a band, then Mark Band keeps it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionner une bande, puis Marquer la bande la garde"
+          }
+        }
+      }
+    },
+    "Select Band" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionner une bande"
+          }
+        }
+      }
+    },
+    "Selected band, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bande sélectionnée, %@"
+          }
+        }
+      }
+    },
     "Send to Spec Viewer" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envoyer à la Visionneuse Spec"
+          }
+        }
+      }
+    },
+    "Show %@ at this mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher %@ à cette marque"
           }
         }
       }
@@ -430,12 +1036,42 @@
         }
       }
     },
+    "Show only lines, bands or labels; only yours or the assistant's" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N'afficher que les raies, les bandes ou les étiquettes ; seulement les vôtres ou celles de l'assistant"
+          }
+        }
+      }
+    },
+    "Show the whole spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher tout le spectre"
+          }
+        }
+      }
+    },
     "Show the whole spectrum (double-click the plot)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher tout le spectre (double-clic sur le graphique)"
+          }
+        }
+      }
+    },
+    "Show the whole spectrum (⌥⌘0, or double-click the plot)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher tout le spectre (⌥⌘0, ou double-cliquez sur le graphique)"
           }
         }
       }
@@ -490,12 +1126,32 @@
         }
       }
     },
+    "Take back a mark added, renamed or removed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler l'ajout, le renommage ou la suppression d'une marque"
+          }
+        }
+      }
+    },
     "Taken, as the file does not say" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supposé, car le fichier ne le dit pas"
+          }
+        }
+      }
+    },
+    "The Assistant's" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celles de l'assistant"
           }
         }
       }
@@ -540,12 +1196,82 @@
         }
       }
     },
+    "The mark before, along the spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La marque précédente, le long du spectre"
+          }
+        }
+      }
+    },
+    "The next mark along the spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La marque suivante le long du spectre"
+          }
+        }
+      }
+    },
+    "The page shows through: Journal light's dark ink is for a light page, Cockpit dark's light ink for a dark one." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La page transparaît : l'encre foncée de Journal clair est pour une page claire, l'encre claire de Cockpit sombre pour une page sombre."
+          }
+        }
+      }
+    },
+    "The plot is not ready yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le graphique n'est pas encore prêt"
+          }
+        }
+      }
+    },
     "The spectral axis's unit" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’unité de l’axe spectral"
+          }
+        }
+      }
+    },
+    "The stretch has no width" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'intervalle n'a pas de largeur"
+          }
+        }
+      }
+    },
+    "The strip under the plot" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bande sous le graphique"
+          }
+        }
+      }
+    },
+    "The whole spectrum: drag the window to move it, an edge to resize it, elsewhere to draw a new one" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout le spectre : glissez la fenêtre pour la déplacer, un bord pour la redimensionner, ailleurs pour en tracer une nouvelle"
           }
         }
       }
@@ -560,12 +1286,42 @@
         }
       }
     },
+    "This spectrum cannot be written in the units shown: write it as the file" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce spectre ne peut pas être écrit dans les unités affichées : écrivez-le comme le fichier"
+          }
+        }
+      }
+    },
     "Uncertainty" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Incertitude"
+          }
+        }
+      }
+    },
+    "Units" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unités"
+          }
+        }
+      }
+    },
+    "View on screen, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue à l'écran, %@"
           }
         }
       }
@@ -586,6 +1342,116 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre d’onde"
+          }
+        }
+      }
+    },
+    "What a drag on the plot does" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que fait un glissement sur le graphique"
+          }
+        }
+      }
+    },
+    "What a drag on the plot does: move along the spectrum, select a band, or mark a line with a click (Esc goes back to Move)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que fait un glissement sur le graphique : se déplacer le long du spectre, sélectionner une bande, ou marquer une raie d'un clic (Échap revient à Déplacer)"
+          }
+        }
+      }
+    },
+    "Whole spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectre entier"
+          }
+        }
+      }
+    },
+    "Whose" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De qui"
+          }
+        }
+      }
+    },
+    "Words of a label or a place: “Hα”, “Ha” and “H alpha” find Hα; “656” finds what is at 656 nm" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des mots d'une étiquette ou une position : « Hα », « Ha » et « H alpha » trouvent Hα ; « 656 » trouve ce qui est à 656 nm"
+          }
+        }
+      }
+    },
+    "Working the plot" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manier le graphique"
+          }
+        }
+      }
+    },
+    "Zoom around the pointer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoomer autour du pointeur"
+          }
+        }
+      }
+    },
+    "Zoom in (⌘+)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrandir (⌘+)"
+          }
+        }
+      }
+    },
+    "Zoom in, zoom out, show it all" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrandir, réduire, tout afficher"
+          }
+        }
+      }
+    },
+    "Zoom out (⌘−)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réduire (⌘−)"
+          }
+        }
+      }
+    },
+    "Zoom the flux; Auto Flux gives it back" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoomer le flux ; Flux automatique le rétablit"
           }
         }
       }
@@ -866,16 +1732,6 @@
         }
       },
       "shouldTranslate" : false
-    },
-    "%@ · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$@"
-          }
-        }
-      }
     },
     "%@ · %lld items · %@" : {
       "extractionState" : "stale",
@@ -2302,7 +3158,14 @@
       "shouldTranslate" : false
     },
     "• %@" : {
-
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %@"
+          }
+        }
+      }
     },
     "•••••••• (set)" : {
       "localizations" : {
@@ -26508,12 +27371,52 @@
         }
       }
     },
+    "⌘+  ⌘−  ⌥⌘0" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘+  ⌘−  ⌥⌘0"
+          }
+        }
+      }
+    },
     "⌘-drag a band, then Mark Band; or right-click the plot to mark a line." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌘-glissez une bande, puis Marquer la bande ; ou cliquez avec le bouton droit sur le graphique pour marquer une raie."
+          }
+        }
+      }
+    },
+    "⌘-drag, or Select Band" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-glisser, ou Sélectionner une bande"
+          }
+        }
+      }
+    },
+    "⌘Z" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘Z"
+          }
+        }
+      }
+    },
+    "⌥-scroll" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌥-défiler"
           }
         }
       }

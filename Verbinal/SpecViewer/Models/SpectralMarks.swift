@@ -45,4 +45,37 @@ enum SpectralMarks {
         }
         return min(a, b)...max(a, b)
     }
+
+    /// Where it is, in `unit`: "656.28 nm", a band "655.9–656.6 nm".
+    static func place(of mark: Mark, in unit: SpectralUnit) -> String {
+        guard let span = span(of: mark, in: unit) else { return MarkSummary.place(mark.anchor) }
+        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...7)).grouping(.never)
+        return mark.kind == .band
+            ? "\(span.lowerBound.formatted(f))–\(span.upperBound.formatted(f)) \(unit.label)"
+            : "\(span.lowerBound.formatted(f)) \(unit.label)"
+    }
+
+    /// The list row's second line: its kind and place in the unit shown,
+    /// and an assistant's saying so.
+    static func detail(_ mark: Mark, in unit: SpectralUnit) -> String {
+        let body = "\(MarkSummary.kindName(mark.kind)) · \(place(of: mark, in: unit))"
+        return mark.author == .agent ? String(localized: "\(body) — by the assistant") : body
+    }
+
+    /// Along the axis as `unit` draws it, left to right — in GHz the reverse
+    /// of wavelength.
+    static func sorted(_ marks: [Mark], in unit: SpectralUnit) -> [Mark] {
+        let keyed = marks.map { (mark: $0, at: span(of: $0, in: unit)?.lowerBound ?? .infinity) }
+        return keyed.sorted { $0.at != $1.at ? $0.at < $1.at : $0.mark.id < $1.mark.id }.map(\.mark)
+    }
+
+    /// The mark after `current` in `marks` (`forward`), or before it; from the
+    /// first or the last when none is current, round at the ends.
+    static func step(_ marks: [Mark], from current: String?, forward: Bool) -> Mark? {
+        guard !marks.isEmpty else { return nil }
+        guard let current, let index = marks.firstIndex(where: { $0.id == current }) else {
+            return forward ? marks.first : marks.last
+        }
+        return marks[(index + (forward ? 1 : marks.count - 1)) % marks.count]
+    }
 }

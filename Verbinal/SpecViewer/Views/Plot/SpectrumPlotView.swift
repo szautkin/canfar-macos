@@ -23,12 +23,16 @@ final class SpecPlotPointer {
 /// on a Canvas, a cursor that reads what is under it, and the gestures of
 /// the FITS viewer's canvas — ⌘-scroll or pinch zooms, a swipe or a drag
 /// moves along the axis, scrolling zooms around the pointer, ⌥-scroll
-/// zooms the flux, ⌘-drag selects a band, a double-click shows it all.
+/// zooms the flux, ⌘-drag selects a band, a double-click shows it all —
+/// and the toolbar's tools: Select Band makes a plain drag select, Mark
+/// Line makes a click mark a line.
 struct SpectrumPlotView: View {
     @Bindable var model: SpecViewerModel
     let data: SpecPlotData
     /// The source's marks on its spectral axis (plan 55 tier 1.4).
     var marks: [Mark] = []
+    /// The marks the filter leaves out, drawn faint.
+    var dimmed: Set<String> = []
     var selectedMark: String?
     /// A line mark at a place in the shown unit — the plot's menu.
     var markLine: ((Double) -> Void)?
@@ -40,7 +44,7 @@ struct SpectrumPlotView: View {
             if let frame = SpecPlotFrame(data: data, display: model.display, size: geometry.size) {
                 ZStack(alignment: .topLeading) {
                     SpectrumPlotLayer(frame: frame, token: data.token, display: model.display, marks: marks,
-                                      selectedMark: selectedMark, ownFluxUnit: data.ownFluxUnit)
+                                      dimmed: dimmed, selectedMark: selectedMark, ownFluxUnit: data.ownFluxUnit)
                         .equatable()
                         .accessibilityChartDescriptor(SpectrumChartDescriptor(frame: frame, title: title))
                     capture(frame)
@@ -102,14 +106,20 @@ struct SpectrumPlotView: View {
                 model.zoomFlux(by: exp(-Double(delta) * 0.03), around: frame.y(atRow: location.y), shown: frame.yRange)
             },
             onHoverEnd: { pointer.location = nil },
-            pointer: .init(press: { _ in false }, drag: { _ in }, release: {},
+            pointer: .init(press: { point in
+                               guard model.plotTool == .line, let markLine else { return false }
+                               markLine(value(point))
+                               return true
+                           }, drag: { _ in }, release: {},
                            doubleClick: { _ in model.fit(); return true }, menu: { menu(at: $0, frame) },
                            key: { key in
-                               guard key == .escape, model.display.band != nil else { return false }
-                               model.display.band = nil
+                               guard key == .escape else { return false }
+                               if model.display.band != nil { model.display.band = nil; return true }
+                               guard model.plotTool != .move else { return false }
+                               model.plotTool = .move
                                return true
-                           }, drawing: false),
-            area: .init(armed: false,
+                           }, drawing: model.plotTool == .line),
+            area: .init(armed: model.plotTool == .band,
                         changed: { rect in pointer.dragging = rect.map { $0.minX...$0.maxX } },
                         ended: { start, end in
                             pointer.dragging = nil
@@ -127,13 +137,36 @@ struct SpectrumPlotLayer: View, Equatable {
     let token: UUID
     let display: SpecDisplay
     var marks: [Mark] = []
+    var dimmed: Set<String> = []
     var selectedMark: String?
     /// The unit a callout's flux is kept in.
     var ownFluxUnit: FluxUnit = .relative
+    var look = Look.screen
+
+    /// The axes' ink and type: the window's own on screen; a figure's set
+    /// from its style — drawn for a file, the window's "secondary" came out
+    /// near white and the axes vanished (the person's exports, 2026-11-04).
+    struct Look: Equatable {
+        let text: Color
+        let frame: Color
+        let grid: Color
+        let tick: Font
+        let title: Font
+        let mark: Font
+
+        static let screen = Look(text: .secondary, frame: .secondary.opacity(0.6), grid: .secondary.opacity(0.18),
+                                 tick: .caption2.monospacedDigit(), title: .caption, mark: .caption2)
+
+        static func figure(_ style: FITSExportStyle) -> Look {
+            Look(text: style.theme.foreground.opacity(0.85), frame: style.theme.foreground.opacity(0.7),
+                 grid: style.theme.line.opacity(0.6), tick: style.font.font(size: 10).monospacedDigit(),
+                 title: style.font.font(size: 11), mark: style.font.font(size: 10))
+        }
+    }
 
     static func == (a: Self, b: Self) -> Bool {
         a.token == b.token && a.display == b.display && a.frame.size == b.frame.size
-            && a.marks == b.marks && a.selectedMark == b.selectedMark
+            && a.marks == b.marks && a.dimmed == b.dimmed && a.selectedMark == b.selectedMark && a.look == b.look
     }
 
     /// On a white plot the image marks' pale inks vanish: a spectrum's own
@@ -165,35 +198,45 @@ struct SpectrumPlotLayer: View, Equatable {
         }
     }
 
-    /// Bands shaded full height, lines dashed with their label at the top,
-    /// labels where they were put; the one picked out drawn heavier.
+    /// Bands shaded full height, lines dashed, with their labels in rows at
+    /// the top so none is written over another; labels where they were put;
+    /// the one picked out drawn heavier, the ones not looked for faint.
     private func drawMarks(in context: GraphicsContext) {
         let unit = frame.spectralUnit
-        for mark in marks {
-            guard let span = SpectralMarks.span(of: mark, in: unit) else { continue }
-            let ink = Self.ink(mark)
+        let placed = marks.compactMap { mark in SpectralMarks.span(of: mark, in: unit).map { (mark: mark, span: $0) } }
+        var headed: [(mark: Mark, x: CGFloat, text: GraphicsContext.ResolvedText)] = []
+        for (mark, span) in placed {
+            let faint = dimmed.contains(mark.id)
+            let ink = Self.ink(mark).opacity(faint ? 0.25 : 1)
             let selected = mark.id == selectedMark
             let a = frame.px(span.lowerBound), b = frame.px(span.upperBound)
-            let label = Text(mark.text).font(.caption2.weight(selected ? .bold : .regular)).foregroundColor(ink)
+            let label = Text(mark.text).font(look.mark.weight(selected ? .bold : .regular)).foregroundColor(ink)
             switch mark.kind {
             case .band:
                 let rect = CGRect(x: a, y: frame.plot.minY, width: max(1, b - a), height: frame.plot.height)
                 context.fill(Path(rect), with: .color(ink.opacity(selected ? 0.26 : 0.14)))
                 context.stroke(Path(rect), with: .color(ink.opacity(0.7)), lineWidth: selected ? 1.5 : 0.75)
-                context.draw(label, at: CGPoint(x: a + 3, y: frame.plot.minY + 3), anchor: .topLeading)
+                if !faint, !mark.text.isEmpty { headed.append((mark, a + 3, context.resolve(label))) }
             case .line:
                 var path = Path()
                 path.move(to: CGPoint(x: a, y: frame.plot.minY))
                 path.addLine(to: CGPoint(x: a, y: frame.plot.maxY))
                 context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: [4, 3]))
-                context.draw(label, at: CGPoint(x: a + 3, y: frame.plot.minY + 3), anchor: .topLeading)
+                if !faint, !mark.text.isEmpty { headed.append((mark, a + 3, context.resolve(label))) }
             default:
                 let metres = mark.anchor.x
                 let flux = FluxUnit.convert(mark.anchor.y, from: ownFluxUnit, to: frame.fluxUnit, atWavelength: metres) ?? mark.anchor.y
                 let point = CGPoint(x: a, y: frame.py(flux))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)), with: .color(ink))
-                context.draw(label, at: CGPoint(x: point.x + 5, y: point.y - 3), anchor: .bottomLeading)
+                if !faint { context.draw(label, at: CGPoint(x: point.x + 5, y: point.y - 3), anchor: .bottomLeading) }
             }
+        }
+        let size = CGSize(width: 400, height: 40)
+        let rows = MarkLabelLayout.rows(headed.map { .init(x: $0.x, width: $0.text.measure(in: size).width,
+                                                          first: $0.mark.id == selectedMark) }, rows: 3)
+        for (label, row) in zip(headed, rows) {
+            guard let row else { continue }
+            context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.minY + 3 + CGFloat(row) * 13), anchor: .topLeading)
         }
     }
 
@@ -201,7 +244,7 @@ struct SpectrumPlotLayer: View, Equatable {
         var grid = Path()
         for tick in frame.xAxis.ticks { let x = frame.px(tick); grid.move(to: CGPoint(x: x, y: frame.plot.minY)); grid.addLine(to: CGPoint(x: x, y: frame.plot.maxY)) }
         for tick in frame.yAxis.ticks { let y = frame.py(tick); grid.move(to: CGPoint(x: frame.plot.minX, y: y)); grid.addLine(to: CGPoint(x: frame.plot.maxX, y: y)) }
-        context.stroke(grid, with: .color(.secondary.opacity(0.18)), lineWidth: 0.5)
+        context.stroke(grid, with: .color(look.grid), lineWidth: 0.5)
     }
 
     private func drawBand(_ band: ClosedRange<Double>, in context: GraphicsContext) {
@@ -213,21 +256,21 @@ struct SpectrumPlotLayer: View, Equatable {
     private func drawAxes(_ context: GraphicsContext) {
         var box = Path()
         box.addRect(frame.plot)
-        context.stroke(box, with: .color(.secondary.opacity(0.6)), lineWidth: 0.75)
+        context.stroke(box, with: .color(look.frame), lineWidth: 0.75)
         for tick in frame.xAxis.ticks {
-            context.draw(Text(frame.xAxis.label(tick)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
+            context.draw(Text(frame.xAxis.label(tick)).font(look.tick).foregroundColor(look.text),
                          at: CGPoint(x: frame.px(tick), y: frame.plot.maxY + 3), anchor: .top)
         }
         for tick in frame.yAxis.ticks {
-            context.draw(Text(frame.yAxis.label(tick)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
+            context.draw(Text(frame.yAxis.label(tick)).font(look.tick).foregroundColor(look.text),
                          at: CGPoint(x: frame.plot.minX - 4, y: frame.py(tick)), anchor: .trailing)
         }
-        context.draw(Text(frame.xTitle).font(.caption).foregroundColor(.secondary),
+        context.draw(Text(frame.xTitle).font(look.title).foregroundColor(look.text),
                      at: CGPoint(x: frame.plot.midX, y: frame.size.height - 2), anchor: .bottom)
         var vertical = context
         vertical.translateBy(x: 10, y: frame.plot.midY)
         vertical.rotate(by: .degrees(-90))
-        vertical.draw(Text(frame.yTitle).font(.caption).foregroundColor(.secondary), at: .zero, anchor: .center)
+        vertical.draw(Text(frame.yTitle).font(look.title).foregroundColor(look.text), at: .zero, anchor: .center)
     }
 
     /// The flux: every point when few, else a stroke per column from its

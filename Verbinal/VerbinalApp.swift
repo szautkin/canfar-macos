@@ -125,24 +125,27 @@ struct VerbinalApp: App {
             // View menu additions — FITS-viewer zoom, targeting the
             // app-owned tab host so the shortcuts work without a focus
             // dance. ⌘0 belongs to Go ▸ Landing, so Actual Size / Fit
-            // take ⌥⌘ variants. Disabled outside the FITS viewer.
+            // take ⌥⌘ variants. Spec Viewer's spectral axis zooms with the
+            // same keys (plan 55 tier 1.4). Disabled elsewhere.
             CommandGroup(after: .toolbar) {
                 let activeTab = appState.currentMode == .fitsViewer
                     ? appState.fitsTabHost.activeTab : nil
+                let spec = appState.currentMode == .specViewer && appState.specViewer.plot != nil
+                    ? appState.specViewer : nil
 
                 Divider()
 
                 Button("Zoom In") {
-                    if let tab = activeTab { tab.setZoom(tab.viewport.zoom * 1.25) }
+                    if let tab = activeTab { tab.setZoom(tab.viewport.zoom * 1.25) } else { spec?.zoomIn() }
                 }
                 .keyboardShortcut("+", modifiers: .command)
-                .disabled(activeTab == nil)
+                .disabled(activeTab == nil && spec == nil)
 
                 Button("Zoom Out") {
-                    if let tab = activeTab { tab.setZoom(tab.viewport.zoom / 1.25) }
+                    if let tab = activeTab { tab.setZoom(tab.viewport.zoom / 1.25) } else { spec?.zoomOut() }
                 }
                 .keyboardShortcut("-", modifiers: .command)
-                .disabled(activeTab == nil)
+                .disabled(activeTab == nil && spec?.canZoomOut != true)
 
                 Button("Actual Size") {
                     if let tab = activeTab { tab.setZoom(1.0) }
@@ -153,10 +156,12 @@ struct VerbinalApp: App {
                 Button("Zoom to Fit") {
                     if let tab = activeTab, tab.lastCanvasSize.width > 0 {
                         tab.fitToWindow(canvasSize: tab.lastCanvasSize)
+                    } else {
+                        spec?.fit()
                     }
                 }
                 .keyboardShortcut("0", modifiers: [.command, .option])
-                .disabled(activeTab == nil)
+                .disabled(activeTab == nil && spec == nil)
             }
 
             // Help → in-app discovery first, then links to project + issue

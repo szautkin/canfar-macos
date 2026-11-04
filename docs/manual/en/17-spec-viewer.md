@@ -51,12 +51,18 @@ The selected spectrum is drawn at full resolution at every zoom: a narrow line i
 Echelle orders alternate in blue and orange, so where they overlap you see both. The cursor reads the
 wavelength and flux under it, and, when the file gives an uncertainty, σ and S/N.
 
+Everything the plot does has a control over it. **?** lists every gesture.
+
+- **Move · Select Band · Mark Line** says what a drag on the plot does: move along the spectrum, select
+  a band, or, with a click, mark a line. Esc goes back to **Move**.
+- The magnifiers zoom out and in around the middle of the view (⌘− and ⌘+); **Fit**, ⌥⌘0 or a
+  double-click shows the whole spectrum.
 - Scroll, ⌘-scroll or pinch to zoom around the pointer; swipe or drag to move along the spectrum.
 - ⌥-scroll zooms the flux; **Auto Flux** gives the range back to what is in view.
-- ⌘-drag selects a band; **Clear Band**, or Esc, clears it.
-- Double-click the plot, or **Fit**, to show the whole spectrum.
-- The strip under the plot is the whole spectrum, with what is shown framed on it: drag or click it to
-  move the view.
+- ⌘-drag selects a band, whatever the tool; **Clear Band**, or Esc, clears it.
+- The strip under the plot is the whole spectrum, with its marks and the band, and the stretch the plot
+  shows framed on it. Drag the frame to move it, one of its edges to widen or narrow it, or anywhere else
+  to draw a new one; a click centres it there, and a double-click shows it all.
 
 Over the plot, the **Spectral unit** menu shows the axis in Å, nm, µm, cm⁻¹, GHz, MHz or keV, and the
 **Flux unit** menu shows the flux in any unit it converts to, such as Jy or AB magnitudes. A choice of
@@ -69,10 +75,38 @@ Marks name what you find on a spectrum: a line, or a band over a stretch of it, 
 of a line or of the continuum. They are kept with the file, as wavelengths, so they stay on their
 feature in whatever unit you show the spectrum in.
 
-- ⌘-drag a band, then **Mark Band**.
-- Right-click the plot, then **Mark a Line Here**.
-- The **Marks** list beside the plot names each mark and where it is. Type a mark's label and press
-  Return to keep it; click a mark to centre the view on it; its bin deletes it. Right-click a mark on the
-  plot to remove it.
+- With **Select Band** (or ⌘-drag), select a band, then **Mark Band**.
+- With **Mark Line**, click the plot where the line is. Or right-click the plot, then **Mark a Line Here**.
+- The **Marks** list beside the plot gives each mark and where it is in the unit shown, in order along
+  the spectrum as the plot draws them. Type a mark's label and press Return to keep it; click a mark to
+  pick it out and centre the view on it; its bin deletes it. Right-click a mark on the plot to remove it.
+- ⌘Z takes back a mark you added, renamed or removed; ⇧⌘Z does it again.
+- **Filter marks…** finds marks by the words of their labels or by where they are: "Hα", "Ha" and
+  "H alpha" all find Hα, "OIII" finds [O III], and "656" finds what is at 656 nm. Its menu shows only
+  lines, bands or labels, and only yours or the assistant's. The list counts what is found ("2 of 7"),
+  the plot and the strip show the rest faint, and the words also find the marks in the other spectra
+  open, under **In other sources**: a click shows that spectrum at its mark.
+- **‹ ›** step to the mark before or after along the spectrum, among those found.
+
+Labels close together are written one under the other, so none covers another.
 
 Your marks are vermillion, an assistant's bluish green.
+
+## Export
+
+**Export…** over the plot saves a figure of the spectrum or its data, of all of it or a part, as the
+FITS and Cube viewers do:
+
+- **Whole spectrum**, the **View on screen**, the **Selected band**, or **Around** the mark picked out (a
+  band with its width again on each side; a line with ±0.5 % of its wavelength, ±1,500 km/s).
+- A **Figure** is the plot as you see it — its units, ±1σ band and marks — on a plate with the object,
+  the instrument, the date and the file, and a legend with the stretch, the flux unit and the number of
+  points. Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a
+  transparent background the preview shows a checkerboard where the page will show through: Journal
+  light's dark ink is for a light page, Cockpit dark's light ink for a dark one. Save it as PNG at 2× or
+  4×, or as a PDF.
+- **Data** is a table of the points: ECSV, which astropy reads with its units and what is known of the
+  spectrum, or CSV, with each column's unit in its name. Write it in the units shown or the file's own.
+  Spec Viewer opens what it writes.
+
+When you keep your results in CANFAR storage, exports go there too (Settings ▸ Storage).

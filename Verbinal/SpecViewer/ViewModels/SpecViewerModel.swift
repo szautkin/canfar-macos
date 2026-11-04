@@ -169,6 +169,25 @@ final class SpecViewerModel {
 
     // MARK: - The plot
 
+    /// What a drag on the plot does (plan 55 tier 1.4): the tools are in
+    /// sight, so nobody has to know ⌘-drag or the right-click.
+    enum PlotTool: String, CaseIterable, Sendable { case move, band, line }
+    var plotTool = PlotTool.move
+
+    /// Each press of Zoom In or Zoom Out, ⌘+ or ⌘−.
+    static let zoomStep = 1.5
+
+    /// Zooms around the middle of what is in view.
+    func zoomIn() { zoomAroundMiddle(by: 1 / Self.zoomStep) }
+    func zoomOut() { zoomAroundMiddle(by: Self.zoomStep) }
+    /// Zoomed in: there is more to show.
+    var canZoomOut: Bool { display.xRange != nil }
+
+    private func zoomAroundMiddle(by factor: Double) {
+        guard let range = display.xRange ?? shownFullRange else { return }
+        zoom(by: factor, around: (range.lowerBound + range.upperBound) / 2)
+    }
+
     /// The units the selected spectrum is shown in.
     var shownSpectralUnit: SpectralUnit? { display.spectralUnit ?? selected?.spectrum?.spectralUnit }
     /// The flux unit chosen, when the selected spectrum converts to it, else

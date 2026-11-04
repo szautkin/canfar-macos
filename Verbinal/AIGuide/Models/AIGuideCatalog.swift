@@ -205,6 +205,7 @@ enum AIGuideCatalog {
         "close_spectrum": "spectra",
         "annotate_spectrum": "spectra",
         "list_spectrum_annotations": "spectra",
+        "export_spectrum": "spectra",
         "open_cube": "cube",
         "get_cube_view": "cube",
         "get_cube_image": "cube",

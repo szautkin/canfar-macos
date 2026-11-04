@@ -1,0 +1,132 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import VerbinalKit
+
+/// `export_spectrum` — Spec Viewer's Export as a tool (plan 55 tier 1.4), as
+/// `export_fits_figure` and `export_cube_figure` are the other viewers': a
+/// figure (PNG, PDF) or the data (ECSV, CSV) of the selected source — all
+/// of it, the view, the band selected, around a mark, or a stretch given —
+/// written to Downloads once the person allows it.
+struct ExportSpectrumTool: JSONWriteTool {
+    static let verbClass: VerbClass = .semanticWrite
+
+    struct Args: Decodable, Sendable {
+        var what: String?
+        var region: String?
+        var mark: String?
+        var range: [Double]?
+        var format: String?
+        var scale: Double?
+        var units: String?
+        var marks: Bool?
+        var dark: Bool?
+        var annotate: Bool?
+    }
+    typealias Payload = SpecExportRequest
+
+    let definition = AIToolDefinition.withStaticSchema(
+        name: "export_spectrum",
+        description: "Export Spec Viewer's selected source (select another with set_spec_view `source`) as the Export sheet does, to the person's Downloads. `what`: \"figure\" (the default — the plot as the viewer draws it, its units, ±1σ band and marks, on an annotated plate in the style last chosen in Spec Viewer's Export sheet; `format` png or pdf, `scale` the PNG's multiplier 1–4, default 2; `marks`, `dark`, `annotate` override the style) or \"data\" (a table of the points: `format` ecsv — astropy reads its units and the header says where the spectrum came from — or csv; in the units shown, or the file's own with `units: \"file\"`). `region`: \"whole\" (the default), \"view\" (what the plot shows), \"band\" (the band selected), \"mark\" (around the mark `mark`, by id: a band's width again on each side, ±0.5 % of a line's wavelength), or \"range\" (`range` [low, high] in the unit shown). Proposal-gated; once applied, the answer's `file` is the path it wrote.",
+        schema: #"""
+        {
+          "type": "object",
+          "properties": {
+            "what": { "type": "string", "enum": ["figure", "data"] },
+            "region": { "type": "string", "enum": ["whole", "view", "band", "mark", "range"] },
+            "mark": { "type": "string", "description": "A mark's id, for region \"mark\" (list_spectrum_annotations)." },
+            "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "For region \"range\", in the unit shown." },
+            "format": { "type": "string", "enum": ["png", "pdf", "ecsv", "csv"], "description": "Default png for a figure, ecsv for data." },
+            "scale": { "type": "number", "minimum": 1, "maximum": 4 },
+            "units": { "type": "string", "enum": ["display", "file"], "description": "Data only. Default display." },
+            "marks": { "type": "boolean" },
+            "dark": { "type": "boolean" },
+            "annotate": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+        """#
+    )
+
+    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        guard let what = SpecExportRequest.What(rawValue: args.what ?? "figure") else {
+            throw ToolFailureReason.invalidArgument("what is figure or data")
+        }
+        let formats = what == .figure ? ["png", "pdf"] : ["ecsv", "csv"]
+        let format = args.format?.lowercased() ?? formats[0]
+        guard formats.contains(format) else {
+            throw ToolFailureReason.invalidArgument("a \(what.rawValue) is \(formats.joined(separator: " or "))")
+        }
+        let scale = args.scale ?? 2
+        guard (1...4).contains(scale) else { throw ToolFailureReason.invalidArgument("scale must be between 1 and 4") }
+        guard ["display", "file"].contains(args.units ?? "display") else { throw ToolFailureReason.invalidArgument("units is display or file") }
+        var request = SpecExportRequest(what: what, region: args.region ?? "whole", mark: args.mark, range: args.range, format: format,
+                                        scale: scale, asFile: args.units == "file", marks: args.marks, dark: args.dark,
+                                        annotate: args.annotate)
+        do { _ = try request.exportRegion() } catch { throw ToolFailureReason.invalidArgument(error.message) }
+        request.format = format
+        let of = request.region == "whole" ? "the whole spectrum" : "the spectrum's \(request.region)"
+        return try ProposalPlan.encoding(
+            kind: "export_spectrum",
+            summary: "Export \(of) in Spec Viewer as \(format.uppercased()) to Downloads",
+            payload: request)
+    }
+}
+
+/// The Export sheet's output with no sheet and no save panel, in the
+/// style last chosen in Spec Viewer's sheet unless the request says otherwise; the file
+/// written, in Downloads.
+@MainActor
+func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, marks: [Mark]) throws(SpecExportProblem) -> URL {
+    guard let source = model.selected, let unit = model.shownSpectralUnit else {
+        throw SpecExportProblem(message: "No spectrum is open in Spec Viewer")
+    }
+    let region = try request.exportRegion()
+    switch request.what {
+    case .figure:
+        let format = FigureFile.Format(rawValue: request.format ?? "png") ?? .png
+        var style = FITSExportStyle.stored(keys: SpecExportView.keys)
+        if let show = request.marks { style.marks = show }
+        if let annotate = request.annotate { style.annotate = annotate }
+        if let dark = request.dark { style.theme = dark ? .dark : .light }
+        let range = try SpecExport.range(region, model: model, marks: marks)
+        let plate = try SpecFigure.make(model: model, range: range, marks: marks, style: style)
+        let dest = DownloadsFolder.timestampedURL(stem: SpecExport.baseName(source, range: range, unit: unit), ext: format.rawValue)
+        do { try FigureFile.write(plate, as: format, scale: request.scale, to: dest) } catch {
+            throw SpecExportProblem(message: "Could not write the figure: \(error.localizedDescription)")
+        }
+        return dest
+    case .data:
+        let format = SpectrumTable.Format(rawValue: request.format ?? "ecsv") ?? .ecsv
+        let made = try SpecExport.table(region, model: model, marks: marks, format: format, asFile: request.asFile)
+        let dest = DownloadsFolder.timestampedURL(stem: made.name, ext: format.rawValue)
+        do { try SpecExport.write(made.text, to: dest) } catch {
+            throw SpecExportProblem(message: "Could not write the spectrum: \(error.localizedDescription)")
+        }
+        return dest
+    }
+}
+
+extension AppState {
+    /// What Spec Viewer's proposals do once the person allows them.
+    func makeSpecViewerAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
+        [FigureExportApplier<SpecExportRequest>(
+            kind: "export_spectrum",
+            run: { [weak self] request in
+                guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                return try await MainActor.run {
+                    let actions = self.specMarks
+                    do {
+                        return try exportSpectrumHeadless(model: self.specViewer, request: request, marks: actions.list.shown).path
+                    } catch {
+                        throw ProposalApplyError.backendError((error as? SpecExportProblem)?.message ?? "\(error)")
+                    }
+                }
+            },
+            activity: activity)]
+    }
+}

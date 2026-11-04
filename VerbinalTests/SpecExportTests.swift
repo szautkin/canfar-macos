@@ -1,0 +1,126 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import SwiftUI
+import XCTest
+import VerbinalKit
+@testable import Verbinal
+
+/// Spec Viewer's Export (plan 55 tier 1.4, the person's ask of 2026-11-04:
+/// as the FITS and Cube viewers', whole or a selection): what each region
+/// is, the table in either units, the figure, and `export_spectrum`.
+@MainActor
+final class SpecExportTests: XCTestCase {
+    private func model() throws -> SpecViewerModel {
+        let x = Array(stride(from: 6500.0, through: 6600, by: 0.5))
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: x, flux: x.map { _ in 2e-26 }, uncertainty: x.map { _ in 1e-27 }))
+        var observation = Spectrum1D.Observation()
+        observation.object = "HD 12345"
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: try XCTUnwrap(FluxUnit.parse("W m-2 Hz-1")),
+                                                segments: [segment], observation: observation,
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+        let model = SpecViewerModel(identity: { "vos:spectra/" + $0.lastPathComponent })
+        model.add(spectrum, id: "s", name: "s", from: URL(fileURLWithPath: "/tmp/hd12345.fits"))
+        return model
+    }
+
+    private func ready(_ model: SpecViewerModel) async throws {
+        for _ in 0..<200 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNotNil(model.plot, "the plot is prepared")
+    }
+
+    func testEachRegionIsAStretchOfTheAxisShown() throws {
+        let model = try model()
+        model.setSpectralUnit(.nanometres)
+        XCTAssertNil(try SpecExport.range(.whole, model: model, marks: []))
+        XCTAssertNil(try SpecExport.range(.view, model: model, marks: []), "all in view")
+        model.show(655...657)
+        XCTAssertEqual(try SpecExport.range(.view, model: model, marks: []), 655...657)
+        XCTAssertThrowsError(try SpecExport.range(.band, model: model, marks: []), "no band selected")
+        model.display.band = 656.0...656.5
+        XCTAssertEqual(try SpecExport.range(.band, model: model, marks: []), 656.0...656.5)
+
+        let line = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "Hα", author: .user, id: "m1"))
+        let around = try XCTUnwrap(try SpecExport.range(.mark("m1"), model: model, marks: [line]))
+        XCTAssertEqual(around.lowerBound, 656.28 * 0.995, accuracy: 1e-9, "±0.5 %: ±1,500 km/s")
+        XCTAssertEqual(around.upperBound, 656.28 * 1.005, accuracy: 1e-9)
+        let band = try XCTUnwrap(SpectralMarks.band(6560...6565, unit: .angstroms, text: "", author: .user, id: "m2"))
+        let wide = try XCTUnwrap(try SpecExport.range(.mark("m2"), model: model, marks: [band]))
+        XCTAssertEqual(wide.lowerBound, 655.5, accuracy: 1e-9, "the band's width again on each side: 6555–6570 Å")
+        XCTAssertEqual(wide.upperBound, 657.0, accuracy: 1e-9)
+        XCTAssertThrowsError(try SpecExport.range(.mark("gone"), model: model, marks: [band]))
+    }
+
+    func testTheDataIsWrittenInTheUnitsShownOrTheFiles() throws {
+        let model = try model()
+        model.setSpectralUnit(.nanometres)
+        model.setFluxUnit(.milliJansky)
+        model.display.band = 656.0...656.1
+        let shown = try SpecExport.table(.band, model: model, marks: [], format: .ecsv, asFile: false)
+        XCTAssertEqual(shown.points, 3, "656.00, 656.05 and 656.10 nm")
+        XCTAssertTrue(shown.text.contains("{name: wavelength, unit: nm, datatype: float64}"), shown.text)
+        XCTAssertTrue(shown.text.contains("{name: flux, unit: mJy, datatype: float64}"))
+        XCTAssertTrue(shown.text.contains("#   object: HD 12345"))
+        XCTAssertTrue(shown.text.contains("#   source: \"vos:spectra/hd12345.fits\""), "quoted for YAML")
+        XCTAssertEqual(shown.name, "HD_12345_656-656.1nm")
+        let read = try XCTUnwrap(SpectrumFile.read(data: Data(shown.text.utf8), url: URL(fileURLWithPath: "/tmp/x.ecsv")).first?.spectrum)
+        XCTAssertEqual(read.segments[0].flux.first ?? 0, 2000, accuracy: 1e-9, "2e-26 W m⁻² Hz⁻¹ is 2,000 mJy")
+
+        let own = try SpecExport.table(.band, model: model, marks: [], format: .csv, asFile: true)
+        XCTAssertEqual(own.points, 3)
+        XCTAssertTrue(own.text.hasPrefix("wavelength [Angstrom],flux [W m-2 Hz-1],uncertainty [W m-2 Hz-1]\n"), own.text)
+        XCTAssertEqual(own.name, "HD_12345_6560-6561Angstrom")
+        model.display.band = 1...2
+        XCTAssertThrowsError(try SpecExport.table(.band, model: model, marks: [], format: .csv, asFile: false), "nothing there")
+    }
+
+    func testTheFigureIsDrawnOfTheStretch() async throws {
+        let model = try model()
+        try await ready(model)
+        let line = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "Hα", author: .user, id: "m1"))
+        var style = FITSExportStyle()
+        style.annotate = true
+        let figure = try SpecFigure.make(model: model, range: 6550...6575, marks: [line], style: style)
+        XCTAssertEqual(figure.title, "HD 12345")
+        XCTAssertTrue(figure.legend.hasPrefix("6550–6575 Å"), figure.legend)
+        XCTAssertTrue(figure.legend.contains("51"), "the points in the stretch: \(figure.legend)")
+        XCTAssertEqual(figure.display.xRange, 6550...6575)
+        XCTAssertEqual(figure.marks.count, 1)
+        let renderer = ImageRenderer(content: figure)
+        renderer.scale = 1
+        let image = try XCTUnwrap(renderer.cgImage)
+        XCTAssertEqual(CGFloat(image.width), SpecFigure.plotSize.width)
+        style.marks = false
+        XCTAssertTrue(try SpecFigure.make(model: model, range: nil, marks: [line], style: style).marks.isEmpty)
+    }
+
+    func testAnAssistantsExportWaitsAndWritesWhatItSays() async throws {
+        let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let tool = ExportSpectrumTool()
+        for bad in [#"{"what":"figure","format":"csv"}"#, #"{"region":"range"}"#, #"{"region":"mark"}"#, #"{"scale":9}"#, #"{"what":"table"}"#] {
+            let result = await tool.invoke(arguments: Data(bad.utf8), context: context)
+            if case .data = result { XCTFail("refused: \(bad)") }
+        }
+        let plan = try await tool.plan(.init(what: "data", region: "range", range: [6560, 6565], format: "csv", units: "file"), context: context)
+        XCTAssertEqual(plan.kind, "export_spectrum")
+        let request = try JSONDecoder().decode(SpecExportRequest.self, from: plan.payload)
+        XCTAssertEqual(request.what, .data)
+        XCTAssertTrue(request.asFile)
+
+        let model = try model()
+        try await ready(model)
+        for request in [request, SpecExportRequest(what: .figure, region: "whole", format: "pdf")] {
+            let url = try exportSpectrumHeadless(model: model, request: request, marks: [])
+            defer { try? FileManager.default.removeItem(at: url) }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), url.path)
+            XCTAssertEqual(url.pathExtension, request.format)
+            if request.what == .data {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                XCTAssertEqual(text.split(separator: "\n").count, 1 + 11, "6560–6565 Å every 0.5 Å")
+            }
+        }
+    }
+}

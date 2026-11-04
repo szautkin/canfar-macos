@@ -51,7 +51,16 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let fluxRange: [Double]?
         let band: [Double]?
         let showUncertainty: Bool
+        /// What a drag on the plot does: "move", "band" or "line".
+        let tool: String
+        let markFilter: MarkFilter
     }
+
+    struct MarkFilter: Encodable, Sendable { let text: String; let kind: String; let author: String; let active: Bool }
+
+    /// The selected source's marks: how many, how many the filter lets
+    /// through, and the one picked out.
+    struct Marks: Encodable, Sendable { let total: Int; let shown: Int; let selected: String? }
 
     /// The Spec Viewer is the screen on show.
     let onScreen: Bool
@@ -60,9 +69,10 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     let sources: [Source]
     let selected: String?
     let display: Display
+    let marks: Marks?
 
     @MainActor
-    init(_ model: SpecViewerModel, onScreen: Bool) {
+    init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil) {
         self.onScreen = onScreen
         sources = model.sources.map(Self.source)
         selected = model.selected?.id.uuidString
@@ -70,7 +80,14 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         display = Display(spectralUnit: model.shownSpectralUnit?.label, fluxUnit: model.shownFluxUnit?.label,
                           range: d.xRange.map { [$0.lowerBound, $0.upperBound] },
                           fluxRange: d.yRange.map { [$0.lowerBound, $0.upperBound] },
-                          band: d.band.map { [$0.lowerBound, $0.upperBound] }, showUncertainty: d.showUncertainty)
+                          band: d.band.map { [$0.lowerBound, $0.upperBound] }, showUncertainty: d.showUncertainty,
+                          tool: model.plotTool.rawValue,
+                          markFilter: MarkFilter(text: d.markFilter.text, kind: d.markFilter.kind.rawValue,
+                                                 author: d.markFilter.author.rawValue, active: d.markFilter.isActive))
+        marks = actions.map { a in
+            let list = a.list
+            return Marks(total: list.all.count, shown: list.shown.count, selected: a.selected)
+        }
         state = model.document.state.stateName
         problem = model.document.state.problem?.message
     }

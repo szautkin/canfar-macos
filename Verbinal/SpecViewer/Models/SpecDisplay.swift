@@ -22,6 +22,8 @@ struct SpecDisplay: Equatable {
     /// The band selected (⌘-drag), in the display unit.
     var band: ClosedRange<Double>?
     var showUncertainty = true
+    /// The marks looked for (plan 55 tier 1.4): it stays from source to source.
+    var markFilter = SpecMarkFilter()
 
     /// Spectral units offered, beside the spectrum's own.
     static let spectralUnits: [SpectralUnit] = [

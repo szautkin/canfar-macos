@@ -32,8 +32,17 @@ enum SpecViewerTools {
         let band: [Double]?
         let clearBand: Bool?
         let showUncertainty: Bool?
+        let zoom: String?
+        let tool: String?
+        let markFilter: MarkFilterArgs?
+        let clearMarkFilter: Bool?
+        let stepMark: String?
         let reveal: Bool?
     }
+
+    struct MarkFilterArgs: Decodable, Sendable { let text: String?; let kind: String?; let author: String? }
+
+    static let markFilterSchema = #""markFilter": { "type": "object", "properties": { "text": { "type": "string", "description": "Words of a label or a place (\"Hα\", \"Ha\", \"656\")." }, "kind": { "type": "string", "enum": ["all", "lines", "bands", "labels"] }, "author": { "type": "string", "enum": ["anyone", "mine", "assistant"] } }, "additionalProperties": false }"#
 
     struct SourceArgs: Decodable, Sendable {
         let source: String?
@@ -87,7 +96,7 @@ enum SpecViewerTools {
     static func set(_ perform: @escaping @Sendable (SetArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<SetArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
             name: "set_spec_view",
-            description: "Steer Spec Viewer as the person does — every control over and on its plot. All optional: `source` selects a source; `choice` shows another of its spectra; `spectralUnit` (Å, nm, µm, cm-1, GHz, MHz, keV… or \"file\") and `fluxUnit` (Jy, mJy, erg s⁻¹ cm⁻² Å⁻¹, AB mag… — one the flux converts to — or \"file\") change only what is shown, never the data; `range` [low, high] shows that stretch of the spectral axis in the shown unit, `fit` all of it; `fluxRange` [low, high] fixes the flux shown, `autoFlux` gives it back; `band` [low, high] selects a band (the ⌘-drag), `clearBand` clears it; `showUncertainty` the ±1σ band. `reveal` brings the window to Spec Viewer. Answers the view. Live-applied; no proposal.",
+            description: "Steer Spec Viewer as the person does — every control over and on its plot. All optional: `source` selects a source; `choice` shows another of its spectra; `spectralUnit` (Å, nm, µm, cm-1, GHz, MHz, keV… or \"file\") and `fluxUnit` (Jy, mJy, erg s⁻¹ cm⁻² Å⁻¹, AB mag… — one the flux converts to — or \"file\") change only what is shown, never the data; `range` [low, high] shows that stretch of the spectral axis in the shown unit, `fit` all of it; `fluxRange` [low, high] fixes the flux shown, `autoFlux` gives it back; `band` [low, high] selects a band (the ⌘-drag), `clearBand` clears it; `showUncertainty` the ±1σ band; `zoom` \"in\" or \"out\" around the middle of the view (the toolbar's magnifiers, ⌘+ and ⌘−); `tool` what a drag on the plot does for the person — \"move\", \"band\" (Select Band) or \"line\" (Mark Line); `markFilter` the Marks list's search the person sees — `text` (words of a label or a place), `kind`, `author` — and the plot shows the rest faint, `clearMarkFilter` clears it; `stepMark` \"next\" or \"previous\" picks out the next mark the filter lets through along the axis and brings it into view (the list's ‹ ›). `reveal` brings the window to Spec Viewer. Answers the view, with the marks' count. Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
@@ -103,6 +112,11 @@ enum SpecViewerTools {
                 "band": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
                 "clearBand": { "type": "boolean" },
                 "showUncertainty": { "type": "boolean" },
+                "zoom": { "type": "string", "enum": ["in", "out"] },
+                "tool": { "type": "string", "enum": ["move", "band", "line"] },
+                \#(markFilterSchema),
+                "clearMarkFilter": { "type": "boolean" },
+                "stepMark": { "type": "string", "enum": ["next", "previous"] },
                 "reveal": { "type": "boolean" }
               },
               "additionalProperties": false
@@ -129,7 +143,7 @@ struct GetSpecViewTool: JSONReadTool {
     typealias Args = EmptyArgs
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_spec_view",
-        description: "What Spec Viewer shows: whether it is on screen, the sources open (each with its choices, how it was read, its units, size, range, air or vacuum, a velocity correction already applied, and every assumption made), the one selected, and the display — units, the range and flux range shown, the band selected, the ±1σ band. Read-only.",
+        description: "What Spec Viewer shows: whether it is on screen, the sources open (each with its choices, how it was read, its units, size, range, air or vacuum, a velocity correction already applied, and every assumption made), the one selected, and the display — units, the range and flux range shown, the band selected, the ±1σ band, what a drag on the plot does (`tool`) and the Marks list's filter — and `marks`: the selected source's count, how many the filter lets through, and the one picked out. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let snapshot: @Sendable () async -> SpecViewSnapshot
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> SpecViewSnapshot { await snapshot() }

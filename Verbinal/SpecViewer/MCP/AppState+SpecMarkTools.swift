@@ -23,7 +23,14 @@ enum SpecMarkTools {
         let source: String?
     }
 
-    struct ListArgs: Decodable, Sendable { let source: String?; let unit: String? }
+    struct ListArgs: Decodable, Sendable {
+        let source: String?
+        let unit: String?
+        let query: String?
+        let kind: String?
+        let author: String?
+        let allSources: Bool?
+    }
 
     struct Placed: Encodable, Sendable {
         let id: String
@@ -38,7 +45,16 @@ enum SpecMarkTools {
     }
 
     struct Change: Encodable, Sendable { let applied: Bool; let file: String; let mark: Placed }
-    struct Listing: Encodable, Sendable { let file: String; let unit: String; let marks: [Placed] }
+    /// A source's marks along its axis; `total` before the filter.
+    struct Found: Encodable, Sendable { let source: String; let title: String; let file: String; let total: Int; let marks: [Placed] }
+    struct Listing: Encodable, Sendable {
+        let file: String
+        let unit: String
+        let total: Int
+        let marks: [Placed]
+        /// With `allSources`: what the filter finds in the other sources open.
+        let elsewhere: [Found]?
+    }
 
     static func placed(_ mark: Mark, unit: SpectralUnit) -> Placed? {
         guard let span = SpectralMarks.span(of: mark, in: unit) else { return nil }
@@ -79,9 +95,7 @@ extension AppState {
 
     private func annotateSpectrum(_ args: SpecMarkTools.AnnotateArgs) -> Result<SpecMarkTools.Change, ToolFailureReason> {
         if let key = args.source {
-            guard let source = specViewer.sources.first(where: { $0.title.caseInsensitiveCompare(key) == .orderedSame
-                || $0.url.lastPathComponent.caseInsensitiveCompare(key) == .orderedSame
-                || $0.id.uuidString.lowercased().hasPrefix(key.lowercased()) }) else {
+            guard let source = Self.source(key, in: specViewer) else {
                 return .failure(.unknownTarget("No source “\(key)” is open in Spec Viewer"))
             }
             specViewer.selectedID = source.id
@@ -131,18 +145,40 @@ extension AppState {
     func makeListSpectrumAnnotationsTool() -> GetSpecMarksTool {
         GetSpecMarksTool { [weak self] args in
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
-            return try await MainActor.run {
-                let model = self.specViewer
-                let source = args.source.flatMap { key in model.sources.first { $0.title.caseInsensitiveCompare(key) == .orderedSame
-                    || $0.url.lastPathComponent.caseInsensitiveCompare(key) == .orderedSame } } ?? model.selected
-                guard let source else { throw ToolFailureReason.targetNotResolved("No spectrum is open in Spec Viewer") }
-                let unit = args.unit.flatMap { text in SpectralUnit.all.first { $0.label == text } ?? SpectralUnit.parse(text) }
-                    ?? (source.id == model.selected?.id ? model.shownSpectralUnit : source.spectrum?.spectralUnit) ?? .angstroms
-                let target = MarkStore.Target(file: source.url, hdu: nil)
-                let placed = self.marks.marks(on: target).compactMap { SpecMarkTools.placed($0, unit: unit) }
-                return .init(file: target.file, unit: unit.label, marks: placed)
-            }
+            return try await MainActor.run { try self.listSpectrumAnnotations(args) }
         }
+    }
+
+    private func listSpectrumAnnotations(_ args: SpecMarkTools.ListArgs) throws -> SpecMarkTools.Listing {
+        let model = specViewer
+        let source = try args.source.map { key in
+            guard let found = Self.source(key, in: model) else { throw ToolFailureReason.unknownTarget("No source “\(key)” is open in Spec Viewer") }
+            return found
+        } ?? model.selected
+        guard let source else { throw ToolFailureReason.targetNotResolved("No spectrum is open in Spec Viewer") }
+        var unit = (source.id == model.selected?.id ? model.shownSpectralUnit : source.spectrum?.spectralUnit) ?? .angstroms
+        if let text = args.unit {
+            guard let named = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
+                throw ToolFailureReason.invalidArgument("“\(text)” is no spectral unit")
+            }
+            unit = named
+        }
+        var filter = SpecMarkFilter()
+        filter.text = args.query ?? ""
+        guard let kind = SpecMarkFilter.Kind(rawValue: args.kind ?? "all") else { throw ToolFailureReason.invalidArgument("kind is all, lines, bands or labels") }
+        guard let author = SpecMarkFilter.Author(rawValue: args.author ?? "anyone") else { throw ToolFailureReason.invalidArgument("author is anyone, mine or assistant") }
+        filter.kind = kind
+        filter.author = author
+        func found(_ source: SpecSource) -> SpecMarkTools.Found {
+            let target = MarkStore.Target(file: source.url, hdu: nil)
+            let list = SpecMarkList(marks: marks.marks(on: target), filter: filter, unit: unit)
+            return .init(source: source.id.uuidString, title: source.title, file: target.file, total: list.all.count,
+                         marks: list.shown.compactMap { SpecMarkTools.placed($0, unit: unit) })
+        }
+        let here = found(source)
+        let elsewhere = args.allSources == true
+            ? model.sources.filter { $0.url != source.url }.map(found).filter { !$0.marks.isEmpty } : nil
+        return .init(file: here.file, unit: unit.label, total: here.total, marks: here.marks, elsewhere: elsewhere)
     }
 }
 
@@ -152,13 +188,17 @@ struct GetSpecMarksTool: JSONReadTool {
     typealias Output = SpecMarkTools.Listing
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_spectrum_annotations",
-        description: "The marks on a Spec Viewer source — lines, bands and labels, each with its id, words, place (a band's two ends) in `unit` (the unit shown when omitted), and whose it is. Read-only.",
+        description: "The marks on a Spec Viewer source in order along its axis — lines, bands and labels, each with its id, words, place (a band's two ends) in `unit` (the unit shown when omitted), and whose it is; `total` counts them all. Look for some, as the Marks list's search does: `query` (words of a label or a place — \"Hα\", \"Ha\" and \"H alpha\" all find Hα, \"656\" what is at 656 nm), `kind` (lines, bands, labels), `author` (mine: the person's; assistant). `allSources` also looks in the other sources open (`elsewhere`). Steer what the person sees with set_spec_view's `markFilter` and `stepMark`. Read-only.",
         schema: #"""
         {
           "type": "object",
           "properties": {
-            "source": { "type": "string", "description": "A source's title or file name; omit for the one selected." },
-            "unit": { "type": "string" }
+            "source": { "type": "string", "description": "A source's id (or its start), title, file name, or 0-based index; omit for the one selected." },
+            "unit": { "type": "string" },
+            "query": { "type": "string" },
+            "kind": { "type": "string", "enum": ["all", "lines", "bands", "labels"] },
+            "author": { "type": "string", "enum": ["anyone", "mine", "assistant"] },
+            "allSources": { "type": "boolean" }
           },
           "additionalProperties": false
         }

@@ -11,13 +11,16 @@ import VerbinalKit
 /// the files an assistant may open, the window, and the activity feed.
 extension AppState {
     func makeSpecViewerTools() -> [any AITool] {
-        [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool()]
-            + makeSpecMarkTools()
+        [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
+         ExportSpectrumTool()] + makeSpecMarkTools()
     }
 
     private func specSnapshot() -> SpecViewSnapshot {
-        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer)
+        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer, marks: specMarks)
     }
+
+    /// The marks' actions, for an assistant: no undo — the person's ⌘Z is theirs.
+    var specMarks: SpecMarkActions { SpecMarkActions(marks: marks, viewer: specViewer) }
 
     private func logSpec(_ tool: String, _ summary: String) {
         agentsService.activityStore.append(.live(kind: tool, summary: summary, origin: .external(clientID: tool)))
@@ -112,6 +115,20 @@ extension AppState {
     /// Applies `args` to Spec Viewer; why not, when a value is not one it has.
     private func applySpecView(_ args: SpecViewerTools.SetArgs) -> String? {
         let model = specViewer
+        if let text = args.tool {
+            guard let tool = SpecViewerModel.PlotTool(rawValue: text) else { return "tool is move, band or line" }
+            model.plotTool = tool
+        }
+        if args.clearMarkFilter == true { model.display.markFilter = SpecMarkFilter() }
+        if let f = args.markFilter {
+            var filter = SpecMarkFilter()
+            filter.text = f.text ?? ""
+            guard let kind = SpecMarkFilter.Kind(rawValue: f.kind ?? "all") else { return "markFilter.kind is all, lines, bands or labels" }
+            guard let author = SpecMarkFilter.Author(rawValue: f.author ?? "anyone") else { return "markFilter.author is anyone, mine or assistant" }
+            filter.kind = kind
+            filter.author = author
+            model.display.markFilter = filter
+        }
         if let key = args.source {
             guard let source = Self.source(key, in: model) else { return "No source “\(key)” is open: \(model.sources.map(\.title))" }
             model.selectedID = source.id
@@ -155,11 +172,23 @@ extension AppState {
             model.display.band = r
         }
         if let show = args.showUncertainty { model.display.showUncertainty = show }
+        switch args.zoom {
+        case nil: break
+        case "in": model.zoomIn()
+        case "out": model.zoomOut()
+        default: return "zoom is in or out"
+        }
+        if let step = args.stepMark {
+            guard step == "next" || step == "previous" else { return "stepMark is next or previous" }
+            guard specMarks.step(forward: step == "next") != nil else {
+                return model.display.markFilter.isActive ? "No mark on \(source.title) matches the filter" : "\(source.title) has no marks"
+            }
+        }
         return nil
     }
 
     private func hasSpecViewChange(_ a: SpecViewerTools.SetArgs) -> Bool {
-        [a.spectralUnit, a.fluxUnit].contains { $0 != nil } || [a.range, a.fluxRange, a.band].contains { $0 != nil }
+        [a.spectralUnit, a.fluxUnit, a.zoom, a.stepMark].contains { $0 != nil } || [a.range, a.fluxRange, a.band].contains { $0 != nil }
             || [a.fit, a.autoFlux, a.clearBand, a.showUncertainty].contains { $0 != nil }
     }
 
@@ -206,7 +235,7 @@ extension AppState {
 
     // MARK: - Naming things
 
-    private static func source(_ key: String, in model: SpecViewerModel) -> SpecSource? {
+    static func source(_ key: String, in model: SpecViewerModel) -> SpecSource? {
         let k = key.trimmingCharacters(in: .whitespaces)
         if let index = Int(k), model.sources.indices.contains(index) { return model.sources[index] }
         return model.sources.first { $0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4 }

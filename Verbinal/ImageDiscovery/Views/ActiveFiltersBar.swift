@@ -40,7 +40,7 @@ struct ActiveFiltersBar: View {
                     .keyboardShortcut(.delete, modifiers: .command)
                     .help("Clear every active filter (⌘⌫)")
                 }
-                FilterChipFlow(spacing: 6) {
+                FlowLayout(spacing: 6) {
                     ForEach(chips) { chip in
                         chipView(chip)
                     }
@@ -147,52 +147,5 @@ struct ActiveFiltersBar: View {
             }))
         }
         return chips
-    }
-}
-
-/// Wrapping flow layout for the chips. Implemented with the
-/// `Layout` protocol (macOS 13+) so chips wrap to additional rows
-/// when the bar overflows. Avoids a third-party dependency for
-/// what is otherwise a 30-line layout calculation.
-private struct FilterChipFlow: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var rowHeight: CGFloat = 0
-        var totalHeight: CGFloat = 0
-        var x: CGFloat = 0
-        for sub in subviews {
-            let size = sub.sizeThatFits(.unspecified)
-            if x + size.width > maxWidth, x > 0 {
-                totalHeight += rowHeight + spacing
-                x = 0
-                rowHeight = 0
-            }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        totalHeight += rowHeight
-        return CGSize(width: maxWidth.isFinite ? maxWidth : x, height: totalHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let maxWidth = bounds.width
-        var x: CGFloat = bounds.minX
-        var y: CGFloat = bounds.minY
-        var rowHeight: CGFloat = 0
-        for sub in subviews {
-            let size = sub.sizeThatFits(.unspecified)
-            if x + size.width > bounds.minX + maxWidth, x > bounds.minX {
-                y += rowHeight + spacing
-                x = bounds.minX
-                rowHeight = 0
-            }
-            sub.place(at: CGPoint(x: x, y: y),
-                      anchor: .topLeading,
-                      proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
     }
 }

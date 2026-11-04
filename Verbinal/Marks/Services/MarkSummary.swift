@@ -65,12 +65,39 @@ enum MarkSummary {
     /// The marks whose words or place hold `filter` — someone looking
     /// through thirty marks may remember where one was, not what it said.
     static func filtered(_ marks: [Mark], by filter: String) -> [Mark] {
-        let needle = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return marks }
-        return marks.filter {
-            title($0).localizedCaseInsensitiveContains(needle) || detail($0).localizedCaseInsensitiveContains(needle)
-        }
+        let words = searchWords(filter)
+        guard !words.isEmpty else { return marks }
+        return marks.filter { holds($0, words, place: detail($0)) }
     }
+
+    /// What is looked for, word by word, folded as `holds` reads a mark.
+    static func searchWords(_ text: String) -> [String] {
+        folded(text).split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    /// Every word is in the mark's words, its kind or `place`: "Ha", "H alpha"
+    /// and "Hα" all find "Hα"; "OIII" finds "[O III]"; "656" finds a line at
+    /// 656.28 nm (plan 55 tier 1.4).
+    static func holds(_ mark: Mark, _ words: [String], place: String) -> Bool {
+        guard !words.isEmpty else { return true }
+        let text = folded(mark.text)
+        let haystack = [text, text.filter { !$0.isWhitespace && $0 != "-" }, mark.kind.rawValue,
+                        folded(kindName(mark.kind)), folded(place)].joined(separator: " ")
+        return words.allSatisfy { haystack.contains($0) }
+    }
+
+    /// Lowercase, without accents, Greek letters by their names.
+    static func folded(_ text: String) -> String {
+        let plain = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        guard plain.contains(where: { greek[$0] != nil }) else { return plain }
+        return plain.reduce(into: "") { out, c in out += greek[c] ?? String(c) }
+    }
+
+    private static let greek: [Character: String] = [
+        "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta",
+        "ι": "iota", "κ": "kappa", "λ": "lambda", "μ": "mu", "µ": "mu", "ν": "nu", "ξ": "xi", "ο": "omicron", "π": "pi",
+        "ρ": "rho", "σ": "sigma", "τ": "tau", "υ": "upsilon", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega",
+    ]
 
     /// Copy Position: the sky as the Search box reads it, when there is one
     /// (`sky`, for a pixel mark on an image with a WCS); otherwise the

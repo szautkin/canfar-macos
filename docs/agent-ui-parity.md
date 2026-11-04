@@ -156,15 +156,24 @@ every later agent is told; **read** = pure data.
 | The sources open, what was read, the display | `get_spec_view` | read |
 | Select a source; Spectrum (a file's other spectra) | `set_spec_view` `source`, `choice` | live |
 | Spectral unit and Flux unit menus | `set_spec_view` `spectralUnit`, `fluxUnit` | live |
-| Zoom, pan, the overview, Fit | `set_spec_view` `range`, `fit` | live |
+| Zoom, pan, the overview's window (drag, resize, draw a new one), Fit | `set_spec_view` `range`, `fit` | live |
+| The toolbar's Zoom Out / Zoom In, View ▸ Zoom In ⌘+ / Zoom Out ⌘− / Zoom to Fit ⌥⌘0 | `set_spec_view` `zoom` (in, out), `fit` | live |
 | ⌥-scroll the flux, Auto Flux | `set_spec_view` `fluxRange`, `autoFlux` | live |
-| ⌘-drag a band, Clear Band | `set_spec_view` `band`, `clearBand` | live |
+| The drag tool: Move · Select Band · Mark Line | `set_spec_view` `tool` (move, band, line) | live |
+| ⌘-drag a band (or Select Band), Clear Band | `set_spec_view` `band`, `clearBand` | live |
+| ? How to Work the Plot | `open_ui` / `close_ui` "How to Work the Plot"; the gestures are in the manual | live |
+| Export… ▸ Figure (whole, view, band, around a mark; PNG 2×, 4×, PDF) | `export_spectrum` `what: "figure"`, `region`, `mark`, `range`, `format`, `scale` | write (proposal) |
+| Export… ▸ Data (ECSV, CSV; units shown or the file's) | `export_spectrum` `what: "data"`, `format`, `units` | write (proposal) |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |
 | ⌘-drag a band, then Mark Band; right-click ▸ Mark a Line Here | `annotate_spectrum` (`kind` line, band, callout, text; `x`, `to`, `unit`) | live |
-| The Marks list: a mark's place and words | `list_spectrum_annotations` | read |
+| Mark Line tool, a click on the plot | `annotate_spectrum` `kind: "line"` | live |
+| The Marks list: a mark's place and words, in order along the axis | `list_spectrum_annotations` | read |
+| Filter marks… (words, kind, whose); In other sources | `list_spectrum_annotations` `query`, `kind`, `author`, `allSources`; `set_spec_view` `markFilter`, `clearMarkFilter` to show the person | read / live |
+| The list's ‹ › (previous, next mark along the spectrum) | `set_spec_view` `stepMark` (next, previous) | live |
 | Rename a mark, pick it out, its bin; right-click ▸ Remove | `update_annotation`, `select_annotation`, `remove_annotation`, `clear_annotations` with `viewer: "spec"` | live |
+| ⌘Z / ⇧⌘Z on the person's marks | — the person's own: an assistant's changes are not on their undo stack; `remove_annotation` / `annotate_spectrum` change marks | — |
 
 ## Portal / sessions
 
