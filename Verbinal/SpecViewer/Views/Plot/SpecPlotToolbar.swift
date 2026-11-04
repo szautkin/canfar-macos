@@ -24,18 +24,29 @@ struct SpecPlotToolbar: View {
                 .pointable("spec.uncertainty")
             if let band = model.display.band, let unit = model.shownSpectralUnit {
                 Divider().frame(height: 16)
-                Text(bandText(band, unit)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                // Seen narrow on screen (2026-11-04): the band's numbers wrapped
+                // over five lines. They give way to the word when room is short.
+                ViewThatFits(in: .horizontal) {
+                    Text(bandText(band, unit))
+                    Text("Band")
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
                 Button("Clear Band") { model.display.band = nil }
                     .buttonStyle(.borderless)
+                    .fixedSize()
                     .pointable("spec.clearBand")
             }
             Spacer()
             if model.display.yRange != nil {
                 Button("Auto Flux") { model.display.yRange = nil }
+                    .fixedSize()
                     .help(Text("The flux range chosen from what is in view (⌥-scroll zooms the flux)"))
                     .pointable("spec.autoFlux")
             }
             Button("Fit") { model.fit() }
+                .fixedSize()
                 .help(Text("Show the whole spectrum (double-click the plot)"))
                 .pointable("spec.fit")
         }
@@ -86,7 +97,7 @@ struct SpecPlotToolbar: View {
     }
 
     private func bandText(_ band: ClosedRange<Double>, _ unit: SpectralUnit) -> String {
-        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(7))
+        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...7)).grouping(.never)
         return String(localized: "Band \(band.lowerBound.formatted(f))–\(band.upperBound.formatted(f)) \(unit.label)")
     }
 }

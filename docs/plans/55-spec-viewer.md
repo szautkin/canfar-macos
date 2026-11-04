@@ -759,7 +759,12 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     - The **heliocentric correction is already applied** ("Heliocentric velocity of observer towards
       star : −24.324 km/s"). A radial velocity measured on it must not be corrected again; the reader keeps
       it as `frameCorrection`.
-    - **Still to check:** whether Upena writes air or vacuum wavelengths (read as *unknown* until then).
+    - **Air or vacuum: the data says air** (checked on screen through `get_spectrum`, 2026-11-04).
+      - Betelgeuse's saturated Na D2 core bottoms out at 589.017 nm in both overlapping orders.
+      - At the star's +21.9 km/s, D2 would sit at 589.038 nm in air, or at 589.201 nm in vacuum.
+      - The 10 km/s left over is the circumstellar shell's slower gas, which forms these cores.
+      - The reader keeps saying "not said" until CFHT's Upena documentation confirms it: a wrong medium
+        shifts every line identification by about 1.6 Å near 6000 Å.
   - *A JWST MIRI cube, an OMM image, a CFHT image:* correctly no spectrum. Cube regions come in 1.5.
   - **DAO is still to find.** A TAP query for DAO calibrated spectra took longer than 11 minutes on
     `argus`. Find one through Search in the app, or the person names one.
