@@ -72,6 +72,9 @@ enum MarkExport {
         switch mark.kind {
         case .rect:
             return "box(\(n(x)),\(n(y)),\(n(2 * a))\(unit),\(n(2 * b))\(unit),0) # \(props)"
+        case .band, .line:
+            // A spectrum's marks have no place in a region file of an image.
+            return "# \(mark.kind.rawValue) \(MarkSummary.spectralPlace(mark.anchor.x)) \(props)"
         case .circle, .callout, .text:
             return a == b
                 ? "circle(\(n(x)),\(n(y)),\(n(a))\(unit)) # \(props)"

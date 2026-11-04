@@ -14,8 +14,12 @@ struct Mark: Codable, Identifiable, Equatable, Sendable {
 
     enum Kind: String, Codable, CaseIterable, Sendable {
         case circle, rect, callout, text
+        /// On a spectrum (plan 55): a stretch of the spectral axis, full height.
+        case band
+        /// On a spectrum: a feature at one place on the axis, with its label.
+        case line
 
-        var needsExtent: Bool { self == .circle || self == .rect }
+        var needsExtent: Bool { self == .circle || self == .rect || self == .band }
 
         /// The words people use for each.
         static func parse(_ text: String?) -> Kind? {
@@ -24,6 +28,8 @@ struct Mark: Codable, Identifiable, Equatable, Sendable {
             case "rect", "rectangle", "box", "square": return .rect
             case "callout", "label", "leader": return .callout
             case "text", "note": return .text
+            case "band", "region", "window", "range": return .band
+            case "line", "tick", "marker", "feature": return .line
             default: return nil
             }
         }
@@ -39,6 +45,11 @@ struct Mark: Codable, Identifiable, Equatable, Sendable {
             case sky
             /// Cube voxels (x, y, channel).
             case data
+            /// On a spectrum (plan 55): x the place on the spectral axis as a
+            /// wavelength in metres, in the file's own medium — every axis
+            /// converts to it, so the mark stays on its feature whatever unit
+            /// is shown; y a flux in the file's own unit, for a callout or text.
+            case spectral
         }
 
         var space: Space
@@ -50,6 +61,7 @@ struct Mark: Codable, Identifiable, Equatable, Sendable {
         /// a place: refused rather than drawn somewhere.
         var isValid: Bool {
             guard x.isFinite, y.isFinite, z.isFinite else { return false }
+            if space == .spectral { return x > 0 }
             return space != .sky || ((0..<360).contains(x) && (-90...90).contains(y))
         }
     }

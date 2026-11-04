@@ -20,8 +20,10 @@ extension AppState {
         let target: MarkStore.Target
         var fits: FITSViewerModel?
         var cube: CubeViewerModel?
+        /// Spec Viewer shows the file (plan 55).
+        var spec = false
 
-        var isOnScreen: Bool { fits != nil || cube != nil }
+        var isOnScreen: Bool { fits != nil || cube != nil || spec }
     }
 
     /// `target` or the file on screen in the viewer; for FITS, `hdu` or the
@@ -55,6 +57,18 @@ extension AppState {
                 throw ToolFailureReason.targetNotResolved("no cube is on screen — open one, or name a `target` file")
             }
             return ResolvedMarkTarget(viewer: .cube, target: .init(file: file, hdu: nil), cube: cube)
+        case .spec:
+            guard args.hdu == nil, args.allHdus == nil else {
+                throw ToolFailureReason.invalidArgument("hdu and allHdus are for FITS marks — a spectrum's marks are on its file")
+            }
+            if let named {
+                let open = specViewer.sources.contains { $0.url.standardizedFileURL == named.standardizedFileURL }
+                return ResolvedMarkTarget(viewer: .spec, target: .init(file: named, hdu: nil), spec: open)
+            }
+            guard let source = specViewer.selected else {
+                throw ToolFailureReason.targetNotResolved("no spectrum is open in Spec Viewer — open one, or name a `target` file")
+            }
+            return ResolvedMarkTarget(viewer: .spec, target: .init(file: source.url, hdu: nil), spec: true)
         }
     }
 
@@ -138,6 +152,9 @@ extension AppState {
 
     private func annotate(_ args: MarkTools.Annotate, in viewer: MarkViewer, tool: String) async throws -> MarkChange {
         let kind = try Mark.Kind.parse(args.fields.kind ?? "circle").orThrow(Self.kindRefusal)
+        guard kind != .band, kind != .line else {
+            throw ToolFailureReason.invalidArgument("a band or a line is a spectrum's mark — use annotate_spectrum")
+        }
         guard let anchor = try args.fields.anchor(for: viewer) else {
             throw ToolFailureReason.invalidArgument(viewer == .cube
                 ? "give the position as x, y and channel"
@@ -286,7 +303,7 @@ extension AppState {
                     return MarkChange(applied: true, file: target.file, hdu: target.hdu)
                 }
                 guard let mark = self.marks.marks(on: target).first(where: { $0.id == id }) else {
-                    throw ToolFailureReason.unknownTarget("no mark \"\(id)\" on the \(resolved.viewer == .cube ? "cube" : "image") on screen")
+                    throw ToolFailureReason.unknownTarget("no mark \"\(id)\" on the \(resolved.viewer == .cube ? "cube" : resolved.viewer == .spec ? "spectrum" : "image") on screen")
                 }
                 self.marks.selected = (target, id)
                 if let tab = resolved.fits {
@@ -295,6 +312,9 @@ extension AppState {
                 } else if let cube = resolved.cube {
                     cube.centreSlice(onVoxel: mark.anchor.x, mark.anchor.y, channel: Int(mark.anchor.z.rounded()))
                     self.navigateTo(.cubeViewer)
+                } else if resolved.spec {
+                    self.specViewer.centre(onMetres: mark.anchor.x)
+                    self.navigateTo(.specViewer)
                 }
                 return MarkChange(applied: true, file: target.file, hdu: target.hdu, mark: MarkView(mark))
             }

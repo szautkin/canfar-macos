@@ -12,6 +12,8 @@ import VerbinalKit
 /// a measurement is made on the data in its own units.
 struct SpecPlotToolbar: View {
     @Bindable var model: SpecViewerModel
+    /// Keeps the band selected as a mark (plan 55 tier 1.4).
+    var markBand: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -33,6 +35,13 @@ struct SpecPlotToolbar: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                if let markBand {
+                    Button("Mark Band", action: markBand)
+                        .buttonStyle(.borderless)
+                        .fixedSize()
+                        .help(Text("Keep this band as a mark on the spectrum"))
+                        .pointable("spec.markBand")
+                }
                 Button("Clear Band") { model.display.band = nil }
                     .buttonStyle(.borderless)
                     .fixedSize()

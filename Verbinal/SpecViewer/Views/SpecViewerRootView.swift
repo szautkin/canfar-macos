@@ -44,11 +44,12 @@ struct SpecViewerRootView: View {
     /// The plot, its units over it and the whole spectrum under it.
     private var plotPane: some View {
         VStack(spacing: 0) {
-            SpecPlotToolbar(model: model)
+            SpecPlotToolbar(model: model, markBand: model.display.band == nil ? nil : { markBand() })
             Divider()
             switch model.plotState {
             case .ready(let plot) where plot.sourceID == model.selected?.id:
-                SpectrumPlotView(model: model, data: plot)
+                SpectrumPlotView(model: model, data: plot, marks: marks, selectedMark: selectedMark,
+                                 markLine: { markLine(at: $0) }, removeMark: { removeMark($0) })
                     .padding(.trailing, 4)
                 Divider()
                 SpectrumOverview(model: model, data: plot)
@@ -70,8 +71,58 @@ struct SpecViewerRootView: View {
     @ViewBuilder
     private var detail: some View {
         if let source = model.selected {
-            SpecSourceDetail(source: source) { model.choose($0, of: source.id) }
+            SpecSourceDetail(source: source, choose: { model.choose($0, of: source.id) }) {
+                SpecMarksSection(marks: marks, selected: selectedMark, select: { selectMark($0) },
+                                 rename: { renameMark($0, $1) }, remove: { removeMark($0) })
+            }
         }
+    }
+
+    // MARK: - Marks (plan 55 tier 1.4)
+
+    /// The selected source's marks on its spectral axis.
+    private var marks: [Mark] {
+        guard let target = model.markTarget else { return [] }
+        return appState.marks.marks(on: target).filter { $0.anchor.space == .spectral }
+    }
+
+    private var selectedMark: String? {
+        guard let picked = appState.marks.selected, picked.target == model.markTarget else { return nil }
+        return picked.id
+    }
+
+    private func markLine(at value: Double) {
+        guard let target = model.markTarget, let unit = model.plot?.spectrum.spectralUnit,
+              let mark = SpectralMarks.line(at: value, unit: unit, text: "", author: .user, id: appState.marks.newID(on: target))
+        else { return }
+        try? appState.marks.add(mark, to: target)
+        appState.marks.selected = (target, mark.id)
+    }
+
+    private func markBand() {
+        guard let target = model.markTarget, let unit = model.plot?.spectrum.spectralUnit, let band = model.display.band,
+              let mark = SpectralMarks.band(band, unit: unit, text: "", author: .user, id: appState.marks.newID(on: target))
+        else { return }
+        try? appState.marks.add(mark, to: target)
+        appState.marks.selected = (target, mark.id)
+        model.display.band = nil
+    }
+
+    private func selectMark(_ id: String) {
+        guard let target = model.markTarget else { return }
+        appState.marks.selected = (target, id)
+        if let mark = appState.marks.marks(on: target).first(where: { $0.id == id }) { model.centre(onMetres: mark.anchor.x) }
+    }
+
+    private func renameMark(_ id: String, _ text: String) {
+        guard let target = model.markTarget else { return }
+        _ = try? appState.marks.update(id, on: target) { $0.text = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    private func removeMark(_ id: String) {
+        guard let target = model.markTarget else { return }
+        try? appState.marks.remove(id, from: target)
+        if selectedMark == id { appState.marks.selected = nil }
     }
 
     private var emptyState: some View {

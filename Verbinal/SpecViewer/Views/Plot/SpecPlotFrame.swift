@@ -33,6 +33,9 @@ struct SpecPlotFrame {
     let drawings: [Drawing]
     let xTitle: String
     let yTitle: String
+    /// The units drawn in.
+    let spectralUnit: SpectralUnit
+    let fluxUnit: FluxUnit
 
     init?(data: SpecPlotData, display: SpecDisplay, size: CGSize) {
         let plot = CGRect(x: Self.margins.left, y: Self.margins.top,
@@ -66,6 +69,8 @@ struct SpecPlotFrame {
         xAxis = PlotAxis(range: xRange, approximately: max(2, Int(plot.width / 110)))
         yAxis = PlotAxis(range: yRange, approximately: max(2, Int(plot.height / 60)))
         let spectrum = data.spectrum
+        spectralUnit = spectrum.spectralUnit
+        fluxUnit = spectrum.fluxUnit
         xTitle = xAxis.title(Self.spectralName(spectrum.spectralUnit), unit: spectrum.spectralUnit.label)
         let fluxName = spectrum.fluxUnit.kind == .relative ? String(localized: "Relative flux") : String(localized: "Flux")
         yTitle = yAxis.title(fluxName, unit: spectrum.fluxUnit.kind == .relative ? nil : spectrum.fluxUnit.label)

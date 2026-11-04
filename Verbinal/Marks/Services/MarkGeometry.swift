@@ -116,7 +116,7 @@ enum MarkGeometry {
             let rightwards = offset.x >= 0
             at = CGPoint(x: end.x + (rightwards ? labelGap : -labelGap), y: end.y)
             alignment = CGPoint(x: rightwards ? 0 : 1, y: 0.5)
-        case .text:
+        case .text, .band, .line:
             leader = nil
             at = frame.centre
             alignment = CGPoint(x: 0.5, y: 0.5)

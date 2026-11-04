@@ -120,6 +120,16 @@
         }
       }
     },
+    "band" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bande"
+          }
+        }
+      }
+    },
     "Band %@–%@ %@" : {
       "localizations" : {
         "fr" : {
@@ -206,6 +216,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans le vide"
+          }
+        }
+      }
+    },
+    "Keep this band as a mark on the spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder cette bande comme marque sur le spectre"
+          }
+        }
+      }
+    },
+    "line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "raie"
+          }
+        }
+      }
+    },
+    "Mark a Line Here" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer une raie ici"
+          }
+        }
+      }
+    },
+    "Mark Band" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer la bande"
           }
         }
       }
@@ -336,6 +386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flux relatif"
+          }
+        }
+      }
+    },
+    "Remove “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer « %@ »"
           }
         }
       }
@@ -26444,6 +26504,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "σ"
+          }
+        }
+      }
+    },
+    "⌘-drag a band, then Mark Band; or right-click the plot to mark a line." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-glissez une bande, puis Marquer la bande ; ou cliquez avec le bouton droit sur le graphique pour marquer une raie."
           }
         }
       }

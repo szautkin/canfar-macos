@@ -26,6 +26,8 @@ struct FITSMarkPlacement {
         case .sky:
             guard let wcs, let p = wcs.worldToPixel(ra: anchor.x, dec: anchor.y) else { return nil }
             return grid.display(ofPixel: p.x, p.y)
+        case .spectral:
+            return nil
         }
     }
 
@@ -43,7 +45,7 @@ struct FITSMarkPlacement {
             let ra = world.ra.truncatingRemainder(dividingBy: 360)
             let anchor = Mark.Anchor(space: .sky, x: ra < 0 ? ra + 360 : ra, y: world.dec)
             return anchor.isValid ? anchor : nil
-        case .imagePixel, .data:
+        case .imagePixel, .data, .spectral:
             return Mark.Anchor(space: .imagePixel, x: x, y: y)
         }
     }
@@ -57,6 +59,8 @@ struct FITSMarkPlacement {
         case .sky:
             guard let wcs, wcs.pixelScaleArcsec > 0 else { return nil }
             perUnit = 3600 / wcs.pixelScaleArcsec
+        case .spectral:
+            return nil
         }
         return CGSize(width: extent.halfWidth * perUnit, height: extent.halfHeight * perUnit)
     }

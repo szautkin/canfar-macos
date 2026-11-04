@@ -62,3 +62,17 @@ Over the plot, the **Spectral unit** menu shows the axis in Å, nm, µm, cm⁻¹
 **Flux unit** menu shows the flux in any unit it converts to, such as Jy or AB magnitudes. A choice of
 unit only changes what you see: measurements are made on the data in its own units. **±1σ** shows or
 hides the band of the file's uncertainty.
+
+## Marks
+
+Marks name what you find on a spectrum: a line, or a band over a stretch of it, such as the window
+of a line or of the continuum. They are kept with the file, as wavelengths, so they stay on their
+feature in whatever unit you show the spectrum in.
+
+- ⌘-drag a band, then **Mark Band**.
+- Right-click the plot, then **Mark a Line Here**.
+- The **Marks** list beside the plot names each mark and where it is. Type a mark's label and press
+  Return to keep it; click a mark to centre the view on it; its bin deletes it. Right-click a mark on the
+  plot to remove it.
+
+Your marks are vermillion, an assistant's bluish green.

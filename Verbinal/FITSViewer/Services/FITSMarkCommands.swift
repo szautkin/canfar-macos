@@ -20,6 +20,7 @@ struct FITSMarkCommands: MarkCommandHost {
         switch mark.anchor.space {
         case .sky: return (mark.anchor.x, mark.anchor.y)
         case .imagePixel, .data: return tab.wcs.map { $0.pixelToWorld(x: mark.anchor.x, y: mark.anchor.y) }
+        case .spectral: return nil
         }
     }
 

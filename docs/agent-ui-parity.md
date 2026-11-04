@@ -162,6 +162,9 @@ every later agent is told; **read** = pure data.
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |
+| ⌘-drag a band, then Mark Band; right-click ▸ Mark a Line Here | `annotate_spectrum` (`kind` line, band, callout, text; `x`, `to`, `unit`) | live |
+| The Marks list: a mark's place and words | `list_spectrum_annotations` | read |
+| Rename a mark, pick it out, its bin; right-click ▸ Remove | `update_annotation`, `select_annotation`, `remove_annotation`, `clear_annotations` with `viewer: "spec"` | live |
 
 ## Portal / sessions
 

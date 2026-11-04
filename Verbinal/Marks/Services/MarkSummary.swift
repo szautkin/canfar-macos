@@ -19,6 +19,8 @@ enum MarkSummary {
         case .rect: return String(localized: "box")
         case .callout: return String(localized: "callout")
         case .text: return String(localized: "text")
+        case .band: return String(localized: "band")
+        case .line: return String(localized: "line")
         }
     }
 
@@ -39,7 +41,18 @@ enum MarkSummary {
             return Sexagesimal.searchPair(ra: anchor.x, dec: anchor.y) ?? "—"
         case .data:
             return String(localized: "voxel \(Int(anchor.x.rounded())), \(Int(anchor.y.rounded())), channel \(Int(anchor.z.rounded()))")
+        case .spectral:
+            return spectralPlace(anchor.x)
         }
+    }
+
+    /// A wavelength in metres as an astronomer writes it: Å in the UV and
+    /// optical, µm in the infrared, GHz in the radio.
+    static func spectralPlace(_ metres: Double) -> String {
+        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...8)).grouping(.never)
+        if metres < 1e-6 { return "λ \((metres * 1e10).formatted(f)) Å" }
+        if metres < 1e-3 { return "λ \((metres * 1e6).formatted(f)) µm" }
+        return "ν \((299_792_458 / metres / 1e9).formatted(f)) GHz"
     }
 
     /// The row's second line. Only an agent's marks say whose they are: a
@@ -68,6 +81,7 @@ enum MarkSummary {
         switch mark.anchor.space {
         case .sky, .imagePixel: return "x=\(n(mark.anchor.x)), y=\(n(mark.anchor.y)) px"
         case .data: return "x=\(n(mark.anchor.x)), y=\(n(mark.anchor.y)), channel=\(n(mark.anchor.z))"
+        case .spectral: return spectralPlace(mark.anchor.x)
         }
     }
 }

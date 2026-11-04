@@ -11,9 +11,11 @@ import VerbinalKit
 /// units and size, what the file did not say and was taken — every
 /// assumption in sight (plan 55: provenance) — and, when the file offers
 /// several, which spectrum is shown.
-struct SpecSourceDetail: View {
+struct SpecSourceDetail<Extra: View>: View {
     let source: SpecSource
     let choose: (String) -> Void
+    /// What follows the source's facts — its marks.
+    @ViewBuilder var extra: Extra
 
     var body: some View {
         ScrollView {
@@ -24,6 +26,7 @@ struct SpecSourceDetail: View {
                     facts(spectrum)
                     if !spectrum.provenance.assumptions.isEmpty { assumptions(spectrum.provenance.assumptions) }
                 }
+                extra
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)

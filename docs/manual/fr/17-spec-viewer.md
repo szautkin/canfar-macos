@@ -69,3 +69,18 @@ Au-dessus du graphique, le menu **Unité spectrale** affiche l’axe en Å, nm, 
 et le menu **Unité de flux** affiche le flux dans toute unité vers laquelle il se convertit, comme le Jy
 ou les magnitudes AB. Le choix d’une unité ne change que ce que vous voyez : les mesures se font sur les
 données dans leurs propres unités. **±1σ** affiche ou masque la bande de l’incertitude du fichier.
+
+## Les marques
+
+Les marques nomment ce que vous trouvez sur un spectre : une raie, ou une bande sur une partie de
+celui-ci, comme la fenêtre d’une raie ou du continu. Elles sont gardées avec le fichier, en longueurs
+d’onde, de sorte qu’elles restent sur leur détail dans toute unité où vous affichez le spectre.
+
+- ⌘-glissez une bande, puis **Marquer la bande**.
+- Cliquez avec le bouton droit sur le graphique, puis **Marquer une raie ici**.
+- La liste **Marques** à côté du graphique nomme chaque marque et l’endroit où elle se trouve. Tapez le
+  libellé d’une marque et appuyez sur Retour pour le garder ; cliquez sur une marque pour centrer la vue
+  dessus ; sa corbeille la supprime. Cliquez avec le bouton droit sur une marque du graphique pour la
+  retirer.
+
+Vos marques sont vermillon, celles d’un assistant vert bleuté.

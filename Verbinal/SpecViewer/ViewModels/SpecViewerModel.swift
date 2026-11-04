@@ -196,6 +196,17 @@ final class SpecViewerModel {
         return [own] + FluxUnit.displayUnits.filter { $0 != own && own.converts(to: $0) }
     }
 
+    /// Where the selected source's marks are kept: with its file (`MarkStore`).
+    var markTarget: MarkStore.Target? { selected.map { MarkStore.Target(file: $0.url, hdu: nil) } }
+
+    /// Centres the view on a place given as a wavelength in metres (a
+    /// mark), keeping the span shown; the whole spectrum stays the whole.
+    func centre(onMetres metres: Double) {
+        guard let unit = shownSpectralUnit, let x = unit.value(fromMetres: metres), let range = display.xRange else { return }
+        let half = (range.upperBound - range.lowerBound) / 2
+        show((x - half)...(x + half))
+    }
+
     /// Prepares the selected spectrum in the display's units, off the main actor.
     func refreshPlot() {
         plotGeneration += 1

@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import AppKit
 import SwiftUI
 import VerbinalKit
 
@@ -26,13 +27,20 @@ final class SpecPlotPointer {
 struct SpectrumPlotView: View {
     @Bindable var model: SpecViewerModel
     let data: SpecPlotData
+    /// The source's marks on its spectral axis (plan 55 tier 1.4).
+    var marks: [Mark] = []
+    var selectedMark: String?
+    /// A line mark at a place in the shown unit — the plot's menu.
+    var markLine: ((Double) -> Void)?
+    var removeMark: ((String) -> Void)?
     @State private var pointer = SpecPlotPointer()
 
     var body: some View {
         GeometryReader { geometry in
             if let frame = SpecPlotFrame(data: data, display: model.display, size: geometry.size) {
                 ZStack(alignment: .topLeading) {
-                    SpectrumPlotLayer(frame: frame, token: data.token, display: model.display)
+                    SpectrumPlotLayer(frame: frame, token: data.token, display: model.display, marks: marks,
+                                      selectedMark: selectedMark, ownFluxUnit: data.ownFluxUnit)
                         .equatable()
                         .accessibilityChartDescriptor(SpectrumChartDescriptor(frame: frame, title: title))
                     capture(frame)
@@ -48,6 +56,31 @@ struct SpectrumPlotView: View {
     }
 
     private var title: String { data.spectrum.observation.object ?? model.selected?.title ?? "" }
+
+    /// The plot's menu at `point` (the data area's own): a line mark here,
+    /// and the mark under the pointer removed.
+    private func menu(at point: CGPoint, _ frame: SpecPlotFrame) -> NSMenu? {
+        let menu = NSMenu()
+        if let markLine {
+            let x = frame.x(atColumn: point.x)
+            menu.addItem(ClosureMenuItem(title: String(localized: "Mark a Line Here")) { markLine(x) })
+        }
+        if let removeMark, let near = mark(near: point.x + frame.plot.minX, frame) {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Remove “\(MarkSummary.title(near))”")) { removeMark(near.id) })
+        }
+        return menu.items.isEmpty ? nil : menu
+    }
+
+    /// The mark under a column of the view: a band it falls in, or a line within 5 points.
+    private func mark(near x: CGFloat, _ frame: SpecPlotFrame) -> Mark? {
+        let unit = data.spectrum.spectralUnit
+        return marks.min { a, b in distance(a) < distance(b) }.flatMap { distance($0) <= 5 ? $0 : nil }
+        func distance(_ mark: Mark) -> CGFloat {
+            guard let span = SpectralMarks.span(of: mark, in: unit) else { return .infinity }
+            let a = frame.px(span.lowerBound), b = frame.px(span.upperBound)
+            return x >= a && x <= b ? 0 : min(abs(x - a), abs(x - b))
+        }
+    }
 
     private func capture(_ frame: SpecPlotFrame) -> some View {
         let width = Double(frame.plot.width)
@@ -70,7 +103,7 @@ struct SpectrumPlotView: View {
             },
             onHoverEnd: { pointer.location = nil },
             pointer: .init(press: { _ in false }, drag: { _ in }, release: {},
-                           doubleClick: { _ in model.fit(); return true }, menu: { _ in nil },
+                           doubleClick: { _ in model.fit(); return true }, menu: { menu(at: $0, frame) },
                            key: { key in
                                guard key == .escape, model.display.band != nil else { return false }
                                model.display.band = nil
@@ -93,9 +126,22 @@ struct SpectrumPlotLayer: View, Equatable {
     let frame: SpecPlotFrame
     let token: UUID
     let display: SpecDisplay
+    var marks: [Mark] = []
+    var selectedMark: String?
+    /// The unit a callout's flux is kept in.
+    var ownFluxUnit: FluxUnit = .relative
 
     static func == (a: Self, b: Self) -> Bool {
         a.token == b.token && a.display == b.display && a.frame.size == b.frame.size
+            && a.marks == b.marks && a.selectedMark == b.selectedMark
+    }
+
+    /// On a white plot the image marks' pale inks vanish: a spectrum's own
+    /// marks are Okabe–Ito vermillion, an assistant's bluish green; a mark
+    /// given its own colour keeps it.
+    static func ink(_ mark: Mark) -> Color {
+        if let style = mark.style { return Color(hex: style.colour) }
+        return mark.author == .agent ? Color(red: 0, green: 0.62, blue: 0.451) : Color(red: 0.835, green: 0.369, blue: 0)
     }
 
     /// Okabe–Ito blue and orange: echelle orders alternate, and stay apart for every eye.
@@ -114,7 +160,40 @@ struct SpectrumPlotLayer: View, Equatable {
                 }
                 clipped.stroke(line(drawing.flux, start: drawing.startColumn), with: .color(colour), lineWidth: 1)
             }
+            drawMarks(in: clipped)
             drawAxes(context)
+        }
+    }
+
+    /// Bands shaded full height, lines dashed with their label at the top,
+    /// labels where they were put; the one picked out drawn heavier.
+    private func drawMarks(in context: GraphicsContext) {
+        let unit = frame.spectralUnit
+        for mark in marks {
+            guard let span = SpectralMarks.span(of: mark, in: unit) else { continue }
+            let ink = Self.ink(mark)
+            let selected = mark.id == selectedMark
+            let a = frame.px(span.lowerBound), b = frame.px(span.upperBound)
+            let label = Text(mark.text).font(.caption2.weight(selected ? .bold : .regular)).foregroundColor(ink)
+            switch mark.kind {
+            case .band:
+                let rect = CGRect(x: a, y: frame.plot.minY, width: max(1, b - a), height: frame.plot.height)
+                context.fill(Path(rect), with: .color(ink.opacity(selected ? 0.26 : 0.14)))
+                context.stroke(Path(rect), with: .color(ink.opacity(0.7)), lineWidth: selected ? 1.5 : 0.75)
+                context.draw(label, at: CGPoint(x: a + 3, y: frame.plot.minY + 3), anchor: .topLeading)
+            case .line:
+                var path = Path()
+                path.move(to: CGPoint(x: a, y: frame.plot.minY))
+                path.addLine(to: CGPoint(x: a, y: frame.plot.maxY))
+                context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: [4, 3]))
+                context.draw(label, at: CGPoint(x: a + 3, y: frame.plot.minY + 3), anchor: .topLeading)
+            default:
+                let metres = mark.anchor.x
+                let flux = FluxUnit.convert(mark.anchor.y, from: ownFluxUnit, to: frame.fluxUnit, atWavelength: metres) ?? mark.anchor.y
+                let point = CGPoint(x: a, y: frame.py(flux))
+                context.fill(Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)), with: .color(ink))
+                context.draw(label, at: CGPoint(x: point.x + 5, y: point.y - 3), anchor: .bottomLeading)
+            }
         }
     }
 

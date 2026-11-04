@@ -54,11 +54,17 @@ struct MarkView: Encodable, Sendable {
 /// Which viewer's marks a tool acts on.
 enum MarkViewer: String, Sendable {
     case fits, cube
+    /// Spec Viewer (plan 55): marks on a spectrum's axis.
+    case spec
 
     static func parse(_ text: String?) throws -> MarkViewer {
         guard let text else { return .fits }
+        switch text.lowercased() {
+        case "spectrum", "specviewer", "spec_viewer": return .spec
+        default: break
+        }
         guard let viewer = MarkViewer(rawValue: text.lowercased()) else {
-            throw ToolFailureReason.invalidArgument("viewer must be fits or cube, not \"\(text)\"")
+            throw ToolFailureReason.invalidArgument("viewer must be fits, cube or spec, not \"\(text)\"")
         }
         return viewer
     }
@@ -155,6 +161,13 @@ struct MarkFields: Decodable, Sendable {
             default:
                 throw ToolFailureReason.invalidArgument("give both x and y")
             }
+        case .spec:
+            // A spectrum's mark is placed in a unit the spectrum is shown in:
+            // annotate_spectrum places it; a change here is its words and look.
+            guard x == nil, y == nil, raDeg == nil, decDeg == nil, channel == nil else {
+                throw ToolFailureReason.invalidArgument("a spectrum's mark is placed by annotate_spectrum — remove it and mark it again to move it")
+            }
+            return nil
         }
     }
 
@@ -273,7 +286,7 @@ enum MarkTools {
             "target": { "type": "string", "description": "The cube's path. Defaults to the cube on screen." }
     """#
 
-    static let viewerProperty = #""viewer": { "type": "string", "enum": ["fits", "cube"], "description": "Which viewer's marks. Default fits." }"#
+    static let viewerProperty = #""viewer": { "type": "string", "enum": ["fits", "cube", "spec"], "description": "Which viewer's marks: fits (the default), cube, or spec (Spec Viewer)." }"#
 }
 
 /// A mark tool: its schema and what it does. Every mark tool is a live

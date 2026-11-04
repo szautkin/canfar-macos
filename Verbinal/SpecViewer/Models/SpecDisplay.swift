@@ -47,6 +47,8 @@ struct SpecPlotData: Sendable {
     let token = UUID()
     let sourceID: UUID
     let choiceID: String
+    /// The flux unit the file wrote — the one a mark's flux is kept in.
+    let ownFluxUnit: FluxUnit
     /// The spectrum in the display's units.
     let spectrum: Spectrum1D
     let segments: [Segment]
@@ -73,8 +75,8 @@ struct SpecPlotData: Sendable {
                            high: band.map { SeriesEnvelope(x: segment.spectral, y: $0.1) })
         }
         guard let fullRange = shown.spectralRange else { return nil }
-        return SpecPlotData(sourceID: sourceID, choiceID: choiceID, spectrum: shown, segments: segments,
-                            fullRange: fullRange)
+        return SpecPlotData(sourceID: sourceID, choiceID: choiceID, ownFluxUnit: spectrum.fluxUnit, spectrum: shown,
+                            segments: segments, fullRange: fullRange)
     }
 
     /// The point nearest `x` in any segment: what the cursor reads.
