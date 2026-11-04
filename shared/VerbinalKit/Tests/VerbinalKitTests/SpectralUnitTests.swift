@@ -51,6 +51,11 @@ final class SpectralUnitTests: XCTestCase {
         XCTAssertEqual(SpectralConverter.convert(metres: 1e-10, to: .kiloElectronVolts) ?? 0, 12.398, accuracy: 1e-3)
     }
 
+    func testAUnitToItselfIsExact() {
+        XCTAssertEqual(SpectralUnit.convert(6000, from: .angstroms, to: .angstroms), 6000)
+        XCTAssertNil(SpectralUnit.convert(.nan, from: .angstroms, to: .angstroms))
+    }
+
     func testWavenumberIsOneOverTheWavelength() {
         XCTAssertEqual(SpectralConverter.convert(metres: 1e-6, to: .perCentimetre) ?? 0, 10_000, accuracy: 1e-6)
         XCTAssertEqual(SpectralUnit.convert(10_000, from: .perCentimetre, to: .micrometres) ?? 0, 1, accuracy: 1e-12)

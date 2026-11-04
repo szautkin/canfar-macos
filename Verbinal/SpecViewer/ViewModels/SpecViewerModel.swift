@@ -138,6 +138,15 @@ final class SpecViewerModel {
     var shownSpectralUnit: SpectralUnit? { display.spectralUnit ?? selected?.spectrum?.spectralUnit }
     var shownFluxUnit: FluxUnit? { display.fluxUnit ?? selected?.spectrum?.fluxUnit }
 
+    /// The whole spectral axis in the shown unit — from the spectrum, not
+    /// the prepared plot, which lags a unit change while it is made again.
+    var shownFullRange: ClosedRange<Double>? {
+        guard let spectrum = selected?.spectrum, let range = spectrum.spectralRange, let unit = shownSpectralUnit,
+              let a = SpectralUnit.convert(range.lowerBound, from: spectrum.spectralUnit, to: unit),
+              let b = SpectralUnit.convert(range.upperBound, from: spectrum.spectralUnit, to: unit) else { return nil }
+        return min(a, b)...max(a, b)
+    }
+
     /// Flux units the selected spectrum can be shown in: its own, and the
     /// ones it converts to.
     var fluxUnitChoices: [FluxUnit] {
@@ -197,7 +206,7 @@ final class SpecViewerModel {
 
     /// Zooms the spectral axis by `factor` (below 1 is in) around `x`.
     func zoom(by factor: Double, around x: Double) {
-        guard let full = plot?.fullRange else { return }
+        guard let full = shownFullRange else { return }
         let range = display.xRange ?? full
         let span = (range.upperBound - range.lowerBound) * factor
         let minimum = (full.upperBound - full.lowerBound) * 1e-6
@@ -221,14 +230,14 @@ final class SpecViewerModel {
 
     /// Moves the view along the spectral axis by `fraction` of what is in view.
     func pan(by fraction: Double) {
-        guard let full = plot?.fullRange, let range = display.xRange else { return }
+        guard let full = shownFullRange, let range = display.xRange else { return }
         let shift = (range.upperBound - range.lowerBound) * fraction
         display.xRange = clamped((range.lowerBound + shift)...(range.upperBound + shift), within: full)
     }
 
     /// Shows `range` of the spectral axis; nil or all of it is the whole.
     func show(_ range: ClosedRange<Double>?) {
-        guard let full = plot?.fullRange, let range else { display.xRange = nil; return }
+        guard let full = shownFullRange, let range else { display.xRange = nil; return }
         display.xRange = range.lowerBound <= full.lowerBound && range.upperBound >= full.upperBound
             ? nil : clamped(range, within: full)
     }

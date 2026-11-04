@@ -101,6 +101,7 @@ screen. Areas that are about assistants only point at the AI chapter.
 | `Search — side panel` | — | 02-search.md | Recent searches and saved queries |
 | `FITS viewer` | — | 04-fits-viewer.md | Marks |
 | `Cube viewer` | — | 05-cube-viewer.md | Marks |
+| `Spec Viewer` | — | 17-spec-viewer.md | The plot |
 | `Portal / sessions` | — | 06-portal-sessions.md | Launching a session |
 | `Image discovery` | — | 08-image-discovery.md | Finding the image that has your packages |
 | `Remote Compute` | — | 10-remote-compute.md | Running code |

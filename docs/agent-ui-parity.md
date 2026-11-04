@@ -146,6 +146,21 @@ every later agent is told; **read** = pure data.
 | Marks list | `list_cube_annotations` | read |
 | Export Marks | `export_annotations` `viewer: cube` | read |
 
+## Spec Viewer
+
+| UI interaction | Tool | Kind |
+|---|---|---|
+| Open Spectrum…, a dropped file, a recent file | `open_spectrum` (`path` or `downloaded_observation_id`; `choice`) | live |
+| The sources open, what was read, the display | `get_spec_view` | read |
+| Select a source; Spectrum (a file's other spectra) | `set_spec_view` `source`, `choice` | live |
+| Spectral unit and Flux unit menus | `set_spec_view` `spectralUnit`, `fluxUnit` | live |
+| Zoom, pan, the overview, Fit | `set_spec_view` `range`, `fit` | live |
+| ⌥-scroll the flux, Auto Flux | `set_spec_view` `fluxRange`, `autoFlux` | live |
+| ⌘-drag a band, Clear Band | `set_spec_view` `band`, `clearBand` | live |
+| ±1σ | `set_spec_view` `showUncertainty` | live |
+| Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
+| Close (a source's menu) | `close_spectrum` | live |
+
 ## Portal / sessions
 
 | UI interaction | Tool | Kind |

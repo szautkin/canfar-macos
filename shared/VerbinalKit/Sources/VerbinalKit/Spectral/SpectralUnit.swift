@@ -161,6 +161,7 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     /// `value` of `from` in `to` — across dimensions too (λ → ν, λ → E, ν → σ).
     public static func convert(_ value: Double, from: SpectralUnit, to: SpectralUnit,
                                constants: PhysicalConstants = .codata2018) -> Double? {
+        if from == to { return value.isFinite ? value : nil }
         if from.dimension == to.dimension {
             guard value.isFinite else { return nil }
             return value * from.factorFromBase / to.factorFromBase

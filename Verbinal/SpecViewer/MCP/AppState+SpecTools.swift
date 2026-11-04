@@ -1,0 +1,207 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import VerbinalKit
+
+/// What Spec Viewer's tools need of the app (plan 55 tier 1.6): its model,
+/// the files an assistant may open, the window, and the activity feed.
+extension AppState {
+    func makeSpecViewerTools() -> [any AITool] {
+        [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool()]
+    }
+
+    private func specSnapshot() -> SpecViewSnapshot {
+        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer)
+    }
+
+    private func logSpec(_ tool: String, _ summary: String) {
+        agentsService.activityStore.append(.live(kind: tool, summary: summary, origin: .external(clientID: tool)))
+    }
+
+    func makeOpenSpectrumTool() -> LiveViewTool<SpecViewerTools.OpenArgs, SpecViewSnapshot> {
+        let store = researchModel.observationStore
+        return SpecViewerTools.open { [weak self] args in
+            guard let self else { return .failure(.backendError("App state unavailable")) }
+            let url: URL
+            do { url = try await self.specFileURL(args, store: store) } catch let failure as ToolFailureReason {
+                return .failure(failure)
+            } catch { return .failure(.backendError("\(error)")) }
+            await MainActor.run { self.navigateTo(.specViewer) }
+            guard let source = await self.specViewer.open(url) else {
+                let why = await MainActor.run { self.specViewer.document.state.problem?.message }
+                return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum Spec Viewer can read"))
+            }
+            return await MainActor.run {
+                if let choice = args.choice {
+                    guard let match = Self.choice(choice, in: source) else {
+                        return .failure(.invalidArgument("No spectrum “\(choice)” in \(url.lastPathComponent): \(source.choices.map(\.name).joined(separator: ", "))"))
+                    }
+                    self.specViewer.choose(match, of: source.id)
+                }
+                self.logSpec("open_spectrum", "Opened \(url.lastPathComponent) in Spec Viewer")
+                return .success(self.specSnapshot())
+            }
+        }
+    }
+
+    /// The file `args` names, readable here: a local path the app may read,
+    /// or a Research record's file.
+    private func specFileURL(_ args: SpecViewerTools.OpenArgs, store: ObservationStore) async throws -> URL {
+        switch (args.path, args.downloaded_observation_id) {
+        case (let path?, nil):
+            let url = LocalFolderAccessStore.readableURL(for: path, directory: false)
+                ?? LocalFolderAccessStore.resolveSandboxPath(URL(fileURLWithPath: LocalFolderAccessStore.expandedPath(path)))
+            let shown = LocalFolderAccessStore.userFacingPath(for: url)
+            guard FileManager.default.fileExists(atPath: url.path) else { throw ToolFailureReason.unknownTarget("No file at '\(shown)'") }
+            guard localFolderAccess.hasAccess(to: url) else {
+                throw ToolFailureReason.notReadable("'\(shown)' is outside the app sandbox — ask the person to grant its folder in Storage, or move it to ~/Downloads.")
+            }
+            return url
+        case (nil, let id?):
+            let record = try store.recordForTool(id)
+            return try Self.resolveAccessibleFileURL(for: record).url
+        default:
+            throw ToolFailureReason.invalidArgument("Give `path` or `downloaded_observation_id`, one of them")
+        }
+    }
+
+    func makeGetSpecViewTool() -> GetSpecViewTool {
+        SpecViewerTools.get { [weak self] in
+            let state = self
+            return await MainActor.run { state?.specSnapshot() ?? SpecViewSnapshot(SpecViewerModel(), onScreen: false) }
+        }
+    }
+
+    func makeSetSpecViewTool() -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
+        SpecViewerTools.set { [weak self] args in
+            guard let self else { return .failure(.backendError("App state unavailable")) }
+            return await MainActor.run {
+                if let problem = self.applySpecView(args) { return .failure(.invalidArgument(problem)) }
+                if args.reveal == true { self.navigateTo(.specViewer) }
+                self.logSpec("set_spec_view", "Changed Spec Viewer's view")
+                return .success(self.specSnapshot())
+            }
+        }
+    }
+
+    /// Applies `args` to Spec Viewer; why not, when a value is not one it has.
+    private func applySpecView(_ args: SpecViewerTools.SetArgs) -> String? {
+        let model = specViewer
+        if let key = args.source {
+            guard let source = Self.source(key, in: model) else { return "No source “\(key)” is open: \(model.sources.map(\.title))" }
+            model.selectedID = source.id
+        }
+        guard let source = model.selected else {
+            return args.choice == nil && !hasSpecViewChange(args) ? nil : "No spectrum is open in Spec Viewer"
+        }
+        if let key = args.choice {
+            guard let choice = Self.choice(key, in: source) else { return "No spectrum “\(key)”: \(source.choices.map(\.name).joined(separator: ", "))" }
+            model.choose(choice, of: source.id)
+        }
+        if let text = args.spectralUnit {
+            if Self.isFile(text) { model.setSpectralUnit(nil) } else {
+                guard let unit = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
+                    return "“\(text)” is no spectral unit: one of \(SpectralUnit.all.map(\.label).joined(separator: ", ")), or \"file\""
+                }
+                model.setSpectralUnit(unit)
+            }
+        }
+        if let text = args.fluxUnit {
+            if Self.isFile(text) { model.setFluxUnit(nil) } else {
+                let choices = model.fluxUnitChoices
+                guard let unit = choices.first(where: { $0.label == text }) ?? FluxUnit.parse(text).flatMap({ parsed in choices.first { $0 == parsed } })
+                else { return "“\(text)” is not a unit this flux converts to: \(choices.map(\.label).joined(separator: ", "))" }
+                model.setFluxUnit(unit == choices.first ? nil : unit)
+            }
+        }
+        if args.fit == true { model.fit() }
+        if let range = args.range {
+            guard let r = Self.range(range) else { return "range is [low, high], low below high" }
+            model.show(r)
+        }
+        if args.autoFlux == true { model.display.yRange = nil }
+        if let range = args.fluxRange {
+            guard let r = Self.range(range) else { return "fluxRange is [low, high], low below high" }
+            model.display.yRange = r
+        }
+        if args.clearBand == true { model.display.band = nil }
+        if let band = args.band {
+            guard let r = Self.range(band) else { return "band is [low, high], low below high" }
+            model.display.band = r
+        }
+        if let show = args.showUncertainty { model.display.showUncertainty = show }
+        return nil
+    }
+
+    private func hasSpecViewChange(_ a: SpecViewerTools.SetArgs) -> Bool {
+        [a.spectralUnit, a.fluxUnit].contains { $0 != nil } || [a.range, a.fluxRange, a.band].contains { $0 != nil }
+            || [a.fit, a.autoFlux, a.clearBand, a.showUncertainty].contains { $0 != nil }
+    }
+
+    func makeGetSpectrumTool() -> GetSpectrumTool {
+        GetSpectrumTool { [weak self] args in
+            guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
+            return try await MainActor.run {
+                let model = self.specViewer
+                guard let source = args.source.map({ Self.source($0, in: model) }) ?? model.selected else {
+                    throw ToolFailureReason.targetNotResolved(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer")
+                }
+                guard var spectrum = source.spectrum else { throw ToolFailureReason.targetNotResolved("\(source.title) holds no spectrum") }
+                if args.units != "file", source.id == model.selected?.id, let plot = model.plot, plot.sourceID == source.id {
+                    spectrum = plot.spectrum
+                }
+                let range = try args.range.map { values -> ClosedRange<Double> in
+                    guard let r = Self.range(values) else { throw ToolFailureReason.invalidArgument("range is [low, high], low below high") }
+                    return r
+                }
+                let maxPoints = min(5000, max(1, args.maxPoints ?? 500))
+                let bins = spectrum.binned(maxPoints: maxPoints, over: range)
+                let points = bins.joined().reduce(0) { $0 + $1.points }
+                return .init(source: source.id.uuidString, title: source.title, spectralUnit: spectrum.spectralUnit.label,
+                             fluxUnit: spectrum.fluxUnit.label, points: points, segments: bins,
+                             binned: bins.joined().contains { $0.points > 1 })
+            }
+        }
+    }
+
+    func makeCloseSpectrumTool() -> LiveViewTool<SpecViewerTools.SourceArgs, SpecViewSnapshot> {
+        SpecViewerTools.close { [weak self] args in
+            guard let self else { return .failure(.backendError("App state unavailable")) }
+            return await MainActor.run {
+                let model = self.specViewer
+                guard let source = args.source.map({ Self.source($0, in: model) }) ?? model.selected else {
+                    return .failure(.targetNotResolved(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer"))
+                }
+                model.close(source.id)
+                self.logSpec("close_spectrum", "Closed \(source.title) in Spec Viewer")
+                return .success(self.specSnapshot())
+            }
+        }
+    }
+
+    // MARK: - Naming things
+
+    private static func source(_ key: String, in model: SpecViewerModel) -> SpecSource? {
+        let k = key.trimmingCharacters(in: .whitespaces)
+        if let index = Int(k), model.sources.indices.contains(index) { return model.sources[index] }
+        return model.sources.first { $0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4 }
+            ?? model.sources.first { $0.title.caseInsensitiveCompare(k) == .orderedSame }
+            ?? model.sources.first { $0.url.lastPathComponent.caseInsensitiveCompare(k) == .orderedSame }
+    }
+
+    private static func choice(_ key: String, in source: SpecSource) -> String? {
+        source.choices.first { $0.id == key }?.id
+            ?? source.choices.first { $0.name.caseInsensitiveCompare(key) == .orderedSame }?.id
+    }
+
+    private static func isFile(_ text: String) -> Bool { ["file", "own", "as the file"].contains(text.lowercased()) }
+
+    private static func range(_ values: [Double]) -> ClosedRange<Double>? {
+        guard values.count == 2, values.allSatisfy(\.isFinite), values[0] < values[1] else { return nil }
+        return values[0]...values[1]
+    }
+}

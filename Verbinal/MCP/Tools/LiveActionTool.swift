@@ -42,6 +42,34 @@ struct LiveActionTool<Args: Decodable & Sendable>: AITool {
     }
 }
 
+/// A live change that answers what it came to — the view after it — rather
+/// than only `applied` (plan 55: `open_spectrum`, `set_spec_view`). Like
+/// `LiveActionTool`: decode, perform, answer; no proposal.
+struct LiveViewTool<Args: Decodable & Sendable, Output: Encodable & Sendable>: AITool {
+    static var verbClass: VerbClass { .viewState }
+    static var agentSafe: Bool { true }
+
+    let definition: AIToolDefinition
+    /// The view after the change, or why it could not be made.
+    let perform: @Sendable (Args) async -> Result<Output, ToolFailureReason>
+
+    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
+        let args: Args
+        do {
+            let object = arguments.isEmpty || String(decoding: arguments, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? Data("{}".utf8) : arguments
+            args = try JSONDecoder().decode(Args.self, from: object)
+        } catch {
+            return .failed(.invalidArgument("\(error)"))
+        }
+        switch await perform(args) {
+        case .failure(let reason): return .failed(reason)
+        case .success(let output):
+            do { return .data(try JSONEncoder().encode(output)) } catch { return .failed(.backendError("\(error)")) }
+        }
+    }
+}
+
 // MARK: - Tabs and observation detail
 
 enum ViewerTabActions {

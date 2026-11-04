@@ -39,7 +39,7 @@ final class CodeQualityGuardrailTests: XCTestCase {
     static let areaFolders: [String: Set<String>] = [
         "search": ["Search"], "queries": ["Search"],
         "research": ["Research"], "downloads": ["Research"],
-        "fits": ["FITSViewer", "Marks"], "cube": ["CubeViewer", "Marks"],
+        "fits": ["FITSViewer", "Marks"], "cube": ["CubeViewer", "Marks"], "spectra": ["SpecViewer", "Marks"],
         "storage": ["Storage", "StorageSync"],
         "headless": ["BatchJobs", "JobHistory"],
         "discovery": ["ImageDiscovery", "RegistryImages", "CanfarImages"],

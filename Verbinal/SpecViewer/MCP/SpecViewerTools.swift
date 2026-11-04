@@ -1,0 +1,155 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import VerbinalKit
+
+/// Spec Viewer's tools (plan 55 tier 1.6): whatever the person can do in it,
+/// an assistant can — open, read, steer and close — each change live and
+/// answered with the view it left.
+enum SpecViewerTools {
+    struct OpenArgs: Decodable, Sendable {
+        let path: String?
+        let downloaded_observation_id: String?
+        let choice: String?
+    }
+
+    struct SetArgs: Decodable, Sendable {
+        let source: String?
+        let choice: String?
+        let spectralUnit: String?
+        let fluxUnit: String?
+        let range: [Double]?
+        let fit: Bool?
+        let fluxRange: [Double]?
+        let autoFlux: Bool?
+        let band: [Double]?
+        let clearBand: Bool?
+        let showUncertainty: Bool?
+        let reveal: Bool?
+    }
+
+    struct SourceArgs: Decodable, Sendable {
+        let source: String?
+    }
+
+    struct SpectrumArgs: Decodable, Sendable {
+        let source: String?
+        let range: [Double]?
+        let maxPoints: Int?
+        /// "display" (the default) or "file".
+        let units: String?
+    }
+
+    struct SpectrumOutput: Encodable, Sendable {
+        let source: String
+        let title: String
+        let spectralUnit: String
+        let fluxUnit: String
+        /// Points in the spectrum (or the range asked), before binning.
+        let points: Int
+        /// One array per segment (an echelle order); each bin the mean of
+        /// `points` measured points, σ their mean σ over √n.
+        let segments: [[Spectrum1D.Bin]]
+        let binned: Bool
+    }
+
+    static let sourceSchema = #""source": { "type": "string", "description": "A source's id (or its start), title, file name, or 0-based index; omit for the one selected." }"#
+
+    static func open(_ perform: @escaping @Sendable (OpenArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<OpenArgs, SpecViewSnapshot> {
+        LiveViewTool(definition: .withStaticSchema(
+            name: "open_spectrum",
+            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder) or `downloaded_observation_id` (a Research record). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), 1D images with a wavelength WCS, and CSV or ECSV tables; a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. A file already open is selected, not opened again. Answers the view, with what was read and every assumption made (a unit the file did not say). Live-applied; no proposal.",
+            schema: #"""
+            {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string", "minLength": 1, "description": "Absolute path of a local file." },
+                "downloaded_observation_id": { "type": "string", "description": "A Research record's id (or its start), publisher id, or observation id." },
+                "choice": { "type": "string", "description": "Which of the file's spectra to show, by id or name (e.g. \"UnNormalized\")." }
+              },
+              "additionalProperties": false
+            }
+            """#), perform: perform)
+    }
+
+    static func get(_ snapshot: @escaping @Sendable () async -> SpecViewSnapshot) -> GetSpecViewTool {
+        GetSpecViewTool(snapshot: snapshot)
+    }
+
+    static func set(_ perform: @escaping @Sendable (SetArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<SetArgs, SpecViewSnapshot> {
+        LiveViewTool(definition: .withStaticSchema(
+            name: "set_spec_view",
+            description: "Steer Spec Viewer as the person does — every control over and on its plot. All optional: `source` selects a source; `choice` shows another of its spectra; `spectralUnit` (Å, nm, µm, cm-1, GHz, MHz, keV… or \"file\") and `fluxUnit` (Jy, mJy, erg s⁻¹ cm⁻² Å⁻¹, AB mag… — one the flux converts to — or \"file\") change only what is shown, never the data; `range` [low, high] shows that stretch of the spectral axis in the shown unit, `fit` all of it; `fluxRange` [low, high] fixes the flux shown, `autoFlux` gives it back; `band` [low, high] selects a band (the ⌘-drag), `clearBand` clears it; `showUncertainty` the ±1σ band. `reveal` brings the window to Spec Viewer. Answers the view. Live-applied; no proposal.",
+            schema: #"""
+            {
+              "type": "object",
+              "properties": {
+                \#(sourceSchema),
+                "choice": { "type": "string" },
+                "spectralUnit": { "type": "string" },
+                "fluxUnit": { "type": "string" },
+                "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                "fit": { "type": "boolean" },
+                "fluxRange": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                "autoFlux": { "type": "boolean" },
+                "band": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                "clearBand": { "type": "boolean" },
+                "showUncertainty": { "type": "boolean" },
+                "reveal": { "type": "boolean" }
+              },
+              "additionalProperties": false
+            }
+            """#), perform: perform)
+    }
+
+    static func close(_ perform: @escaping @Sendable (SourceArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<SourceArgs, SpecViewSnapshot> {
+        LiveViewTool(definition: .withStaticSchema(
+            name: "close_spectrum",
+            description: "Close a source in Spec Viewer, as its Close menu item does. Answers the view. Live-applied; no proposal.",
+            schema: #"""
+            {
+              "type": "object",
+              "properties": { \#(sourceSchema) },
+              "additionalProperties": false
+            }
+            """#), perform: perform)
+    }
+}
+
+/// `get_spec_view`: what Spec Viewer shows.
+struct GetSpecViewTool: JSONReadTool {
+    typealias Args = EmptyArgs
+    let definition = AIToolDefinition.withStaticSchema(
+        name: "get_spec_view",
+        description: "What Spec Viewer shows: whether it is on screen, the sources open (each with its choices, how it was read, its units, size, range, air or vacuum, a velocity correction already applied, and every assumption made), the one selected, and the display — units, the range and flux range shown, the band selected, the ±1σ band. Read-only.",
+        schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
+    let snapshot: @Sendable () async -> SpecViewSnapshot
+    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> SpecViewSnapshot { await snapshot() }
+}
+
+/// `get_spectrum`: a source's values, binned.
+struct GetSpectrumTool: JSONReadTool {
+    typealias Args = SpecViewerTools.SpectrumArgs
+    typealias Output = SpecViewerTools.SpectrumOutput
+    let definition = AIToolDefinition.withStaticSchema(
+        name: "get_spectrum",
+        description: "A Spec Viewer source's values, binned to at most `maxPoints` (default 500, up to 5000), over `range` [low, high] of its spectral axis or all of it — segment by segment (one per echelle order), each bin the mean of its measured points with σ over √n. `units`: \"display\" (the default: the units shown, for the selected source) or \"file\". For numbers to reason with — measurements come from the analyses, which work on the data itself. Read-only.",
+        schema: #"""
+        {
+          "type": "object",
+          "properties": {
+            \#(SpecViewerTools.sourceSchema),
+            "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+            "maxPoints": { "type": "integer", "minimum": 1, "maximum": 5000 },
+            "units": { "type": "string", "enum": ["display", "file"] }
+          },
+          "additionalProperties": false
+        }
+        """#)
+    let read: @Sendable (Args) async throws -> Output
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await read(args) }
+}
