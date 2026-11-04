@@ -91,6 +91,23 @@ final class SpecViewerPlotTests: XCTestCase {
         XCTAssertEqual(range.upperBound, 299_792_458 / 5250e-10 / 1e9, accuracy: 1e-6)
     }
 
+    /// Seen on screen: mJy chosen for an HST spectrum, then a normalized
+    /// ESPaDOnS one selected — its plot stayed "Preparing" with the menu
+    /// greyed out. A unit the spectrum cannot take falls back to its own.
+    func testAUnitChosenForOneSourceDoesNotStrandAnother() async throws {
+        let model = try await opened()
+        model.setFluxUnit(.milliJansky)
+        try await waitForPlot(model)
+        let relative = folder.appendingPathComponent("normalized.csv")
+        try Data("wave,flux\n5000,1\n5001,0.9\n5002,1\n".utf8).write(to: relative)
+        _ = await model.open(relative)
+        XCTAssertEqual(model.shownFluxUnit?.kind, .relative, "its own unit, not mJy")
+        for _ in 0..<200 where model.plot?.sourceID != model.selected?.id { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.plot?.sourceID, model.selected?.id, "the plot is prepared, not stuck")
+        model.selectedID = model.sources.first?.id
+        XCTAssertEqual(model.shownFluxUnit, .milliJansky, "the first keeps its mJy")
+    }
+
     func testFluxUnitsOfferedAreTheOnesItConvertsTo() async throws {
         let model = try await opened()
         XCTAssertEqual(model.fluxUnitChoices.first, .jansky)

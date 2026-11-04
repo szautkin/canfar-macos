@@ -310,6 +310,16 @@
         }
       }
     },
+    "Show as the File" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher comme le fichier"
+          }
+        }
+      }
+    },
     "Show the whole spectrum (double-click the plot)" : {
       "localizations" : {
         "fr" : {
@@ -396,6 +406,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’unité de l’axe spectral"
+          }
+        }
+      }
+    },
+    "This spectrum cannot be shown in %@ and %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce spectre ne peut pas être affiché en %@ et %@."
           }
         }
       }

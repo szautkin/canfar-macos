@@ -46,12 +46,21 @@ struct SpecViewerRootView: View {
         VStack(spacing: 0) {
             SpecPlotToolbar(model: model)
             Divider()
-            if let plot = model.plot, plot.sourceID == model.selected?.id {
+            switch model.plotState {
+            case .ready(let plot) where plot.sourceID == model.selected?.id:
                 SpectrumPlotView(model: model, data: plot)
                     .padding(.trailing, 4)
                 Divider()
                 SpectrumOverview(model: model, data: plot)
-            } else {
+            case .unavailable(let why):
+                ContentUnavailableView {
+                    Label(why, systemImage: "chart.xyaxis.line")
+                } actions: {
+                    Button("Show as the File") { model.setSpectralUnit(nil); model.setFluxUnit(nil) }
+                        .pointable("spec.showAsFile")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            default:
                 ProgressView { Text("Preparing the plot…").font(.caption) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

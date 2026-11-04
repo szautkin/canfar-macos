@@ -27,9 +27,28 @@ final class SpecViewerModel {
     let document = Machine<DocumentMachine>(.empty)
     /// How the selected spectrum is shown.
     var display = SpecDisplay()
-    /// The selected spectrum ready to draw in the display's units; nil
-    /// while it is prepared, or when the units do not apply to it.
-    private(set) var plot: SpecPlotData?
+    /// The selected spectrum on its way to the plot (plan 38: one state,
+    /// never "preparing" and failed at once, never preparing for ever).
+    enum PlotState: Equatable {
+        case none
+        case preparing
+        case ready(SpecPlotData)
+        /// It cannot be drawn in the units shown, and why.
+        case unavailable(String)
+
+        static func == (a: PlotState, b: PlotState) -> Bool {
+            switch (a, b) {
+            case (.none, .none), (.preparing, .preparing): true
+            case (.ready(let x), .ready(let y)): x.token == y.token
+            case (.unavailable(let x), .unavailable(let y)): x == y
+            default: false
+            }
+        }
+    }
+
+    private(set) var plotState: PlotState = .none
+    /// The selected spectrum ready to draw in the display's units, when it is.
+    var plot: SpecPlotData? { if case .ready(let plot) = plotState { plot } else { nil } }
     /// The latest preparation: an older one that finishes later is dropped.
     @ObservationIgnored private var plotGeneration = 0
     @ObservationIgnored let recentFiles: RecentFiles
@@ -136,7 +155,14 @@ final class SpecViewerModel {
 
     /// The units the selected spectrum is shown in.
     var shownSpectralUnit: SpectralUnit? { display.spectralUnit ?? selected?.spectrum?.spectralUnit }
-    var shownFluxUnit: FluxUnit? { display.fluxUnit ?? selected?.spectrum?.fluxUnit }
+    /// The flux unit chosen, when the selected spectrum converts to it, else
+    /// its own: a choice made for one source (mJy for an HST spectrum) does
+    /// not strand another it cannot apply to (a normalized one).
+    var shownFluxUnit: FluxUnit? {
+        guard let own = selected?.spectrum?.fluxUnit else { return nil }
+        if let chosen = display.fluxUnit, own.converts(to: chosen) { return chosen }
+        return own
+    }
 
     /// The whole spectral axis in the shown unit — from the spectrum, not
     /// the prepared plot, which lags a unit change while it is made again.
@@ -160,18 +186,20 @@ final class SpecViewerModel {
         let generation = plotGeneration
         guard let source = selected, let spectrum = source.spectrum,
               let spectral = shownSpectralUnit, let flux = shownFluxUnit else {
-            plot = nil
+            plotState = .none
             return
         }
         if let plot, plot.sourceID == source.id, plot.choiceID == source.chosen,
            plot.spectrum.spectralUnit == spectral, plot.spectrum.fluxUnit == flux { return }
         let (sourceID, choiceID) = (source.id, source.chosen)
+        plotState = .preparing
         Task {
             let made = await Task.detached(priority: .userInitiated) {
                 SpecPlotData.make(spectrum, sourceID: sourceID, choiceID: choiceID, spectral: spectral, flux: flux)
             }.value
             guard generation == plotGeneration else { return }
-            plot = made
+            plotState = made.map(PlotState.ready)
+                ?? .unavailable(String(localized: "This spectrum cannot be shown in \(spectral.label) and \(flux.label)."))
         }
     }
 

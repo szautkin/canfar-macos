@@ -47,11 +47,11 @@ struct SpecPlotToolbar: View {
     private var spectralMenu: some View {
         Menu {
             if let own = model.selected?.spectrum?.spectralUnit {
-                Button { model.setSpectralUnit(nil) } label: { check(model.display.spectralUnit == nil, String(localized: "\(own.label) — as the file")) }
+                Button { model.setSpectralUnit(nil) } label: { check(model.shownSpectralUnit == own, String(localized: "\(own.label) — as the file")) }
             }
             Divider()
             ForEach(SpecDisplay.spectralUnits, id: \.id) { unit in
-                Button { model.setSpectralUnit(unit) } label: { check(model.display.spectralUnit == unit, unit.label) }
+                Button { model.setSpectralUnit(unit) } label: { check(model.display.spectralUnit != nil && model.shownSpectralUnit == unit, unit.label) }
             }
         } label: {
             Text(model.shownSpectralUnit?.label ?? "—")
@@ -66,7 +66,7 @@ struct SpecPlotToolbar: View {
         Menu {
             ForEach(Array(model.fluxUnitChoices.enumerated()), id: \.offset) { index, unit in
                 Button { model.setFluxUnit(index == 0 ? nil : unit) } label: {
-                    check(index == 0 ? model.display.fluxUnit == nil : model.display.fluxUnit == unit,
+                    check(model.shownFluxUnit == unit,
                           index == 0 ? String(localized: "\(unit.label) — as the file") : unit.label)
                 }
             }
