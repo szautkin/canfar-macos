@@ -2,7 +2,8 @@
 
 **Status: planned on branch `1_4_3`** (from `main` at `ced7bb4d`, tag `v1.4.2`, verified equal to
 `origin/main` after a fetch). D1–D16 are decided: D14–D16 by the person, D1–D13 as recommended ("looks good, proceed",
-2026-11-04). D17 (NED) is open. Tier 0 is done, but for a second compute image's check.
+2026-11-04). D17 is decided: NED, like every outside service, through Verbinal's own client and tool. Tier
+0 is done, but for a second compute image's check.
 
 History:
 - **2026-11-04, first pass.** The plan was written.
@@ -15,6 +16,9 @@ History:
   install it when the person ticks the option, in one clear workflow: see "Getting ready for analyses".
 - **2026-11-04, D14 and D15 decided.** One Spec Viewer tile. A signed-out person sees the one quiet line,
   option (a).
+- **2026-11-04, fourth pass.** D17 decided, plus two principles: Verbinal encloses every outside call and
+  every pipeline, and long pipelines run as the app's headless jobs, whose results it collects. See
+  "Everything through Verbinal, and jobs for pipelines".
 - **2026-11-04, D1–D13 accepted as recommended.** D9's reference stars are still to be named by the
   person.
 
@@ -40,6 +44,9 @@ The person (2026-11-04):
   show missed packages/readiness for analysis, we can install misssed ones if user check this option, it
   should be a nice clear workflow"
 - On D14 and D15: "D14 one tile, and D15, option a"
+- On D17: "api calls to any external resources should happened via verbinal tools always when the app works
+  for development you can use it for testing but the app should enclose everything to run it and its
+  pipelines; do not forget that app can run jobs and collect results ...."
 
 Words used here:
 - **Spec Viewer:** the new area (`Verbinal/SpecViewer/`) and its Home tile.
@@ -331,7 +338,7 @@ Accelerate (vDSP and LAPACK least squares). They are tested in VerbinalKit witho
 | Radial velocity (`spec_radial_velocity`) | CCF against a template or epoch, with barycentric correction (astropy `radial_velocity_correction`) | RV ± σ for each epoch, CCFs | — |
 | Stack epochs (`spec_stack_epochs`) | Common grid, combine or compare many files | stack, residuals | — |
 | Detect sources (`phot_detect_sources`) | `DAOStarFinder` or segmentation on full images | sources, FWHM | — |
-| Light curve from images (`phot_light_curve`) | WCS-aligned, ensemble-differential aperture photometry over a series, next to the data | light curve (ECSV), quality, check-star rms | D3GNAM |
+| Light curve from images (`phot_light_curve`) | WCS-aligned, ensemble-differential aperture photometry over a series, next to the data; a job when the series is long | light curve (ECSV), quality, check-star rms | D3GNAM |
 | Calibrate zero point (`phot_calibrate`) | Cross-match with a reference catalogue (D6) | ZP ± σ, matched stars | — |
 | Fit SED (`sed_fit`) | Two blackbodies, a modified blackbody, power law plus blackbody, Monte Carlo σ | parameters ± σ, model | WXZLEG |
 | Check the environment (`verify_compute_env`) | See "Verifying the compute environment" | the report | — |
@@ -383,7 +390,8 @@ Accelerate (vDSP and LAPACK least squares). They are tested in VerbinalKit witho
   the cost.
 
 **Permissions use the kinds that exist; no new `ChangeKind`:**
-- A CANFAR analysis by an assistant is `allocationSessions` + `addToStorage`.
+- A CANFAR analysis by an assistant is `allocationSessions` + `addToStorage`. As a job, it is
+  `allocationBatch` + `addToStorage`, and is started only when the person directs it.
 - A native analysis's run record is `notesAndSaved` (project on the Mac) or `addToStorage` (project in
   storage).
 - Installing missing packages adds files only to Verbinal's own folder (see "Getting ready for
@@ -667,7 +675,7 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
 | Create or change a project; sources; apertures | `create_spec_project`, `update_spec_project` | write |
 | Move a project between places | `move_spec_project` | write (the removal waits) |
 | Each native analysis | `spec_line_measures`, `spec_gaussian_fit`, `spec_smooth`, `spec_resample`, `spec_quick_continuum`, `spec_find_lines`, `spec_redshift_from_lines`, `phot_apertures`, `phot_centroid`, `phot_radial_profile`, `ts_periodogram`, `sed_blackbody`, `cube_region_spectrum`, generated | write (the run record) |
-| Each CANFAR analysis | `spec_normalize_continuum`, `spec_template_redshift`, `spec_fit_line_profile`, `spec_radial_velocity`, `spec_stack_epochs`, `phot_detect_sources`, `phot_light_curve`, `phot_calibrate`, `sed_fit`, generated | write (`allocationSessions` + `addToStorage`) |
+| Each CANFAR analysis | `spec_normalize_continuum`, `spec_template_redshift`, `spec_fit_line_profile`, `spec_radial_velocity`, `spec_stack_epochs`, `phot_detect_sources`, `phot_light_curve`, `phot_calibrate`, `sed_fit`, generated | write (`allocationSessions`, or `allocationBatch` as a job, + `addToStorage`) |
 | Images ranked for analyses, with what each lacks | `suggest_analysis_images` | read |
 | Install what is missing into Verbinal's package folder for the image | `install_analysis_packages` | write (`addToStorage`; applies only when the person ticked the option, else waits) |
 | Remove Verbinal's packages for an image | `remove_analysis_packages` | write (`removeAssistantMade` when an assistant installed them) |
@@ -849,6 +857,13 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   the runs table, *Show code*, *Copy as Python*.
 - 2.7 Generated MCP analysis tools; proposals; session-log entries.
 
+- 2.8 `JobEngine`: an analysis as a headless job.
+  - `runs:` on the descriptor; the launch reuses Batch Jobs.
+  - The result is collected from `runs/<id>/result.json`, with progress from `progress.json`, and watched
+    again after a restart.
+  - Get Ready checks the headless image.
+  - The first job-sized recipe is `phot_light_curve`, in 5.3.
+
 **Tier 3 — native analyses (everyone)**
 - 3.1 `scripts/spec-golden/make_golden.py` and its fixtures; a golden test harness in VerbinalKit.
 - 3.2 Spectrum ports: smooth, resample, line measures (live), Gaussian fit, quick continuum, find lines,
@@ -875,7 +890,9 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
 
 **Tier 6 — radial velocities and SEDs**
 - 6.1 CANFAR `spec_radial_velocity` and `spec_stack_epochs`; the RV chart.
-- 6.2 `sed_collect` through the Search area's VizieR client (cached, few queries; NED only if D17); the SED chart;
+- 6.2 `NEDClient` and `ned_photometry` in the Search area (D17), and the proposal to update the person's
+  `cds_vizier_queries` guide. Then `sed_collect`, through the VizieR and NED clients (cached, few
+  queries); the SED chart;
   native `sed_blackbody`; CANFAR `sed_fit`.
 
 **Tier 7 — finishing**
@@ -907,6 +924,8 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   - the self-checksum;
   - the CI job regenerates the golden fixtures and fails on drift.
 - **Runner and engines:**
+  - the same recipe as a session run and as a job gives the same envelope;
+  - a job is collected after an app restart, and a failed job's log tail becomes the run's details;
   - cache keys and typed failures;
   - a reaped session and a request run twice (append-only, atomic products);
   - staging cleaned up;
@@ -989,6 +1008,68 @@ start of each session. Six bear on this plan. What each changes:
   - NED's new API (XWZK7V) waits on the person (D17).
   - Zero points (D6) come from Gaia DR3 through the same tool.
 
+## Everything through Verbinal, and jobs for pipelines (fourth pass, 2026-11-04)
+
+**Verbinal encloses every outside call.**
+- CADC, CANFAR, VizieR and NED are each reached by a Verbinal client, which has a Verbinal tool.
+  - An assistant never calls an outside service itself.
+  - Recipes are Verbinal's own code, shipped with it: when one fetches from CADC on the session, Verbinal
+    is the one fetching.
+- **D17: NED comes in as a Verbinal client and tool.**
+  - `NEDClient`, in the Search area, which owns the archive and catalogue clients, speaks NED's new API
+    (XWZK7V).
+  - Its tool is `ned_photometry`: a name or a position gives photometry rows, each with its band, its
+    frequency or wavelength, its flux or limit, and its reference.
+  - Spec Viewer's `sed_collect` uses it through a protocol, beside the VizieR client.
+  - It is cached, and asks NED as little as it can (LFJZE3's lesson holds for NED too).
+- The person's guide `cds_vizier_queries` says only CADC and VizieR may use the network. When NED lands,
+  propose an update to that guide naming NED; such a change always waits for the person.
+
+**Development tests through the app.**
+- An outside service is reached during development the same way the product reaches it: through the
+  running Verbinal's tools. For example, finding a DAO product is `search_observations`, not `curl`.
+- The CANFAR spikes in 0.4 were run this way.
+
+**Two ways to run on CANFAR, one recipe.** A recipe's code is the same either way (DRY); only how it gets
+there differs.
+
+| | Session run (`run_code`'s channel) | Job (a headless job) |
+|---|---|---|
+| For | one source, seconds to minutes (≤ 900 s) | many files, many sources, or long work |
+| Example analyses | fit a line profile, template redshift, normalize a continuum, detect sources in one image | a light curve from 200 images, stacking 50 epochs, a variability search over a field, SED fits for a catalogue |
+| Starts | at once, on the warm session | queued; minutes to hours (1 core, 1 GB starts fastest) |
+| Lasts | while the person waits | across app quits and sign-outs; collected when Verbinal is back |
+| Results | the envelope on stdout, products on `/arc` | the same envelope, written to `runs/<id>/result.json`; products on `/arc` |
+| Kind | `allocationSessions` | `allocationBatch` |
+
+- **`JobEngine`.** It sits beside `CanfarEngine` behind `AnalysisEngine`.
+  - It launches the recipe stub as a headless job, using the existing Batch Jobs launch (`script`, ids,
+    replicas for a sharded run).
+  - It records the job with the run, and follows its phase.
+  - On completion it **collects the result** from `runs/<id>/result.json` and the job's log.
+  - A failed job gives its events and log tail as the run's *Details*.
+- **What runs as a job.** A descriptor says `runs: .session`, `.job`, or `.either(above: N inputs or T
+  seconds)`. The Inspector says which, and why: "200 images: runs as a job, about 20 min, results come back
+  here".
+- **Progress.** A job's recipe writes `runs/<id>/progress.json` ("117 of 200 images"). Verbinal reads it, and
+  the activity bar shows it.
+- **Who starts a job.**
+  - The person, by pressing Run.
+  - An assistant only when the person directs it (the person's `headless_jobs_rules`), and it says so in its
+    `why`.
+- **Get Ready covers jobs too.** A job needs an image launchable as headless. The check finds one with the
+  requirements (`find_images_with_packages` with `type: headless`), or checks the analysis image is.
+  Readiness says, for each analysis, whether it can run as a session run, as a job, or both.
+- **Collecting is durable.** Unfinished jobs are watched again after a restart, as Remote Compute's runs
+  already are (plan 30 K). A run never stays "running" for days.
+
+**D9, re-read in this light: the science is tested through Verbinal.**
+- The golden fixtures are made by the recipe package itself (`verbinal_analysis.golden`), run by
+  Verbinal's `run_code` on the compute image: the same libraries and versions the analyses use.
+- The JSON is committed. CI checks the Swift ports against it, with no Python in CI.
+- The recipes' own tests run the same way during development, and as Get Ready's known-answer test in the
+  product.
+
 ## Review of this plan (second pass, 2026-11-04)
 
 What changed, and why:
@@ -1053,11 +1134,12 @@ D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's
 - **D8. Collecting SED photometry.**
   - **Recommended:** in the app, through the Search area's clients, so it works without an account.
   - Narrowed on 2026-11-04 by the person's `cds_vizier_queries` rule: VizieR catalogues only.
-- **D17. NED as a source of SED photometry (open).**
-  - The person's rule allows only Verbinal's tools and CADC or VizieR mirrors on the network.
-  - **Recommended:** not in 1.4.3. VizieR's catalogues cover the bands Q5 needs.
-  - Adding NED's new API (XWZK7V) would be a new sanctioned service, and that is the person's decision.
-- **D9. CI for the science.**
+- **D17. NED as a source of SED photometry — decided 2026-11-04.**
+  - Every outside call goes through Verbinal's own client and tool. NED comes in as `NEDClient` and
+    `ned_photometry`, beside VizieR.
+  - See the fourth-pass section.
+- **D9. CI for the science.** Re-read on 2026-11-04 (fourth pass): the golden fixtures are made through
+  Verbinal on the compute image, and CI checks Swift against them. The first recommendation was:
   - **Recommended:** a GitHub Actions job (Ubuntu, pinned pip packages) that runs the recipe tests and
     regenerates the golden fixtures, failing on drift.
   - Reference data: synthetic, plus 2–3 public CADC spectra with published values. The person names the
