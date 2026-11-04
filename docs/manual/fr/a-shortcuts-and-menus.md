@@ -39,6 +39,7 @@ Ils fonctionnent dans la Visionneuse FITS.
 | **Recherche** | ⌘2 |
 | **Visionneuse FITS** | ⌘3 |
 | **Visionneuse Cube** | ⌘4 |
+| **Visionneuse Spec** | ⌘9 |
 | **Flux de travail** | |
 | **Portail** | ⌘5 |
 | **Stockage** | ⌘6 |

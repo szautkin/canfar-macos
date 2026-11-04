@@ -243,9 +243,9 @@ def check_links():
 def main():
     french = catalogue()
     rows = coverage_rows()
-    app_state = read('Verbinal', 'ViewModels', 'AppState.swift')
+    app_modes = read('Verbinal', 'Models', 'AppMode.swift')
     settings = read('Verbinal', 'Settings', 'Shared', 'SettingsSection.swift')
-    check_rows('Screens', enum_cases(app_state, 'AppMode'), rows, french)
+    check_rows('Screens', enum_cases(app_modes, 'AppMode'), rows, french)
     check_rows('Sheets', active_sheets(), rows, french)
     check_rows('Settings', enum_cases(settings, 'SettingsSection'), rows, french)
     check_rows('Menus', menu_items(), rows, french)

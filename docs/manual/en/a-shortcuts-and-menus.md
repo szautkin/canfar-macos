@@ -39,6 +39,7 @@ These work in the FITS Viewer.
 | **Research** | ⌘2 |
 | **FITS Viewer** | ⌘3 |
 | **Cube Viewer** | ⌘4 |
+| **Spec Viewer** | ⌘9 |
 | **Workflows** | |
 | **Portal** | ⌘5 |
 | **Storage** | ⌘6 |

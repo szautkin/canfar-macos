@@ -103,6 +103,7 @@ nav:
           - en/14-settings.md
           - en/15-privacy.md
           - en/16-troubleshooting.md
+          - en/17-spec-viewer.md
           - en/a-shortcuts-and-menus.md
           - en/b-glossary.md
   - Français:
@@ -123,5 +124,6 @@ nav:
           - fr/14-settings.md
           - fr/15-privacy.md
           - fr/16-troubleshooting.md
+          - fr/17-spec-viewer.md
           - fr/a-shortcuts-and-menus.md
           - fr/b-glossary.md

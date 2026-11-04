@@ -29,6 +29,7 @@ later; until then, their repositories describe them.
 14. [Settings](14-settings.md): every setting.
 15. [Privacy and your data](15-privacy.md): what is kept where, and what leaves your Mac.
 16. [Troubleshooting](16-troubleshooting.md): when something does not work.
+17. [Spec Viewer](17-spec-viewer.md): spectra, and what is measured from them.
 
 Appendices: [Keyboard shortcuts and menus](a-shortcuts-and-menus.md) · [Glossary](b-glossary.md).
 

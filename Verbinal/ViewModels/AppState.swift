@@ -14,48 +14,6 @@ import AppKit
 import MetricKit
 #endif
 
-enum AppMode: String, CaseIterable, Equatable {
-    case landing
-    case search
-    case portal
-    case research
-    case storage
-    case fitsViewer
-    case cubeViewer
-    case aiGuide
-    case workflows
-    case remoteCompute
-
-    /// Portal, Storage and Remote Compute require a CADC session; all other modes are open.
-    var requiresAuthentication: Bool {
-        switch self {
-        case .portal, .storage, .remoteCompute: return true
-        default: return false
-        }
-    }
-
-    /// The mode's name for agents — `navigate_to`, `get_current_view`.
-    var key: String { rawValue }
-
-    init?(key: String) { self.init(rawValue: key) }
-
-    /// Its title as an agent reads it.
-    var title: String {
-        switch self {
-        case .landing:       return "Landing"
-        case .search:        return "Search"
-        case .research:      return "Research"
-        case .portal:        return "Portal"
-        case .storage:       return "Storage"
-        case .fitsViewer:    return "FITS Viewer"
-        case .cubeViewer:    return "Cube Viewer"
-        case .aiGuide:       return "AI Guide"
-        case .workflows:     return "Workflows"
-        case .remoteCompute: return "Remote Compute"
-        }
-    }
-}
-
 @Observable
 @MainActor
 final class AppState {
@@ -680,6 +638,8 @@ final class AppState {
     let cubeTabHost = CubeTabHostModel()
     /// Compatibility façade for existing controls; always the active cube tab.
     var cubeViewer: CubeViewerModel { cubeTabHost.activeTab }
+    /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'.
+    let specViewer = SpecViewerModel()
     #if os(macOS)
     /// Shared bookmark store: the panel and the agent bookmark tools must
     /// mutate the same live instance (it persists to disk, but two

@@ -158,6 +158,9 @@ targets:
           - "ImageDiscovery/**"
           - "AIGuide/**"
           - "Workflows/**"
+          # Spec Viewer is Mac only in 1.4.3 (plan 55 D10); its model, readers
+          # and units are VerbinalKit's, so iOS can follow.
+          - "SpecViewer/**"
           # What only those use: cutouts (of Research's records), the image
           # catalogue (over Image Discovery), its Settings tab (its service
           # stays: AI Compute tests a registry login with it), and the facts

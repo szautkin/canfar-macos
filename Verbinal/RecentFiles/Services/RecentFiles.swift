@@ -24,6 +24,7 @@ final class RecentFiles {
     static let fits = RecentFiles(key: "fitsViewer.recents")
     /// The key the cube viewer's recents were always kept under.
     static let cubes = RecentFiles(key: "cubeViewer.recents")
+    static let spectra = RecentFiles(key: "specViewer.recents")
 
     static let limit = 8
 

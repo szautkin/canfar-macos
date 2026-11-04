@@ -25,6 +25,7 @@ chapter, in both languages.
 | `research` | Research | 03-research.md | |
 | `fitsViewer` | FITS Viewer | 04-fits-viewer.md | |
 | `cubeViewer` | Cube Viewer | 05-cube-viewer.md | |
+| `specViewer` | Spec Viewer | 17-spec-viewer.md | |
 | `portal` | Portal | 06-portal-sessions.md | |
 | `storage` | Storage | 09-storage.md | |
 | `remoteCompute` | Remote Compute | 10-remote-compute.md | |
@@ -69,6 +70,7 @@ chapter, in both languages.
 | `Research` | Research | a-shortcuts-and-menus.md | Go |
 | `FITS Viewer` | FITS Viewer | a-shortcuts-and-menus.md | Go |
 | `Cube Viewer` | Cube Viewer | a-shortcuts-and-menus.md | Go |
+| `Spec Viewer` | Spec Viewer | a-shortcuts-and-menus.md | Go |
 | `Workflows` | Workflows | a-shortcuts-and-menus.md | Go |
 | `Portal` | Portal | a-shortcuts-and-menus.md | Go |
 | `Storage` | Storage | a-shortcuts-and-menus.md | Go |

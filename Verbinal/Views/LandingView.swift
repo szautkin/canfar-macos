@@ -188,6 +188,16 @@ struct LandingView: View {
                 }
                 .pointable("home.cubeViewer")
 
+                LandingTile(
+                    icon: "chart.xyaxis.line",
+                    fallbackIcon: "waveform.path.ecg",
+                    title: "Spec Viewer",
+                    subtitle: "Spectra, photometry & SEDs"
+                ) {
+                    appState.navigateTo(.specViewer)
+                }
+                .pointable("home.specViewer")
+
                 // The addon slot, where Windows has its Notebook tile.
                 //  - Installed first-party addons get their own tile (e.g.
                 //    Notebook when Verbinal Pi is present).

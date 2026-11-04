@@ -325,6 +325,8 @@ struct ContentView: View {
             makeModeToolbar(title: String(localized: "FITS Viewer"), showAbout: $showAbout)
         case .cubeViewer:
             makeModeToolbar(title: String(localized: "Cube Viewer"), showAbout: $showAbout)
+        case .specViewer:
+            makeModeToolbar(title: String(localized: "Spec Viewer"), showAbout: $showAbout)
         case .aiGuide:
             makeModeToolbar(title: String(localized: "AI Guide"), showAbout: $showAbout)
         case .remoteCompute:
@@ -380,6 +382,12 @@ struct ContentView: View {
                 cubeViewerBody
                 #else
                 iOSMacOnlyPlaceholder(feature: "Cube Viewer")
+                #endif
+            case .specViewer:
+                #if os(macOS)
+                SpecViewerRootView()
+                #else
+                iOSMacOnlyPlaceholder(feature: "Spec Viewer")
                 #endif
             case .aiGuide:
                 #if os(macOS)

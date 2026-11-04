@@ -85,6 +85,11 @@ struct VerbinalApp: App {
                 }
                 .keyboardShortcut("4", modifiers: .command)
 
+                Button("Spec Viewer") {
+                    appState.navigateTo(.specViewer)
+                }
+                .keyboardShortcut("9", modifiers: .command)
+
                 Button("Workflows") {
                     appState.navigateTo(.workflows)
                 }

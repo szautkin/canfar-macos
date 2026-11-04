@@ -77,11 +77,11 @@ final class CodeQualityGuardrailTests: XCTestCase {
     /// shrink, never grow. Shrink only.
     static let overBudget: [String: Int] = [
         "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift": 1194,
-        "Verbinal/ViewModels/AppState.swift": 786,
+        "Verbinal/ViewModels/AppState.swift": 746,
         "Verbinal/Search/MCP/SearchControlTools.swift": 704,
         "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift": 665,
         "Verbinal/Services/AgentsService.swift": 660,
-        "Verbinal/Views/ContentView.swift": 680,
+        "Verbinal/Views/ContentView.swift": 679,
         "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift": 661,
         "Verbinal/Storage/MCP/VOSpaceWriteTools.swift": 639,
         "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift": 622,

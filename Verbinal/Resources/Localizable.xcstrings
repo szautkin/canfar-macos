@@ -37,6 +37,36 @@
         }
       }
     },
+    "%@ holds no spectrum Spec Viewer can read" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne contient aucun spectre que la Visionneuse Spec sache lire"
+          }
+        }
+      }
+    },
+    "%@, %@ km/s" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@ km/s"
+          }
+        }
+      }
+    },
+    "%lld in %lld segments" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld en %lld segments"
+          }
+        }
+      }
+    },
     "-" : {
       "shouldTranslate" : false
     },
@@ -46,6 +76,206 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "— un portail scientifique CANFAR"
+          }
+        }
+      }
+    },
+    "Air or vacuum: not said" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Air ou vide : non précisé"
+          }
+        }
+      }
+    },
+    "Already corrected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déjà corrigé"
+          }
+        }
+      }
+    },
+    "Choose a spectrum: a FITS file, or a CSV or ECSV table" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez un spectre : un fichier FITS, ou une table CSV ou ECSV"
+          }
+        }
+      }
+    },
+    "Could not read %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire %@"
+          }
+        }
+      }
+    },
+    "From the file" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du fichier"
+          }
+        }
+      }
+    },
+    "In air" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans l’air"
+          }
+        }
+      }
+    },
+    "In vacuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans le vide"
+          }
+        }
+      }
+    },
+    "None in the file" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune dans le fichier"
+          }
+        }
+      }
+    },
+    "Observed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Observé"
+          }
+        }
+      }
+    },
+    "Open or drop a spectrum: a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez ou déposez un spectre : une table FITS comme un _x1d, une image à une dimension, un produit ESPaDOnS, ou une table CSV ou ECSV."
+          }
+        }
+      }
+    },
+    "Open Spectrum…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir un spectre…"
+          }
+        }
+      }
+    },
+    "Points" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Points"
+          }
+        }
+      }
+    },
+    "Read as" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lu comme"
+          }
+        }
+      }
+    },
+    "Reading %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture de %@"
+          }
+        }
+      }
+    },
+    "Resolving power" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pouvoir de résolution"
+          }
+        }
+      }
+    },
+    "Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visionneuse Spec"
+          }
+        }
+      }
+    },
+    "Spectra, photometry & SEDs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectres, photométrie et SED"
+          }
+        }
+      }
+    },
+    "Taken, as the file does not say" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supposé, car le fichier ne le dit pas"
+          }
+        }
+      }
+    },
+    "Uncertainty" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incertitude"
+          }
+        }
+      }
+    },
+    "Wavelengths" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Longueurs d’onde"
           }
         }
       }

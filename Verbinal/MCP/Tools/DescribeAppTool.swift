@@ -245,7 +245,7 @@ struct DescribeAppTool: JSONReadTool {
 
       * `navigate_to` — switch the user's window to a specific section
         (landing/search/research/portal/storage/fitsViewer/cubeViewer/
-        aiGuide). Use this
+        specViewer/aiGuide). Use this
         deliberately to keep the user oriented: "I'll show you the
         search form now" → call `navigate_to(mode: 'search')` →
         actually do the next thing. Independent of the

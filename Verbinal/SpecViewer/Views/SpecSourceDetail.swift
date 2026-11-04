@@ -1,0 +1,95 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import SwiftUI
+import VerbinalKit
+
+/// What a source is and how it was read: the observation, the spectrum's
+/// units and size, what the file did not say and was taken — every
+/// assumption in sight (plan 55: provenance) — and, when the file offers
+/// several, which spectrum is shown.
+struct SpecSourceDetail: View {
+    let source: SpecSource
+    let choose: (String) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                if source.choices.count > 1 { choicePicker }
+                if let spectrum = source.spectrum {
+                    facts(spectrum)
+                    if !spectrum.provenance.assumptions.isEmpty { assumptions(spectrum.provenance.assumptions) }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(source.title).font(.title2.bold()).textSelection(.enabled)
+            Text(source.url.lastPathComponent).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+    }
+
+    private var choicePicker: some View {
+        Picker("Spectrum", selection: Binding(get: { source.chosen }, set: { choose($0) })) {
+            ForEach(source.choices) { Text($0.name).tag($0.id) }
+        }
+        .frame(maxWidth: 420)
+        .pointable("spec.choice")
+    }
+
+    private func facts(_ spectrum: Spectrum1D) -> some View {
+        let o = spectrum.observation
+        return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            row("Read as", "\(spectrum.provenance.reader) — \(spectrum.provenance.detail)")
+            row("Points", String(localized: "\(spectrum.pointCount) in \(spectrum.segments.count) segments"))
+            if let range = spectrum.spectralRange {
+                row("Range", "\(range.lowerBound.formatted(.number.precision(.significantDigits(6))))–\(range.upperBound.formatted(.number.precision(.significantDigits(6)))) \(spectrum.spectralUnit.label)")
+            }
+            row("Flux", spectrum.fluxUnitText.map { "\(spectrum.fluxUnit.label) (\($0))" } ?? spectrum.fluxUnit.label)
+            row("Uncertainty", spectrum.hasUncertainty ? String(localized: "From the file") : String(localized: "None in the file"))
+            row("Wavelengths", Self.medium(spectrum.medium))
+            if let instrument = o.instrument { row("Instrument", [o.telescope, instrument].compactMap { $0 }.joined(separator: " · ")) }
+            if let date = o.dateObs { row("Observed", date) }
+            if let r = o.resolvingPower { row("Resolving power", "R = \(Int(r).formatted())") }
+            if let frame = o.frameCorrection {
+                row("Already corrected",
+                    String(localized: "\(frame.frame), \((frame.velocity / 1000).formatted(.number.precision(.fractionLength(3)))) km/s"))
+            }
+        }
+        .font(.callout)
+        .textSelection(.enabled)
+    }
+
+    private func row(_ label: LocalizedStringKey, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+            Text(value)
+        }
+    }
+
+    private func assumptions(_ items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Taken, as the file does not say", systemImage: "info.circle")
+                .font(.callout.bold())
+            ForEach(items, id: \.self) { Text("• \($0)").font(.callout).textSelection(.enabled) }
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    static func medium(_ medium: Spectrum1D.Medium) -> String {
+        switch medium {
+        case .vacuum: String(localized: "In vacuum")
+        case .air: String(localized: "In air")
+        case .unknown: String(localized: "Air or vacuum: not said")
+        }
+    }
+}
