@@ -287,6 +287,8 @@ private struct FITSExportPlate: View {
     let figure: FITSFigure
     let stops: [Color]
     let style: FITSExportStyle
+    /// Where the image came from, in one line (plan 56).
+    let source: String?
 
     /// Assemble the plate from the live model (main-actor reads happen
     /// here, once, so the View itself stays a value snapshot).
@@ -300,7 +302,8 @@ private struct FITSExportPlate: View {
             date: FigureAttribution.made(),
             figure: figure,
             stops: colormapPreviewStops(model.renderParams.colormap),
-            style: style)
+            style: style,
+            source: ObservationSource.of(caption.fileURL, program: caption.program)?.line)
     }
 
     @MainActor
@@ -310,7 +313,7 @@ private struct FITSExportPlate: View {
 
     var body: some View {
         FigurePlate(title: title, lines: subtitle.isEmpty ? [] : [subtitle], file: fileName, made: date,
-                    legend: figure.legend, ink: style.ink, annotate: style.annotate, width: 760) {
+                    legend: figure.legend, source: source, ink: style.ink, annotate: style.annotate, width: 760) {
             Image(decorative: figure.content, scale: 1)
                 .resizable()
                 .scaledToFit()

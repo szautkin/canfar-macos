@@ -72,6 +72,18 @@ extension FITSHeader {
         return value
     }
 
+    /// The program an observation was taken for, as archives write it — HST's
+    /// PROPOSID, JWST's PROGRAM, CFHT's RUNID — from the first header that
+    /// says (plan 56: a figure says where its data came from).
+    public static func program(in headers: [FITSHeader]) -> String? {
+        for header in headers {
+            for key in ["PROPOSID", "PROGRAM", "RUNID", "PROP_ID", "PROPOSAL"] {
+                if let value = header.text(key) { return value }
+            }
+        }
+        return nil
+    }
+
     /// The comment cards' texts, in order.
     var comments: [String] {
         orderedCards.filter { $0.keyword == "COMMENT" }.map { $0.value.trimmingCharacters(in: .whitespaces) }
@@ -98,6 +110,7 @@ enum SpectrumHeader {
         o.instrument = first("INSTRUME")
         o.telescope = first("TELESCOP")
         o.dateObs = first("DATE-OBS", "DATE_OBS")
+        o.program = FITSHeader.program(in: headers)
         o.mjd = number("MJD-OBS", "MJD_OBS", "EXPSTART")
         o.exposure = number("EXPTIME", "EXPOSURE")
         if let ra = first("RA_TARG", "RA", "OBJRA") {

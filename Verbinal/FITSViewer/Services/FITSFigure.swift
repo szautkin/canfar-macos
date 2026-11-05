@@ -91,6 +91,10 @@ struct FITSFigureCaption: Equatable {
     let fileName: String
     /// The name a figure's file starts with.
     let baseName: String
+    /// The file, and the program its headers name: where the figure's data
+    /// came from (plan 56).
+    let fileURL: URL?
+    let program: String?
 
     init(headers: [FITSHeader], fileURL: URL?) {
         func first(_ key: String) -> String {
@@ -104,6 +108,8 @@ struct FITSFigureCaption: Equatable {
         subtitle = [first("TELESCOP"), first("INSTRUME"), first("DATE-OBS")].filter { !$0.isEmpty }.joined(separator: " · ")
         fileName = fileURL?.lastPathComponent ?? ""
         baseName = object.isEmpty ? (stem ?? "fits_figure") : object.replacingOccurrences(of: " ", with: "_")
+        self.fileURL = fileURL
+        program = FITSHeader.program(in: headers)
     }
 }
 

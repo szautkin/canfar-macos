@@ -21,6 +21,9 @@ final class FileOrigins {
 
     /// Research's own answer for a file of one of its records; set by Research.
     var research: (URL) -> String? = { _ in nil }
+    /// The archive's observation a Research record keeps, by its record key —
+    /// what a figure says it came from (plan 56); set by Research.
+    var archive: (String) -> ObservationSource.Archive? = { _ in nil }
 
     /// Storage's files opened here, by their path on this Mac.
     private var fromStorage: [String: String]

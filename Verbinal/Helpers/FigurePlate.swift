@@ -52,6 +52,8 @@ struct FigurePlate<Figure: View, Bar: View>: View {
     let made: String
     /// What the figure shows: each label, already in the person's language, and its value.
     let legend: [(String, String)]
+    /// Where the data came from, in one line (plan 56); nil when unknown.
+    var source: String?
     let ink: FigureInk
     let annotate: Bool
     let width: CGFloat
@@ -104,8 +106,16 @@ struct FigurePlate<Figure: View, Bar: View>: View {
                     }
                 }
             }
-            HStack {
-                Spacer()
+            HStack(alignment: .lastTextBaseline, spacing: 16) {
+                if let source {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Source").font(ink.font(9, .medium)).foregroundStyle(ink.secondary)
+                        Text(source).font(ink.font(10.5)).foregroundStyle(ink.main)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+                Spacer(minLength: 16)
                 Text(FigureAttribution.text).font(ink.font(9)).foregroundStyle(ink.secondary)
             }
         }
@@ -113,10 +123,10 @@ struct FigurePlate<Figure: View, Bar: View>: View {
 }
 
 extension FigurePlate where Bar == EmptyView {
-    init(title: String, lines: [String], file: String, made: String, legend: [(String, String)], ink: FigureInk,
-         annotate: Bool, width: CGFloat, @ViewBuilder figure: () -> Figure) {
-        self.init(title: title, lines: lines, file: file, made: made, legend: legend, ink: ink, annotate: annotate,
-                  width: width, figure: figure, bar: { EmptyView() })
+    init(title: String, lines: [String], file: String, made: String, legend: [(String, String)], source: String?,
+         ink: FigureInk, annotate: Bool, width: CGFloat, @ViewBuilder figure: () -> Figure) {
+        self.init(title: title, lines: lines, file: file, made: made, legend: legend, source: source, ink: ink,
+                  annotate: annotate, width: width, figure: figure, bar: { EmptyView() })
     }
 }
 

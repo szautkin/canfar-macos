@@ -100,6 +100,12 @@ final class ResearchModel {
         files.onNewRecord = { [weak self] record in self?.completeFromArchive(record) }
         let store = self.observationStore
         FileOrigins.shared.research = { [weak store] url in store?.portableIdentity(of: url) }
+        FileOrigins.shared.archive = { [weak store] key in
+            store?.observations.first { $0.recordKey == key }.map {
+                ObservationSource.Archive(collection: $0.collection, observationID: $0.observationID,
+                                          publisherID: $0.publisherID, cutout: $0.isCutout)
+            }
+        }
         ResultDestination.shared.sent = { [weak store] url, path in store?.noteInStorage(url, at: path) }
     }
 

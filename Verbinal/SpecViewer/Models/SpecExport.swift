@@ -91,6 +91,7 @@ enum SpecExport {
     }
 
     /// What an ECSV says of where its spectrum came from.
+    @MainActor
     static func meta(_ source: SpecSource, spectrum: Spectrum1D, range: ClosedRange<Double>?) -> [(String, String)] {
         let o = spectrum.observation
         var meta: [(String, String)] = []
@@ -101,6 +102,7 @@ enum SpecExport {
         if let r = o.resolvingPower { meta.append(("resolving_power", "\(Int(r))")) }
         meta.append(("source_file", source.url.lastPathComponent))
         meta.append(("source", source.identity))
+        meta += ObservationSource.of(source.url, program: o.program)?.meta ?? []
         meta.append(("spectrum", source.choice?.name ?? ""))
         meta.append(("wavelengths", spectrum.medium.rawValue))
         if let frame = o.frameCorrection {

@@ -116,7 +116,8 @@ partie, comme le font les visionneuses FITS et de cubes :
   planche qu’a la figure de chaque visionneuse : l’objet, l’instrument, le fichier et quand la figure a été
   faite en haut ; en dessous, une légende de ce qu’elle montre du spectre (la région et son intervalle),
   l’unité de flux, le nombre de points, la date d’observation, le pouvoir de résolution, l’air ou le vide,
-  et les marques ; et « Réalisé avec Verbinal ». Choisissez son thème, sa police, la couleur et l’échelle du texte ; la
+  et les marques ; d’où vient le spectre (l’observation de CADC, votre stockage ou ce Mac, et son
+  programme) ; et « Réalisé avec Verbinal ». Un ECSV dit aussi d’où il vient dans son en-tête. Choisissez son thème, sa police, la couleur et l’échelle du texte ; la
   Visionneuse Spec garde vos choix. Avec un fond transparent, l’aperçu montre un damier là où la page
   transparaîtra : l’encre foncée de Journal clair est pour une page claire, l’encre claire de Cockpit
   sombre pour une page sombre. Enregistrez-la en PNG 2× ou 4×, ou en PDF.

@@ -246,6 +246,16 @@
         }
       }
     },
+    "CANFAR storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stockage CANFAR"
+          }
+        }
+      }
+    },
     "Choose a spectrum: a FITS file, or a CSV or ECSV table" : {
       "localizations" : {
         "fr" : {
@@ -342,6 +352,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CSV"
+          }
+        }
+      }
+    },
+    "cutout" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "découpe"
           }
         }
       }
@@ -916,6 +936,16 @@
         }
       }
     },
+    "program %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "programme %@"
+          }
+        }
+      }
+    },
     "Read as" : {
       "localizations" : {
         "fr" : {
@@ -1142,6 +1172,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher la bande ±1σ issue de l’incertitude du fichier"
+          }
+        }
+      }
+    },
+    "Source" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source"
           }
         }
       }

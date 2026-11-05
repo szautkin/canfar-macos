@@ -87,8 +87,8 @@ mêmes choix que dans la Visionneuse FITS : **Thème**, **Police**, **Couleur du
 **Échelle du texte**, **Annotations (en-tête + légende)**, **Marques** et **Arrière-plan transparent**,
 puis **PNG 2×**, **PNG 4×** ou **PDF…**. Les figures sont enregistrées dans votre dossier
 Téléchargements. La figure de chaque visionneuse a la même planche : l’objet et ce qu’il est en haut,
-avec le fichier et quand la figure a été faite ; une légende de ce qu’elle montre ; et « Réalisé avec
-Verbinal ».
+avec le fichier et quand la figure a été faite ; une légende de ce qu’elle montre ; d’où viennent les
+données ; et « Réalisé avec Verbinal ».
 
 ## Le guide
 

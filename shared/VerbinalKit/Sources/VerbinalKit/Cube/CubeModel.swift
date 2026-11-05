@@ -74,6 +74,8 @@ public actor CubeModel {
     public nonisolated let object: String
     public nonisolated let telescope: String
     public nonisolated let instrument: String
+    /// The program it was taken for, when the headers name one.
+    public nonisolated let program: String?
 
     public private(set) var stats: CubeStats?
     public private(set) var wcs: CubeWCS?
@@ -103,6 +105,7 @@ public actor CubeModel {
         self.object = h.string("OBJECT") ?? primary?.string("OBJECT") ?? "—"
         self.telescope = h.string("TELESCOP") ?? primary?.string("TELESCOP") ?? ""
         self.instrument = h.string("INSTRUME") ?? primary?.string("INSTRUME") ?? ""
+        self.program = FITSHeader.program(in: [h] + (primary.map { [$0] } ?? []))
     }
 
     /// Open a cube from a data source: parse structure, pick the science cube HDU.

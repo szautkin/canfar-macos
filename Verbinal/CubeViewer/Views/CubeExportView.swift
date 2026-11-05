@@ -296,7 +296,8 @@ private struct CubeExportPlate: View {
 
     var body: some View {
         FigurePlate(title: metadata.title, lines: [metadata.instrument, "\(metadata.channelLabel)   \(metadata.spectral)"].filter { !$0.isEmpty },
-                    file: metadata.fileName, made: date, legend: legend, ink: style.ink, annotate: style.annotate, width: 1000) {
+                    file: metadata.fileName, made: date, legend: legend, source: metadata.source, ink: style.ink,
+                    annotate: style.annotate, width: 1000) {
             Image(decorative: content, scale: 1)
                 .resizable()
                 .scaledToFit()

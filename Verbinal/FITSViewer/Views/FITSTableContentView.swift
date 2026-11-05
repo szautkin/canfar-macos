@@ -77,7 +77,8 @@ struct FITSSpectrumFigure: View {
 
     var body: some View {
         FigurePlate(title: caption.title, lines: caption.subtitle.isEmpty ? [] : [caption.subtitle], file: caption.fileName,
-                    made: made, legend: legend, ink: FITSExportStyle(theme: dark ? .dark : .light).ink, annotate: true,
+                    made: made, legend: legend, source: ObservationSource.of(caption.fileURL, program: caption.program)?.line,
+                    ink: FITSExportStyle(theme: dark ? .dark : .light).ink, annotate: true,
                     width: Self.size.width) {
             FITSSpectrumPlot(spectrum: spectrum, title: caption.title, caption: false)
                 .padding(14)

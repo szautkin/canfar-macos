@@ -47,6 +47,8 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     var volumeRenderError: String?
     var object = ""
     var telescope = ""
+    /// The program the cube was taken for, when its headers name one.
+    var program: String?
     var instrument = ""
     var bunit = ""
     var hasData: Bool { cube != nil }
@@ -169,6 +171,7 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
             self.nz = cube.nz
             self.object = cube.object
             self.telescope = cube.telescope
+            self.program = cube.program
             self.instrument = cube.instrument
             self.bunit = cube.bunit
             self.stats = await cube.stats
@@ -560,7 +563,8 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
             decRange: decRange,
             channelLabel: "CH \(channel + 1)/\(nz)",
             spectral: now.map { $0.secondary.map { s in "\(now!.primary) · \(s)" } ?? $0.primary } ?? "",
-            spectralRange: spectralRange
+            spectralRange: spectralRange,
+            source: ObservationSource.of(fileURL, program: program)?.line
         )
     }
 
@@ -599,6 +603,8 @@ struct CubeFigureMetadata: Equatable {
     let channelLabel: String
     let spectral: String
     let spectralRange: String
+    /// Where the cube came from, in one line (plan 56).
+    var source: String?
 }
 
 /// Background for the cube viewer display and figure export. `rgba` (kept

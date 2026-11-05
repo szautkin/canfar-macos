@@ -22,13 +22,15 @@ struct SpecFigure: View {
     let file: String
     let made: String
     let legend: [(String, String)]
+    /// Where the spectrum came from, in one line (plan 56).
+    let source: String?
     let style: FITSExportStyle
 
     /// The plot's size on the plate, in points; PNG 2× and 4× scale it.
     static let plotSize = CGSize(width: 720, height: 430)
 
     var body: some View {
-        FigurePlate(title: title, lines: lines, file: file, made: made, legend: legend, ink: style.ink,
+        FigurePlate(title: title, lines: lines, file: file, made: made, legend: legend, source: source, ink: style.ink,
                     annotate: style.annotate, width: Self.plotSize.width) { plot }
             .environment(\.colorScheme, style.theme == .dark ? .dark : .light)
     }
@@ -82,7 +84,8 @@ struct SpecFigure: View {
         let instrument = [o.telescope, o.instrument].compactMap { $0 }.joined(separator: " · ")
         return SpecFigure(data: data, display: display, marks: shownMarks, title: source.title,
                           lines: instrument.isEmpty ? [] : [instrument], file: source.url.lastPathComponent,
-                          made: FigureAttribution.made(), legend: legend, style: style)
+                          made: FigureAttribution.made(), legend: legend,
+                          source: ObservationSource.of(source.url, program: o.program)?.line, style: style)
     }
 }
 

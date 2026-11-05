@@ -102,7 +102,9 @@ FITS and Cube viewers do:
 - A **Figure** is the plot as you see it — its units, ±1σ band and marks — on the plate every viewer's
   figure has: the object, the instrument, the file and when the figure was made at the top; under it, a
   legend of what of the spectrum it is (the region and its range), the flux unit, the number of points,
-  the date observed, the resolving power, air or vacuum, and the marks; and "Made with Verbinal". Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a
+  the date observed, the resolving power, air or vacuum, and the marks; where the spectrum came from
+  (CADC's observation, your storage or this Mac, and its program); and "Made with Verbinal". An ECSV says
+  where it came from in its header too. Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a
   transparent background the preview shows a checkerboard where the page will show through: Journal
   light's dark ink is for a light page, Cockpit dark's light ink for a dark one. Save it as PNG at 2× or
   4×, or as a PDF.

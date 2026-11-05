@@ -67,6 +67,8 @@ public struct Spectrum1D: Sendable, Equatable {
         public var rightAscension: Double?
         public var declination: Double?
         public var dateObs: String?
+        /// The program it was taken for (PROPOSID, PROGRAM, RUNID).
+        public var program: String?
         public var mjd: Double?
         public var instrument: String?
         public var telescope: String?

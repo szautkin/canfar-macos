@@ -86,6 +86,7 @@ final class SpecExportTests: XCTestCase {
         let figure = try SpecFigure.make(model: model, region: .range(6550...6575), marks: [line], style: style)
         XCTAssertEqual(figure.title, "HD 12345")
         XCTAssertEqual(figure.file, "hd12345.fits")
+        XCTAssertNotNil(figure.source, "where the spectrum came from")
         XCTAssertFalse(figure.made.isEmpty, "when it was made")
         let legend = Dictionary(uniqueKeysWithValues: figure.legend)
         XCTAssertEqual(legend["Region"], String(localized: "A stretch chosen"), "what of the spectrum it is")
