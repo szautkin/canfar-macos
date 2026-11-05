@@ -96,6 +96,28 @@ enum MarkGeometry {
         }
     }
 
+    /// `label` slid back inside `bounds`, its leader's end with it — moved,
+    /// never cut. On a figure, a label set in screen points ran past the
+    /// plate's edges (the person's M31 export, 2026-11-05). A label wider
+    /// than `bounds` starts at its left edge.
+    static func kept(_ label: Label, inside bounds: CGRect) -> Label {
+        var dx: CGFloat = 0, dy: CGFloat = 0
+        if label.box.width >= bounds.width || label.box.minX < bounds.minX {
+            dx = bounds.minX - label.box.minX
+        } else if label.box.maxX > bounds.maxX {
+            dx = bounds.maxX - label.box.maxX
+        }
+        if label.box.height >= bounds.height || label.box.minY < bounds.minY {
+            dy = bounds.minY - label.box.minY
+        } else if label.box.maxY > bounds.maxY {
+            dy = bounds.maxY - label.box.maxY
+        }
+        guard dx != 0 || dy != 0 else { return label }
+        let shift = { (p: CGPoint) in CGPoint(x: p.x + dx, y: p.y + dy) }
+        return Label(leader: label.leader.map { ($0.from, shift($0.to)) }, at: shift(label.at),
+                     alignment: label.alignment, box: label.box.offsetBy(dx: dx, dy: dy))
+    }
+
     /// Nil for a mark with no words, unless `always` (the naming field
     /// needs a place before there are any).
     static func label(of mark: Mark, frame: Frame, always: Bool = false) -> Label? {

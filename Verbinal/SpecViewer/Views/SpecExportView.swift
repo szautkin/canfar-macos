@@ -22,13 +22,8 @@ struct SpecExportView: View {
     let marks: [Mark]
     let selectedMark: String?
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(Self.keys.theme) private var themeRaw = FITSExportStyle.Theme.light.rawValue
-    @AppStorage(Self.keys.font) private var fontRaw = FITSExportStyle.FontKind.sans.rawValue
-    @AppStorage(Self.keys.scale) private var scale = 1.0
-    @AppStorage(Self.keys.annotate) private var annotate = true
-    @AppStorage(Self.keys.transparent) private var transparent = false
-    @AppStorage(Self.keys.textColor) private var textColorRaw = FITSExportStyle.TextColor.auto.rawValue
-    @AppStorage(Self.keys.marks) private var showMarks = true
+    /// Spec Viewer's own figure choices, kept as they change.
+    @State private var style = FigureStyle.stored(keys: .spec)
     @AppStorage(Self.whatKey) private var whatRaw = SpecExportRequest.What.figure.rawValue
     @AppStorage(Self.formatKey) private var formatRaw = SpectrumTable.Format.ecsv.rawValue
     @AppStorage(Self.asFileKey) private var asFile = false
@@ -38,18 +33,9 @@ struct SpecExportView: View {
     /// Why it cannot be exported, or the last save's outcome.
     @State private var message: String?
 
-    /// Spec Viewer's own figure choices, in the style the FITS viewer's sheet uses.
-    static let keys = FITSExportStyle.Keys(prefix: "specExport")
     static let whatKey = "specExport.what"
     static let formatKey = "specExport.format"
     static let asFileKey = "specExport.asFile"
-
-    private var style: FITSExportStyle {
-        FITSExportStyle(theme: FITSExportStyle.Theme(rawValue: themeRaw) ?? .light,
-                        font: FITSExportStyle.FontKind(rawValue: fontRaw) ?? .sans,
-                        scale: scale, annotate: annotate, transparent: transparent,
-                        textColor: FITSExportStyle.TextColor(rawValue: textColorRaw) ?? .auto, marks: showMarks)
-    }
 
     private var isFigure: Bool { whatRaw == SpecExportRequest.What.figure.rawValue }
     private var format: SpectrumTable.Format { SpectrumTable.Format(rawValue: formatRaw) ?? .ecsv }
@@ -77,7 +63,7 @@ struct SpecExportView: View {
         .padding(20)
         .frame(width: 580)
         .onAppear { region = initialRegion; refresh() }
-        .onChange(of: style) { refresh() }
+        .onChange(of: style) { style.store(keys: .spec); refresh() }
         .onChange(of: region) { refresh() }
         .onChange(of: whatRaw) { refresh() }
         .onChange(of: formatRaw) { refresh() }
@@ -119,58 +105,10 @@ struct SpecExportView: View {
 
     @ViewBuilder
     private var figureControls: some View {
-        Group {
-            if let previewImage {
-                Image(nsImage: previewImage).resizable().scaledToFit()
-                    .background { if transparent { Checkerboard() } }
-                    .padding(6)
-            } else {
-                Text("Nothing to draw.").foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 250)
-        .background(Color(white: 0.15))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-        Picker("Theme", selection: $themeRaw) {
-            Text("Journal light").tag(FITSExportStyle.Theme.light.rawValue)
-            Text("Cockpit dark").tag(FITSExportStyle.Theme.dark.rawValue)
-        }.pickerStyle(.segmented)
-        Picker("Font", selection: $fontRaw) {
-            Text("Sans").tag(FITSExportStyle.FontKind.sans.rawValue)
-            Text("Mono").tag(FITSExportStyle.FontKind.mono.rawValue)
-            Text("Serif").tag(FITSExportStyle.FontKind.serif.rawValue)
-        }.pickerStyle(.segmented)
-        Picker("Text color", selection: $textColorRaw) {
-            Text("Auto").tag(FITSExportStyle.TextColor.auto.rawValue)
-            Text("White").tag(FITSExportStyle.TextColor.white.rawValue)
-            Text("Black").tag(FITSExportStyle.TextColor.black.rawValue)
-            Text("Cyan").tag(FITSExportStyle.TextColor.cyan.rawValue)
-            Text("Amber").tag(FITSExportStyle.TextColor.amber.rawValue)
-        }.pickerStyle(.segmented)
-        HStack {
-            Text("Text scale").font(.callout)
-            Slider(value: $scale, in: 0.75...1.5)
-            Text(String(format: "%.2f×", scale)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-        }
-        HStack(spacing: 16) {
-            Toggle("Annotations (header + legend)", isOn: $annotate)
-            Toggle("Marks", isOn: $showMarks).disabled(marks.isEmpty)
-            Toggle("Transparent background", isOn: $transparent)
-        }
-        if transparent {
-            Text("The page shows through: Journal light's dark ink is for a light page, Cockpit dark's light ink for a dark one.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        HStack(spacing: 10) {
-            Button("PNG 2×") { saveFigure(.png, scale: 2) }.pointable("spec.export.png2")
-            Button("PNG 4×") { saveFigure(.png, scale: 4) }.pointable("spec.export.png4")
-            Button("PDF…") { saveFigure(.pdf, scale: 1) }.pointable("spec.export.pdf")
-            Spacer()
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(previewImage == nil)
+        FigurePreview(image: previewImage, transparent: style.transparent, empty: "Nothing to draw.")
+        FigureStyleControls(style: $style, hasMarks: !marks.isEmpty)
+        FigureSaveButtons { saveFigure($0, scale: $1) }
+            .disabled(previewImage == nil)
     }
 
     private func figure() throws(SpecExportProblem) -> SpecFigure {
@@ -275,6 +213,15 @@ struct SpecExportView: View {
 }
 
 extension SpecExport {
+    /// A table written for a tool: to Downloads, under a name with the date
+    /// and time, as `FigureExport` writes a figure.
+    @MainActor
+    static func toDownloads(_ text: String, stem: String, format: SpectrumTable.Format) throws -> URL {
+        let dest = DownloadsFolder.timestampedURL(stem: stem, ext: format.rawValue)
+        try write(text, to: dest)
+        return dest
+    }
+
     /// Writes a table — recorded as a change, whoever exports it, and sent
     /// to the person's storage with their other results when they keep them there.
     @MainActor
@@ -288,22 +235,5 @@ extension SpecExport {
             changes.failed("export_spectrum", what, because: error.localizedDescription)
             throw error
         }
-    }
-}
-
-/// What shows through a transparent figure, as image editors draw it.
-private struct Checkerboard: View {
-    var body: some View {
-        Canvas { context, size in
-            let side: CGFloat = 8
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.93)))
-            for row in 0..<Int((size.height / side).rounded(.up)) {
-                for column in 0..<Int((size.width / side).rounded(.up)) where (row + column).isMultiple(of: 2) {
-                    context.fill(Path(CGRect(x: CGFloat(column) * side, y: CGFloat(row) * side, width: side, height: side)),
-                                 with: .color(Color(white: 0.78)))
-                }
-            }
-        }
-        .accessibilityHidden(true)
     }
 }

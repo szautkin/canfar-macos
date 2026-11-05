@@ -11,8 +11,8 @@ import VerbinalKit
 /// A spectrum as a publication figure (plan 55 tier 1.4): the plot as the
 /// viewer draws it, over the stretch chosen, with its marks, on the plate
 /// every viewer's figure has (`FigurePlate`) — whose legend says what of
-/// the spectrum it is — in the FITS viewer's figure style, with Spec
-/// Viewer's own choices of it (`SpecExportView.keys`).
+/// the spectrum it is — in the figure style every viewer has, with Spec
+/// Viewer's own choices of it (`FigureStyle.Keys.spec`).
 struct SpecFigure: View {
     let data: SpecPlotData
     let display: SpecDisplay
@@ -24,7 +24,7 @@ struct SpecFigure: View {
     let legend: [(String, String)]
     /// Where the spectrum came from, in one line (plan 56).
     let source: String?
-    let style: FITSExportStyle
+    let style: FigureStyle
 
     /// The plot's size on the plate, in points; PNG 2× and 4× scale it.
     static let plotSize = CGSize(width: 720, height: 430)
@@ -52,7 +52,7 @@ struct SpecFigure: View {
 
     /// The figure of `region` of what the viewer shows — or why there is none.
     @MainActor
-    static func make(model: SpecViewerModel, region: SpecExportRegion, marks: [Mark], style: FITSExportStyle)
+    static func make(model: SpecViewerModel, region: SpecExportRegion, marks: [Mark], style: FigureStyle)
         throws(SpecExportProblem) -> SpecFigure {
         guard let source = model.selected, let data = model.plot, data.sourceID == source.id else {
             throw SpecExportProblem(message: String(localized: "The plot is not ready yet"))

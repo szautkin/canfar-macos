@@ -89,25 +89,21 @@ func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, 
     switch request.what {
     case .figure:
         let format = FigureFile.Format(rawValue: request.format ?? "png") ?? .png
-        var style = FITSExportStyle.stored(keys: SpecExportView.keys)
-        if let show = request.marks { style.marks = show }
-        if let annotate = request.annotate { style.annotate = annotate }
-        if let dark = request.dark { style.theme = dark ? .dark : .light }
+        let style = FigureStyle.stored(keys: .spec).overridden(marks: request.marks, annotate: request.annotate, dark: request.dark)
         let range = try SpecExport.range(region, model: model, marks: marks)
         let plate = try SpecFigure.make(model: model, region: region, marks: marks, style: style)
-        let dest = DownloadsFolder.timestampedURL(stem: SpecExport.baseName(source, range: range, unit: unit), ext: format.rawValue)
-        do { try FigureFile.write(plate, as: format, scale: request.scale, to: dest) } catch {
+        do {
+            return try FigureExport.toDownloads(plate, stem: SpecExport.baseName(source, range: range, unit: unit),
+                                                format: format, scale: request.scale)
+        } catch {
             throw SpecExportProblem(message: "Could not write the figure: \(error.localizedDescription)")
         }
-        return dest
     case .data:
         let format = SpectrumTable.Format(rawValue: request.format ?? "ecsv") ?? .ecsv
         let made = try SpecExport.table(region, model: model, marks: marks, format: format, asFile: request.asFile)
-        let dest = DownloadsFolder.timestampedURL(stem: made.name, ext: format.rawValue)
-        do { try SpecExport.write(made.text, to: dest) } catch {
+        do { return try SpecExport.toDownloads(made.text, stem: made.name, format: format) } catch {
             throw SpecExportProblem(message: "Could not write the spectrum: \(error.localizedDescription)")
         }
-        return dest
     }
 }
 

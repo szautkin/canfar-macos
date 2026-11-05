@@ -158,7 +158,7 @@ struct SpectrumPlotLayer: View, Equatable {
                                  tick: .caption2.monospacedDigit(), title: .caption, mark: .caption2)
 
         /// The plot is scaled up with the text, so its type is set at one size.
-        static func figure(_ style: FITSExportStyle) -> Look {
+        static func figure(_ style: FigureStyle) -> Look {
             let face = FigureFace(rawValue: style.font.rawValue) ?? .sans
             return Look(text: style.theme.foreground.opacity(0.85), frame: style.theme.foreground.opacity(0.7),
                         grid: style.theme.line.opacity(0.6), tick: face.font(10).monospacedDigit(),

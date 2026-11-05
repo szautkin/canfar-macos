@@ -1,6 +1,17 @@
 # Plan 56: where a figure's data came from, opening from Research, and one export
 
-**Status: planned 2026-11-05 on branch `1_4_3`**, after the person's review of the latest exports.
+**Status: parts A–C built and verified 2026-11-05 on branch `1_4_3`** (A 15ad4b23, B 4e7c4239, C after);
+step 5 — the live check after the person rebuilds — is left. Planned the same day, after the person's
+review of the latest exports.
+
+Decided while building:
+- Assistants keep naming the viewer: `open_local_file` routes FITS and cubes as before (its schema and
+  the workflows that use `get_fits_spectrum` are unchanged), and `open_spectrum` opens Spec Viewer. The
+  person's opens use the content router.
+- The Storage and file browsers open FITS files through the router; CSV and ECSV files there still open in
+  their apps — a text file is not taken for a spectrum by its extension alone.
+- The cube's program is read from the `CubeModel` it holds, not stored again.
+- Every export sheet reads in one order: what of it (region), the preview, the style, the save buttons.
 
 The person said: "we miss the observation source, we should provide it for all three export flows
 fits/cube/spectra … a file is not opening from the Research in the FITS, it just opens a tab and shows

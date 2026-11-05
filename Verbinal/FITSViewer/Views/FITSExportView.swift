@@ -8,92 +8,6 @@
 import SwiftUI
 import VerbinalKit
 
-/// Export typography + theme for the FITS figure exporter. Mirrors the
-/// Cube Viewer's `CubeExportStyle` but stays self-contained: the Cube
-/// module is macOS-only *and* excluded from the iOS target as a unit, so
-/// the FITS viewer cannot reach into it.
-struct FITSExportStyle: Equatable {
-    enum Theme: String, CaseIterable, Identifiable {
-        case light, dark
-        var id: String { rawValue }
-        var background: Color { self == .dark ? Color(white: 0.05) : .white }
-        var foreground: Color { self == .dark ? .white : Color(white: 0.08) }
-        var secondary: Color { self == .dark ? Color(white: 0.62) : Color(white: 0.42) }
-        var line: Color { self == .dark ? Color(white: 0.30) : Color(white: 0.78) }
-    }
-    enum FontKind: String, CaseIterable, Identifiable {
-        case sans, mono, serif
-        var id: String { rawValue }
-        var design: Font.Design { self == .mono ? .monospaced : (self == .serif ? .serif : .default) }
-    }
-    enum TextColor: String, CaseIterable, Identifiable {
-        case auto, white, black, cyan, amber
-        var id: String { rawValue }
-        func main(_ theme: Theme) -> Color {
-            switch self {
-            case .auto: return theme.foreground
-            case .white: return .white
-            case .black: return Color(white: 0.08)
-            case .cyan: return Color(red: 0.25, green: 0.70, blue: 0.95)
-            case .amber: return Color(red: 0.95, green: 0.60, blue: 0.15)
-            }
-        }
-        func secondary(_ theme: Theme) -> Color {
-            self == .auto ? theme.secondary : main(theme).opacity(0.65)
-        }
-    }
-    var theme: Theme = .light
-    var font: FontKind = .sans
-    var scale: Double = 1.0
-    var annotate = true
-    var transparent = false
-    var textColor: TextColor = .auto
-    /// Draw the image's marks on the figure.
-    var marks = true
-
-    /// Where the sheet keeps each choice; the agent's exports read them too.
-    enum Key {
-        static let theme = "fitsExport.theme"
-        static let font = "fitsExport.font"
-        static let scale = "fitsExport.scale"
-        static let annotate = "fitsExport.annotate"
-        static let transparent = "fitsExport.transparent"
-        static let textColor = "fitsExport.textColor"
-        static let marks = "fitsExport.marks"
-    }
-
-    /// The style last set in the Export Figure sheet.
-    static func stored(_ defaults: UserDefaults = .standard) -> FITSExportStyle {
-        stored(defaults, keys: Keys(prefix: "fitsExport"))
-    }
-
-    /// Where a viewer's sheet keeps its own choices — the FITS viewer's
-    /// under `fitsExport.`, Spec Viewer's under `specExport.` (plan 55): one
-    /// style, each viewer's choices its own — shared, the FITS viewer's
-    /// transparent background turned the person's spectra white on white.
-    struct Keys {
-        let prefix: String
-        var theme: String { "\(prefix).theme" }
-        var font: String { "\(prefix).font" }
-        var scale: String { "\(prefix).scale" }
-        var annotate: String { "\(prefix).annotate" }
-        var transparent: String { "\(prefix).transparent" }
-        var textColor: String { "\(prefix).textColor" }
-        var marks: String { "\(prefix).marks" }
-    }
-
-    static func stored(_ defaults: UserDefaults = .standard, keys: Keys) -> FITSExportStyle {
-        FITSExportStyle(
-            theme: Theme(rawValue: defaults.string(forKey: keys.theme) ?? "") ?? .light,
-            font: FontKind(rawValue: defaults.string(forKey: keys.font) ?? "") ?? .sans,
-            scale: defaults.object(forKey: keys.scale) as? Double ?? 1.0,
-            annotate: defaults.object(forKey: keys.annotate) as? Bool ?? true,
-            transparent: defaults.object(forKey: keys.transparent) as? Bool ?? false,
-            textColor: TextColor(rawValue: defaults.string(forKey: keys.textColor) ?? "") ?? .auto,
-            marks: defaults.object(forKey: keys.marks) as? Bool ?? true)
-    }
-}
-
 /// Export sheet — region, style controls, a live preview, and PNG/PDF
 /// output. The FITS twin of `CubeExportView` (same layout, same
 /// persisted-style idiom, `fitsExport.*` keys).
@@ -104,25 +18,12 @@ struct FITSExportView: View {
     /// The region the sheet opens on.
     var initialRegion: FITSFigureRegion = .image
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(FITSExportStyle.Key.theme) private var themeRaw = FITSExportStyle.Theme.light.rawValue
-    @AppStorage(FITSExportStyle.Key.font) private var fontRaw = FITSExportStyle.FontKind.sans.rawValue
-    @AppStorage(FITSExportStyle.Key.scale) private var scale = 1.0
-    @AppStorage(FITSExportStyle.Key.annotate) private var annotate = true
-    @AppStorage(FITSExportStyle.Key.transparent) private var transparent = false
-    @AppStorage(FITSExportStyle.Key.textColor) private var textColorRaw = FITSExportStyle.TextColor.auto.rawValue
-    @AppStorage(FITSExportStyle.Key.marks) private var showMarks = true
+    /// The FITS viewer's own choices, kept as they change.
+    @State private var style = FigureStyle.stored(keys: .fits)
     @State private var region: FITSFigureRegion = .image
     @State private var previewImage: NSImage?
     /// Why the figure cannot be made, or the last save's outcome.
     @State private var message: String?
-
-    private var style: FITSExportStyle {
-        FITSExportStyle(theme: FITSExportStyle.Theme(rawValue: themeRaw) ?? .light,
-                        font: FITSExportStyle.FontKind(rawValue: fontRaw) ?? .sans,
-                        scale: scale, annotate: annotate, transparent: transparent,
-                        textColor: FITSExportStyle.TextColor(rawValue: textColorRaw) ?? .auto,
-                        marks: showMarks)
-    }
 
     /// The figure of the chosen region, or why there is none.
     private var figure: Result<FITSFigure, FITSFigureProblem> {
@@ -137,8 +38,7 @@ struct FITSExportView: View {
                 Button("Done") { dismiss() }
             }
 
-            preview
-
+            // What of it, then how it looks: the order of every export sheet.
             Picker("Region", selection: $region) {
                 Text("Whole image").tag(FITSFigureRegion.image)
                 Text("View on screen").tag(FITSFigureRegion.view)
@@ -149,40 +49,10 @@ struct FITSExportView: View {
                     Text("Selected area, \(size.width) × \(size.height) pixels").tag(initialRegion)
                 }
             }
-            Picker("Theme", selection: $themeRaw) {
-                Text("Journal light").tag(FITSExportStyle.Theme.light.rawValue)
-                Text("Cockpit dark").tag(FITSExportStyle.Theme.dark.rawValue)
-            }.pickerStyle(.segmented)
-            Picker("Font", selection: $fontRaw) {
-                Text("Sans").tag(FITSExportStyle.FontKind.sans.rawValue)
-                Text("Mono").tag(FITSExportStyle.FontKind.mono.rawValue)
-                Text("Serif").tag(FITSExportStyle.FontKind.serif.rawValue)
-            }.pickerStyle(.segmented)
-            Picker("Text color", selection: $textColorRaw) {
-                Text("Auto").tag(FITSExportStyle.TextColor.auto.rawValue)
-                Text("White").tag(FITSExportStyle.TextColor.white.rawValue)
-                Text("Black").tag(FITSExportStyle.TextColor.black.rawValue)
-                Text("Cyan").tag(FITSExportStyle.TextColor.cyan.rawValue)
-                Text("Amber").tag(FITSExportStyle.TextColor.amber.rawValue)
-            }.pickerStyle(.segmented)
-            HStack {
-                Text("Text scale").font(.callout)
-                Slider(value: $scale, in: 0.75...1.5)
-                Text(String(format: "%.2f×", scale)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            Toggle("Annotations (header + legend)", isOn: $annotate)
-            Toggle("Marks", isOn: $showMarks)
-                .disabled(marks.isEmpty)
-            Toggle("Transparent background", isOn: $transparent)
-
-            HStack(spacing: 10) {
-                Button("PNG 2×") { save(.png, scale: 2) }
-                Button("PNG 4×") { save(.png, scale: 4) }
-                Button("PDF…") { save(.pdf, scale: 1) }
-                Spacer()
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(previewImage == nil)
+            preview
+            FigureStyleControls(style: $style, hasMarks: !marks.isEmpty)
+            FigureSaveButtons { save($0, scale: $1) }
+                .disabled(previewImage == nil)
 
             if let message {
                 Text(message).font(.callout).foregroundStyle(.secondary)
@@ -191,27 +61,12 @@ struct FITSExportView: View {
         .padding(20)
         .frame(width: 560)
         .onAppear { region = initialRegion; rebuildPreview() }
-        .onChange(of: style) { rebuildPreview() }
+        .onChange(of: style) { style.store(keys: .fits); rebuildPreview() }
         .onChange(of: region) { rebuildPreview() }
     }
 
-    @ViewBuilder
     private var preview: some View {
-        Group {
-            if let previewImage {
-                Image(nsImage: previewImage)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(6)
-            } else {
-                Text("Open a FITS image to export.")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 260)
-        .background(Color(white: 0.15))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+        FigurePreview(image: previewImage, transparent: style.transparent, empty: "Open a FITS image to export.")
     }
 
     private func rebuildPreview() {
@@ -259,21 +114,14 @@ func exportFITSFigureHeadless(model: FITSViewerModel, request: FITSFigureRequest
         guard request.marks != true else {
             throw FITSFigureProblem(kind: .spectrum, message: String(localized: "A spectrum has no marks — leave marks out"))
         }
-        let dark = request.dark ?? (FITSExportStyle.stored().theme == .dark)
-        let figure = FITSSpectrumFigure(spectrum: spectrum, caption: model.figureCaption, dark: dark)
-        let dest = DownloadsFolder.timestampedURL(stem: model.figureCaption.baseName, ext: request.format.rawValue)
-        try FigureFile.write(figure, as: request.format, scale: request.scale, to: dest)
-        return dest
+        let style = FigureStyle.stored(keys: .fits).overridden(dark: request.dark)
+        let figure = FITSSpectrumFigure(spectrum: spectrum, caption: model.figureCaption, dark: style.theme == .dark)
+        return try FigureExport.toDownloads(figure, stem: model.figureCaption.baseName, format: request.format, scale: request.scale)
     }
     let figure = try model.figure(request.region, marks: marks)
-    var style = FITSExportStyle.stored()
-    if let showMarks = request.marks { style.marks = showMarks }
-    if let annotate = request.annotate { style.annotate = annotate }
-    if let dark = request.dark { style.theme = dark ? .dark : .light }
+    let style = FigureStyle.stored(keys: .fits).overridden(marks: request.marks, annotate: request.annotate, dark: request.dark)
     let plate = FITSExportPlate.make(model: model, figure: figure, style: style)
-    let dest = DownloadsFolder.timestampedURL(stem: FITSExportPlate.baseName(for: model), ext: request.format.rawValue)
-    try FigureFile.write(plate, as: request.format, scale: request.scale, to: dest)
-    return dest
+    return try FigureExport.toDownloads(plate, stem: FITSExportPlate.baseName(for: model), format: request.format, scale: request.scale)
 }
 
 /// Publication figure plate: header (object / instrument / file / date),
@@ -286,14 +134,14 @@ private struct FITSExportPlate: View {
     let date: String
     let figure: FITSFigure
     let stops: [Color]
-    let style: FITSExportStyle
+    let style: FigureStyle
     /// Where the image came from, in one line (plan 56).
     let source: String?
 
     /// Assemble the plate from the live model (main-actor reads happen
     /// here, once, so the View itself stays a value snapshot).
     @MainActor
-    static func make(model: FITSViewerModel, figure: FITSFigure, style: FITSExportStyle) -> FITSExportPlate {
+    static func make(model: FITSViewerModel, figure: FITSFigure, style: FigureStyle) -> FITSExportPlate {
         let caption = model.figureCaption
         return FITSExportPlate(
             title: caption.title,
@@ -321,7 +169,7 @@ private struct FITSExportPlate: View {
                     if style.marks, !figure.marks.isEmpty {
                         GeometryReader { geo in
                             if let projection = figure.markProjection(width: geo.size.width) {
-                                MarkOverlay(marks: figure.marks, selectedID: nil, projection: projection, showsGrips: false)
+                                MarkOverlay(marks: figure.marks, selectedID: nil, projection: projection, showsGrips: false, keepsLabelsInside: true)
                             }
                         }
                     }
@@ -337,11 +185,4 @@ private struct FITSExportPlate: View {
     }
 }
 
-extension FITSExportStyle {
-    var ink: FigureInk {
-        FigureInk(main: textColor.main(theme), secondary: textColor.secondary(theme), line: theme.line,
-                  background: transparent ? .clear : theme.background, face: FigureFace(rawValue: font.rawValue) ?? .sans,
-                  scale: scale)
-    }
-}
 #endif

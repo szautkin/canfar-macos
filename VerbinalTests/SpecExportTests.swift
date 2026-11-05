@@ -81,7 +81,7 @@ final class SpecExportTests: XCTestCase {
         let model = try model()
         try await ready(model)
         let line = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "Hα", author: .user, id: "m1"))
-        var style = FITSExportStyle()
+        var style = FigureStyle()
         style.annotate = true
         let figure = try SpecFigure.make(model: model, region: .range(6550...6575), marks: [line], style: style)
         XCTAssertEqual(figure.title, "HD 12345")

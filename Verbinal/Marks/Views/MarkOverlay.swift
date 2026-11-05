@@ -16,19 +16,22 @@ struct MarkOverlay: View {
     let projection: MarkProjection
     /// Off where marks cannot be resized (the cube's volume).
     var showsGrips = true
+    /// On a figure: labels are kept inside it (plan 56).
+    var keepsLabelsInside = false
 
     var body: some View {
-        Canvas { context, _ in
+        Canvas { context, size in
+            let bounds = keepsLabelsInside ? CGRect(origin: .zero, size: size) : nil
             for mark in marks {
                 guard let frame = MarkGeometry.frame(of: mark, in: projection) else { continue }
-                draw(mark, frame: frame, selected: mark.id == selectedID, in: &context)
+                draw(mark, frame: frame, selected: mark.id == selectedID, bounds: bounds, in: &context)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func draw(_ mark: Mark, frame: MarkGeometry.Frame, selected: Bool, in context: inout GraphicsContext) {
+    private func draw(_ mark: Mark, frame: MarkGeometry.Frame, selected: Bool, bounds: CGRect?, in context: inout GraphicsContext) {
         let style = mark.effectiveStyle
         let ink = Color(hex: style.colour)
 
@@ -49,7 +52,8 @@ struct MarkOverlay: View {
             context.fill(Path(ellipseIn: dot), with: .color(ink))
         }
 
-        if let label = MarkGeometry.label(of: mark, frame: frame) {
+        if let placed = MarkGeometry.label(of: mark, frame: frame) {
+            let label = bounds.map { MarkGeometry.kept(placed, inside: $0) } ?? placed
             if let leader = label.leader {
                 var line = Path()
                 line.move(to: leader.from)

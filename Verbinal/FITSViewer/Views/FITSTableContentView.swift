@@ -55,7 +55,7 @@ struct FITSTableContentView: View {
 
     private func save(_ spectrum: FITSSpectrum, _ format: FigureFile.Format, scale: CGFloat) {
         let figure = FITSSpectrumFigure(spectrum: spectrum, caption: caption,
-                                        dark: FITSExportStyle.stored().theme == .dark)
+                                        dark: FigureStyle.stored(keys: .fits).theme == .dark)
         switch FigureFile.save(figure, as: format, scale: scale, name: caption.baseName) {
         case .success(let url)?: message = String(localized: "Saved \(url.lastPathComponent)")
         case .failure(let error)?: message = String(localized: "Could not save the figure: \(error.localizedDescription)")
@@ -78,7 +78,7 @@ struct FITSSpectrumFigure: View {
     var body: some View {
         FigurePlate(title: caption.title, lines: caption.subtitle.isEmpty ? [] : [caption.subtitle], file: caption.fileName,
                     made: made, legend: legend, source: ObservationSource.of(caption.fileURL, program: caption.program)?.line,
-                    ink: FITSExportStyle(theme: dark ? .dark : .light).ink, annotate: true,
+                    ink: FigureStyle(theme: dark ? .dark : .light).ink, annotate: true,
                     width: Self.size.width) {
             FITSSpectrumPlot(spectrum: spectrum, title: caption.title, caption: false)
                 .padding(14)
