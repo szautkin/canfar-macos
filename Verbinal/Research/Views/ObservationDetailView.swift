@@ -23,8 +23,9 @@ struct ObservationDetailView: View {
     @State private var keptFileProblem: DownloadedFileCheck.Problem?
     /// True when the downloaded FITS file is a spectral cube, so the Open
     /// button can name the Cube Viewer the router will actually pick.
-    /// What the file holds, from its headers: names the viewer Open uses (plan 56).
-    @State private var content: FITSContent?
+    /// What each FITS file here holds, from its headers, by name: names the
+    /// viewer Open and Open In use (plans 56, 57).
+    @State private var contents: [String: FITSContent] = [:]
 
     private var title: String {
         observation.targetName.isEmpty ? observation.observationID : observation.targetName
@@ -79,29 +80,30 @@ struct ObservationDetailView: View {
                 // Actions
                 HStack(spacing: 12) {
                     #if os(macOS)
-                    if let fileURL = observation.localURL {
-                        let isFITS = FileHelper.isFITS(fileURL.pathExtension.lowercased())
+                    if let primary = observation.openableFiles.first {
+                        // Open acts on the main file, CADC's pick; Open In on
+                        // every file here — the `_x1d` beside an `_flt` (plan 57).
+                        let isFITS = FileHelper.isFITS((primary.name as NSString).pathExtension.lowercased())
                         Button {
-                            model.openFile(observation)
+                            model.open(primary, of: observation)
                         } label: {
                             if isFITS {
-                                Label(Self.openTitle(content), systemImage: Self.openIcon(content))
+                                Label(Self.openTitle(contents[primary.name]), systemImage: Self.openIcon(contents[primary.name]))
                             } else {
                                 Label("Open File", systemImage: "doc")
                             }
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .disabled(!observation.fileExists)
+                        .disabled(!primary.local.exists)
                         .keyboardShortcut("o")
-                        .task(id: fileURL) {
-                            // Name the viewer the router will pick (the same header sniff).
-                            guard observation.fileExists, isFITS else { content = nil; return }
-                            content = await AppState.fitsContent(fileURL)
+                        .help(Text("Opens \(primary.name)"))
+                        .task(id: observation.openableFiles.map(\.localPath)) {
+                            // Name the viewer the router will pick for each file (the same header sniff).
+                            contents = await Self.contents(of: observation.openableFiles)
                         }
-                        if isFITS {
+                        if observation.openableFiles.contains(where: { FileHelper.isFITS(($0.name as NSString).pathExtension.lowercased()) }) {
                             openInMenu
-                                .disabled(!observation.fileExists)
                         }
 
                         Button {
@@ -113,7 +115,7 @@ struct ObservationDetailView: View {
                         .controlSize(.small)
                         .keyboardShortcut("r", modifiers: [.command, .shift])
 
-                        if keptFileProblem != nil {
+                        if keptFileProblem != nil, observation.hasMainFile {
                             Button {
                                 Task { await model.download(observation) }
                             } label: {
@@ -123,7 +125,7 @@ struct ObservationDetailView: View {
                             .controlSize(.small)
                             .help("The kept file is missing, cannot be opened, or holds nothing — fetch it again into this record")
                         }
-                    } else if let file = observation.mainKeptFile, file.places.inStorage {
+                    } else if let file = observation.allFiles.first(where: { $0.places.inStorage }) {
                         Button {
                             Task {
                                 do {
@@ -255,8 +257,8 @@ struct ObservationDetailView: View {
                             model.deleteObservation(observation)
                         }
                     } message: {
-                        if observation.isDownloaded {
-                            Text("This will remove the file from disk. This cannot be undone.")
+                        if observation.places.onMac {
+                            Text("This will remove its files from disk. This cannot be undone.")
                         } else {
                             Text("This removes the observation and its place in Research. Its notes are kept.")
                         }
@@ -293,13 +295,21 @@ struct ObservationDetailView: View {
                     Text("File Info")
                         .font(.subheadline.bold())
 
-                    if let fileURL = observation.localURL {
-                        metadataRow("Path", fileURL.path)
-                        if let size = observation.fileSize {
+                    if observation.hasFiles {
+                        // All its files (plan 57); each one's path is in Files above.
+                        let here = observation.openableFiles
+                        if here.count == 1, let only = here.first {
+                            metadataRow("Path", only.isMain ? (observation.localURL?.path ?? only.localPath) : only.localPath)
+                        } else {
+                            metadataRow("Files", "\(observation.allFiles.count)")
+                        }
+                        if let size = observation.filesSize {
                             metadataRow("Size", SharedFormatters.bytes(size))
                         }
                         metadataRow("Downloaded", formatDate(observation.downloadedAt))
-                        metadataRow("Exists", observation.fileExists ? String(localized: "Yes") : String(localized: "Missing"))
+                        let missing = here.filter { !$0.local.exists }.map(\.name)
+                        metadataRow("Exists", missing.isEmpty ? String(localized: "Yes")
+                                    : String(localized: "Missing: \(missing.joined(separator: ", "))"))
                         if let problem = keptFileProblem {
                             Label(problem.message, systemImage: "exclamationmark.triangle")
                                 .font(.caption)
@@ -446,6 +456,16 @@ extension ObservationDetailView {
         }
     }
 
+    /// What each FITS file holds, read from its headers alone.
+    static func contents(of files: [KeptFile]) async -> [String: FITSContent] {
+        var found: [String: FITSContent] = [:]
+        for file in files where file.local.exists && FileHelper.isFITS((file.name as NSString).pathExtension.lowercased()) {
+            let url = file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
+            found[file.name] = await AppState.fitsContent(url)
+        }
+        return found
+    }
+
     static func openIcon(_ content: FITSContent?) -> String {
         switch content {
         case .cube?: "cube"
@@ -454,17 +474,21 @@ extension ObservationDetailView {
         }
     }
 
-    /// The other viewers the file can be read in: any FITS file as images
-    /// or a table in the FITS Viewer; a cube in Cube Viewer; a spectrum in
-    /// Spec Viewer.
+    /// Every FITS file here, each with the viewers it can be read in: any
+    /// in the FITS Viewer, as images or a table; a cube in Cube Viewer; a
+    /// spectrum in Spec Viewer (plans 56, 57).
     var openInMenu: some View {
         Menu {
-            Button("FITS Viewer") { model.openFile(observation, in: .astronomy(.fits)) }
-            if content == .cube {
-                Button("Cube Viewer") { model.openFile(observation, in: .astronomy(.cube)) }
-            }
-            if content == .spectrum {
-                Button("Spec Viewer") { model.openFile(observation, in: .spec) }
+            ForEach(observation.openableFiles.filter { FileHelper.isFITS(($0.name as NSString).pathExtension.lowercased()) }) { file in
+                Section(file.name) {
+                    Button("FITS Viewer") { model.open(file, of: observation, in: .astronomy(.fits)) }
+                    if contents[file.name] == .cube {
+                        Button("Cube Viewer") { model.open(file, of: observation, in: .astronomy(.cube)) }
+                    }
+                    if contents[file.name] == .spectrum {
+                        Button("Spec Viewer") { model.open(file, of: observation, in: .spec) }
+                    }
+                }
             }
         } label: {
             Text("Open In")
@@ -472,7 +496,7 @@ extension ObservationDetailView {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .controlSize(.small)
-        .help(Text("Open the file in another viewer"))
+        .help(Text("Open one of its files in a viewer"))
         .pointable("research.openIn")
     }
 }

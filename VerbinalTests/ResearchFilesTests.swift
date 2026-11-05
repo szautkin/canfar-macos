@@ -62,7 +62,7 @@ final class ResearchFilesTests: XCTestCase {
         let (record, file) = try await files.download(.artifact(uri: "cadc:CFHT/2388466o.fits.fz"), for: details())
 
         XCTAssertEqual(store.observations.map(\.id), [record.id])
-        XCTAssertFalse(record.isDownloaded, "the main file is not this one")
+        XCTAssertFalse(record.hasMainFile, "the main file is not this one")
         XCTAssertEqual(record.keptFiles.map(\.name), ["2388466o.fits.fz"])
         XCTAssertEqual(file.uri, "cadc:CFHT/2388466o.fits.fz")
         XCTAssertEqual(URL(fileURLWithPath: file.localPath).deletingLastPathComponent().resolvingSymlinksInPath(),
@@ -117,7 +117,7 @@ final class ResearchFilesTests: XCTestCase {
         XCTAssertTrue(file.isMain)
 
         let kept = try await files.remove(fileNamed: "2388466p.fits.fz", of: record.id)
-        XCTAssertEqual(kept?.isDownloaded, false)
+        XCTAssertEqual(kept?.hasMainFile, false)
         XCTAssertFalse(FileManager.default.fileExists(atPath: main.path))
     }
 

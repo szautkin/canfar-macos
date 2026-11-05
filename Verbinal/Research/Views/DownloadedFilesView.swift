@@ -168,14 +168,14 @@ struct DownloadedFilesView: View {
                                     .tag(obs.id)
                                     .contextMenu {
                                         #if os(macOS)
-                                        if obs.isDownloaded {
-                                            Button("Open File") { model.openFile(obs) }
+                                        if let file = obs.openableFiles.first {
+                                            Button("Open File") { model.open(file, of: obs) }
                                             Button("Reveal in Finder") { model.revealInFinder(obs) }
                                         } else {
                                             Button("Download") { Task { await model.download(obs) } }
                                         }
                                         #endif
-                                        if let file = obs.mainKeptFile, model.transfer.storage != nil {
+                                        if let file = obs.mainKeptFile ?? obs.keptFiles.first, model.transfer.storage != nil {
                                             if file.places.onMac && !file.places.inStorage {
                                                 Button("Send a Copy to Storage") { transfer { try await model.transfer.send(file.name, of: obs.id) } }
                                             } else if file.places.inStorage && !file.places.onMac {
@@ -387,16 +387,20 @@ struct DownloadedFilesView: View {
                     .help(Text("Cutout: \(cutout.summary)"))
                     .accessibilityLabel(Text("Cutout"))
             }
-            if let file = obs.mainKeptFile {
-                if let size = obs.fileSize {
-                    Text(SharedFormatters.bytes(size))
+            // All its files, not the main one alone (plan 57): a record whose
+            // only file is its `_x1d` is kept, on the Mac and in storage.
+            if obs.hasFiles {
+                if let size = obs.filesSize {
+                    Text(obs.allFiles.count > 1
+                         ? String(localized: "\(obs.allFiles.count) files · \(SharedFormatters.bytes(size))")
+                         : SharedFormatters.bytes(size))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
-                if model.transfer.isBusy(file.name, of: obs.id) {
+                if obs.allFiles.contains(where: { model.transfer.isBusy($0.name, of: obs.id) }) {
                     ProgressView().controlSize(.mini)
                 } else {
-                    FilePlacesBadge(places: file.places)
+                    FilePlacesBadge(places: obs.places)
                 }
             } else {
                 Image(systemName: "arrow.down.circle.dotted")

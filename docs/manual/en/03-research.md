@@ -48,8 +48,11 @@ Select a row to see the observation: its preview, target, collection and observa
 
 - **Metadata**: **Collection**, **Observation ID**, **Target**, **Instrument**, **Filter**, **RA**,
   **Dec**, **Start Date**, **Cal. Level**.
-- **File Info**: the file's **Path**, **Size**, when it was **Downloaded**, and whether it **Exists**.
-  For an observation kept without its file, **File** says **Not downloaded**.
+- **File Info**: its files together: the **Path** of its one file, or how many **Files** it has; their
+  **Size**; when it was **Downloaded**; and whether they **Exist**, naming any that is missing. For an
+  observation kept without any file, **File** says **Not downloaded**. An observation whose only file
+  was downloaded on its own, such as an HST `_x1d`, is downloaded: the list shows its file, its size and
+  where it is.
 - **Files**: the observation's files: its main file, then those downloaded one by one from the
   **Files** tab or by an assistant. Each shows where it is on this Mac and in your storage, its size,
   and the laptop and cloud of where it is. The buttons below act on its files.
@@ -58,8 +61,8 @@ Its buttons:
 
 | Button | What it does |
 |---|---|
-| **Open in FITS Viewer** | Opens the file in the viewer it is for: the [FITS Viewer](04-fits-viewer.md) for an image or a table, **Open in Cube Viewer** for a cube, **Open in Spec Viewer** for a spectrum, such as an HST `_x1d`. For a file that is not FITS, **Open File** opens it in its usual app. |
-| **Open In** | The file in another viewer: any FITS file in the FITS Viewer; a cube in [Cube Viewer](05-cube-viewer.md); a spectrum in [Spec Viewer](17-spec-viewer.md). |
+| **Open in FITS Viewer** | Opens its main file — the one **Download** fetches, CADC's choice for the observation — or, without one, the first file it has on this Mac, in the viewer it is for: the [FITS Viewer](04-fits-viewer.md) for an image or a table, **Open in Cube Viewer** for a cube, **Open in Spec Viewer** for a spectrum, such as an HST `_x1d`. For a file that is not FITS, **Open File** opens it in its usual app. |
+| **Open In** | Each of its files on this Mac, in the viewers it can be read in: any FITS file in the FITS Viewer; a cube in [Cube Viewer](05-cube-viewer.md); a spectrum in [Spec Viewer](17-spec-viewer.md). An HST spectrum's `_x1d` opens in Spec Viewer here, beside the `_flt` its **Open** opens. |
 | **Reveal in Finder** | Shows its files on this Mac in the Finder, selected together. |
 | **View on CADC** | The observation's page on CADC's website. |
 | **Cut Out…** | The [cutout editor](02-search.md#cutouts). |

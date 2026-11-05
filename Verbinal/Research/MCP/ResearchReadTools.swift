@@ -29,9 +29,12 @@ struct ListDownloadedObservationsTool: JSONReadTool {
             let instrument: String
             let filter: String
             let calLevel: String
-            /// Research keeps a usable file for it; false for one kept
-            /// without, and for one whose file has a `fileProblem`.
+            /// Research keeps a usable file of it on this Mac — its main one,
+            /// or one of its other files (plan 57); false for one kept
+            /// without, and for one whose only files have a problem.
             let downloaded: Bool
+            /// Its main file — the one Download fetches — is kept on this Mac.
+            let mainFile: Bool
             /// For a cutout: what part of which file it is.
             let cutout: CutoutSpec?
             let cutoutSummary: String?
@@ -55,7 +58,7 @@ struct ListDownloadedObservationsTool: JSONReadTool {
             /// Where the main file is in the person's storage too, once
             /// sent there as a result (Settings ▸ Storage ▸ Results).
             let storagePath: String?
-            /// Where the main file is: `mac`, `storage`, `both`, or `none`.
+            /// Where its files are, all of them: `mac`, `storage`, `both`, or `none`.
             let places: String
 
             init(_ obs: DownloadedObservationOut) {
@@ -67,7 +70,8 @@ struct ListDownloadedObservationsTool: JSONReadTool {
                 instrument = obs.instrument
                 filter = obs.filter
                 calLevel = obs.calLevel
-                downloaded = !obs.localPath.isEmpty && obs.fileProblem == nil
+                mainFile = !obs.localPath.isEmpty
+                downloaded = (mainFile && obs.fileProblem == nil) || obs.files.contains { $0.fileExists && $0.places != "storage" }
                 cutout = obs.cutout
                 cutoutSummary = obs.cutout?.summary
                 localPath = DownloadsFolder.displayPath(obs.localPath)
@@ -80,14 +84,15 @@ struct ListDownloadedObservationsTool: JSONReadTool {
                 tags = obs.tags.isEmpty ? nil : obs.tags
                 rating = obs.rating > 0 ? obs.rating : nil
                 storagePath = obs.storagePath
-                places = FilePlaces(onMac: !obs.localPath.isEmpty, inStorage: obs.storagePath != nil).word
+                places = FilePlaces(onMac: mainFile || obs.files.contains { $0.places != "storage" },
+                                    inStorage: obs.storagePath != nil || obs.files.contains { $0.places != "mac" }).word
             }
         }
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_downloaded_observations",
-        description: "List the observations kept in Research — downloaded, or kept without their file (`downloaded: false`; save_observation_to_research, remove_downloaded_file). `places` says where each file is — `mac`, `storage` (the person's CANFAR storage, at `storagePath`), `both`, or `none` — and each of its `files` says the same; send_research_file_to_storage and get_research_file_from_storage copy one between them. `fileProblem` says when a kept file is missing, cannot be opened, or holds nothing (empty, an empty archive) — such a record is `downloaded: false` — and download_observation fetches it again into the same record. Each carries its note's `tags` and `rating`. `text` finds records as the Research screen's filter does: in the target, collection, instrument or observation id, or a word of the note or its tags; `tag` keeps those with that tag; `collection` (e.g. 'JWST') that collection's.",
+        description: "List the observations kept in Research — downloaded, or kept without their file (`downloaded: false`; save_observation_to_research, remove_downloaded_file). `downloaded` is true when it keeps a usable file on this Mac: its main file (`mainFile`, the one Download fetches — for an HST spectroscopic plane the `_flt`), or one of its other `files` fetched by name, such as the `_x1d`. `places` says where its files are, all of them — `mac`, `storage` (the person's CANFAR storage), `both`, or `none` — and each of its `files` says its own; send_research_file_to_storage and get_research_file_from_storage copy one between them. `fileProblem` says when a kept file is missing, cannot be opened, or holds nothing (empty, an empty archive) — such a record is `downloaded: false` — and download_observation fetches it again into the same record. Each carries its note's `tags` and `rating`. `text` finds records as the Research screen's filter does: in the target, collection, instrument or observation id, or a word of the note or its tags; `tag` keeps those with that tag; `collection` (e.g. 'JWST') that collection's.",
         schema: #"""
         {
           "type": "object",

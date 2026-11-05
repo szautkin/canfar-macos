@@ -218,7 +218,7 @@ final class ResearchModel {
 
     /// The complete observation's file on this computer, readable.
     func localFile(publisherID: String) -> URL? {
-        guard let record = observationStore.whole(publisherID: publisherID), record.isDownloaded else { return nil }
+        guard let record = observationStore.whole(publisherID: publisherID), record.hasMainFile else { return nil }
         #if os(macOS)
         if let url = resolvedURL(for: record) { return url }
         #endif
@@ -325,8 +325,8 @@ final class ResearchModel {
     }
 
     /// Research has this observation's file.
-    func isDownloaded(publisherID: String) -> Bool {
-        observationStore.whole(publisherID: publisherID)?.isDownloaded ?? false
+    func hasMainFile(publisherID: String) -> Bool {
+        observationStore.whole(publisherID: publisherID)?.hasMainFile ?? false
     }
 
     /// Research keeps this observation, with its file or without.
@@ -399,12 +399,19 @@ final class ResearchModel {
         }
     }
 
+    /// Opens one of the record's files — its main one as `openFile` does,
+    /// with the re-grant its old records may need; another as `open(_:in:)`
+    /// does (plan 57).
+    func open(_ file: KeptFile, of observation: DownloadedObservation, in viewer: AppState.FileViewer? = nil) {
+        if file.isMain { openFile(observation, in: viewer) } else { open(file, in: viewer) }
+    }
+
     func openFile(_ observation: DownloadedObservation, in viewer: AppState.FileViewer? = nil) {
         // Prefer the security-scoped bookmark — the only path that works for
         // files outside ~/Downloads after app restart. Fall back to a
         // path-only URL for legacy rows; if that fails the permission probe,
         // route through the re-grant flow.
-        guard observation.isDownloaded else { return }
+        guard observation.hasMainFile else { return }
         let resolved = resolvedURL(for: observation)
         let candidate = resolved ?? URL(fileURLWithPath: observation.localPath)
 

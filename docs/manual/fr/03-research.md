@@ -56,8 +56,11 @@ d’observation, puis :
 
 - **Métadonnées** : **Collection**, **ID de l'observation**, **Cible**, **Instrument**, **Filtrer**
   (le filtre), **AD**, **Déc**, **Date de début**, **Niv. étalonnage**.
-- **Infos du fichier** : le **Chemin** du fichier, sa **Taille**, quand il a été **Téléchargé**, et s’il
-  est **Présent**. Pour une observation gardée sans son fichier, **Fichier** indique **Non téléchargé**.
+- **Infos du fichier** : ses fichiers ensemble : le **Chemin** de son seul fichier, ou combien de
+  **Fichiers** il a ; leur **Taille** ; quand il a été **Téléchargé** ; et s’ils sont **Présents**, en
+  nommant celui qui manque. Pour une observation gardée sans aucun fichier, **Fichier** indique **Non
+  téléchargé**. Une observation dont le seul fichier a été téléchargé à part, comme un `_x1d` de HST, est
+  téléchargée : la liste montre son fichier, sa taille et où il est.
 - **Fichiers** : les fichiers de l’observation : son fichier principal, puis ceux téléchargés un par un
   depuis l’onglet **Fichiers** ou par un assistant. Chacun montre où il est sur ce Mac et dans votre
   stockage, sa taille, et le portable et le nuage de son emplacement. Les boutons ci-dessous agissent
@@ -67,8 +70,8 @@ Ses boutons :
 
 | Bouton | Ce qu’il fait |
 |---|---|
-| **Ouvrir dans la Visionneuse FITS** | Ouvre le fichier dans la visionneuse qui lui convient : la [Visionneuse FITS](04-fits-viewer.md) pour une image ou une table, **Ouvrir dans la visionneuse de cubes** pour un cube, **Ouvrir dans la Visionneuse Spec** pour un spectre, comme un `_x1d` de HST. Pour un fichier qui n’est pas FITS, **Ouvrir le fichier** l’ouvre dans son app habituelle. |
-| **Ouvrir dans** | Le fichier dans une autre visionneuse : tout fichier FITS dans la Visionneuse FITS ; un cube dans la [visionneuse de cubes](05-cube-viewer.md) ; un spectre dans la [Visionneuse Spec](17-spec-viewer.md). |
+| **Ouvrir dans la Visionneuse FITS** | Ouvre son fichier principal — celui que **Télécharger** récupère, le choix de CADC pour l’observation — ou, sans lui, le premier fichier qu’elle a sur ce Mac, dans la visionneuse qui lui convient : la [Visionneuse FITS](04-fits-viewer.md) pour une image ou une table, **Ouvrir dans la visionneuse de cubes** pour un cube, **Ouvrir dans la Visionneuse Spec** pour un spectre, comme un `_x1d` de HST. Pour un fichier qui n’est pas FITS, **Ouvrir le fichier** l’ouvre dans son app habituelle. |
+| **Ouvrir dans** | Chacun de ses fichiers sur ce Mac, dans les visionneuses qui peuvent le lire : tout fichier FITS dans la Visionneuse FITS ; un cube dans la [visionneuse de cubes](05-cube-viewer.md) ; un spectre dans la [Visionneuse Spec](17-spec-viewer.md). Le `_x1d` d’un spectre de HST s’ouvre ici dans la Visionneuse Spec, à côté du `_flt` qu’ouvre son **Ouvrir**. |
 | **Afficher dans le Finder** | Montre ses fichiers sur ce Mac dans le Finder, sélectionnés ensemble. |
 | **Voir sur le CADC** | La page de l’observation sur le site du CADC. |
 | **Découper…** | L’[éditeur de découpe](02-search.md#découpes). |

@@ -24,7 +24,7 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
     var startDate: String
     var calLevel: String
     /// The file, relative to Downloads or absolute; empty when Research
-    /// keeps the observation without one (`isDownloaded`).
+    /// keeps the observation without one (`hasMainFile`).
     var localPath: String
     var fileSize: Int64?
     var downloadedAt: Date = Date()
@@ -83,9 +83,10 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
         )
     }
 
-    /// Research keeps a file for this observation (it may still be
-    /// missing from disk — see `fileExists`).
-    var isDownloaded: Bool { !localPath.isEmpty }
+    /// Research keeps its main file — the one Download fetches, CADC's pick
+    /// for the plane (it may still be missing from disk — see `fileExists`).
+    /// Its other files are apart: see `places` and `openableFiles` (plan 57).
+    var hasMainFile: Bool { !localPath.isEmpty }
 
     /// The observation's main file, as Research reaches it.
     var mainFile: LocalFile { LocalFile(path: localPath, bookmarkData: bookmarkData) }
@@ -153,19 +154,43 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
     var keptFiles: [KeptFile] { files ?? [] }
 
     /// Every file Research keeps for it on this Mac: the main one, then the others.
-    var localFiles: [LocalFile] { (isDownloaded ? [mainFile] : []) + keptFiles.map(\.local).filter { !$0.isEmpty } }
+    var localFiles: [LocalFile] { (hasMainFile ? [mainFile] : []) + keptFiles.map(\.local).filter { !$0.isEmpty } }
 
     /// Its main file wherever it is — on this Mac, in the person's storage,
     /// or both — seen as one of its files; nil when it has none.
     var mainKeptFile: KeptFile? {
-        guard isDownloaded || isInStorage else { return nil }
-        let name = isDownloaded ? (localPath as NSString).lastPathComponent : ((storagePath ?? "") as NSString).lastPathComponent
+        guard hasMainFile || isInStorage else { return nil }
+        let name = hasMainFile ? (localPath as NSString).lastPathComponent : ((storagePath ?? "") as NSString).lastPathComponent
         return KeptFile(name: name, localPath: localPath, bookmarkData: bookmarkData, size: fileSize,
                         downloadedAt: downloadedAt, agentAttribution: agentAttribution, storagePath: storagePath, isMain: true)
     }
 
     /// Every file it has, wherever each is: the main one first.
     var allFiles: [KeptFile] { (mainKeptFile.map { [$0] } ?? []) + keptFiles }
+
+    // MARK: - All its files (plan 57)
+
+    /// Where its files are, all of them: on this Mac when any is, in storage
+    /// when any is. A record whose only file is its `_x1d`, fetched by name,
+    /// said "not downloaded" while the spectrum was on the Mac and in storage
+    /// (the person's report, 2026-11-05).
+    var places: FilePlaces {
+        FilePlaces(onMac: allFiles.contains { $0.places.onMac }, inStorage: allFiles.contains { $0.places.inStorage })
+    }
+
+    /// It keeps a file, anywhere.
+    var hasFiles: Bool { !allFiles.isEmpty }
+
+    /// Its files' sizes together, of those whose size is known.
+    var filesSize: Int64? {
+        let sizes = allFiles.compactMap(\.size)
+        return sizes.isEmpty ? nil : sizes.reduce(0, +)
+    }
+
+    /// Its files on this Mac, the main one first: what Open and Open In act
+    /// on. Open uses the first — the main file, which stays CADC's pick for
+    /// the plane (the person: "main file should not be spectra").
+    var openableFiles: [KeptFile] { allFiles.filter { $0.places.onMac } }
 
     /// The file of that name wherever it is, the main one included — by
     /// its name on this Mac or in storage, which differ when the download
@@ -180,7 +205,7 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
     /// The kept file of that name on this Mac, the main one included.
     func keptFile(named name: String) -> KeptFile? {
         if let file = keptFiles.first(where: { $0.name == name && !$0.localPath.isEmpty }) { return file }
-        guard isDownloaded, (localPath as NSString).lastPathComponent == name else { return nil }
+        guard hasMainFile, (localPath as NSString).lastPathComponent == name else { return nil }
         return KeptFile(name: name, localPath: localPath, bookmarkData: bookmarkData, size: fileSize,
                         downloadedAt: downloadedAt, agentAttribution: agentAttribution, storagePath: storagePath, isMain: true)
     }

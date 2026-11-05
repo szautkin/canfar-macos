@@ -93,6 +93,16 @@
         }
       }
     },
+    "%lld files · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld fichiers · %2$@"
+          }
+        }
+      }
+    },
     "%lld in %lld segments" : {
       "localizations" : {
         "fr" : {
@@ -736,6 +746,16 @@
         }
       }
     },
+    "Missing: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manquant : %@"
+          }
+        }
+      }
+    },
     "Move along the spectrum" : {
       "localizations" : {
         "fr" : {
@@ -856,6 +876,16 @@
         }
       }
     },
+    "Open one of its files in a viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir un de ses fichiers dans une visionneuse"
+          }
+        }
+      }
+    },
     "Open or drop a spectrum: a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table." : {
       "localizations" : {
         "fr" : {
@@ -882,6 +912,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir le fichier dans une autre visionneuse"
+          }
+        }
+      }
+    },
+    "Opens %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre %@"
           }
         }
       }
@@ -1402,6 +1442,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce spectre ne peut pas être écrit dans les unités affichées : écrivez-le comme le fichier"
+          }
+        }
+      }
+    },
+    "This will remove its files from disk. This cannot be undone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses fichiers seront supprimés du disque. Cette action est irréversible."
           }
         }
       }

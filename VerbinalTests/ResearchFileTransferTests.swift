@@ -136,7 +136,7 @@ final class ResearchFileTransferTests: XCTestCase {
         try await transfer.send(fitsName, of: record.id)
 
         let away = try await transfer.removeFromMac(fitsName, of: record.id)
-        XCTAssertFalse(away.isDownloaded)
+        XCTAssertFalse(away.hasMainFile)
         XCTAssertEqual(away.storagePath, inStorage, "still known in storage")
         XCTAssertEqual(away.fileSize, Int64(bytes.count), "with its size")
         XCTAssertEqual(away.mainKeptFile?.places, FilePlaces(onMac: false, inStorage: true))

@@ -58,7 +58,7 @@ final class ResearchRecordTests: XCTestCase {
     /// path resolves to, which a delete would then be aimed at.
     func testARecordWithoutAFileHasNoPath() {
         let kept = record()
-        XCTAssertFalse(kept.isDownloaded)
+        XCTAssertFalse(kept.hasMainFile)
         XCTAssertNil(kept.localURL)
         XCTAssertNil(kept.resolvedReadableURL)
         XCTAssertFalse(kept.fileExists)
@@ -71,7 +71,7 @@ final class ResearchRecordTests: XCTestCase {
         let research = store()
         let first = research.keep(record())
         XCTAssertTrue(first.added)
-        XCTAssertFalse(first.record.isDownloaded)
+        XCTAssertFalse(first.record.hasMainFile)
         var other = record()
         other.targetName = "changed"
         let second = research.keep(other)
@@ -87,7 +87,7 @@ final class ResearchRecordTests: XCTestCase {
         let stored = research.save(record(path: try tempFile().path))
         XCTAssertEqual(stored.id, kept.id)
         XCTAssertEqual(research.observations.count, 1)
-        XCTAssertTrue(research.observations[0].isDownloaded)
+        XCTAssertTrue(research.observations[0].hasMainFile)
         XCTAssertEqual(store().observations.first?.id, kept.id, "and on disk")
     }
 
@@ -95,7 +95,7 @@ final class ResearchRecordTests: XCTestCase {
         let research = store()
         let saved = research.save(record(path: try tempFile().path))
         let kept = try XCTUnwrap(research.forgetFile(of: saved.id))
-        XCTAssertFalse(kept.isDownloaded)
+        XCTAssertFalse(kept.hasMainFile)
         XCTAssertNil(kept.bookmarkData)
         XCTAssertEqual(kept.targetName, "M31")
         XCTAssertNil(research.forgetFile(of: UUID()))
@@ -121,13 +121,13 @@ final class ResearchRecordTests: XCTestCase {
         let file = try tempFile()
         let saved = research.save(record(path: file.path))
         model.selectedObservation = saved
-        XCTAssertTrue(model.isDownloaded(publisherID: saved.publisherID))
+        XCTAssertTrue(model.hasMainFile(publisherID: saved.publisherID))
 
         try await model.removeFile(saved)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(model.selectedObservation?.id, saved.id)
-        XCTAssertEqual(model.selectedObservation?.isDownloaded, false, "the detail shows it without its file")
-        XCTAssertFalse(model.isDownloaded(publisherID: saved.publisherID))
+        XCTAssertEqual(model.selectedObservation?.hasMainFile, false, "the detail shows it without its file")
+        XCTAssertFalse(model.hasMainFile(publisherID: saved.publisherID))
         XCTAssertTrue(model.isInResearch(publisherID: saved.publisherID))
     }
 
@@ -137,7 +137,7 @@ final class ResearchRecordTests: XCTestCase {
         let saved = SaveObservationToResearchTool.record(from: .init(publisherId: "ivo://cadc.nrc.ca/JCMT?scuba2_00012/raw"))
         XCTAssertEqual(saved.collection, "JCMT")
         XCTAssertEqual(saved.observationID, "scuba2_00012")
-        XCTAssertFalse(saved.isDownloaded)
+        XCTAssertFalse(saved.hasMainFile)
     }
 
     func testTheToolsPlanWhatTheySay() async throws {

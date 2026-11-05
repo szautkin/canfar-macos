@@ -157,7 +157,7 @@ struct ObservationDetailViewer: View {
         HStack(spacing: 8) {
             if !model.publisherID.isEmpty {
                 if let research = researchModel {
-                    let alreadyDownloaded = research.isDownloaded(publisherID: model.publisherID)
+                    let alreadyDownloaded = research.hasMainFile(publisherID: model.publisherID)
                     Button {
                         startDownload(research: research)
                     } label: {

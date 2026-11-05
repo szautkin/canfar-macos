@@ -88,7 +88,7 @@ extension AppState {
                     try await self.researchModel.removeFile(named: file, of: record)
                     return
                 }
-                guard record.isDownloaded else {
+                guard record.hasMainFile else {
                     throw ProposalApplyError.backendError("\(id) has no file on this computer — nothing to remove")
                 }
                 try await self.researchModel.removeFile(record)
