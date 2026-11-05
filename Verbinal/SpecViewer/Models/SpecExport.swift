@@ -55,6 +55,17 @@ enum SpecExport {
         }
     }
 
+    /// What `region` is, as a figure's legend says it.
+    static func said(_ region: SpecExportRegion, marks: [Mark]) -> String {
+        switch region {
+        case .whole: String(localized: "Whole spectrum")
+        case .view: String(localized: "View on screen")
+        case .band: String(localized: "Selected band")
+        case .mark(let id): String(localized: "Around \(marks.first { $0.id == id }.map(MarkSummary.title) ?? id)")
+        case .range: String(localized: "A stretch chosen")
+        }
+    }
+
     /// The stretch around `mark`, in `unit`.
     static func around(_ mark: Mark, in unit: SpectralUnit) -> ClosedRange<Double>? {
         let x = mark.anchor.x

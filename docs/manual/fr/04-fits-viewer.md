@@ -156,7 +156,7 @@ de l’image.
 | **Police** | **Sans**, **Mono** ou **Serif** |
 | **Couleur du texte** | **Auto**, **Blanc**, **Noir**, **Cyan** ou **Ambre** |
 | **Échelle du texte** | Un curseur |
-| **Annotations (en-tête + légende)** | Un en-tête et une légende sur la figure |
+| **Annotations (en-tête + légende)** | Un en-tête — l’objet, l’instrument, le fichier et quand la figure a été faite — et une légende de ce qu’elle montre, terminée par « Réalisé avec Verbinal » |
 | **Marques** | Vos marques sur la figure |
 | **Arrière-plan transparent** | Pour une figure posée sur autre chose |
 

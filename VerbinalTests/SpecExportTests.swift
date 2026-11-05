@@ -83,18 +83,26 @@ final class SpecExportTests: XCTestCase {
         let line = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "Hα", author: .user, id: "m1"))
         var style = FITSExportStyle()
         style.annotate = true
-        let figure = try SpecFigure.make(model: model, range: 6550...6575, marks: [line], style: style)
+        let figure = try SpecFigure.make(model: model, region: .range(6550...6575), marks: [line], style: style)
         XCTAssertEqual(figure.title, "HD 12345")
-        XCTAssertTrue(figure.legend.hasPrefix("6550–6575 Å"), figure.legend)
-        XCTAssertTrue(figure.legend.contains("51"), "the points in the stretch: \(figure.legend)")
+        XCTAssertEqual(figure.file, "hd12345.fits")
+        XCTAssertFalse(figure.made.isEmpty, "when it was made")
+        let legend = Dictionary(uniqueKeysWithValues: figure.legend)
+        XCTAssertEqual(legend["Region"], String(localized: "A stretch chosen"), "what of the spectrum it is")
+        XCTAssertEqual(legend["Range"], "6550–6575 Å")
+        XCTAssertEqual(legend["Points"], "51")
+        XCTAssertEqual(legend["Marks"], "1")
         XCTAssertEqual(figure.display.xRange, 6550...6575)
         XCTAssertEqual(figure.marks.count, 1)
+        let around = try SpecFigure.make(model: model, region: .mark("m1"), marks: [line], style: style)
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: around.legend)["Region"], String(localized: "Around Hα"))
+        XCTAssertTrue(FigureAttribution.text.hasPrefix("Made with Verbinal"), FigureAttribution.text)
         let renderer = ImageRenderer(content: figure)
         renderer.scale = 1
         let image = try XCTUnwrap(renderer.cgImage)
         XCTAssertEqual(CGFloat(image.width), SpecFigure.plotSize.width)
         style.marks = false
-        XCTAssertTrue(try SpecFigure.make(model: model, range: nil, marks: [line], style: style).marks.isEmpty)
+        XCTAssertTrue(try SpecFigure.make(model: model, region: .whole, marks: [line], style: style).marks.isEmpty)
     }
 
     func testAnAssistantsExportWaitsAndWritesWhatItSays() async throws {

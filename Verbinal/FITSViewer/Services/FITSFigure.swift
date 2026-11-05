@@ -205,20 +205,20 @@ extension FITSViewerModel {
     /// with a WCS — the region's own centre and field of view.
     func figureLegend(for rect: CGRect) -> [(String, String)] {
         var legend: [(String, String)] = [
-            ("Stretch", renderParams.stretch.rawValue),
-            ("Cuts", String(format: "%.4g – %.4g", renderParams.minCut, renderParams.maxCut)),
+            (String(localized: "Stretch"), renderParams.stretch.rawValue),
+            (String(localized: "Cuts"), String(format: "%.4g – %.4g", renderParams.minCut, renderParams.maxCut)),
         ]
         guard let grid = displayGrid else { return legend }
         let size = "\(Int(rect.width)) × \(Int(rect.height)) px"
         let whole = rect.width == Double(grid.width) && rect.height == Double(grid.height)
-        legend.append(("Size", whole ? size : "\(size) of \(grid.width) × \(grid.height)"))
+        legend.append((String(localized: "Size"), whole ? size : "\(size) of \(grid.width) × \(grid.height)"))
         if let wcs {
             let centre = grid.pixel(ofDisplay: CGPoint(x: rect.midX, y: rect.midY))
             let sky = wcs.pixelToWorld(x: centre.x, y: centre.y)
-            legend.append(("Center", "\(Sexagesimal.readoutHMS(degrees: sky.ra)) \(Sexagesimal.readoutDMS(degrees: sky.dec))"))
+            legend.append((String(localized: "Center"), "\(Sexagesimal.readoutHMS(degrees: sky.ra)) \(Sexagesimal.readoutDMS(degrees: sky.dec))"))
             let scale = wcs.pixelScaleArcsec
-            legend.append(("Field", "\(FITSFigureFraming.angle(arcsec: rect.width * scale)) × \(FITSFigureFraming.angle(arcsec: rect.height * scale))"))
-            legend.append(("Scale", String(format: "%.3g″/px", scale)))
+            legend.append((String(localized: "Field"), "\(FITSFigureFraming.angle(arcsec: rect.width * scale)) × \(FITSFigureFraming.angle(arcsec: rect.height * scale))"))
+            legend.append((String(localized: "Scale"), String(format: "%.3g″/px", scale)))
         }
         return legend
     }

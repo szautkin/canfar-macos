@@ -157,10 +157,12 @@ struct SpectrumPlotLayer: View, Equatable {
         static let screen = Look(text: .secondary, frame: .secondary.opacity(0.6), grid: .secondary.opacity(0.18),
                                  tick: .caption2.monospacedDigit(), title: .caption, mark: .caption2)
 
+        /// The plot is scaled up with the text, so its type is set at one size.
         static func figure(_ style: FITSExportStyle) -> Look {
-            Look(text: style.theme.foreground.opacity(0.85), frame: style.theme.foreground.opacity(0.7),
-                 grid: style.theme.line.opacity(0.6), tick: style.font.font(size: 10).monospacedDigit(),
-                 title: style.font.font(size: 11), mark: style.font.font(size: 10))
+            let face = FigureFace(rawValue: style.font.rawValue) ?? .sans
+            return Look(text: style.theme.foreground.opacity(0.85), frame: style.theme.foreground.opacity(0.7),
+                        grid: style.theme.line.opacity(0.6), tick: face.font(10).monospacedDigit(),
+                        title: face.font(11), mark: face.font(10))
         }
     }
 

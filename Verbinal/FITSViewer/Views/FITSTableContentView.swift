@@ -64,20 +64,37 @@ struct FITSTableContentView: View {
     }
 }
 
-/// A spectrum as a publication figure: the plot the viewer draws, on a
-/// plate of fixed size, light or dark (plan 19 F1, QA N13).
+/// A spectrum as a publication figure: the plot the viewer draws, on the
+/// plate every viewer's figure has, light or dark (plan 19 F1, QA N13;
+/// the plate, 2026-11-04).
 struct FITSSpectrumFigure: View {
     let spectrum: FITSSpectrum
     let caption: FITSFigureCaption
     let dark: Bool
+    var made = FigureAttribution.made()
 
     static let size = CGSize(width: 900, height: 540)
 
     var body: some View {
-        FITSSpectrumPlot(spectrum: spectrum, title: caption.title, subtitle: caption.subtitle)
-            .frame(width: Self.size.width, height: Self.size.height)
-            .background(dark ? Color(white: 0.05) : .white)
-            .environment(\.colorScheme, dark ? .dark : .light)
+        FigurePlate(title: caption.title, lines: caption.subtitle.isEmpty ? [] : [caption.subtitle], file: caption.fileName,
+                    made: made, legend: legend, ink: FITSExportStyle(theme: dark ? .dark : .light).ink, annotate: true,
+                    width: Self.size.width) {
+            FITSSpectrumPlot(spectrum: spectrum, title: caption.title, caption: false)
+                .padding(14)
+                .frame(width: Self.size.width, height: Self.size.height)
+                .background(dark ? Color(white: 0.05) : .white)
+                .environment(\.colorScheme, dark ? .dark : .light)
+        }
+    }
+
+    private var legend: [(String, String)] {
+        var entries = [(String(localized: "Flux"), "\(spectrum.fluxColumn) against \(spectrum.wavelengthColumn)"),
+                       (String(localized: "Points"), spectrum.pointCount.formatted())]
+        if spectrum.segments.count > 1 { entries.append((String(localized: "Orders"), "\(spectrum.segments.count)")) }
+        if let column = spectrum.errorColumn, let size = spectrum.errorSize {
+            entries.append((String(localized: "Uncertainty"), SpectrumAxis.errorNote(column: column, size: size)))
+        }
+        return entries
     }
 }
 
@@ -119,6 +136,8 @@ struct FITSSpectrumPlot: View {
     let spectrum: FITSSpectrum
     let title: String
     var subtitle = ""
+    /// The title and what was read, over the chart; a figure's plate says them instead.
+    var caption = true
 
     /// Enough points for any screen, few enough to draw at once.
     private static let maxPoints = 4000
@@ -129,18 +148,20 @@ struct FITSSpectrumPlot: View {
         let scale = pow(10, Double(exponent))
         let segments = spectrum.binned(maxPoints: Self.maxPoints)
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline)
-                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
-            }
-            HStack(spacing: 8) {
-                Text("\(spectrum.fluxColumn) against \(spectrum.wavelengthColumn) · \(spectrum.pointCount) points")
-                if spectrum.segments.count > 1 { Text("\(spectrum.segments.count) orders") }
-                if let column = spectrum.errorColumn, let size = spectrum.errorSize {
-                    Text(SpectrumAxis.errorNote(column: column, size: size))
+            if caption {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.headline)
+                    if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
                 }
+                HStack(spacing: 8) {
+                    Text("\(spectrum.fluxColumn) against \(spectrum.wavelengthColumn) · \(spectrum.pointCount) points")
+                    if spectrum.segments.count > 1 { Text("\(spectrum.segments.count) orders") }
+                    if let column = spectrum.errorColumn, let size = spectrum.errorSize {
+                        Text(SpectrumAxis.errorNote(column: column, size: size))
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
-            .font(.caption).foregroundStyle(.secondary)
             Chart {
                 ForEach(segments.indices, id: \.self) { index in
                     ForEach(segments[index].indices, id: \.self) { point in

@@ -174,8 +174,7 @@ struct SpecExportView: View {
     }
 
     private func figure() throws(SpecExportProblem) -> SpecFigure {
-        let range = try SpecExport.range(region, model: model, marks: marks)
-        return try SpecFigure.make(model: model, range: range, marks: marks, style: style)
+        try SpecFigure.make(model: model, region: region, marks: marks, style: style)
     }
 
     private func saveFigure(_ kind: FigureFile.Format, scale: CGFloat) {

@@ -289,17 +289,14 @@ private struct CubeExportPlate: View {
     @MainActor
     static func make(model: CubeViewerModel, content: CGImage, marks: [Mark], style: CubeExportStyle) -> CubeExportPlate {
         CubeExportPlate(model: model, metadata: model.figureMetadata(),
-                        date: Date.now.formatted(date: .abbreviated, time: .shortened),
+                        date: FigureAttribution.made(),
                         content: content, stops: colormapPreviewStops(model.colormap), style: style,
                         showAxes: model.viewMode == .volume, marks: marks)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if style.annotate {
-                header.padding(16)
-                Rectangle().fill(style.theme.line).frame(height: 1)
-            }
+        FigurePlate(title: metadata.title, lines: [metadata.instrument, "\(metadata.channelLabel)   \(metadata.spectral)"].filter { !$0.isEmpty },
+                    file: metadata.fileName, made: date, legend: legend, ink: style.ink, annotate: style.annotate, width: 1000) {
             Image(decorative: content, scale: 1)
                 .resizable()
                 .scaledToFit()
@@ -314,63 +311,38 @@ private struct CubeExportPlate: View {
                     }
                 }
                 .padding(style.annotate ? 14 : 0)
-            if style.annotate {
-                Rectangle().fill(style.theme.line).frame(height: 1)
-                footer.padding(16)
-            }
-        }
-        .frame(width: 1000)
-        .background(style.transparent ? Color.clear : style.theme.background)
-        .foregroundStyle(style.textColor.main(style.theme))
-        .font(.system(size: 13 * style.scale, design: style.font.design))
-    }
-
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(metadata.title).font(.system(size: 22 * style.scale, weight: .bold, design: style.font.design))
-                if !metadata.instrument.isEmpty {
-                    Text(metadata.instrument).foregroundStyle(style.textColor.secondary(style.theme))
-                }
-                Text("\(metadata.channelLabel)   \(metadata.spectral)").foregroundStyle(style.textColor.secondary(style.theme))
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 3) {
-                if !metadata.fileName.isEmpty { Text(metadata.fileName).foregroundStyle(style.textColor.secondary(style.theme)) }
-                Text(date).foregroundStyle(style.textColor.secondary(style.theme))
-            }
-        }
-    }
-
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        } bar: {
             HStack(spacing: 8) {
-                Text(metadata.valueLo).monospacedDigit()
+                Text(metadata.valueLo).monospacedDigit().foregroundStyle(style.textColor.main(style.theme))
                 RoundedRectangle(cornerRadius: 2)
                     .fill(LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing))
                     .frame(height: 12)
                     .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(style.theme.line))
-                Text(metadata.valueHi).monospacedDigit()
+                Text(metadata.valueHi).monospacedDigit().foregroundStyle(style.textColor.main(style.theme))
                 if !metadata.unit.isEmpty { Text(metadata.unit).foregroundStyle(style.textColor.secondary(style.theme)) }
                 Text("· \(metadata.stretch) · \(metadata.colormap)").foregroundStyle(style.textColor.secondary(style.theme))
             }
-            HStack(alignment: .top, spacing: 22) {
-                legend("DIMENSIONS", metadata.dimensions)
-                if let ra = metadata.raRange { legend(metadata.lonLabel, ra) }
-                if let dec = metadata.decRange { legend(metadata.latLabel, dec) }
-                if !metadata.spectralRange.isEmpty { legend("SPECTRAL", metadata.spectralRange) }
-                legend("NaN", metadata.nan)
-                legend("MODE", metadata.mode)
-            }
-            .font(.system(size: 11 * style.scale, design: style.font.design))
+            .font(style.ink.font(11))
         }
     }
 
-    private func legend(_ key: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(key).foregroundStyle(style.textColor.secondary(style.theme))
-            Text(value)
-        }
+    /// What the figure shows, as the plate's legend.
+    private var legend: [(String, String)] {
+        var entries = [(String(localized: "Dimensions"), metadata.dimensions)]
+        if let ra = metadata.raRange { entries.append((metadata.lonLabel, ra)) }
+        if let dec = metadata.decRange { entries.append((metadata.latLabel, dec)) }
+        if !metadata.spectralRange.isEmpty { entries.append((String(localized: "Spectral"), metadata.spectralRange)) }
+        entries.append(("NaN", metadata.nan))
+        entries.append((String(localized: "Mode"), metadata.mode))
+        return entries
+    }
+}
+
+extension CubeExportStyle {
+    var ink: FigureInk {
+        FigureInk(main: textColor.main(theme), secondary: textColor.secondary(theme), line: theme.line,
+                  background: transparent ? .clear : theme.background, face: FigureFace(rawValue: font.rawValue) ?? .sans,
+                  scale: scale)
     }
 }
 #endif

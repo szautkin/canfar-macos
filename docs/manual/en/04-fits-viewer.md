@@ -140,7 +140,7 @@ selecting. The box is cut to the image's whole pixels.
 | **Font** | **Sans**, **Mono** or **Serif** |
 | **Text color** | **Auto**, **White**, **Black**, **Cyan** or **Amber** |
 | **Text scale** | A slider |
-| **Annotations (header + legend)** | A header and a legend on the figure |
+| **Annotations (header + legend)** | A header — the object, the instrument, the file and when the figure was made — and a legend of what it shows, ending "Made with Verbinal" |
 | **Marks** | Your marks on the figure |
 | **Transparent background** | For a figure laid over something else |
 

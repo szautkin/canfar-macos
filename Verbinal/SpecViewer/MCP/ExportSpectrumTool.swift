@@ -94,7 +94,7 @@ func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, 
         if let annotate = request.annotate { style.annotate = annotate }
         if let dark = request.dark { style.theme = dark ? .dark : .light }
         let range = try SpecExport.range(region, model: model, marks: marks)
-        let plate = try SpecFigure.make(model: model, range: range, marks: marks, style: style)
+        let plate = try SpecFigure.make(model: model, region: region, marks: marks, style: style)
         let dest = DownloadsFolder.timestampedURL(stem: SpecExport.baseName(source, range: range, unit: unit), ext: format.rawValue)
         do { try FigureFile.write(plate, as: format, scale: request.scale, to: dest) } catch {
             throw SpecExportProblem(message: "Could not write the figure: \(error.localizedDescription)")

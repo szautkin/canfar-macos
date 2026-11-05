@@ -297,7 +297,7 @@ private struct FITSExportPlate: View {
             title: caption.title,
             subtitle: caption.subtitle,
             fileName: caption.fileName,
-            date: Date.now.formatted(date: .abbreviated, time: .shortened),
+            date: FigureAttribution.made(),
             figure: figure,
             stops: colormapPreviewStops(model.renderParams.colormap),
             style: style)
@@ -309,11 +309,8 @@ private struct FITSExportPlate: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if style.annotate {
-                headerView.padding(16)
-                Rectangle().fill(style.theme.line).frame(height: 1)
-            }
+        FigurePlate(title: title, lines: subtitle.isEmpty ? [] : [subtitle], file: fileName, made: date,
+                    legend: figure.legend, ink: style.ink, annotate: style.annotate, width: 760) {
             Image(decorative: figure.content, scale: 1)
                 .resizable()
                 .scaledToFit()
@@ -326,61 +323,22 @@ private struct FITSExportPlate: View {
                         }
                     }
                 }
+                .fontDesign(style.font.design)
                 .padding(style.annotate ? 14 : 0)
-            if style.annotate {
-                Rectangle().fill(style.theme.line).frame(height: 1)
-                footerView.padding(16)
-            }
-        }
-        .frame(width: 760)
-        .background(style.transparent ? Color.clear : style.theme.background)
-        .fontDesign(style.font.design)
-    }
-
-    private var headerView: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 17 * style.scale, weight: .semibold))
-                    .foregroundStyle(style.textColor.main(style.theme))
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.system(size: 11 * style.scale))
-                        .foregroundStyle(style.textColor.secondary(style.theme))
-                }
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                if !fileName.isEmpty {
-                    Text(fileName)
-                        .font(.system(size: 10 * style.scale, design: .monospaced))
-                        .foregroundStyle(style.textColor.secondary(style.theme))
-                }
-                Text(date)
-                    .font(.system(size: 10 * style.scale))
-                    .foregroundStyle(style.textColor.secondary(style.theme))
-            }
-        }
-    }
-
-    private var footerView: some View {
-        HStack(alignment: .center, spacing: 16) {
+        } bar: {
             LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing)
-                .frame(width: 120, height: 10)
+                .frame(width: 160, height: 10)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(style.theme.line))
-            ForEach(figure.legend, id: \.0) { entry in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.0)
-                        .font(.system(size: 8.5 * style.scale, weight: .medium))
-                        .foregroundStyle(style.textColor.secondary(style.theme))
-                    Text(entry.1)
-                        .font(.system(size: 10 * style.scale, design: .monospaced))
-                        .foregroundStyle(style.textColor.main(style.theme))
-                }
-            }
-            Spacer()
         }
+    }
+}
+
+extension FITSExportStyle {
+    var ink: FigureInk {
+        FigureInk(main: textColor.main(theme), secondary: textColor.secondary(theme), line: theme.line,
+                  background: transparent ? .clear : theme.background, face: FigureFace(rawValue: font.rawValue) ?? .sans,
+                  scale: scale)
     }
 }
 #endif

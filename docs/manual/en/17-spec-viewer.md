@@ -99,9 +99,10 @@ FITS and Cube viewers do:
 
 - **Whole spectrum**, the **View on screen**, the **Selected band**, or **Around** the mark picked out (a
   band with its width again on each side; a line with ±0.5 % of its wavelength, ±1,500 km/s).
-- A **Figure** is the plot as you see it — its units, ±1σ band and marks — on a plate with the object,
-  the instrument, the date and the file, and a legend with the stretch, the flux unit and the number of
-  points. Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a
+- A **Figure** is the plot as you see it — its units, ±1σ band and marks — on the plate every viewer's
+  figure has: the object, the instrument, the file and when the figure was made at the top; under it, a
+  legend of what of the spectrum it is (the region and its range), the flux unit, the number of points,
+  the date observed, the resolving power, air or vacuum, and the marks; and "Made with Verbinal". Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a
   transparent background the preview shows a checkerboard where the page will show through: Journal
   light's dark ink is for a light page, Cockpit dark's light ink for a dark one. Save it as PNG at 2× or
   4×, or as a PDF.
