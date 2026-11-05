@@ -59,7 +59,7 @@ struct SpecViewerRootView: View {
             switch model.plotState {
             case .ready(let plot) where plot.sourceID == model.selected?.id:
                 SpectrumPlotView(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected,
-                                 markLine: { actions.markLine(at: $0) }, removeMark: { actions.remove($0) })
+                                 markLine: { actions.markLine(at: $0, text: $1) }, removeMark: { actions.remove($0) })
                     .padding(.trailing, 4)
                 Divider()
                 SpectrumOverview(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected)

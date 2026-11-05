@@ -69,6 +69,24 @@ Over the plot, the **Spectral unit** menu shows the axis in Å, nm, µm, cm⁻¹
 unit only changes what you see: measurements are made on the data in its own units. **±1σ** shows or
 hides the band of the file's uncertainty.
 
+## Lines and redshift
+
+**Lines** over the plot lays known lines over the spectrum, from lists kept in Verbinal with their sources
+(the SDSS line list and the NIST Atomic Spectra Database):
+
+- **Nebulae and galaxies**: Hα, Hβ, [O III], [N II], [S II], [O II] and the other emission lines of H II
+  regions, planetary nebulae and star-forming galaxies.
+- **Stars and galaxies, absorption**: Ca II H and K, Mg b, Na D, the Ca II triplet and the Balmer lines.
+- **Ultraviolet: quasars and hot stars**: Lyα, C IV, C III], Mg II and their neighbours, seen in the
+  optical at a quasar's redshift.
+- **Near-infrared hydrogen and helium**: the Paschen and Brackett lines, and helium at 1.083 µm.
+
+The lines are drawn at the redshift in the **z** field beside the menu: type it, or step it. Each list is
+written in vacuum. A spectrum in air gets air wavelengths (Morton 2000), and **Wavelengths** in the menu
+chooses air or vacuum when the file does not say. Move the pointer near a line and the readout says how far
+it is from that line, in km/s. Right-click a line, then **Mark Hα Here**, to keep it as a mark of yours,
+named. The lists, their z and their medium go on an exported figure's legend.
+
 ## Marks
 
 Marks name what you find on a spectrum: a line, or a band over a stretch of it, such as the window

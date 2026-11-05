@@ -59,6 +59,9 @@ struct SpecPlotToolbar: View {
             .help(Text("Show the ±1σ band from the file's uncertainty"))
             .pointable("spec.uncertainty")
         separator
+        linesMenu
+        redshiftField
+        separator
         toolPicker(long: long)
         if let band = model.display.band, let unit = model.shownSpectralUnit {
             separator
@@ -124,6 +127,56 @@ struct SpecPlotToolbar: View {
             .uiPresented("How to Work the Plot", .popover, isPresented: $showingHelp)
             .popover(isPresented: $showingHelp, arrowEdge: .bottom) { SpecPlotHelp() }
             .pointable("spec.help", opens: "How to Work the Plot")
+    }
+
+    /// The line lists laid over the spectrum, and air or vacuum (plan 55 tier 1.2).
+    private var linesMenu: some View {
+        let shown = model.display.lineLists
+        let fileMedium = model.selected?.spectrum?.medium
+        return Menu {
+            ForEach(SpectralLineLists.all) { list in
+                Button {
+                    if shown.contains(list.id) { model.display.lineLists.removeAll { $0 == list.id } }
+                    else { model.display.lineLists.append(list.id) }
+                } label: { check(shown.contains(list.id), list.localizedTitle) }
+                .help(Text(list.summary))
+            }
+            Divider()
+            Picker(selection: $model.display.lineMedium) {
+                Text(fileMedium == .air ? "As the Spectrum: in Air" : "As the Spectrum: in Vacuum").tag(Spectrum1D.Medium?.none)
+                Text("In Air").tag(Spectrum1D.Medium?.some(.air))
+                Text("In Vacuum").tag(Spectrum1D.Medium?.some(.vacuum))
+            } label: { Text("Wavelengths") }
+            .pickerStyle(.inline)
+            Divider()
+            Button("Hide Lines") { model.display.lineLists = [] }.disabled(shown.isEmpty)
+        } label: {
+            Text(shown.isEmpty ? String(localized: "Lines") : String(localized: "Lines (\(shown.count))"))
+        }
+        .fixedSize()
+        .help(Text("Lay known lines over the spectrum, at the redshift z; right-click one to keep it as a mark"))
+        .accessibilityLabel(Text("Line lists"))
+        .pointable("spec.lines")
+    }
+
+    /// The redshift the lists are drawn at: typed, or stepped.
+    private var redshiftField: some View {
+        HStack(spacing: 3) {
+            Text("z").italic().foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("z", value: Binding(get: { model.display.redshift },
+                                          set: { model.display.redshift = max(-0.5, min(15, $0)) }),
+                      format: .number.precision(.fractionLength(0...6)))
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 70)
+                .accessibilityLabel(Text("Redshift"))
+            Stepper(value: $model.display.redshift, in: -0.5...15, step: 0.0001) { Text("Redshift") }
+                .labelsHidden()
+                .accessibilityLabel(Text("Redshift, a step at a time"))
+        }
+        .disabled(model.display.lineLists.isEmpty)
+        .help(Text("The redshift the line lists are drawn at: cz = \((model.display.redshift * 299_792.458).formatted(.number.precision(.fractionLength(0)))) km/s"))
+        .pointable("spec.redshift")
     }
 
     private var separator: some View {
@@ -213,6 +266,8 @@ struct SpecPlotHelp: View {
         ("⌘+  ⌘−  ⌥⌘0", "Zoom in, zoom out, show it all"),
         ("The strip under the plot", "Drag its window to move it, an edge to resize it, elsewhere to draw a new one"),
         ("⌘Z", "Take back a mark added, renamed or removed"),
+        ("Lines and z", "Lay known lines over the spectrum at a redshift; the cursor says how far from the nearest, in km/s"),
+        ("Right-click a listed line", "Keep it as a mark of yours, named"),
     ]
 
     var body: some View {

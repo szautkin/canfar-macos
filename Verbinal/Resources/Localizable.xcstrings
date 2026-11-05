@@ -226,6 +226,26 @@
         }
       }
     },
+    "As the Spectrum: in Air" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comme le spectre : dans l'air"
+          }
+        }
+      }
+    },
+    "As the Spectrum: in Vacuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comme le spectre : dans le vide"
+          }
+        }
+      }
+    },
     "Auto Flux" : {
       "localizations" : {
         "fr" : {
@@ -566,6 +586,16 @@
         }
       }
     },
+    "Hide Lines" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les raies"
+          }
+        }
+      }
+    },
     "How to work the plot" : {
       "localizations" : {
         "fr" : {
@@ -596,6 +626,16 @@
         }
       }
     },
+    "In Air" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans l'air"
+          }
+        }
+      }
+    },
     "In other sources" : {
       "localizations" : {
         "fr" : {
@@ -612,6 +652,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans le vide"
+          }
+        }
+      }
+    },
+    "In Vacuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans le vide"
+          }
+        }
+      }
+    },
+    "Keep it as a mark of yours, named" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La garder comme marque à vous, nommée"
           }
         }
       }
@@ -636,6 +696,26 @@
         }
       }
     },
+    "Lay known lines over the spectrum at a redshift; the cursor says how far from the nearest, in km/s" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Superposer des raies connues au spectre à un décalage vers le rouge ; le curseur dit à quelle distance de la plus proche, en km/s"
+          }
+        }
+      }
+    },
+    "Lay known lines over the spectrum, at the redshift z; right-click one to keep it as a mark" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Superposer des raies connues au spectre, au décalage vers le rouge z ; un clic droit sur l'une la garde comme marque"
+          }
+        }
+      }
+    },
     "line" : {
       "localizations" : {
         "fr" : {
@@ -656,12 +736,52 @@
         }
       }
     },
+    "Line lists" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listes de raies"
+          }
+        }
+      }
+    },
     "Lines" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Raies"
+          }
+        }
+      }
+    },
+    "Lines (%lld)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raies (%lld)"
+          }
+        }
+      }
+    },
+    "Lines and z" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raies et z"
+          }
+        }
+      }
+    },
+    "Mark %@ Here" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer %@ ici"
           }
         }
       }
@@ -762,6 +882,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se déplacer le long du spectre"
+          }
+        }
+      }
+    },
+    "Near-infrared hydrogen and helium" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hydrogène et hélium du proche infrarouge"
+          }
+        }
+      }
+    },
+    "Nebulae and galaxies" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nébuleuses et galaxies"
           }
         }
       }
@@ -1006,6 +1146,16 @@
         }
       }
     },
+    "Redshift, a step at a time" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décalage vers le rouge, pas à pas"
+          }
+        }
+      }
+    },
     "Relative flux" : {
       "localizations" : {
         "fr" : {
@@ -1062,6 +1212,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clic droit"
+          }
+        }
+      }
+    },
+    "Right-click a listed line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clic droit sur une raie de liste"
           }
         }
       }
@@ -1266,6 +1426,16 @@
         }
       }
     },
+    "Stars and galaxies, absorption" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoiles et galaxies, absorption"
+          }
+        }
+      }
+    },
     "Take back a mark added, renamed or removed" : {
       "localizations" : {
         "fr" : {
@@ -1386,6 +1556,16 @@
         }
       }
     },
+    "The redshift the line lists are drawn at: cz = %@ km/s" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le décalage vers le rouge des listes de raies : cz = %@ km/s"
+          }
+        }
+      }
+    },
     "The spectral axis's unit" : {
       "localizations" : {
         "fr" : {
@@ -1452,6 +1632,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ses fichiers seront supprimés du disque. Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "Ultraviolet: quasars and hot stars" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultraviolet : quasars et étoiles chaudes"
           }
         }
       }
@@ -1562,6 +1752,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manier le graphique"
+          }
+        }
+      }
+    },
+    "z" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z"
           }
         }
       }

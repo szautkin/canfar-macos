@@ -160,6 +160,8 @@ every later agent is told; **read** = pure data.
 | The toolbar's Zoom Out / Zoom In, View ▸ Zoom In ⌘+ / Zoom Out ⌘− / Zoom to Fit ⌥⌘0 | `set_spec_view` `zoom` (in, out), `fit` | live |
 | ⌥-scroll the flux, Auto Flux | `set_spec_view` `fluxRange`, `autoFlux` | live |
 | The drag tool: Move · Select Band · Mark Line | `set_spec_view` `tool` (move, band, line) | live |
+| Lines ▾ (the lists, Wavelengths air or vacuum, Hide Lines) and the z field | `list_line_lists`; `set_spec_view` `lineLists`, `redshift`, `lineMedium` | read / live |
+| Right-click a listed line ▸ Mark Hα Here | `annotate_spectrum` at its place (list_line_lists gives it), with its name | live |
 | ⌘-drag a band (or Select Band), Clear Band | `set_spec_view` `band`, `clearBand` | live |
 | ? How to Work the Plot | `open_ui` / `close_ui` "How to Work the Plot"; the gestures are in the manual | live |
 | Export… ▸ Figure (whole, view, band, around a mark; PNG 2×, 4×, PDF) | `export_spectrum` `what: "figure"`, `region`, `mark`, `range`, `format`, `scale` | write (proposal) |

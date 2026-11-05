@@ -34,11 +34,12 @@ struct SpecMarkActions {
 
     // MARK: - Making
 
-    /// A line mark at `value`, in the unit shown.
+    /// A line mark at `value`, in the unit shown — named `text` when it is a
+    /// listed line the person accepted ("Hα").
     @discardableResult
-    func markLine(at value: Double) -> Mark? {
+    func markLine(at value: Double, text: String = "") -> Mark? {
         guard let target, let unit = viewer.shownSpectralUnit,
-              let mark = SpectralMarks.line(at: value, unit: unit, text: "", author: .user, id: marks.newID(on: target))
+              let mark = SpectralMarks.line(at: value, unit: unit, text: text, author: .user, id: marks.newID(on: target))
         else { return nil }
         return add(mark, to: target)
     }

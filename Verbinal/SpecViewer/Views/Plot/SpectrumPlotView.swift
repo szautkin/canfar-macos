@@ -34,23 +34,26 @@ struct SpectrumPlotView: View {
     /// The marks the filter leaves out, drawn faint.
     var dimmed: Set<String> = []
     var selectedMark: String?
-    /// A line mark at a place in the shown unit — the plot's menu.
-    var markLine: ((Double) -> Void)?
+    /// A line mark at a place in the shown unit, and its words — the plot's
+    /// menu, and a listed line accepted ("Hα").
+    var markLine: ((Double, String) -> Void)?
     var removeMark: ((String) -> Void)?
     @State private var pointer = SpecPlotPointer()
 
     var body: some View {
         GeometryReader { geometry in
             if let frame = SpecPlotFrame(data: data, display: model.display, size: geometry.size) {
+                let lines = model.lineOverlay(in: data.spectrum.spectralUnit)
                 ZStack(alignment: .topLeading) {
                     SpectrumPlotLayer(frame: frame, token: data.token, display: model.display, marks: marks,
-                                      dimmed: dimmed, selectedMark: selectedMark, ownFluxUnit: data.ownFluxUnit)
+                                      dimmed: dimmed, selectedMark: selectedMark, ownFluxUnit: data.ownFluxUnit,
+                                      lines: lines.lines)
                         .equatable()
                         .accessibilityChartDescriptor(SpectrumChartDescriptor(frame: frame, title: title))
-                    capture(frame)
+                    capture(frame, lines: lines)
                         .frame(width: frame.plot.width, height: frame.plot.height)
                         .offset(x: frame.plot.minX, y: frame.plot.minY)
-                    SpectrumCursorLayer(frame: frame, data: data, pointer: pointer)
+                    SpectrumCursorLayer(frame: frame, data: data, pointer: pointer, lines: lines)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -61,13 +64,18 @@ struct SpectrumPlotView: View {
 
     private var title: String { data.spectrum.observation.object ?? model.selected?.title ?? "" }
 
-    /// The plot's menu at `point` (the data area's own): a line mark here,
-    /// and the mark under the pointer removed.
-    private func menu(at point: CGPoint, _ frame: SpecPlotFrame) -> NSMenu? {
+    /// The plot's menu at `point` (the data area's own): a listed line under
+    /// the pointer kept as a mark of the person's, a line mark here, and the
+    /// mark under the pointer removed.
+    private func menu(at point: CGPoint, _ frame: SpecPlotFrame, lines: SpecLineOverlay) -> NSMenu? {
         let menu = NSMenu()
         if let markLine {
             let x = frame.x(atColumn: point.x)
-            menu.addItem(ClosureMenuItem(title: String(localized: "Mark a Line Here")) { markLine(x) })
+            let reach = 6 * (frame.xRange.upperBound - frame.xRange.lowerBound) / Double(max(frame.plot.width, 1))
+            if let listed = lines.nearest(to: x, within: reach) {
+                menu.addItem(ClosureMenuItem(title: String(localized: "Mark \(listed.name) Here")) { markLine(listed.x, listed.name) })
+            }
+            menu.addItem(ClosureMenuItem(title: String(localized: "Mark a Line Here")) { markLine(x, "") })
         }
         if let removeMark, let near = mark(near: point.x + frame.plot.minX, frame) {
             menu.addItem(ClosureMenuItem(title: String(localized: "Remove “\(MarkSummary.title(near))”")) { removeMark(near.id) })
@@ -86,7 +94,7 @@ struct SpectrumPlotView: View {
         }
     }
 
-    private func capture(_ frame: SpecPlotFrame) -> some View {
+    private func capture(_ frame: SpecPlotFrame, lines: SpecLineOverlay) -> some View {
         let width = Double(frame.plot.width)
         func value(_ point: CGPoint) -> Double { frame.x(atColumn: point.x) }
         func hovered() -> Double {
@@ -108,10 +116,10 @@ struct SpectrumPlotView: View {
             onHoverEnd: { pointer.location = nil },
             pointer: .init(press: { point in
                                guard model.plotTool == .line, let markLine else { return false }
-                               markLine(value(point))
+                               markLine(value(point), "")
                                return true
                            }, drag: { _ in }, release: {},
-                           doubleClick: { _ in model.fit(); return true }, menu: { menu(at: $0, frame) },
+                           doubleClick: { _ in model.fit(); return true }, menu: { menu(at: $0, frame, lines: lines) },
                            key: { key in
                                guard key == .escape else { return false }
                                if model.display.band != nil { model.display.band = nil; return true }
@@ -141,7 +149,13 @@ struct SpectrumPlotLayer: View, Equatable {
     var selectedMark: String?
     /// The unit a callout's flux is kept in.
     var ownFluxUnit: FluxUnit = .relative
+    /// The lines of the lists shown (plan 55 tier 1.2).
+    var lines: [SpecLineOverlay.Placed] = []
     var look = Look.screen
+
+    /// Okabe–Ito reddish purple: a listed line is a reference, apart from
+    /// the person's marks and an assistant's.
+    static let listInk = Color(red: 0.8, green: 0.475, blue: 0.655)
 
     /// The axes' ink and type: the window's own on screen; a figure's set
     /// from its style — drawn for a file, the window's "secondary" came out
@@ -168,7 +182,7 @@ struct SpectrumPlotLayer: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.token == b.token && a.display == b.display && a.frame.size == b.frame.size
-            && a.marks == b.marks && a.dimmed == b.dimmed && a.selectedMark == b.selectedMark && a.look == b.look
+            && a.marks == b.marks && a.dimmed == b.dimmed && a.selectedMark == b.selectedMark && a.look == b.look && a.lines == b.lines
     }
 
     /// On a white plot the image marks' pale inks vanish: a spectrum's own
@@ -195,6 +209,7 @@ struct SpectrumPlotLayer: View, Equatable {
                 }
                 clipped.stroke(line(drawing.flux, start: drawing.startColumn), with: .color(colour), lineWidth: 1)
             }
+            drawLines(in: clipped)
             drawMarks(in: clipped)
             drawAxes(context)
         }
@@ -239,6 +254,26 @@ struct SpectrumPlotLayer: View, Equatable {
         for (label, row) in zip(headed, rows) {
             guard let row else { continue }
             context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.minY + 3 + CGFloat(row) * 13), anchor: .topLeading)
+        }
+    }
+
+    /// The listed lines, dotted, their names in rows from the bottom of the
+    /// plot so the marks' names keep the top.
+    private func drawLines(in context: GraphicsContext) {
+        var named: [(x: CGFloat, text: GraphicsContext.ResolvedText)] = []
+        for line in lines where frame.xRange.contains(line.x) {
+            let x = frame.px(line.x)
+            var path = Path()
+            path.move(to: CGPoint(x: x, y: frame.plot.minY))
+            path.addLine(to: CGPoint(x: x, y: frame.plot.maxY))
+            context.stroke(path, with: .color(Self.listInk.opacity(0.85)), style: StrokeStyle(lineWidth: 0.9, dash: [1.5, 2.5]))
+            named.append((x + 3, context.resolve(Text(line.name).font(look.mark).foregroundColor(Self.listInk))))
+        }
+        let size = CGSize(width: 400, height: 40)
+        let rows = MarkLabelLayout.rows(named.map { .init(x: $0.x, width: $0.text.measure(in: size).width) }, rows: 3)
+        for (label, row) in zip(named, rows) {
+            guard let row else { continue }
+            context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.maxY - 3 - CGFloat(row) * 13), anchor: .bottomLeading)
         }
     }
 
@@ -340,6 +375,8 @@ private struct SpectrumCursorLayer: View {
     let frame: SpecPlotFrame
     let data: SpecPlotData
     let pointer: SpecPlotPointer
+    /// The listed lines: the readout says how far the pointer is from the nearest.
+    var lines = SpecLineOverlay.none
 
     var body: some View {
         Canvas { context, _ in
@@ -376,6 +413,12 @@ private struct SpectrumCursorLayer: View {
             let scaled = sigma / pow(10, Double(frame.yAxis.exponent))
             parts.append("σ \(scaled.formatted(.number.precision(.significantDigits(2))))")
             parts.append("S/N \((point.flux / sigma).formatted(.number.precision(.fractionLength(1))))")
+        }
+        // How far from the nearest listed line in view, as a velocity (plan 55).
+        let reach = (frame.xRange.upperBound - frame.xRange.lowerBound) * 0.05
+        if let line = lines.nearest(to: point.x, within: reach), let metres = data.spectrum.spectralUnit.metres(point.x) {
+            let kms = SpecLineOverlay.velocity(of: metres, from: line) / 1000
+            parts.append("\(line.name) \(kms >= 0 ? "+" : "")\(kms.formatted(.number.precision(.fractionLength(0)))) km/s")
         }
         return parts.joined(separator: "  ·  ")
     }

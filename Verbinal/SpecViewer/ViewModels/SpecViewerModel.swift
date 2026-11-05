@@ -188,6 +188,14 @@ final class SpecViewerModel {
         zoom(by: factor, around: (range.lowerBound + range.upperBound) / 2)
     }
 
+    /// The lines of the lists shown, where they fall in `unit` — the plot's,
+    /// which a unit just chosen reaches a moment later (plan 55 tier 1.2).
+    func lineOverlay(in unit: SpectralUnit) -> SpecLineOverlay {
+        guard !display.lineLists.isEmpty else { return .none }
+        let medium = SpecLineOverlay.medium(chosen: display.lineMedium, file: selected?.spectrum?.medium)
+        return .make(lists: display.lineLists, redshift: display.redshift, medium: medium, unit: unit)
+    }
+
     /// The units the selected spectrum is shown in.
     var shownSpectralUnit: SpectralUnit? { display.spectralUnit ?? selected?.spectrum?.spectralUnit }
     /// The flux unit chosen, when the selected spectrum converts to it, else

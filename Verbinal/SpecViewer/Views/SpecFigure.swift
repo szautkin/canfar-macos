@@ -17,6 +17,8 @@ struct SpecFigure: View {
     let data: SpecPlotData
     let display: SpecDisplay
     let marks: [Mark]
+    /// The listed lines drawn over it (plan 55 tier 1.2).
+    var listedLines: [SpecLineOverlay.Placed] = []
     let title: String
     let lines: [String]
     let file: String
@@ -43,7 +45,7 @@ struct SpecFigure: View {
         let size = CGSize(width: Self.plotSize.width / scale, height: Self.plotSize.height / scale)
         if let frame = SpecPlotFrame(data: data, display: display, size: size) {
             SpectrumPlotLayer(frame: frame, token: data.token, display: display, marks: marks, ownFluxUnit: data.ownFluxUnit,
-                              look: .figure(style))
+                              lines: listedLines, look: .figure(style))
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: Self.plotSize.width, height: Self.plotSize.height, alignment: .topLeading)
@@ -81,8 +83,14 @@ struct SpecFigure: View {
         }
         let shownMarks = style.marks ? marks : []
         if !shownMarks.isEmpty { legend.append((String(localized: "Marks"), "\(shownMarks.count)")) }
+        let overlay = model.lineOverlay(in: spectrum.spectralUnit)
+        if !display.lineLists.isEmpty {
+            let titles = SpectralLineLists.all.filter { display.lineLists.contains($0.id) }.map(\.localizedTitle)
+            legend.append((String(localized: "Lines"), titles.joined(separator: ", ")))
+            legend.append((String(localized: "Redshift"), "z = \(display.redshift.formatted(.number.precision(.fractionLength(0...6))))"))
+        }
         let instrument = [o.telescope, o.instrument].compactMap { $0 }.joined(separator: " · ")
-        return SpecFigure(data: data, display: display, marks: shownMarks, title: source.title,
+        return SpecFigure(data: data, display: display, marks: shownMarks, listedLines: overlay.lines, title: source.title,
                           lines: instrument.isEmpty ? [] : [instrument], file: source.url.lastPathComponent,
                           made: FigureAttribution.made(), legend: legend,
                           source: ObservationSource.of(source.url, program: o.program)?.line, style: style)

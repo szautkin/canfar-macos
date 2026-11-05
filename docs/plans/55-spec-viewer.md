@@ -833,6 +833,10 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
 - 1.1 `AppMode.specViewer`, the tile (never locked), `navigate_to`, routing, `describe_app`, `list_apps`.
 - 1.2 `SpecViewerModel` and its views: sources, plot, overview, cursor, units, z, line lists (D7), error
   band, orders, mask.
+  - Done 2026-11-05: z and line lists (four curated lists in the kit, vacuum wavelengths checked against the
+    quoted air ones; drawn in the spectrum's air or vacuum; the cursor's velocity from the nearest line; a
+    listed line kept as a mark; on figures; `list_line_lists` and `set_spec_view`). The mask moves to 2.6,
+    with the analyses that honour it: until then it would show and do nothing.
 - 1.3 Projects: the model and `SpecProjectStore` with `ProjectPlace`; the cache with revision; the third
   store answer; `SpecAccess` (account, compute and environment states into one value).
 - 1.4 Marks on spectra and `MarkPlace`.

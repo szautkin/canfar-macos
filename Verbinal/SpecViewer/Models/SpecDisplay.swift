@@ -24,6 +24,12 @@ struct SpecDisplay: Equatable {
     var showUncertainty = true
     /// The marks looked for (plan 55 tier 1.4): it stays from source to source.
     var markFilter = SpecMarkFilter()
+    /// The redshift the line lists are drawn at (plan 55 tier 1.2).
+    var redshift: Double = 0
+    /// The line lists shown, by id (`SpectralLineLists`).
+    var lineLists: [String] = []
+    /// Air or vacuum to draw them in; nil: the spectrum's, else vacuum.
+    var lineMedium: Spectrum1D.Medium?
 
     /// Spectral units offered, beside the spectrum's own.
     static let spectralUnits: [SpectralUnit] = [

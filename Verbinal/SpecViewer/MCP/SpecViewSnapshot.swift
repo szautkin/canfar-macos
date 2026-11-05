@@ -54,6 +54,10 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         /// What a drag on the plot does: "move", "band" or "line".
         let tool: String
         let markFilter: MarkFilter
+        /// The line lists drawn, by id; the z they are drawn at; air or vacuum.
+        let lineLists: [String]
+        let redshift: Double
+        let lineMedium: String
     }
 
     struct MarkFilter: Encodable, Sendable { let text: String; let kind: String; let author: String; let active: Bool }
@@ -83,7 +87,9 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
                           band: d.band.map { [$0.lowerBound, $0.upperBound] }, showUncertainty: d.showUncertainty,
                           tool: model.plotTool.rawValue,
                           markFilter: MarkFilter(text: d.markFilter.text, kind: d.markFilter.kind.rawValue,
-                                                 author: d.markFilter.author.rawValue, active: d.markFilter.isActive))
+                                                 author: d.markFilter.author.rawValue, active: d.markFilter.isActive),
+                          lineLists: d.lineLists, redshift: d.redshift,
+                          lineMedium: SpecLineOverlay.medium(chosen: d.lineMedium, file: model.selected?.spectrum?.medium).rawValue)
         marks = actions.map { a in
             let list = a.list
             return Marks(total: list.all.count, shown: list.shown.count, selected: a.selected)

@@ -78,6 +78,27 @@ et le menu **Unité de flux** affiche le flux dans toute unité vers laquelle il
 ou les magnitudes AB. Le choix d’une unité ne change que ce que vous voyez : les mesures se font sur les
 données dans leurs propres unités. **±1σ** affiche ou masque la bande de l’incertitude du fichier.
 
+## Raies et décalage vers le rouge
+
+**Raies** au-dessus du graphique superpose au spectre des raies connues, tirées de listes gardées dans
+Verbinal avec leurs sources (la liste de raies du SDSS et la base de données spectrales atomiques du NIST) :
+
+- **Nébuleuses et galaxies** : Hα, Hβ, [O III], [N II], [S II], [O II] et les autres raies d’émission des
+  régions H II, des nébuleuses planétaires et des galaxies à formation d’étoiles.
+- **Étoiles et galaxies, absorption** : Ca II H et K, Mg b, Na D, le triplet du Ca II et les raies de
+  Balmer.
+- **Ultraviolet : quasars et étoiles chaudes** : Lyα, C IV, C III], Mg II et leurs voisines, vues dans
+  l’optique au décalage d’un quasar.
+- **Hydrogène et hélium du proche infrarouge** : les raies de Paschen et de Brackett, et l’hélium à
+  1,083 µm.
+
+Les raies sont tracées au décalage vers le rouge du champ **z** à côté du menu : tapez-le, ou avancez-le
+pas à pas. Chaque liste est écrite dans le vide. Un spectre dans l’air reçoit les longueurs d’onde dans
+l’air (Morton 2000), et **Longueurs d’onde** dans le menu choisit l’air ou le vide quand le fichier ne le
+dit pas. Approchez le pointeur d’une raie et la lecture dit à quelle distance elle est, en km/s. Cliquez
+avec le bouton droit sur une raie, puis **Marquer Hα ici**, pour la garder comme marque à vous, nommée.
+Les listes, leur z et leur milieu figurent dans la légende d’une figure exportée.
+
 ## Les marques
 
 Les marques nomment ce que vous trouvez sur un spectre : une raie, ou une bande sur une partie de

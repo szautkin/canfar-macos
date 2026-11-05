@@ -12,7 +12,7 @@ import VerbinalKit
 extension AppState {
     func makeSpecViewerTools() -> [any AITool] {
         [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
-         ExportSpectrumTool()] + makeSpecMarkTools()
+         ExportSpectrumTool(), makeListLineListsTool()] + makeSpecMarkTools()
     }
 
     private func specSnapshot() -> SpecViewSnapshot {
@@ -178,6 +178,24 @@ extension AppState {
         case "out": model.zoomOut()
         default: return "zoom is in or out"
         }
+        if let lists = args.lineLists {
+            let unknown = lists.filter { SpectralLineLists.list(id: $0) == nil }
+            guard unknown.isEmpty else {
+                return "No line list \(unknown.joined(separator: ", ")): \(SpectralLineLists.all.map(\.id).joined(separator: ", "))"
+            }
+            model.display.lineLists = lists
+        }
+        if let z = args.redshift {
+            guard z.isFinite, (-0.5...15).contains(z) else { return "redshift is from -0.5 to 15" }
+            model.display.redshift = z
+        }
+        switch args.lineMedium {
+        case nil: break
+        case "air": model.display.lineMedium = .air
+        case "vacuum": model.display.lineMedium = .vacuum
+        case "file": model.display.lineMedium = nil
+        default: return "lineMedium is air, vacuum or file"
+        }
         if let step = args.stepMark {
             guard step == "next" || step == "previous" else { return "stepMark is next or previous" }
             guard specMarks.step(forward: step == "next") != nil else {
@@ -185,6 +203,13 @@ extension AppState {
             }
         }
         return nil
+    }
+
+    func makeListLineListsTool() -> ListLineListsTool {
+        ListLineListsTool { [weak self] in
+            let state = self
+            return await MainActor.run { state?.specViewer.display.lineLists ?? [] }
+        }
     }
 
     private func hasSpecViewChange(_ a: SpecViewerTools.SetArgs) -> Bool {
