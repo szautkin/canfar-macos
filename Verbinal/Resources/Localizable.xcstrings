@@ -816,6 +816,16 @@
         }
       }
     },
+    "Open In" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir dans"
+          }
+        }
+      }
+    },
     "Open in Spec Viewer" : {
       "localizations" : {
         "fr" : {
@@ -842,6 +852,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir un spectre…"
+          }
+        }
+      }
+    },
+    "Open the file in another viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le fichier dans une autre visionneuse"
           }
         }
       }
@@ -1232,6 +1252,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La plage du flux choisie d’après ce qui est affiché (⌥-défilement zoome le flux)"
+          }
+        }
+      }
+    },
+    "The image could not be drawn" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image n'a pas pu être tracée"
           }
         }
       }

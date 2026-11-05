@@ -70,8 +70,9 @@ final class ResearchModel {
     /// older task from clearing a newer message mid-stream.
     private var statusDismissTask: Task<Void, Never>?
 
-    /// Called when the user opens a file; routes FITS/notebook files to in-app viewers.
-    var onOpenFile: ((URL) -> Void)?
+    /// Called when the person opens a FITS file: the app's router opens it in
+    /// the viewer named, or the one its content is for (plan 56).
+    var onOpenFile: ((URL, AppState.FileViewer?) -> Void)?
 
     /// Where a record just added gets its details (set by the app, one
     /// archive client for Research and the check of older records).
@@ -356,11 +357,11 @@ final class ResearchModel {
     #if os(macOS)
     /// Opens one of a record's files (plan 34 F) as `openFile` opens its
     /// main one: a FITS file in Verbinal, anything else in its app.
-    func open(_ file: KeptFile) {
+    func open(_ file: KeptFile, in viewer: AppState.FileViewer? = nil) {
         guard file.local.exists else { return }
         let url = file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
         if FileHelper.isFITS(url.pathExtension.lowercased()) {
-            onOpenFile?(url)
+            onOpenFile?(url, viewer)
         } else {
             let didStart = url.startAccessingSecurityScopedResource()
             NSWorkspace.shared.open(url)
@@ -392,7 +393,7 @@ final class ResearchModel {
         }
     }
 
-    func openFile(_ observation: DownloadedObservation) {
+    func openFile(_ observation: DownloadedObservation, in viewer: AppState.FileViewer? = nil) {
         // Prefer the security-scoped bookmark — the only path that works for
         // files outside ~/Downloads after app restart. Fall back to a
         // path-only URL for legacy rows; if that fails the permission probe,
@@ -416,7 +417,7 @@ final class ResearchModel {
             // FITSViewerModel.open / .selectHDU each call
             // `start/stopAccessingSecurityScopedResource()` around their own
             // `Data(contentsOf:)` reads — they manage their own scope window.
-            onOpenFile?(candidate)
+            onOpenFile?(candidate, viewer)
         } else {
             // For external apps via NSWorkspace, hold scope around the
             // launch call so the kernel grant is active when AppKit hands
@@ -505,7 +506,7 @@ final class ResearchModel {
 
         let ext = pickedURL.pathExtension.lowercased()
         if FileHelper.isFITS(ext) {
-            onOpenFile?(pickedURL)
+            onOpenFile?(pickedURL, nil)
         } else {
             NSWorkspace.shared.open(pickedURL)
         }

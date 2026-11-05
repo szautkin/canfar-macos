@@ -64,14 +64,23 @@ public struct FITSSpectrum: Sendable, Equatable {
     static let fluxNames = ["FLUX", "FLUX_DENSITY", "FLAM", "FNU", "SURF_BRIGHT", "NET"]
     static let errorNames = ["ERROR", "FLUX_ERROR", "FLUX_ERR", "ERR", "SIGMA", "IVAR"]
 
+    /// The wavelength and flux columns of `table`, of one shape; nil when it
+    /// has none — what a header says, before any row is read.
+    public static func columns(of table: FITSBinaryTable) -> (wavelength: FITSBinaryTable.Column, flux: FITSBinaryTable.Column)? {
+        guard let wave = numeric(wavelengthNames, in: table), let flux = numeric(fluxNames, in: table),
+              wave.count == flux.count else { return nil }
+        return (wave, flux)
+    }
+
+    /// The first numeric column of `table` by one of `names`, most telling first.
+    static func numeric(_ names: [String], in table: FITSBinaryTable) -> FITSBinaryTable.Column? {
+        names.lazy.compactMap { table.column(named: $0) }.first { $0.isNumeric }
+    }
+
     /// The spectrum in `table`, whose rows `data` starts with; nil when it
     /// has no wavelength and flux columns of the same shape.
     public static func read(_ table: FITSBinaryTable, rows data: Data) -> FITSSpectrum? {
-        func first(_ names: [String]) -> FITSBinaryTable.Column? {
-            names.lazy.compactMap { table.column(named: $0) }.first { $0.isNumeric }
-        }
-        guard let waveColumn = first(wavelengthNames), let fluxColumn = first(fluxNames),
-              waveColumn.count == fluxColumn.count,
+        guard let (waveColumn, fluxColumn) = columns(of: table),
               var waves = table.values(of: waveColumn, in: data),
               let fluxes = table.values(of: fluxColumn, in: data) else { return nil }
         var waveUnit = waveColumn.unit
@@ -79,7 +88,7 @@ public struct FITSSpectrum: Sendable, Equatable {
             waves = waves.map { $0.map { pow(10, $0) } }
             waveUnit = "Angstrom"
         }
-        let errorColumn = first(errorNames).flatMap { $0.count == fluxColumn.count ? $0 : nil }
+        let errorColumn = numeric(errorNames, in: table).flatMap { $0.count == fluxColumn.count ? $0 : nil }
         var errors = errorColumn.flatMap { table.values(of: $0, in: data) }
         if errorColumn?.name.uppercased() == "IVAR" {
             errors = errors?.map { $0.map { $0 > 0 ? 1 / $0.squareRoot() : .nan } }

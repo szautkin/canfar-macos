@@ -58,7 +58,8 @@ Its buttons:
 
 | Button | What it does |
 |---|---|
-| **Open in FITS Viewer** | Opens the file in the [FITS Viewer](04-fits-viewer.md). For a cube it reads **Open in Cube Viewer**; for a file that is not FITS, **Open File** opens it in its usual app. |
+| **Open in FITS Viewer** | Opens the file in the viewer it is for: the [FITS Viewer](04-fits-viewer.md) for an image or a table, **Open in Cube Viewer** for a cube, **Open in Spec Viewer** for a spectrum, such as an HST `_x1d`. For a file that is not FITS, **Open File** opens it in its usual app. |
+| **Open In** | The file in another viewer: any FITS file in the FITS Viewer; a cube in [Cube Viewer](05-cube-viewer.md); a spectrum in [Spec Viewer](17-spec-viewer.md). |
 | **Reveal in Finder** | Shows its files on this Mac in the Finder, selected together. |
 | **View on CADC** | The observation's page on CADC's website. |
 | **Cut Out…** | The [cutout editor](02-search.md#cutouts). |

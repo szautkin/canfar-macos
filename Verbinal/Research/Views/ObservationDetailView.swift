@@ -23,7 +23,8 @@ struct ObservationDetailView: View {
     @State private var keptFileProblem: DownloadedFileCheck.Problem?
     /// True when the downloaded FITS file is a spectral cube, so the Open
     /// button can name the Cube Viewer the router will actually pick.
-    @State private var isCube = false
+    /// What the file holds, from its headers: names the viewer Open uses (plan 56).
+    @State private var content: FITSContent?
 
     private var title: String {
         observation.targetName.isEmpty ? observation.observationID : observation.targetName
@@ -79,15 +80,12 @@ struct ObservationDetailView: View {
                 HStack(spacing: 12) {
                     #if os(macOS)
                     if let fileURL = observation.localURL {
+                        let isFITS = FileHelper.isFITS(fileURL.pathExtension.lowercased())
                         Button {
                             model.openFile(observation)
                         } label: {
-                            if FileHelper.isFITS(fileURL.pathExtension.lowercased()) {
-                                if isCube {
-                                    Label("Open in Cube Viewer", systemImage: "cube")
-                                } else {
-                                    Label("Open in FITS Viewer", systemImage: "star.circle")
-                                }
+                            if isFITS {
+                                Label(Self.openTitle(content), systemImage: Self.openIcon(content))
                             } else {
                                 Label("Open File", systemImage: "doc")
                             }
@@ -97,12 +95,13 @@ struct ObservationDetailView: View {
                         .disabled(!observation.fileExists)
                         .keyboardShortcut("o")
                         .task(id: fileURL) {
-                            // Name the viewer the router will pick (same header sniff).
-                            guard observation.fileExists, FileHelper.isFITS(fileURL.pathExtension.lowercased()) else {
-                                isCube = false
-                                return
-                            }
-                            isCube = await AppState.fitsIsCube(fileURL)
+                            // Name the viewer the router will pick (the same header sniff).
+                            guard observation.fileExists, isFITS else { content = nil; return }
+                            content = await AppState.fitsContent(fileURL)
+                        }
+                        if isFITS {
+                            openInMenu
+                                .disabled(!observation.fileExists)
                         }
 
                         Button {
@@ -435,3 +434,46 @@ struct ObservationDetailView: View {
         date.formatted(date: .abbreviated, time: .shortened)
     }
 }
+
+#if os(macOS)
+extension ObservationDetailView {
+    /// The viewer Open uses, as the router decides it (plan 56).
+    static func openTitle(_ content: FITSContent?) -> LocalizedStringKey {
+        switch content {
+        case .cube?: "Open in Cube Viewer"
+        case .spectrum?: "Open in Spec Viewer"
+        default: "Open in FITS Viewer"
+        }
+    }
+
+    static func openIcon(_ content: FITSContent?) -> String {
+        switch content {
+        case .cube?: "cube"
+        case .spectrum?: "chart.xyaxis.line"
+        default: "star.circle"
+        }
+    }
+
+    /// The other viewers the file can be read in: any FITS file as images
+    /// or a table in the FITS Viewer; a cube in Cube Viewer; a spectrum in
+    /// Spec Viewer.
+    var openInMenu: some View {
+        Menu {
+            Button("FITS Viewer") { model.openFile(observation, in: .astronomy(.fits)) }
+            if content == .cube {
+                Button("Cube Viewer") { model.openFile(observation, in: .astronomy(.cube)) }
+            }
+            if content == .spectrum {
+                Button("Spec Viewer") { model.openFile(observation, in: .spec) }
+            }
+        } label: {
+            Text("Open In")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .controlSize(.small)
+        .help(Text("Open the file in another viewer"))
+        .pointable("research.openIn")
+    }
+}
+#endif

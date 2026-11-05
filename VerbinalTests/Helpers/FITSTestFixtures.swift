@@ -67,7 +67,7 @@ enum FITSTestFixtures {
                 }
             }
         }
-        let cards: [(String, String)] = [
+        return try write([
             ("SIMPLE", "T"), ("BITPIX", "-32"), ("NAXIS", "3"),
             ("NAXIS1", "\(nx)"), ("NAXIS2", "\(ny)"), ("NAXIS3", "\(nz)"),
             ("OBJECT", "'TestObj'"), ("BUNIT", "'Jy'"),
@@ -77,7 +77,30 @@ enum FITSTestFixtures {
             ("CTYPE3", "'FREQ'"), ("CUNIT3", "'Hz'"),
             ("CRVAL3", "1000000000.0"), ("CRPIX3", "1.0"), ("CDELT3", "1000000.0"),
             ("RESTFRQ", "1000000000.0"),
-        ]
+        ], data: data, name: "cube")
+    }
+
+    /// A small FITS image on disk: `nx`×`ny` float32 with value `y*nx + x`,
+    /// a TAN WCS, HST's names for its object and instrument. The caller removes it.
+    static func writeImage(nx: Int = 16, ny: Int = 12) throws -> URL {
+        var data = Data()
+        for y in 0..<ny {
+            for x in 0..<nx {
+                var be = Float(y * nx + x).bitPattern.bigEndian
+                data.append(Data(bytes: &be, count: 4))
+            }
+        }
+        return try write([
+            ("SIMPLE", "T"), ("BITPIX", "-32"), ("NAXIS", "2"), ("NAXIS1", "\(nx)"), ("NAXIS2", "\(ny)"),
+            ("TARGNAME", "'TESTFIELD'"), ("TELESCOP", "'HST'"), ("INSTRUME", "'WFC3'"), ("PROPOSID", "13691"),
+            ("CTYPE1", "'RA---TAN'"), ("CTYPE2", "'DEC--TAN'"),
+            ("CRVAL1", "10.68"), ("CRVAL2", "41.27"), ("CRPIX1", "8.0"), ("CRPIX2", "6.0"),
+            ("CD1_1", "-0.0001"), ("CD2_2", "0.0001"),
+        ], data: data, name: "image")
+    }
+
+    /// A one-HDU FITS file of `cards` and `data`, each padded to 2880.
+    private static func write(_ cards: [(String, String)], data: Data, name: String) throws -> URL {
         var header = ""
         for (k, v) in cards {
             let key = k.padding(toLength: 8, withPad: " ", startingAt: 0)
@@ -90,11 +113,12 @@ enum FITSTestFixtures {
             if rem != 0 { data.append(Data(repeating: byte, count: 2880 - rem)) }
         }
         var bytes = Data(header.utf8)
+        var body = data
         pad(&bytes, with: 0x20)   // space-pad header to 2880
-        pad(&data, with: 0x00)    // zero-pad data to 2880
-        bytes.append(data)
+        pad(&body, with: 0x00)    // zero-pad data to 2880
+        bytes.append(body)
 
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cube-\(UUID().uuidString).fits")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString).fits")
         try bytes.write(to: url)
         return url
     }

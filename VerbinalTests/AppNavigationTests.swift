@@ -57,32 +57,48 @@ final class AppNavigationTests: XCTestCase {
         XCTAssertEqual(state.currentMode, .landing)
     }
 
-    func testDispatchOpenFITS() {
-        let state = AppState()
-        let url = URL(fileURLWithPath: "/tmp/test.fits")
-        state.dispatch(.openFITS(url: url))
-        XCTAssertEqual(state.currentMode, .fitsViewer)
-        XCTAssertEqual(state.pendingFITSURL, url)
+    /// The tab for `url` on `host`, once its open has run (plan 56: the
+    /// app opens files itself; no screen takes a hand-off).
+    private func tab<Host: ViewerTabHosting>(for url: URL, on host: Host) async -> Host.Document? {
+        for _ in 0..<300 {
+            if let tab = host.tabs.first(where: { $0.fileURL?.standardizedFileURL == url.standardizedFileURL }),
+               !tab.document.state.isOpening { return tab }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return nil
     }
 
-    func testOpenPendingViewerChoiceAsFITSClearsSheetAndNavigates() {
+    func testDispatchOpenFITSOpensItOnTheAppsHost() async throws {
         let state = AppState()
-        let url = URL(fileURLWithPath: "/tmp/cube.fits")
+        let url = try FITSTestFixtures.writeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        state.dispatch(.openFITS(url: url))
+        let opened = await tab(for: url, on: state.fitsTabHost)
+        XCTAssertEqual(state.currentMode, .fitsViewer)
+        XCTAssertNotNil(opened?.renderedImage, "open and drawn")
+        XCTAssertNil(state.pendingFITSURL, "no hand-off left for a screen to take")
+    }
+
+    func testOpenPendingViewerChoiceAsFITSClearsSheetAndNavigates() async {
+        let state = AppState()
+        let url = URL(fileURLWithPath: "/tmp/cube-\(UUID().uuidString).fits")
         state.pendingViewerChoiceURL = url
-        state.openPendingViewerChoiceAsFITS()
+        await state.openPendingViewerChoiceAsFITS()?.value
         XCTAssertNil(state.pendingViewerChoiceURL)
         XCTAssertEqual(state.currentMode, .fitsViewer)
-        XCTAssertEqual(state.pendingFITSURL, url)
+        let kept = await tab(for: url, on: state.fitsTabHost)
+        XCTAssertNotNil(kept, "the viewer has its tab")
     }
 
-    func testOpenPendingViewerChoiceAsCubeClearsSheetAndNavigates() {
+    func testOpenPendingViewerChoiceAsCubeClearsSheetAndNavigates() async {
         let state = AppState()
-        let url = URL(fileURLWithPath: "/tmp/cube.fits")
+        let url = URL(fileURLWithPath: "/tmp/cube-\(UUID().uuidString).fits")
         state.pendingViewerChoiceURL = url
-        state.openPendingViewerChoiceAsCube()
+        await state.openPendingViewerChoiceAsCube()?.value
         XCTAssertNil(state.pendingViewerChoiceURL)
         XCTAssertEqual(state.currentMode, .cubeViewer)
-        XCTAssertEqual(state.pendingCubeURL, url)
+        let kept = await tab(for: url, on: state.cubeTabHost)
+        XCTAssertNotNil(kept)
     }
 
     func testOpenAstronomyFITSWithExplicitViewerSkipsSheet() async {
@@ -94,28 +110,29 @@ final class AppNavigationTests: XCTestCase {
         } catch {
             XCTAssertNil(state.pendingViewerChoiceURL)
             XCTAssertEqual(state.currentMode, .cubeViewer)
-            XCTAssertNil(state.pendingCubeURL)
         }
     }
 
-    /// A user's click hands the file to the viewer, which keeps a tab that
+    /// A person's click opens the file in the viewer, which keeps a tab that
     /// fails to load — with its error and Retry. Only the agent path rolls a
     /// failed open back, so a bad file must still reach the viewer here.
-    func testUIOpenHandsAFileThatWillNotLoadToTheViewer() async {
+    func testUIOpenKeepsATabForAFileThatWillNotLoad() async {
         let state = AppState()
         let url = URL(fileURLWithPath: "/tmp/not-a-fits-\(UUID().uuidString).fits")
         await state.openAstronomyFITS(url: url).value
         XCTAssertEqual(state.currentMode, .fitsViewer)
-        XCTAssertEqual(state.pendingFITSURL, url)
+        let kept = await tab(for: url, on: state.fitsTabHost)
+        XCTAssertNotNil(kept?.loadFailure, "its error, for Retry")
         XCTAssertNil(state.pendingViewerChoiceURL)
     }
 
-    func testUIOpenWithExplicitCubeViewerHandsToCubeViewer() async {
+    func testUIOpenWithExplicitCubeViewerOpensInCubeViewer() async {
         let state = AppState()
         let url = URL(fileURLWithPath: "/tmp/cube-\(UUID().uuidString).fits")
         await state.openAstronomyFITS(url: url, viewer: .cube).value
         XCTAssertEqual(state.currentMode, .cubeViewer)
-        XCTAssertEqual(state.pendingCubeURL, url)
+        let kept = await tab(for: url, on: state.cubeTabHost)
+        XCTAssertNotNil(kept)
     }
 
     func testViewerChoiceAgentNoteNamesChooseViewer() {

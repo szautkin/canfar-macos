@@ -186,7 +186,13 @@ final class FITSViewerModel: Identifiable {
             apply(image)
             Self.logger.info("Loaded \(image.pixels.count) pixels (drawn at \(image.picture.width)×\(image.picture.height)), HDUs=\(fitsFile.hdus.count), WCS=\(fitsFile.firstImageHDU?.wcs != nil)")
 
-            await renderImageAsync(render.begin())
+            // The first picture is part of the open: drawn whatever becomes of
+            // the caller, and the tab is open only once it is (plan 38: the
+            // state is the truth). A screen's task that cancelled itself left
+            // a tab "open" with nothing in it (the person's report, 2026-11-05).
+            let attempt = render.begin()
+            let drawn = await Task { await self.renderImageAsync(attempt) }.value
+            guard drawn else { throw Problem(.other, String(localized: "The image could not be drawn")) }
             fitToWindow(canvasSize: lastCanvasSize)
             recentFiles.add(url)
             document.send(.opened)
@@ -352,10 +358,12 @@ final class FITSViewerModel: Identifiable {
     /// (drives the spinners on the image and in the sidebar).
     var isRendering: Bool { render.isWorking }
 
-    private func renderImageAsync(_ attempt: Attempt) async {
+    /// Draws for `attempt`; whether it drew.
+    @discardableResult
+    private func renderImageAsync(_ attempt: Attempt) async -> Bool {
         guard let hdu = selectedHDU, !pixels.isEmpty else {
             render.finish(attempt, with: .failure(CancellationError()))
-            return
+            return false
         }
         let known = picture
         let version = pixelsVersion
@@ -372,9 +380,10 @@ final class FITSViewerModel: Identifiable {
         guard !Task.isCancelled, let image else {
             // Superseded or nothing drawn: what was there stays.
             render.finish(attempt, with: .failure(CancellationError()))
-            return
+            return false
         }
         render.finish(attempt, with: .success(image))
+        return true
     }
 
     /// Callback for linked crosshair (WCS) — set by tab host.

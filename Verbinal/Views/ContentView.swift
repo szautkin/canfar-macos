@@ -56,14 +56,8 @@ struct ContentView: View {
     }
 
     private func initResearchModel() {
-        researchModel.onOpenFile = { [weak appState] url in
-            guard let appState else { return }
-            let ext = url.pathExtension.lowercased()
-            if FileHelper.isFITS(ext) {
-                appState.openAstronomyFITS(url: url)
-            } else {
-                NSWorkspace.shared.open(url)
-            }
+        researchModel.onOpenFile = { [weak appState] url, viewer in
+            appState?.open(url, in: viewer)
         }
     }
     #endif
@@ -657,23 +651,13 @@ struct ContentView: View {
             username: appState.username
         )
         model.onOpenFile = { [weak appState] url in
-            let ext = url.pathExtension.lowercased()
-            if FileHelper.isFITS(ext) {
-                appState?.openAstronomyFITS(url: url)
-            } else {
-                NSWorkspace.shared.open(url)
-            }
+            if FileHelper.isFITS(url.pathExtension.lowercased()) { appState?.open(url) } else { NSWorkspace.shared.open(url) }
         }
         storageBrowserModel = model
     }
 
     private func handleFileOpen(_ url: URL) {
-        let ext = url.pathExtension.lowercased()
-        if FileHelper.isFITS(ext) {
-            appState.dispatch(.openFITS(url: url))
-        } else {
-            NSWorkspace.shared.open(url)
-        }
+        if FileHelper.isFITS(url.pathExtension.lowercased()) { appState.open(url) } else { NSWorkspace.shared.open(url) }
     }
     #endif
 }

@@ -30,6 +30,9 @@ public struct SpectrumChoice: Sendable, Equatable, Identifiable {
 public protocol SpectrumReading: Sendable {
     /// For provenance: "FITS table".
     var name: String { get }
+    /// Whether `hdu` has this reader's shape, from its header alone — what
+    /// opens a file in the viewer for it without reading its data (plan 56).
+    func recognises(_ hdu: FITSHDUnit) -> Bool
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]?
 }
 

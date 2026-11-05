@@ -41,23 +41,24 @@ extension AppState {
         case searchCoordinates(ra: Double, dec: Double)
     }
 
+    /// Files open through the router, which runs the open itself (plan 56).
     func dispatch(_ action: AppAction) {
         switch action {
         case .openFITS(let url):
-            pendingFITSURL = url
-            navigateTo(.fitsViewer)
+            open(url, in: .astronomy(.fits))
         case .openCube(let url):
-            pendingCubeURL = url
-            navigateTo(.cubeViewer)
+            open(url, in: .astronomy(.cube))
         case .searchCoordinates(let ra, let dec):
             pendingSearchCoordinate = PendingCoordinate(ra: ra, dec: dec)
             navigateTo(.search)
         }
     }
 
+    /// A request a screen takes when it shows. Files on the Mac open through
+    /// the router instead; `openFITS` is a file another app sent the iPhone
+    /// or iPad, which its shell opens (plan 56).
     enum HandOff: Equatable {
         case openFITS(URL)
-        case openCube(URL)
         case searchAt(PendingCoordinate)
         #if os(macOS)
         case loadSearch(PendingSearchLoad)
@@ -68,12 +69,6 @@ extension AppState {
     var pendingFITSURL: URL? {
         get { if case .openFITS(let url) = handOff { url } else { nil } }
         set { take(newValue.map(HandOff.openFITS), replacing: { if case .openFITS = $0 { true } else { false } }) }
-    }
-
-    /// A cube for the Cube Viewer — its own tile, separate from the FITS viewer.
-    var pendingCubeURL: URL? {
-        get { if case .openCube(let url) = handOff { url } else { nil } }
-        set { take(newValue.map(HandOff.openCube), replacing: { if case .openCube = $0 { true } else { false } }) }
     }
 
     /// Sky coordinates from the FITS viewer's crosshair, for Search.

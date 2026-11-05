@@ -67,21 +67,72 @@ extension AppState {
     }
     #endif
 
-    /// Open a FITS file in the right viewer. Plain 2D images go to the FITS
-    /// Viewer; NAXIS≥3 files prompt for 2D vs Cube (spectral cubes default
-    /// to Cube). Detection reads only the header. Fire-and-forget for UI
-    /// clicks: the viewer keeps a tab that fails to load, with its error and
-    /// Retry. MCP callers use `openAstronomyFITSAwaitingChoice`, which waits
-    /// for the load and reports its failure instead.
+    /// Where a file of the person's opens (plan 56): Spec Viewer, or one of
+    /// the astronomy viewers.
+    enum FileViewer: Equatable, Sendable {
+        case astronomy(AstronomyViewerChoice)
+        case spec
+    }
+
+    /// Opens a file of the person's in the viewer it is for — from Research,
+    /// Storage, the file browser or the Open As sheet (plan 56): a spectrum in
+    /// Spec Viewer, any other FITS file in the FITS Viewer, a cube in Cube
+    /// Viewer once the person has chosen (the Open As sheet asks); `viewer`
+    /// names one instead. The app runs the open on its own hosts, not a
+    /// screen: a screen's task that cancelled itself left a tab with nothing
+    /// in it (the person's report, 2026-11-05). A tab whose file will not
+    /// load stays, with its error and Retry.
     @discardableResult
-    func openAstronomyFITS(url: URL, viewer: AstronomyViewerChoice? = nil) -> Task<Void, Never> {
+    func open(_ url: URL, in viewer: FileViewer? = nil) -> Task<Void, Never> {
         Task {
-            switch await astronomyRoute(for: url, viewer: viewer) {
-            case .fits?: dispatch(.openFITS(url: url))
-            case .cube?: dispatch(.openCube(url: url))
-            case nil: pendingViewerChoiceURL = url
+            let chosen: FileViewer?
+            if let viewer { chosen = viewer } else { chosen = await fileViewer(for: url) }
+            switch chosen {
+            case .spec?:
+                #if os(macOS)
+                await openInSpecViewer(url).value
+                #endif
+            case .astronomy(.fits)?:
+                #if os(macOS)
+                navigateTo(.fitsViewer)
+                await fitsTabHost.openFile(url: url)
+                #else
+                pendingFITSURL = url
+                navigateTo(.fitsViewer)
+                #endif
+            case .astronomy(.cube)?:
+                #if os(macOS)
+                navigateTo(.cubeViewer)
+                await cubeTabHost.openFile(url: url)
+                #endif
+            case nil:
+                pendingViewerChoiceURL = url
             }
         }
+    }
+
+    /// The viewer `url`'s content is for, from its headers alone; nil when
+    /// the person chooses (a cube may be read as images too).
+    func fileViewer(for url: URL) async -> FileViewer? {
+        #if os(macOS)
+        let ext = url.pathExtension.lowercased()
+        if !FileHelper.isFITS(ext), SpecViewerModel.fileExtensions.contains(ext) { return .spec }
+        #endif
+        switch await Self.fitsContent(url) {
+        case .cube: return nil
+        #if os(macOS)
+        case .spectrum: return .spec
+        #endif
+        default: return .astronomy(.fits)
+        }
+    }
+
+    /// Open a FITS file in the right viewer, by the router: what the screens'
+    /// buttons call. MCP callers use `openAstronomyFITSAwaitingChoice`, which
+    /// waits for the load and reports its failure instead.
+    @discardableResult
+    func openAstronomyFITS(url: URL, viewer: AstronomyViewerChoice? = nil) -> Task<Void, Never> {
+        open(url, in: viewer.map(FileViewer.astronomy))
     }
 
     /// Which viewer a file opens in — decided once for the UI and the
@@ -98,10 +149,8 @@ extension AppState {
     func loadForAgent(url: URL, in viewer: AstronomyViewerChoice) async throws -> AstronomyOpenOutcome {
         switch viewer {
         case .fits:
-            pendingFITSURL = nil
             return try await loadNow(url: url, in: fitsTabHost, mode: .fitsViewer, as: viewer)
         case .cube:
-            pendingCubeURL = nil
             return try await loadNow(url: url, in: cubeTabHost, mode: .cubeViewer, as: viewer)
         }
     }
@@ -154,26 +203,32 @@ extension AppState {
         #endif
     }
 
-    func openPendingViewerChoiceAsFITS() {
-        guard let url = pendingViewerChoiceURL else { return }
+    @discardableResult
+    func openPendingViewerChoiceAsFITS() -> Task<Void, Never>? {
+        guard let url = pendingViewerChoiceURL else { return nil }
         pendingViewerChoiceURL = nil
-        dispatch(.openFITS(url: url))
+        return open(url, in: .astronomy(.fits))
     }
 
-    func openPendingViewerChoiceAsCube() {
-        guard let url = pendingViewerChoiceURL else { return }
+    @discardableResult
+    func openPendingViewerChoiceAsCube() -> Task<Void, Never>? {
+        guard let url = pendingViewerChoiceURL else { return nil }
         pendingViewerChoiceURL = nil
-        dispatch(.openCube(url: url))
+        return open(url, in: .astronomy(.cube))
     }
 
-    /// Header-only test for whether a FITS file is a spectral cube (NAXIS≥3),
-    /// so it routes to the Cube Viewer. Internal so the Research detail view can
-    /// label its Open button with the same decision the router will make.
-    nonisolated static func fitsIsCube(_ url: URL) async -> Bool {
+    /// What a FITS file holds, from its headers alone (plan 56), so Research
+    /// names its button with the viewer the router will pick.
+    nonisolated static func fitsContent(_ url: URL) async -> FITSContent {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let source = try? LocalFileCubeSource(url: url),
-              let hdus = try? await FITSCube.parseStructure(source: source) else { return false }
-        return !FITSCube.findCubeHDUs(hdus).isEmpty
+              let hdus = try? await FITSCube.parseStructure(source: source) else { return .nothing }
+        return FITSContent.of(hdus)
+    }
+
+    /// Whether a FITS file is a spectral cube (NAXIS≥3).
+    nonisolated static func fitsIsCube(_ url: URL) async -> Bool {
+        await fitsContent(url) == .cube
     }
 }

@@ -21,15 +21,24 @@ struct WCSImageSpectrumReader: SpectrumReading {
         ctype.isEmpty || spectralTypes.contains { ctype.hasPrefix($0) }
     }
 
+    /// The axis's length: an image of one row, or of one dimension.
+    private static func length(_ h: FITSHeader) -> Int {
+        h.naxis == 1 || h.int("NAXIS2", fallback: 1) == 1 ? h.naxis1 : 0
+    }
+
+    func recognises(_ hdu: FITSHDUnit) -> Bool {
+        let h = hdu.header
+        guard !hdu.isTable, !hdu.isCompressed, h.naxis >= 1, h.naxis <= 2 else { return false }
+        return Self.length(h) > 1 && h.contains("CRVAL1") && (h.contains("CDELT1") || h.contains("CD1_1"))
+            && Self.isSpectral(ctype: (h.text("CTYPE1") ?? "").uppercased()) && !h.contains("COL1")
+    }
+
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]? {
         let h = hdu.header
-        guard !hdu.isTable, !hdu.isCompressed, h.naxis >= 1, h.naxis <= 2 else { return nil }
-        let length = h.naxis == 1 || h.int("NAXIS2", fallback: 1) == 1 ? h.naxis1 : 0
+        let length = Self.length(h)
         let ctype = (h.text("CTYPE1") ?? "").uppercased()
         let base = String(ctype.prefix(4)).trimmingCharacters(in: .init(charactersIn: "-"))
-        guard length > 1, h.contains("CRVAL1"), h.contains("CDELT1") || h.contains("CD1_1"),
-              Self.isSpectral(ctype: ctype),
-              !h.contains("COL1"),
+        guard recognises(hdu),
               hdu.dataOffset + hdu.dataLength <= data.count,
               let flux = try? FITSParser.decodeDoubles(data[hdu.dataOffset..<(hdu.dataOffset + hdu.dataLength)],
                                                       bitpix: h.bitpix, count: length,

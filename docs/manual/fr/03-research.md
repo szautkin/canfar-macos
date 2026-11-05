@@ -67,7 +67,8 @@ Ses boutons :
 
 | Bouton | Ce qu’il fait |
 |---|---|
-| **Ouvrir dans la Visionneuse FITS** | Ouvre le fichier dans la [Visionneuse FITS](04-fits-viewer.md). Pour un cube, il devient **Ouvrir dans la visionneuse de cubes** ; pour un fichier qui n’est pas FITS, **Ouvrir le fichier** l’ouvre dans son app habituelle. |
+| **Ouvrir dans la Visionneuse FITS** | Ouvre le fichier dans la visionneuse qui lui convient : la [Visionneuse FITS](04-fits-viewer.md) pour une image ou une table, **Ouvrir dans la visionneuse de cubes** pour un cube, **Ouvrir dans la Visionneuse Spec** pour un spectre, comme un `_x1d` de HST. Pour un fichier qui n’est pas FITS, **Ouvrir le fichier** l’ouvre dans son app habituelle. |
+| **Ouvrir dans** | Le fichier dans une autre visionneuse : tout fichier FITS dans la Visionneuse FITS ; un cube dans la [visionneuse de cubes](05-cube-viewer.md) ; un spectre dans la [Visionneuse Spec](17-spec-viewer.md). |
 | **Afficher dans le Finder** | Montre ses fichiers sur ce Mac dans le Finder, sélectionnés ensemble. |
 | **Voir sur le CADC** | La page de l’observation sur le site du CADC. |
 | **Découper…** | L’[éditeur de découpe](02-search.md#découpes). |

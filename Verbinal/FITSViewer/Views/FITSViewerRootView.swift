@@ -38,11 +38,6 @@ struct FITSViewerRootView: View {
         }
         .environment(\.fitsToast, toastManager)
         .toast(toastManager)
-        .task(id: appState.pendingFITSURL) {
-            guard let url = appState.pendingFITSURL else { return }
-            appState.pendingFITSURL = nil
-            await tabHost.openFile(url: url)
-        }
         .onChange(of: tabHost.activeTab?.pendingToast) { _, message in
             guard let message else { return }
             toastManager.show(message)

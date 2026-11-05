@@ -20,13 +20,23 @@ import Foundation
 struct RowsImageSpectrumReader: SpectrumReading {
     let name = "Image of rows"
 
+    /// Each row's name card, `COLn`; nil unless every row has one.
+    private static func rowNames(_ header: FITSHeader) -> [FITSCard]? {
+        let names = (1...max(header.naxis2, 1)).compactMap { index in header.orderedCards.first { $0.keyword == "COL\(index)" } }
+        return names.count == header.naxis2 ? names : nil
+    }
+
+    func recognises(_ hdu: FITSHDUnit) -> Bool {
+        let header = hdu.header
+        guard !hdu.isTable, !hdu.isCompressed, header.naxis == 2, header.naxis2 >= 2, header.naxis1 > 1,
+              let names = Self.rowNames(header) else { return false }
+        return names.contains { Self.isWavelength($0.value) }
+    }
+
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]? {
         let header = hdu.header
-        guard !hdu.isTable, !hdu.isCompressed, header.naxis == 2 else { return nil }
         let rows = header.naxis2, width = header.naxis1
-        let names = (1...max(rows, 1)).map { index in header.orderedCards.first { $0.keyword == "COL\(index)" } }
-        guard rows >= 2, width > 1, names.allSatisfy({ $0 != nil }),
-              names.contains(where: { Self.isWavelength($0!.value) }),
+        guard recognises(hdu), let names = Self.rowNames(header),
               hdu.dataOffset + hdu.dataLength <= data.count,
               let values = try? FITSParser.decodeDoubles(data[hdu.dataOffset..<(hdu.dataOffset + hdu.dataLength)],
                                                         bitpix: header.bitpix, count: rows * width,
@@ -41,7 +51,7 @@ struct RowsImageSpectrumReader: SpectrumReading {
         let medium = SpectrumHeader.medium(headers)
 
         var choices: [SpectrumChoice] = []
-        for group in Self.groups(names.map { ($0!.value.trimmingCharacters(in: .whitespaces), $0!.comment) }) {
+        for group in Self.groups(names.map { ($0.value.trimmingCharacters(in: .whitespaces), $0.comment) }) {
             let wave = row(group.wavelength)
             guard let guess = SpectralUnitGuess.guess(values: wave, instrument: observation.instrument) else { continue }
             let flux = group.flux.map(row) ?? Array(repeating: .nan, count: width)

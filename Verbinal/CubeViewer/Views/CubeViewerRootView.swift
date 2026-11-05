@@ -43,11 +43,6 @@ struct CubeViewerRootView: View {
         .sheet(isPresented: Binding(get: { model.showGuide }, set: { model.showGuide = $0 })) {
             CubeGuideView()
         }
-        .task(id: appState.pendingCubeURL) {
-            guard let url = appState.pendingCubeURL else { return }
-            appState.pendingCubeURL = nil
-            await tabHost.openFile(url: url)
-        }
         .task(id: model.toast) {
             guard model.toast != nil else { return }
             try? await Task.sleep(for: .seconds(6))

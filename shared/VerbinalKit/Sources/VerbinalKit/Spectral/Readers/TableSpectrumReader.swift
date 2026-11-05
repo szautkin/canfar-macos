@@ -15,8 +15,13 @@ import Foundation
 struct TableSpectrumReader: SpectrumReading {
     let name = "FITS table"
 
+    func recognises(_ hdu: FITSHDUnit) -> Bool {
+        guard hdu.isTable, let table = FITSBinaryTable(header: hdu.header) else { return false }
+        return FITSSpectrum.columns(of: table) != nil
+    }
+
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]? {
-        guard hdu.isTable, let table = FITSBinaryTable(header: hdu.header) else { return nil }
+        guard recognises(hdu), let table = FITSBinaryTable(header: hdu.header) else { return nil }
         let end = min(data.count, hdu.dataOffset + table.rows * table.rowBytes)
         guard hdu.dataOffset < end,
               let found = FITSSpectrum.read(table, rows: data.subdata(in: hdu.dataOffset..<end)) else { return nil }
