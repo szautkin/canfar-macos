@@ -97,7 +97,7 @@ final class SpecExportTests: XCTestCase {
         XCTAssertEqual(figure.marks.count, 1)
         let around = try SpecFigure.make(model: model, region: .mark("m1"), marks: [line], style: style)
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: around.legend)["Region"], String(localized: "Around Hα"))
-        XCTAssertTrue(FigureAttribution.text.hasPrefix("Made with Verbinal"), FigureAttribution.text)
+        XCTAssertTrue(FigureAttribution.text.hasPrefix("Exported from Verbinal"), FigureAttribution.text)
         let renderer = ImageRenderer(content: figure)
         renderer.scale = 1
         let image = try XCTUnwrap(renderer.cgImage)

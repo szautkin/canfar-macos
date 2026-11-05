@@ -130,11 +130,11 @@ extension FigurePlate where Bar == EmptyView {
     }
 }
 
-/// Who made a figure: Verbinal and its version, on every plate.
+/// Where a figure was exported from: Verbinal and its version, on every plate.
 enum FigureAttribution {
     static var text: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        return String(localized: "Made with Verbinal \(version)").trimmingCharacters(in: .whitespaces)
+        return String(localized: "Exported from Verbinal \(version)").trimmingCharacters(in: .whitespaces)
     }
 
     /// When a figure was made, as its plate says it.

@@ -156,7 +156,7 @@ de l’image.
 | **Police** | **Sans**, **Mono** ou **Serif** |
 | **Couleur du texte** | **Auto**, **Blanc**, **Noir**, **Cyan** ou **Ambre** |
 | **Échelle du texte** | Un curseur |
-| **Annotations (en-tête + légende)** | Un en-tête — l’objet, l’instrument, le fichier et quand la figure a été faite — une légende de ce qu’elle montre, et d’où viennent les données — l’observation de CADC et son identifiant d’éditeur pour un fichier de Recherche, votre stockage CANFAR ou ce Mac, avec le programme quand le fichier le nomme — terminée par « Réalisé avec Verbinal » |
+| **Annotations (en-tête + légende)** | Un en-tête — l’objet, l’instrument, le fichier et quand la figure a été faite — une légende de ce qu’elle montre, et d’où viennent les données — l’observation de CADC et son identifiant d’éditeur pour un fichier de Recherche, votre stockage CANFAR ou ce Mac, avec le programme quand le fichier le nomme — terminée par « Exporté depuis Verbinal » |
 | **Marques** | Vos marques sur la figure |
 | **Arrière-plan transparent** | Pour une figure posée sur autre chose |
 

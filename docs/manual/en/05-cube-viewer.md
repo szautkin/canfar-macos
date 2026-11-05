@@ -81,7 +81,7 @@ the FITS Viewer: **Theme**, **Font**, **Text color**, **Text scale**, **Annotati
 **Marks** and **Transparent background**, then **PNG 2×**, **PNG 4×** or **PDF…**. Figures are saved in
 your Downloads folder. Every viewer's figure has the same plate: the object and what it is at the top,
 with the file and when the figure was made; a legend of what it shows; where the data came from; and
-"Made with Verbinal".
+"Exported from Verbinal".
 
 ## The guide
 

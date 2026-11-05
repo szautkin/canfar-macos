@@ -486,6 +486,16 @@
         }
       }
     },
+    "Exported from Verbinal %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporté depuis Verbinal %@"
+          }
+        }
+      }
+    },
     "Figure" : {
       "localizations" : {
         "fr" : {
@@ -652,16 +662,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Raies"
-          }
-        }
-      }
-    },
-    "Made with Verbinal %@" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réalisé avec Verbinal %@"
           }
         }
       }

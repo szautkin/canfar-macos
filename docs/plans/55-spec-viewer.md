@@ -1124,8 +1124,7 @@ for User Interface Design*, nngroup.com/articles/ten-usability-heuristics/), as 
   (`SpectrumTable`) and reads back.
 - One plate for every viewer's figure (`FigurePlate`; the person: "consistent form and attributes… missed
   app name? export context"): the title and what it is, with the file and when it was made at the top;
-  the figure; labelled values — for a spectrum, what of it was exported (region, range); and "Made with
-  Verbinal" and its version. The FITS image, FITS table, Cube and Spec figures all use it, and serif is
+  the figure; labelled values — for a spectrum, what of it was exported (region, range); and "Exported from Verbinal" and its version. The FITS image, FITS table, Cube and Spec figures all use it, and serif is
   STIX Two on each.
 - For assistants: `set_spec_view` `zoom`, `tool`, `markFilter`, `clearMarkFilter`, `stepMark`;
   `list_spectrum_annotations` `query`, `kind`, `author`, `allSources`; `get_spec_view` reports the tool, the
