@@ -168,4 +168,30 @@ final class SpecEntryPointsTests: XCTestCase {
         let notCube = try await call(state, "open_spectrum", #"{"fromViewer":"fits","mark":"region-1"}"#)
         XCTAssertFalse(notCube.ok, "a mark's region is a cube's")
     }
+
+    /// get_spec_image: the plot as shown, drawn as its figures are.
+    func testAnAssistantSeesThePlotAsShown() async throws {
+        let state = AppState()
+        let none = try await call(state, "get_spec_image", "{}")
+        XCTAssertFalse(none.ok)
+        XCTAssertTrue(none.text.contains("notOpen"), none.text)
+
+        let spectrum = try FITSTestFixtures.writeSpectrumTable()
+        defer { try? FileManager.default.removeItem(at: spectrum) }
+        _ = await state.specViewer.open(spectrum)
+        for _ in 0..<60 where state.specViewer.plot == nil { try await Task.sleep(for: .milliseconds(50)) }
+        state.specViewer.display.lineLists = ["nebular"]
+        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "get_spec_image" })
+        let result = await tool.invoke(arguments: Data(#"{"maxPixels":800}"#.utf8), context: context)
+        guard case .image(let data, let mime, let caption) = result else { return XCTFail("\(result)") }
+        XCTAssertFalse(data.isEmpty)
+        XCTAssertTrue(mime.hasPrefix("image/"), mime)
+        let facts = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data((caption ?? "").utf8)) as? [String: Any])
+        XCTAssertEqual(facts["file"] as? String, spectrum.lastPathComponent)
+        XCTAssertEqual(facts["lineLists"] as? [String], ["nebular"])
+        XCTAssertNotNil(facts["spectralUnit"] as? String)
+        let picture = try XCTUnwrap(facts["picture"] as? [String: Any])
+        XCTAssertLessThanOrEqual(picture["width"] as? Int ?? .max, 800)
+        try data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("spec-look/get-spec-image.\(mime.hasSuffix("png") ? "png" : "jpg")"))
+    }
 }

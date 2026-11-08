@@ -157,6 +157,7 @@ every later agent is told; **read** = pure data.
 | Cube Viewer ▸ spectrum probe ▸ Send to Spec Viewer | `open_spectrum` `fromViewer: "cube"` | live |
 | Cube Viewer ▸ a circle's or box's menu ▸ Send Its Spectrum to Spec Viewer (its spaxels' mean) | `open_spectrum` `fromViewer: "cube"` + `mark` | live |
 | The sources open, what was read, the display | `get_spec_view` | read |
+| See the plot as shown (units, ±1σ, marks, line lists, band) | `get_spec_image` (`maxPixels`) | read |
 | Select a source; Spectrum (a file's other spectra) | `set_spec_view` `source`, `choice` | live |
 | Spectral unit and Flux unit menus | `set_spec_view` `spectralUnit`, `fluxUnit` | live |
 | Zoom, pan, the overview's window (drag, resize, draw a new one), Fit | `set_spec_view` `range`, `fit` | live |

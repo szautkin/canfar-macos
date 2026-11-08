@@ -200,6 +200,7 @@ enum AIGuideCatalog {
         // Cube Viewer
         "open_spectrum": "spectra",
         "get_spec_view": "spectra",
+        "get_spec_image": "spectra",
         "set_spec_view": "spectra",
         "get_spectrum": "spectra",
         "close_spectrum": "spectra",

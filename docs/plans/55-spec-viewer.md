@@ -872,6 +872,9 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     DS9's and CARTA's default), from its menu and `open_spectrum` `mark`. It reads cubes held in memory
     only, as the probe does. A sum or a flux with the beam is the `cube_region_spectrum` analysis's.
 - 1.6 MCP read and live tools, `get_spec_image`, AX targets, parity rows.
+  - `get_spec_image` built 2026-11-08: the plot as shown, drawn by the figures' own `SpecFigure` (one drawing)
+    in the person's figure style on an opaque page, with its legend and marks, and a caption of the source,
+    units, range, z, line lists, band and marks.
 
 **Tier 2 — CANFAR analyses and the environment check (the tracer bullet)**
 - 2.1 `AnalysisDescriptor`, its registry and `AnalysisRunner`; schema and manual generation; `FixtureEngine`.

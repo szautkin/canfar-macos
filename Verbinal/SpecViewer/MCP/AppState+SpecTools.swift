@@ -12,7 +12,7 @@ import VerbinalKit
 extension AppState {
     func makeSpecViewerTools() -> [any AITool] {
         [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
-         ExportSpectrumTool(), makeListLineListsTool()] + makeSpecMarkTools() + makeSpecProjectTools()
+         ExportSpectrumTool(), makeListLineListsTool(), makeGetSpecImageTool()] + makeSpecMarkTools() + makeSpecProjectTools()
     }
 
     private func specSnapshot() -> SpecViewSnapshot {
