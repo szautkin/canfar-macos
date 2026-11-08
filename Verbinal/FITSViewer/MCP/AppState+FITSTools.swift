@@ -159,11 +159,11 @@ extension AppState {
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             return try await MainActor.run {
                 if self.fitsTabHost.activeTab?.table != nil {
-                    throw ToolFailureReason.targetNotResolved(GetFITSSpectrumTool.tableShown)
+                    throw ToolFailureReason.notOpen(GetFITSSpectrumTool.tableShown)
                 }
                 guard let tab = self.fitsTabHost.activeTab, tab.isLoaded, let hdu = tab.selectedHDU,
                       let rendered = tab.renderedImage, let viewport = tab.displayTransform(canvasSize: tab.lastCanvasSize) else {
-                    throw ToolFailureReason.targetNotResolved("No image is on screen in the FITS Viewer — open one first")
+                    throw ToolFailureReason.notOpen("No image is on screen in the FITS Viewer — open one first")
                 }
                 guard var snapshot = FITSViewSnapshot.make(
                     rendered: rendered, viewport: viewport, naxis2: hdu.header.naxis2,
@@ -204,15 +204,15 @@ extension AppState {
         ViewerImageTool.window { @MainActor [weak self] maxSide in
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             guard let front = WindowCapture.frontWindow else {
-                throw ToolFailureReason.targetNotResolved("No Verbinal window is showing to capture")
+                throw ToolFailureReason.notOpen("No Verbinal window is showing to capture")
             }
             let window = WindowCapture.shown(front)
             guard let view = window.contentView else {
-                throw ToolFailureReason.targetNotResolved("No Verbinal window is showing to capture")
+                throw ToolFailureReason.notOpen("No Verbinal window is showing to capture")
             }
             let screen = await WindowCapture.composited(window, maxSide: maxSide)
             guard let image = screen ?? WindowCapture.image(of: view, maxSide: maxSide) else {
-                throw ToolFailureReason.targetNotResolved("No Verbinal window is showing to capture")
+                throw ToolFailureReason.notOpen("No Verbinal window is showing to capture")
             }
             return ViewerPicture(image: image, caption: [
                 "window": .string(window.title.isEmpty ? front.title : window.title),
@@ -229,9 +229,9 @@ extension AppState {
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
             return try await MainActor.run {
                 guard let tab = self.fitsTabHost.activeTab, let hdu = tab.selectedHDU else {
-                    throw ToolFailureReason.targetNotResolved("No FITS image is open in the viewer")
+                    throw ToolFailureReason.notOpen("No FITS image is open in the viewer")
                 }
-                guard tab.table == nil else { throw ToolFailureReason.targetNotResolved(GetFITSSpectrumTool.tableShown) }
+                guard tab.table == nil else { throw ToolFailureReason.notOpen(GetFITSSpectrumTool.tableShown) }
                 guard let result = tab.probePixel(x: x, y: y) else {
                     throw ToolFailureReason.invalidArgument(
                         "pixel (\(x), \(y)) outside \(hdu.header.naxis1)×\(hdu.header.naxis2)")

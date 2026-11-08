@@ -139,7 +139,7 @@ struct CubeFigureRequest: Codable, Sendable, Equatable {
 @MainActor
 func exportCubeFigureHeadless(model: CubeViewerModel, request: CubeFigureRequest, marks: [Mark]) throws -> URL {
     guard model.hasData else {
-        throw ToolFailureReason.targetNotResolved(
+        throw ToolFailureReason.notOpen(
             "No cube is open in the Cube Viewer — call open_cube, then navigate_to(mode: cubeViewer).")
     }
     let style = FigureStyle.stored(keys: .cube).overridden(marks: request.marks)

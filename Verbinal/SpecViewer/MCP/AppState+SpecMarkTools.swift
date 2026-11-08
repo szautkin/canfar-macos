@@ -101,7 +101,7 @@ extension AppState {
             specViewer.selectedID = source.id
         }
         guard let target = specViewer.markTarget, let shown = specViewer.shownSpectralUnit else {
-            return .failure(.targetNotResolved("No spectrum is open in Spec Viewer"))
+            return .failure(.notOpen("No spectrum is open in Spec Viewer"))
         }
         let unit: SpectralUnit
         if let text = args.unit {
@@ -155,7 +155,7 @@ extension AppState {
             guard let found = Self.source(key, in: model) else { throw ToolFailureReason.unknownTarget("No source “\(key)” is open in Spec Viewer") }
             return found
         } ?? model.selected
-        guard let source else { throw ToolFailureReason.targetNotResolved("No spectrum is open in Spec Viewer") }
+        guard let source else { throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer") }
         var unit = (source.id == model.selected?.id ? model.shownSpectralUnit : source.spectrum?.spectralUnit) ?? .angstroms
         if let text = args.unit {
             guard let named = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {

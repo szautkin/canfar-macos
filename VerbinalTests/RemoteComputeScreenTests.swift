@@ -113,13 +113,13 @@ final class RemoteComputeScreenTests: XCTestCase {
         let state = AppState(marks: MarkStore(persistence: nil), userImages: UserImageStore(persistence: nil))
         guard !state.isAuthenticated else { return }
         let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
-        guard case .failed(.targetNotResolved) = await state.makeShowComputeRunTool().invoke(arguments: Data("{}".utf8), context: ctx) else {
+        guard case .failed(.notOpen) = await state.makeShowComputeRunTool().invoke(arguments: Data("{}".utf8), context: ctx) else {
             return XCTFail()
         }
         guard case .failed(.invalidArgument) = await state.makeSetComputeSnippetTool().invoke(arguments: Data(#"{"code":" "}"#.utf8), context: ctx) else {
             return XCTFail()
         }
-        guard case .failed(.targetNotResolved) = await state.makeShowStorageFolderTool().invoke(arguments: Data("{}".utf8), context: ctx) else {
+        guard case .failed(.notOpen) = await state.makeShowStorageFolderTool().invoke(arguments: Data("{}".utf8), context: ctx) else {
             return XCTFail()
         }
         guard case .data = await state.makeGetComputeViewTool().invoke(arguments: Data("{}".utf8), context: ctx) else { return XCTFail() }

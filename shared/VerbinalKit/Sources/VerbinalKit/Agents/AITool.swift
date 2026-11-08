@@ -169,6 +169,12 @@ public enum ToolFailureReason: Sendable, Equatable, CustomStringConvertible {
     /// The session the person allowed has ended, for `why` (plan 34 S):
     /// a session is required again.
     case sessionEnded(why: String)
+    /// What the tool acts on is not open or not shown — no image, cube,
+    /// spectrum or project; a screen that needs the person signed in. The
+    /// message says what to open. Not `targetNotResolved`, which is a name
+    /// NED, SIMBAD and VizieR could not resolve, and said so to the
+    /// assistant whatever it carried (plan 55).
+    case notOpen(String)
 
     /// Bound a user- or server-supplied string before it goes onto the wire
     /// description, so an overlong or noisy value (a giant URI, a verbose
@@ -214,6 +220,7 @@ public enum ToolFailureReason: Sendable, Equatable, CustomStringConvertible {
             return "sessionDeclined: The person declined the session in Verbinal. Ask them in the conversation before calling start_session again."
         case .sessionEnded(let why):
             return "sessionRequired: \(why) Call start_session again, saying who you are and your purpose; the person allows it in Verbinal."
+        case .notOpen(let what): return "notOpen: \(Self.clip(what))"
         }
     }
 
@@ -246,6 +253,7 @@ public enum ToolFailureReason: Sendable, Equatable, CustomStringConvertible {
         case .sessionRequired: return "sessionRequired"
         case .sessionDeclined: return "sessionDeclined"
         case .sessionEnded: return "sessionEnded"
+        case .notOpen: return "notOpen"
         }
     }
 }

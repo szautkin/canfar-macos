@@ -503,7 +503,7 @@ struct ProbeCubeSpectrumTool: JSONReadTool {
 
     /// Reads the spectrum at (x, y). The closure caps the spectrum at
     /// 8192 values and sets `truncated` accordingly. Throws
-    /// `ToolFailureReason.targetNotResolved` when no cube is open;
+    /// `ToolFailureReason.notOpen` when no cube is open;
     /// other `ToolFailureReason`s (e.g. `invalidArgument` for an
     /// out-of-bounds pixel) pass through `invoke` typed.
     let probe: @Sendable (Args) async throws -> Output

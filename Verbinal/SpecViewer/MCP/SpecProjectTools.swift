@@ -319,7 +319,7 @@ extension AppState {
             schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)) { [weak self] _ in
             guard let self else { return .failure(.backendError("App state unavailable")) }
             return await MainActor.run {
-                guard let open = self.specViewer.projects.open else { return .failure(.targetNotResolved("No project is open")) }
+                guard let open = self.specViewer.projects.open else { return .failure(.notOpen("No project is open")) }
                 self.specViewer.closeProject()
                 self.logSpec("close_spec_project", "Closed the Spec Viewer project “\(open.entry.name)”")
                 return .success(SpecProjectTools.listing(self.specViewer))

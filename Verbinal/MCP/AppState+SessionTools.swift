@@ -142,7 +142,7 @@ extension AppState {
                     return LaunchFormShown(shown: false, tab: nil, image: nil, imageSource: nil)
                 }
                 guard self.isAuthenticated else {
-                    throw ToolFailureReason.targetNotResolved("the Portal needs the person signed in to CANFAR")
+                    throw ToolFailureReason.notOpen("the Portal needs the person signed in to CANFAR")
                 }
                 let trimmed = args.image?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let image = trimmed?.isEmpty == false ? trimmed : nil

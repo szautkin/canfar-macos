@@ -278,8 +278,8 @@ final class ParityToolsTests: XCTestCase {
         let noViewer = FITSGotoCoordinateTool(goTo: { _, _ in nil })
         let failed = await noViewer.invoke(
             arguments: argsData(["raDeg": 10.0, "decDeg": 20.0]), context: ctx())
-        guard case .failed(let reason) = failed, case .targetNotResolved = reason else {
-            return XCTFail("expected targetNotResolved, got \(failed)")
+        guard case .failed(let reason) = failed, case .notOpen = reason else {
+            return XCTFail("expected notOpen, got \(failed)")
         }
 
         let offImage = FITSGotoCoordinateTool(goTo: { _, _ in
@@ -314,11 +314,11 @@ final class ParityToolsTests: XCTestCase {
 
     func testProbeCubeSpectrumForwardsTypedFailure() async {
         let tool = ProbeCubeSpectrumTool(probe: { _ in
-            throw ToolFailureReason.targetNotResolved("No cube is open in the Cube Viewer")
+            throw ToolFailureReason.notOpen("No cube is open in the Cube Viewer")
         })
         let result = await tool.invoke(arguments: argsData(["x": 1, "y": 2]), context: ctx())
-        guard case .failed(let reason) = result, case .targetNotResolved = reason else {
-            return XCTFail("expected targetNotResolved, got \(result)")
+        guard case .failed(let reason) = result, case .notOpen = reason else {
+            return XCTFail("expected notOpen, got \(result)")
         }
     }
 

@@ -102,7 +102,7 @@ struct FITSAutoCutTool: AITool {
 
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         guard let cuts = await autoCut() else {
-            return .failed(.targetNotResolved("No FITS image is open in the viewer"))
+            return .failed(.notOpen("No FITS image is open in the viewer"))
         }
         do {
             let bytes = try JSONEncoder().encode(Output(
@@ -458,7 +458,7 @@ struct SearchAtCrosshairTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         switch await run() {
         case .rejected(let message):
-            return .failed(.targetNotResolved(message))
+            return .failed(.notOpen(message))
         case .applied(let ra, let dec):
             do {
                 let bytes = try JSONEncoder().encode(Output(applied: true, raDeg: ra, decDeg: dec))

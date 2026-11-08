@@ -41,7 +41,7 @@ extension AppState {
                                           fits: tab)
             }
             guard let tab = fitsTabHost.activeTab, tab.isLoaded, let file = tab.fileURL else {
-                throw ToolFailureReason.targetNotResolved("no FITS image is on screen — open one, or name a `target` file")
+                throw ToolFailureReason.notOpen("no FITS image is on screen — open one, or name a `target` file")
             }
             return ResolvedMarkTarget(viewer: .fits, target: .init(file: file, hdu: args.hdu ?? tab.selectedHDUIndex), fits: tab)
         case .cube:
@@ -54,7 +54,7 @@ extension AppState {
             }
             let cube = cubeViewer
             guard cube.hasData, let file = cube.fileURL else {
-                throw ToolFailureReason.targetNotResolved("no cube is on screen — open one, or name a `target` file")
+                throw ToolFailureReason.notOpen("no cube is on screen — open one, or name a `target` file")
             }
             return ResolvedMarkTarget(viewer: .cube, target: .init(file: file, hdu: nil), cube: cube)
         case .spec:
@@ -66,7 +66,7 @@ extension AppState {
                 return ResolvedMarkTarget(viewer: .spec, target: .init(file: named, hdu: nil), spec: open)
             }
             guard let source = specViewer.selected else {
-                throw ToolFailureReason.targetNotResolved("no spectrum is open in Spec Viewer — open one, or name a `target` file")
+                throw ToolFailureReason.notOpen("no spectrum is open in Spec Viewer — open one, or name a `target` file")
             }
             return ResolvedMarkTarget(viewer: .spec, target: .init(file: source.url, hdu: nil), spec: true)
         }

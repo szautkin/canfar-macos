@@ -26,7 +26,7 @@ extension AppState {
             return try await MainActor.run {
                 let model = self.cubeViewer
                 guard model.hasData else {
-                    throw ToolFailureReason.targetNotResolved("No cube is open in the Cube Viewer — open one first")
+                    throw ToolFailureReason.notOpen("No cube is open in the Cube Viewer — open one first")
                 }
                 let marks = model.markTarget.map { self.marks.marks(on: $0) } ?? []
                 guard let drawn = CubeViewPicture.render(model: model, marks: marks, maxSide: maxSide) else {
@@ -246,9 +246,9 @@ extension AppState {
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             return try await MainActor.run {
                 let cube = self.cubeViewer
-                guard cube.hasData else { throw ToolFailureReason.targetNotResolved("No cube is open in the Cube Viewer") }
+                guard cube.hasData else { throw ToolFailureReason.notOpen("No cube is open in the Cube Viewer") }
                 guard let means = cube.channelProfile, !means.isEmpty else {
-                    throw ToolFailureReason.targetNotResolved("This cube has no channel profile")
+                    throw ToolFailureReason.notOpen("This cube has no channel profile")
                 }
                 let spectral = cube.wcs?.spectral
                 // The spectrum's binning, by default to at most `profilePoints` values (plan 30 P).
@@ -306,7 +306,7 @@ extension AppState {
         let (x, y) = (args.x, args.y)
         let model = cubeViewer
         guard model.hasData else {
-            throw ToolFailureReason.targetNotResolved(
+            throw ToolFailureReason.notOpen(
                 "No cube is open in the Cube Viewer — call navigate_to(mode: cubeViewer) after open_cube, or open a cube first.")
         }
         guard x >= 0, y >= 0, x < model.nx, y < model.ny else {

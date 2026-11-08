@@ -56,4 +56,14 @@ final class ToolFailureReasonTests: XCTestCase {
         XCTAssertEqual(ToolFailureReason.clip(exactly, max: 10), exactly, "at-limit input is not truncated")
         XCTAssertTrue(ToolFailureReason.clip(String(repeating: "x", count: 11), max: 10).hasSuffix("… (truncated)"))
     }
+
+    /// "Nothing is open" is not a name the resolvers missed: it reads as
+    /// what it is (plan 55). A target name keeps its resolver advice.
+    func testNothingOpenIsNotAnUnresolvedName() {
+        let none = ToolFailureReason.notOpen("No cube is open in the Cube Viewer — open one first")
+        XCTAssertEqual(none.description, "notOpen: No cube is open in the Cube Viewer — open one first")
+        XCTAssertFalse(none.description.contains("NED"))
+        XCTAssertEqual(none.auditTag, "notOpen")
+        XCTAssertTrue(ToolFailureReason.targetNotResolved("M31x").description.contains("NED, SIMBAD or VizieR"))
+    }
 }

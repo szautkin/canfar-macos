@@ -86,8 +86,8 @@ final class FITSViewerParityToolsTests: XCTestCase {
     func testAutoCutDistinguishesNoImageFromApplied() async throws {
         let closed = FITSAutoCutTool(autoCut: { nil })
         let failed = await closed.invoke(arguments: Data("{}".utf8), context: ctx())
-        guard case .failed(let reason) = failed, case .targetNotResolved = reason else {
-            return XCTFail("expected targetNotResolved, got \(failed)")
+        guard case .failed(let reason) = failed, case .notOpen = reason else {
+            return XCTFail("expected notOpen, got \(failed)")
         }
 
         let open = FITSAutoCutTool(autoCut: { .init(min: 12.5, max: 980.0) })
@@ -155,8 +155,8 @@ final class FITSViewerParityToolsTests: XCTestCase {
     func testSearchAtCrosshairMapsRejectionAndCoordinates() async throws {
         let noCrosshair = SearchAtCrosshairTool(run: { .rejected("No crosshair") })
         let failed = await noCrosshair.invoke(arguments: Data("{}".utf8), context: ctx())
-        guard case .failed(let reason) = failed, case .targetNotResolved = reason else {
-            return XCTFail("expected targetNotResolved, got \(failed)")
+        guard case .failed(let reason) = failed, case .notOpen = reason else {
+            return XCTFail("expected notOpen, got \(failed)")
         }
 
         let ok = SearchAtCrosshairTool(run: { .applied(raDeg: 10.68, decDeg: 41.27) })

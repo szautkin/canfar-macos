@@ -80,7 +80,7 @@ final class PortalLayoutTests: XCTestCase {
 
         if !state.isAuthenticated {
             let refused = await state.makeShowLaunchFormTool().invoke(arguments: Data(#"{"tab":"advanced"}"#.utf8), context: ctx())
-            guard case .failed(.targetNotResolved) = refused else { return XCTFail("\(refused)") }
+            guard case .failed(.notOpen) = refused else { return XCTFail("\(refused)") }
             XCTAssertNil(state.launchFormRequest)
         }
         let badTab = await state.makeShowLaunchFormTool().invoke(arguments: Data(#"{"tab":"gpu"}"#.utf8), context: ctx())

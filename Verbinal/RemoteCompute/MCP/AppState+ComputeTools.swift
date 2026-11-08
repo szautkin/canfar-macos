@@ -123,7 +123,7 @@ extension AppState {
     /// An agent's screen that needs the person signed in to CANFAR.
     func requireSignInFor(_ screen: String) throws {
         guard isAuthenticated, !username.isEmpty else {
-            throw ToolFailureReason.targetNotResolved("\(screen) needs the person signed in to CANFAR")
+            throw ToolFailureReason.notOpen("\(screen) needs the person signed in to CANFAR")
         }
     }
 

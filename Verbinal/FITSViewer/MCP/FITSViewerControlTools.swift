@@ -213,7 +213,7 @@ struct FITSGotoCoordinateTool: AITool {
             return .failed(.invalidArgument("\(error)"))
         }
         guard let result = await goTo(args.raDeg, args.decDeg) else {
-            return .failed(.targetNotResolved("No FITS image with a WCS solution is open"))
+            return .failed(.notOpen("No FITS image with a WCS solution is open"))
         }
         let position = String(format: "(%.4f, %.4f)", args.raDeg, args.decDeg)
         let body: Output
@@ -270,7 +270,7 @@ struct ProbeFITSPixelTool: JSONReadTool {
         """#
     )
 
-    /// The wiring closure throws `ToolFailureReason.targetNotResolved`
+    /// The wiring closure throws `ToolFailureReason.notOpen`
     /// when no FITS image is open; `handle` forwards it as-is so the
     /// agent gets the typed failure.
     let probe: @Sendable (Int, Int) async throws -> Output

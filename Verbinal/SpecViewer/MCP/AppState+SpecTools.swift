@@ -61,7 +61,7 @@ extension AppState {
         switch viewer {
         case "fits":
             guard let tab = fitsTabHost.activeTab, tab.table?.spectrum != nil, let url = tab.fileURL else {
-                return .failure(.targetNotResolved("The FITS Viewer shows no table with a spectrum"))
+                return .failure(.notOpen("The FITS Viewer shows no table with a spectrum"))
             }
             await openInSpecViewer(url, choiceID: "hdu\(tab.selectedHDUIndex)").value
             logSpec("open_spectrum", "Opened \(url.lastPathComponent) from the FITS Viewer in Spec Viewer")
@@ -74,7 +74,7 @@ extension AppState {
                 }
                 mark = found
             }
-            if let why = await sendCubeSpectrumToSpecViewer(mark: mark) { return .failure(.targetNotResolved(why)) }
+            if let why = await sendCubeSpectrumToSpecViewer(mark: mark) { return .failure(.notOpen(why)) }
             logSpec("open_spectrum", mark == nil ? "Sent the Cube Viewer's spectrum probe to Spec Viewer"
                     : "Sent a cube region's mean spectrum to Spec Viewer")
         default:
@@ -242,9 +242,9 @@ extension AppState {
             return try await MainActor.run {
                 let model = self.specViewer
                 guard let source = args.source.map({ Self.source($0, in: model) }) ?? model.selected else {
-                    throw ToolFailureReason.targetNotResolved(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer")
+                    throw ToolFailureReason.notOpen(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer")
                 }
-                guard var spectrum = source.spectrum else { throw ToolFailureReason.targetNotResolved("\(source.title) holds no spectrum") }
+                guard var spectrum = source.spectrum else { throw ToolFailureReason.notOpen("\(source.title) holds no spectrum") }
                 if args.units != "file", source.id == model.selected?.id, let plot = model.plot, plot.sourceID == source.id {
                     spectrum = plot.spectrum
                 }
@@ -268,7 +268,7 @@ extension AppState {
             return await MainActor.run {
                 let model = self.specViewer
                 guard let source = args.source.map({ Self.source($0, in: model) }) ?? model.selected else {
-                    return .failure(.targetNotResolved(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer"))
+                    return .failure(.notOpen(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer"))
                 }
                 model.close(source.id)
                 self.logSpec("close_spectrum", "Closed \(source.title) in Spec Viewer")
