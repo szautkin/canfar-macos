@@ -208,6 +208,7 @@ enum AIGuideCatalog {
         "export_spectrum": "spectra",
         "list_line_lists": "spectra",
         "list_spec_projects": "spectra",
+        "find_spectrum_files": "spectra",
         "create_spec_project": "spectra",
         "copy_spec_project_to_storage": "spectra",
         "remove_spec_project_from_mac": "spectra",

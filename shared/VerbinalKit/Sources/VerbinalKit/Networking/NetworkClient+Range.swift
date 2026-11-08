@@ -34,17 +34,28 @@ extension NetworkClient {
         precondition(offset >= 0 && length > 0, "a range starts at 0 or later and asks for at least a byte")
         var request = try makeRequest(urlString, method: "GET", timeout: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("bytes=\(offset)-\(offset + length - 1)", forHTTPHeaderField: "Range")
-        return try await retryUnauthorized(original: request) { try await self.getRangeOnce($0, offset: offset, length: length) }
-    }
-
-    private func getRangeOnce(_ request: URLRequest, offset: Int, length: Int) async throws -> RangeRead {
-        let (bytes, response): (URLSession.AsyncBytes, URLResponse)
-        do {
-            (bytes, response) = try await session.recordedBytes(for: request, in: ledger)
-        } catch {
-            throw mapTransferCancellation(error)
+        return try await retryUnauthorized(original: request) { request in
+            do {
+                return try await self.session.rangeRead(request, offset: offset, length: length, in: self.ledger)
+            } catch {
+                throw self.mapTransferCancellation(error)
+            }
         }
+    }
+}
+
+extension URLSession {
+    /// `length` bytes of `request`'s file from `offset` — its `Range` is set
+    /// here — streamed, recorded in `ledger`: the one reading of a range, for
+    /// the network client and for the archive's downloads alike (plan 55 1.5,
+    /// a file's headers read where it is). A 200 is the whole file: its start
+    /// is the range only when the range began there. Past the end (416), no bytes.
+    public func rangeRead(_ request: URLRequest, offset: Int, length: Int,
+                          in ledger: RequestLedger = .shared) async throws -> RangeRead {
+        precondition(offset >= 0 && length > 0, "a range starts at 0 or later and asks for at least a byte")
+        var request = request
+        request.setValue("bytes=\(offset)-\(offset + length - 1)", forHTTPHeaderField: "Range")
+        let (bytes, response) = try await recordedBytes(for: request, in: ledger)
         guard let http = response as? HTTPURLResponse else { throw NetworkError.invalidResponse }
         defer { bytes.task.cancel() }
         switch http.statusCode {
@@ -53,7 +64,6 @@ extension NetworkClient {
                              totalBytes: Self.contentRangeTotal(http), honoredRange: true)
         case 200:
             let total = http.expectedContentLength > 0 ? Int(http.expectedContentLength) : nil
-            // The whole file: its start is the range only when the range began there.
             let data = offset == 0 ? try await Self.read(bytes, upTo: length) : Data()
             return RangeRead(data: data, totalBytes: total, honoredRange: false)
         case 416:

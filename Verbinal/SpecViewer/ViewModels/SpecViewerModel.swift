@@ -86,7 +86,7 @@ final class SpecViewerModel {
     var selected: SpecSource? { sources.first { $0.id == selectedID } ?? sources.first }
 
     /// Files Spec Viewer offers to open.
-    static let fileExtensions = ["fits", "fit", "fts", "csv", "ecsv", "txt", "dat"]
+    static let fileExtensions = SpectrumFile.fileExtensions
 
     // MARK: - Opening
 

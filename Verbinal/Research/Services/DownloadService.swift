@@ -35,6 +35,37 @@ actor DownloadService {
         self.caom2 = caom2
     }
 
+    // MARK: - A file's headers, read where it is (plan 55 1.5)
+
+    /// A source that reads the archive's file `artifact` where it is, by
+    /// HTTP ranges: its headers cost a request or two, never the file. Nil
+    /// when it has no address or its size cannot be learnt.
+    func remoteSource(of artifact: CAOM2Observation.Artifact) async -> (any CubeDataSource)? {
+        guard let url = endpoints.dataPubURL(forArtifactURI: artifact.uri) else { return nil }
+        let session = session
+        let read: @Sendable (Int, Int) async throws -> RangeRead = { offset, length in
+            var request = URLRequest(url: url, timeoutInterval: RequestTimeout.standard)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            return try await session.rangeRead(request, offset: offset, length: length)
+        }
+        var size = artifact.contentLength.map(Int.init) ?? 0
+        if size <= 0 { size = (try? await read(0, 2880).totalBytes) ?? 0 }
+        guard size > 0 else { return nil }
+        return RemoteCubeDataSource(name: PlaneSpectra.File.name(of: artifact.uri), size: size) { offset, length in
+            let got = try await read(offset, length)
+            guard got.honoredRange || offset == 0 else { throw RangeNotSupported() }
+            return got.data
+        }
+    }
+
+    /// Which of `observation`'s files — the plane `productID` names, else its
+    /// spectra — hold a spectrum, from their headers.
+    func spectrumFiles(in observation: CAOM2Observation, productID: String) async -> [PlaneSpectra.File] {
+        await PlaneSpectra.find(in: PlaneSpectra.planes(of: observation, productID: productID)) { artifact in
+            await self.remoteSource(of: artifact)
+        }
+    }
+
     /// Download an observation file to a temporary location.
     /// Prefers DataLink `#this`, then CAOM-2 `productType: science`
     /// artifacts (the ESPaDOnS / package-fallback path that otherwise

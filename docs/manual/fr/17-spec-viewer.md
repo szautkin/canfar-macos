@@ -13,6 +13,13 @@ Ce chapitre grandit avec Verbinal 1.4.3 : les mesures et les analyses viennent e
 - Avec des spectres ouverts, **Ouvrir un spectre…** sous la liste en ajoute un autre.
 - Depuis la [Visionneuse FITS](04-fits-viewer.md) : une table qui contient un spectre a
   **Ouvrir dans la Visionneuse Spec**.
+- Depuis [Recherche](03-research.md) : **Ouvrir dans** sur n’importe quel fichier d’une observation, comme
+  son `_x1d`.
+- Depuis [Rechercher](02-search.md) : **Ouvrir dans la Visionneuse Spec** dans le détail
+  d’un spectre. Elle trouve quel fichier est le spectre d’après les en-têtes des fichiers, et le garde
+  dans Recherche.
+- Depuis le [Stockage](09-storage.md) : **Ouvrir** sur un spectre FITS, ou **Ouvrir dans la Visionneuse
+  Spec** sur une table.
 - Depuis la [Visionneuse Cube](05-cube-viewer.md) : **Envoyer à la Visionneuse Spec**, dans la sonde de
   spectre, envoie le spectre du pixel sondé, sur l’axe spectral du cube. Un axe de vitesse est affiché
   en fréquences, d’après la fréquence de repos du cube, et la Visionneuse Spec le dit.

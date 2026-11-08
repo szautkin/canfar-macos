@@ -151,6 +151,8 @@ every later agent is told; **read** = pure data.
 | UI interaction | Tool | Kind |
 |---|---|---|
 | Open Spectrum…, a dropped file, a recent file | `open_spectrum` (`path` or `downloaded_observation_id`; `choice`) | live |
+| Research ▸ Open In ▸ any of a record's files ▸ Spec Viewer | `open_spectrum` `downloaded_observation_id` + `file` | live |
+| Search ▸ a spectrum's detail ▸ Open in Spec Viewer (finds the spectrum among the plane's files, keeps it in Research, opens it) | `find_spectrum_files` (read), then `download_observation` `file`, then `open_spectrum` `file` | read / write (proposal) / live |
 | FITS Viewer ▸ a table's Open in Spec Viewer | `open_spectrum` `fromViewer: "fits"` | live |
 | Cube Viewer ▸ spectrum probe ▸ Send to Spec Viewer | `open_spectrum` `fromViewer: "cube"` | live |
 | The sources open, what was read, the display | `get_spec_view` | read |
@@ -232,7 +234,7 @@ every later agent is told; **read** = pure data.
 | UI interaction | Tool | Kind |
 |---|---|---|
 | Browse/read/upload/download/mkdir/delete/ACL/quota | pre-existing batch | mixed |
-| "Open in FITS Viewer" context action | `open_vospace_file` | write |
+| A file's Open, Open In ▸ FITS / Cube / Spec Viewer, Open in Spec Viewer (a table) | `open_vospace_file` `viewer` (none: the viewer its content is for) | write |
 | Copy Path context action | trivial string op — covered by `list_vospace_path` output | — |
 | Open a folder of your home on screen | `show_storage_folder` | live |
 | Settings ▸ Storage: the kinds of Verbinal's data in storage, each folder, items, last sync (plan 34 V) | `list_storage_kinds` | read |

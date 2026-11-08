@@ -76,6 +76,7 @@ extension AppState {
         tools.append(makeVizierConeSearchTool(tap: tap))
         tools.append(makeResolveTargetTool(resolver: resolver))
         tools.append(makeGetObservationCAOM2Tool(caom2: caom2))
+        tools.append(makeFindSpectrumFilesTool(caom2: caom2))
         tools.append(makeGetDataLinksTool(tap: tap, caom2: caom2))
         tools.append(makeGetPreviewImageTool(network: network, caom2: caom2))
         tools.append(makeListRecentSearchesTool(store: recentStore))

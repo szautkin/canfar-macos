@@ -23,10 +23,12 @@ by it.
 
 Right-click an item for:
 
-- **Open**: a folder, to see inside.
+- **Open**: a folder, to see inside. A FITS file: downloads it and opens it in the viewer its content is
+  for, a spectrum in [Spec Viewer](17-spec-viewer.md) and an image in the FITS Viewer. A cube asks first
+  whether to open it as an image or a cube.
+- **Open In ▸ FITS Viewer, Cube Viewer, Spec Viewer**: a FITS file, in the viewer you choose.
+- **Open in Spec Viewer**: a CSV, ECSV or column table holding a spectrum.
 - **Download**: saves a file to your Mac, where you choose.
-- **Open in FITS Viewer**: downloads a FITS file and opens it (a cube asks first whether to open it as
-  an image or a cube).
 - **Copy Path**: the item's path in your storage.
 - **Make Private**: for a public file that usually holds secrets (see below).
 - **Delete**.

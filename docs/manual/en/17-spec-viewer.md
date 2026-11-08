@@ -11,6 +11,10 @@ This chapter grows with Verbinal 1.4.3: measurements and analyses come next.
 - **Open Spectrum…** on the empty viewer, or drop a file onto it.
 - With spectra open, **Open Spectrum…** under the list adds another.
 - From the [FITS Viewer](04-fits-viewer.md): a table that holds a spectrum has **Open in Spec Viewer**.
+- From [Research](03-research.md): **Open In** on any file of an observation, such as its `_x1d`.
+- From [Search](02-search.md): **Open in Spec Viewer** on a spectrum's detail. It finds which file is
+  the spectrum from the files' headers and keeps it in Research.
+- From [Storage](09-storage.md): **Open** on a FITS spectrum, or **Open in Spec Viewer** on a table.
 - From the [Cube Viewer](05-cube-viewer.md): the spectrum probe's **Send to Spec Viewer** sends the
   spectrum of the pixel probed, on the cube's spectral axis. A velocity axis is shown as frequencies,
   from the cube's rest frequency, and Spec Viewer says so.

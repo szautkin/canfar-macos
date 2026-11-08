@@ -18,8 +18,9 @@ final class StorageBrowserModel {
     private let service: VOSpaceBrowserService
     private let username: String
 
-    /// Callback to open a file in another module (e.g. FITS Viewer).
-    var onOpenFile: ((URL) -> Void)?
+    /// Opens a file in a viewer: the one named, else the one its content is
+    /// for (the app's router, plan 56).
+    var onOpenFile: ((URL, AppState.FileViewer?) -> Void)?
 
     var nodes: [VOSpaceNode] = []
     var currentPath = ""
@@ -310,8 +311,10 @@ final class StorageBrowserModel {
         }
     }
 
-    /// Download a .fits file to temp and open in FITS Viewer.
-    func openInFITSViewer(_ node: VOSpaceNode) async {
+    /// Downloads `node` to a temporary file and opens it in `viewer`, else in
+    /// the viewer its content is for (plan 55 1.5): a spectrum in Spec
+    /// Viewer, an image in the FITS Viewer; a cube asks.
+    func open(_ node: VOSpaceNode, in viewer: AppState.FileViewer? = nil) async {
         let path = currentPath.isEmpty ? node.name : "\(currentPath)/\(node.name)"
         let outcome = await performDownload(
             remotePath: path,
@@ -321,7 +324,7 @@ final class StorageBrowserModel {
         guard case .success(let tempURL, _) = outcome else { return }
         statusMessage = ""
         FileOrigins.shared.noteFromStorage(tempURL, path: path)
-        onOpenFile?(tempURL)
+        onOpenFile?(tempURL, viewer)
     }
 
     /// Upload a file dropped from Finder.

@@ -9,28 +9,33 @@ import VerbinalKit
 
 // MARK: - open_vospace_file
 
-/// Download a VOSpace file and open it in the right viewer (FITS or
-/// Cube) — the Storage browser's "Open in FITS Viewer" context action.
+/// Download a VOSpace file and open it — in the viewer named, else the one
+/// its content is for: the Storage browser's Open, Open In and Open in Spec
+/// Viewer (plan 55 1.5).
 struct OpenVOSpaceFileTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
 
     struct Args: Decodable, Sendable {
         let path: String
+        let viewer: String?
     }
 
     struct Payload: Codable, Sendable {
         let path: String
+        /// "fits", "cube" or "spec"; nil: the viewer its content is for.
+        var viewer: String?
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "open_vospace_file",
-        description: "Download a FITS file from VOSpace (path relative to the user's home, from `list_vospace_path`) and open it in the right viewer — 2D images route to the FITS Viewer; NAXIS≥3 files show the Open as… sheet (`get_current_view.pendingViewerChoice`) and this ack's `note` tells you to call `choose_viewer`. The Storage browser's \"Open in FITS Viewer\" action. Downloads to a temporary location; proposal-gated like other VOSpace transfers.",
+        description: "Download a file from VOSpace (path relative to the user's home, from `list_vospace_path`) and open it, as the Storage browser's Open, Open In and Open in Spec Viewer do. `viewer`: \"fits\" (FITS Viewer), \"cube\" (Cube Viewer) or \"spec\" (Spec Viewer — FITS spectra, and CSV, ECSV or column tables). Without it, the viewer the file's content is for: a spectrum to Spec Viewer, an image to the FITS Viewer; a FITS file with NAXIS≥3 shows the Open as… sheet (`get_current_view.pendingViewerChoice`) and this ack's `note` tells you to call `choose_viewer`. Downloads to a temporary location; proposal-gated like other VOSpace transfers.",
         schema: #"""
         {
           "type": "object",
           "required": ["path"],
           "properties": {
-            "path": { "type": "string", "minLength": 1, "description": "VOSpace file path relative to the user's home." }
+            "path": { "type": "string", "minLength": 1, "description": "VOSpace file path relative to the user's home." },
+            "viewer": { "type": "string", "enum": ["fits", "cube", "spec"], "description": "The viewer; the one its content is for when absent." }
           },
           "additionalProperties": false
         }
@@ -45,10 +50,24 @@ struct OpenVOSpaceFileTool: JSONWriteTool {
         guard !path.contains("..") else {
             throw ToolFailureReason.invalidArgument("path must not contain '..'")
         }
+        let ext = (path as NSString).pathExtension.lowercased()
+        switch args.viewer {
+        case nil, "fits"?, "cube"?:
+            guard FileHelper.isFITS(ext) else {
+                throw ToolFailureReason.invalidArgument("\(path) is no FITS file: viewer \"spec\" opens a spectrum table")
+            }
+        case "spec"?:
+            guard SpectrumFile.fileExtensions.contains(ext) else {
+                throw ToolFailureReason.invalidArgument("Spec Viewer reads \(SpectrumFile.fileExtensions.joined(separator: ", ")) files")
+            }
+        default:
+            throw ToolFailureReason.invalidArgument("viewer is \"fits\", \"cube\" or \"spec\"")
+        }
+        let shown = ["fits": "the FITS Viewer", "cube": "Cube Viewer", "spec": "Spec Viewer"][args.viewer ?? ""] ?? "the viewer it is for"
         return try ProposalPlan.encoding(
             kind: "open_vospace_file",
-            summary: "Open VOSpace file in viewer: \(path)",
-            payload: Payload(path: path)
+            summary: "Open VOSpace file \(path) in \(shown)",
+            payload: Payload(path: path, viewer: args.viewer)
         )
     }
 }
@@ -57,7 +76,7 @@ struct OpenVOSpaceFileApplier: ProposalApplier, ResultReportingApplier {
     let kind = "open_vospace_file"
     /// Downloads the file and routes it into the appropriate viewer.
     /// Returns an agent note when the Open as… sheet is showing.
-    let openFile: @Sendable (String) async throws -> String?
+    let openFile: @Sendable (_ path: String, _ viewer: String?) async throws -> String?
     let activity: AgentActivityStore
 
     func apply(_ proposal: PendingProposal) async throws {
@@ -66,7 +85,7 @@ struct OpenVOSpaceFileApplier: ProposalApplier, ResultReportingApplier {
 
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(OpenVOSpaceFileTool.Payload.self, from: proposal.payload)
-        let note = try await openFile(payload.path)
+        let note = try await openFile(payload.path, payload.viewer)
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let extra = AutoAppliedAck.Extra(note: note)
         return (try? JSONEncoder().encode(extra)) ?? Data()

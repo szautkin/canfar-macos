@@ -38,8 +38,7 @@ extension AppState {
             let name = String(identity[identity.index(after: slash)...])
             guard let record = researchModel.observationStore.observations.first(where: { $0.recordKey == key }),
                   let file = record.openableFiles.first(where: { $0.name == name && $0.local.exists }) else { return nil }
-            return file.isMain ? (record.bookmarkedFile()?.url ?? record.resolvedReadableURL)
-                : (file.local.bookmarked()?.url ?? file.local.readableURL)
+            return record.readableURL(of: file)
         }
         if let url = specViewer.projects.bookmarked(identity), FileManager.default.fileExists(atPath: url.path) { return url }
         let url = URL(fileURLWithPath: identity)

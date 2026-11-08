@@ -192,6 +192,13 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
     /// the plane (the person: "main file should not be spectra").
     var openableFiles: [KeptFile] { allFiles.filter { $0.places.onMac } }
 
+    /// Where `file`, one of its files on this Mac, is read: through its
+    /// bookmark first, else at its path — what Spec Viewer's projects and
+    /// `open_spectrum`'s `file` open (plan 55).
+    func readableURL(of file: KeptFile) -> URL? {
+        file.isMain ? (bookmarkedFile()?.url ?? resolvedReadableURL) : (file.local.bookmarked()?.url ?? file.local.readableURL)
+    }
+
     /// The file of that name wherever it is, the main one included — by
     /// its name on this Mac or in storage, which differ when the download
     /// folder had one of that name already.

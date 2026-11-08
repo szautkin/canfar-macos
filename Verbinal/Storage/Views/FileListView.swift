@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import SwiftUI
+import VerbinalKit
 
 struct FileListView: View {
     var model: StorageBrowserModel
@@ -61,15 +62,22 @@ struct FileListView: View {
                                         Task { await model.openNode(node) }
                                     }
                                 } else {
+                                    // Open first, as for a folder. Its content is known once
+                                    // it is read: Open is the router's choice, Open In the person's.
+                                    if node.isFITS {
+                                        Button("Open") { open(node) }
+                                            .help(Text("In the viewer its content is for: a spectrum in Spec Viewer, an image in the FITS Viewer; a cube asks"))
+                                        Menu("Open In") {
+                                            Button("FITS Viewer") { open(node, in: .astronomy(.fits)) }
+                                            Button("Cube Viewer") { open(node, in: .astronomy(.cube)) }
+                                            Button("Spec Viewer") { open(node, in: .spec) }
+                                        }
+                                    } else if node.isSpectrumTable {
+                                        Button("Open in Spec Viewer") { open(node, in: .spec) }
+                                    }
                                     Button("Download") {
                                         model.selectedNode = node
                                         Task { await model.downloadSelected() }
-                                    }
-                                    if node.isFITS {
-                                        Button("Open in FITS Viewer") {
-                                            model.selectedNode = node
-                                            Task { await model.openInFITSViewer(node) }
-                                        }
                                     }
                                 }
                                 Button("Copy Path") {
@@ -145,6 +153,12 @@ struct FileListView: View {
             .padding(.vertical, 6)
             .background(Color.orange.opacity(0.12))
         }
+    }
+
+    /// Downloads `node` and opens it — in `viewer`, else where its content is for.
+    private func open(_ node: VOSpaceNode, in viewer: AppState.FileViewer? = nil) {
+        model.selectedNode = node
+        Task { await model.open(node, in: viewer) }
     }
 
     private func rowBackground(for node: VOSpaceNode) -> some View {

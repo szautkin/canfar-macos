@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import VerbinalKit
 
 enum VOSpaceNodeType: String {
     case container
@@ -29,6 +30,11 @@ struct VOSpaceNode: Identifiable, Equatable, Hashable {
 
     var fileExtension: String {
         (name as NSString).pathExtension.lowercased()
+    }
+
+    /// A text table Spec Viewer reads a spectrum from: CSV, ECSV, columns.
+    var isSpectrumTable: Bool {
+        SpectrumFile.textExtensions.contains(fileExtension)
     }
 
     var isFITS: Bool {

@@ -39,6 +39,12 @@ public protocol SpectrumReading: Sendable {
 /// The spectra in a file, by the readers that know its shapes. A new shape
 /// is a new reader in `readers`; nothing else changes (plan 55: open/closed).
 public enum SpectrumFile {
+    /// The text files a spectrum is read from: CSV, ECSV, whitespace columns.
+    public static let textExtensions = ["csv", "ecsv", "txt", "dat"]
+    /// Every file a spectrum is read from — the open panel's, Storage's and
+    /// the router's one list (plan 55 1.5).
+    public static let fileExtensions = ["fits", "fit", "fts"] + textExtensions
+
     public static let readers: [any SpectrumReading] = [
         RowsImageSpectrumReader(),
         TableSpectrumReader(),

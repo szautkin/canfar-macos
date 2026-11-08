@@ -864,6 +864,10 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   - Live check left: a project in the person's storage needs their word before Verbinal writes there.
 - 1.4 Marks on spectra and `MarkPlace`.
 - 1.5 Entry points.
+  - Built 2026-11-08: Storage (Open, Open In, Open in Spec Viewer), and Search's Open in Spec Viewer, which
+    finds the spectrum among a plane's files by their headers, read at CADC by ranges. Also
+    `open_spectrum` `file`, `open_vospace_file` `viewer`, and `find_spectrum_files`. See "Tier 1.5: opening
+    spectra from Storage and Search". Left: a cube's box or circle region as one spectrum.
 - 1.6 MCP read and live tools, `get_spec_image`, AX targets, parity rows.
 
 **Tier 2 — CANFAR analyses and the environment check (the tracer bullet)**
@@ -1157,6 +1161,73 @@ for User Interface Design*, nngroup.com/articles/ten-usability-heuristics/), as 
   `list_spectrum_annotations` `query`, `kind`, `author`, `allSources`; `get_spec_view` reports the tool, the
   filter and the marks' count; `export_spectrum` (proposal, `filesOnMac`). UI targets for every new control.
 - French for every new string.
+
+## Tier 1.5: opening spectra from Storage and Search (2026-11-08)
+
+What is there:
+- Research opens each file of a record in its viewer (plan 57).
+- The FITS and Cube viewers send spectra. The router (plan 56) sends a FITS spectrum to Spec Viewer.
+
+What is missing:
+1. **Storage** offers *Open in FITS Viewer* on FITS files only. Two things are wrong with it:
+   - Its name says the wrong thing for an `_x1d`, which the router sends to Spec Viewer.
+   - An ECSV or CSV spectrum in storage cannot be opened at all.
+2. **Search**: a spectrum product has no way to Spec Viewer.
+   - The file that is the spectrum is not always the main one. TOI-1235's CALIBRATED plane (read through
+     Verbinal, 2026-11-08) holds three science FITS files, `_flt`, `_x1d` and `_x2d`. Their `productType`
+     is the same, and only the `_x1d` is a spectrum.
+   - A rule by file name would be a guess, true for HST only.
+3. **Assistants:**
+   - `open_spectrum` opens a record's main file only, so the `_x1d` of TOI-1235 cannot be reached.
+     The person reaches it by Research's Open In.
+   - `open_vospace_file` cannot choose Spec Viewer.
+
+The design:
+- **A file is known by its headers, read where it is.**
+  - `FITSContent.of(source:)` in the kit reads the headers of any byte source: a file on this Mac, or one at
+    CADC over HTTP ranges (`RemoteCubeDataSource` and `getRange`, as iOS reads storage).
+  - `PlaneSpectra.find` reads the headers of a plane's science FITS files, at most 8 at once, and answers
+    which hold a spectrum. That is a few KB per file, never the files themselves.
+  - The router's `fitsContent(url)` uses the same function: one reading.
+- **Search's detail:** for a product whose `dataProductType` is `spectrum`, an **Open in Spec Viewer**
+  button.
+  - It is found as the detail opens ("Finding its spectrum…").
+  - With one spectrum file, it is a button; with several, a menu naming each.
+  - With none, it is disabled, and its help says why.
+  - Pressing it keeps the file in Research, as the Files tab's download does: the observation joins
+    Research if it is not there. Then the file opens in Spec Viewer, and the detail says what it is doing.
+- **Storage's file menu:**
+  - **Open**: by the router, in the viewer the file's content is for. It is named so: Verbinal cannot know
+    the content before reading the file.
+  - **Open In ▸ FITS Viewer, Cube Viewer, Spec Viewer** for a FITS file.
+  - **Open in Spec Viewer** for a table Spec Viewer reads.
+  - `onOpenFile` carries the viewer, as Research's does.
+- **Tools:**
+  - `open_spectrum` gains `file`: any file of the record kept on this Mac, as Research's Open In.
+  - `open_vospace_file` gains `viewer` (`fits`, `cube`, `spec`) and opens a spectrum table in Spec Viewer.
+  - A new read tool, `find_spectrum_files` (`publisher_id` or `row`): the plane's files, each with whether it
+    holds a spectrum, from its headers, and whether Research keeps it. Then `download_observation` `file`
+    and `open_spectrum` `file`, the person's steps.
+- **Not in this slice:**
+  - A cube's box or circle region as one spectrum (the next step of 1.5, with the Cube Viewer's marks).
+  - The local file browser panel, which the plan's entry points do not name.
+
+Steps:
+1. Tests that fail today:
+   - `open_spectrum` with `file`;
+   - `PlaneSpectra` over a fake plane (spectrum, image, table, no headers);
+   - Storage's open choices by kind.
+2. The kit: `FITSContent.of(source:)` and `PlaneSpectra`; the router reads through it.
+3. Search: `SpectrumFinder` (the network side), the detail's button, its states and help.
+4. Storage: Open, Open In, Open in Spec Viewer, and `onOpenFile` with the viewer.
+5. The tools; ChangeCatalog; AIGuideCatalog; the parity rows.
+6. French; the manual (Search, Storage, Spec Viewer; en and fr); a look test; the guardrails; the iOS build;
+   then commit.
+7. Live, after the person rebuilds: TOI-1235 in Search ▸ Open in Spec Viewer opens its `_x1d`.
+
+Checked against CADC through Verbinal's own client (a throwaway test, 2026-11-08): TOI-1235's four science
+FITS files read in 1.8 s. CADC honoured the ranges (206), and no file was fetched whole. Only the `_x1d`
+is a spectrum; the `_flt`, `_x2d` and `_raw` are images.
 
 ## Review of this plan (second pass, 2026-11-04)
 

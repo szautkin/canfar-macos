@@ -108,6 +108,14 @@ Ses boutons :
 - **Enregistrer dans Recherche** garde l’observation dans Recherche sans son fichier : pour les notes, et
   pour la télécharger plus tard. Une fois gardée, il devient **Dans Recherche**.
 - **Découper…** ouvre l’éditeur de découpe.
+- **Ouvrir dans la Visionneuse Spec**, pour un spectre :
+  - Il ouvre le fichier qui est le spectre, gardé dans Recherche comme l’onglet **Fichiers** garde un
+    fichier.
+  - Les fichiers d’une observation peuvent être du même type : un plan HST a un `_flt` et un `_x2d`
+    (des images) à côté de son `_x1d` (le spectre). Verbinal lit les en-têtes de chaque fichier au CADC,
+    quelques Ko chacun, pour trouver le spectre. Pendant ce temps, le bouton attend.
+  - Avec plusieurs spectres, c’est un menu qui nomme chacun.
+  - Sans aucun, il est désactivé, et son aide dit pourquoi.
 - **Voir sur le CADC** ouvre la page de l’observation sur le site du CADC.
 
 Certaines métadonnées d’observations propriétaires ne s’affichent que si vous êtes connecté.

@@ -153,8 +153,10 @@ struct ObservationDetailViewer: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    /// The actions wrap rather than cut a word off: a spectrum's detail has
+    /// one more (plan 55 1.5), and a label read "Open in Sp…".
     private var heroActions: some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
             if !model.publisherID.isEmpty {
                 if let research = researchModel {
                     let alreadyDownloaded = research.hasMainFile(publisherID: model.publisherID)
@@ -201,6 +203,18 @@ struct ObservationDetailViewer: View {
                     .controlSize(.small)
                     .help("Download only part of a file, cut on CADC's side")
                     .opens("Cut Out")
+
+                    #if os(macOS)
+                    if SearchSpectrumButton.isSpectrum(model) {
+                        SearchSpectrumButton(
+                            model: model, research: research,
+                            details: { DownloadedObservation.from(result: model.result, columns: model.columns, localPath: "", dataLink: dataLink) },
+                            report: { message, isError in
+                                downloadMessage = message
+                                downloadIsError = isError
+                            })
+                    }
+                    #endif
                 } else if let url = TAPClient.downloadURL(publisherID: model.publisherID) {
                     Button {
                         openURL(url)

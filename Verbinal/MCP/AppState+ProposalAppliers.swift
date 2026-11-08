@@ -198,18 +198,19 @@ extension AppState {
             },
             activity: activity))
         appliers.append(OpenVOSpaceFileApplier(
-            openFile: { [weak self] path in
+            openFile: { [weak self] path, viewer in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 let user = await self.username
                 guard !user.isEmpty else { throw ProposalApplyError.backendError("Sign in to CADC first") }
                 let (tempURL, _) = try await vospace.downloadFile(username: user, path: path)
                 await FileOrigins.shared.noteFromStorage(tempURL, path: path)
-                let name = tempURL.lastPathComponent
-                switch try await self.openAstronomyFITSAwaitingChoice(url: tempURL) {
-                case .awaitingViewerChoice: return AppState.viewerChoiceAgentNote(filename: name)
-                case .loading(let viewer): return AppState.stillLoadingAgentNote(filename: name, viewer: viewer)
-                case .opened: return nil
+                let chosen: AppState.FileViewer? = switch viewer {
+                case "spec"?: .spec
+                case "cube"?: .astronomy(.cube)
+                case "fits"?: .astronomy(.fits)
+                default: nil
                 }
+                return try await self.openForAgent(tempURL, in: chosen)
             },
             activity: activity))
         appliers.append(SetVOSpaceACLApplier(

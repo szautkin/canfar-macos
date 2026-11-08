@@ -650,8 +650,8 @@ struct ContentView: View {
                 network: appState.network, endpoints: appState.liveEndpoints),
             username: appState.username
         )
-        model.onOpenFile = { [weak appState] url in
-            if FileHelper.isFITS(url.pathExtension.lowercased()) { appState?.open(url) } else { NSWorkspace.shared.open(url) }
+        model.onOpenFile = { [weak appState] url, viewer in
+            if viewer != nil || FileHelper.isFITS(url.pathExtension.lowercased()) { appState?.open(url, in: viewer) } else { NSWorkspace.shared.open(url) }
         }
         storageBrowserModel = model
     }

@@ -177,6 +177,35 @@ extension AppState {
     }
     #endif
 
+    #if os(macOS)
+    /// The assistants' `open(_:in:)` (plan 55 1.5): `url` in `viewer`, else in
+    /// the viewer its content is for, as the person's Open takes it — waiting
+    /// for the load as `loadForAgent` does. Answers what the assistant should
+    /// know: the Open As sheet is asking, or the load carries on.
+    func openForAgent(_ url: URL, in viewer: FileViewer?) async throws -> String? {
+        let name = url.lastPathComponent
+        let chosen: FileViewer?
+        if let viewer { chosen = viewer } else { chosen = await fileViewer(for: url) }
+        switch chosen {
+        case .spec?:
+            navigateTo(.specViewer)
+            guard await specViewer.open(url) != nil else {
+                throw AstronomyOpenError(message: specViewer.document.state.problem?.message
+                                         ?? "\(name) holds no spectrum Spec Viewer reads")
+            }
+            return nil
+        case .astronomy(let choice)?:
+            switch try await loadForAgent(url: url, in: choice) {
+            case .loading(let viewer): return Self.stillLoadingAgentNote(filename: name, viewer: viewer)
+            case .opened, .awaitingViewerChoice: return nil
+            }
+        case nil:
+            pendingViewerChoiceURL = url
+            return Self.viewerChoiceAgentNote(filename: name)
+        }
+    }
+    #endif
+
     /// Error from a viewer load that failed after the file was handed off.
     struct AstronomyOpenError: Error, LocalizedError {
         let message: String
@@ -222,9 +251,8 @@ extension AppState {
     nonisolated static func fitsContent(_ url: URL) async -> FITSContent {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let source = try? LocalFileCubeSource(url: url),
-              let hdus = try? await FITSCube.parseStructure(source: source) else { return .nothing }
-        return FITSContent.of(hdus)
+        guard let source = try? LocalFileCubeSource(url: url) else { return .nothing }
+        return await FITSContent.of(source: source)
     }
 
     /// Whether a FITS file is a spectral cube (NAXIS≥3).

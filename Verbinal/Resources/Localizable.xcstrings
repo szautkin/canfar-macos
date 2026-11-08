@@ -47,6 +47,26 @@
         }
       }
     },
+    "%@ opened in Spec Viewer, kept in Research" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ouvert dans la Visionneuse Spec, gardé dans Recherche"
+          }
+        }
+      }
+    },
+    "%@ was not opened: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n'a pas été ouvert : %@"
+          }
+        }
+      }
+    },
     "%@ · %@" : {
       "localizations" : {
         "en" : {
@@ -586,6 +606,16 @@
         }
       }
     },
+    "Finding which of its files is the spectrum, from their headers…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de celui de ses fichiers qui est le spectre, d'après leurs en-têtes…"
+          }
+        }
+      }
+    },
     "flux in %@" : {
       "localizations" : {
         "fr" : {
@@ -706,6 +736,16 @@
         }
       }
     },
+    "In the viewer its content is for: a spectrum in Spec Viewer, an image in the FITS Viewer; a cube asks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans la visionneuse de son contenu : un spectre dans la Visionneuse Spec, une image dans la Visionneuse FITS ; un cube demande"
+          }
+        }
+      }
+    },
     "In vacuum" : {
       "localizations" : {
         "fr" : {
@@ -766,6 +806,16 @@
         }
       }
     },
+    "Its files that are spectra: keeps the one you choose in Research, and opens it in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses fichiers qui sont des spectres : garde celui que vous choisissez dans Recherche, et l'ouvre dans la Visionneuse Spec"
+          }
+        }
+      }
+    },
     "Keep it as a mark of yours, named" : {
       "localizations" : {
         "fr" : {
@@ -782,6 +832,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Garder cette bande comme marque sur le spectre"
+          }
+        }
+      }
+    },
+    "Keeps %@ in Research, and opens it in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garde %@ dans Recherche, et l'ouvre dans la Visionneuse Spec"
           }
         }
       }
@@ -1206,6 +1266,16 @@
         }
       }
     },
+    "None of its files is a spectrum Spec Viewer reads: their headers say so" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun de ses fichiers n'est un spectre que la Visionneuse Spec lit : leurs en-têtes le disent"
+          }
+        }
+      }
+    },
     "Not on this Mac: %@" : {
       "localizations" : {
         "fr" : {
@@ -1332,6 +1402,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvert depuis la copie de ce Mac : votre stockage est injoignable"
+          }
+        }
+      }
+    },
+    "Opening %@…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouverture de %@…"
           }
         }
       }

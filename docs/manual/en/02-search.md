@@ -105,6 +105,13 @@ Its buttons:
 - **Save to Research** keeps the observation in Research without its file: for notes, and to download
   later. Once kept, it reads **In Research**.
 - **Cut Out…** opens the cutout editor.
+- **Open in Spec Viewer**, for a spectrum:
+  - It opens the file that is the spectrum, kept in Research as the **Files** tab keeps a file.
+  - An observation's files can share one kind: an HST plane holds an `_flt` and an `_x2d` (images) beside
+    its `_x1d` (the spectrum). Verbinal reads each file's headers at CADC, a few KB each, to find the
+    spectrum. While it does, the button waits.
+  - With several spectra, it is a menu naming each.
+  - With none, it is off, and its help says why.
 - **View on CADC** opens the observation's page on CADC's website.
 
 Some metadata of proprietary observations shows only when you are signed in.

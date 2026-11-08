@@ -392,7 +392,7 @@ final class StorageBrowserNavigationTests: XCTestCase {
         // Explicit MainActor hop — the test method already owns the actor,
         // and unstructured Tasks can otherwise race the expectation wait.
         let download = Task { @MainActor in
-            await model.openInFITSViewer(node)
+            await model.open(node)
         }
 
         await fulfillment(of: [started], timeout: 5)

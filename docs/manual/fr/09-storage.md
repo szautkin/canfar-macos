@@ -24,10 +24,13 @@ cliquez sur le titre d’une colonne pour trier.
 
 Clic droit sur un élément :
 
-- **Ouvrir** : un dossier, pour voir dedans.
+- **Ouvrir** : un dossier, pour voir dedans. Un fichier FITS : le télécharge et l’ouvre dans la
+  visionneuse de son contenu, un spectre dans la [Visionneuse Spec](17-spec-viewer.md) et une image dans
+  la Visionneuse FITS. Un cube demande d’abord s’il faut l’ouvrir comme image ou comme cube.
+- **Ouvrir dans ▸ Visionneuse FITS, Visionneuse Cube, Visionneuse Spec** : un fichier FITS, dans la
+  visionneuse que vous choisissez.
+- **Ouvrir dans la Visionneuse Spec** : une table CSV, ECSV ou en colonnes qui contient un spectre.
 - **Télécharger** : enregistre un fichier sur votre Mac, où vous voulez.
-- **Ouvrir dans la Visionneuse FITS** : télécharge un fichier FITS et l’ouvre (un cube demande d’abord
-  s’il faut l’ouvrir comme image ou comme cube).
 - **Copier le chemin** : le chemin de l’élément dans votre stockage.
 - **Rendre privé** : pour un fichier public qui contient souvent des secrets (voir plus bas).
 - **Supprimer**.

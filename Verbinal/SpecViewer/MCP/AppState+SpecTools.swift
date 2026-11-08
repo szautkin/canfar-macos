@@ -75,6 +75,9 @@ extension AppState {
     /// The file `args` names, readable here: a local path the app may read,
     /// or a Research record's file.
     private func specFileURL(_ args: SpecViewerTools.OpenArgs, store: ObservationStore) async throws -> URL {
+        if args.file != nil, args.downloaded_observation_id == nil {
+            throw ToolFailureReason.invalidArgument("`file` names one of a Research record's files: give downloaded_observation_id with it")
+        }
         switch (args.path, args.downloaded_observation_id) {
         case (let path?, nil):
             let url = LocalFolderAccessStore.readableURL(for: path, directory: false)
@@ -87,7 +90,12 @@ extension AppState {
             return url
         case (nil, let id?):
             let record = try store.recordForTool(id)
-            return try Self.resolveAccessibleFileURL(for: record).url
+            guard let name = args.file else { return try Self.resolveAccessibleFileURL(for: record).url }
+            guard let file = record.openableFiles.first(where: { $0.name == name }), let url = record.readableURL(of: file) else {
+                let names = record.openableFiles.map(\.name)
+                throw ToolFailureReason.unknownTarget("The record keeps no file “\(name)” on this Mac. It has: \(names.isEmpty ? "none" : names.joined(separator: ", ")). download_observation `file` fetches one.")
+            }
+            return url
         default:
             throw ToolFailureReason.invalidArgument("Give `path`, `downloaded_observation_id` or `fromViewer`, one of them")
         }

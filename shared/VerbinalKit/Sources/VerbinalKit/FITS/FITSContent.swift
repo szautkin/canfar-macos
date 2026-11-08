@@ -32,6 +32,14 @@ public enum FITSContent: String, Sendable, Equatable, CaseIterable {
         return tables.isEmpty ? .nothing : .table
     }
 
+    /// What the file `source` reads holds, from its headers alone — on this
+    /// Mac, or where it is by ranges (plan 55 1.5): the one reading for the
+    /// router and for a plane's files. Nothing when its headers cannot be read.
+    public static func of(source: any CubeDataSource) async -> FITSContent {
+        guard let hdus = try? await FITSCube.parseStructure(source: source) else { return .nothing }
+        return of(hdus)
+    }
+
     private static func recognisedAsSpectrum(_ hdu: FITSHDUnit) -> Bool {
         SpectrumFile.readers.contains { $0.recognises(hdu) }
     }
