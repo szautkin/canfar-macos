@@ -1,0 +1,99 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import MCPCore
+import VerbinalKit
+
+/// Where one CANFAR run's files are, in a folder of the person's home:
+/// their project's in storage (`Verbinal-Analysis/<name>`), or Verbinal's
+/// scratch for a project on the Mac (D4). Each run has its own folder,
+/// `runs/<id>/`, and nothing is written over: a request sent twice, or a
+/// session reaped mid-run, harms nothing (plan 55 "A run on CANFAR").
+struct AnalysisRunFolder: Sendable, Equatable {
+    /// From the person's home, without a leading `/`.
+    let workdir: String
+    let runID: String
+
+    /// Verbinal's scratch, for runs of a project kept on the Mac.
+    static let scratch = ".verbinal/exec/scratch"
+
+    /// From `workdir`, as the package reads them.
+    var run: String { "runs/\(runID)" }
+    var request: String { "\(run)/request.json" }
+    var result: String { "\(run)/result.json" }
+    func input(_ index: Int) -> String { "\(run)/inputs/\(index).ecsv" }
+
+    /// From the person's home, as storage writes them.
+    func home(_ relative: String) -> String { "\(workdir)/\(relative)" }
+}
+
+/// What the package's runner reads (`runs/<id>/request.json`): an
+/// analysis's call, with each source as the spectrum the viewer reads —
+/// one reader, so what is fitted is what the person sees.
+struct AnalysisRunRequest: Encodable, Equatable {
+    var command = "run"
+    let analysis: String
+    let version: String
+    let runID: String
+    /// `~/` and the run folder's workdir.
+    let workdir: String
+    let result: String
+    let inputs: [Input]
+    let band: AnalysisBand?
+    let parameters: [String: JSONValue]
+    /// Verbinal's package folder for the image (D16), once 2.4 installs into it.
+    let packagesFolder: String?
+
+    struct Input: Encodable, Equatable {
+        let identity: String
+        let name: String
+        let choice: String?
+        let checksum: String?
+        /// The spectrum, as ECSV with its units, from `workdir`.
+        let table: String
+        let spectralUnit: String
+        let fluxUnit: String
+        let medium: String
+        let points: Int
+    }
+
+    init(call: AnalysisCall, folder: AnalysisRunFolder, inputs: [Input], packagesFolder: String? = nil) {
+        analysis = call.descriptor.id
+        version = call.descriptor.version
+        runID = call.runID
+        workdir = "~/\(folder.workdir)"
+        result = folder.result
+        self.inputs = inputs
+        band = call.band
+        parameters = call.parameters
+        self.packagesFolder = packagesFolder
+    }
+
+    func data() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(self)
+    }
+
+    /// The code sent: the package on the path, then its runner on this
+    /// request. Paths are the person's home's, quoted as JSON, which Python
+    /// reads as its own string literals.
+    static func stub(package: String, request: String) -> String {
+        """
+        import os, sys
+        sys.path.insert(0, os.path.expanduser(\(literal("~/\(package)"))))
+        import verbinal_analysis
+        sys.exit(verbinal_analysis.main(os.path.expanduser(\(literal("~/\(request)")))))
+        """
+    }
+
+    static func literal(_ text: String) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        return (try? encoder.encode(text)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+    }
+}

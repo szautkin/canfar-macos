@@ -69,8 +69,10 @@ targets:
           # Bundled as a folder resource below so Bundle looks under Workflows/.
           - "Workflows/Resources/**"
           # Verbinal's analysis package for CANFAR sessions, bundled whole
-          # below, and its tests, which do not ship (plan 55 2.2).
-          - "SpecViewer/Analyses/**"
+          # below, and its tests, which do not ship (plan 55 2.2). The
+          # Swift that deploys and runs it sits beside them.
+          - "SpecViewer/Analyses/Resources/**"
+          - "SpecViewer/Analyses/tests/**"
           # What only the iOS app bundles (its privacy manifest).
           - "iOS/**"
       - path: Verbinal/Workflows/Resources/Workflows

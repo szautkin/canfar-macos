@@ -125,6 +125,20 @@ class RunnerTests(unittest.TestCase):
             if case["status"] == "skipped":
                 self.assertTrue(set(case["needs"]) <= missing, case)
 
+    def test_the_answer_is_also_kept_whole_where_the_request_says(self):
+        fake_recipe(lambda request, workdir: envelope.Result().value("flux", 2.5, 0.1, "Jy"))
+        _, answer, _ = self.answer(self.request(result="runs/r1/result.json"))
+        with open(os.path.join(self.runs, "runs", "r1", "result.json"), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle), answer)
+        self.assertEqual(os.listdir(os.path.join(self.runs, "runs", "r1")), ["result.json"], "no partial left")
+
+    def test_paths_from_the_home_are_the_persons(self):
+        home = os.path.expanduser("~")
+        seen = []
+        fake_recipe(lambda request, workdir: seen.append(workdir) or envelope.Result())
+        self.answer(self.request(workdir="~/Verbinal-Analysis/HD 12345"))
+        self.assertEqual(seen, [os.path.join(home, "Verbinal-Analysis/HD 12345")])
+
     def test_a_request_that_cannot_be_read_says_so(self):
         out = io.StringIO()
         code = runner.main(os.path.join(self.runs, "absent.json"), out=out, root=self.root)

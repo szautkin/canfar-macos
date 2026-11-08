@@ -157,19 +157,8 @@ final class AppState {
     }
     var launchFormTab: LaunchFormTab = .standard
 
-    /// Storage to open at a folder in the person's home; the view that holds
-    /// the Storage browser applies it and clears it.
-    struct StorageFolderRequest: Equatable, Sendable {
-        let id = UUID()
-        let path: String
-    }
+    /// Storage to open at a folder in the person's home (`showStorageFolder`).
     var storageFolderRequest: StorageFolderRequest?
-
-    /// Opens Storage at `path`, relative to the person's home.
-    func showStorageFolder(_ path: String) {
-        storageFolderRequest = StorageFolderRequest(path: path)
-        navigateTo(.storage)
-    }
 
     /// The launch form is open: a sheet over the Portal, from Launch
     /// Session on Active Sessions, "Use this image", or an agent.
@@ -610,6 +599,8 @@ final class AppState {
     let researchModel = ResearchModel()
     /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'. Mac only (D10).
     let specViewer = SpecViewerModel()
+    /// The one front to the analyses (plan 55 2.1), over every engine.
+    @ObservationIgnored private(set) lazy var analysisRunner = makeAnalysisRunner()
     #endif
     /// Where downloads go: the person's choice (plan 34 F).
     let downloadFolder = DownloadFolderSetting()

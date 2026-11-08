@@ -170,6 +170,11 @@ final class AnalysisRunnerTests: XCTestCase {
             (.init(analysis: fit.id, version: fit.version, status: .failed,
                    problem: .init(code: "fitDiverged", text: "The fit did not converge.")),
              .failed(code: "fitDiverged", text: "The fit did not converge.", details: nil)),
+            ({ var withLog = AnalysisEnvelope(analysis: fit.id, version: fit.version, status: .failed,
+                                              problem: .init(code: "recipeFailed", text: "The analysis stopped."))
+               withLog.details = "Traceback (most recent call last): …"
+               return withLog }(),
+             .failed(code: "recipeFailed", text: "The analysis stopped.", details: "Traceback (most recent call last): …")),
         ]
         for (envelope, expected) in answers {
             await engine.set(answer: { _ in envelope })

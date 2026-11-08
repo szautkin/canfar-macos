@@ -1,0 +1,297 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+import VerbinalKit
+import XCTest
+@testable import Verbinal
+
+/// A CANFAR analysis end to end against a fake home on /arc that answers
+/// as the session's watcher does (plan 55 2.3): the package deployed once,
+/// the source sent as the spectrum the viewer reads, the request in the
+/// run's own folder, the stub through Remote Compute, the envelope back.
+@MainActor
+final class CanfarEngineTests: XCTestCase {
+    private var arc = FakeArc()
+    private var user = "me"
+    private var image = "images.canfar.net/p/compute:1"
+    private var compute: RemoteComputeService!
+    private var package: AnalysisPackage!
+
+    override func setUp() async throws {
+        arc = FakeArc()
+        package = try XCTUnwrap(AnalysisPackage.bundled(), "the app bundles the analysis package")
+        compute = RemoteComputeService(
+            runs: ComputeRunStore(persistence: nil),
+            sessions: FakeComputeSessions([.compute(id: "s1", status: "Running")]), files: arc,
+            username: { [unowned self] in user }, configuration: { [unowned self] in .init(image: image, cores: 2, ram: 8) },
+            registryAuth: { nil }, pollInterval: .milliseconds(10))
+    }
+
+    private func engine(package: AnalysisPackage?? = nil) -> CanfarEngine {
+        let deployer = (package ?? self.package).map { AnalysisDeployer(files: arc, package: $0, changes: ChangeLog()) }
+        return CanfarEngine(compute: compute, files: arc, deployer: deployer, username: { [unowned self] in user },
+                            workdir: { "Verbinal-Analysis/HD 1" }, spectra: { _ in Self.spectrum }, waitStep: .milliseconds(5))
+    }
+
+    private func runner(_ engine: CanfarEngine) -> AnalysisRunner {
+        AnalysisRunner(catalog: .standard, engines: [engine], newRunID: { "20261109-104233-0001" })
+    }
+
+    /// 6500–6620 Å in 1 Å steps, with errors.
+    static let spectrum: Spectrum1D = {
+        let x = (0...120).map { 6500.0 + Double($0) }
+        return Spectrum1D(spectralUnit: .angstroms, fluxUnit: .fLambdaCGS, medium: .vacuum,
+                          segments: [.make(spectral: x, flux: x.map { _ in 1e-15 }, uncertainty: x.map { _ in 1e-17 })!],
+                          provenance: .init(reader: "test", hdu: 1, detail: "synthetic"))!
+    }()
+
+    private let source = AnalysisInput(identity: "caom:HST/o1/o1_x1d.fits", name: "o1_x1d.fits", checksum: "md5:1")
+
+    private func request(band: AnalysisBand = .init(lower: 6550, upper: 6575, unit: "Angstrom")) -> AnalysisRequest {
+        AnalysisRequest(analysis: SpectrumAnalyses.fitLineProfile.id, inputs: [source], band: band,
+                        parameters: ["components": .int(2)])
+    }
+
+    // MARK: - A run
+
+    func testARunDeploysOnceSendsTheBandAndReadsTheEnvelope() async throws {
+        arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
+        let runner = runner(engine())
+        let outcome = try await runner.run(request())
+        XCTAssertEqual(outcome.run.envelope.values["centre_1"]?.unit, "Angstrom")
+
+        // The package, its manifest last.
+        let root = ".verbinal/analysis/\(package.version)"
+        XCTAssertEqual(Set(arc.uploadOrder.filter { $0.hasPrefix(root) }), Set(package.files.keys.map { "\(root)/\($0)" } + ["\(root)/manifest.json"]))
+        XCTAssertEqual(arc.uploadOrder.last { $0.hasPrefix(root) }, "\(root)/manifest.json")
+
+        // The source, cut to the band, as ECSV with its units.
+        let folder = "Verbinal-Analysis/HD 1/runs/20261109-104233-0001"
+        let table = try XCTUnwrap(arc.text("\(folder)/inputs/0.ecsv"))
+        XCTAssertTrue(table.contains("# - {name: wavelength, unit: Angstrom, datatype: float64}"))
+        XCTAssertTrue(table.contains("#   identity: \"caom:HST/o1/o1_x1d.fits\""))
+        XCTAssertEqual(table.split(separator: "\n").filter { $0.hasPrefix("65") }.count, 26, "6550…6575 Å")
+
+        // The request the package reads.
+        let sent = try XCTUnwrap(arc.json("\(folder)/request.json"))
+        XCTAssertEqual(sent["analysis"] as? String, "spec_fit_line_profile")
+        XCTAssertEqual(sent["workdir"] as? String, "~/Verbinal-Analysis/HD 1")
+        XCTAssertEqual(sent["result"] as? String, "runs/20261109-104233-0001/result.json")
+        XCTAssertEqual((sent["parameters"] as? [String: Any])?["components"] as? Int, 2)
+        let input = try XCTUnwrap((sent["inputs"] as? [[String: Any]])?.first)
+        XCTAssertEqual(input["table"] as? String, "runs/20261109-104233-0001/inputs/0.ecsv")
+        XCTAssertEqual(input["points"] as? Int, 26)
+        XCTAssertEqual(input["medium"] as? String, "vacuum")
+
+        // The stub, and Remote Compute naming the analysis.
+        let run = try XCTUnwrap(compute.runs.find("analysis-20261109-104233-0001"))
+        XCTAssertTrue(run.code.contains(#"os.path.expanduser("~/.verbinal/analysis/\#(package.version)")"#), run.code)
+        XCTAssertTrue(run.code.contains(#"os.path.expanduser("~/\#(folder)/request.json")"#), run.code)
+        XCTAssertEqual(run.purpose, .init(analysis: "spec_fit_line_profile", title: "Fit line profile",
+                                          runID: "20261109-104233-0001", workdir: "Verbinal-Analysis/HD 1"))
+        XCTAssertEqual(RemoteComputeView.title(of: run), "You · Fit line profile · ok")
+
+        // Another app run finds this very manifest there, and sends none of the package.
+        arc.uploadOrder = []
+        _ = try await self.runner(engine()).run(request(), rerun: true)
+        XCTAssertFalse(arc.uploadOrder.contains { $0.hasPrefix(root) })
+    }
+
+    func testAnAnswerCutShortIsReadWholeFromTheRunsFolder() async throws {
+        arc.answer = { request, store in
+            store("\(request.workdirFromHome)/\(request.result)", FakeArc.envelope(for: request))
+            return .init(status: "ok", stdout: "{\"analysis\":", truncated: true)
+        }
+        let outcome = try await runner(engine()).run(request())
+        XCTAssertEqual(outcome.run.envelope.status, .ok)
+    }
+
+    func testAPackageChangedInTheHomeIsDeployedAgainAndRunOnce() async throws {
+        var attempts = 0
+        arc.answer = { request, _ in
+            attempts += 1
+            return attempts == 1
+                ? .printing(#"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"packageChanged","problem":{"code":"packageChanged","text":"numpy.py is not Verbinal's."}}"#)
+                : .printing(FakeArc.envelope(for: request))
+        }
+        let outcome = try await runner(engine()).run(request())
+        XCTAssertEqual(outcome.run.envelope.status, .ok)
+        XCTAssertNotNil(compute.runs.find("analysis-20261109-104233-0001-2"), "the second attempt is its own compute run")
+        XCTAssertEqual(arc.uploadOrder.filter { $0.hasSuffix("/manifest.json") }.count, 2, "deployed, then deployed again")
+    }
+
+    func testAFailedRecipeSaysItsSentenceWithItsLogBehindDetails() async {
+        arc.answer = { _, _ in
+            .init(status: "ok", stdout: #"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"failed","problem":{"code":"recipeFailed","text":"The analysis stopped: ValueError."}}"#,
+                  stderr: "Traceback (most recent call last):\n  ValueError: bad\n")
+        }
+        do {
+            _ = try await runner(engine()).run(request())
+            XCTFail("it failed")
+        } catch {
+            XCTAssertEqual(error, .failed(code: "recipeFailed", text: "The analysis stopped: ValueError.",
+                                          details: "Traceback (most recent call last):\n  ValueError: bad"))
+        }
+    }
+
+    func testNoAnswerFromTheSessionIsSaidAsSuch() async {
+        arc.answer = { _, _ in .init(status: "timeout", stdout: "", stderr: "killed") }
+        do {
+            _ = try await runner(engine()).run(request())
+            XCTFail("no envelope")
+        } catch {
+            XCTAssertEqual(error.code, "timeout")
+        }
+    }
+
+    // MARK: - Before anything is sent
+
+    func testABandInAnotherUnitIsTheSpectrumsAndABandOffItIsRefused() async throws {
+        let converted = try CanfarEngine.range(of: .init(lower: 657.5, upper: 655, unit: "nm"), in: .angstroms)
+        XCTAssertEqual(converted.lowerBound, 6550, accuracy: 1e-6)
+        XCTAssertEqual(converted.upperBound, 6575, accuracy: 1e-6)
+        XCTAssertTrue(converted.contains(6550) && converted.contains(6575), "the points at its edges stay in")
+        arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
+        do {
+            _ = try await runner(engine()).run(request(band: .init(lower: 7000, upper: 7100, unit: "Angstrom")))
+            XCTFail("the band is off the spectrum")
+        } catch {
+            XCTAssertEqual(error, .invalidInput(input: "band", why: "The band holds none of o1_x1d.fits's points."))
+        }
+        XCTAssertTrue(compute.runs.runs.isEmpty, "nothing was sent")
+    }
+
+    func testItIsReadyOnlySignedInWithAnImageAndItsPackage() async {
+        let fit = SpectrumAnalyses.fitLineProfile
+        XCTAssertEqual(engine().availability(of: fit), .ready)
+        image = ""
+        XCTAssertEqual(engine().availability(of: fit), .blocked(.noComputeImage))
+        user = ""
+        XCTAssertEqual(engine().availability(of: fit), .blocked(.signedOut))
+        XCTAssertEqual(engine(package: .some(nil)).availability(of: fit), .blocked(.noEngine(.canfar)))
+    }
+
+    // MARK: - In the app
+
+    func testTheAppsRunnerSendsTheViewersSpectrumAndRunsAMacProjectInScratch() async throws {
+        let state = AppState()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("analysis-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = try await XCTUnwrapAsync(await state.specViewer.open(url))
+        XCTAssertEqual(state.analysisSpectrum(.init(identity: source.identity, name: url.lastPathComponent))?.pointCount, 3)
+        XCTAssertNil(state.analysisSpectrum(.init(identity: "caom:HST/none/x.fits", name: "x.fits")), "not open, not sent")
+        XCTAssertEqual(state.analysisWorkdir, AnalysisRunFolder.scratch, "no project in storage: Verbinal's scratch")
+        XCTAssertEqual(state.analysisRunner.catalog, .standard)
+    }
+
+    private func XCTUnwrapAsync<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) async throws -> T {
+        try XCTUnwrap(value, file: file, line: line)
+    }
+
+    // MARK: - The package
+
+    func testThePackageIsTheBundlesFilesWithTheirManifest() throws {
+        XCTAssertEqual(package.version, "1.0.0")
+        XCTAssertNotNil(package.files["verbinal_analysis/runner.py"])
+        XCTAssertNotNil(package.files["verbinal_analysis/recipes/__init__.py"])
+        XCTAssertFalse(package.files.keys.contains { $0.contains("__pycache__") })
+        let manifest = try JSONDecoder().decode(AnalysisPackage.Manifest.self, from: package.manifest)
+        XCTAssertEqual(manifest.files, package.files)
+        XCTAssertEqual(AnalysisPackage.version(in: "x = 1\n__version__ = \"2.10.3\"\n"), "2.10.3")
+        XCTAssertNil(AnalysisPackage.version(in: "__version__ = version()"))
+    }
+
+    func testTheStubQuotesItsPathsAsPythonReadsThem() {
+        let stub = AnalysisRunRequest.stub(package: ".verbinal/analysis/1.0.0", request: #"Verbinal-Analysis/M "31"/runs/r/request.json"#)
+        XCTAssertTrue(stub.contains(#"os.path.expanduser("~/Verbinal-Analysis/M \"31\"/runs/r/request.json")"#), stub)
+        XCTAssertEqual(stub.split(separator: "\n").count, 4)
+    }
+}
+
+/// The person's home on /arc, and the session's watcher answering what
+/// lands in its inbox: an upload is what a read then finds.
+final class FakeArc: ComputeFiles, @unchecked Sendable {
+    struct Answer {
+        var status = "ok"
+        var stdout = ""
+        var stderr = ""
+        var truncated = false
+        static func printing(_ envelope: String) -> Answer { Answer(stdout: envelope + "\n") }
+    }
+
+    /// The analysis request a stub points at, as the package reads it.
+    struct Sent {
+        let analysis: String
+        let version: String
+        let result: String
+        let workdirFromHome: String
+    }
+
+    private let lock = NSLock()
+    private var stored: [String: Data] = [:]
+    var uploadOrder: [String] = []
+    var answer: (Sent, (String, String) -> Void) -> Answer = { _, _ in Answer() }
+
+    func uploadFile(username: String, remotePath: String, fileURL: URL) async throws {
+        let data = try Data(contentsOf: fileURL)
+        lock.withLock {
+            stored[remotePath] = data
+            uploadOrder.append(remotePath)
+        }
+        if remotePath.hasPrefix(RunCodeContract.inboxDir) { respond(to: data) }
+    }
+
+    func ensureFolder(username: String, path: String) async throws {}
+
+    func readFile(username: String, path: String, maxBytes: Int) async throws -> Data? {
+        lock.withLock { stored[path] }
+    }
+
+    func text(_ path: String) -> String? { lock.withLock { stored[path] }.flatMap { String(data: $0, encoding: .utf8) } }
+
+    func json(_ path: String) -> [String: Any]? {
+        lock.withLock { stored[path] }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    /// Reads the stub's request path, then the request, and writes the out file.
+    private func respond(to data: Data) {
+        guard let request = try? JSONDecoder().decode(RunCodeContract.Request.self, from: data),
+              let start = request.code.range(of: "main(os.path.expanduser(\"~/"),
+              let end = request.code.range(of: "\")))", range: start.upperBound..<request.code.endIndex) else { return }
+        let path = String(request.code[start.upperBound..<end.lowerBound]).replacingOccurrences(of: "\\\"", with: "\"")
+        guard let sent = json(path) else { return }
+        let workdir = (sent["workdir"] as? String ?? "").replacingOccurrences(of: "~/", with: "")
+        let answer = answer(Sent(analysis: sent["analysis"] as? String ?? "", version: sent["version"] as? String ?? "",
+                                 result: sent["result"] as? String ?? "", workdirFromHome: workdir)) { path, text in
+            self.lock.withLock { self.stored[path] = Data(text.utf8) }
+        }
+        let out: [String: Any] = ["id": request.id, "status": answer.status, "exit_code": 0, "stdout": answer.stdout,
+                                  "stderr": answer.stderr, "truncated": answer.truncated, "duration_ms": 1200]
+        let file = try? JSONSerialization.data(withJSONObject: out)
+        lock.withLock { stored[RunCodeContract.outPath(id: request.id)] = file }
+    }
+
+    /// An envelope that holds to its descriptor, as the package prints it.
+    static func envelope(for sent: Sent) -> String {
+        let descriptor = AnalysisCatalog.standard[sent.analysis]!
+        var values: [String] = []
+        var series: [String] = []
+        var products: [String] = []
+        for output in descriptor.outputs {
+            switch output.kind {
+            case .value(let unit):
+                values.append("\"\(output.keys.first)\":{\"value\":1,\"sigma\":0.1\(unit.hasUnit ? ",\"unit\":\"Angstrom\"" : "")}")
+            case .series: series.append("\"\(output.name)\":{\"x\":[1,2],\"y\":[3,4]}")
+            case .product(let ext): products.append("\"\(output.name)\":\"products/x.\(ext)\"")
+            }
+        }
+        return "{\"analysis\":\"\(sent.analysis)\",\"version\":\"\(sent.version)\",\"status\":\"ok\","
+            + "\"values\":{\(values.joined(separator: ","))},\"series\":{\(series.joined(separator: ","))},"
+            + "\"products\":{\(products.joined(separator: ","))},\"env\":{\"python\":\"3.11.15\"},\"timing\":{\"seconds\":1.8}}"
+    }
+}

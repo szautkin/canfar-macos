@@ -18,6 +18,11 @@ Before either, the package checks its own files; and Verbinal's package
 folder for this image, ``packagesFolder``, goes first on the path, so its
 installs serve only these analyses. A recipe's own prints go to stderr:
 stdout carries the answer alone.
+
+Paths may start with ``~``, the person's home, as the app names them. When
+the request names a ``result`` file (relative to ``workdir``), the answer is
+also written there, whole and atomically — the session's output is capped
+below what an answer may be, and a job has no output to read.
 """
 
 import contextlib
@@ -44,22 +49,30 @@ def main(request_path, out=None, root=ROOT):
                                        problem=envelope.problem("badRequest", f"The request could not be read: {error}",
                                                                 input="request")))
         return 1
+    for key in ("workdir", "packagesFolder"):
+        if isinstance(request.get(key), str):
+            request[key] = os.path.expanduser(request[key])
     folder = request.get("packagesFolder")
     if folder and os.path.isdir(folder) and folder not in sys.path:
         sys.path.insert(0, folder)
     report = integrity.check(root)
     command = request.get("command", "run")
     if not report["intact"]:
-        _answer(out, _package_changed(request, report))
-        return 0
-    if command == "check":
-        _answer(out, check(request, report))
+        document = _package_changed(request, report)
+    elif command == "check":
+        document = check(request, report)
     elif command == "run":
-        _answer(out, run(request))
+        document = run(request)
     else:
-        _answer(out, envelope.envelope(request.get("analysis", "?"), request.get("version", "?"), "invalidInput",
-                                       problem=envelope.problem("unknownCommand", f"There is no command {command}.",
-                                                                input="command")))
+        document = envelope.envelope(request.get("analysis", "?"), request.get("version", "?"), "invalidInput",
+                                     problem=envelope.problem("unknownCommand", f"There is no command {command}.",
+                                                              input="command"))
+    text = envelope.dumps(document)
+    if isinstance(request.get("result"), str):
+        _keep(text, os.path.join(request.get("workdir") or os.getcwd(), request["result"]))
+    out.write(text)
+    out.write("\n")
+    out.flush()
     return 0
 
 
@@ -130,3 +143,14 @@ def _answer(out, document):
     out.write(envelope.dumps(document))
     out.write("\n")
     out.flush()
+
+
+def _keep(text, path):
+    """Writes ``text`` to ``path`` beside it first, then renames it there:
+    on one filesystem a reader sees the whole answer or none of it."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    partial = f"{path}.partial-{os.getpid()}"
+    with open(partial, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.write("\n")
+    os.replace(partial, path)

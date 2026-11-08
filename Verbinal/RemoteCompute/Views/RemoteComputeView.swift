@@ -272,7 +272,8 @@ struct RemoteComputeView: View {
                 Spacer()
                 Button("Copy Code") { PlatformClipboard.copy(run.code) }
                 Button("Run Again") { Task { await model.runAgain() } }
-                    .disabled(!model.canRun)
+                    .disabled(!model.canRun || run.purpose != nil)
+                    .help(run.purpose == nil ? Text("Send this code again") : Text("Run an analysis again from Spec Viewer, which keeps each run"))
             }
             labelled("Code") { Text(run.code) }
             switch model.output {
@@ -339,7 +340,9 @@ struct RemoteComputeView: View {
 
     static func title(of run: ComputeRun) -> String {
         let who = run.author == .agent ? String(localized: "Assistant") : String(localized: "You")
-        return "\(who) · \(run.language) · \(stateTitle(run.state))"
+        // An analysis by its name, as the person knows it, not by its stub's language.
+        let what = run.purpose.map { Bundle.main.localizedString(forKey: $0.title, value: $0.title, table: nil) } ?? run.language
+        return "\(who) · \(what) · \(stateTitle(run.state))"
     }
 
     static func stateTitle(_ state: String) -> String {
@@ -355,6 +358,7 @@ struct RemoteComputeView: View {
     }
 
     static func firstLine(of run: ComputeRun) -> String {
+        if let purpose = run.purpose { return "\(purpose.analysis) · \(purpose.workdir)/runs/\(purpose.runID)" }
         let line = run.code.split(separator: "\n", maxSplits: 1).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
         return line.count > 60 ? String(line.prefix(60)) + "…" : line
     }

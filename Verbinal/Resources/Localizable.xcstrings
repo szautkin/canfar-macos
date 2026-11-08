@@ -1886,6 +1886,16 @@
         }
       }
     },
+    "Run an analysis again from Spec Viewer, which keeps each run" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancez une analyse depuis la Visionneuse Spec, qui garde chaque exécution"
+          }
+        }
+      }
+    },
     "Saved %@: %lld points" : {
       "localizations" : {
         "fr" : {
@@ -1972,6 +1982,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envoyer son spectre à la Visionneuse Spec"
+          }
+        }
+      }
+    },
+    "Send this code again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer ce code à nouveau"
           }
         }
       }

@@ -200,14 +200,17 @@ final class RemoteComputeService {
     /// Sends `request` as `author`'s, starting the session if need be, and
     /// returns without waiting for the result — with how the session it
     /// went to differs from `launch` (the Settings when nil), when it does.
+    /// A run someone waits on (`waitedOn`, an analysis) is looked for every
+    /// second at first: most answer within seconds (plan 55 0.4b).
     @discardableResult
     func submit(_ request: RunCodeContract.Request, by author: ComputeRun.Author,
-                launch: Configuration? = nil) async throws -> ComputeDrift? {
+                launch: Configuration? = nil, purpose: ComputeRun.Purpose? = nil,
+                waitedOn: Bool = false) async throws -> ComputeDrift? {
         let user = try signedInUser()
         let request = RunCodeContract.Request(id: request.id, language: request.language,
                                               code: RunCodeContract.normalizeNewlines(request.code),
                                               timeout_seconds: request.timeout_seconds)
-        let run = ComputeRun(request, author: author)
+        let run = ComputeRun(request, author: author, purpose: purpose)
         runs.add(run)
         let task = task(for: run)
         let drift: ComputeDrift?
@@ -224,7 +227,7 @@ final class RemoteComputeService {
             throw error
         }
         task.stage(String(localized: "Waiting for the result"))
-        watch(run, task)
+        watch(run, task, quickly: waitedOn)
         return drift
     }
 
@@ -299,10 +302,19 @@ final class RemoteComputeService {
         watchers = [:]
     }
 
-    /// A run's task on the activity bar, by who sent it.
+    /// A run's task on the activity bar, by who sent it: an analysis by its name.
     private func task(for run: ComputeRun) -> TaskHandle {
-        tasks.begin(.compute, "\(run.language) on \(RunCodeContract.sessionName)", by: run.author == .agent ? .assistant : .person)
+        let what = run.purpose.map { Bundle.main.localizedString(forKey: $0.title, value: $0.title, table: nil) } ?? run.language
+        return tasks.begin(.compute, "\(what) on \(RunCodeContract.sessionName)", by: run.author == .agent ? .assistant : .person)
     }
+
+    /// How long until a run is looked for again: every second for the first
+    /// half-minute of one someone waits on, then the usual interval.
+    nonisolated static func pollDelay(after elapsed: TimeInterval, quickly: Bool, interval: Duration) -> Duration {
+        quickly && elapsed < quickWindow ? min(.seconds(1), interval) : interval
+    }
+
+    nonisolated static let quickWindow: TimeInterval = 30
 
     /// When a run with no result is given up on: its own timeout, and time
     /// for a cold session to pick it up.
@@ -310,16 +322,17 @@ final class RemoteComputeService {
         run.submittedAt.addingTimeInterval(TimeInterval(run.timeoutSeconds) + startupAllowance)
     }
 
-    private func watch(_ run: ComputeRun, _ task: TaskHandle) {
+    private func watch(_ run: ComputeRun, _ task: TaskHandle, quickly: Bool = false) {
         let id = run.id
         let giveUpAt = giveUpAt(run)
         let interval = pollInterval
+        let sent = run.submittedAt
         watchers[id]?.cancel()
         watchers[id] = Task { [weak self] in
             while Date() < giveUpAt, !Task.isCancelled {
                 guard let self else { return }
                 if await self.settled(id) { break }
-                try? await Task.sleep(for: interval)
+                try? await Task.sleep(for: Self.pollDelay(after: Date().timeIntervalSince(sent), quickly: quickly, interval: interval))
             }
             guard let self, !Task.isCancelled else { return }
             self.runs.close(id, as: ComputeRun.noResult)

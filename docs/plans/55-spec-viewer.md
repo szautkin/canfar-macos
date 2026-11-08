@@ -963,6 +963,36 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   - submit, then adaptive polling;
   - the envelope, cache, atomic products and provenance;
   - `ComputeRun.purpose`.
+  - Built 2026-11-09 (first part), in `Verbinal/SpecViewer/Analyses/`, with 10 tests. They run against a fake
+    `/arc` home that answers as the session's watcher, through the real `RemoteComputeService`:
+    - **The package.** `AnalysisPackage` is read from the bundle, with its manifest made from the files.
+      `AnalysisDeployer` deploys once per version and only when the person's home lacks this exact
+      manifest. The manifest goes last, so a deploy cut short is never taken for a whole one. On
+      `packageChanged` it deploys again, and the run is sent once more, once.
+    - **`CanfarEngine`.**
+      - It is ready once the package is bundled, the person is signed in and a compute image is chosen.
+      - Each source is sent as ECSV of the spectrum the viewer reads, cut to the band.
+      - The band is converted to the spectrum's unit and kept a hair wider, so a point on its edge is
+        not lost to rounding (655 nm came out as 6550.000000000001 Å).
+      - `runs/<id>/request.json` goes in the run's folder: the open project's in storage, else Verbinal's
+        scratch (D4).
+      - The stub goes through `RemoteComputeService.submit`, waited on: polled every second for 30 s,
+        then every 5 s.
+      - The envelope is read from the output, or from `runs/<id>/result.json` when the output was cut
+        short (the session caps it at 256 KB).
+      - stderr becomes the failure's Details. A timeout and no result are each said as such.
+    - **`ComputeRun.purpose`.** Remote Compute's list names the analysis ("You · Fit line profile · ok")
+      and its run folder. `list_compute_runs` gives `analysis`. Run Again is off for an analysis, since
+      Spec Viewer keeps each run.
+    - **`AppState.analysisRunner`** holds the CANFAR engine. Its spectra are the viewer's sources,
+      matched by identity.
+  - **Changed from the design: a source travels as the spectrum the viewer reads, not read in place.**
+    - One reader, so what is fitted is what the person sees: the same variant, units and medium.
+    - The viewer reads that spectrum on the Mac anyway, and the band is small.
+    - Reading in place (`vos:`, `caom:`) stays for the jobs over many files (2.8, 5.3).
+  - **Left in 2.3:** the run record in the project (`runs/<id>/run.json`), the cache kept with it,
+    products, and removing a Mac project's scratch after its run. Then the live check, with the person's
+    word.
 - 2.4 Environment verification:
   - the manifest layer;
   - the live layer and the report store;

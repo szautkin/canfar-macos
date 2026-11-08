@@ -92,6 +92,9 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
     /// engine for a native analysis.
     public var env: [String: String]
     public var timing: Timing?
+    /// What the engine adds, never the recipe: its log (stderr), behind
+    /// Details when the run failed.
+    public var details: String?
 
     public init(analysis: String, version: String, status: Status = .ok,
                 values: [String: Measured] = [:], series: [String: Series] = [:],
@@ -110,7 +113,7 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case analysis, version, status, values, series, products, warnings, problem, env, timing
+        case analysis, version, status, values, series, products, warnings, problem, env, timing, details
     }
 
     /// Absent sections read as empty: a failed run says only its problem.
@@ -126,6 +129,7 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         problem = try container.decodeIfPresent(Problem.self, forKey: .problem)
         env = try container.decodeIfPresent([String: String].self, forKey: .env) ?? [:]
         timing = try container.decodeIfPresent(Timing.self, forKey: .timing)
+        details = try container.decodeIfPresent(String.self, forKey: .details)
     }
 
     // MARK: - The contract

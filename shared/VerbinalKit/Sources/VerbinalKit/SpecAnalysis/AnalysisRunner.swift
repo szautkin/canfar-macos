@@ -113,7 +113,7 @@ public struct AnalysisRunner: Sendable {
             throw .invalidInput(input: problem?.input ?? "input", why: problem?.text ?? "")
         case .failed, .packageChanged:
             let problem = envelope.problem
-            throw .failed(code: problem?.code ?? envelope.status.rawValue, text: problem?.text ?? "", details: nil)
+            throw .failed(code: problem?.code ?? envelope.status.rawValue, text: problem?.text ?? "", details: envelope.details)
         }
         let run = AnalysisRun(call: call, cacheKey: key, startedAt: started, finishedAt: now(), envelope: envelope)
         if key != nil { await cache?.keep(run) }

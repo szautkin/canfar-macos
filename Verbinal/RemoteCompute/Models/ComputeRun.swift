@@ -42,13 +42,29 @@ struct ComputeRun: Codable, Equatable, Identifiable, Sendable {
     /// The image of the session it went to (plan 36 2.8): what the code ran
     /// on, for a result to be repeated. Nil for runs from before.
     var image: String?
+    /// What it is for when it is not code someone wrote: one of Verbinal's
+    /// analyses (plan 55 2.3), so the list names the analysis, not its stub.
+    var purpose: Purpose?
 
-    init(_ request: RunCodeContract.Request, author: Author, submittedAt: Date = Date()) {
+    /// One of Verbinal's analyses, sent as a stub that calls its package.
+    struct Purpose: Codable, Equatable, Sendable {
+        /// Its descriptor's id, e.g. `spec_fit_line_profile`.
+        let analysis: String
+        /// Its descriptor's title, in English: shown by looking it up.
+        let title: String
+        /// The analysis run's id — its folder, `runs/<id>/`.
+        let runID: String
+        /// Where its run folder is, from the person's home.
+        let workdir: String
+    }
+
+    init(_ request: RunCodeContract.Request, author: Author, purpose: Purpose? = nil, submittedAt: Date = Date()) {
         id = request.id
         self.author = author
         language = request.language
         code = request.code
         timeoutSeconds = request.timeout_seconds
+        self.purpose = purpose
         self.submittedAt = submittedAt
     }
 
