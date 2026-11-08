@@ -15,3 +15,7 @@ What is not here, and why:
   VerbinalKit's (`Sources/VerbinalKit/Spectral/`): pure, tested without the app,
   and shared with Search, the Cube viewer and, later, iOS.
 - A file's marks are the Marks area's; a spectrum's are in its `.spectral` space.
+- The analyses' catalogue, their runner and the contract every engine is held to
+  are VerbinalKit's (`Sources/VerbinalKit/SpecAnalysis/`): one descriptor per
+  analysis gives its form, tool, dispatch, provenance and manual row, and the
+  viewer knows only `AnalysisRunner`, never an engine.

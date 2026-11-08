@@ -878,6 +878,45 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
 
 **Tier 2 — CANFAR analyses and the environment check (the tracer bullet)**
 - 2.1 `AnalysisDescriptor`, its registry and `AnalysisRunner`; schema and manual generation; `FixtureEngine`.
+  - Built 2026-11-09 in `VerbinalKit/SpecAnalysis/`, with 22 tests:
+    - **The descriptor.** Its engine is typed with what each engine needs: `.native(basedOn:)` or
+      `.canfar(needs:runs:)`. So a native analysis without its ported function, or a CANFAR one without
+      its packages, cannot be written.
+    - **Inputs and outputs.** Inputs are the data kind, how many sources, and whether a band is needed.
+      Outputs are values (unit said in terms of the input, ± σ), series and products, and can repeat
+      once per component (`centre_1`, `centre_2`…).
+    - **`AnalysisCatalog`** checks every descriptor as it is made, and refuses a malformed one at launch:
+      - the id's area prefix and snake case;
+      - the version;
+      - a summary that is a sentence;
+      - parameter names in lower camel case that do not take a tool's own names (`source`, `band`,
+        `wait`, `rerun`, `why`);
+      - defaults inside their ranges and among their options.
+    - **`AnalysisSchema`** generates the tool's input schema and description, and the manual's table
+      (between markers, every text through the person's language).
+      - The table goes into chapter 17 with the tools in 2.7. Until then, the manual would list an
+        analysis the app cannot run.
+    - **`AnalysisRunner`, in order:**
+      - It checks the request: sources, band and every parameter, with defaults filled. A refusal names
+        the input.
+      - It asks the engine; a blocked analysis is never sent.
+      - It reuses an earlier run only when every input has a checksum. Without one, the same name may
+        hold other data by now.
+      - It holds the answer to the contract (`AnalysisEnvelope.problems(for:)`), and a broken result is
+        never kept.
+      - The engine contract (L of SOLID) is the runner itself, so every engine is held to it by every
+        test that runs through it.
+    - **`FixtureEngine`** records the calls it gets and answers an envelope that holds to the
+      descriptor.
+    - **`spec_fit_line_profile`** is the first descriptor, the tracer bullet's.
+  - **Changed from the design:**
+    - The envelope's `products` are keyed by output name (`{"profile": "products/…ecsv"}`), not a list,
+      so the contract can check each product declared. Only paths inside `products/` are accepted.
+    - A parameter's problem is typed (`missing`, `outOfRange`…), so the form can say it in the person's
+      language. Tools get the English.
+    - The band carries its unit.
+    - The descriptors' texts are looked up as keys, which string extraction cannot see. A kit test reads
+      `Localizable.xcstrings` and fails on any text without its French.
 - 2.2 `verbinal_analysis`: the envelope, `requirements.json`, the self-checksum, `env.check`, the
   known-answer test, and pytest (D9).
 - 2.3 `CanfarEngine`:

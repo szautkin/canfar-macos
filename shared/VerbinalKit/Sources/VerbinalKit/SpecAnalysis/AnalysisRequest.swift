@@ -1,0 +1,180 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import MCPCore
+
+/// One source a run reads, by an identity every device shares when it has
+/// one (`vos:`, `caom:`), else its path on this Mac.
+public struct AnalysisInput: Codable, Sendable, Equatable {
+    public var identity: String
+    /// The file's name, for the person.
+    public var name: String
+    /// Which spectrum of the file, by its reader's choice.
+    public var choice: String?
+    /// The content's checksum. Without one a run is never reused: the same
+    /// identity may hold other data by now.
+    public var checksum: String?
+
+    public init(identity: String, name: String, choice: String? = nil, checksum: String? = nil) {
+        self.identity = identity
+        self.name = name
+        self.choice = choice
+        self.checksum = checksum
+    }
+}
+
+/// A spectral band, `[lower, upper]`, in `unit` (a FITS/VO unit string).
+public struct AnalysisBand: Codable, Sendable, Equatable {
+    public var lower: Double
+    public var upper: Double
+    public var unit: String
+
+    public init(lower: Double, upper: Double, unit: String) {
+        self.lower = lower
+        self.upper = upper
+        self.unit = unit
+    }
+}
+
+/// What is asked: an analysis, its sources, a band and the parameters as
+/// given — by the Inspector's form or a tool's arguments.
+public struct AnalysisRequest: Sendable, Equatable {
+    public var analysis: String
+    public var inputs: [AnalysisInput]
+    public var band: AnalysisBand?
+    public var parameters: [String: JSONValue]
+
+    public init(analysis: String, inputs: [AnalysisInput], band: AnalysisBand? = nil,
+                parameters: [String: JSONValue] = [:]) {
+        self.analysis = analysis
+        self.inputs = inputs
+        self.band = band
+        self.parameters = parameters
+    }
+}
+
+/// A request that holds to its descriptor, as an engine is given it: the
+/// parameters checked, each with its value or default.
+public struct AnalysisCall: Sendable, Equatable {
+    /// The run's id, also its folder's name, `runs/<id>/`.
+    public let runID: String
+    public let descriptor: AnalysisDescriptor
+    public let inputs: [AnalysisInput]
+    public let band: AnalysisBand?
+    public let parameters: [String: JSONValue]
+}
+
+/// Why an analysis cannot run now, said without language: the person's
+/// view and an assistant's answer each say it their way.
+public enum AnalysisBlock: Sendable, Equatable {
+    /// CANFAR analyses run on the person's account.
+    case signedOut
+    /// No compute image is chosen in Settings ▸ AI Compute.
+    case noComputeImage
+    /// The chosen image lacks these, or has them too old.
+    case needs([String])
+    /// No engine of its kind is set up in this build.
+    case noEngine(AnalysisDescriptor.Kind)
+
+    public var code: String {
+        switch self {
+        case .signedOut: "signedOut"
+        case .noComputeImage: "noComputeImage"
+        case .needs: "needsPackages"
+        case .noEngine: "noEngine"
+        }
+    }
+
+    public var english: String {
+        switch self {
+        case .signedOut: "It runs on CANFAR: sign in first."
+        case .noComputeImage: "It runs on CANFAR: choose a compute image in Settings ▸ AI Compute first."
+        case .needs(let packages): "The compute image needs \(packages.joined(separator: ", ")): Get Ready for Analyses."
+        case .noEngine(let kind): "This build of Verbinal cannot run \(kind.rawValue) analyses."
+        }
+    }
+}
+
+/// Whether an analysis can run now.
+public enum AnalysisAvailability: Sendable, Equatable {
+    case ready
+    case blocked(AnalysisBlock)
+}
+
+/// Why a run gave no result. Typed, so the person's view, an assistant's
+/// answer and the run record each say it their way.
+public enum AnalysisFailure: Error, Sendable, Equatable {
+    case unknownAnalysis(String)
+    /// A source, the band or a parameter does not hold to the descriptor —
+    /// checked before anything is sent — or the recipe refused it.
+    case invalidInput(input: String, why: String)
+    /// It cannot run now, and was not sent.
+    case blocked(AnalysisBlock)
+    /// The engine or the recipe failed; `details` is the log behind Details.
+    case failed(code: String, text: String, details: String?)
+    /// What came back breaks the contract.
+    case badResult([String])
+    case cancelled
+
+    public var code: String {
+        switch self {
+        case .unknownAnalysis: "unknownAnalysis"
+        case .invalidInput: "invalidInput"
+        case .blocked(let block): block.code
+        case .failed(let code, _, _): code
+        case .badResult: "badResult"
+        case .cancelled: "cancelled"
+        }
+    }
+
+    public var english: String {
+        switch self {
+        case .unknownAnalysis(let id): "There is no analysis \(id)."
+        case .invalidInput(let input, let why): "\(input) \(why)."
+        case .blocked(let block): block.english
+        case .failed(_, let text, _): text
+        case .badResult(let problems): "Its result could not be used: \(problems.joined(separator: "; "))."
+        case .cancelled: "It was cancelled."
+        }
+    }
+}
+
+/// A finished run, as the project keeps it in `runs/<id>/run.json`: the
+/// provenance — which analysis, version, engine and method, with what
+/// parameters on which data — and what it gave.
+public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let analysis: String
+    public let version: String
+    public let engine: AnalysisDescriptor.Kind
+    public let method: String
+    public let inputs: [AnalysisInput]
+    public let band: AnalysisBand?
+    /// Every parameter, given or by default.
+    public let parameters: [String: JSONValue]
+    /// Nil when an input had no checksum, so it is never reused.
+    public let cacheKey: String?
+    public let startedAt: Date
+    public let finishedAt: Date
+    public let envelope: AnalysisEnvelope
+
+    public init(call: AnalysisCall, cacheKey: String?, startedAt: Date, finishedAt: Date,
+                envelope: AnalysisEnvelope) {
+        id = call.runID
+        analysis = call.descriptor.id
+        version = call.descriptor.version
+        engine = call.descriptor.engine.kind
+        method = call.descriptor.method
+        inputs = call.inputs
+        band = call.band
+        parameters = call.parameters
+        self.cacheKey = cacheKey
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.envelope = envelope
+    }
+}

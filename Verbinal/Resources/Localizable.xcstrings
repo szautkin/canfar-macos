@@ -286,6 +286,16 @@
         }
       }
     },
+    "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Composantes Gaussian1D ou Voigt1D d'astropy.modeling sur un continuum constant ou linéaire, ajustées par moindres carrés à région de confiance sur des données mises à l'échelle ; chaque σ vient de nouveaux ajustements sur des tirages Monte-Carlo des erreurs par canal"
+          }
+        }
+      }
+    },
     "Auto Flux" : {
       "localizations" : {
         "fr" : {
@@ -406,6 +416,36 @@
         }
       }
     },
+    "Components" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Composantes"
+          }
+        }
+      }
+    },
+    "Constant" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Constant"
+          }
+        }
+      }
+    },
+    "Continuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuum"
+          }
+        }
+      }
+    },
     "Copy the Project to Your CANFAR Storage?" : {
       "localizations" : {
         "fr" : {
@@ -472,6 +512,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Données"
+          }
+        }
+      }
+    },
+    "Data, model, components and residuals" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Données, modèle, composantes et résidus"
           }
         }
       }
@@ -616,6 +666,26 @@
         }
       }
     },
+    "Fit line profile" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuster le profil de raie"
+          }
+        }
+      }
+    },
+    "Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuste à une raie, dans une bande, une à trois composantes gaussiennes ou de Voigt et leur continuum, chaque valeur avec son σ."
+          }
+        }
+      }
+    },
     "flux in %@" : {
       "localizations" : {
         "fr" : {
@@ -666,12 +736,62 @@
         }
       }
     },
+    "FWHM" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LMH"
+          }
+        }
+      }
+    },
+    "Gaussian" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gaussien"
+          }
+        }
+      }
+    },
     "Hide Lines" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer les raies"
+          }
+        }
+      }
+    },
+    "How many components to fit, side by side." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combien de composantes ajuster, côte à côte."
+          }
+        }
+      }
+    },
+    "How many draws of the errors give each σ; 0 gives the fit's covariance σ only." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combien de tirages des erreurs donnent chaque σ ; 0 ne donne que le σ de la covariance de l'ajustement."
+          }
+        }
+      }
+    },
+    "How" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Méthode"
           }
         }
       }
@@ -936,6 +1056,16 @@
         }
       }
     },
+    "Line flux" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux de la raie"
+          }
+        }
+      }
+    },
     "Line lists" : {
       "localizations" : {
         "fr" : {
@@ -1102,6 +1232,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manquant : %@"
+          }
+        }
+      }
+    },
+    "Model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modèle"
+          }
+        }
+      }
+    },
+    "Monte Carlo draws" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirages Monte-Carlo"
           }
         }
       }
@@ -1306,6 +1456,16 @@
         }
       }
     },
+    "None: the spectrum has its continuum taken off" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun : le continuum est déjà retiré du spectre"
+          }
+        }
+      }
+    },
     "Not on this Mac: %@" : {
       "localizations" : {
         "fr" : {
@@ -1332,6 +1492,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Observé"
+          }
+        }
+      }
+    },
+    "On CANFAR" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur CANFAR"
           }
         }
       }
@@ -1486,6 +1656,16 @@
         }
       }
     },
+    "Peak above the continuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pic au-dessus du continuum"
+          }
+        }
+      }
+    },
     "Points" : {
       "localizations" : {
         "fr" : {
@@ -1522,6 +1702,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sondez d’abord un pixel : c’est son spectre qui est envoyé"
+          }
+        }
+      }
+    },
+    "Profile" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
           }
         }
       }
@@ -1572,6 +1762,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Décalage vers le rouge, pas à pas"
+          }
+        }
+      }
+    },
+    "Reduced χ²" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "χ² réduit"
           }
         }
       }
@@ -1642,6 +1842,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Renommer la marque"
+          }
+        }
+      }
+    },
+    "Residuals" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résidus"
           }
         }
       }
@@ -1916,6 +2126,16 @@
         }
       }
     },
+    "Starting centres" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centres de départ"
+          }
+        }
+      }
+    },
     "Take back a mark added, renamed or removed" : {
       "localizations" : {
         "fr" : {
@@ -1942,6 +2162,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Celles de l'assistant"
+          }
+        }
+      }
+    },
+    "The continuum under the line, fitted with it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le continuum sous la raie, ajusté avec elle."
           }
         }
       }
@@ -2086,6 +2316,16 @@
         }
       }
     },
+    "The shape of each component." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La forme de chaque composante."
+          }
+        }
+      }
+    },
     "The spectral axis's unit" : {
       "localizations" : {
         "fr" : {
@@ -2176,6 +2416,16 @@
         }
       }
     },
+    "Tool" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outil"
+          }
+        }
+      }
+    },
     "Ultraviolet: quasars and hot stars" : {
       "localizations" : {
         "fr" : {
@@ -2216,6 +2466,16 @@
         }
       }
     },
+    "Voigt" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voigt"
+          }
+        }
+      }
+    },
     "Wavelengths" : {
       "localizations" : {
         "fr" : {
@@ -2252,6 +2512,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce que fait un glissement sur le graphique : se déplacer le long du spectre, sélectionner une bande, ou marquer une raie d'un clic (Échap revient à Déplacer)"
+          }
+        }
+      }
+    },
+    "What it does" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qu'elle fait"
+          }
+        }
+      }
+    },
+    "Where each component starts; without them, at the band's strongest peaks." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où chaque composante commence ; sans eux, aux pics les plus forts de la bande."
+          }
+        }
+      }
+    },
+    "Where it runs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où elle s'exécute"
           }
         }
       }

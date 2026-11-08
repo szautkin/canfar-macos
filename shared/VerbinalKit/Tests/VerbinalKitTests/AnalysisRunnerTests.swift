@@ -1,0 +1,266 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+@testable import VerbinalKit
+import XCTest
+
+/// The runner and the result's contract (plan 55 2.1): a request is checked
+/// before anything is sent, a blocked analysis is never sent, a run is
+/// reused only for the same data, and a result that breaks the contract is
+/// refused, whichever engine gave it.
+final class AnalysisRunnerTests: XCTestCase {
+    private let fit = SpectrumAnalyses.fitLineProfile
+    private static let native = AnalysisDescriptor(
+        id: "spec_line_measures", version: "1.0.0", title: "Line measures",
+        summary: "Measures a line in a band.", method: "direct integration",
+        area: .spectrum, engine: .native(basedOn: "specutils.analysis.line_flux"),
+        inputs: .init(.spectrum, band: .required),
+        outputs: [.init("flux", "Line flux", .value(.lineFlux))], usualSeconds: 0...0)
+    private let catalog = AnalysisCatalog([SpectrumAnalyses.fitLineProfile, AnalysisRunnerTests.native])
+
+    private let source = AnalysisInput(identity: "caom:HST/oezt010e0/oezt010e0_x1d.fits", name: "oezt010e0_x1d.fits",
+                                       checksum: "md5:1f2e")
+    private let band = AnalysisBand(lower: 6540, upper: 6590, unit: "Angstrom")
+
+    private func request(_ parameters: [String: JSONValue] = [:], inputs: [AnalysisInput]? = nil,
+                         band: AnalysisBand?? = nil) -> AnalysisRequest {
+        AnalysisRequest(analysis: fit.id, inputs: inputs ?? [source], band: band ?? self.band, parameters: parameters)
+    }
+
+    private func runner(_ engines: [any AnalysisEngine], cache: (any AnalysisCache)? = AnalysisMemoryCache()) -> AnalysisRunner {
+        AnalysisRunner(catalog: catalog, engines: engines, cache: cache, newRunID: { "20261109-104233-0001" })
+    }
+
+    private func failure(_ work: () async throws(AnalysisFailure) -> AnalysisOutcome) async -> AnalysisFailure? {
+        do {
+            _ = try await work()
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    // MARK: - Checked before anything is sent
+
+    func testARequestThatBreaksItsDescriptorIsRefusedByNameAndNeverSent() async {
+        let engine = FixtureEngine(kind: .canfar)
+        let runner = runner([engine])
+        let cases: [(AnalysisRequest, AnalysisFailure)] = [
+            (request(band: .some(nil)), .invalidInput(input: "band", why: "It needs a band: give one, or select one in the viewer.")),
+            (request(band: AnalysisBand(lower: 6590, upper: 6540, unit: "Angstrom")),
+             .invalidInput(input: "band", why: "The band must go from a lower to a higher value.")),
+            (request(inputs: []), .invalidInput(input: "sources", why: "It takes 1 spectrum sources, not 0.")),
+            (request(["components": .int(5)]), .invalidInput(input: "components", why: "components must be from 1 to 3.")),
+            (request(["shape": .string("voigt")]),
+             .invalidInput(input: "shape", why: "shape is not one of its parameters (components, profile, continuum, centres, draws).")),
+            (AnalysisRequest(analysis: "spec_nothing", inputs: [source]), .unknownAnalysis("spec_nothing")),
+        ]
+        for (request, expected) in cases {
+            let failure = await failure { () async throws(AnalysisFailure) in try await runner.run(request) }
+            XCTAssertEqual(failure, expected)
+        }
+        let sent = await engine.calls
+        XCTAssertEqual(sent, [], "nothing that breaks its descriptor reaches an engine")
+    }
+
+    func testABlockedAnalysisIsNeverSentAndSaysWhy() async {
+        let engine = FixtureEngine(kind: .canfar, availability: .blocked(.needs(["specutils"])))
+        let runner = runner([engine])
+        let failure = await failure { () async throws(AnalysisFailure) in try await runner.run(request()) }
+        XCTAssertEqual(failure, .blocked(.needs(["specutils"])))
+        XCTAssertEqual(failure?.code, "needsPackages")
+        XCTAssertEqual(failure?.english, "The compute image needs specutils: Get Ready for Analyses.")
+        let sent = await engine.calls
+        XCTAssertEqual(sent, [])
+    }
+
+    func testWithoutAnEngineOfItsKindItIsBlockedNotLost() async {
+        let runner = runner([FixtureEngine(kind: .native)])
+        let availability = await runner.availability(of: fit)
+        XCTAssertEqual(availability, .blocked(.noEngine(.canfar)))
+        let failure = await failure { () async throws(AnalysisFailure) in try await runner.run(request()) }
+        XCTAssertEqual(failure, .blocked(.noEngine(.canfar)))
+    }
+
+    // MARK: - A run
+
+    func testEachAnalysisGoesToItsOwnEngineWithEveryParameterResolved() async throws {
+        let canfar = FixtureEngine(kind: .canfar)
+        let native = FixtureEngine(kind: .native)
+        let runner = runner([canfar, native])
+        let outcome = try await runner.run(request(["profile": .string("voigt")]))
+        XCTAssertFalse(outcome.reused)
+        let run = outcome.run
+        XCTAssertEqual(run.id, "20261109-104233-0001")
+        XCTAssertEqual(run.analysis, fit.id)
+        XCTAssertEqual(run.version, "1.0.0")
+        XCTAssertEqual(run.engine, .canfar)
+        XCTAssertEqual(run.method, fit.method)
+        XCTAssertEqual(run.parameters, ["components": .int(1), "profile": .string("voigt"), "continuum": .string("linear"),
+                                        "centres": .array([]), "draws": .int(200)])
+        XCTAssertEqual(run.inputs, [source])
+        XCTAssertEqual(run.band, band)
+        XCTAssertNotNil(run.cacheKey)
+        let toCanfar = await canfar.calls.count
+        let toNative = await native.calls.count
+        XCTAssertEqual(toCanfar, 1)
+        XCTAssertEqual(toNative, 0)
+
+        let measured = try await runner.run(AnalysisRequest(analysis: Self.native.id, inputs: [source], band: band))
+        XCTAssertEqual(measured.run.engine, .native)
+        let nowNative = await native.calls.count
+        XCTAssertEqual(nowNative, 1)
+    }
+
+    func testTheSameDataAndParametersReuseTheRunUnlessAskedToRunAgain() async throws {
+        let engine = FixtureEngine(kind: .canfar)
+        let runner = runner([engine])
+        let first = try await runner.run(request())
+        let again = try await runner.run(request(["components": .int(1), "draws": .double(200)]))
+        XCTAssertTrue(again.reused, "a default given or left out is the same run")
+        XCTAssertEqual(again.run, first.run)
+        var sent = await engine.calls.count
+        XCTAssertEqual(sent, 1)
+
+        let rerun = try await runner.run(request(), rerun: true)
+        XCTAssertFalse(rerun.reused)
+        _ = try await runner.run(request(["components": .int(2)]))
+        sent = await engine.calls.count
+        XCTAssertEqual(sent, 3, "run again, and another parameter, each run anew")
+    }
+
+    func testDataWithoutAChecksumIsNeverReused() async throws {
+        let engine = FixtureEngine(kind: .canfar)
+        let runner = runner([engine])
+        let unknown = AnalysisInput(identity: "/Users/someone/spectrum.csv", name: "spectrum.csv")
+        let first = try await runner.run(request(inputs: [unknown]))
+        XCTAssertNil(first.run.cacheKey)
+        let second = try await runner.run(request(inputs: [unknown]))
+        XCTAssertFalse(second.reused)
+        let sent = await engine.calls.count
+        XCTAssertEqual(sent, 2)
+    }
+
+    func testTheCacheKeyIsTheDataNotTheNameOrTheRun() throws {
+        func key(_ input: AnalysisInput, _ parameters: [String: JSONValue] = [:], runID: String = "a") throws -> String? {
+            AnalysisRunner.cacheKey(of: try AnalysisRunner.call(for: request(parameters, inputs: [input]), of: fit, runID: runID))
+        }
+        let base = try key(source)
+        XCTAssertEqual(base?.count, 64)
+        XCTAssertEqual(try key(source, runID: "b"), base)
+        XCTAssertEqual(try key(AnalysisInput(identity: source.identity, name: "renamed.fits", checksum: source.checksum)), base)
+        XCTAssertNotEqual(try key(AnalysisInput(identity: source.identity, name: source.name, checksum: "md5:9999")), base)
+        XCTAssertNotEqual(try key(AnalysisInput(identity: source.identity, name: source.name, choice: "COL3", checksum: source.checksum)), base)
+        XCTAssertNotEqual(try key(source, ["continuum": .string("constant")]), base)
+    }
+
+    // MARK: - What comes back
+
+    func testWhatTheRecipeRefusesOrFailsComesBackAsItsFailure() async {
+        let engine = FixtureEngine(kind: .canfar)
+        let runner = runner([engine])
+        let answers: [(AnalysisEnvelope, AnalysisFailure)] = [
+            (.init(analysis: fit.id, version: fit.version, status: .invalidInput,
+                   problem: .init(code: "tooFewPoints", input: "band", text: "The band holds 3 points; a fit needs 8.")),
+             .invalidInput(input: "band", why: "The band holds 3 points; a fit needs 8.")),
+            (.init(analysis: fit.id, version: fit.version, status: .failed,
+                   problem: .init(code: "fitDiverged", text: "The fit did not converge.")),
+             .failed(code: "fitDiverged", text: "The fit did not converge.", details: nil)),
+        ]
+        for (envelope, expected) in answers {
+            await engine.set(answer: { _ in envelope })
+            let failure = await failure { () async throws(AnalysisFailure) in try await runner.run(request(), rerun: true) }
+            XCTAssertEqual(failure, expected)
+        }
+    }
+
+    func testAResultThatBreaksTheContractIsRefusedAndNeverReused() async throws {
+        let engine = FixtureEngine(kind: .canfar)
+        let cache = AnalysisMemoryCache()
+        let runner = runner([engine], cache: cache)
+        await engine.set(answer: { call in
+            var envelope = FixtureEngine.holding(call)
+            envelope.values["centre_1"] = nil
+            envelope.products["profile"] = "../elsewhere.ecsv"
+            return envelope
+        })
+        let failure = await failure { () async throws(AnalysisFailure) in try await runner.run(request()) }
+        XCTAssertEqual(failure, .badResult(["it gives no centre_<n>", "product profile is not inside products/: ../elsewhere.ecsv"]))
+
+        await engine.set(answer: { FixtureEngine.holding($0) })
+        let next = try await runner.run(request())
+        XCTAssertFalse(next.reused, "a refused result is never kept")
+    }
+
+    func testAnEnginesOwnErrorAndACancellationAreSaidAsSuch() async {
+        struct Broken: Error {}
+        let engine = FixtureEngine(kind: .canfar, answer: { _ in throw Broken() })
+        let runner = runner([engine])
+        let broken = await failure { () async throws(AnalysisFailure) in try await runner.run(request()) }
+        XCTAssertEqual(broken?.code, "engineFailed")
+
+        await engine.set(answer: { _ in throw CancellationError() })
+        let cancelled = await failure { () async throws(AnalysisFailure) in try await runner.run(request()) }
+        XCTAssertEqual(cancelled, .cancelled)
+    }
+
+    // MARK: - The envelope
+
+    func testTheEnvelopeReadsWhatARecipePrints() throws {
+        let json = #"""
+        { "analysis": "spec_fit_line_profile", "version": "1.0.0", "status": "ok",
+          "values": { "flux_1": { "value": 3.1e-15, "sigma": 0.2e-15, "unit": "erg / (s cm2)" },
+                      "chi2r": { "value": 1.04 } },
+          "series": { "model": { "x": [6560, 6563], "y": [1.0, 2.5] } },
+          "products": { "profile": "products/HD12345_Halpha_profile.ecsv" },
+          "warnings": [ { "code": "noErrorColumn", "text": "σ from the scatter." } ],
+          "env": { "python": "3.11.15", "astropy": "8.0.1" },
+          "timing": { "seconds": 1.8 } }
+        """#
+        let envelope = try JSONDecoder().decode(AnalysisEnvelope.self, from: Data(json.utf8))
+        XCTAssertEqual(envelope.values["flux_1"], .init(value: 3.1e-15, sigma: 0.2e-15, unit: "erg / (s cm2)"))
+        XCTAssertEqual(envelope.products["profile"], "products/HD12345_Halpha_profile.ecsv")
+        XCTAssertEqual(envelope.warnings.first?.code, "noErrorColumn")
+        XCTAssertEqual(envelope.timing?.seconds, 1.8)
+
+        let failed = try JSONDecoder().decode(AnalysisEnvelope.self, from: Data(#"""
+        { "analysis": "spec_fit_line_profile", "version": "1.0.0", "status": "packageChanged",
+          "problem": { "code": "packageChanged", "text": "recipes/fit.py is not what the manifest says." } }
+        """#.utf8))
+        XCTAssertEqual(failed.values, [:])
+        XCTAssertEqual(failed.problems(for: fit), [])
+        XCTAssertEqual(try JSONDecoder().decode(AnalysisEnvelope.self, from: JSONEncoder().encode(envelope)), envelope)
+    }
+
+    func testTheContractNamesEachBreak() {
+        var envelope = AnalysisEnvelope(analysis: "spec_other", version: "0.9.0", status: .failed)
+        envelope.values["chi2r"] = .init(value: .nan)
+        envelope.values["fwhm_1"] = .init(value: 2, sigma: -1, unit: "Angstrom")
+        envelope.series["model"] = .init(x: [1, 2], y: [1])
+        XCTAssertEqual(envelope.problems(for: fit), [
+            "it answers for spec_other, not spec_fit_line_profile",
+            "it was made by version 0.9.0, not 1.0.0",
+            "it says failed without saying why",
+            "chi2r is not a finite number",
+            "fwhm_1's σ is not a finite number ≥ 0",
+            "series model has 2 x and 1 y",
+        ])
+        var unitless = FixtureEngine.holding(try! AnalysisRunner.call(for: request(), of: fit, runID: "r"))
+        unitless.values["flux_1"]?.unit = nil
+        XCTAssertEqual(unitless.problems(for: fit), ["flux_1 has no unit"])
+        for path in ["products/a.ecsv", "products/run/a.ecsv"] { XCTAssertTrue(AnalysisEnvelope.isProductPath(path), path) }
+        for path in ["a.ecsv", "/products/a.ecsv", "products/../a", "products/", "products//a"] {
+            XCTAssertFalse(AnalysisEnvelope.isProductPath(path), path)
+        }
+    }
+
+    func testARunIDSortsByWhenAndIsAFolderName() {
+        let id = AnalysisRunner.runID(at: Date(timeIntervalSince1970: 1_794_200_000))
+        XCTAssertNotNil(id.range(of: #"^\d{8}-\d{6}-[0-9a-f]{4}$"#, options: .regularExpression), id)
+        XCTAssertTrue(id.hasPrefix("20261109-0453"), id)
+    }
+}

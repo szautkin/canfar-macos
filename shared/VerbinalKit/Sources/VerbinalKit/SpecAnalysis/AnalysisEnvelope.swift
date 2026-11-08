@@ -1,0 +1,184 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+
+/// What a run gives back, whichever engine ran it: the JSON a recipe of
+/// `verbinal_analysis` prints, and what a native analysis returns, so the
+/// results, the runs table and the provenance never depend on the engine.
+///
+/// ```json
+/// { "analysis": "spec_fit_line_profile", "version": "1.0.0", "status": "ok",
+///   "values": { "flux_1": { "value": 3.1e-15, "sigma": 0.2e-15, "unit": "erg / (s cm2)" } },
+///   "series": { "model": { "x": [], "y": [] } },
+///   "products": { "profile": "products/HD12345_Halpha_profile.ecsv" },
+///   "warnings": [ { "code": "noErrorColumn", "text": "…" } ],
+///   "env": { "python": "3.11.15", "astropy": "8.0.1" },
+///   "timing": { "seconds": 1.8 } }
+/// ```
+///
+/// A series holds only finite numbers: a recipe leaves the others out, as
+/// JSON has no NaN.
+public struct AnalysisEnvelope: Codable, Sendable, Equatable {
+    public enum Status: String, Codable, Sendable {
+        case ok
+        /// The recipe refused an input; `problem` says which and why.
+        case invalidInput
+        /// It ran and failed; `problem` says why.
+        case failed
+        /// The package's files are not what its manifest says: redeploy.
+        case packageChanged
+    }
+
+    public struct Measured: Codable, Sendable, Equatable {
+        public var value: Double
+        public var sigma: Double?
+        public var unit: String?
+        public init(value: Double, sigma: Double? = nil, unit: String? = nil) {
+            self.value = value
+            self.sigma = sigma
+            self.unit = unit
+        }
+    }
+
+    public struct Series: Codable, Sendable, Equatable {
+        public var x: [Double]
+        public var y: [Double]
+        public init(x: [Double], y: [Double]) {
+            self.x = x
+            self.y = y
+        }
+    }
+
+    public struct Note: Codable, Sendable, Equatable {
+        public var code: String
+        public var text: String
+        public init(code: String, text: String) {
+            self.code = code
+            self.text = text
+        }
+    }
+
+    public struct Problem: Codable, Sendable, Equatable {
+        public var code: String
+        /// The input or parameter refused, for `invalidInput`.
+        public var input: String?
+        public var text: String
+        public init(code: String, input: String? = nil, text: String) {
+            self.code = code
+            self.input = input
+            self.text = text
+        }
+    }
+
+    public struct Timing: Codable, Sendable, Equatable {
+        public var seconds: Double
+        public init(seconds: Double) { self.seconds = seconds }
+    }
+
+    public var analysis: String
+    public var version: String
+    public var status: Status
+    public var values: [String: Measured]
+    public var series: [String: Series]
+    /// A product's output name → its path in the project folder.
+    public var products: [String: String]
+    public var warnings: [Note]
+    public var problem: Problem?
+    /// What it ran with: the interpreter and the packages' versions, or the
+    /// engine for a native analysis.
+    public var env: [String: String]
+    public var timing: Timing?
+
+    public init(analysis: String, version: String, status: Status = .ok,
+                values: [String: Measured] = [:], series: [String: Series] = [:],
+                products: [String: String] = [:], warnings: [Note] = [], problem: Problem? = nil,
+                env: [String: String] = [:], timing: Timing? = nil) {
+        self.analysis = analysis
+        self.version = version
+        self.status = status
+        self.values = values
+        self.series = series
+        self.products = products
+        self.warnings = warnings
+        self.problem = problem
+        self.env = env
+        self.timing = timing
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case analysis, version, status, values, series, products, warnings, problem, env, timing
+    }
+
+    /// Absent sections read as empty: a failed run says only its problem.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        analysis = try container.decode(String.self, forKey: .analysis)
+        version = try container.decode(String.self, forKey: .version)
+        status = try container.decode(Status.self, forKey: .status)
+        values = try container.decodeIfPresent([String: Measured].self, forKey: .values) ?? [:]
+        series = try container.decodeIfPresent([String: Series].self, forKey: .series) ?? [:]
+        products = try container.decodeIfPresent([String: String].self, forKey: .products) ?? [:]
+        warnings = try container.decodeIfPresent([Note].self, forKey: .warnings) ?? []
+        problem = try container.decodeIfPresent(Problem.self, forKey: .problem)
+        env = try container.decodeIfPresent([String: String].self, forKey: .env) ?? [:]
+        timing = try container.decodeIfPresent(Timing.self, forKey: .timing)
+    }
+
+    // MARK: - The contract
+
+    /// What is wrong with this envelope as `descriptor`'s answer: the
+    /// runner refuses a result that breaks the contract rather than show
+    /// half of one. Empty when it holds.
+    public func problems(for descriptor: AnalysisDescriptor) -> [String] {
+        var problems: [String] = []
+        if analysis != descriptor.id { problems.append("it answers for \(analysis), not \(descriptor.id)") }
+        if version != descriptor.version {
+            problems.append("it was made by version \(version), not \(descriptor.version)")
+        }
+        switch status {
+        case .ok:
+            problems += missingOutputs(of: descriptor)
+        case .invalidInput, .failed, .packageChanged:
+            if problem == nil { problems.append("it says \(status.rawValue) without saying why") }
+        }
+        for (name, measured) in values.sorted(by: { $0.key < $1.key }) {
+            if !measured.value.isFinite { problems.append("\(name) is not a finite number") }
+            if let sigma = measured.sigma, !(sigma.isFinite && sigma >= 0) {
+                problems.append("\(name)'s σ is not a finite number ≥ 0")
+            }
+        }
+        for (name, series) in series.sorted(by: { $0.key < $1.key }) where series.x.count != series.y.count {
+            problems.append("series \(name) has \(series.x.count) x and \(series.y.count) y")
+        }
+        for (name, path) in products.sorted(by: { $0.key < $1.key }) where !Self.isProductPath(path) {
+            problems.append("product \(name) is not inside products/: \(path)")
+        }
+        return problems
+    }
+
+    private func missingOutputs(of descriptor: AnalysisDescriptor) -> [String] {
+        descriptor.outputs.filter { !$0.optional }.compactMap { output in
+            let key = output.keys.first
+            switch output.kind {
+            case .value(let unit):
+                guard let measured = values[key] else { return "it gives no \(output.keys.pattern)" }
+                return unit.hasUnit && (measured.unit ?? "").isEmpty ? "\(key) has no unit" : nil
+            case .series:
+                return series[key] == nil ? "it gives no series \(output.keys.pattern)" : nil
+            case .product:
+                return products[key] == nil ? "it gives no product \(output.keys.pattern)" : nil
+            }
+        }
+    }
+
+    /// A path a recipe may write: relative, inside `products/`, never up.
+    static func isProductPath(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count >= 2 && parts.first == "products" && !parts.contains("..")
+            && !parts.dropFirst().contains("") && !path.hasPrefix("/")
+    }
+}

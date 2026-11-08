@@ -1,0 +1,198 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import MCPCore
+
+/// One typed parameter of an analysis: its form field, its schema property
+/// and its check before a run (design by contract) are all read from it.
+public struct AnalysisParameter: Sendable, Equatable {
+    /// The key: in the tool's arguments, the request and the recipe's inputs.
+    public let name: String
+    public let title: String
+    /// What it does, in a sentence: the field's help and the schema's text.
+    public let help: String
+    public let kind: Kind
+
+    public init(_ name: String, _ title: String, _ kind: Kind, help: String) {
+        self.name = name
+        self.title = title
+        self.kind = kind
+        self.help = help
+    }
+
+    public enum Kind: Sendable, Equatable {
+        case number(unit: Unit, range: ClosedRange<Double>?, default: Double?)
+        case integer(range: ClosedRange<Int>, default: Int?)
+        /// One of `options`, by its id.
+        case choice([Option], default: String)
+        case flag(default: Bool)
+        /// Up to `max` numbers, in `unit`; none given means none.
+        case numbers(unit: Unit, max: Int)
+    }
+
+    public struct Option: Sendable, Equatable {
+        public let id: String
+        public let title: String
+        public init(_ id: String, _ title: String) {
+            self.id = id
+            self.title = title
+        }
+    }
+
+    /// A number's unit: a fixed one, or the spectrum's own, in which the
+    /// request's band is also given.
+    public enum Unit: Sendable, Equatable {
+        case none
+        case spectral
+        case fixed(String)
+
+        var said: String? {
+            switch self {
+            case .none: nil
+            case .spectral: "in the band's spectral unit"
+            case .fixed(let unit): "in \(unit)"
+            }
+        }
+    }
+
+    /// Whether a run can go without it being given.
+    public var isRequired: Bool {
+        switch kind {
+        case .number(_, _, let value): value == nil
+        case .integer(_, let value): value == nil
+        case .choice, .flag, .numbers: false
+        }
+    }
+
+    /// Its value when it is not given; nil when it must be.
+    public var defaultValue: JSONValue? {
+        switch kind {
+        case .number(_, _, let value): value.map { .double($0) }
+        case .integer(_, let value): value.map { .int($0) }
+        case .choice(_, let value): .string(value)
+        case .flag(let value): .bool(value)
+        case .numbers: .array([])
+        }
+    }
+
+    // MARK: - Checking a value
+
+    /// What is wrong with a parameter's value, said without language so the
+    /// person's view and an assistant's answer can each say it their way.
+    public enum Problem: Error, Sendable, Equatable {
+        case missing
+        case notA(String)
+        case outOfRange(lower: Double, upper: Double)
+        case notAnOption([String])
+        case tooMany(max: Int)
+        case unknown(takes: [String])
+
+        public var english: String {
+            switch self {
+            case .missing: "is needed"
+            case .notA(let type): "must be \(type)"
+            case .outOfRange(let lower, let upper): "must be from \(Self.format(lower)) to \(Self.format(upper))"
+            case .notAnOption(let options): "must be one of \(options.joined(separator: ", "))"
+            case .tooMany(let max): "takes at most \(max)"
+            case .unknown(let takes): "is not one of its parameters (\(takes.joined(separator: ", ")))"
+            }
+        }
+
+        static func format(_ number: Double) -> String {
+            number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(number)
+        }
+    }
+
+    /// `given` as this parameter takes it: a number for an integer that is
+    /// whole, an integer for a number — or what is wrong with it.
+    public func checked(_ given: JSONValue?) -> Result<JSONValue, Problem> {
+        guard let given, given != .null else {
+            return defaultValue.map { .success($0) } ?? .failure(.missing)
+        }
+        switch kind {
+        case .number(_, let range, _):
+            guard let number = given.number, number.isFinite else { return .failure(.notA("a number")) }
+            if let range, !range.contains(number) {
+                return .failure(.outOfRange(lower: range.lowerBound, upper: range.upperBound))
+            }
+            return .success(.double(number))
+        case .integer(let range, _):
+            guard let number = given.number, number == number.rounded(), abs(number) < 1e15 else {
+                return .failure(.notA("a whole number"))
+            }
+            let whole = Int(number)
+            guard range.contains(whole) else {
+                return .failure(.outOfRange(lower: Double(range.lowerBound), upper: Double(range.upperBound)))
+            }
+            return .success(.int(whole))
+        case .choice(let options, _):
+            let ids = options.map(\.id)
+            guard case .string(let id) = given, ids.contains(id) else { return .failure(.notAnOption(ids)) }
+            return .success(given)
+        case .flag:
+            guard case .bool = given else { return .failure(.notA("true or false")) }
+            return .success(given)
+        case .numbers(_, let max):
+            guard case .array(let items) = given else { return .failure(.notA("a list of numbers")) }
+            var numbers: [JSONValue] = []
+            for item in items {
+                guard let number = item.number, number.isFinite else { return .failure(.notA("a list of numbers")) }
+                numbers.append(.double(number))
+            }
+            guard numbers.count <= max else { return .failure(.tooMany(max: max)) }
+            return .success(.array(numbers))
+        }
+    }
+
+    // MARK: - Schema
+
+    /// Its JSON Schema property, for the tool.
+    public var schemaProperty: JSONValue {
+        var property: [String: JSONValue] = [:]
+        var said = help
+        switch kind {
+        case .number(let unit, let range, let value):
+            property["type"] = .string("number")
+            if let range {
+                property["minimum"] = .double(range.lowerBound)
+                property["maximum"] = .double(range.upperBound)
+            }
+            if let value { property["default"] = .double(value) }
+            if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+        case .integer(let range, let value):
+            property["type"] = .string("integer")
+            property["minimum"] = .int(range.lowerBound)
+            property["maximum"] = .int(range.upperBound)
+            if let value { property["default"] = .int(value) }
+        case .choice(let options, let value):
+            property["type"] = .string("string")
+            property["enum"] = .array(options.map { .string($0.id) })
+            property["default"] = .string(value)
+        case .flag(let value):
+            property["type"] = .string("boolean")
+            property["default"] = .bool(value)
+        case .numbers(let unit, let max):
+            property["type"] = .string("array")
+            property["items"] = .object(["type": .string("number")])
+            property["maxItems"] = .int(max)
+            if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+        }
+        property["description"] = .string(said)
+        return .object(property)
+    }
+}
+
+extension JSONValue {
+    /// A JSON number as a `Double`, whichever way it was decoded.
+    var number: Double? {
+        switch self {
+        case .int(let value): Double(value)
+        case .double(let value): value
+        default: nil
+        }
+    }
+}

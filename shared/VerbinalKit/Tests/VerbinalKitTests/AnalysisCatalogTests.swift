@@ -1,0 +1,182 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+@testable import VerbinalKit
+import XCTest
+
+/// The catalogue, its checks, and what is generated from a descriptor
+/// (plan 55 2.1): the schema says what the descriptor says, and nothing else.
+final class AnalysisCatalogTests: XCTestCase {
+    private let fit = SpectrumAnalyses.fitLineProfile
+
+    func testTheStandardCatalogueHoldsAndEachSchemaIsOneAClientTakes() {
+        XCTAssertEqual(AnalysisCatalog.problems(in: AnalysisCatalog.standard.all), [])
+        for descriptor in AnalysisCatalog.standard.all {
+            XCTAssertEqual(ToolInputSchema.problems(in: AnalysisSchema.inputSchema(of: descriptor)), [], descriptor.id)
+        }
+    }
+
+    func testEachSchemaIsItsDescriptor() throws {
+        for descriptor in AnalysisCatalog.standard.all {
+            let schema = AnalysisSchema.inputSchema(of: descriptor)
+            var expected = Set(descriptor.parameters.map(\.name))
+            if descriptor.inputs.band != .none { expected.insert("band") }
+            XCTAssertEqual(Set(ToolInputSchema.propertyNames(schema)), expected, descriptor.id)
+            XCTAssertEqual(schema.objectValue?["additionalProperties"], .bool(false))
+            let properties = try XCTUnwrap(ToolInputSchema.properties(schema))
+            for parameter in descriptor.parameters {
+                let property = try XCTUnwrap(properties[parameter.name]?.objectValue, parameter.name)
+                XCTAssertEqual(property["description"]?.stringValue?.hasPrefix(parameter.help), true, parameter.name)
+                switch parameter.kind {
+                case .integer(let range, let value):
+                    XCTAssertEqual(property["type"], .string("integer"))
+                    XCTAssertEqual(property["minimum"], .int(range.lowerBound))
+                    XCTAssertEqual(property["maximum"], .int(range.upperBound))
+                    XCTAssertEqual(property["default"], value.map { .int($0) })
+                case .choice(let options, let value):
+                    XCTAssertEqual(property["enum"], .array(options.map { .string($0.id) }))
+                    XCTAssertEqual(property["default"], .string(value))
+                case .number(_, let range, let value):
+                    XCTAssertEqual(property["type"], .string("number"))
+                    XCTAssertEqual(property["minimum"], range.map { .double($0.lowerBound) })
+                    XCTAssertEqual(property["default"], value.map { .double($0) })
+                case .flag(let value):
+                    XCTAssertEqual(property["default"], .bool(value))
+                case .numbers(_, let max):
+                    XCTAssertEqual(property["maxItems"], .int(max))
+                }
+            }
+        }
+    }
+
+    func testTheToolAddsItsOwnPropertiesAndNeedsOnlyWhatItSays() {
+        let schema = AnalysisSchema.inputSchema(
+            of: fit, adding: ["source": .object(["type": .string("string")])], requiring: ["source"])
+        XCTAssertEqual(ToolInputSchema.problems(in: schema), [])
+        XCTAssertTrue(ToolInputSchema.propertyNames(schema).contains("source"))
+        XCTAssertEqual(schema.objectValue?["required"], .array([.string("source")]))
+        XCTAssertNil(AnalysisSchema.inputSchema(of: fit).objectValue?["required"], "a band can come from the viewer")
+    }
+
+    func testTheDescriptionSaysWhereItRunsWhatItNeedsAndWhatItGives() {
+        let text = AnalysisSchema.description(of: fit)
+        XCTAssertTrue(text.hasPrefix(fit.summary))
+        XCTAssertTrue(text.contains("Runs on CANFAR on the person's Remote Compute session, with numpy, scipy, astropy, specutils."))
+        for output in fit.outputs { XCTAssertTrue(text.contains("`\(output.keys.pattern)`"), output.name) }
+        XCTAssertTrue(text.contains("Usually 5–20 s once its session is up."))
+    }
+
+    func testAMalformedDescriptorIsNamedWithWhatIsWrong() {
+        let bad = AnalysisDescriptor(
+            id: "fit_line", version: "1.0", title: "Fit", summary: "No full stop", method: "least squares",
+            area: .spectrum, engine: .canfar(needs: [], runs: .either(jobAboveInputs: 1)), inputs: .oneSpectrum,
+            parameters: [
+                .init("band", "Band", .flag(default: false), help: "Clashes."),
+                .init("shape", "Shape", .choice([.init("a", "A"), .init("b", "B")], default: "c"), help: "Bad default."),
+                .init("count", "Count", .integer(range: 1...3, default: 4), help: "Out of range."),
+                .init("Count", "Count", .flag(default: true), help: "Not camel case."),
+            ],
+            outputs: [], usualSeconds: 1...2)
+        let problems = AnalysisCatalog.problems(in: [bad, bad])
+        for expected in [
+            "fit_line is listed twice",
+            "fit_line: its id does not start with spec_, its area's prefix",
+            "fit_line: its version 1.0 is not major.minor.patch",
+            "fit_line: its summary is not a sentence ending in a full stop",
+            "fit_line: a job above 1 inputs is always a job: say .job",
+            "fit_line: parameter band takes a name every analysis tool uses",
+            "fit_line: parameter shape's default is not one of its options",
+            "fit_line: parameter count's default is out of its range",
+            "fit_line: parameter Count is not lower camel case",
+            "fit_line: it gives nothing",
+        ] {
+            XCTAssertTrue(problems.contains(expected), "missing: \(expected) in \(problems)")
+        }
+    }
+
+    // MARK: - Parameters
+
+    func testAParameterTakesItsValueTheWayItSaysAndFillsItsDefault() {
+        let components = fit.parameter("components")!
+        XCTAssertEqual(components.checked(.double(2)), .success(.int(2)))
+        XCTAssertEqual(components.checked(nil), .success(.int(1)))
+        XCTAssertEqual(components.checked(.null), .success(.int(1)))
+        XCTAssertEqual(components.checked(.double(1.5)), .failure(.notA("a whole number")))
+        XCTAssertEqual(components.checked(.int(4)), .failure(.outOfRange(lower: 1, upper: 3)))
+        XCTAssertEqual(components.checked(.int(4)).problem?.english, "must be from 1 to 3")
+
+        let profile = fit.parameter("profile")!
+        XCTAssertEqual(profile.checked(.string("voigt")), .success(.string("voigt")))
+        XCTAssertEqual(profile.checked(.string("lorentz")), .failure(.notAnOption(["gaussian", "voigt"])))
+
+        let centres = fit.parameter("centres")!
+        XCTAssertEqual(centres.checked(nil), .success(.array([])))
+        XCTAssertEqual(centres.checked(.array([.int(6563)])), .success(.array([.double(6563)])))
+        XCTAssertEqual(centres.checked(.array([.int(1), .int(2), .int(3), .int(4)])), .failure(.tooMany(max: 3)))
+        XCTAssertEqual(centres.checked(.array([.string("Ha")])), .failure(.notA("a list of numbers")))
+
+        let width = AnalysisParameter("width", "Width", .number(unit: .fixed("km/s"), range: 0...500, default: nil), help: "W.")
+        XCTAssertTrue(width.isRequired)
+        XCTAssertEqual(width.checked(nil), .failure(.missing))
+        XCTAssertEqual(width.checked(.int(20)), .success(.double(20)))
+        XCTAssertEqual(width.schemaProperty.objectValue?["description"], .string("W. In km/s."))
+    }
+
+    // MARK: - The manual
+
+    func testTheManualTableIsTheCatalogueInThePersonsWords() throws {
+        let table = AnalysisSchema.manualTable(.standard) { "«\($0)»" }
+        let lines = table.split(separator: "\n")
+        XCTAssertEqual(lines.count, 2 + AnalysisCatalog.standard.all.count)
+        XCTAssertTrue(lines[0].hasPrefix("| «Analysis» | «Where it runs» |"))
+        XCTAssertTrue(table.contains("| **«Fit line profile»** | «On CANFAR» | «\(fit.summary)» |"))
+        XCTAssertTrue(table.contains("| `spec_fit_line_profile` |"), "the tool's name is never translated")
+
+        let chapter = "# Spec Viewer\n\n\(AnalysisSchema.manualBegin)\nold\n\(AnalysisSchema.manualEnd)\n"
+        let replaced = try XCTUnwrap(AnalysisSchema.replacingManualTable(in: chapter, with: "new"))
+        XCTAssertEqual(replaced, "# Spec Viewer\n\n\(AnalysisSchema.manualBegin)\nnew\n\(AnalysisSchema.manualEnd)\n")
+        XCTAssertNil(AnalysisSchema.replacingManualTable(in: "# no markers", with: "new"))
+    }
+
+    func testEveryTextThePersonReadsIsListedOnceForTranslation() {
+        let texts = AnalysisSchema.texts(of: .standard)
+        XCTAssertEqual(texts.count, Set(texts).count)
+        for text in [fit.title, fit.summary, fit.method, "Components", "Voigt", "Reduced χ²", "On CANFAR"] {
+            XCTAssertTrue(texts.contains(text), text)
+        }
+        XCTAssertFalse(texts.contains(fit.id), "a tool's name is not translated")
+    }
+
+    /// The app shows a descriptor's texts by looking each one up as a key,
+    /// which the string extraction cannot see: this is what keeps a new
+    /// analysis from reaching a French Mac in English.
+    func testEveryTextThePersonReadsHasItsFrench() throws {
+        let catalogue = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Verbinal/Resources/Localizable.xcstrings")
+        guard FileManager.default.fileExists(atPath: catalogue.path) else {
+            throw XCTSkip("the app's string catalogue is not beside this checkout of the kit")
+        }
+        let strings = try XCTUnwrap(
+            (try JSONSerialization.jsonObject(with: Data(contentsOf: catalogue)) as? [String: Any])?["strings"] as? [String: Any])
+        let untranslated = AnalysisSchema.texts(of: .standard).filter { text in
+            let entry = strings[text] as? [String: Any]
+            let french = ((entry?["localizations"] as? [String: Any])?["fr"] as? [String: Any])?["stringUnit"] as? [String: Any]
+            return (french?["value"] as? String ?? "").isEmpty
+        }
+        XCTAssertEqual(untranslated, [], "add their French to Localizable.xcstrings")
+    }
+}
+
+private extension Result {
+    var problem: Failure? {
+        if case .failure(let failure) = self { return failure }
+        return nil
+    }
+}
