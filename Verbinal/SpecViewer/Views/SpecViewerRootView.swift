@@ -97,13 +97,24 @@ struct SpecViewerRootView: View {
         }
     }
 
-    /// One pane: the CANFAR chip above the source's detail (plan 55 2.4).
+    /// One pane, two faces: the source and its marks, or the analyses —
+    /// the Inspector, the CANFAR chip at its top (plan 55 2.4, 2.6).
     private var detail: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CanfarChip { model.getReadyPresented = true }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-            if let source = model.selected {
+            Picker("Side pane", selection: Bindable(model).detailPane) {
+                Text("Spectrum").tag(SpecViewerModel.DetailPane.spectrum)
+                Text("Analyses").tag(SpecViewerModel.DetailPane.analyses)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .pointable("spec.detailPane")
+            if model.detailPane == .analyses {
+                CanfarChip { model.getReadyPresented = true }
+                    .padding(.horizontal, 10)
+                AnalysisInspector()
+            } else if let source = model.selected {
                 let actions = marks
                 SpecSourceDetail(source: source, focus: actions.selected, choose: { model.choose($0, of: source.id) }) {
                     SpecMarksSection(filter: Bindable(model).display.markFilter, list: actions.list,

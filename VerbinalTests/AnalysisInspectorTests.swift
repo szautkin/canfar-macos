@@ -1,0 +1,91 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+import VerbinalKit
+import XCTest
+@testable import Verbinal
+
+/// Spec Viewer's Inspector (plan 55 2.6): the form takes values as each
+/// parameter is typed and says what is wrong where it is; Run waits for
+/// what it lacks, saying what; a run's outcome becomes the result shown,
+/// and Cancel stops waiting.
+@MainActor
+final class AnalysisInspectorTests: XCTestCase {
+    private let fit = SpectrumAnalyses.fitLineProfile
+
+    func testTheFormIsEachParametersDefaultUntilSetAndSaysWhatIsWrongWhereItIs() throws {
+        let model = AnalysisInspectorModel()
+        let components = try XCTUnwrap(fit.parameter("components"))
+        XCTAssertEqual(model.value(of: components, in: fit.id), .int(1))
+        model.set(.int(2), for: components, in: fit.id)
+        XCTAssertEqual(model.value(of: components, in: fit.id), .int(2))
+        XCTAssertEqual(model.parameters(of: fit.id), ["components": .int(2)], "only what the person set goes")
+        XCTAssertEqual(model.problems(of: fit), [:])
+
+        let centres = try XCTUnwrap(fit.parameter("centres"))
+        model.set(AnalysisParameterField.numbers("6563, 6583 6548 7000"), for: centres, in: fit.id)
+        XCTAssertEqual(model.problems(of: fit)["centres"], .tooMany(max: 3))
+        model.set(AnalysisParameterField.numbers("Ha"), for: centres, in: fit.id)
+        XCTAssertEqual(model.problems(of: fit)["centres"], .notA("a list of numbers"))
+        XCTAssertEqual(AnalysisParameterField.said(.outOfRange(lower: 1, upper: 3)), "From 1 to 3.")
+    }
+
+    func testTypedNumbersAreNumbersAndAnythingElseIsSaidToBeWrong() {
+        XCTAssertEqual(AnalysisParameterField.number(" 6563,5 "), .double(6563.5))
+        XCTAssertEqual(AnalysisParameterField.number("x"), .string("x"))
+        XCTAssertNil(AnalysisParameterField.number("  "), "nothing typed: the default")
+        XCTAssertEqual(AnalysisParameterField.numbers("6563; 6583"), .array([.double(6563), .double(6583)]))
+        XCTAssertNil(AnalysisParameterField.numbers(""))
+        XCTAssertEqual(AnalysisParameterField.text(.array([.double(6563), .int(2)])), "6563, 2")
+    }
+
+    func testRunWaitsForASpectrumAndABandSayingWhichItLacks() async throws {
+        let state = AppState()
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, [:]), "Open a spectrum to run it on.")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("inspector-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        _ = await state.specViewer.open(url)
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, [:]),
+                       "Select the band to work in: drag with Select Band, or ⌘-drag.")
+        state.specViewer.display.band = 6550...6650
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, ["draws": .missing]),
+                       "Some values are not ones it takes: see above.")
+        XCTAssertNil(AnalysisInspector.missing(fit, state.specViewer, [:]))
+    }
+
+    func testARunsOutcomeIsTheResultShownAndCancelStopsWaiting() async throws {
+        let model = AnalysisInspectorModel()
+        let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)], newRunID: { "r1" })
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
+                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
+        model.start { try await runner.run(request) }
+        XCTAssertTrue(model.running.isWorking)
+        for _ in 0..<100 where model.shown == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.shown?.id, "r1")
+        XCTAssertFalse(model.shownReused)
+
+        let slow = FixtureEngine(kind: .canfar, answer: { call in
+            try await Task.sleep(for: .seconds(30))
+            return FixtureEngine.holding(call)
+        })
+        let waiting = AnalysisRunner(catalog: .standard, engines: [slow], newRunID: { "r2" })
+        model.start { try await waiting.run(request) }
+        model.cancel()
+        XCTAssertEqual(model.running.problem?.kind, .cancelled)
+        XCTAssertEqual(model.shown?.id, "r1", "a run stopped waiting for shows nothing new")
+    }
+
+    func testAFailureIsSaidAsItsSentenceNeverItsCode() {
+        XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.blocked(.signedOut)).kind, .signInRequired)
+        XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.invalidInput(input: "band", why: "The band holds 3 points.")).message,
+                       "The band holds 3 points.")
+        XCTAssertEqual(AnalysisInspectorModel.problem(ToolFailureReason.invalidArgument("band is [from, to].")).message,
+                       "band is [from, to].")
+        XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.failed(code: "fitDiverged", text: "The fit did not converge.", details: nil)).retry, true)
+    }
+}

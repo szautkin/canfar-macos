@@ -110,7 +110,8 @@ public enum AnalysisAvailability: Sendable, Equatable {
 public enum AnalysisFailure: Error, Sendable, Equatable {
     case unknownAnalysis(String)
     /// A source, the band or a parameter does not hold to the descriptor —
-    /// checked before anything is sent — or the recipe refused it.
+    /// checked before anything is sent — or the recipe refused it. `why` is
+    /// one whole sentence, the input named in it.
     case invalidInput(input: String, why: String)
     /// It cannot run now, and was not sent.
     case blocked(AnalysisBlock)
@@ -134,7 +135,8 @@ public enum AnalysisFailure: Error, Sendable, Equatable {
     public var english: String {
         switch self {
         case .unknownAnalysis(let id): "There is no analysis \(id)."
-        case .invalidInput(let input, let why): "\(input) \(why)."
+        // `why` is a sentence that names the input already.
+        case .invalidInput(_, let why): why
         case .blocked(let block): block.english
         case .failed(_, let text, _): text
         case .badResult(let problems): "Its result could not be used: \(problems.joined(separator: "; "))."

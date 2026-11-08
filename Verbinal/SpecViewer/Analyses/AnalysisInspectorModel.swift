@@ -1,0 +1,111 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import MCPCore
+import Observation
+import VerbinalKit
+
+/// The Inspector's state (plan 55 2.6): which analysis is chosen, what the
+/// person set in its form, the run going or done, and the run shown — the
+/// last one, or one picked from the runs table. It knows the runner only
+/// through the work it is given: never an engine.
+@Observable
+@MainActor
+final class AnalysisInspectorModel {
+    /// The analysis chosen, by id.
+    var chosen: String?
+    /// What the person set, per analysis; a parameter not set is its default.
+    private(set) var values: [String: [String: JSONValue]] = [:]
+    /// The run under way or last finished from here.
+    private(set) var running: Phase<AnalysisOutcome> = .idle
+    /// The run the result shows: the last one, or one picked from the runs table.
+    private(set) var shown: AnalysisRun?
+    /// Whether the shown run is an earlier one answered again.
+    private(set) var shownReused = false
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// `parameter`'s value in `analysis`'s form: set, else its default.
+    func value(of parameter: AnalysisParameter, in analysis: String) -> JSONValue? {
+        values[analysis]?[parameter.name] ?? parameter.defaultValue
+    }
+
+    func set(_ value: JSONValue?, for parameter: AnalysisParameter, in analysis: String) {
+        var set = values[analysis] ?? [:]
+        set[parameter.name] = value
+        values[analysis] = set
+    }
+
+    /// What the form gives the run: only what the person set.
+    func parameters(of analysis: String) -> [String: JSONValue] { values[analysis] ?? [:] }
+
+    /// What is wrong with `analysis`'s form, by parameter: the field says it.
+    func problems(of descriptor: AnalysisDescriptor) -> [String: AnalysisParameter.Problem] {
+        var problems: [String: AnalysisParameter.Problem] = [:]
+        for parameter in descriptor.parameters {
+            if case .failure(let problem) = parameter.checked(values[descriptor.id]?[parameter.name]) {
+                problems[parameter.name] = problem
+            }
+        }
+        return problems
+    }
+
+    // MARK: - A run
+
+    /// Runs `work`; its outcome becomes the run shown. One at a time.
+    func start(_ work: @escaping @MainActor () async throws -> AnalysisOutcome) {
+        task?.cancel()
+        let attempt = running.begin()
+        task = Task { [weak self] in
+            let result: Result<AnalysisOutcome, any Error>
+            do { result = .success(try await work()) } catch { result = .failure(Self.problem(error)) }
+            guard let self else { return }
+            if self.running.finish(attempt, with: result), case .success(let outcome) = result {
+                self.shown = outcome.run
+                self.shownReused = outcome.reused
+            }
+        }
+    }
+
+    /// Stops waiting for the run. What the session is doing goes on; its
+    /// run folder is its own, so nothing is left half-written in the project.
+    func cancel() {
+        task?.cancel()
+        task = nil
+        running.fail(Problem(.cancelled, String(localized: "Stopped waiting for the run."), retry: true))
+    }
+
+    /// Shows an earlier run, from the runs table.
+    func show(_ run: AnalysisRun) {
+        shown = run
+        shownReused = false
+    }
+
+    /// An analysis's failure as the person reads it: what it said, never a traceback.
+    static func problem(_ error: any Error) -> Problem {
+        switch error {
+        case let failure as AnalysisFailure:
+            switch failure {
+            case .cancelled: return Problem(.cancelled, String(localized: "Stopped waiting for the run."))
+            case .blocked(.signedOut): return Problem(.signInRequired, failure.english, retry: false)
+            case .invalidInput, .unknownAnalysis, .blocked: return Problem(.refused, failure.english, retry: false)
+            default: return Problem(.other, failure.english)
+            }
+        case let reason as ToolFailureReason:
+            if case .authRequired = reason { return Problem(.signInRequired, String(localized: "Sign in to run CANFAR analyses."), retry: false) }
+            return Problem(.refused, Self.sentence(reason), retry: false)
+        default:
+            return Problem(error)
+        }
+    }
+
+    /// A tool's refusal as a sentence, without its code.
+    static func sentence(_ reason: ToolFailureReason) -> String {
+        let text = "\(reason)"
+        guard let colon = text.firstIndex(of: ":") else { return text }
+        return text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+    }
+}

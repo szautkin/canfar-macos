@@ -1119,6 +1119,32 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     `ANALYSIS`, `VERSION` and `NEEDS` are the descriptor's.
 - 2.6 The Inspector: the analyses list grouped by engine, the form, run and cancel, the result, residuals,
   the runs table, *Show code*, *Copy as Python*.
+  - Built 2026-11-09, with 5 tests, and seen off screen in light and dark (the first drawing put the
+    charts' x axis at 0; they now span the band):
+    - **The side pane has two faces,** Spectrum and Analyses (`set_spec_view` `panel`). The Analyses face
+      has the CANFAR chip at its top.
+    - **The list is grouped by where analyses run:** On This Mac (shown when there are any), On CANFAR.
+      Each row has its summary, and a blocked one says why in a line. Signed out, CANFAR is one quiet
+      line, "More analyses run on CANFAR. Sign In", and nothing else (D15).
+    - **The form is the descriptor's,** with the right control per parameter: a stepper within a whole
+      number's range, a picker for a choice, a switch for a flag, a field for numbers with the unit shown.
+      - Each field has its help under it, and what is wrong is said there (constraints, not errors after
+        the fact).
+      - The spectrum is the one selected and the band the one selected, with Select Band to arm the tool.
+    - **Run** is off until nothing is missing, and says what is: a spectrum, the band, a value. It says
+      what it costs (the image, the usual seconds, about 1–2 min more for a cold start). Cancel stops
+      waiting; the session's run is its own folder, so nothing is left half-written. Run Again shows when
+      the result is an earlier run reused, and a blocked analysis offers Get Ready….
+    - **The result** shows each value with its σ and unit (a component's numbered when there are several),
+      the data with the fitted model, the residuals beneath on the same axis, the warnings and the
+      products.
+    - **The runs** of the open project are listed newest first, and one picked shows its result. With no
+      project, it says where runs go, with New Project….
+    - **Your Run is an assistant's tool call:** the same request (`prepareAnalysis`), the same runner.
+  - Fixed on the way: a refusal read "band The band holds 3 points.." (the input named twice, two full
+    stops) in assistants' answers too. `AnalysisFailure.english` is now the sentence, held by a test.
+  - **Left:** *Show code* and *Copy as Python*, with the native analyses (tier 3), where a port's library
+    call is the code to show.
 - 2.7 Generated MCP analysis tools; proposals; session-log entries.
   - Built 2026-11-09 (before 2.6, so the tracer bullet can run through MCP), with 6 tests:
     - **One tool per analysis, made from its descriptor** (`AnalysisTool`): its name is the id; its schema

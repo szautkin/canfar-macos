@@ -1,0 +1,232 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+import SwiftUI
+import VerbinalKit
+
+/// Spec Viewer's Inspector (plan 55 2.6): the analyses, grouped by where they
+/// run; the chosen one's form — the spectrum selected, the band selected,
+/// each parameter — Run and Cancel, its result, and the open project's runs.
+/// What it runs is what an assistant's tool would: the same request, the
+/// same runner.
+struct AnalysisInspector: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let analyses = appState.analyses
+        let model = analyses.inspector
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                list(analyses, model)
+                if let id = model.chosen, let descriptor = analyses.runner.catalog[id] {
+                    Divider()
+                    form(descriptor, analyses, model)
+                }
+                if let run = model.shown, let descriptor = analyses.runner.catalog[run.analysis] {
+                    Divider()
+                    AnalysisResultView(run: run, descriptor: descriptor, reused: model.shownReused)
+                }
+                // Signed out with nothing to run here, the one line above is all (D15).
+                if !appState.username.isEmpty || !analyses.runner.catalog.analyses(.native).isEmpty
+                    || appState.specViewer.projects.open?.project.runs.isEmpty == false {
+                    Divider()
+                    AnalysisRunsSection(model: model)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: - The list
+
+    @ViewBuilder
+    private func list(_ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+        let catalog = analyses.runner.catalog
+        let native = catalog.analyses(.native)
+        let canfar = catalog.analyses(.canfar)
+        if !native.isEmpty {
+            group("On This Mac", native, analyses, model)
+        }
+        if appState.username.isEmpty {
+            // D15: one quiet line, nothing else of CANFAR, to someone signed out.
+            HStack {
+                Text("More analyses run on CANFAR.").foregroundStyle(.secondary)
+                Button("Sign In") { appState.showLoginSheet = true }
+                    .buttonStyle(.link)
+                    .pointable("spec.analyses.signIn")
+            }
+            .font(.callout)
+        } else if !canfar.isEmpty {
+            group("On CANFAR", canfar, analyses, model)
+        }
+    }
+
+    private func group(_ title: LocalizedStringKey, _ descriptors: [AnalysisDescriptor], _ analyses: Analyses,
+                       _ model: AnalysisInspectorModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(descriptors, id: \.id) { descriptor in
+                row(descriptor, availability: analyses.availabilityNow(of: descriptor), chosen: model.chosen == descriptor.id) {
+                    model.chosen = descriptor.id
+                }
+            }
+        }
+    }
+
+    private func row(_ descriptor: AnalysisDescriptor, availability: AnalysisAvailability, chosen: Bool,
+                     choose: @escaping () -> Void) -> some View {
+        Button(action: choose) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Analyses.said(descriptor.title)).fontWeight(chosen ? .semibold : .regular)
+                Text(Analyses.said(descriptor.summary)).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if case .blocked(let block) = availability {
+                    Label(Self.said(block), systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(chosen ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .pointableItem(Analyses.said(descriptor.title), whole: true) { choose() }
+    }
+
+    /// Why an analysis cannot run, in the person's words.
+    static func said(_ block: AnalysisBlock) -> String {
+        switch block {
+        case .signedOut: String(localized: "Sign in to run it.")
+        case .noComputeImage: String(localized: "Choose a compute image first: Get Ready for Analyses.")
+        case .needs(let packages): String(localized: "The compute image needs \(packages.joined(separator: ", ")).")
+        case .noEngine: String(localized: "This build cannot run it.")
+        }
+    }
+
+    // MARK: - The form
+
+    @ViewBuilder
+    private func form(_ descriptor: AnalysisDescriptor, _ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+        let viewer = appState.specViewer
+        let availability = analyses.availabilityNow(of: descriptor)
+        let problems = model.problems(of: descriptor)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Analyses.said(descriptor.title)).font(.headline)
+                Text(Analyses.said(descriptor.method)).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            LabeledContent("Spectrum") {
+                Text(viewer.selected?.title ?? String(localized: "Open a spectrum first.")).lineLimit(1)
+            }
+            if descriptor.inputs.band != .none { bandRow(descriptor, viewer) }
+            ForEach(descriptor.parameters, id: \.name) { parameter in
+                AnalysisParameterField(parameter: parameter, unit: viewer.shownSpectralUnit,
+                                       value: Binding(get: { model.value(of: parameter, in: descriptor.id) },
+                                                      set: { model.set($0, for: parameter, in: descriptor.id) }),
+                                       problem: problems[parameter.name])
+            }
+            runRow(descriptor, availability: availability, ready: Self.missing(descriptor, viewer, problems) == nil, model)
+            if let missing = Self.missing(descriptor, viewer, problems) {
+                Text(missing).font(.caption).foregroundStyle(.secondary)
+            }
+            switch model.running {
+            case .working:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(descriptor.engine.kind == .canfar ? String(localized: "Running on your compute session…")
+                                                            : String(localized: "Running…"))
+                }
+                .font(.callout)
+            case .failed(let problem, _) where problem.kind != .cancelled:
+                InlineErrorLabel(message: problem.message, retry: problem.retry ? { run(descriptor) } : nil)
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    private func bandRow(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel) -> some View {
+        LabeledContent("Band") {
+            if let band = viewer.display.band, let unit = viewer.shownSpectralUnit {
+                Text("\(AnalysisTools.number(band.lowerBound))–\(AnalysisTools.number(band.upperBound)) \(unit.label)")
+            } else {
+                HStack(spacing: 6) {
+                    Text(descriptor.inputs.band == .required ? String(localized: "Needed") : String(localized: "The whole spectrum"))
+                        .foregroundStyle(.secondary)
+                    Button("Select Band") { viewer.plotTool = .band }
+                        .controlSize(.small)
+                        .help("Drag over the plot to select the band, or ⌘-drag with any tool")
+                        .pointable("spec.analyses.selectBand")
+                }
+            }
+        }
+    }
+
+    private func runRow(_ descriptor: AnalysisDescriptor, availability: AnalysisAvailability, ready: Bool,
+                        _ model: AnalysisInspectorModel) -> some View {
+        HStack(spacing: 10) {
+            if model.running.isWorking {
+                Button("Cancel") { model.cancel() }
+                    .pointable("spec.analyses.cancel")
+            } else {
+                Button("Run") { run(descriptor) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!ready || availability != .ready)
+                    .pointable("spec.analyses.run")
+                if model.shownReused, model.shown?.analysis == descriptor.id {
+                    Button("Run Again") { run(descriptor, again: true) }
+                        .disabled(!ready || availability != .ready)
+                        .help("The result shown is an earlier run of the same data and values: run it anew")
+                        .pointable("spec.analyses.runAgain")
+                }
+            }
+            if descriptor.engine.kind == .canfar {
+                let config = appState.remoteCompute.current
+                Text(String(localized: "On your compute session (\(GetReadySheet.shortName(config.image))); usually \(descriptor.usualSeconds.lowerBound)–\(descriptor.usualSeconds.upperBound) s once it is up, about 1–2 min more to start it."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if case .blocked(let block) = availability, block != .signedOut {
+                Button("Get Ready…") { appState.specViewer.getReadyPresented = true }
+                    .controlSize(.small)
+                    .pointable("spec.analyses.getReady", opens: "Get Ready for Analyses")
+            }
+        }
+    }
+
+    /// What the form still lacks, said; nil when it can run.
+    static func missing(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel,
+                        _ problems: [String: AnalysisParameter.Problem]) -> String? {
+        if viewer.selected == nil { return String(localized: "Open a spectrum to run it on.") }
+        if descriptor.inputs.band == .required, viewer.display.band == nil {
+            return String(localized: "Select the band to work in: drag with Select Band, or ⌘-drag.")
+        }
+        if !problems.isEmpty { return String(localized: "Some values are not ones it takes: see above.") }
+        return nil
+    }
+
+    // MARK: - Run
+
+    /// Runs the chosen analysis as its tool would: the same request, the
+    /// same runner. `again` runs it even when the same run is kept.
+    private func run(_ descriptor: AnalysisDescriptor, again: Bool = false) {
+        let state = appState
+        let model = state.analyses.inspector
+        var parameters = model.parameters(of: descriptor.id)
+        if again { parameters["rerun"] = .bool(true) }
+        model.start {
+            let request = try await state.prepareAnalysis(descriptor, parameters)
+            return try await state.analyses.runner.run(request.request, rerun: request.rerun)
+        }
+    }
+}

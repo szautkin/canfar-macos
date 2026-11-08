@@ -139,6 +139,10 @@ extension AppState {
             guard let tool = SpecViewerModel.PlotTool(rawValue: text) else { return "tool is move, band or line" }
             model.plotTool = tool
         }
+        if let text = args.panel {
+            guard let panel = SpecViewerModel.DetailPane(rawValue: text) else { return "panel is spectrum or analyses" }
+            model.detailPane = panel
+        }
         if args.clearMarkFilter == true { model.display.markFilter = SpecMarkFilter() }
         if let f = args.markFilter {
             var filter = SpecMarkFilter()

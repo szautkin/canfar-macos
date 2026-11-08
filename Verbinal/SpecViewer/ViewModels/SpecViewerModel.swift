@@ -196,6 +196,10 @@ final class SpecViewerModel {
     enum PlotTool: String, CaseIterable, Sendable { case move, band, line }
     var plotTool = PlotTool.move
 
+    /// What the side pane shows: the source and its marks, or the analyses (plan 55 2.6).
+    enum DetailPane: String, CaseIterable, Sendable { case spectrum, analyses }
+    var detailPane = DetailPane.spectrum
+
     /// Each press of Zoom In or Zoom Out, ⌘+ or ⌘−.
     static let zoomStep = 1.5
 

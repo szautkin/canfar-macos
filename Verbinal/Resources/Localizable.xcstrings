@@ -93,6 +93,16 @@
         }
       }
     },
+    "%@ · %@ · run %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@ · exécution %@"
+          }
+        }
+      }
+    },
     "%@ — as the file" : {
       "localizations" : {
         "fr" : {
@@ -119,6 +129,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@, %2$lld marques"
+          }
+        }
+      }
+    },
+    "%@–%@ %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@–%@ %@"
           }
         }
       }
@@ -266,6 +286,16 @@
         }
       }
     },
+    "An earlier run of the same data and values, shown again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une exécution antérieure des mêmes données et valeurs, montrée de nouveau"
+          }
+        }
+      }
+    },
     "Analyses" : {
       "localizations" : {
         "fr" : {
@@ -342,6 +372,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Composantes Gaussian1D ou Voigt1D d'astropy.modeling sur un continuum constant ou linéaire, ajustées par moindres carrés à région de confiance sur des données mises à l'échelle ; chaque σ vient de nouveaux ajustements sur des tirages Monte-Carlo des erreurs par canal"
+          }
+        }
+      }
+    },
+    "At most %lld." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au plus %lld."
           }
         }
       }
@@ -512,6 +552,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "vérification…"
+          }
+        }
+      }
+    },
+    "Choose a compute image first: Get Ready for Analyses." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez d'abord une image de calcul : Préparer les analyses."
           }
         }
       }
@@ -796,6 +846,16 @@
         }
       }
     },
+    "Drag over the plot to select the band, or ⌘-drag with any tool" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser sur le graphique pour sélectionner la bande, ou ⌘-glisser avec n'importe quel outil"
+          }
+        }
+      }
+    },
     "ECSV — astropy reads its units" : {
       "localizations" : {
         "fr" : {
@@ -906,6 +966,16 @@
         }
       }
     },
+    "flux" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "flux"
+          }
+        }
+      }
+    },
     "flux in %@" : {
       "localizations" : {
         "fr" : {
@@ -942,6 +1012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fréquence"
+          }
+        }
+      }
+    },
+    "From %@ to %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De %@ à %@."
           }
         }
       }
@@ -1012,6 +1092,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Préparer"
+          }
+        }
+      }
+    },
+    "Get Ready…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparer…"
           }
         }
       }
@@ -1556,12 +1646,32 @@
         }
       }
     },
+    "model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "modèle"
+          }
+        }
+      }
+    },
     "Monte Carlo draws" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tirages Monte-Carlo"
+          }
+        }
+      }
+    },
+    "More analyses run on CANFAR." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D'autres analyses s'exécutent sur CANFAR."
           }
         }
       }
@@ -1602,6 +1712,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nébuleuses et galaxies"
+          }
+        }
+      }
+    },
+    "Needed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requise"
+          }
+        }
+      }
+    },
+    "Needed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requis."
           }
         }
       }
@@ -1776,6 +1906,16 @@
         }
       }
     },
+    "none" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aucun"
+          }
+        }
+      }
+    },
     "None in the file" : {
       "localizations" : {
         "fr" : {
@@ -1796,12 +1936,32 @@
         }
       }
     },
+    "None yet. Each run is kept here, its record in runs/<id>/run.json." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune pour l'instant. Chaque exécution est gardée ici, son relevé dans runs/<id>/run.json."
+          }
+        }
+      }
+    },
     "None: the spectrum has its continuum taken off" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun : le continuum est déjà retiré du spectre"
+          }
+        }
+      }
+    },
+    "Not a value it takes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas une valeur acceptée."
           }
         }
       }
@@ -1842,6 +2002,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Absent de ce Mac : %@"
+          }
+        }
+      }
+    },
+    "Not one of its choices." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas l'un de ses choix."
+          }
+        }
+      }
+    },
+    "Not one of its values." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas l'une de ses valeurs."
           }
         }
       }
@@ -1896,6 +2076,26 @@
         }
       }
     },
+    "On This Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ce Mac"
+          }
+        }
+      }
+    },
+    "On your compute session (%@); usually %lld–%lld s once it is up, about 1–2 min more to start it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur votre session de calcul (%@) ; d'ordinaire %lld à %lld s une fois démarrée, environ 1 à 2 min de plus pour la démarrer."
+          }
+        }
+      }
+    },
     "Only a circle or a box holds a region" : {
       "localizations" : {
         "fr" : {
@@ -1922,6 +2122,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez d'abord un cube"
+          }
+        }
+      }
+    },
+    "Open a spectrum first." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez d'abord un spectre."
+          }
+        }
+      }
+    },
+    "Open a spectrum to run it on." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez un spectre sur lequel l'exécuter."
           }
         }
       }
@@ -2296,6 +2516,16 @@
         }
       }
     },
+    "residual" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "résidu"
+          }
+        }
+      }
+    },
     "Residuals" : {
       "localizations" : {
         "fr" : {
@@ -2312,6 +2542,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pouvoir de résolution"
+          }
+        }
+      }
+    },
+    "Result" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultat"
           }
         }
       }
@@ -2342,6 +2582,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relancez une analyse depuis la Visionneuse Spec, qui garde chaque exécution"
+          }
+        }
+      }
+    },
+    "Running on your compute session…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécution sur votre session de calcul…"
+          }
+        }
+      }
+    },
+    "Running…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécution…"
+          }
+        }
+      }
+    },
+    "Runs are kept in a project; with none open, until Verbinal quits." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les exécutions sont gardées dans un projet ; sans projet ouvert, jusqu'à ce que Verbinal quitte."
+          }
+        }
+      }
+    },
+    "Runs in “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécutions dans « %@ »"
           }
         }
       }
@@ -2402,6 +2682,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sélectionner une bande"
+          }
+        }
+      }
+    },
+    "Select the band to work in: drag with Select Band, or ⌘-drag." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnez la bande où travailler : glissez avec Sélectionner une bande, ou ⌘-glisser."
           }
         }
       }
@@ -2536,6 +2826,36 @@
         }
       }
     },
+    "Side pane" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panneau latéral"
+          }
+        }
+      }
+    },
+    "Sign in to run CANFAR analyses." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous pour lancer les analyses CANFAR."
+          }
+        }
+      }
+    },
+    "Sign in to run it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous pour l'exécuter."
+          }
+        }
+      }
+    },
     "Sign in to run Spec Viewer's analyses on CANFAR." : {
       "localizations" : {
         "fr" : {
@@ -2562,6 +2882,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Des analyses CANFAR sont bloquées : l'image requiert %@. Préparer les analyses"
+          }
+        }
+      }
+    },
+    "Some values are not ones it takes: see above." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certaines valeurs ne sont pas acceptées : voir ci-dessus."
           }
         }
       }
@@ -2666,6 +2996,16 @@
         }
       }
     },
+    "Stopped waiting for the run." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attente de l'exécution arrêtée."
+          }
+        }
+      }
+    },
     "Take back a mark added, renamed or removed" : {
       "localizations" : {
         "fr" : {
@@ -2716,6 +3056,16 @@
         }
       }
     },
+    "The compute image needs %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image de calcul requiert %@."
+          }
+        }
+      }
+    },
     "The continuum under the line, fitted with it." : {
       "localizations" : {
         "fr" : {
@@ -2742,6 +3092,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le troisième axe du cube (%@) n’est pas un axe spectral"
+          }
+        }
+      }
+    },
+    "The data and the fitted model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les données et le modèle ajusté"
           }
         }
       }
@@ -2886,6 +3246,26 @@
         }
       }
     },
+    "The residuals" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les résidus"
+          }
+        }
+      }
+    },
+    "The result shown is an earlier run of the same data and values: run it anew" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le résultat montré est une exécution antérieure des mêmes données et valeurs : l'exécuter de nouveau"
+          }
+        }
+      }
+    },
     "The shape of each component." : {
       "localizations" : {
         "fr" : {
@@ -2926,6 +3306,16 @@
         }
       }
     },
+    "The whole spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre entier"
+          }
+        }
+      }
+    },
     "The whole spectrum: drag the window to move it, an edge to resize it, elsewhere to draw a new one" : {
       "localizations" : {
         "fr" : {
@@ -2942,6 +3332,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il y a déjà un projet « %@ » à cet endroit"
+          }
+        }
+      }
+    },
+    "This build cannot run it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version ne peut pas l'exécuter."
           }
         }
       }
@@ -3216,6 +3616,16 @@
         }
       }
     },
+    "x" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "x"
+          }
+        }
+      }
+    },
     "Your account has no CANFAR storage: projects are kept on this Mac." : {
       "localizations" : {
         "fr" : {
@@ -3282,6 +3692,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "z"
+          }
+        }
+      }
+    },
+    "zero" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zéro"
           }
         }
       }

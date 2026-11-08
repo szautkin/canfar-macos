@@ -65,6 +65,10 @@ final class AnalysisRunnerTests: XCTestCase {
         }
         let sent = await engine.calls
         XCTAssertEqual(sent, [], "nothing that breaks its descriptor reaches an engine")
+        // Each refusal is one sentence, as the person and an assistant read it.
+        XCTAssertEqual(AnalysisFailure.invalidInput(input: "components", why: "components must be from 1 to 3.").english,
+                       "components must be from 1 to 3.")
+        for (_, failure) in cases { XCTAssertFalse(failure.english.hasSuffix(".."), failure.english) }
     }
 
     func testABlockedAnalysisIsNeverSentAndSaysWhy() async {

@@ -1,0 +1,290 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Charts
+import MCPCore
+import SwiftUI
+import VerbinalKit
+
+/// One parameter of an analysis, as its descriptor types it: a stepper for
+/// a whole number in its range, a picker for a choice, a switch for a flag,
+/// a field for numbers — its help under it, and what is wrong with it said
+/// there (constraints, not errors after the fact).
+struct AnalysisParameterField: View {
+    let parameter: AnalysisParameter
+    /// The spectral unit shown, for a value in the band's unit.
+    let unit: SpectralUnit?
+    @Binding var value: JSONValue?
+    let problem: AnalysisParameter.Problem?
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            field
+            Text(Analyses.said(parameter.help)).font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let problem {
+                Text(Self.said(problem)).font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .pointable("spec.analyses.parameter.\(parameter.name)")
+        .onAppear { text = Self.text(value) }
+    }
+
+    @ViewBuilder
+    private var field: some View {
+        let title = Analyses.said(parameter.title)
+        switch parameter.kind {
+        case .integer(let range, _):
+            let current = Self.integer(value) ?? range.lowerBound
+            Stepper(value: Binding(get: { current }, set: { value = .int($0) }), in: range) {
+                LabeledContent(title) { Text(verbatim: "\(current)").monospacedDigit() }
+            }
+        case .choice(let options, let fallback):
+            Picker(title, selection: Binding(get: { Self.string(value) ?? fallback }, set: { value = .string($0) })) {
+                ForEach(options, id: \.id) { Text(Analyses.said($0.title)).tag($0.id) }
+            }
+        case .flag(let fallback):
+            Toggle(title, isOn: Binding(get: { Self.flag(value) ?? fallback }, set: { value = .bool($0) }))
+        case .number(let numberUnit, _, _):
+            LabeledContent(title) {
+                HStack(spacing: 4) {
+                    TextField("", text: $text).frame(width: 110).onChange(of: text) { _, typed in value = Self.number(typed) }
+                    Text(Self.unitText(numberUnit, unit)).foregroundStyle(.secondary)
+                }
+            }
+        case .numbers(let numbersUnit, _):
+            LabeledContent(title) {
+                HStack(spacing: 4) {
+                    TextField(String(localized: "none"), text: $text)
+                        .frame(width: 160)
+                        .onChange(of: text) { _, typed in value = Self.numbers(typed) }
+                    Text(Self.unitText(numbersUnit, unit)).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    static func said(_ problem: AnalysisParameter.Problem) -> String {
+        switch problem {
+        case .missing: String(localized: "Needed.")
+        case .notA: String(localized: "Not a value it takes.")
+        case .outOfRange(let lower, let upper):
+            String(localized: "From \(AnalysisTools.number(lower)) to \(AnalysisTools.number(upper)).")
+        case .notAnOption: String(localized: "Not one of its choices.")
+        case .tooMany(let max): String(localized: "At most \(max).")
+        case .unknown: String(localized: "Not one of its values.")
+        }
+    }
+
+    static func unitText(_ unit: AnalysisParameter.Unit, _ shown: SpectralUnit?) -> String {
+        switch unit {
+        case .none: ""
+        case .spectral: shown?.label ?? ""
+        case .fixed(let text): text
+        }
+    }
+
+    static func integer(_ value: JSONValue?) -> Int? {
+        if case .int(let number)? = value { return number }
+        return nil
+    }
+
+    static func string(_ value: JSONValue?) -> String? {
+        if case .string(let text)? = value { return text }
+        return nil
+    }
+
+    static func flag(_ value: JSONValue?) -> Bool? {
+        if case .bool(let flag)? = value { return flag }
+        return nil
+    }
+
+    /// A typed number; the text itself when it is none, so its check says so.
+    static func number(_ typed: String) -> JSONValue? {
+        let trimmed = typed.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return nil }
+        return Double(trimmed.replacingOccurrences(of: ",", with: ".")).map { .double($0) } ?? .string(trimmed)
+    }
+
+    /// Numbers separated by commas or spaces; nothing typed is none.
+    static func numbers(_ typed: String) -> JSONValue? {
+        let parts = typed.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace })
+        if parts.isEmpty { return nil }
+        var found: [JSONValue] = []
+        for part in parts {
+            guard let number = Double(part) else { return .string(typed) }
+            found.append(.double(number))
+        }
+        return .array(found)
+    }
+
+    static func text(_ value: JSONValue?) -> String {
+        switch value {
+        case .double(let number)?: AnalysisTools.number(number)
+        case .int(let number)?: "\(number)"
+        case .array(let items)?: items.compactMap { item -> String? in
+            if case .double(let number) = item { return AnalysisTools.number(number) }
+            if case .int(let number) = item { return "\(number)" }
+            return nil
+        }.joined(separator: ", ")
+        default: ""
+        }
+    }
+}
+
+/// A run's result: each value with its σ and unit, the data with its model
+/// and the residuals below, its warnings and products.
+struct AnalysisResultView: View {
+    @Environment(AppState.self) private var appState
+    let run: AnalysisRun
+    let descriptor: AnalysisDescriptor
+    let reused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Result").font(.headline)
+            Text(String(localized: "\(Analyses.said(descriptor.title)) · \(run.finishedAt.formatted(date: .abbreviated, time: .shortened)) · run \(run.id)"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+            if reused {
+                Label("An earlier run of the same data and values, shown again", systemImage: "arrow.uturn.backward.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            values
+            chart
+            ForEach(run.envelope.warnings, id: \.code) { warning in
+                Label(warning.text, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(run.envelope.products.sorted(by: { $0.key < $1.key }), id: \.key) { _, path in
+                Label(path, systemImage: "doc").font(.caption).textSelection(.enabled)
+            }
+        }
+    }
+
+    /// Each value the descriptor declares, a component's in order.
+    private var rows: [(label: String, measured: AnalysisEnvelope.Measured)] {
+        let values = run.envelope.values
+        return descriptor.outputs.flatMap { output -> [(label: String, measured: AnalysisEnvelope.Measured)] in
+            guard case .value = output.kind else { return [] }
+            let title = Analyses.said(output.title)
+            if output.perComponent {
+                let keys = values.keys.filter { $0.hasPrefix(output.name + "_") }
+                    .sorted { (Int($0.split(separator: "_").last ?? "") ?? 0) < (Int($1.split(separator: "_").last ?? "") ?? 0) }
+                return keys.compactMap { key in
+                    values[key].map { (keys.count > 1 ? "\(title) \(key.split(separator: "_").last ?? "")" : title, $0) }
+                }
+            }
+            return values[output.name].map { [(title, $0)] } ?? []
+        }
+    }
+
+    private var values: some View {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    Text(row.label).foregroundStyle(.secondary)
+                    Text(AnalysisTools.number(row.measured.value) + (row.measured.sigma.map { " ± " + AnalysisTools.number($0) } ?? ""))
+                        .monospacedDigit()
+                        .textSelection(.enabled)
+                    Text(row.measured.unit ?? "").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .font(.callout)
+    }
+
+    @ViewBuilder
+    private var chart: some View {
+        if let model = run.envelope.series["model"], let residuals = run.envelope.series["residuals"], !model.x.isEmpty,
+           let low = model.x.min(), let high = model.x.max(), low < high {
+            let together = model.x == residuals.x
+            Chart {
+                if together {
+                    ForEach(model.x.indices, id: \.self) { index in
+                        PointMark(x: .value("x", model.x[index]), y: .value("flux", model.y[index] + residuals.y[index]))
+                            .symbolSize(6)
+                            .foregroundStyle(Color.gray)
+                    }
+                }
+                ForEach(model.x.indices, id: \.self) { index in
+                    LineMark(x: .value("x", model.x[index]), y: .value("model", model.y[index]))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            // The band's own range, not from zero: the line fills the chart.
+            .chartXScale(domain: low...high)
+            .chartYScale(domain: .automatic(includesZero: false))
+            .chartYAxis { AxisMarks(position: .leading) }
+            .frame(height: 150)
+            .accessibilityLabel(Text("The data and the fitted model"))
+            Chart {
+                RuleMark(y: .value("zero", 0)).foregroundStyle(.tertiary)
+                ForEach(residuals.x.indices, id: \.self) { index in
+                    PointMark(x: .value("x", residuals.x[index]), y: .value("residual", residuals.y[index]))
+                        .symbolSize(6)
+                        .foregroundStyle(Color.gray)
+                }
+            }
+            .chartXScale(domain: low...high)
+            .chartYAxis { AxisMarks(position: .leading) }
+            .frame(height: 70)
+            .accessibilityLabel(Text("The residuals"))
+        }
+    }
+}
+
+/// The open project's runs, newest first: one picked shows its result. With
+/// no project, where runs would be kept, and the way to one.
+struct AnalysisRunsSection: View {
+    @Environment(AppState.self) private var appState
+    let model: AnalysisInspectorModel
+
+    var body: some View {
+        let projects = appState.specViewer.projects
+        VStack(alignment: .leading, spacing: 6) {
+            if let open = projects.open {
+                Text(String(localized: "Runs in “\(open.entry.name)”")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                if open.project.runs.isEmpty {
+                    Text("None yet. Each run is kept here, its record in runs/<id>/run.json.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(open.project.runs.reversed()) { entry in
+                        Button {
+                            Task { if let run = await projects.run(id: entry.id) { model.show(run) } }
+                        } label: {
+                            HStack {
+                                Text(AnalysisCatalog.standard[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis)
+                                Spacer()
+                                Text(entry.finishedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                            }
+                            .font(.callout)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(model.shown?.id == entry.id ? .isSelected : [])
+                        .pointableItem(entry.id, whole: true) {
+                            Task { if let run = await projects.run(id: entry.id) { model.show(run) } }
+                        }
+                    }
+                }
+            } else {
+                Text("Runs are kept in a project; with none open, until Verbinal quits.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("New Project…") { appState.specViewer.newProjectPresented = true }
+                    .controlSize(.small)
+                    .opens("New Project")
+            }
+        }
+    }
+}

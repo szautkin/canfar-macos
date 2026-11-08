@@ -15,11 +15,28 @@ final class Analyses {
     let runner: AnalysisRunner
     let canfar: CanfarEngine
     let environment: ComputeEnvironment
+    /// Spec Viewer's Inspector: what the person chose and ran (plan 55 2.6).
+    let inspector = AnalysisInspectorModel()
 
     init(runner: AnalysisRunner, canfar: CanfarEngine, environment: ComputeEnvironment) {
         self.runner = runner
         self.canfar = canfar
         self.environment = environment
+    }
+
+    /// Whether `descriptor` can run now, said at once for the person's view:
+    /// the runner's answer, from the engine of its kind.
+    func availabilityNow(of descriptor: AnalysisDescriptor) -> AnalysisAvailability {
+        switch descriptor.engine.kind {
+        case .canfar: canfar.availability(of: descriptor)
+        case .native: .blocked(.noEngine(.native))
+        }
+    }
+
+    /// A descriptor's English text in the person's language: each is a key
+    /// of the app's strings (a kit test holds each to its French).
+    static func said(_ english: String) -> String {
+        Bundle.main.localizedString(forKey: english, value: english, table: nil)
     }
 }
 

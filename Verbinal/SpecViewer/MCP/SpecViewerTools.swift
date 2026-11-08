@@ -39,6 +39,7 @@ enum SpecViewerTools {
         let showUncertainty: Bool?
         let zoom: String?
         let tool: String?
+        let panel: String?
         let markFilter: MarkFilterArgs?
         let clearMarkFilter: Bool?
         let stepMark: String?
@@ -106,7 +107,7 @@ enum SpecViewerTools {
     static func set(_ perform: @escaping @Sendable (SetArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<SetArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
             name: "set_spec_view",
-            description: "Steer Spec Viewer as the person does — every control over and on its plot. All optional: `source` selects a source; `choice` shows another of its spectra; `spectralUnit` (Å, nm, µm, cm-1, GHz, MHz, keV… or \"file\") and `fluxUnit` (Jy, mJy, erg s⁻¹ cm⁻² Å⁻¹, AB mag… — one the flux converts to — or \"file\") change only what is shown, never the data; `range` [low, high] shows that stretch of the spectral axis in the shown unit, `fit` all of it; `fluxRange` [low, high] fixes the flux shown, `autoFlux` gives it back; `band` [low, high] selects a band (the ⌘-drag), `clearBand` clears it; `showUncertainty` the ±1σ band; `zoom` \"in\" or \"out\" around the middle of the view (the toolbar's magnifiers, ⌘+ and ⌘−); `tool` what a drag on the plot does for the person — \"move\", \"band\" (Select Band) or \"line\" (Mark Line); `markFilter` the Marks list's search the person sees — `text` (words of a label or a place), `kind`, `author` — and the plot shows the rest faint, `clearMarkFilter` clears it; `stepMark` \"next\" or \"previous\" picks out the next mark the filter lets through along the axis and brings it into view (the list's ‹ ›); `lineLists` the line lists laid over the spectrum by id (list_line_lists; [] hides them), `redshift` the z they are drawn at, `lineMedium` \"air\", \"vacuum\" or \"file\" (the spectrum's, else vacuum). `reveal` brings the window to Spec Viewer. Answers the view, with the marks' count. Live-applied; no proposal.",
+            description: "Steer Spec Viewer as the person does — every control over and on its plot. All optional: `source` selects a source; `choice` shows another of its spectra; `spectralUnit` (Å, nm, µm, cm-1, GHz, MHz, keV… or \"file\") and `fluxUnit` (Jy, mJy, erg s⁻¹ cm⁻² Å⁻¹, AB mag… — one the flux converts to — or \"file\") change only what is shown, never the data; `range` [low, high] shows that stretch of the spectral axis in the shown unit, `fit` all of it; `fluxRange` [low, high] fixes the flux shown, `autoFlux` gives it back; `band` [low, high] selects a band (the ⌘-drag), `clearBand` clears it; `showUncertainty` the ±1σ band; `zoom` \"in\" or \"out\" around the middle of the view (the toolbar's magnifiers, ⌘+ and ⌘−); `tool` what a drag on the plot does for the person — \"move\", \"band\" (Select Band) or \"line\" (Mark Line); `panel` what the side pane shows — \"spectrum\" (the source and its marks) or \"analyses\" (the Inspector: the analyses, a form, results, the project's runs); `markFilter` the Marks list's search the person sees — `text` (words of a label or a place), `kind`, `author` — and the plot shows the rest faint, `clearMarkFilter` clears it; `stepMark` \"next\" or \"previous\" picks out the next mark the filter lets through along the axis and brings it into view (the list's ‹ ›); `lineLists` the line lists laid over the spectrum by id (list_line_lists; [] hides them), `redshift` the z they are drawn at, `lineMedium` \"air\", \"vacuum\" or \"file\" (the spectrum's, else vacuum). `reveal` brings the window to Spec Viewer. Answers the view, with the marks' count. Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
@@ -124,6 +125,7 @@ enum SpecViewerTools {
                 "showUncertainty": { "type": "boolean" },
                 "zoom": { "type": "string", "enum": ["in", "out"] },
                 "tool": { "type": "string", "enum": ["move", "band", "line"] },
+                "panel": { "type": "string", "enum": ["spectrum", "analyses"] },
                 \#(markFilterSchema),
                 "clearMarkFilter": { "type": "boolean" },
                 "stepMark": { "type": "string", "enum": ["next", "previous"] },
