@@ -156,6 +156,26 @@
         }
       }
     },
+    "A copy is on this Mac too." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une copie est aussi sur ce Mac."
+          }
+        }
+      }
+    },
+    "A project's name has no “/”, “:” or leading “.”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nom d'un projet n'a ni « / », ni « : », ni « . » au début"
+          }
+        }
+      }
+    },
     "A stretch chosen" : {
       "localizations" : {
         "fr" : {
@@ -352,6 +372,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cliquer, avec Marquer une raie"
+          }
+        }
+      }
+    },
+    "Close Project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer le projet"
+          }
+        }
+      }
+    },
+    "Copy the Project to Your CANFAR Storage?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier le projet dans votre stockage CANFAR ?"
+          }
+        }
+      }
+    },
+    "Copy to CANFAR Storage…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier dans le stockage CANFAR…"
           }
         }
       }
@@ -616,6 +666,16 @@
         }
       }
     },
+    "In %@/%@/ — it opens on any Mac you sign in on, and offline from this one." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans %@/%@/ — il s'ouvre sur tout Mac où vous vous connectez, et hors ligne depuis celui-ci."
+          }
+        }
+      }
+    },
     "In air" : {
       "localizations" : {
         "fr" : {
@@ -666,6 +726,46 @@
         }
       }
     },
+    "In your CANFAR storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans votre stockage CANFAR"
+          }
+        }
+      }
+    },
+    "It is copied to %@/%@/ and opened from there, on any Mac you sign in on. The copy on this Mac stays until you remove it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est copié dans %@/%@/ et ouvert de là, sur tout Mac où vous vous connectez. La copie sur ce Mac reste jusqu'à ce que vous la supprimiez."
+          }
+        }
+      }
+    },
+    "It keeps the spectra open (%lld), with their units, lines and z. Marks stay with each file." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il garde les spectres ouverts (%lld), avec leurs unités, leurs raies et z. Les marques restent avec chaque fichier."
+          }
+        }
+      }
+    },
+    "It opens on any Mac you sign in on; the copy on this Mac stays until you remove it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il s'ouvre sur tout Mac où vous vous connectez ; la copie sur ce Mac reste jusqu'à ce que vous la supprimiez"
+          }
+        }
+      }
+    },
     "Keep it as a mark of yours, named" : {
       "localizations" : {
         "fr" : {
@@ -682,6 +782,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Garder cette bande comme marque sur le spectre"
+          }
+        }
+      }
+    },
+    "Kept in the project: open it from Research or your storage, and it is shown" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé dans le projet : ouvrez-le depuis Recherche ou votre stockage, et il s'affiche"
+          }
+        }
+      }
+    },
+    "Kept in your CANFAR storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé dans votre stockage CANFAR"
+          }
+        }
+      }
+    },
+    "Kept on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé sur ce Mac"
+          }
+        }
+      }
+    },
+    "Kept on this Mac; it goes to your storage when it can be reached" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé sur ce Mac ; il ira dans votre stockage dès qu'il sera joignable"
           }
         }
       }
@@ -886,6 +1026,16 @@
         }
       }
     },
+    "Name the project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nommez le projet"
+          }
+        }
+      }
+    },
     "Near-infrared hydrogen and helium" : {
       "localizations" : {
         "fr" : {
@@ -902,6 +1052,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nébuleuses et galaxies"
+          }
+        }
+      }
+    },
+    "New Project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau projet"
+          }
+        }
+      }
+    },
+    "New Project…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau projet…"
+          }
+        }
+      }
+    },
+    "New, open or close a project: the spectra worked on together, kept in your storage or on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer, ouvrir ou fermer un projet : les spectres étudiés ensemble, gardés dans votre stockage ou sur ce Mac"
           }
         }
       }
@@ -956,6 +1136,56 @@
         }
       }
     },
+    "No project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun projet"
+          }
+        }
+      }
+    },
+    "No project “%@” on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun projet « %@ » sur ce Mac"
+          }
+        }
+      }
+    },
+    "No project “%@” there" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun projet « %@ » à cet endroit"
+          }
+        }
+      }
+    },
+    "No projects yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun projet pour l'instant"
+          }
+        }
+      }
+    },
+    "No spectra are open: it starts empty, and keeps those you open. Marks stay with each file." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun spectre n'est ouvert : il commence vide et garde ceux que vous ouvrez. Les marques restent avec chaque fichier."
+          }
+        }
+      }
+    },
     "No spectrum is open in Spec Viewer" : {
       "localizations" : {
         "fr" : {
@@ -976,6 +1206,16 @@
         }
       }
     },
+    "Not on this Mac: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Absent de ce Mac : %@"
+          }
+        }
+      }
+    },
     "Nothing to draw." : {
       "localizations" : {
         "fr" : {
@@ -992,6 +1232,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Observé"
+          }
+        }
+      }
+    },
+    "On this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ce Mac"
+          }
+        }
+      }
+    },
+    "Only on this Mac. You can make it again in your storage later." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seulement sur ce Mac. Vous pourrez le refaire dans votre stockage plus tard."
           }
         }
       }
@@ -1036,6 +1296,16 @@
         }
       }
     },
+    "Open Project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir un projet"
+          }
+        }
+      }
+    },
     "Open Spectrum…" : {
       "localizations" : {
         "fr" : {
@@ -1052,6 +1322,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir le fichier dans une autre visionneuse"
+          }
+        }
+      }
+    },
+    "Opened from this Mac's copy: your storage cannot be reached" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvert depuis la copie de ce Mac : votre stockage est injoignable"
           }
         }
       }
@@ -1126,6 +1406,16 @@
         }
       }
     },
+    "Projects" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projets"
+          }
+        }
+      }
+    },
     "Read as" : {
       "localizations" : {
         "fr" : {
@@ -1166,12 +1456,42 @@
         }
       }
     },
+    "Remove It…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La supprimer…"
+          }
+        }
+      }
+    },
     "Remove Mark" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer la marque"
+          }
+        }
+      }
+    },
+    "Remove the Copy on This Mac?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la copie sur ce Mac ?"
+          }
+        }
+      }
+    },
+    "Remove the Copy on This Mac…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la copie sur ce Mac…"
           }
         }
       }
@@ -1242,6 +1562,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrer…"
+          }
+        }
+      }
+    },
+    "Saving…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrement…"
           }
         }
       }
@@ -1372,6 +1702,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher la bande ±1σ issue de l’incertitude du fichier"
+          }
+        }
+      }
+    },
+    "Signed out: projects are kept on this Mac. Sign in to keep them in your CANFAR storage." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déconnecté : les projets sont gardés sur ce Mac. Connectez-vous pour les garder dans votre stockage CANFAR."
           }
         }
       }
@@ -1556,6 +1896,16 @@
         }
       }
     },
+    "The project stays in your CANFAR storage, and opens from there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le projet reste dans votre stockage CANFAR, et s'ouvre de là."
+          }
+        }
+      }
+    },
     "The redshift the line lists are drawn at: cz = %@ km/s" : {
       "localizations" : {
         "fr" : {
@@ -1602,6 +1952,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tout le spectre : glissez la fenêtre pour la déplacer, un bord pour la redimensionner, ailleurs pour en tracer une nouvelle"
+          }
+        }
+      }
+    },
+    "There is a project “%@” there already" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y a déjà un projet « %@ » à cet endroit"
           }
         }
       }
@@ -1756,6 +2116,46 @@
         }
       }
     },
+    "Your account has no CANFAR storage: projects are kept on this Mac." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre compte n'a pas de stockage CANFAR : les projets sont gardés sur ce Mac."
+          }
+        }
+      }
+    },
+    "Your CANFAR storage cannot be reached" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre stockage CANFAR est injoignable"
+          }
+        }
+      }
+    },
+    "Your CANFAR storage is being checked: for now, projects are kept on this Mac." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre stockage CANFAR est en cours de vérification : pour l'instant, les projets sont gardés sur ce Mac."
+          }
+        }
+      }
+    },
+    "Your storage has a project “%@” already" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre stockage a déjà un projet « %@ »"
+          }
+        }
+      }
+    },
     "z" : {
       "localizations" : {
         "fr" : {
@@ -1890,6 +2290,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %@ » n'est plus disponible."
+          }
+        }
+      }
+    },
+    "“%@” is only on this Mac: copy it to your storage first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n'est que sur ce Mac : copiez-le d'abord dans votre stockage"
+          }
+        }
+      }
+    },
+    "“%@” is open from this Mac: close it first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » est ouvert depuis ce Mac : fermez-le d'abord"
           }
         }
       }

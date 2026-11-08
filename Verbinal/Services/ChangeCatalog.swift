@@ -24,7 +24,7 @@ enum ChangeCatalog {
                           "export_session_log", "get_research_file_from_storage"])
         put(.addToStorage, ["create_vospace_folder", "vospace_mkdir", "upload_text_to_vospace",
                             "upload_file_to_vospace", "upload_to_vospace", "send_research_file_to_storage",
-                            "move_research_files"])
+                            "move_research_files", "create_spec_project", "copy_spec_project_to_storage"])
         put(.allocationSessions, ["launch_session", "renew_session", "start_compute", "run_code"])
         put(.allocationBatch, ["launch_headless_job", "discover_image_packages"])
         put(.sharing, ["set_vospace_acl"])
@@ -34,7 +34,8 @@ enum ChangeCatalog {
                                    "set_tool_description", "clear_tool_description"])
         put(.removeNotesAndSaved, ["delete_saved_query", "remove_recent_search", "delete_workflow",
                                    "delete_fits_bookmark", "remove_registry_image", "clear_probe_failures"])
-        put(.removeFilesOnMac, ["remove_downloaded_file", "delete_downloaded_observation", "remove_research_file_from_mac"])
+        put(.removeFilesOnMac, ["remove_downloaded_file", "delete_downloaded_observation", "remove_research_file_from_mac",
+                                "remove_spec_project_from_mac"])
         put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage"])
         put(.stopWork, ["delete_session", "stop_compute"])
         put(.everythingAtOnce, ["clear_recent_searches", "clear_research_archive", "clear_user_site",
@@ -47,7 +48,7 @@ enum ChangeCatalog {
 
     /// Tools whose kind is what each call does, not one of the tool's: a
     /// choice on a sync conflict (plan 45), Move To's moves (plan 46).
-    static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files"]
+    static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_spec_project"]
 
     /// The closing sentence of a proposing tool's description: its kind, and
     /// what the person's setting does with it now. Live, plan 46 L8:
@@ -70,6 +71,9 @@ enum ChangeCatalog {
         if proposal.toolName == "move_research_files" {
             return moveKind(of: proposal.payload) ?? .everythingAtOnce
         }
+        if proposal.toolName == "create_spec_project" {
+            return placeKind(of: proposal.payload) ?? .everythingAtOnce
+        }
         return kind(ofTool: proposal.toolName) ?? .everythingAtOnce
     }
 
@@ -85,6 +89,16 @@ enum ChangeCatalog {
         case ("mac"?, _): return .removeFilesOnMac
         case (nil, "storage"): return .addToStorage
         case (nil, "mac"): return .filesOnMac
+        default: return nil
+        }
+    }
+
+    /// A Spec Viewer project (plan 55 tier 1.3): by where it is written.
+    private static func placeKind(of payload: Data) -> ChangeKind? {
+        struct Made: Decodable { let place: String }
+        switch (try? JSONDecoder().decode(Made.self, from: payload))?.place {
+        case "storage"?: return .addToStorage
+        case "mac"?: return .filesOnMac
         default: return nil
         }
     }

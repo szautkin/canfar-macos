@@ -27,6 +27,9 @@ extension AppState {
             },
             resumeRuns: { await remoteCompute.resumeWatching() }))
         storageSync.watchNetwork(networkPath)
+        // Spec Viewer's projects go to the same storage (plan 55 tier 1.3).
+        specProjectsSignedIn(RetryingStorageRemote(base: VOSpaceStorageRemote(
+            vospace: VOSpaceBrowserService(network: network, endpoints: liveEndpoints), username: username)))
     }
 
     /// The person's work, each collection from its area (plan 36 3.1–3.6),

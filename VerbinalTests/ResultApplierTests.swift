@@ -10,12 +10,12 @@ import VerbinalKit
 
 /// A figure export answers with the file it wrote (plan 17 A3, QA N8:
 /// the PDF could be found only by listing Downloads).
-final class FigureExportApplierTests: XCTestCase {
+final class ResultApplierTests: XCTestCase {
 
     private struct Request: Codable, Sendable { let scale: Int }
 
     func testTheAnswerNamesTheFileWritten() async throws {
-        let applier = FigureExportApplier<Request>(
+        let applier = ResultApplier<Request>(
             kind: "export_fits_figure", run: { request in "/Users/u/Downloads/figure-\(request.scale)x.png" },
             activity: await AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
         let proposal = PendingProposal(toolName: "export_fits_figure", kind: "export_fits_figure", summary: "Export",
@@ -26,7 +26,7 @@ final class FigureExportApplierTests: XCTestCase {
 
     func testAFailureSaysWhy() async throws {
         struct Broken: LocalizedError { var errorDescription: String? { "No FITS tab is open" } }
-        let applier = FigureExportApplier<Request>(
+        let applier = ResultApplier<Request>(
             kind: "export_fits_figure", run: { _ in throw Broken() },
             activity: await AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
         let proposal = PendingProposal(toolName: "export_fits_figure", kind: "export_fits_figure", summary: "Export",

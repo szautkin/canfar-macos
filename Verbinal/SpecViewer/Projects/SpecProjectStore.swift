@@ -1,0 +1,377 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import Observation
+import os
+import VerbinalKit
+
+/// Spec Viewer's projects (plan 55 tier 1.3): where they can be kept, which
+/// there are, the one open, and its saving. CANFAR storage first; on this
+/// Mac when the person is signed out, has no storage, or chooses so — said
+/// once. A project in storage is cached here, so it opens offline and its
+/// edits go up when the network is back, merged by revision (plan 45).
+@Observable
+@MainActor
+final class SpecProjectStore {
+    /// Whether projects can go to the person's storage, and why not.
+    enum Storage: Equatable {
+        case signedOut
+        /// Signed in; the account's storage not known yet.
+        case checking
+        /// Signed in to an account without CANFAR storage.
+        case none
+        case available
+    }
+
+    struct Entry: Equatable, Identifiable {
+        let name: String
+        let place: SpecProjectPlace
+        var id: String { "\(place.rawValue)/\(name)" }
+    }
+
+    enum Status: Equatable {
+        case idle
+        case saving
+        case saved(Date)
+        /// Kept here; it goes to storage when the network is back.
+        case waiting(String)
+        case failed(String)
+    }
+
+    struct Open: Equatable {
+        let entry: Entry
+        var project: SpecProject
+        /// The revision last read or written.
+        var rev: Int
+        /// The project as storage had it then: the merge's base.
+        var base: SpecProject?
+    }
+
+    private(set) var storage = Storage.signedOut
+    private(set) var entries: [Entry] = []
+    private(set) var open: Open?
+    private(set) var status = Status.idle
+
+    @ObservationIgnored private var storagePlace: (any ProjectPlace)?
+    /// The person's storage, for a project's files kept there (`vos:`).
+    @ObservationIgnored private(set) var remote: (any StorageRemote)?
+    @ObservationIgnored private var hasStorage: () -> Bool? = { nil }
+    @ObservationIgnored private let macPlace: any LocalProjectPlace
+    @ObservationIgnored private let persistence: DiskPersistence<DeviceState>?
+    @ObservationIgnored private let changes: ChangeLog
+    @ObservationIgnored private(set) var device: DeviceState
+
+    /// What this Mac keeps of the projects: its id for revisions, storage
+    /// projects as last read (to open offline, and as the merge's base),
+    /// and bookmarks to the person's own files.
+    struct DeviceState: Codable, Equatable {
+        var device = SyncDevice.new()
+        var cached: [String: Cached] = [:]
+        var bookmarks: [String: Data] = [:]
+        /// "Kept on this Mac" has been said.
+        var saidKeptHere = false
+
+        struct Cached: Codable, Equatable {
+            var data: Data
+            /// Edits made while storage could not be reached.
+            var unsent = false
+        }
+    }
+
+    init(mac: (any LocalProjectPlace)? = nil, persistence: DiskPersistence<DeviceState>? = SpecProjectStore.productionPersistence,
+         changes: ChangeLog = .shared) {
+        macPlace = mac ?? MacProjectPlace.standard
+        self.persistence = persistence
+        self.changes = changes
+        if case .value(let stored)? = persistence?.readResult() { device = stored } else { device = DeviceState() }
+    }
+
+    nonisolated static let productionPersistence: DiskPersistence<DeviceState>? = AppSupport.isTestHost ? nil
+        : DiskPersistence(subdirectory: "Verbinal", fileName: "spec_projects.json",
+                          logger: Logger(subsystem: "com.codebg.Verbinal", category: "SpecProjects"))
+
+    // MARK: - Where projects go
+
+    /// Signed in: projects can go to storage when the account has it.
+    func signedIn(remote: any StorageRemote, hasStorage: @escaping () -> Bool?) {
+        storagePlace = StorageProjectPlace(remote: remote)
+        self.remote = remote
+        self.hasStorage = hasStorage
+        refreshStorage()
+    }
+
+    func signedOut() {
+        storagePlace = nil
+        remote = nil
+        hasStorage = { nil }
+        storage = .signedOut
+        entries.removeAll { $0.place == .storage }
+    }
+
+    /// What the account says now about its storage.
+    func refreshStorage() {
+        guard storagePlace != nil else { storage = .signedOut; return }
+        switch hasStorage() {
+        case true?: storage = .available
+        case false?: storage = .none
+        case nil: storage = .checking
+        }
+    }
+
+    /// Where a new project goes unless the person says otherwise.
+    var defaultPlace: SpecProjectPlace { storage == .available ? .storage : .mac }
+
+    /// Why a project cannot go to storage now; nil when it can.
+    var storageUnavailable: String? {
+        switch storage {
+        case .available: nil
+        case .signedOut: String(localized: "Signed out: projects are kept on this Mac. Sign in to keep them in your CANFAR storage.")
+        case .checking: String(localized: "Your CANFAR storage is being checked: for now, projects are kept on this Mac.")
+        case .none: String(localized: "Your account has no CANFAR storage: projects are kept on this Mac.")
+        }
+    }
+
+    /// "Kept on this Mac" is said once, then the badge says it.
+    func keptHereSaid() {
+        device.saidKeptHere = true
+        persist()
+    }
+
+    // MARK: - The projects there are
+
+    func refresh() async {
+        refreshStorage()
+        var found = ((try? await macPlace.projects()) ?? []).map { Entry(name: $0, place: .mac) }
+        if storage == .available, let storagePlace {
+            if let names = try? await storagePlace.projects() {
+                found += names.map { Entry(name: $0, place: .storage) }
+            } else {
+                // Offline: the projects this Mac has cached.
+                found += device.cached.keys.compactMap { key in
+                    key.hasPrefix("storage/") ? Entry(name: String(key.dropFirst(8)), place: .storage) : nil
+                }
+            }
+        }
+        entries = found.sorted { ($0.name.lowercased(), $0.place.rawValue) < ($1.name.lowercased(), $1.place.rawValue) }
+    }
+
+    /// Why `name` cannot name a project; nil when it can.
+    nonisolated static func problem(with name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return String(localized: "Name the project") }
+        if trimmed.contains("/") || trimmed.contains(":") || trimmed.hasPrefix(".") {
+            return String(localized: "A project's name has no “/”, “:” or leading “.”")
+        }
+        return nil
+    }
+
+    // MARK: - One project
+
+    private func place(_ kind: SpecProjectPlace) throws -> any ProjectPlace {
+        switch kind {
+        case .mac: return macPlace
+        case .storage:
+            guard storage == .available, let storagePlace else {
+                throw Problem(.refused, storageUnavailable ?? String(localized: "Your CANFAR storage cannot be reached"))
+            }
+            return storagePlace
+        }
+    }
+
+    /// Where `entry`'s `project.json` is: its path in the person's storage,
+    /// or on this Mac.
+    func location(of entry: Entry) -> String {
+        entry.place == .mac ? macPlace.location(entry.name) : StorageProjectPlace.path(entry.name)
+    }
+
+    /// Makes `project` in `kind`, and opens it — a change, recorded as one.
+    func create(_ project: SpecProject, in kind: SpecProjectPlace) async throws {
+        if let why = Self.problem(with: project.name) { throw Problem(.refused, why, retry: false) }
+        let entry = Entry(name: project.name.trimmingCharacters(in: .whitespacesAndNewlines), place: kind)
+        await refresh()
+        guard !entries.contains(entry) else {
+            throw Problem(.refused, String(localized: "There is a project “\(entry.name)” there already"), retry: false)
+        }
+        var named = project
+        named.name = entry.name
+        let file = SpecProjectFile(project: named, rev: 1, device: device.device)
+        let place = try place(kind)
+        let what = kind == .storage ? "the Spec Viewer project “\(entry.name)” in your CANFAR storage at \(place.location(entry.name))"
+            : "the Spec Viewer project “\(entry.name)” on this Mac"
+        try await changes.run("create_spec_project", what) { try await place.write(try file.data(), entry.name) }
+        if kind == .storage { cache(file, entry, unsent: false) }
+        open = Open(entry: entry, project: named, rev: 1, base: kind == .storage ? named : nil)
+        status = .saved(Date())
+        await refresh()
+    }
+
+    /// Reads `entry` and makes it the open project; from this Mac's copy
+    /// when storage cannot be reached.
+    @discardableResult
+    func open(_ entry: Entry) async throws -> SpecProject {
+        var file: SpecProjectFile?
+        do {
+            if let data = try await place(entry.place).read(entry.name) { file = try SpecProjectFile(data: data) }
+        } catch where entry.place == .storage {
+            if let cached = device.cached[entry.id] { file = try SpecProjectFile(data: cached.data) }
+            status = .waiting(String(localized: "Opened from this Mac's copy: your storage cannot be reached"))
+        }
+        guard let file else { throw Problem(.notFound, String(localized: "No project “\(entry.name)” there"), retry: false) }
+        if entry.place == .storage, case .waiting = status {} else {
+            if entry.place == .storage { cache(file, entry, unsent: false) }
+            status = .idle
+        }
+        open = Open(entry: entry, project: file.project, rev: file.rev, base: entry.place == .storage ? file.project : nil)
+        return file.project
+    }
+
+    func close() {
+        open = nil
+        status = .idle
+    }
+
+    /// Writes the open project as `project`: one revision on. In storage,
+    /// a newer revision from another device is merged first (plan 45: the
+    /// field merge, storage's where both changed the same field); offline,
+    /// it is kept here and sent with the next save.
+    func save(_ project: SpecProject) async {
+        guard var current = open, project != current.project || isUnsent(current.entry) else { return }
+        current.project = project
+        open = current
+        status = .saving
+        do {
+            let place = try place(current.entry.place)
+            var next = project
+            var rev = current.rev
+            if current.entry.place == .storage, let data = try await place.read(current.entry.name) {
+                let theirs = try SpecProjectFile(data: data)
+                if theirs.rev > current.rev {
+                    next = try SpecProjectFile.merge(base: current.base, mine: project, theirs: theirs.project)
+                }
+                rev = max(rev, theirs.rev)
+            }
+            let file = SpecProjectFile(project: next, rev: rev + 1, device: device.device)
+            try await place.write(try file.data(), current.entry.name)
+            if current.entry.place == .storage { cache(file, current.entry, unsent: false) }
+            guard open?.entry == current.entry else { return }
+            open = Open(entry: current.entry, project: next, rev: file.rev,
+                        base: current.entry.place == .storage ? next : nil)
+            status = .saved(Date())
+        } catch {
+            guard current.entry.place == .storage else { status = .failed(Problem(error).message); return }
+            if let file = try? SpecProjectFile(project: project, rev: current.rev, device: device.device).data() {
+                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true)
+                persist()
+            }
+            status = .waiting(String(localized: "Kept on this Mac; it goes to your storage when it can be reached"))
+        }
+    }
+
+    private func isUnsent(_ entry: Entry) -> Bool { device.cached[entry.id]?.unsent == true }
+
+    private func cache(_ file: SpecProjectFile, _ entry: Entry, unsent: Bool) {
+        guard let data = try? file.data() else { return }
+        device.cached[entry.id] = DeviceState.Cached(data: data, unsent: unsent)
+        persist()
+    }
+
+    // MARK: - From this Mac to storage
+
+    /// The open project can be copied to the person's storage: it is on
+    /// this Mac, they have storage, and it has no project of that name.
+    var canCopyToStorage: Bool {
+        guard let open, open.entry.place == .mac, storage == .available else { return false }
+        return !entries.contains(Entry(name: open.entry.name, place: .storage))
+    }
+
+    /// The copy on this Mac of the project open from storage, which the
+    /// person may remove now that storage has it.
+    var macCopyOfOpen: Entry? {
+        guard let open, open.entry.place == .storage else { return nil }
+        let mac = Entry(name: open.entry.name, place: .mac)
+        return entries.contains(mac) ? mac : nil
+    }
+
+    /// Copies the project `name` on this Mac to the person's storage — as
+    /// `shown`, when it is open — and opens it from there if it was open.
+    /// The Mac's copy stays until the person removes it (plan 55: moving is
+    /// the person's confirmed, reversible action).
+    func copyToStorage(_ name: String, as shown: SpecProject? = nil) async throws {
+        let from = Entry(name: name, place: .mac), to = Entry(name: name, place: .storage)
+        let storagePlace = try place(.storage)
+        await refresh()
+        guard entries.contains(from) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
+        guard !entries.contains(to) else {
+            throw Problem(.refused, String(localized: "Your storage has a project “\(name)” already"), retry: false)
+        }
+        let project: SpecProject
+        if let shown {
+            project = shown
+        } else {
+            guard let data = try await macPlace.read(name) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
+            project = try SpecProjectFile(data: data).project
+        }
+        let file = SpecProjectFile(project: project, rev: 1, device: device.device)
+        try await changes.run("copy_spec_project_to_storage",
+                              "the Spec Viewer project “\(name)” to your CANFAR storage at \(storagePlace.location(name))") {
+            try await storagePlace.write(try file.data(), name)
+        }
+        cache(file, to, unsent: false)
+        if open?.entry == from {
+            open = Open(entry: to, project: project, rev: 1, base: project)
+            status = .saved(Date())
+        }
+        await refresh()
+    }
+
+    /// Removes the project `name` from this Mac — only when storage has it
+    /// too, and it is not the one open from this Mac.
+    func removeFromMac(_ name: String) async throws {
+        let entry = Entry(name: name, place: .mac)
+        await refresh()
+        guard entries.contains(entry) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
+        guard entries.contains(Entry(name: name, place: .storage)) else {
+            throw Problem(.refused, String(localized: "“\(name)” is only on this Mac: copy it to your storage first"), retry: false)
+        }
+        guard open?.entry != entry else { throw Problem(.refused, String(localized: "“\(name)” is open from this Mac: close it first"), retry: false) }
+        try await changes.run("remove_spec_project_from_mac", "the Spec Viewer project “\(name)” on this Mac") {
+            try await macPlace.remove(name)
+        }
+        await refresh()
+    }
+
+    // MARK: - The person's own files
+
+    /// Remembers how to open `url` again, under `identity`.
+    func remember(_ url: URL, as identity: String) {
+        guard !FileOrigins.isPortable(identity), device.bookmarks[identity] == nil else { return }
+        #if os(macOS)
+        let options: URL.BookmarkCreationOptions = [.withSecurityScope]
+        #else
+        let options: URL.BookmarkCreationOptions = []
+        #endif
+        guard let bookmark = try? url.bookmarkData(options: options, includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
+        device.bookmarks[identity] = bookmark
+        persist()
+    }
+
+    /// A file of the person's this Mac can open again; nil when it cannot.
+    func bookmarked(_ identity: String) -> URL? {
+        guard let bookmark = device.bookmarks[identity] else { return nil }
+        #if os(macOS)
+        let options: URL.BookmarkResolutionOptions = [.withSecurityScope]
+        #else
+        let options: URL.BookmarkResolutionOptions = []
+        #endif
+        var stale = false
+        return try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
+    }
+
+    private func persist() {
+        _ = persistence?.write(device)
+    }
+}

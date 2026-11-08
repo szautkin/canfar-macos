@@ -14,6 +14,9 @@ struct SpecViewerRootView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.undoManager) private var undoManager
     @State private var exporting = false
+    @State private var projectProblem: String?
+    @State private var confirmingCopy = false
+    @State private var confirmingRemoval = false
     private var model: SpecViewerModel { appState.specViewer }
 
     var body: some View {
@@ -25,7 +28,7 @@ struct SpecViewerRootView: View {
                 }
             } else {
                 HSplitView {
-                    SpecSourcesList(model: model)
+                    SpecSourcesList(model: model, problem: projectProblem, actions: projectActions)
                         .frame(minWidth: 170, idealWidth: 210, maxWidth: 300)
                     plotPane
                         .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
@@ -36,6 +39,20 @@ struct SpecViewerRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { problemBanner }
+        .uiPresented("New Project", .sheet, isPresented: Bindable(model).newProjectPresented)
+        .sheet(isPresented: Bindable(model).newProjectPresented) { SpecNewProjectSheet(model: model) { model.newProjectPresented = false } }
+        .uiPresented("Copy the Project to Your CANFAR Storage?", .confirmation, isPresented: $confirmingCopy)
+        .confirmationDialog(String(localized: "Copy the Project to Your CANFAR Storage?"), isPresented: $confirmingCopy) {
+            Button("Copy") { projectTask { try await model.copyProjectToStorage($0) } }
+        } message: {
+            Text("It is copied to \(StorageProjectPlace.folder)/\(model.projects.open?.entry.name ?? "")/ and opened from there, on any Mac you sign in on. The copy on this Mac stays until you remove it.")
+        }
+        .uiPresented("Remove the Copy on This Mac?", .confirmation, isPresented: $confirmingRemoval)
+        .confirmationDialog(String(localized: "Remove the Copy on This Mac?"), isPresented: $confirmingRemoval) {
+            Button("Remove", role: .destructive) { projectTask { try await model.projects.removeFromMac($0) } }
+        } message: {
+            Text("The project stays in your CANFAR storage, and opens from there.")
+        }
         .uiPresented("Export Spectrum", .sheet, isPresented: $exporting)
         .sheet(isPresented: $exporting) {
             let actions = marks
@@ -96,13 +113,56 @@ struct SpecViewerRootView: View {
     /// The marks, as the person changes them: ⌘Z takes a change back (plan 55 tier 1.4).
     private var marks: SpecMarkActions { SpecMarkActions(marks: appState.marks, viewer: model, undo: undoManager) }
 
+    private var projectActions: SpecProjectActions {
+        SpecProjectActions(new: { model.newProjectPresented = true }, open: { openProject($0) },
+                           copyToStorage: { confirmingCopy = true }, removeMacCopy: { confirmingRemoval = true })
+    }
+
+    /// `work` on the open project's name; what went wrong, said in the bar.
+    private func projectTask(_ work: @escaping (String) async throws -> Void) {
+        guard let name = model.projects.open?.entry.name else { return }
+        projectProblem = nil
+        Task {
+            do { try await work(name) } catch { projectProblem = Problem(error).message }
+        }
+    }
+
+    /// Opens a project in place of what is open; each file found where it is.
+    private func openProject(_ entry: SpecProjectStore.Entry) {
+        projectProblem = nil
+        Task {
+            do {
+                try await model.openProject(entry) { await appState.locate($0) }
+            } catch {
+                projectProblem = Problem(error).message
+            }
+        }
+    }
+
+    /// How to open a spectrum, and the projects; over it, the project open
+    /// when it shows nothing yet — an empty one, or one none of whose files
+    /// this Mac has.
     private var emptyState: some View {
-        ViewerEmptyState(icon: "chart.xyaxis.line", title: "Spec Viewer",
-                         message: "Open or drop a spectrum: a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table.",
-                         recents: model.recentFiles, openRecent: { model.openRecent($0) }) {
-            Button("Open Spectrum…") { Task { await model.openWithPicker() } }
-                .buttonStyle(.borderedProminent)
-                .pointable("spec.open", opens: "Open Spectrum")
+        VStack(spacing: 0) {
+            if model.projects.open != nil || projectProblem != nil {
+                SpecProjectBar(model: model, problem: projectProblem, actions: projectActions)
+                    .frame(maxWidth: 420)
+                Divider()
+            }
+            ViewerEmptyState(icon: "chart.xyaxis.line", title: "Spec Viewer",
+                             message: "Open or drop a spectrum: a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table.",
+                             recents: model.recentFiles, openRecent: { model.openRecent($0) }) {
+                HStack(spacing: 10) {
+                    Button("Open Spectrum…") { Task { await model.openWithPicker() } }
+                        .buttonStyle(.borderedProminent)
+                        .pointable("spec.open", opens: "Open Spectrum")
+                    if model.projects.open == nil {
+                        SpecProjectMenu(model: model, actions: projectActions) { Label("Projects", systemImage: "folder") }
+                            .fixedSize()
+                            .pointable("spec.emptyProjectMenu")
+                    }
+                }
+            }
         }
     }
 
@@ -129,12 +189,17 @@ struct SpecViewerRootView: View {
     }
 }
 
-/// The files open, each with the spectrum it shows; the one selected is shown.
+/// The project, then the files open, each with the spectrum it shows; the
+/// one selected is shown.
 private struct SpecSourcesList: View {
     @Bindable var model: SpecViewerModel
+    let problem: String?
+    let actions: SpecProjectActions
 
     var body: some View {
         VStack(spacing: 0) {
+            SpecProjectBar(model: model, problem: problem, actions: actions)
+            Divider()
             List(selection: $model.selectedID) {
                 Section("Sources") {
                     ForEach(model.sources) { source in

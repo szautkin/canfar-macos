@@ -110,7 +110,7 @@ func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, 
 extension AppState {
     /// What Spec Viewer's proposals do once the person allows them.
     func makeSpecViewerAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
-        [FigureExportApplier<SpecExportRequest>(
+        [ResultApplier<SpecExportRequest>(
             kind: "export_spectrum",
             run: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
@@ -123,6 +123,6 @@ extension AppState {
                     }
                 }
             },
-            activity: activity)]
+            activity: activity)] + makeSpecProjectAppliers(activity: activity)
     }
 }

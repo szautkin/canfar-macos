@@ -189,7 +189,7 @@ final class CodeQualityGuardrailTests: XCTestCase {
         XCTAssertTrue(AppSupport.directory.path.contains("VerbinalTestRuns"), AppSupport.directory.path)
     }
 
-    // MARK: - Every store is synced, or the device's
+    // MARK: - Every store is synced, the device's, or kept in its place
 
     /// Synced through CANFAR storage when the person chooses (plan 34 V, 36
     /// tier 3): Research and its notes, saved and recent searches, guides
@@ -207,8 +207,16 @@ final class CodeQualityGuardrailTests: XCTestCase {
     static let deviceOnly: Set<String> = [
         "agent_activity.json", "assistant_made.json", "pending_proposals.json", "job_launches.json",
         "file_origins.json", "result_uploads.json",
+        // Spec Viewer's projects on this Mac: its id, storage projects as last
+        // read, bookmarks. The projects themselves are kept in their place —
+        // the person's storage or this Mac — not as a sync collection (plan 55 1.3).
+        "spec_projects.json",
         "archiveObservation", "portal_image_cache.json", "meta", "noteSearch", "observation_notes.json",
     ]
+    /// The person's work kept where they chose (plan 55 1.3, the third
+    /// answer): in their CANFAR storage first, else on this Mac; read and
+    /// written there by revision, not a sync collection.
+    static let keptInPlace: Set<String> = ["project.json"]
     /// The person's work not yet synced. Shrink only: everything is, since
     /// plan 36 tier 5 — a new store says which it is.
     static let notSyncedYet: Set<String> = []
@@ -216,16 +224,17 @@ final class CodeQualityGuardrailTests: XCTestCase {
     func testEveryStoreIsSyncedOrTheDevices() {
         let text = Self.sources(in: ["Verbinal"]).map(\.text).joined(separator: "\n")
         var found: Set<String> = []
-        for pattern in [#"fileName: (?:String = )?"([^"]+\.json)""#, #"create\((?:virtualTable|table): "([A-Za-z]+)""#] {
+        for pattern in [#"fileName: (?:String = )?"([^"]+\.json)""#, #"static let fileName = "([^"]+\.json)""#,
+                        #"create\((?:virtualTable|table): "([A-Za-z]+)""#] {
             let regex = try! NSRegularExpression(pattern: pattern)
             for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 if let range = Range(match.range(at: 1), in: text) { found.insert(String(text[range])) }
             }
         }
         XCTAssertGreaterThan(found.count, 15, "the scan finds the stores")
-        let lists = [Self.synced, Self.deviceOnly, Self.notSyncedYet]
+        let lists = [Self.synced, Self.deviceOnly, Self.keptInPlace, Self.notSyncedYet]
         let listed = lists.reduce(Set<String>()) { $0.union($1) }
-        XCTAssertEqual(found.subtracting(listed).sorted(), [], "a new store: say whether it is synced or the device's")
+        XCTAssertEqual(found.subtracting(listed).sorted(), [], "a new store: say whether it is synced, the device's, or kept in its place")
         XCTAssertEqual(listed.subtracting(found).sorted(), [], "gone: take it off its list")
         XCTAssertEqual(lists.map(\.count).reduce(0, +), listed.count, "a store is in one list only")
     }

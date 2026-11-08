@@ -12,7 +12,7 @@ import VerbinalKit
 extension AppState {
     func makeSpecViewerTools() -> [any AITool] {
         [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
-         ExportSpectrumTool(), makeListLineListsTool()] + makeSpecMarkTools()
+         ExportSpectrumTool(), makeListLineListsTool()] + makeSpecMarkTools() + makeSpecProjectTools()
     }
 
     private func specSnapshot() -> SpecViewSnapshot {
@@ -22,7 +22,7 @@ extension AppState {
     /// The marks' actions, for an assistant: no undo — the person's ⌘Z is theirs.
     var specMarks: SpecMarkActions { SpecMarkActions(marks: marks, viewer: specViewer) }
 
-    private func logSpec(_ tool: String, _ summary: String) {
+    func logSpec(_ tool: String, _ summary: String) {
         agentsService.activityStore.append(.live(kind: tool, summary: summary, origin: .external(clientID: tool)))
     }
 

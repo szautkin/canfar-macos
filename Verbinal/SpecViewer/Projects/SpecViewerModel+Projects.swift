@@ -1,0 +1,105 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import VerbinalKit
+
+/// The viewer and its project (plan 55 tier 1.3): what a project keeps of
+/// the viewer, saved when the edits settle; a project opened into the
+/// viewer, each of its files found where it is.
+extension SpecViewerModel {
+    /// How long edits settle before the project is saved.
+    static let projectSaveDelay: Duration = .milliseconds(800)
+
+    /// What the open project keeps of the viewer now: its sources — those
+    /// this Mac could not open too — and how they are shown.
+    func projectSnapshot(name: String, created: Date) -> SpecProject {
+        var kept: [SpecProject.Source] = sources.map { source in
+            let id = projectSourceIDs[source.id] ?? UUID().uuidString
+            projectSourceIDs[source.id] = id
+            projects.remember(source.url, as: source.identity)
+            return SpecProject.Source(id: id, identity: source.identity, name: source.url.lastPathComponent, choice: source.chosen)
+        }
+        kept += projectMissing
+        let view = SpecProject.View(spectralUnit: display.spectralUnit?.label, fluxUnit: display.fluxUnit?.label,
+                                    selected: selectedID.flatMap { projectSourceIDs[$0] }, redshift: display.redshift,
+                                    lineLists: display.lineLists, lineMedium: display.lineMedium)
+        return SpecProject(name: name, created: created, sources: kept, view: view)
+    }
+
+    /// The open project is saved once the edits settle — not on every
+    /// zoom: what it keeps did not change, and the store writes nothing.
+    func projectMayHaveChanged() {
+        guard !loadingProject, let open = projects.open else { return }
+        projectSave?.cancel()
+        projectSave = Task { [weak self] in
+            try? await Task.sleep(for: Self.projectSaveDelay)
+            guard let self, !Task.isCancelled, self.projects.open?.entry == open.entry else { return }
+            await self.projects.save(self.projectSnapshot(name: open.project.name, created: open.project.created))
+        }
+    }
+
+    /// Makes a project of what is open, in `place`.
+    func createProject(named name: String, in place: SpecProjectPlace) async throws {
+        projectSave?.cancel()
+        projectSourceIDs = [:]
+        projectMissing = []
+        try await projects.create(projectSnapshot(name: name, created: Date()), in: place)
+    }
+
+    /// Opens `entry` in place of what is open: each source found by
+    /// `locate` (storage, Research, or this Mac), shown as it was. Answers
+    /// the sources this Mac could not open — kept in the project.
+    @discardableResult
+    func openProject(_ entry: SpecProjectStore.Entry, locate: (SpecProject.Source) async -> URL?) async throws -> [SpecProject.Source] {
+        projectSave?.cancel()
+        loadingProject = true
+        defer { loadingProject = false }
+        let project = try await projects.open(entry)
+        closeAll()
+        var missing: [SpecProject.Source] = []
+        for source in project.sources {
+            guard let url = await locate(source), let opened = await open(url) else { missing.append(source); continue }
+            projectSourceIDs[opened.id] = source.id
+            if opened.choices.contains(where: { $0.id == source.choice }) { choose(source.choice, of: opened.id) }
+        }
+        projectMissing = missing
+        var shown = display
+        shown.spectralUnit = project.view.spectralUnit.flatMap { label in SpectralUnit.all.first { $0.label == label } ?? SpectralUnit.parse(label) }
+        shown.fluxUnit = project.view.fluxUnit.flatMap { label in FluxUnit.displayUnits.first { $0.label == label } ?? FluxUnit.parse(label) }
+        shown.redshift = project.view.redshift
+        shown.lineLists = project.view.lineLists
+        shown.lineMedium = project.view.lineMedium
+        display = shown
+        selectedID = project.view.selected.flatMap { id in projectSourceIDs.first { $0.value == id }?.key } ?? sources.first?.id
+        refreshPlot()
+        return missing
+    }
+
+    /// Copies the project `name` on this Mac to the person's storage: as
+    /// the viewer shows it, when it is the one open.
+    func copyProjectToStorage(_ name: String) async throws {
+        var shown: SpecProject?
+        if let open = projects.open, open.entry == .init(name: name, place: .mac) {
+            projectSave?.cancel()
+            shown = projectSnapshot(name: open.project.name, created: open.project.created)
+        }
+        try await projects.copyToStorage(name, as: shown)
+    }
+
+    /// Closes the project and the spectra it opened.
+    func closeProject() {
+        projectSave?.cancel()
+        projects.close()
+        closeAll()
+    }
+
+    private func closeAll() {
+        for source in sources { close(source.id) }
+        projectSourceIDs = [:]
+        projectMissing = []
+    }
+}

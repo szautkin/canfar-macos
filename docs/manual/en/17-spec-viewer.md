@@ -4,7 +4,7 @@ Spec Viewer is where spectra are opened, looked at and measured: an HST or JWST 
 an ESPaDOnS product, a one-dimensional image, or a table you wrote yourself. It works without signing
 in. Open it from its Home tile, or **Go ▸ Spec Viewer** (⌘9).
 
-This chapter grows with Verbinal 1.4.3: the plot, units, lines, marks and measurements come next.
+This chapter grows with Verbinal 1.4.3: measurements and analyses come next.
 
 ## Opening a spectrum
 
@@ -29,6 +29,32 @@ source's menu, closes it.
 
 Some files hold more than one spectrum. An ESPaDOnS product holds four: normalized or not, each with
 or without the automatic wavelength correction. **Spectrum** chooses which one is shown.
+
+## Projects
+
+A project keeps spectra worked on together, and how they are shown: their units, the line lists and
+z, and the one selected. It saves itself as you change them. Marks are not copied into it: they stay
+with each file, so a file shows its marks in any project, and outside one.
+
+- **Where it is kept.** In your CANFAR storage first, in `Verbinal-Analysis/<name>/project.json`: it
+  opens on any Mac you sign in on, and offline from this one, from this Mac's copy. On this Mac when
+  you choose so, and when you are signed out or your account has no CANFAR storage. Spec Viewer says
+  that once, and then a laptop badge beside the project's name says it. A cloud badge means storage.
+- **The project menu**, over the sources (or **Projects** on the empty viewer):
+  - **New Project…**: its name, where it is kept, and the spectra open go in it. With none open, it
+    starts empty and keeps those you open.
+  - **Open Project**: every project, a cloud for storage and a laptop for this Mac. It opens each file
+    from where it is: your storage, Research, or this Mac. A file this Mac does not have stays in the
+    project and is named under it, **Not on this Mac**. Open it from Research or your storage and it is
+    shown.
+  - **Copy to CANFAR Storage…**: a project made on this Mac, once you are signed in. It opens from
+    storage after, and the copy on this Mac stays until you remove it.
+  - **Remove the Copy on This Mac…**: only for a project that is in your storage too. It stays there.
+  - **Close Project**: the project and its spectra.
+- **Two Macs.** Each save is one revision on. When another Mac saved the project since this one read
+  it, the two are merged field by field: a spectrum either added is kept, and where both changed the
+  same thing, storage's is kept. Without the network, changes are kept on this Mac (the bar says so)
+  and sent with the next save.
 
 ## What was read
 

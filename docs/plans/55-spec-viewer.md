@@ -26,6 +26,8 @@ History:
   there was no export. Built, and judged by Norman's principles and Nielsen's heuristics (NN/g), as the
   person asked: see "Working the viewer (fifth pass)". Projects (1.3) follow, kept on the Mac when the
   person has no CANFAR storage.
+- **2026-11-08, 1.3 projects built.** See tier 1.3 under "Steps" for what was built and what changed from
+  the design.
 
 The person (2026-11-04):
 - "let's plan new work on spectrum and photometry feature … Spec Viewer app in the landing page; we need to
@@ -839,6 +841,27 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     with the analyses that honour it: until then it would show and do nothing.
 - 1.3 Projects: the model and `SpecProjectStore` with `ProjectPlace`; the cache with revision; the third
   store answer; `SpecAccess` (account, compute and environment states into one value).
+  - Built 2026-11-08: `SpecProject` and `project.json` (revision and device, plan 45's field merge with
+    sources merged by id); `ProjectPlace` with `StorageProjectPlace` (`Verbinal-Analysis/<name>/`, through
+    the storage sync's remote) and `MacProjectPlace`. `SpecProjectStore`:
+    - storage first; this Mac when signed out, without storage or by choice, said once;
+    - the storage project cached here, opened offline, edits sent with the next save;
+    - saved 0.8 s after the edits settle.
+  - Each source is found where it is (`vos:` from storage, `caom:` from Research, the person's own file by
+    its bookmark). One this Mac lacks stays in the project as *Not on this Mac*.
+  - The project bar, the menu (also on the empty viewer, which before offered no way to a project), New
+    Project…, and **Copy to CANFAR Storage…** with **Remove the Copy on This Mac…**: the design's move, as
+    two confirmed steps, the removal only of a copy storage has.
+  - Tools: `list_spec_projects`, `open_spec_project`, `close_spec_project` (live); `create_spec_project`
+    (its kind by its place), `copy_spec_project_to_storage`, `remove_spec_project_from_mac` (proposals).
+  - The store guardrail's third answer: `keptInPlace` (`project.json`).
+  - **Changed from the design, and why:**
+    - Marks are not copied into a `marks/` folder. They stay with each file in `MarkStore`, by the identity
+      every device shares: one owner of marks, so a file shows the same marks in every project and in none.
+    - A source's checksum joins with the runs' provenance (2.3), where it is first used.
+    - `SpecAccess`: its storage part is `SpecProjectStore.Storage`. Compute and the environment join it in
+      2.4, where they are first needed.
+  - Live check left: a project in the person's storage needs their word before Verbinal writes there.
 - 1.4 Marks on spectra and `MarkPlace`.
 - 1.5 Entry points.
 - 1.6 MCP read and live tools, `get_spec_image`, AX targets, parity rows.

@@ -19,14 +19,32 @@ import UniformTypeIdentifiers
 @Observable
 @MainActor
 final class SpecViewerModel {
-    private(set) var sources: [SpecSource] = []
+    private(set) var sources: [SpecSource] = [] {
+        didSet { projectMayHaveChanged() }
+    }
     var selectedID: SpecSource.ID? {
-        didSet { if selectedID != oldValue { display.xRange = nil; display.yRange = nil; display.band = nil; refreshPlot() } }
+        didSet {
+            if selectedID != oldValue { display.xRange = nil; display.yRange = nil; display.band = nil; refreshPlot() }
+            projectMayHaveChanged()
+        }
     }
     /// The file being read now: one at a time, as the viewers do.
     let document = Machine<DocumentMachine>(.empty)
     /// How the selected spectrum is shown.
-    var display = SpecDisplay()
+    var display = SpecDisplay() {
+        didSet { projectMayHaveChanged() }
+    }
+    /// The projects, and the one open (plan 55 tier 1.3).
+    let projects: SpecProjectStore
+    /// Sources of the open project this Mac could not open: kept in it.
+    var projectMissing: [SpecProject.Source] = []
+    /// New Project… is showing — the person's menu, or an assistant's `open_ui`.
+    var newProjectPresented = false
+    /// Each source's id in the open project.
+    @ObservationIgnored var projectSourceIDs: [SpecSource.ID: String] = [:]
+    /// The save waiting for the edits to settle; a project being opened is not saved.
+    @ObservationIgnored var projectSave: Task<Void, Never>?
+    @ObservationIgnored var loadingProject = false
     /// The selected spectrum on its way to the plot (plan 38: one state,
     /// never "preparing" and failed at once, never preparing for ever).
     enum PlotState: Equatable {
@@ -58,9 +76,11 @@ final class SpecViewerModel {
     /// `recentFiles` nil: the viewer's own list. (A default argument is read
     /// outside the main actor, where `RecentFiles.spectra` is not.)
     init(recentFiles: RecentFiles? = nil,
-         identity: (@MainActor (URL) -> String)? = nil) {
+         identity: (@MainActor (URL) -> String)? = nil,
+         projects: SpecProjectStore? = nil) {
         self.recentFiles = recentFiles ?? .spectra
         self.identity = identity ?? { FileOrigins.shared.identity(of: $0) }
+        self.projects = projects ?? SpecProjectStore()
     }
 
     var selected: SpecSource? { sources.first { $0.id == selectedID } ?? sources.first }

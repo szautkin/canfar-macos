@@ -166,6 +166,12 @@ every later agent is told; **read** = pure data.
 | ? How to Work the Plot | `open_ui` / `close_ui` "How to Work the Plot"; the gestures are in the manual | live |
 | Export… ▸ Figure (whole, view, band, around a mark; PNG 2×, 4×, PDF) | `export_spectrum` `what: "figure"`, `region`, `mark`, `range`, `format`, `scale` | write (proposal) |
 | Export… ▸ Data (ECSV, CSV; units shown or the file's) | `export_spectrum` `what: "data"`, `format`, `units` | write (proposal) |
+| The project bar: the project open, where it is kept, saved, its files not on this Mac | `list_spec_projects` (`open`: `location`, `rev`, `status`, `sources`, `missing`; `storage`, `storageNote`) | read |
+| Project menu ▸ New Project… (name; kept in CANFAR storage or on this Mac) | `create_spec_project` `name`, `place` | write (proposal; kind by place) |
+| Project menu ▸ Open Project ▸ a project | `open_spec_project` `name`, `place` | live |
+| Project menu ▸ Copy to CANFAR Storage… | `copy_spec_project_to_storage` `name` | write (proposal, adds to storage) |
+| Project menu ▸ Remove the Copy on This Mac…; the bar's Remove It… | `remove_spec_project_from_mac` `name` (only a copy whose project is in storage) | write (proposal, a removal) |
+| Project menu ▸ Close Project | `close_spec_project` | live |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |

@@ -5,8 +5,7 @@ de HST ou de JWST, un produit ESPaDOnS, une image à une dimension, ou une table
 vous-même. Elle fonctionne sans connexion. Ouvrez-la depuis sa tuile de l’accueil, ou par
 **Aller ▸ Visionneuse Spec** (⌘9).
 
-Ce chapitre grandit avec Verbinal 1.4.3 : le graphique, les unités, les raies, les marques et les
-mesures viennent ensuite.
+Ce chapitre grandit avec Verbinal 1.4.3 : les mesures et les analyses viennent ensuite.
 
 ## Ouvrir un spectre
 
@@ -33,6 +32,35 @@ affichée. **Fermer**, dans le menu d’une source, la ferme.
 Certains fichiers contiennent plus d’un spectre. Un produit ESPaDOnS en contient quatre : normalisé
 ou non, chacun avec ou sans la correction automatique des longueurs d’onde. **Spectre** choisit celui
 qui est affiché.
+
+## Les projets
+
+Un projet garde des spectres étudiés ensemble, et la façon dont ils sont affichés : leurs unités, les
+listes de raies et z, et celui qui est sélectionné. Il s’enregistre à mesure que vous les changez. Les
+marques n’y sont pas copiées : elles restent avec chaque fichier, qui montre ainsi ses marques dans
+tout projet, et hors de tout projet.
+
+- **Où il est gardé.** D’abord dans votre stockage CANFAR, dans `Verbinal-Analysis/<nom>/project.json` :
+  il s’ouvre sur tout Mac où vous vous connectez, et hors ligne sur celui-ci, depuis la copie de ce Mac.
+  Sur ce Mac quand vous le choisissez, et quand vous êtes déconnecté ou que votre compte n’a pas de
+  stockage CANFAR. La Visionneuse Spec le dit une fois ; ensuite, un badge d’ordinateur portable à côté
+  du nom du projet le dit. Un badge de nuage signifie le stockage.
+- **Le menu du projet**, au-dessus des sources (ou **Projets** sur la visionneuse vide) :
+  - **Nouveau projet…** : son nom, où il est gardé, et les spectres ouverts y vont. Si aucun n’est
+    ouvert, il commence vide et garde ceux que vous ouvrez.
+  - **Ouvrir un projet** : tous les projets, un nuage pour le stockage et un portable pour ce Mac. Il
+    ouvre chaque fichier depuis l’endroit où il se trouve : votre stockage, Recherche, ou ce Mac. Un
+    fichier que ce Mac n’a pas reste dans le projet et est nommé sous lui, **Absent de ce Mac**.
+    Ouvrez-le depuis Recherche ou votre stockage, et il s’affiche.
+  - **Copier dans le stockage CANFAR…** : un projet créé sur ce Mac, une fois connecté. Il s’ouvre
+    ensuite depuis le stockage, et la copie sur ce Mac reste jusqu’à ce que vous la supprimiez.
+  - **Supprimer la copie sur ce Mac…** : seulement pour un projet qui est aussi dans votre stockage. Il
+    y reste.
+  - **Fermer le projet** : le projet et ses spectres.
+- **Deux Mac.** Chaque enregistrement avance d’une révision. Quand un autre Mac a enregistré le projet
+  depuis que celui-ci l’a lu, les deux sont fusionnés champ par champ : un spectre ajouté de part ou
+  d’autre est gardé, et quand les deux ont changé la même chose, celle du stockage est gardée. Sans
+  réseau, les changements restent sur ce Mac (la barre le dit) et partent avec l’enregistrement suivant.
 
 ## Ce qui a été lu
 
