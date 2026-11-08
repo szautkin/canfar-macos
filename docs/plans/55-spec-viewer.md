@@ -1120,6 +1120,27 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
 - 2.6 The Inspector: the analyses list grouped by engine, the form, run and cancel, the result, residuals,
   the runs table, *Show code*, *Copy as Python*.
 - 2.7 Generated MCP analysis tools; proposals; session-log entries.
+  - Built 2026-11-09 (before 2.6, so the tracer bullet can run through MCP), with 6 tests:
+    - **One tool per analysis, made from its descriptor** (`AnalysisTool`): its name is the id; its schema
+      is the descriptor's band and parameters, plus `source` and `rerun`; its description is the
+      descriptor's with how it runs. Its kind (`allocationSessions` for a CANFAR one) and its guide
+      category come from the catalogue too, so no list is kept by hand.
+    - **A call is resolved when it is made:**
+      - the source given, else the one selected, with its file's SHA-256 (so a run with the same data is
+        reused);
+      - the band given in the unit Spec Viewer shows, else the band selected;
+      - the parameters as given.
+      - It is checked against the descriptor, and refused by name. An analysis that cannot run now
+        (signed out, no image, packages lacking) is refused at the call and never queued.
+    - **One applier for every analysis** (`run_analysis`: "Run Fit line profile on x1d.fits over
+      6550–6575 Angstrom"). It runs through the runner and answers with the run's id and each value with
+      its σ and unit, its warnings and products. A long run goes on as a job (`get_job_status`).
+    - **The read tools:**
+      - `list_analyses`: every analysis, its engine and method, what it needs, and ready or blocked with
+        why; and where runs are kept now.
+      - `list_analysis_runs`: the open project's runs table.
+      - `get_analysis_run`: a run whole, its series as counts unless asked for.
+    - The project tools lost their warnings about capturing `self` across actors (Swift 6 errors to be).
 
 - 2.8 `JobEngine`: an analysis as a headless job.
   - `runs:` on the descriptor; the launch reuses Batch Jobs.

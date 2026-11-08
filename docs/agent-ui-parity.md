@@ -179,6 +179,9 @@ every later agent is told; **read** = pure data.
 | Settings ▸ AI Compute ▸ Analyses: ready, blocked by what, or not checked; Packages (each one's version and where it came from; the known answers) | `get_compute_env` (`state`, `requirements`, `knownAnswers`, `analyses`) | read |
 | Settings ▸ AI Compute ▸ Analyses ▸ Verify Now | `verify_compute_env` | write (proposal, uses the allocation) |
 | Get Ready for Analyses ▸ 1 Image: the images suggested, ranked, the person's own always listed, each with what its package list lacks | `suggest_analysis_images` | read |
+| The Inspector's Analyses list: each analysis, its engine, and whether it can run now and why not | `list_analyses` | read |
+| The Inspector ▸ an analysis ▸ its form ▸ Run (the source selected, the band selected, each parameter) | the analysis's own tool, named as it is (`spec_fit_line_profile`…), generated from its descriptor: `source`, `band`, its parameters, `rerun` | write (proposal; a CANFAR one uses the allocation) |
+| The Inspector's runs table, and a run's result | `list_analysis_runs`, `get_analysis_run` (`series`) | read |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |

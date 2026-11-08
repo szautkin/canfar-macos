@@ -26,6 +26,8 @@ enum ChangeCatalog {
                             "upload_file_to_vospace", "upload_to_vospace", "send_research_file_to_storage",
                             "move_research_files", "create_spec_project", "copy_spec_project_to_storage"])
         put(.allocationSessions, ["launch_session", "renew_session", "start_compute", "run_code", "verify_compute_env"])
+        // Each CANFAR analysis, from the catalogue: its tool is generated, and so is its kind.
+        put(.allocationSessions, AnalysisCatalog.standard.analyses(.canfar).map(\.id))
         put(.allocationBatch, ["launch_headless_job", "discover_image_packages"])
         put(.sharing, ["set_vospace_acl"])
         // Removing a guide tool changes what assistants are told as surely as

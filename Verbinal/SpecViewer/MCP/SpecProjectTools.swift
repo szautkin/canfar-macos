@@ -218,16 +218,13 @@ struct RemoveSpecProjectFromMacTool: JSONWriteTool {
 extension AppState {
     func makeSpecProjectTools() -> [any AITool] {
         let places: @Sendable () async -> SpecProjectTools.Places = { [weak self] in
-            guard let store = await MainActor.run(body: { self?.specViewer.projects }) else { return .none }
-            return await SpecProjectTools.places(store)
+            guard let self else { return .none }
+            return await SpecProjectTools.places(await self.specViewer.projects)
         }
         return [ListSpecProjectsTool { [weak self] in
-            let store = await MainActor.run { self?.specViewer.projects }
-            await store?.refresh()
-            return await MainActor.run {
-                guard let self else { return SpecProjectTools.Listing(storage: "signedOut", storageNote: nil, projects: [], open: nil) }
-                return SpecProjectTools.listing(self.specViewer)
-            }
+            guard let self else { return SpecProjectTools.Listing(storage: "signedOut", storageNote: nil, projects: [], open: nil) }
+            await self.specViewer.projects.refresh()
+            return await SpecProjectTools.listing(self.specViewer)
         },
                 CreateSpecProjectTool(places: places), CopySpecProjectToStorageTool(places: places),
                 RemoveSpecProjectFromMacTool(places: places), makeOpenSpecProjectTool(), makeCloseSpecProjectTool()]
@@ -256,16 +253,16 @@ extension AppState {
          ResultApplier<SpecProjectTools.NameRequest>(
             kind: "copy_spec_project_to_storage",
             result: { [weak self] request in
-                guard let model = await MainActor.run(body: { self?.specViewer }) else { throw ProposalApplyError.backendError("app state gone") }
-                try await model.copyProjectToStorage(request.name)
+                guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                try await self.specViewer.copyProjectToStorage(request.name)
                 return AutoAppliedAck.Extra(note: "Copied to your CANFAR storage at \(StorageProjectPlace.path(request.name)); the copy on this Mac stays")
             },
             activity: activity),
          ResultApplier<SpecProjectTools.NameRequest>(
             kind: "remove_spec_project_from_mac",
             result: { [weak self] request in
-                guard let model = await MainActor.run(body: { self?.specViewer }) else { throw ProposalApplyError.backendError("app state gone") }
-                try await model.projects.removeFromMac(request.name)
+                guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                try await self.specViewer.projects.removeFromMac(request.name)
                 return AutoAppliedAck.Extra(note: "Removed from this Mac; it stays in your CANFAR storage at \(StorageProjectPlace.path(request.name))")
             },
             activity: activity)]

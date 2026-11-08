@@ -124,5 +124,6 @@ extension AppState {
                 }
             },
             activity: activity)] + makeSpecProjectAppliers(activity: activity) + makeComputeEnvAppliers(activity: activity)
+            + makeAnalysisAppliers(activity: activity)
     }
 }

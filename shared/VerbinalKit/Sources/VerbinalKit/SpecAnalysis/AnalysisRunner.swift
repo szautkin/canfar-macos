@@ -44,6 +44,11 @@ public actor AnalysisMemoryCache: AnalysisCache {
 public struct AnalysisOutcome: Sendable, Equatable {
     public let run: AnalysisRun
     public let reused: Bool
+
+    public init(run: AnalysisRun, reused: Bool) {
+        self.run = run
+        self.reused = reused
+    }
 }
 
 /// The one front to the analyses: the viewer and the tools know only this.

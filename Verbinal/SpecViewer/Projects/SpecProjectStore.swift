@@ -307,6 +307,14 @@ final class SpecProjectStore {
         return try? AnalysisRun.decoded(from: data)
     }
 
+    /// The open project's run `id`, read from its record.
+    func run(id: String) async -> AnalysisRun? {
+        guard let current = open, let entry = current.project.runs.first(where: { $0.id == id }),
+              let place = try? place(current.entry.place),
+              let data = try? await place.readFile(entry.record, of: current.entry.name) else { return nil }
+        return try? AnalysisRun.decoded(from: data)
+    }
+
     /// Writes a file into the open project's folder: a product brought back
     /// from a run on CANFAR for a project on this Mac.
     func writeFile(_ data: Data, _ path: String) async throws {

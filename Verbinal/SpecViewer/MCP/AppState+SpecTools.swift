@@ -13,7 +13,7 @@ extension AppState {
     func makeSpecViewerTools() -> [any AITool] {
         [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
          ExportSpectrumTool(), makeListLineListsTool(), makeGetSpecImageTool()] + makeSpecMarkTools() + makeSpecProjectTools()
-            + makeComputeEnvTools()
+            + makeComputeEnvTools() + makeAnalysisTools()
     }
 
     private func specSnapshot() -> SpecViewSnapshot {

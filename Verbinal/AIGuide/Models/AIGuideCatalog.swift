@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import VerbinalKit
 
 /// Static grouping of the built-in MCP tools into logical categories for the AI
 /// Guide UI. The mapping is keyed by tool name; any tool not listed falls into
@@ -212,6 +213,9 @@ enum AIGuideCatalog {
         "get_compute_env": "spectra",
         "verify_compute_env": "spectra",
         "suggest_analysis_images": "spectra",
+        "list_analyses": "spectra",
+        "list_analysis_runs": "spectra",
+        "get_analysis_run": "spectra",
         "find_spectrum_files": "spectra",
         "create_spec_project": "spectra",
         "copy_spec_project_to_storage": "spectra",
@@ -341,14 +345,18 @@ enum AIGuideCatalog {
         "delete_session_logs": "sessionLog",
     ]
 
+    /// Each analysis's tool, from the catalogue: generated, like the tool.
+    private static let analysisTools: [String: String] = Dictionary(
+        uniqueKeysWithValues: AnalysisCatalog.standard.all.map { ($0.id, "spectra") })
+
     /// Category id for a tool name, defaulting to ``other``.
     static func categoryID(forTool name: String) -> String {
-        categoryByTool[name] ?? guides.id
+        categoryByTool[name] ?? analysisTools[name] ?? guides.id
     }
 
     /// Every explicitly-mapped tool name — the parity guardrail test
     /// cross-checks this against the live registry in both directions.
-    static var allMappedToolNames: [String] { Array(categoryByTool.keys) }
+    static var allMappedToolNames: [String] { Array(categoryByTool.keys) + Array(analysisTools.keys) }
 }
 
 /// AI Guide user preferences stored in `UserDefaults`. Defined here so the
