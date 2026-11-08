@@ -103,8 +103,14 @@ struct CubeMarkCommands: MarkCommandHost {
     let editor: MarkEditor
     let target: MarkStore.Target
     let search: (Double, Double) -> Void
+    /// Sends a circle's or a box's mean spectrum to Spec Viewer (plan 55
+    /// 1.5); nil where there is no Spec Viewer.
+    var sendSpectrum: ((Mark) -> Void)?
+    var spectrumProblem: (Mark) -> String? = { _ in nil }
 
     func canLocateOnSky(_ mark: Mark) -> Bool { cube.sky(of: mark) != nil }
+    var sendsRegionSpectra: Bool { sendSpectrum != nil }
+    func regionSpectrumProblem(_ mark: Mark) -> String? { spectrumProblem(mark) }
 
     func perform(_ command: MarkCommand, on mark: Mark) {
         switch command {
@@ -123,6 +129,8 @@ struct CubeMarkCommands: MarkCommandHost {
             break   // not offered: a cube figure is of the whole slice or volume
         case .export(let format):
             export(format)
+        case .sendSpectrum:
+            sendSpectrum?(mark)
         case .delete:
             editor.delete(mark.id, on: target)
         }

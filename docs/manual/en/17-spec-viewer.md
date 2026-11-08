@@ -17,7 +17,8 @@ This chapter grows with Verbinal 1.4.3: measurements and analyses come next.
 - From [Storage](09-storage.md): **Open** on a FITS spectrum, or **Open in Spec Viewer** on a table.
 - From the [Cube Viewer](05-cube-viewer.md): the spectrum probe's **Send to Spec Viewer** sends the
   spectrum of the pixel probed, on the cube's spectral axis. A velocity axis is shown as frequencies,
-  from the cube's rest frequency, and Spec Viewer says so.
+  from the cube's rest frequency, and Spec Viewer says so. A circle's or a box's **Send Its Spectrum to
+  Spec Viewer** sends the mean spectrum of the spaxels inside it.
 - It reads:
   - FITS tables, such as an HST `_x1d`, a JWST `x1d` or an SDSS spectrum;
   - images whose rows are a spectrum, such as CFHT ESPaDOnS products;

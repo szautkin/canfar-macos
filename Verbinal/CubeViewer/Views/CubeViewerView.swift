@@ -16,11 +16,7 @@ struct CubeViewerView: View {
 
     /// What a mark's menu does here; nil before a cube is open.
     private var markCommands: CubeMarkCommands? {
-        model.markTarget.map {
-            CubeMarkCommands(cube: model, editor: marks, target: $0, search: { [weak appState] ra, dec in
-                appState?.dispatch(.searchCoordinates(ra: ra, dec: dec))
-            })
-        }
+        model.markTarget.map { appState.cubeMarkCommands(model, target: $0) }
     }
 
     var body: some View {
@@ -174,9 +170,7 @@ struct CubeViewerView: View {
     private var content: some View {
         switch model.viewMode {
         case .slice:
-            CubeSliceView(model: model, marks: marks, search: { [weak appState] ra, dec in
-                appState?.dispatch(.searchCoordinates(ra: ra, dec: dec))
-            })
+            CubeSliceView(model: model, marks: marks)
         case .volume:
             #if os(macOS)
             ZStack(alignment: .top) {

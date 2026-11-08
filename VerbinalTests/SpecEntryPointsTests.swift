@@ -131,4 +131,41 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertEqual(out.files.map(\.kept), [true, false, false])
         XCTAssertTrue(out.note.contains("open_spectrum"), out.note)
     }
+
+    /// A cube's circle mark: its region's mean spectrum, sent as the mark's
+    /// Send Its Spectrum to Spec Viewer sends it.
+    func testACubeRegionsMeanSpectrumGoesToSpecViewer() async throws {
+        let state = AppState()
+        let cube = try FITSTestFixtures.writeCube()
+        defer { try? FileManager.default.removeItem(at: cube) }
+        await state.cubeViewer.open(url: cube)
+        XCTAssertTrue(state.cubeViewer.hasData)
+        let target = try XCTUnwrap(state.cubeViewer.markTarget)
+        // Voxel = z*100 + y*10 + x; a circle of radius 1 at (1, 1) holds a plus of five.
+        let circle = Mark(id: "region-1", kind: .circle, anchor: .init(space: .data, x: 1, y: 1, z: 0), extent: .square(1),
+                          author: .user, createdAt: Date())
+        let note = Mark(id: "note-1", kind: .text, anchor: .init(space: .data, x: 0, y: 0, z: 0), extent: nil,
+                        text: "a note", author: .user, createdAt: Date())
+        try state.cubeMarkEditor.store.add(circle, to: target)
+        try state.cubeMarkEditor.store.add(note, to: target)
+        defer { state.cubeMarkEditor.clear(target) }
+
+        let host = state.cubeMarkCommands(state.cubeViewer, target: target)
+        XCTAssertTrue(MarkMenuItem.items(for: circle, host: host).contains { $0.command == .sendSpectrum && $0.enabled })
+        XCTAssertFalse(MarkMenuItem.items(for: note, host: host).contains { $0.command == .sendSpectrum }, "a text has no region")
+        XCTAssertNotNil(state.cubeRegionProblem(note))
+
+        let sent = try await call(state, "open_spectrum", #"{"fromViewer":"cube","mark":"region-1"}"#)
+        XCTAssertTrue(sent.ok, sent.text)
+        let source = try XCTUnwrap(state.specViewer.sources.last)
+        XCTAssertTrue(source.title.contains("5 spaxels") || (source.choice?.name ?? "").contains("5 spaxels"),
+                      "says what it is: \(source.title), \(source.choice?.name ?? "")")
+        let flux = try XCTUnwrap(source.spectrum?.segments.first?.flux)
+        XCTAssertEqual(flux.map { Float($0) }, (0..<5).map { Float($0 * 100 + 11) }, "the plus's mean, channel by channel")
+
+        let wrong = try await call(state, "open_spectrum", #"{"fromViewer":"cube","mark":"nothing"}"#)
+        XCTAssertFalse(wrong.ok)
+        let notCube = try await call(state, "open_spectrum", #"{"fromViewer":"fits","mark":"region-1"}"#)
+        XCTAssertFalse(notCube.ok, "a mark's region is a cube's")
+    }
 }

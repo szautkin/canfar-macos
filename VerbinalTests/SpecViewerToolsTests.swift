@@ -58,7 +58,7 @@ final class SpecViewerToolsTests: XCTestCase {
         XCTAssertTrue(neither.text.contains("Give `path`, `downloaded_observation_id` or `fromViewer`"), neither.text)
         let noProbe = try await call(state, "open_spectrum", #"{"fromViewer":"cube"}"#)
         XCTAssertFalse(noProbe.ok)
-        XCTAssertTrue(noProbe.text.contains("Probe a pixel first"), noProbe.text)
+        XCTAssertTrue(noProbe.text.contains("Open a cube first"), "no cube open: that, before any probe: \(noProbe.text)")
         let url = folder.appendingPathComponent("outside.csv")
         try Data("wave,flux\n1,2\n2,3\n".utf8).write(to: url)
         let outside = try await call(state, "open_spectrum", #"{"path":"\#(url.path)"}"#)

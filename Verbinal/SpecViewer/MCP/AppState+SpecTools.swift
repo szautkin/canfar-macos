@@ -30,7 +30,8 @@ extension AppState {
         let store = researchModel.observationStore
         return SpecViewerTools.open { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer) }
+            if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer, mark: args.mark) }
+            if args.mark != nil { return .failure(.invalidArgument("`mark` is a cube's: give fromViewer \"cube\" with it")) }
             let url: URL
             do { url = try await self.specFileURL(args, store: store) } catch let failure as ToolFailureReason {
                 return .failure(failure)
@@ -55,7 +56,8 @@ extension AppState {
 
     /// `open_spectrum` from another viewer: the FITS Viewer's table on show,
     /// or the Cube Viewer's probe — what their buttons send.
-    private func openSpectrum(fromViewer viewer: String) async -> Result<SpecViewSnapshot, ToolFailureReason> {
+    private func openSpectrum(fromViewer viewer: String, mark markID: String?) async -> Result<SpecViewSnapshot, ToolFailureReason> {
+        if markID != nil, viewer != "cube" { return .failure(.invalidArgument("`mark` is a cube's: fromViewer \"cube\"")) }
         switch viewer {
         case "fits":
             guard let tab = fitsTabHost.activeTab, tab.table?.spectrum != nil, let url = tab.fileURL else {
@@ -64,8 +66,17 @@ extension AppState {
             await openInSpecViewer(url, choiceID: "hdu\(tab.selectedHDUIndex)").value
             logSpec("open_spectrum", "Opened \(url.lastPathComponent) from the FITS Viewer in Spec Viewer")
         case "cube":
-            if let why = sendCubeSpectrumToSpecViewer() { return .failure(.targetNotResolved(why)) }
-            logSpec("open_spectrum", "Sent the Cube Viewer's spectrum probe to Spec Viewer")
+            var mark: Mark?
+            if let markID {
+                guard let target = cubeViewer.markTarget,
+                      let found = cubeMarkEditor.marks(on: target).first(where: { $0.id == markID || $0.id.hasPrefix(markID) }) else {
+                    return .failure(.unknownTarget("No mark “\(markID)” on the cube open: list_cube_annotations names them"))
+                }
+                mark = found
+            }
+            if let why = await sendCubeSpectrumToSpecViewer(mark: mark) { return .failure(.targetNotResolved(why)) }
+            logSpec("open_spectrum", mark == nil ? "Sent the Cube Viewer's spectrum probe to Spec Viewer"
+                    : "Sent a cube region's mean spectrum to Spec Viewer")
         default:
             return .failure(.invalidArgument("fromViewer is \"fits\" or \"cube\""))
         }

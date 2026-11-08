@@ -44,27 +44,6 @@ extension AppState {
             specViewer.choose(choiceID, of: source.id)
         }
     }
-
-    /// The Cube Viewer's spectrum probe, sent to Spec Viewer as a source of
-    /// its own on the cube's spectral axis (plan 55 tier 1.5, Q6); why not,
-    /// when there is no probe or the axis is no spectrum.
-    func sendCubeSpectrumToSpecViewer() -> String? {
-        let cube = cubeViewer
-        guard let values = cube.probeSpectrum, let point = cube.probePoint, let url = cube.fileURL else {
-            return String(localized: "Probe a pixel first: its spectrum is what is sent")
-        }
-        guard let axis = cube.wcs?.spectral else { return String(localized: "The cube has no spectral axis") }
-        var observation = Spectrum1D.Observation()
-        observation.object = cube.fileName
-        let what = String(localized: "spaxel (\(point.x), \(point.y)) of \(url.lastPathComponent)")
-        guard let spectrum = Spectrum1D.fromCube(values, axis: axis, bunit: cube.bunit, what: what, observation: observation) else {
-            return String(localized: "The cube's third axis (\(axis.ctype)) is no spectral axis")
-        }
-        specViewer.add(spectrum, id: "spaxel-\(point.x)-\(point.y)",
-                       name: String(localized: "Spaxel (\(point.x), \(point.y))"), from: url)
-        navigateTo(.specViewer)
-        return nil
-    }
     #endif
 
     /// Where a file of the person's opens (plan 56): Spec Viewer, or one of

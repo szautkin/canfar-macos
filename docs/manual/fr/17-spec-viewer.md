@@ -22,7 +22,9 @@ Ce chapitre grandit avec Verbinal 1.4.3 : les mesures et les analyses viennent e
   Spec** sur une table.
 - Depuis la [Visionneuse Cube](05-cube-viewer.md) : **Envoyer à la Visionneuse Spec**, dans la sonde de
   spectre, envoie le spectre du pixel sondé, sur l’axe spectral du cube. Un axe de vitesse est affiché
-  en fréquences, d’après la fréquence de repos du cube, et la Visionneuse Spec le dit.
+  en fréquences, d’après la fréquence de repos du cube, et la Visionneuse Spec le dit. **Envoyer son
+  spectre à la Visionneuse Spec**, sur un cercle ou une boîte, envoie le spectre moyen des spaxels qu’il
+  contient.
 - Elle lit :
   - les tables FITS, comme un `_x1d` de HST, un `x1d` de JWST ou un spectre SDSS ;
   - les images dont les rangées sont un spectre, comme les produits ESPaDOnS du CFHT ;

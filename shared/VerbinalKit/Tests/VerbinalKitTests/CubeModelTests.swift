@@ -193,3 +193,33 @@ final class CubeModelTests: XCTestCase {
         XCTAssertFalse(stats.hi.isNaN)
     }
 }
+
+/// A mark's region of a cube, and its mean spectrum (plan 55 tier 1.5).
+final class CubeRegionSpectrumTests: XCTestCase {
+    func testTheSpaxelsInsideARegion() {
+        let ellipse = CubeRegion(shape: .ellipse, centreX: 1, centreY: 1, halfWidth: 1, halfHeight: 1)
+        XCTAssertEqual(Set(ellipse.spaxels(nx: 4, ny: 3)), [1, 4, 5, 6, 9], "a plus: the corners lie outside")
+        let box = CubeRegion(shape: .box, centreX: 1, centreY: 1, halfWidth: 1, halfHeight: 1)
+        XCTAssertEqual(box.spaxels(nx: 4, ny: 3).count, 9, "the box keeps its corners")
+        let tiny = CubeRegion(shape: .ellipse, centreX: 3.2, centreY: 1.9, halfWidth: 0.1, halfHeight: 0.1)
+        XCTAssertEqual(tiny.spaxels(nx: 4, ny: 3), [2 * 4 + 3], "smaller than a spaxel: the one under it")
+        let edge = CubeRegion(shape: .box, centreX: 3, centreY: 2, halfWidth: 5, halfHeight: 5)
+        XCTAssertEqual(edge.spaxels(nx: 4, ny: 3).count, 12, "clipped to the plane")
+        XCTAssertTrue(CubeRegion(shape: .box, centreX: 10, centreY: 10, halfWidth: 0.4, halfHeight: 0.4).spaxels(nx: 4, ny: 3).isEmpty)
+    }
+
+    func testARegionsMeanSpectrum() async throws {
+        let model = try await CubeModel.open(source: makeFreqCube())
+        let region = CubeRegion(shape: .ellipse, centreX: 1, centreY: 1, halfWidth: 1, halfHeight: 1)
+        let before = await model.meanSpectrum(in: region)
+        XCTAssertNil(before, "not in memory yet: a streamed cube is not read whole")
+        try await model.ingest(max3D: 256) { _ in }
+        let found = await model.meanSpectrum(in: region)
+        let spectrum = try XCTUnwrap(found)
+        XCTAssertEqual(spectrum.spaxels, 5)
+        // Voxel = z*100 + y*10 + x; the plus's mean x and y are both 1.
+        XCTAssertEqual(spectrum.values, (0..<5).map { Float($0 * 100 + 11) })
+        let off = await model.meanSpectrum(in: CubeRegion(shape: .box, centreX: 10, centreY: 10, halfWidth: 0.4, halfHeight: 0.4))
+        XCTAssertNil(off)
+    }
+}

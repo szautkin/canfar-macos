@@ -15,7 +15,6 @@ struct CubeSliceView: View {
     /// Marks drawn and edited on the slice.
     var marks: MarkEditor?
     /// Search at a sky position (a mark's Search Here).
-    var search: (Double, Double) -> Void = { _, _ in }
     @State private var hoverLocation: CGPoint?
 
     /// Zoom per scroll notch, as in the FITS viewer.
@@ -120,7 +119,7 @@ struct CubeSliceView: View {
         guard let marks, let target = model.markTarget else { return nil }
         let model = self.model
         return .marks(marks, on: target,
-                      host: CubeMarkCommands(cube: model, editor: marks, target: target, search: search),
+                      host: appState.cubeMarkCommands(model, target: target),
                       projection: { model.sliceMarkProjection(canvasSize: canvasSize) },
                       emptyDoubleClick: { model.resetSliceView() })
     }
@@ -157,7 +156,7 @@ struct CubeSliceView: View {
                     }
                     Spacer()
                     Button("Send to Spec Viewer") {
-                        if let why = appState.sendCubeSpectrumToSpecViewer() { model.toast = why }
+                        Task { if let why = await appState.sendCubeSpectrumToSpecViewer() { model.toast = why } }
                     }
                     .buttonStyle(.borderless)
                     .font(.caption)

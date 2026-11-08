@@ -1036,6 +1036,36 @@
         }
       }
     },
+    "Mean of the box at %@, %lld spaxels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyenne de la boîte en %@, %lld spaxels"
+          }
+        }
+      }
+    },
+    "Mean of the circle at %@, %lld spaxels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyenne du cercle en %@, %lld spaxels"
+          }
+        }
+      }
+    },
+    "Mean of “%@”, %lld spaxels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyenne de « %@ », %lld spaxels"
+          }
+        }
+      }
+    },
     "Measure it: units, lines, bands — and the analyses" : {
       "localizations" : {
         "fr" : {
@@ -1316,12 +1346,32 @@
         }
       }
     },
+    "Only a circle or a box holds a region" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls un cercle ou une boîte délimitent une région"
+          }
+        }
+      }
+    },
     "Only on this Mac. You can make it again in your storage later." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seulement sur ce Mac. Vous pourrez le refaire dans votre stockage plus tard."
+          }
+        }
+      }
+    },
+    "Open a cube first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez d'abord un cube"
           }
         }
       }
@@ -1706,6 +1756,16 @@
         }
       }
     },
+    "Send Its Spectrum to Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer son spectre à la Visionneuse Spec"
+          }
+        }
+      }
+    },
     "Send to Spec Viewer" : {
       "localizations" : {
         "fr" : {
@@ -1946,6 +2006,26 @@
         }
       }
     },
+    "the mean of %lld spaxels in the box at %@ of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la moyenne de %lld spaxels dans la boîte en %@ de %@"
+          }
+        }
+      }
+    },
+    "the mean of %lld spaxels in the circle at %@ of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la moyenne de %lld spaxels dans le cercle en %@ de %@"
+          }
+        }
+      }
+    },
     "The next mark along the spectrum" : {
       "localizations" : {
         "fr" : {
@@ -1996,6 +2076,16 @@
         }
       }
     },
+    "The region holds no spaxel of the cube" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La région ne contient aucun spaxel du cube"
+          }
+        }
+      }
+    },
     "The spectral axis's unit" : {
       "localizations" : {
         "fr" : {
@@ -2042,6 +2132,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il y a déjà un projet « %@ » à cet endroit"
+          }
+        }
+      }
+    },
+    "This cube is too large to hold in memory: its region's spectrum would read the whole file" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce cube est trop grand pour tenir en mémoire : le spectre de sa région lirait tout le fichier"
           }
         }
       }

@@ -78,6 +78,13 @@ Les marques fonctionnent comme dans la [Visionneuse FITS](04-fits-viewer.md#marq
 à son canal ; centrer sur une marque va à son canal. **Exporter** les enregistre en régions DS9 ou en
 JSON, et **Tout effacer** les retire.
 
+Le menu d’un cercle ou d’une boîte a **Envoyer son spectre à la Visionneuse Spec** : dans chaque canal,
+la moyenne des spaxels qu’il contient, sans ceux qui sont masqués, dans l’unité du cube. C’est une source
+à part dans la [Visionneuse Spec](17-spec-viewer.md), nommée par son libellé ou sa place et le nombre de
+spaxels qu’elle contient. Comme le spectre de la sonde, il faut que le cube tienne en mémoire : un cube
+trop grand le dit. Une somme de Jy/faisceau n’est pas un flux : le flux d’une région est une mesure, pas
+cet affichage.
+
 ## Figures
 
 ![Exporter la figure](../images/fr/05-cube-viewer/cube-export.png)

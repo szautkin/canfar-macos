@@ -123,6 +123,8 @@ public actor CubeModel {
     }
 
     public var isStreamed: Bool { full == nil }
+    /// The whole cube, when it is held in memory: what a region's spectrum reads.
+    var inMemory: [Float]? { full }
     public var name: String { source.name }
     public var dimensions: (nx: Int, ny: Int, nz: Int) { (nx, ny, nz) }
 

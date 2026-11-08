@@ -155,6 +155,7 @@ every later agent is told; **read** = pure data.
 | Search ▸ a spectrum's detail ▸ Open in Spec Viewer (finds the spectrum among the plane's files, keeps it in Research, opens it) | `find_spectrum_files` (read), then `download_observation` `file`, then `open_spectrum` `file` | read / write (proposal) / live |
 | FITS Viewer ▸ a table's Open in Spec Viewer | `open_spectrum` `fromViewer: "fits"` | live |
 | Cube Viewer ▸ spectrum probe ▸ Send to Spec Viewer | `open_spectrum` `fromViewer: "cube"` | live |
+| Cube Viewer ▸ a circle's or box's menu ▸ Send Its Spectrum to Spec Viewer (its spaxels' mean) | `open_spectrum` `fromViewer: "cube"` + `mark` | live |
 | The sources open, what was read, the display | `get_spec_view` | read |
 | Select a source; Spectrum (a file's other spectra) | `set_spec_view` `source`, `choice` | live |
 | Spectral unit and Flux unit menus | `set_spec_view` `spectralUnit`, `fluxUnit` | live |

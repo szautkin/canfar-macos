@@ -17,6 +17,8 @@ enum MarkCommand: Hashable, Sendable {
     /// A publication figure framed on the mark.
     case exportFigure
     case export(MarkExport.Format)
+    /// A circle's or a box's spectrum, sent to Spec Viewer (a cube's, plan 55 1.5).
+    case sendSpectrum
     case delete
 }
 
@@ -32,10 +34,16 @@ protocol MarkCommandHost {
     func export(_ format: MarkExport.Format)
     /// This viewer makes a figure framed on one mark.
     var canExportFigure: Bool { get }
+    /// This viewer sends a region's spectrum to Spec Viewer: a cube's.
+    var sendsRegionSpectra: Bool { get }
+    /// Why `mark`'s region has no spectrum to send now; nil when it has.
+    func regionSpectrumProblem(_ mark: Mark) -> String?
 }
 
 extension MarkCommandHost {
     var canExportFigure: Bool { false }
+    var sendsRegionSpectra: Bool { false }
+    func regionSpectrumProblem(_ mark: Mark) -> String? { nil }
 }
 
 /// A mark's menu, as data: the canvas renders it as an NSMenu, the list as
@@ -58,13 +66,18 @@ struct MarkMenuItem: Identifiable, Equatable {
         let figure = host.canExportFigure
             ? [MarkMenuItem(command: .exportFigure, title: String(localized: "Export Figure Around Mark…"), systemImage: "photo")]
             : []
+        let regionProblem = host.regionSpectrumProblem(mark)
+        let spectrum = host.sendsRegionSpectra && (mark.kind == .circle || mark.kind == .rect)
+            ? [MarkMenuItem(command: .sendSpectrum, title: String(localized: "Send Its Spectrum to Spec Viewer"),
+                            systemImage: "chart.xyaxis.line", enabled: regionProblem == nil, disabledReason: regionProblem)]
+            : []
         return [
             MarkMenuItem(command: .editLabel, title: String(localized: "Edit Label"), systemImage: "character.cursor.ibeam"),
             MarkMenuItem(command: .copyPosition, title: String(localized: "Copy Position"), systemImage: "doc.on.doc"),
             MarkMenuItem(command: .centre, title: String(localized: "Centre on Mark"), systemImage: "scope"),
             MarkMenuItem(command: .searchHere, title: String(localized: "Search Here"), systemImage: "magnifyingglass",
                          enabled: onSky, disabledReason: onSky ? nil : String(localized: "This image has no sky coordinates")),
-        ] + figure + [
+        ] + figure + spectrum + [
             MarkMenuItem(command: .export(.ds9), title: String(localized: "Export Marks as DS9 Regions…"),
                          systemImage: "square.and.arrow.up"),
             MarkMenuItem(command: .export(.json), title: String(localized: "Export Marks as JSON…"),

@@ -867,7 +867,10 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   - Built 2026-11-08: Storage (Open, Open In, Open in Spec Viewer), and Search's Open in Spec Viewer, which
     finds the spectrum among a plane's files by their headers, read at CADC by ranges. Also
     `open_spectrum` `file`, `open_vospace_file` `viewer`, and `find_spectrum_files`. See "Tier 1.5: opening
-    spectra from Storage and Search". Left: a cube's box or circle region as one spectrum.
+    spectra from Storage and Search".
+  - Built 2026-11-08: a cube's circle or box sends its region's mean spectrum (NaN-aware, the cube's unit,
+    DS9's and CARTA's default), from its menu and `open_spectrum` `mark`. It reads cubes held in memory
+    only, as the probe does. A sum or a flux with the beam is the `cube_region_spectrum` analysis's.
 - 1.6 MCP read and live tools, `get_spec_image`, AX targets, parity rows.
 
 **Tier 2 — CANFAR analyses and the environment check (the tracer bullet)**

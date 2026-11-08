@@ -45,6 +45,8 @@ struct FITSMarkCommands: MarkCommandHost {
             tab.figureRegion = .mark(id: mark.id)
         case .export(let format):
             export(format)
+        case .sendSpectrum:
+            break   // not offered: an image's region has no spectrum
         case .delete:
             editor.delete(mark.id, on: target)
         }

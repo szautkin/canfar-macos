@@ -20,6 +20,8 @@ enum SpecViewerTools {
         /// "fits": the FITS Viewer's table on show (its Open in Spec Viewer);
         /// "cube": the Cube Viewer's spectrum probe (its Send to Spec Viewer).
         let fromViewer: String?
+        /// With `fromViewer: "cube"`: a circle or box mark, whose mean spectrum is sent.
+        let mark: String?
         let choice: String?
     }
 
@@ -80,7 +82,7 @@ enum SpecViewerTools {
     static func open(_ perform: @escaping @Sendable (OpenArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<OpenArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
             name: "open_spectrum",
-            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder), `downloaded_observation_id` (a Research record: its main file, or `file`, any of its files on this Mac by name — list_downloaded_observations `files` — as Research's Open In does), or `fromViewer`: \"fits\" opens the FITS Viewer's table on show (its Open in Spec Viewer button), \"cube\" sends the Cube Viewer's spectrum probe on the cube's spectral axis (its Send to Spec Viewer). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), 1D images with a wavelength WCS, and CSV or ECSV tables; a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. A file already open is selected, not opened again. Answers the view, with what was read and every assumption made (a unit the file did not say). Live-applied; no proposal.",
+            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder), `downloaded_observation_id` (a Research record: its main file, or `file`, any of its files on this Mac by name — list_downloaded_observations `files` — as Research's Open In does), or `fromViewer`: \"fits\" opens the FITS Viewer's table on show (its Open in Spec Viewer button), \"cube\" sends the Cube Viewer's spectrum probe on the cube's spectral axis (its Send to Spec Viewer), or with `mark` (a circle's or box's id, list_cube_annotations) the mean spectrum of the spaxels inside it, blanked ones left out, in the cube's unit (the mark's Send Its Spectrum to Spec Viewer; a cube held in memory only). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), 1D images with a wavelength WCS, and CSV or ECSV tables; a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. A file already open is selected, not opened again. Answers the view, with what was read and every assumption made (a unit the file did not say). Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
@@ -89,6 +91,7 @@ enum SpecViewerTools {
                 "downloaded_observation_id": { "type": "string", "description": "A Research record's id (or its start), publisher id, or observation id." },
                 "file": { "type": "string", "minLength": 1, "description": "With downloaded_observation_id: which of its files on this Mac, by name (e.g. \"ofhjnq010_x1d.fits\"); its main file when absent." },
                 "fromViewer": { "type": "string", "enum": ["fits", "cube"], "description": "The FITS Viewer's table on show, or the Cube Viewer's spectrum probe." },
+                "mark": { "type": "string", "description": "With fromViewer \"cube\": a circle or box mark's id; its region's mean spectrum is sent." },
                 "choice": { "type": "string", "description": "Which of the file's spectra to show, by id or name (e.g. \"UnNormalized\")." }
               },
               "additionalProperties": false

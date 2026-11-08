@@ -72,6 +72,12 @@ Marks work as in the [FITS Viewer](04-fits-viewer.md#marks), on the slice: **Dra
 colour, bold, the label size and the outline. A mark belongs to its channel; centring on a mark goes to
 its channel. **Export** saves them as DS9 regions or JSON, and **Clear All** removes them.
 
+A circle's or a box's menu has **Send Its Spectrum to Spec Viewer**: in each channel, the mean of the
+spaxels inside it, leaving blanked ones out, in the cube's unit. It is a source of its own in
+[Spec Viewer](17-spec-viewer.md), named by its label or place and how many spaxels it holds. Like the
+probe's spectrum, it needs the cube held in memory: a cube too large for that says so. A sum is no flux
+in Jy/beam, so a region's flux is a measurement, not this view.
+
 ## Figures
 
 ![Export Figure](../images/en/05-cube-viewer/cube-export.png)
