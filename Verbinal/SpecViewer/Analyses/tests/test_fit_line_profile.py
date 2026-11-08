@@ -1,0 +1,162 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Copyright (C) 2025-2026 Serhii Zautkin
+
+"""Fit line profile against synthetic truth (plan 55 2.5). These need
+numpy, scipy and astropy: they run where the analyses run, on the compute
+image, through Verbinal (D9), and are skipped elsewhere."""
+
+import json
+import math
+import os
+import shutil
+import tempfile
+import unittest
+
+import support  # noqa: F401
+
+try:
+    import numpy
+    import astropy  # noqa: F401
+    import scipy  # noqa: F401
+    HAVE_SCIENCE = True
+except ImportError:
+    HAVE_SCIENCE = False
+
+from verbinal_analysis import envelope
+
+if HAVE_SCIENCE:
+    from verbinal_analysis.recipes import spec_fit_line_profile as recipe
+
+FWHM = 2.0 * math.sqrt(2.0 * math.log(2.0))
+
+
+def gaussian(x, peak, centre, sigma):
+    return peak * numpy.exp(-0.5 * ((x - centre) / sigma) ** 2)
+
+
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class FitLineProfileTests(unittest.TestCase):
+    def setUp(self):
+        self.x = numpy.linspace(6543.0, 6583.0, 401)
+
+    def test_a_noiseless_gaussian_on_a_slope_is_given_back(self):
+        y = 1.0 + 0.01 * (self.x - 6563.0) + gaussian(self.x, 2.0, 6563.0, 1.5)
+        found = recipe.fit_profile(self.x, y, numpy.full_like(self.x, 0.01), draws=0)
+        component = found["components"][0]
+        self.assertAlmostEqual(component["centre"], 6563.0, places=6)
+        self.assertAlmostEqual(component["fwhm"], 1.5 * FWHM, places=6)
+        self.assertAlmostEqual(component["amplitude"], 2.0, places=6)
+        self.assertAlmostEqual(component["flux"], 2.0 * 1.5 * math.sqrt(2 * math.pi), places=5)
+        self.assertLess(found["chi2r"], 1e-6)
+
+    def test_an_absorption_line_has_a_negative_peak_and_flux(self):
+        y = 1.0 - gaussian(self.x, 0.6, 6560.0, 1.0)
+        found = recipe.fit_profile(self.x, y, numpy.full_like(self.x, 0.01), continuum="constant", draws=0)
+        component = found["components"][0]
+        self.assertAlmostEqual(component["centre"], 6560.0, places=5)
+        self.assertAlmostEqual(component["amplitude"], -0.6, places=5)
+        self.assertLess(component["flux"], 0)
+
+    def test_two_blended_components_are_told_apart(self):
+        y = 1.0 + gaussian(self.x, 1.0, 6558.0, 1.2) + gaussian(self.x, 0.7, 6566.0, 1.6)
+        found = recipe.fit_profile(self.x, y, numpy.full_like(self.x, 0.005), components=2, draws=0,
+                                   centres=[6557.5, 6566.5])
+        centres = sorted(c["centre"] for c in found["components"])
+        self.assertAlmostEqual(centres[0], 6558.0, places=4)
+        self.assertAlmostEqual(centres[1], 6566.0, places=4)
+
+    def test_a_noiseless_voigt_is_given_back_with_its_area(self):
+        from astropy.modeling import models
+        truth = models.Voigt1D(x_0=6563.0, amplitude_L=1.5, fwhm_L=1.2, fwhm_G=2.0)
+        y = 0.5 + truth(self.x)
+        found = recipe.fit_profile(self.x, y, numpy.full_like(self.x, 0.001), profile="voigt",
+                                   continuum="constant", draws=0)
+        component = found["components"][0]
+        self.assertAlmostEqual(component["centre"], 6563.0, places=5)
+        expected_fwhm = 0.5346 * 1.2 + math.sqrt(0.2166 * 1.2 ** 2 + 2.0 ** 2)
+        self.assertAlmostEqual(component["fwhm"], expected_fwhm, places=4)
+        self.assertAlmostEqual(component["flux"], 1.5 * math.pi * 1.2 / 2.0, places=4)
+
+    def test_a_flux_near_1e_21_fits_because_the_fit_is_scaled(self):
+        # The guide's case: amplitudes near 1e-21 beside wavelengths near 5 μm diverged unscaled.
+        x = numpy.linspace(4.98, 5.02, 201)
+        y = 2e-21 + gaussian(x, 5e-21, 5.0, 0.002)
+        found = recipe.fit_profile(x, y, numpy.full_like(x, 1e-23), draws=0)
+        component = found["components"][0]
+        self.assertAlmostEqual(component["centre"], 5.0, places=7)
+        self.assertAlmostEqual(component["amplitude"] / 5e-21, 1.0, places=5)
+
+    def test_without_an_error_column_sigma_comes_from_the_scatter_and_says_so(self):
+        rng = numpy.random.default_rng(3)
+        y = 1.0 + gaussian(self.x, 1.0, 6563.0, 1.5) + rng.normal(0, 0.02, self.x.size)
+        found = recipe.fit_profile(self.x, y, None, draws=50, seed="s")
+        self.assertIn("noErrorColumn", [code for code, _ in found["warnings"]])
+        self.assertAlmostEqual(found["chi2r"], 1.0, places=1)
+        self.assertIsNotNone(found["components"][0]["centre_sigma"])
+
+    def test_sigma_holds_the_truth_within_it_most_of_the_time(self):
+        # Calibration in small: over 30 noisy draws, the centre is within 1σ about 68 % of the time.
+        inside = 0
+        trials = 30
+        for trial in range(trials):
+            rng = numpy.random.default_rng(100 + trial)
+            y = 1.0 + gaussian(self.x, 0.5, 6563.0, 1.5) + rng.normal(0, 0.05, self.x.size)
+            found = recipe.fit_profile(self.x, y, numpy.full_like(self.x, 0.05), draws=60, seed=str(trial))
+            component = found["components"][0]
+            if abs(component["centre"] - 6563.0) <= component["centre_sigma"]:
+                inside += 1
+        self.assertGreaterEqual(inside, 13, f"{inside} of {trials} within 1σ")
+        self.assertLessEqual(inside, 27, f"{inside} of {trials} within 1σ")
+
+    def test_what_it_cannot_fit_it_refuses_naming_the_input(self):
+        with self.assertRaises(envelope.InvalidInput) as caught:
+            recipe.fit_profile(self.x[:6], self.x[:6], None, components=2)
+        self.assertEqual(caught.exception.input, "band")
+        with self.assertRaises(envelope.InvalidInput) as caught:
+            recipe.fit_profile(self.x, self.x, None, centres=[7000.0])
+        self.assertEqual(caught.exception.input, "centres")
+
+    def test_a_run_reads_the_apps_table_and_keeps_its_profile_as_a_product(self):
+        workdir = tempfile.mkdtemp(prefix="verbinal-fit-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            y = 1e-15 * (1.0 + gaussian(self.x, 2.0, 6563.0, 1.5))
+            lines = ["# %ECSV 1.0", "# ---", "# datatype:",
+                     "# - {name: wavelength, unit: Angstrom, datatype: float64}",
+                     "# - {name: flux, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}",
+                     "# - {name: uncertainty, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}",
+                     "# schema: astropy-2.0", "wavelength flux uncertainty"]
+            lines += [f"{float(a)!r} {float(b)!r} {1e-17!r}" for a, b in zip(self.x, y)]
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write("\n".join(lines) + "\n")
+            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "x1d.fits"}],
+                       "parameters": {"components": 1, "profile": "gaussian", "continuum": "linear",
+                                      "centres": [], "draws": 40}}
+            result = recipe.run(request, workdir)
+            self.assertAlmostEqual(result.values["centre_1"]["value"], 6563.0, places=3)
+            self.assertEqual(result.values["centre_1"]["unit"], "Angstrom")
+            self.assertIn("erg", result.values["amplitude_1"]["unit"])
+            self.assertNotIn("Angstrom", result.values["flux_1"]["unit"], "Å × Å⁻¹ cancels in a line flux")
+            self.assertIn("sigma", result.values["flux_1"])
+            self.assertEqual(set(result.series), {"model", "residuals"})
+            product = result.products["profile"]
+            self.assertEqual(product, "products/r1_profile.ecsv")
+            from astropy.table import Table
+            table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
+            self.assertEqual(table.colnames[0], "wavelength")
+            self.assertIn("component_1", table.colnames)
+            self.assertEqual(json.loads(json.dumps(table.meta["parameters"]))["draws"], 40)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def test_its_known_answer_is_registered_and_right(self):
+        from verbinal_analysis import known_answers
+        report = known_answers.run([c for c in known_answers.CASES if c[0] == "spec_fit_line_profile"])
+        self.assertEqual(report["cases"], [{"name": "spec_fit_line_profile", "status": "ok"}])
+
+
+if __name__ == "__main__":
+    unittest.main()

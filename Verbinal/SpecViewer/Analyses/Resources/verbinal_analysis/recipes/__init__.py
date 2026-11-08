@@ -12,6 +12,7 @@ name, so a new recipe is one file and no list is edited.
 """
 
 import importlib
+import pkgutil
 import re
 
 _NAME = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
@@ -27,3 +28,10 @@ def find(analysis):
         if error.name == f"{__name__}.{analysis}":
             return None
         raise
+
+
+def load_all():
+    """Imports every recipe, so each one's known answer is registered."""
+    for module in pkgutil.iter_modules(__path__):
+        if _NAME.match(module.name):
+            importlib.import_module(f"{__name__}.{module.name}")

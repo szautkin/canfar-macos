@@ -65,7 +65,7 @@ final class AnalysisCatalogTests: XCTestCase {
     func testTheDescriptionSaysWhereItRunsWhatItNeedsAndWhatItGives() {
         let text = AnalysisSchema.description(of: fit)
         XCTAssertTrue(text.hasPrefix(fit.summary))
-        XCTAssertTrue(text.contains("Runs on CANFAR on the person's Remote Compute session, with numpy, scipy, astropy, specutils."))
+        XCTAssertTrue(text.contains("Runs on CANFAR on the person's Remote Compute session, with numpy, scipy, astropy."))
         for output in fit.outputs { XCTAssertTrue(text.contains("`\(output.keys.pattern)`"), output.name) }
         XCTAssertTrue(text.contains("Usually 5–20 s once its session is up."))
     }
@@ -164,6 +164,24 @@ final class AnalysisCatalogTests: XCTestCase {
         let names = Set(listed.compactMap { $0["name"] as? String })
         for descriptor in AnalysisCatalog.standard.analyses(.canfar) {
             XCTAssertEqual(Set(descriptor.engine.needs).subtracting(names), [], descriptor.id)
+        }
+    }
+
+    /// Each CANFAR descriptor has its recipe, `recipes/<id>.py`, of its
+    /// version and needing what it says: the descriptor and the recipe
+    /// cannot drift apart.
+    func testEveryCanfarAnalysisHasItsRecipeOfItsVersionNeedingWhatItSays() throws {
+        let recipes = Self.repository.appendingPathComponent("Verbinal/SpecViewer/Analyses/Resources/verbinal_analysis/recipes")
+        guard FileManager.default.fileExists(atPath: recipes.path) else {
+            throw XCTSkip("the recipes are not beside this checkout of the kit")
+        }
+        for descriptor in AnalysisCatalog.standard.analyses(.canfar) {
+            let file = recipes.appendingPathComponent("\(descriptor.id).py")
+            let text = try XCTUnwrap(try? String(contentsOf: file, encoding: .utf8), "no recipe for \(descriptor.id)")
+            XCTAssertTrue(text.contains(#"ANALYSIS = "\#(descriptor.id)""#), descriptor.id)
+            XCTAssertTrue(text.contains(#"VERSION = "\#(descriptor.version)""#), "\(descriptor.id): the recipe's VERSION is the descriptor's")
+            let needs = descriptor.engine.needs.map { "\"\($0)\"" }.joined(separator: ", ")
+            XCTAssertTrue(text.contains("NEEDS = [\(needs)]"), "\(descriptor.id): the recipe's NEEDS are the descriptor's (\(needs))")
         }
     }
 

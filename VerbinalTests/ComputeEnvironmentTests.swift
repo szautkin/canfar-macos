@@ -76,11 +76,11 @@ final class ComputeEnvironmentTests: XCTestCase {
         XCTAssertTrue(environment.needsCheck(image, manifest: manifest))
         XCTAssertEqual(environment.availability(of: fit, on: image, manifest: manifest), .ready, "unchecked: its first run checks")
 
-        let report = try ComputeEnvReport(check: Data(Self.check("specutils", "missing").utf8), image: image)
+        let report = try ComputeEnvReport(check: Data(Self.check("scipy", "missing").utf8), image: image)
         environment.record(report)
         XCTAssertEqual(environment.state(of: image, manifest: manifest), .verified(report))
         XCTAssertFalse(environment.needsCheck(image, manifest: manifest))
-        XCTAssertEqual(environment.availability(of: fit, on: image, manifest: manifest), .blocked(.needs(["specutils"])))
+        XCTAssertEqual(environment.availability(of: fit, on: image, manifest: manifest), .blocked(.needs(["scipy"])))
         XCTAssertEqual(environment.state(of: "images.canfar.net/other:1", manifest: manifest), .unverified, "another image: its own")
 
         XCTAssertEqual(environment.state(of: image, manifest: "a new package"), .stale(report, .packageUpdated))
@@ -117,11 +117,11 @@ final class ComputeEnvironmentTests: XCTestCase {
         XCTAssertNil(unverified.requirements)
         XCTAssertEqual(unverified.analyses.first?.availability, "ready")
 
-        environment.record(try ComputeEnvReport(check: Data(Self.check("specutils", "missing").utf8), image: image))
+        environment.record(try ComputeEnvReport(check: Data(Self.check("scipy", "missing").utf8), image: image))
         let verified = ComputeEnvTools.output(image: image, signedIn: true, environment: environment, manifest: manifest,
-                                              analyses: [(fit, .blocked(.needs(["specutils"])))])
+                                              analyses: [(fit, .blocked(.needs(["scipy"])))])
         XCTAssertEqual(verified.state, "verified")
-        XCTAssertEqual(verified.requirements?.first { $0.name == "specutils" }?.status, "missing")
+        XCTAssertEqual(verified.requirements?.first { $0.name == "scipy" }?.status, "missing")
         XCTAssertEqual(verified.knownAnswers?.passed, 5)
         XCTAssertEqual(verified.memoryGB, 8)
         XCTAssertEqual(verified.analyses.first?.blockedBy, "needsPackages")
@@ -134,8 +134,8 @@ final class ComputeEnvironmentTests: XCTestCase {
         let ready = try ComputeEnvReport(check: Data(Self.liveCheck.utf8), image: image)
         XCTAssertEqual(ComputeEnvTools.sentence(ready, descriptors: [SpectrumAnalyses.fitLineProfile]),
                        "Checked on \(image): 5 of 5 packages usable, known answers 5 of 5 right. Every CANFAR analysis can run.")
-        let lacking = try ComputeEnvReport(check: Data(Self.check("specutils", "missing").utf8), image: image)
+        let lacking = try ComputeEnvReport(check: Data(Self.check("scipy", "missing").utf8), image: image)
         XCTAssertTrue(ComputeEnvTools.sentence(lacking, descriptors: [SpectrumAnalyses.fitLineProfile])
-            .hasSuffix("1 of 1 CANFAR analyses blocked: specutils missing or not working."))
+            .hasSuffix("1 of 1 CANFAR analyses blocked: scipy missing or not working."))
     }
 }

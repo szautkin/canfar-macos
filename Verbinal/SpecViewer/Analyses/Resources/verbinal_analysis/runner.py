@@ -87,6 +87,7 @@ def check(request, report):
     environment_report = environment.check(request, report)
     missing = [p["name"] for p in environment_report["packages"] if p["status"] in ("missing", "broken")]
     with contextlib.redirect_stdout(sys.stderr):
+        recipes.load_all()
         answers = known_answers.run(missing=missing)
     return {"check": "environment", "package": __version__, "environment": environment_report,
             "knownAnswers": answers}

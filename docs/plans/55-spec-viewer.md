@@ -1086,6 +1086,37 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     - `get_compute_state.analyses`;
     - Verify Now pressed in the app, by the person, live.
 - 2.5 First recipe: `spec_fit_line_profile`. Then `spec_normalize_continuum` and `spec_template_redshift`.
+  - `spec_fit_line_profile` built 2026-11-08, and **its tests passed on the person's compute image**
+    (`verbinal-execution:0.0.2`, 10 of 10 in 7 s, run through `run_code` from a scratch copy that was then
+    removed):
+    - **The science is one function on arrays** (`fit_profile`); `run` only reads the source and writes the
+      answer and product.
+    - **The fit** is astropy.modeling `Gaussian1D` or `Voigt1D` components on a `Const1D`, `Linear1D` or no
+      continuum, by `TRFLSQFitter`.
+    - **It is scaled**, as the person's guide requires: the axis in half-widths from the band's centre, the
+      flux by its largest value. A 5e-21 line at 5 μm fits.
+    - **σ comes from the error column.**
+      - Without one, it comes from the scatter, and the answer says so (`noErrorColumn`, χ²ᵣ 1 by
+        construction).
+      - An error column that is mostly empty counts as none, rather than dropping its points.
+    - **Each σ** is the spread of Monte Carlo refits, seeded by the run so a run gives the same σ again.
+      With no draws, it comes from values drawn from the fit's covariance.
+      - A test holds σ to the truth: over 30 noisy spectra, the centre fell within 1σ in the 13–27 the test
+        allows.
+    - **What it gives:** centre, FWHM (Olivero & Longbothum's for a Voigt), peak and line flux per
+      component, each with σ and its unit; a line flux's unit is the flux unit times the axis's, so
+      erg s⁻¹ cm⁻² Å⁻¹ × Å is erg s⁻¹ cm⁻². It also gives χ²ᵣ, the model and residuals, and a component
+      narrower than 2.5 channels is said to be possibly unresolved.
+    - **The product** is `products/<run>_profile.ecsv`, written beside its place and renamed there. It holds
+      the axis under its own name, the flux, σ, model, continuum, each component and the residual, with
+      the parameters in its meta.
+    - **What it cannot fit, it refuses, naming the input:** too few points in the band, or a starting centre
+      outside it.
+    - **Its known answer** is a noiseless Gaussian on a slope, given back to 1e-5. The check runs every
+      recipe's known answer now (`recipes.load_all`).
+  - **Changed from the design:** the recipe needs numpy, scipy and astropy, not specutils. Its descriptor
+    says so, and a kit test holds each CANFAR descriptor to its recipe file: there is one, and its
+    `ANALYSIS`, `VERSION` and `NEEDS` are the descriptor's.
 - 2.6 The Inspector: the analyses list grouped by engine, the form, run and cancel, the result, residuals,
   the runs table, *Show code*, *Copy as Python*.
 - 2.7 Generated MCP analysis tools; proposals; session-log entries.

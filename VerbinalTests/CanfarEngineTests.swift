@@ -214,15 +214,15 @@ final class CanfarEngineTests: XCTestCase {
     }
 
     func testAReportThatHoldsBlocksAnAnalysisItLacksAndNothingIsSent() async throws {
-        var report = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.check("specutils", "missing").utf8), image: image)
+        var report = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.check("scipy", "missing").utf8), image: image)
         report.packageManifest = package.manifestHash
         environment.record(report)
-        XCTAssertEqual(engine().availability(of: SpectrumAnalyses.fitLineProfile), .blocked(.needs(["specutils"])))
+        XCTAssertEqual(engine().availability(of: SpectrumAnalyses.fitLineProfile), .blocked(.needs(["scipy"])))
         do {
             _ = try await runner(engine()).run(request())
             XCTFail("blocked")
         } catch {
-            XCTAssertEqual(error, .blocked(.needs(["specutils"])))
+            XCTAssertEqual(error, .blocked(.needs(["scipy"])))
         }
         XCTAssertTrue(compute.runs.runs.isEmpty, "a blocked analysis is never sent")
     }

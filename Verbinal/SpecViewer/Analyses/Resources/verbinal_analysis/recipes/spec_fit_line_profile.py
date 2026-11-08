@@ -1,0 +1,326 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Copyright (C) 2025-2026 Serhii Zautkin
+
+"""Fit line profile: one to three Gaussian or Voigt components and their
+continuum, fitted to a line in a band, each value with its σ (plan 55 2.5).
+
+The person's measurement guide (``spectral_line_measurement_pitfalls``):
+
+- σ comes from the per-channel error array whenever the file has one; only
+  without one is it estimated from the scatter around the fit, and the
+  answer says so (χ²ᵣ is then 1 by construction).
+- The fit runs on scaled parameters: the axis as an offset from the band's
+  centre in half-widths, the flux divided by its largest value. Unscaled,
+  amplitudes near 1e-21 beside wavelengths near 5 make a fit diverge.
+
+astropy.modeling's ``Gaussian1D`` or ``Voigt1D`` components on a ``Const1D``
+or ``Linear1D`` continuum, fitted by ``TRFLSQFitter`` (trust-region least
+squares); each σ the spread of refits to Monte Carlo draws of the errors,
+or, with no draws, the fit's covariance.
+"""
+
+import hashlib
+import math
+
+from .. import inputs
+from ..envelope import Failure, InvalidInput, Result
+from ..known_answers import case
+
+ANALYSIS = "spec_fit_line_profile"
+VERSION = "1.0.0"
+NEEDS = ["numpy", "scipy", "astropy"]
+
+#: Gaussian FWHM per σ.
+FWHM_PER_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
+#: How many parameters each component and continuum has.
+COMPONENT_PARAMETERS = {"gaussian": 3, "voigt": 4}
+CONTINUUM_PARAMETERS = {"none": 0, "constant": 1, "linear": 2}
+
+
+def run(request, workdir):
+    """Reads the source, fits it, and keeps the profile as a product."""
+    parameters = request.get("parameters") or {}
+    source = inputs.spectrum(request, workdir)
+    found = fit_profile(source.x, source.flux, source.sigma,
+                        components=int(parameters.get("components", 1)),
+                        profile=parameters.get("profile", "gaussian"),
+                        continuum=parameters.get("continuum", "linear"),
+                        centres=list(parameters.get("centres") or []),
+                        draws=int(parameters.get("draws", 200)),
+                        seed=request.get("runID", ANALYSIS))
+    x_unit = _unit_text(source.x_unit, "")
+    flux_unit = _unit_text(source.flux_unit, "relative")
+    line_unit = _line_flux_unit(source.flux_unit, source.x_unit)
+    result = Result()
+    for index, component in enumerate(found["components"], start=1):
+        result.value(f"centre_{index}", component["centre"], component["centre_sigma"], x_unit)
+        result.value(f"fwhm_{index}", component["fwhm"], component["fwhm_sigma"], x_unit)
+        result.value(f"amplitude_{index}", component["amplitude"], component["amplitude_sigma"], flux_unit)
+        result.value(f"flux_{index}", component["flux"], component["flux_sigma"], line_unit)
+    result.value("chi2r", found["chi2r"])
+    result.add_series("model", source.x, found["model"])
+    result.add_series("residuals", source.x, source.flux - found["model"])
+    for code, text in found["warnings"]:
+        result.warn(code, text)
+
+    def write(path):
+        from astropy.table import Table
+        table = Table()
+        table[source.axis] = source.x
+        table["flux"] = source.flux
+        if source.sigma is not None:
+            table["uncertainty"] = source.sigma
+        table["model"] = found["model"]
+        table["continuum"] = found["continuum"]
+        for index, curve in enumerate(found["curves"], start=1):
+            table[f"component_{index}"] = curve
+        table["residual"] = source.flux - found["model"]
+        if source.x_unit is not None:
+            table[source.axis].unit = source.x_unit
+        for name in ["flux", "uncertainty", "model", "continuum", "residual"] + \
+                [f"component_{i}" for i in range(1, len(found["curves"]) + 1)]:
+            if name in table.colnames and source.flux_unit is not None:
+                table[name].unit = source.flux_unit
+        table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
+                           "source": source.name, "medium": source.medium, "chi2r": found["chi2r"],
+                           "parameters": dict(parameters)})
+        table.write(path, format="ascii.ecsv", overwrite=True)
+
+    result.product("profile", inputs.write_product(workdir, request.get("runID", "run"), "profile", "ecsv", write))
+    return result
+
+
+# MARK: - The fit, on arrays
+
+def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear", centres=(), draws=200, seed=""):
+    """The fit of ``components`` ``profile`` components and a ``continuum``
+    to ``y`` over ``x``: each component's centre, FWHM, peak and flux with
+    their σ, the reduced χ², the model, the continuum and each component's
+    curve, and warnings as ``(code, text)``."""
+    import numpy
+
+    if profile not in COMPONENT_PARAMETERS:
+        raise InvalidInput("profile", f"The profile is gaussian or voigt, not {profile}.")
+    if continuum not in CONTINUUM_PARAMETERS:
+        raise InvalidInput("continuum", f"The continuum is linear, constant or none, not {continuum}.")
+    if not 1 <= components <= 3:
+        raise InvalidInput("components", "It fits from 1 to 3 components.")
+    if len(centres) > components:
+        raise InvalidInput("centres", f"{len(centres)} starting centres for {components} components.")
+    x = numpy.asarray(x, dtype=float)
+    y = numpy.asarray(y, dtype=float)
+    free = components * COMPONENT_PARAMETERS[profile] + CONTINUUM_PARAMETERS[continuum]
+    if len(x) < free + 3:
+        raise InvalidInput("band", f"The band holds {len(x)} points; {components} {profile} component(s) and "
+                                   f"a {continuum} continuum need at least {free + 3}.")
+    warnings = []
+
+    # Scaled: the axis in half-widths from the band's centre, the flux by its largest value.
+    x0 = 0.5 * (x.min() + x.max())
+    xs = 0.5 * (x.max() - x.min()) or 1.0
+    ys = float(numpy.max(numpy.abs(y))) or 1.0
+    t = (x - x0) / xs
+    f = y / ys
+    if sigma is None:
+        scaled_sigma = None
+    else:
+        scaled_sigma = numpy.asarray(sigma, dtype=float) / ys
+
+    starts = []
+    for centre in centres:
+        position = (float(centre) - x0) / xs
+        if not -1.0 <= position <= 1.0:
+            raise InvalidInput("centres", f"The starting centre {centre} is outside the band.")
+        starts.append(position)
+    model = _initial_model(t, f, components, profile, continuum, starts)
+
+    best, fitter = _fit(model, t, f, scaled_sigma)
+    if scaled_sigma is None:
+        # No error array: σ from the scatter around a first fit, said.
+        residual = f - best(t)
+        scatter = float(numpy.std(residual) * math.sqrt(len(t) / max(len(t) - free, 1)))
+        scaled_sigma = numpy.full_like(f, scatter if scatter > 0 else 1e-12)
+        best, fitter = _fit(best, t, f, scaled_sigma)
+        warnings.append(("noErrorColumn", "The spectrum has no error column: each σ comes from the scatter around "
+                                          "the fit, and χ²ᵣ is 1 by construction."))
+    chi2r = float(numpy.sum(((f - best(t)) / scaled_sigma) ** 2) / max(len(t) - free, 1))
+
+    values = _derived(best, components, profile, continuum, xs, ys, x0)
+    spreads, failed = _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, continuum,
+                                     xs, ys, x0, draws, seed)
+    if failed:
+        warnings.append(("monteCarloFailures", f"{failed} of {draws} Monte Carlo refits did not converge; "
+                                               f"each σ comes from the rest."))
+    for index, component in enumerate(values):
+        for key in ("centre", "fwhm", "amplitude", "flux"):
+            component[f"{key}_sigma"] = spreads[index][key]
+        if component["fwhm"] < 2.5 * float(numpy.median(numpy.diff(x))):
+            warnings.append(("narrowerThanSampling",
+                             f"Component {index + 1}'s FWHM is under 2.5 channels: it may be unresolved."))
+    curves = [_component(best, i, continuum)(t) * ys for i in range(components)]
+    continuum_curve = (_continuum(best, continuum)(t) * ys) if continuum != "none" else numpy.zeros_like(y)
+    return {"components": values, "chi2r": chi2r, "model": best(t) * ys, "continuum": continuum_curve,
+            "curves": curves, "warnings": warnings}
+
+
+def _initial_model(t, f, components, profile, continuum, starts):
+    """A first guess: the continuum through the band's edges; components at
+    the starting centres, else at the largest departures from it."""
+    import numpy
+    from astropy.modeling import models
+
+    edge = max(2, len(t) // 10)
+    left, right = float(numpy.median(f[:edge])), float(numpy.median(f[-edge:]))
+    slope = (right - left) / max(float(t[-edge:].mean() - t[:edge].mean()), 1e-9)
+    level = left - slope * float(t[:edge].mean())
+    if continuum == "none":
+        baseline = numpy.zeros_like(f)
+        result = None
+    elif continuum == "constant":
+        baseline = numpy.full_like(f, 0.5 * (left + right))
+        result = models.Const1D(amplitude=0.5 * (left + right))
+    else:
+        baseline = level + slope * t
+        result = models.Linear1D(slope=slope, intercept=level)
+    departure = f - baseline
+    remaining = departure.copy()
+    width = 0.1 / components
+    positions = list(starts)
+    while len(positions) < components:
+        peak = int(numpy.argmax(numpy.abs(remaining)))
+        positions.append(float(t[peak]))
+        remaining[numpy.abs(t - t[peak]) < 2 * width] = 0
+    for position in positions:
+        nearest = int(numpy.argmin(numpy.abs(t - position)))
+        height = float(departure[nearest]) or 1e-3
+        if profile == "gaussian":
+            component = models.Gaussian1D(amplitude=height, mean=position, stddev=width,
+                                          bounds={"mean": (-1.2, 1.2), "stddev": (1e-4, 2.0)})
+        else:
+            component = models.Voigt1D(x_0=position, amplitude_L=height, fwhm_L=width, fwhm_G=width * FWHM_PER_SIGMA,
+                                       bounds={"x_0": (-1.2, 1.2), "fwhm_L": (1e-4, 4.0), "fwhm_G": (1e-4, 4.0)})
+        result = component if result is None else result + component
+    return result
+
+
+def _fit(model, t, f, scaled_sigma):
+    from astropy.modeling import fitting
+
+    fitter = fitting.TRFLSQFitter(calc_uncertainties=True)
+    weights = None if scaled_sigma is None else 1.0 / scaled_sigma
+    best = fitter(model, t, f, weights=weights, maxiter=5000)
+    status = (fitter.fit_info or {}).get("status")
+    if status is not None and status <= 0:
+        raise Failure("fitDiverged", f"The fit did not converge: {(fitter.fit_info or {}).get('message', '')}".strip())
+    return best, fitter
+
+
+def _component(model, index, continuum):
+    """The ``index``-th line component of the compound model."""
+    offset = 0 if continuum == "none" else 1
+    if not hasattr(model, "n_submodels") or model.n_submodels == 1:
+        return model
+    return model[index + offset]
+
+
+def _continuum(model, continuum):
+    return model[0] if hasattr(model, "n_submodels") and model.n_submodels > 1 else model
+
+
+def _derived(model, components, profile, continuum, xs, ys, x0):
+    """Each component's centre, FWHM, peak and flux, in the source's units."""
+    values = []
+    for index in range(components):
+        component = _component(model, index, continuum)
+        if profile == "gaussian":
+            centre = float(component.mean.value)
+            fwhm = FWHM_PER_SIGMA * float(component.stddev.value)
+            peak = float(component.amplitude.value)
+            area = peak * float(component.stddev.value) * math.sqrt(2.0 * math.pi)
+        else:
+            centre = float(component.x_0.value)
+            lorentz, gauss = float(component.fwhm_L.value), float(component.fwhm_G.value)
+            # Olivero & Longbothum (1977): good to 0.02 %.
+            fwhm = 0.5346 * lorentz + math.sqrt(0.2166 * lorentz ** 2 + gauss ** 2)
+            peak = float(component(component.x_0.value))
+            # A Voigt profile's area is its Lorentzian's: amplitude_L × π × fwhm_L / 2.
+            area = float(component.amplitude_L.value) * math.pi * lorentz / 2.0
+        values.append({"centre": x0 + centre * xs, "fwhm": fwhm * xs, "amplitude": peak * ys, "flux": area * xs * ys})
+    return values
+
+
+def _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, continuum, xs, ys, x0, draws, seed):
+    """Each derived value's σ: the spread of refits to ``draws`` Monte Carlo
+    draws of the errors; with none, of values drawn from the fit's
+    covariance. Seeded by the run, so a run gives the same σ again."""
+    import numpy
+
+    rng = numpy.random.default_rng(int(hashlib.sha256(str(seed).encode()).hexdigest()[:16], 16))
+    samples = []
+    failed = 0
+    if draws > 0:
+        for _ in range(draws):
+            noisy = f + rng.normal(0.0, scaled_sigma)
+            try:
+                refit, _ = _fit(best.copy(), t, noisy, scaled_sigma)
+            except Exception:
+                failed += 1
+                continue
+            samples.append(_derived(refit, components, profile, continuum, xs, ys, x0))
+    else:
+        covariance = getattr(getattr(best, "cov_matrix", None), "cov_matrix", None)
+        if covariance is not None:
+            centre = numpy.array(best.parameters)
+            free = [name for name in best.param_names if not best.fixed[name] and not best.tied[name]]
+            positions = [best.param_names.index(name) for name in free]
+            for drawn in rng.multivariate_normal(centre[positions], covariance, size=500):
+                trial = best.copy()
+                parameters = numpy.array(best.parameters)
+                parameters[positions] = drawn
+                trial.parameters = parameters
+                samples.append(_derived(trial, components, profile, continuum, xs, ys, x0))
+    spreads = []
+    for index in range(components):
+        spread = {}
+        for key in ("centre", "fwhm", "amplitude", "flux"):
+            drawn = [sample[index][key] for sample in samples]
+            spread[key] = float(numpy.std(drawn, ddof=1)) if len(drawn) > 1 else None
+        spreads.append(spread)
+    return spreads, failed
+
+
+# MARK: - Units
+
+def _unit_text(unit, fallback):
+    if unit is None:
+        return fallback
+    text = unit.to_string()
+    return text or fallback
+
+
+def _line_flux_unit(flux_unit, x_unit):
+    if flux_unit is None or flux_unit.to_string() == "":
+        return _unit_text(x_unit, "relative")
+    if x_unit is None:
+        return _unit_text(flux_unit, "relative")
+    return (flux_unit * x_unit).to_string()
+
+
+# MARK: - Its known answer
+
+# A Gaussian of peak 2, σ 1.5 Å at 6563 Å on the continuum 1 + 0.01 (x − 6563),
+# without noise: the fit gives back exactly what made it.
+@case("spec_fit_line_profile", ["numpy", "scipy", "astropy"],
+      {"centre": 6563.0, "fwhm": 1.5 * FWHM_PER_SIGMA, "amplitude": 2.0, "flux": 2.0 * 1.5 * math.sqrt(2.0 * math.pi)},
+      rel=1e-5)
+def _known_answer():
+    import numpy
+
+    x = numpy.linspace(6543.0, 6583.0, 401)
+    y = 1.0 + 0.01 * (x - 6563.0) + 2.0 * numpy.exp(-0.5 * ((x - 6563.0) / 1.5) ** 2)
+    found = fit_profile(x, y, numpy.full_like(x, 0.01), draws=0, seed="known")
+    component = found["components"][0]
+    return {key: component[key] for key in ("centre", "fwhm", "amplitude", "flux")}
