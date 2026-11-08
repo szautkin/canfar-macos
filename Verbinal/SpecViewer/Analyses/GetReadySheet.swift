@@ -16,24 +16,28 @@ import VerbinalKit
 struct GetReadySheet: View {
     @Environment(AppState.self) private var appState
     let close: () -> Void
+    /// Where the suggestions come from: Image Discovery's lists, unless given.
+    var suggest: (@MainActor () async -> [AnalysisImageSuggestion])?
 
     @State private var suggestions: Phase<[AnalysisImageSuggestion]> = .idle
     @State private var gettingReady: Phase<ComputeEnvReport> = .idle
 
+    /// The images listed under the person's own, before the list scrolls:
+    /// every step stays in sight however many images there are.
+    static let imageListHeight: CGFloat = 176
+    /// A row's height in the list, its name and its line, with the gap after.
+    static let imageRowHeight: CGFloat = 44
+
     var body: some View {
         let config = appState.remoteCompute.current
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Get Ready for Analyses").font(.title2.weight(.semibold))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    step(1, "Image") { imageStep(current: config.isConfigured ? config.image : nil) }
-                    Divider()
-                    step(2, "Readiness") { readinessStep(image: config.isConfigured ? config.image : nil) }
-                    Divider()
-                    step(3, "Get Ready") { getReadyStep(config) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            step(1, "Image") { imageStep(current: config.isConfigured ? config.image : nil) }
+            Divider()
+            step(2, "Readiness") { readinessStep(image: config.isConfigured ? config.image : nil) }
+            Divider()
+            step(3, "Get Ready") { getReadyStep(config) }
+            Spacer(minLength: 0)
             HStack {
                 Spacer()
                 Button("Done", action: close)
@@ -42,7 +46,7 @@ struct GetReadySheet: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 560, idealWidth: 620, minHeight: 520)
+        .frame(minWidth: 580, idealWidth: 640, minHeight: 720, idealHeight: 760)
         .task { await loadSuggestions() }
     }
 
@@ -74,8 +78,27 @@ struct GetReadySheet: View {
                 Text("No image is chosen, and Image Discovery has looked inside none: choose one in Settings ▸ AI Compute.")
                     .foregroundStyle(.secondary)
             }
-            ForEach(found, id: \.image) { suggestion in
+            // The person's own first, always in sight; the suggestions under it scroll.
+            ForEach(found.filter(\.isCurrent), id: \.image) { suggestion in
                 imageRow(suggestion, chosen: suggestion.image == current)
+            }
+            let others = found.filter { !$0.isCurrent }
+            if !others.isEmpty {
+                Text(String(localized: "Suggested: \(others.count) images, those with everything first"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(others, id: \.image) { suggestion in
+                            imageRow(suggestion, chosen: suggestion.image == current)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: min(CGFloat(others.count) * Self.imageRowHeight + 16, Self.imageListHeight))
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+                .accessibilityLabel(Text("Suggested images"))
             }
         }
         Button("Choose Another Image…") { appState.requestSettings(.open, section: .aiCompute) }
@@ -196,13 +219,22 @@ struct GetReadySheet: View {
 
     // MARK: - 3 Get Ready
 
+    /// Step 3 says where the image stands — checked or not, ready or what it
+    /// lacks — and what comes next, with the button for it.
     @ViewBuilder
     private func getReadyStep(_ config: RemoteComputeService.Configuration) -> some View {
+        let analyses = appState.analyses
+        let state = analyses.environment.state(of: config.image, manifest: analyses.canfar.deployer?.manifestHash)
+        let ready = Self.readyAnalyses(state, catalog: analyses.runner.catalog)
         HStack(spacing: 12) {
-            Button("Get Ready") { getReady() }
-                .buttonStyle(.borderedProminent)
-                .disabled(!config.isConfigured || appState.username.isEmpty || gettingReady.isWorking)
-                .pointable("getReady.go")
+            if ready.isEmpty {
+                getReadyButton(config, title: "Get Ready").buttonStyle(.borderedProminent)
+            } else {
+                Button("Go to Analyses") { goToAnalyses(ready) }
+                    .buttonStyle(.borderedProminent)
+                    .pointable("getReady.goToAnalyses")
+                getReadyButton(config, title: "Check Again")
+            }
             if config.isConfigured {
                 Text(String(localized: "Uses your compute session (\(Self.shortName(config.image)), \(config.cores) cores, \(config.ram) GB), starting it when it is stopped: about 1–2 min."))
                     .font(.caption)
@@ -211,38 +243,109 @@ struct GetReadySheet: View {
             }
         }
         switch gettingReady {
-        case .idle:
-            EmptyView()
         case .working:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
                 Text("Starting or reusing the session, then checking each package and testing its known answer…")
             }
             .font(.callout)
-        case .ready(let report):
+        case .failed(let problem, _):
+            InlineErrorLabel(message: problem.message, retry: problem.retry ? { getReady() } : nil)
+        default:
+            standing(state, ready: ready)
+        }
+    }
+
+    private func getReadyButton(_ config: RemoteComputeService.Configuration, title: LocalizedStringKey) -> some View {
+        Button(title) { getReady() }
+            .disabled(!config.isConfigured || appState.username.isEmpty || gettingReady.isWorking)
+            .pointable("getReady.go")
+    }
+
+    /// Where the image stands, and the next step.
+    @ViewBuilder
+    private func standing(_ state: ComputeEnvironment.State, ready: [AnalysisDescriptor]) -> some View {
+        switch state {
+        case .verified(let report), .stale(let report, _):
             VStack(alignment: .leading, spacing: 4) {
                 Label(String(localized: "Checked \(report.requirements.filter(\.isUsable).count) of \(report.requirements.count) packages"), systemImage: "checkmark.circle")
                 Label(String(localized: "Tested \(report.knownAnswersPassed) of \(report.knownAnswers.count) known answers"),
                       systemImage: report.knownAnswersPassed == report.knownAnswers.count ? "checkmark.circle" : "exclamationmark.triangle")
-                let lacking = Set(appState.analyses.runner.catalog.analyses(.canfar).flatMap { report.unusable($0.engine.needs) }).sorted()
-                if lacking.isEmpty {
-                    Text(String(localized: "Ready — verified \(ComputeAnalysesSection.when(report.verifiedAt))")).fontWeight(.semibold)
-                } else {
-                    Text(String(localized: "Still missing: \(lacking.joined(separator: ", ")). Choose an image that has them."))
+                if case .stale(_, let why) = state {
+                    Text(String(localized: "Checked \(ComputeAnalysesSection.when(report.verifiedAt)), but \(ComputeAnalysesSection.said(why)): Check Again, or the next analysis checks it."))
                         .foregroundStyle(.orange)
+                } else if ready.isEmpty {
+                    let lacking = Set(appState.analyses.runner.catalog.analyses(.canfar).flatMap { report.unusable($0.engine.needs) }).sorted()
+                    Text(String(localized: "Still missing: \(lacking.joined(separator: ", ")). Choose an image that has them, above."))
+                        .foregroundStyle(.orange)
+                } else {
+                    Text(String(localized: "Ready — verified \(ComputeAnalysesSection.when(report.verifiedAt))")).fontWeight(.semibold)
+                    Text(Self.next(Self.nextStep(appState.specViewer, ready: ready)))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .font(.callout)
-        case .failed(let problem, _):
-            InlineErrorLabel(message: problem.message, retry: problem.retry ? { getReady() } : nil)
+        case .unverified:
+            Text("Not checked yet: Get Ready checks every package on your session and tests its known answer.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Checking on your compute session…")
+            }
+            .font(.callout)
         }
+    }
+
+    /// The CANFAR analyses a report that holds lets run.
+    static func readyAnalyses(_ state: ComputeEnvironment.State, catalog: AnalysisCatalog) -> [AnalysisDescriptor] {
+        guard case .verified(let report) = state else { return [] }
+        return catalog.analyses(.canfar).filter { report.unusable($0.engine.needs).isEmpty }
+    }
+
+    /// What the person does next, once the image is ready.
+    enum NextStep: Equatable {
+        case openSpectrum
+        case selectBand
+        case run(String)
+    }
+
+    static func nextStep(_ viewer: SpecViewerModel, ready: [AnalysisDescriptor]) -> NextStep {
+        guard viewer.selected != nil else { return .openSpectrum }
+        let analysis = ready.first { $0.inputs.band != .required } ?? ready.first
+        if analysis?.inputs.band == .required, viewer.display.band == nil { return .selectBand }
+        return .run(analysis.map { Analyses.said($0.title) } ?? "")
+    }
+
+    static func next(_ step: NextStep) -> String {
+        switch step {
+        case .openSpectrum:
+            String(localized: "Next: open a spectrum — from Search, Research, Storage or a file — select a band around a line, then run an analysis from Analyses.")
+        case .selectBand:
+            String(localized: "Next: select a band around a line (⌘-drag, or Select Band), then run an analysis from Analyses.")
+        case .run(let title):
+            String(localized: "Next: run \(title) from Analyses, on the band selected.")
+        }
+    }
+
+    /// Closes the sheet on Spec Viewer's Analyses, a ready analysis chosen.
+    private func goToAnalyses(_ ready: [AnalysisDescriptor]) {
+        let inspector = appState.analyses.inspector
+        if inspector.chosen.flatMap({ id in ready.first { $0.id == id } }) == nil {
+            inspector.chosen = ready.first?.id
+        }
+        appState.specViewer.detailPane = .analyses
+        appState.navigateTo(.specViewer)
+        close()
     }
 
     // MARK: - Work
 
     private func loadSuggestions() async {
         let attempt = suggestions.begin()
-        let found = await appState.analysisImageSuggestions()
+        let found: [AnalysisImageSuggestion]
+        if let suggest { found = await suggest() } else { found = await appState.analysisImageSuggestions() }
         _ = suggestions.finish(attempt, with: .success(found))
     }
 

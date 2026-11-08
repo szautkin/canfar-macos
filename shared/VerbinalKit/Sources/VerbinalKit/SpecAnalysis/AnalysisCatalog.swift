@@ -99,6 +99,9 @@ public struct AnalysisCatalog: Sendable, Equatable {
                 if !ids.contains(value) { problems.append("parameter \(name)'s default is not one of its options") }
             case .numbers(_, let max):
                 if max < 1 { problems.append("parameter \(name) takes no numbers") }
+                if case .bandPeaks(let countFrom?)? = parameter.suggested, !parameters.contains(where: { $0.name == countFrom }) {
+                    problems.append("parameter \(name)'s suggestion counts by \(countFrom), which it does not take")
+                }
             case .flag:
                 break
             }

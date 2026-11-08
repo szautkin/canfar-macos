@@ -33,10 +33,33 @@ final class AnalysisInspectorModel {
         values[analysis]?[parameter.name] ?? parameter.defaultValue
     }
 
+    /// The person's value: theirs from now on, never replaced by a suggestion.
     func set(_ value: JSONValue?, for parameter: AnalysisParameter, in analysis: String) {
         var set = values[analysis] ?? [:]
         set[parameter.name] = value
         values[analysis] = set
+        suggested[analysis]?.remove(parameter.name)
+    }
+
+    /// Which values the Inspector filled from what the person selected.
+    private(set) var suggested: [String: Set<String>] = [:]
+    /// Moves on with each suggestion, so a field shows the new one.
+    private(set) var suggestionRevision = 0
+
+    /// Fills `parameter` with what the selection suggests — unless the
+    /// person set it, which stays theirs. Nil clears a suggestion.
+    func suggest(_ value: JSONValue?, for parameter: AnalysisParameter, in analysis: String) {
+        let theirs = values[analysis]?[parameter.name] != nil && !isSuggested(parameter, in: analysis)
+        guard !theirs, values[analysis]?[parameter.name] != value else { return }
+        var set = values[analysis] ?? [:]
+        set[parameter.name] = value
+        values[analysis] = set
+        if value == nil { suggested[analysis]?.remove(parameter.name) } else { suggested[analysis, default: []].insert(parameter.name) }
+        suggestionRevision += 1
+    }
+
+    func isSuggested(_ parameter: AnalysisParameter, in analysis: String) -> Bool {
+        suggested[analysis]?.contains(parameter.name) == true
     }
 
     /// What the form gives the run: only what the person set.

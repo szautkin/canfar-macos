@@ -132,7 +132,9 @@ struct AnalysisInspector: View {
                 AnalysisParameterField(parameter: parameter, unit: viewer.shownSpectralUnit,
                                        value: Binding(get: { model.value(of: parameter, in: descriptor.id) },
                                                       set: { model.set($0, for: parameter, in: descriptor.id) }),
-                                       problem: problems[parameter.name])
+                                       problem: problems[parameter.name],
+                                       suggested: model.isSuggested(parameter, in: descriptor.id),
+                                       revision: model.suggestionRevision)
             }
             runRow(descriptor, availability: availability, ready: Self.missing(descriptor, viewer, problems) == nil, model)
             if let missing = Self.missing(descriptor, viewer, problems) {
@@ -152,6 +154,8 @@ struct AnalysisInspector: View {
                 EmptyView()
             }
         }
+        // A band selected, or the count changed: the suggestion follows.
+        .task(id: Self.suggestionKey(descriptor, viewer, model)) { Self.suggest(descriptor, viewer, model) }
     }
 
     private func bandRow(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel) -> some View {
@@ -213,6 +217,54 @@ struct AnalysisInspector: View {
         }
         if !problems.isEmpty { return String(localized: "Some values are not ones it takes: see above.") }
         return nil
+    }
+
+    // MARK: - Suggestions
+
+    /// What a suggestion depends on: the analysis, the spectrum, the band,
+    /// the unit shown, and the count it follows.
+    struct SuggestionKey: Hashable {
+        let analysis: String
+        let source: UUID?
+        let band: [Double]?
+        let unit: String?
+        let counts: [Int?]
+    }
+
+    static func suggestionKey(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel,
+                              _ model: AnalysisInspectorModel) -> SuggestionKey {
+        let counts: [Int?] = descriptor.parameters.compactMap { parameter in
+            guard case .bandPeaks(let countFrom?)? = parameter.suggested, let counting = descriptor.parameter(countFrom) else { return nil }
+            return AnalysisParameterField.integer(model.value(of: counting, in: descriptor.id))
+        }
+        return SuggestionKey(analysis: descriptor.id, source: viewer.selected?.id,
+                             band: viewer.display.band.map { [$0.lowerBound, $0.upperBound] },
+                             unit: viewer.shownSpectralUnit?.label, counts: counts)
+    }
+
+    /// Fills each parameter its descriptor says can be suggested — a line's
+    /// starting centres from the band's strongest peaks, by the recipe's
+    /// own rule — in the unit shown; the person's own values stay.
+    static func suggest(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel) {
+        for parameter in descriptor.parameters {
+            guard case .bandPeaks(let countFrom)? = parameter.suggested else { continue }
+            let count = countFrom.flatMap { descriptor.parameter($0) }
+                .flatMap { AnalysisParameterField.integer(model.value(of: $0, in: descriptor.id)) } ?? 1
+            model.suggest(peaks(viewer, count: count).map { .array($0.map { .double($0) }) }, for: parameter, in: descriptor.id)
+        }
+    }
+
+    /// The band's strongest departures, in the unit shown; nil without a
+    /// spectrum and a band.
+    static func peaks(_ viewer: SpecViewerModel, count: Int) -> [Double]? {
+        guard let spectrum = viewer.selected?.spectrum, let band = viewer.display.band, let shown = viewer.shownSpectralUnit,
+              let range = try? CanfarEngine.range(of: AnalysisBand(lower: band.lowerBound, upper: band.upperBound,
+                                                                   unit: UnitText.machine(shown.label)),
+                                                  in: spectrum.spectralUnit) else { return nil }
+        let found = spectrum.strongestDepartures(in: range, count: count).compactMap {
+            SpectralUnit.convert($0, from: spectrum.spectralUnit, to: shown)
+        }
+        return found.isEmpty ? nil : found
     }
 
     // MARK: - Run

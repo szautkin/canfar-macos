@@ -34,6 +34,41 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(AnalysisParameterField.said(.outOfRange(lower: 1, upper: 3)), "From 1 to 3.")
     }
 
+    func testABandSelectedSuggestsTheStartingCentresUntilThePersonTypesTheirs() async throws {
+        let state = AppState()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("centres-\(UUID().uuidString).csv")
+        var text = "wavelength [Angstrom],flux\n"
+        for step in 0...200 {
+            let x = 6540 + Double(step) * 0.25
+            text += "\(x),\(1 + 2 * exp(-pow((x - 6558) / 1.2, 2) / 2) + exp(-pow((x - 6570) / 1.5, 2) / 2))\n"
+        }
+        try Data(text.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        _ = await state.specViewer.open(url)
+        let viewer = state.specViewer
+        let model = AnalysisInspectorModel()
+        let centres = try XCTUnwrap(fit.parameter("centres"))
+        let components = try XCTUnwrap(fit.parameter("components"))
+
+        AnalysisInspector.suggest(fit, viewer, model)
+        XCTAssertNil(model.parameters(of: fit.id)["centres"], "no band, nothing to suggest")
+
+        viewer.display.band = 6545...6585
+        AnalysisInspector.suggest(fit, viewer, model)
+        XCTAssertEqual(model.value(of: centres, in: fit.id), .array([.double(6558)]))
+        XCTAssertTrue(model.isSuggested(centres, in: fit.id))
+
+        model.set(.int(2), for: components, in: fit.id)
+        AnalysisInspector.suggest(fit, viewer, model)
+        XCTAssertEqual(model.value(of: centres, in: fit.id), .array([.double(6558), .double(6570)]), "as many as the components")
+
+        model.set(.array([.double(6560)]), for: centres, in: fit.id)
+        viewer.display.band = 6550...6580
+        AnalysisInspector.suggest(fit, viewer, model)
+        XCTAssertEqual(model.value(of: centres, in: fit.id), .array([.double(6560)]), "the person's own stay")
+        XCTAssertFalse(model.isSuggested(centres, in: fit.id))
+    }
+
     func testTypedNumbersAreNumbersAndAnythingElseIsSaidToBeWrong() {
         XCTAssertEqual(AnalysisParameterField.number(" 6563,5 "), .double(6563.5))
         XCTAssertEqual(AnalysisParameterField.number("x"), .string("x"))

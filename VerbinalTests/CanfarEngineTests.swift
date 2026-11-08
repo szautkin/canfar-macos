@@ -285,6 +285,19 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertTrue(compute.runs.runs.isEmpty, "nothing was sent")
     }
 
+    func testValuesGivenInTheBandsUnitReachTheRecipeInTheDatas() async throws {
+        arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
+        let inNanometres = AnalysisRequest(analysis: SpectrumAnalyses.fitLineProfile.id, inputs: [source],
+                                           band: .init(lower: 655, upper: 657.5, unit: "nm"),
+                                           parameters: ["centres": .array([.double(656.3)]), "components": .int(1)])
+        let outcome = try await runner(engine()).run(inNanometres)
+        let sent = try XCTUnwrap(arc.json("Verbinal-Analysis/HD 1/runs/20261109-104233-0001/request.json"))
+        let centres = try XCTUnwrap((sent["parameters"] as? [String: Any])?["centres"] as? [Double])
+        XCTAssertEqual(centres.first ?? 0, 6563, accuracy: 1e-9, "the data is in Å: the recipe compares in Å")
+        XCTAssertEqual(outcome.run.parameters["centres"], .array([.double(656.3)]), "the record keeps them as given")
+        XCTAssertEqual(outcome.run.band?.unit, "nm")
+    }
+
     func testItIsReadyOnlySignedInWithAnImageAndItsPackage() async {
         let fit = SpectrumAnalyses.fitLineProfile
         XCTAssertEqual(engine().availability(of: fit), .ready)

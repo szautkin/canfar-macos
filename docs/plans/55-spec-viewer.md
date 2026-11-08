@@ -1076,6 +1076,14 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       Analyses opens the sheet too (Get Ready for Analyses…), in the main window.
     - The sheet is registered as an openable (`open_ui`). "Verify" joined the change log's verbs, which
       `verify_compute_env` needed.
+  - **Changed 2026-11-09, from the person's look at it:**
+    - **The sheet no longer grows with the images.** The person's current image is pinned above the
+      others, which scroll in a list of at most four rows ("Suggested: N images, those with everything
+      first"). Steps 2 and 3 always show; the sheet itself does not scroll.
+    - **Step 3 says what is next.** Ready, it offers **Go to Analyses** (the first ready analysis chosen,
+      the Analyses face shown) and Check Again, and says the next step from what is open: open a
+      spectrum; select a band around a line; or run *Fit line profile* on the band selected
+      (`GetReadySheet.nextStep`, 3 tests).
   - **Seen live, 2026-11-08** (build `adc81f8f+`): Settings ▸ AI Compute ▸ Analyses says "Not checked
     yet: the first analysis checks it, or Verify Now". That is honest: the hand check above went around
     the app, so the app keeps no report of it.
@@ -1143,6 +1151,21 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     - **Your Run is an assistant's tool call:** the same request (`prepareAnalysis`), the same runner.
   - Fixed on the way: a refusal read "band The band holds 3 points.." (the input named twice, two full
     stops) in assistants' answers too. `AnalysisFailure.english` is now the sentence, held by a test.
+  - **Starting centres follow the band (2026-11-09, the person's idea).** A parameter's descriptor can say
+    how it is suggested (`AnalysisParameter.suggested`, `.bandPeaks(countFrom: "components")` for the
+    centres); the catalogue checks the count names one of its parameters.
+    - Selecting a band fills the centres with its strongest peaks, as many as the components, in the unit
+      shown, by the recipe's own rule ported to the kit (`Spectrum1D.strongestDepartures`: a baseline from
+      the band's edges, the largest departures, absorption included, the next at least a tenth of the band
+      over the count away; 4 tests). The suggested starts are the ones the fit would take anyway, now seen.
+    - The field says so ("From the band's strongest peaks: type others to start elsewhere."), and follows
+      a new band or count. What the person types is theirs and stays (a test).
+    - Seen off screen at 320 pt: the unit after the field was cut off; the number fields now narrow first.
+  - **Fixed on the way: values in the band's unit reach the recipe in the data's.** The centres are typed
+    in the unit shown (nm, say), but the recipe compares them with the data's axis (Å): a centre of 656.3
+    was outside a 6550–6575 band. The engine now converts spectral-unit parameters to the data's unit for
+    the recipe (`CanfarEngine.inDataUnit`); the run's record keeps them as given, with the band's unit
+    (a test).
   - **Left:** *Show code* and *Copy as Python*, with the native analyses (tier 3), where a port's library
     call is the code to show.
 - 2.7 Generated MCP analysis tools; proposals; session-log entries.

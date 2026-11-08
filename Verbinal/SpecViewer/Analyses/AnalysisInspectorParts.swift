@@ -19,11 +19,22 @@ struct AnalysisParameterField: View {
     let unit: SpectralUnit?
     @Binding var value: JSONValue?
     let problem: AnalysisParameter.Problem?
+    /// Filled from the selection, not typed: said under it.
+    var suggested = false
+    /// Moves on with each suggestion, which the field then shows.
+    var revision = 0
     @State private var text = ""
+    /// The text put in the field, not typed: it leaves the value as it is.
+    @State private var shownText: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             field
+            if suggested {
+                Label("From the band's strongest peaks: type others to start elsewhere.", systemImage: "wand.and.stars")
+                    .font(.caption2)
+                    .foregroundStyle(Color.accentColor)
+            }
             Text(Analyses.said(parameter.help)).font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let problem {
@@ -31,7 +42,23 @@ struct AnalysisParameterField: View {
             }
         }
         .pointable("spec.analyses.parameter.\(parameter.name)")
-        .onAppear { text = Self.text(value) }
+        .onAppear { show(value) }
+        .onChange(of: revision) { _, _ in show(value) }
+    }
+
+    /// Puts `value` in the field without making it the person's.
+    private func show(_ value: JSONValue?) {
+        let shown = Self.text(value)
+        guard shown != text else { return }
+        shownText = shown
+        text = shown
+    }
+
+    /// What the person typed becomes the value; the text put there does not.
+    private func typed(_ typed: String, _ parse: (String) -> JSONValue?) {
+        guard typed != shownText else { return }
+        shownText = nil
+        value = parse(typed)
     }
 
     @ViewBuilder
@@ -52,17 +79,18 @@ struct AnalysisParameterField: View {
         case .number(let numberUnit, _, _):
             LabeledContent(title) {
                 HStack(spacing: 4) {
-                    TextField("", text: $text).frame(width: 110).onChange(of: text) { _, typed in value = Self.number(typed) }
-                    Text(Self.unitText(numberUnit, unit)).foregroundStyle(.secondary)
+                    TextField("", text: $text).frame(minWidth: 60, maxWidth: 110).onChange(of: text) { _, new in typed(new, Self.number) }
+                    Text(Self.unitText(numberUnit, unit)).foregroundStyle(.secondary).fixedSize()
                 }
             }
         case .numbers(let numbersUnit, _):
             LabeledContent(title) {
                 HStack(spacing: 4) {
+                    // Narrows before the unit after it is cut off.
                     TextField(String(localized: "none"), text: $text)
-                        .frame(width: 160)
-                        .onChange(of: text) { _, typed in value = Self.numbers(typed) }
-                    Text(Self.unitText(numbersUnit, unit)).foregroundStyle(.secondary)
+                        .frame(minWidth: 80, maxWidth: 160)
+                        .onChange(of: text) { _, new in typed(new, Self.numbers) }
+                    Text(Self.unitText(numbersUnit, unit)).foregroundStyle(.secondary).fixedSize()
                 }
             }
         }

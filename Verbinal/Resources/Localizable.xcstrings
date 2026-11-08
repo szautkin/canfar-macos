@@ -446,12 +446,32 @@
         }
       }
     },
+    "Check Again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier de nouveau"
+          }
+        }
+      }
+    },
     "Check the compute environment" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérifier l'environnement de calcul"
+          }
+        }
+      }
+    },
+    "Checked %@, but %@: Check Again, or the next analysis checks it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifiée %@, mais %@ : Vérifier de nouveau, ou la prochaine analyse la vérifie."
           }
         }
       }
@@ -1026,6 +1046,16 @@
         }
       }
     },
+    "From the band's strongest peaks: type others to start elsewhere." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’après les pics les plus forts de la bande : saisissez-en d’autres pour partir d’ailleurs."
+          }
+        }
+      }
+    },
     "From the file" : {
       "localizations" : {
         "fr" : {
@@ -1102,6 +1132,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Préparer…"
+          }
+        }
+      }
+    },
+    "Go to Analyses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aller aux Analyses"
           }
         }
       }
@@ -1796,6 +1836,36 @@
         }
       }
     },
+    "Next: open a spectrum — from Search, Research, Storage or a file — select a band around a line, then run an analysis from Analyses." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ensuite : ouvrez un spectre — depuis Rechercher, Recherche, Stockage ou un fichier —, sélectionnez une bande autour d’une raie, puis exécutez une analyse depuis Analyses."
+          }
+        }
+      }
+    },
+    "Next: run %@ from Analyses, on the band selected." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ensuite : exécutez %@ depuis Analyses, sur la bande sélectionnée."
+          }
+        }
+      }
+    },
+    "Next: select a band around a line (⌘-drag, or Select Band), then run an analysis from Analyses." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ensuite : sélectionnez une bande autour d’une raie (⌘-glisser, ou Sélectionner une bande), puis exécutez une analyse depuis Analyses."
+          }
+        }
+      }
+    },
     "No band is selected" : {
       "localizations" : {
         "fr" : {
@@ -1962,6 +2032,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pas une valeur acceptée."
+          }
+        }
+      }
+    },
+    "Not checked yet: Get Ready checks every package on your session and tests its known answer." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore vérifiée : Préparer vérifie chaque paquet sur votre session et teste sa réponse connue."
           }
         }
       }
@@ -2986,6 +3066,16 @@
         }
       }
     },
+    "Still missing: %@. Choose an image that has them, above." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manquent encore : %@. Choisissez ci-dessus une image qui les a."
+          }
+        }
+      }
+    },
     "Still missing: %@. Choose an image that has them." : {
       "localizations" : {
         "fr" : {
@@ -3002,6 +3092,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attente de l'exécution arrêtée."
+          }
+        }
+      }
+    },
+    "Suggested images" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images suggérées"
+          }
+        }
+      }
+    },
+    "Suggested: %lld images, those with everything first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggérées : %lld images, celles qui ont tout en premier"
           }
         }
       }

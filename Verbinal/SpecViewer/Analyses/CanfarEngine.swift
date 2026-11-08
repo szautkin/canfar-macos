@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import MCPCore
 import VerbinalKit
 
 /// Runs Verbinal's CANFAR analyses through Remote Compute, the one compute
@@ -94,8 +95,10 @@ final class CanfarEngine: AnalysisEngine {
         var envelope: AnalysisEnvelope
         do {
             let inputs = try await send(call, to: folder, as: user)
-            let request = AnalysisRunRequest(call: call, folder: folder, inputs: inputs, check: withCheck,
-                                             dataURL: withCheck ? await dataURL() : nil)
+            let request = AnalysisRunRequest(
+                call: call, folder: folder, inputs: inputs,
+                parameters: Self.inDataUnit(call, unit: inputs.first.flatMap { SpectralUnit.parse($0.spectralUnit) }),
+                check: withCheck, dataURL: withCheck ? await dataURL() : nil)
             try await upload(try request.data(), to: folder.home(folder.request), as: user)
             envelope = try await submit(call, folder, attempt: 1)
             if envelope.status == .packageChanged {
@@ -180,6 +183,39 @@ final class CanfarEngine: AnalysisEngine {
                               points: points))
         }
         return sent
+    }
+
+    /// The call's parameters as the recipe compares them with the data:
+    /// those a descriptor gives in the band's spectral unit (a line's
+    /// starting centres) converted to `unit`, the data's. The run's record
+    /// keeps them as given, with the band's unit.
+    static func inDataUnit(_ call: AnalysisCall, unit: SpectralUnit?) -> [String: JSONValue] {
+        guard let band = call.band, let unit,
+              let from = SpectralUnit.parse(band.unit) ?? SpectralUnit.unit(withID: band.unit), from != unit else {
+            return call.parameters
+        }
+        func converted(_ value: JSONValue) -> JSONValue {
+            let number: Double
+            switch value {
+            case .double(let given): number = given
+            case .int(let given): number = Double(given)
+            default: return value
+            }
+            return SpectralUnit.convert(number, from: from, to: unit).map { .double($0) } ?? value
+        }
+        var parameters = call.parameters
+        for parameter in call.descriptor.parameters {
+            guard let value = parameters[parameter.name] else { continue }
+            switch parameter.kind {
+            case .number(.spectral, _, _):
+                parameters[parameter.name] = converted(value)
+            case .numbers(.spectral, _):
+                if case .array(let items) = value { parameters[parameter.name] = .array(items.map { converted($0) }) }
+            default:
+                break
+            }
+        }
+        return parameters
     }
 
     /// `band` in `unit`, lower to higher (a band in Å becomes one in GHz),

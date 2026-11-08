@@ -16,12 +16,24 @@ public struct AnalysisParameter: Sendable, Equatable {
     /// What it does, in a sentence: the field's help and the schema's text.
     public let help: String
     public let kind: Kind
+    /// What a viewer can fill it with from what the person selected, for
+    /// them to see and change; nil when it waits for them.
+    public let suggested: Suggestion?
 
-    public init(_ name: String, _ title: String, _ kind: Kind, help: String) {
+    public init(_ name: String, _ title: String, _ kind: Kind, help: String, suggested: Suggestion? = nil) {
         self.name = name
         self.title = title
         self.kind = kind
         self.help = help
+        self.suggested = suggested
+    }
+
+    /// A value a viewer offers before the person types one.
+    public enum Suggestion: Sendable, Equatable {
+        /// The band's strongest departures from its edges' line
+        /// (`Spectrum1D.strongestDepartures`), as many as the parameter
+        /// `countFrom` says, else one.
+        case bandPeaks(countFrom: String?)
     }
 
     public enum Kind: Sendable, Equatable {

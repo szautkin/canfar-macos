@@ -67,8 +67,10 @@ struct AnalysisRunRequest: Encodable, Equatable {
         let points: Int
     }
 
-    init(call: AnalysisCall, folder: AnalysisRunFolder, inputs: [Input], packagesFolder: String? = nil,
-         check: Bool = false, dataURL: String? = nil) {
+    /// `parameters` as the recipe takes them — those in a spectral unit
+    /// converted to the data's — else the call's as given.
+    init(call: AnalysisCall, folder: AnalysisRunFolder, inputs: [Input], parameters: [String: JSONValue]? = nil,
+         packagesFolder: String? = nil, check: Bool = false, dataURL: String? = nil) {
         analysis = call.descriptor.id
         version = call.descriptor.version
         runID = call.runID
@@ -76,7 +78,7 @@ struct AnalysisRunRequest: Encodable, Equatable {
         result = folder.result
         self.inputs = inputs
         band = call.band
-        parameters = call.parameters
+        self.parameters = parameters ?? call.parameters
         self.packagesFolder = packagesFolder
         self.check = check ? true : nil
         self.dataURL = check ? dataURL : nil
