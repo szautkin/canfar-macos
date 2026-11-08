@@ -919,6 +919,44 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       `Localizable.xcstrings` and fails on any text without its French.
 - 2.2 `verbinal_analysis`: the envelope, `requirements.json`, the self-checksum, `env.check`, the
   known-answer test, and pytest (D9).
+  - Built 2026-11-09 in `Verbinal/SpecViewer/Analyses/Resources/verbinal_analysis/`. It ships whole as a
+    folder resource of the Mac app; its `tests/` do not ship. See that folder's README.
+    - **`runner.main(request)`.** One request in, one JSON document out on stdout:
+      - `run` gives an analysis's envelope;
+      - `check` gives the environment's report (layer 2) and the known answers (layer 3) in one answer,
+        which is Get Ready's single request.
+      - A recipe's own prints go to stderr. Its exceptions become sentences, with the traceback in
+        stderr, the log behind Details.
+      - An unknown analysis, or a version other than the descriptor's, is never run.
+    - **Recipes are found by file name** (`recipes/<id>.py`, with `ANALYSIS`, `VERSION`, `NEEDS` and
+      `run`), so a recipe is one file and no list is edited.
+    - **The self-check.** It compares the files with the `manifest.json` the app writes when it deploys:
+      changed, missing, or extra. An extra file counts because a stray `numpy.py` beside the package
+      would be imported in numpy's place. Any of these answers `packageChanged`, and nothing runs.
+    - **`environment.check`** reports, for each requirement: `ok`, `missing`, `tooOld`, `broken` (with
+      what import raised; its own missing dependency is not it missing), or `shadowed`.
+      - `shadowed` means the account's `~/.local` hides the image's copy or Verbinal's. Verbinal's own
+        folder is the intended source, never a shadow.
+      - It also checks numpy's solve, the project and `cache/` writable, the proxy certificate, a `HEAD`
+        on a data URL the app names from its registry, the session's scratch disk (never the person's
+        storage), and the container's cgroup cores and memory.
+    - **The known answers** are one exact case per required package:
+      - numpy's solve;
+      - scipy's least squares;
+      - astropy's 1 Jy at 5500 Å, the value the Swift `FluxUnit` test asserts;
+      - specutils' equivalent width and centroid of synthetic Gaussians;
+      - photutils' exact aperture, π r².
+      - Recipes add their own. A case whose package is missing is skipped, saying which.
+    - **The envelope.** A series drops non-finite points (JSON has no NaN) and keeps each bin's highest
+      and lowest point, so a narrow line is never binned away. An answer over 1 MB is binned until it
+      fits, or says `tooLarge`; it is never cut.
+  - **Tests.** 31 standard-library tests (`python3 -I -B -m unittest`, which pytest also runs) cover the
+    fake environments (missing, too old, shadowed, broken import), the self-check, the envelope and the
+    runner. An app test holds the bundle to the source alone, with no `__pycache__`.
+  - **Left:** the known answers that need numpy, scipy, astropy, specutils and photutils run on the compute
+    image, through Verbinal's `run_code`, with the person's word, since it is their allocation.
+  - **Changed from the design:** the manifest is not committed. The app writes it from its bundle when it
+    deploys (2.3), so it can never drift from the files.
 - 2.3 `CanfarEngine`:
   - deploy and redeploy;
   - inputs (`vos:`, `caom:`, staged);

@@ -68,9 +68,15 @@ targets:
           - "**/README.md"
           # Bundled as a folder resource below so Bundle looks under Workflows/.
           - "Workflows/Resources/**"
+          # Verbinal's analysis package for CANFAR sessions, bundled whole
+          # below, and its tests, which do not ship (plan 55 2.2).
+          - "SpecViewer/Analyses/**"
           # What only the iOS app bundles (its privacy manifest).
           - "iOS/**"
       - path: Verbinal/Workflows/Resources/Workflows
+        type: folder
+        buildPhase: resources
+      - path: Verbinal/SpecViewer/Analyses/Resources/verbinal_analysis
         type: folder
         buildPhase: resources
     dependencies:

@@ -55,3 +55,7 @@ dev_info
 
 # The user manual website, built by mkdocs (docs/manual)
 site/
+
+# Python bytecode (the analysis package ships as source; plan 55 2.2)
+__pycache__/
+*.pyc

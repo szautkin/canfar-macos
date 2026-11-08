@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "python": "3.10",
+  "packages": [
+    { "name": "numpy", "minimum": "1.24" },
+    { "name": "scipy", "minimum": "1.10" },
+    { "name": "astropy", "minimum": "6.1" },
+    { "name": "specutils", "minimum": "2.0" },
+    { "name": "photutils", "minimum": "2.0" }
+  ]
+}

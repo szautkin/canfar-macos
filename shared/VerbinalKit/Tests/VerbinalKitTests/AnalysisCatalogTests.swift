@@ -151,15 +151,33 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertFalse(texts.contains(fit.id), "a tool's name is not translated")
     }
 
+    /// A CANFAR descriptor names its packages; `requirements.json`, shipped
+    /// with the recipes, alone says their versions (one list, DRY).
+    func testEveryPackageACanfarAnalysisNeedsIsInTheRecipesRequirements() throws {
+        let requirements = Self.repository.appendingPathComponent(
+            "Verbinal/SpecViewer/Analyses/Resources/verbinal_analysis/requirements.json")
+        guard FileManager.default.fileExists(atPath: requirements.path) else {
+            throw XCTSkip("the recipes are not beside this checkout of the kit")
+        }
+        let listed = try XCTUnwrap(
+            (try JSONSerialization.jsonObject(with: Data(contentsOf: requirements)) as? [String: Any])?["packages"] as? [[String: Any]])
+        let names = Set(listed.compactMap { $0["name"] as? String })
+        for descriptor in AnalysisCatalog.standard.analyses(.canfar) {
+            XCTAssertEqual(Set(descriptor.engine.needs).subtracting(names), [], descriptor.id)
+        }
+    }
+
+    /// The repository's root, from this file: Tests/VerbinalKitTests/ in shared/VerbinalKit/.
+    private static let repository = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+
     /// The app shows a descriptor's texts by looking each one up as a key,
     /// which the string extraction cannot see: this is what keeps a new
     /// analysis from reaching a French Mac in English.
     func testEveryTextThePersonReadsHasItsFrench() throws {
-        let catalogue = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Verbinal/Resources/Localizable.xcstrings")
+        let catalogue = Self.repository.appendingPathComponent("Verbinal/Resources/Localizable.xcstrings")
         guard FileManager.default.fileExists(atPath: catalogue.path) else {
             throw XCTSkip("the app's string catalogue is not beside this checkout of the kit")
         }
