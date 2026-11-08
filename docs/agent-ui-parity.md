@@ -176,6 +176,9 @@ every later agent is told; **read** = pure data.
 | Project menu ▸ Copy to CANFAR Storage… | `copy_spec_project_to_storage` `name` | write (proposal, adds to storage) |
 | Project menu ▸ Remove the Copy on This Mac…; the bar's Remove It… | `remove_spec_project_from_mac` `name` (only a copy whose project is in storage) | write (proposal, a removal) |
 | Project menu ▸ Close Project | `close_spec_project` | live |
+| Settings ▸ AI Compute ▸ Analyses: ready, blocked by what, or not checked; Packages (each one's version and where it came from; the known answers) | `get_compute_env` (`state`, `requirements`, `knownAnswers`, `analyses`) | read |
+| Settings ▸ AI Compute ▸ Analyses ▸ Verify Now | `verify_compute_env` | write (proposal, uses the allocation) |
+| Get Ready for Analyses ▸ 1 Image: the images suggested, ranked, the person's own always listed, each with what its package list lacks | `suggest_analysis_images` | read |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |

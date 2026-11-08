@@ -25,6 +25,9 @@ extension AppState {
         presentations.register(openable: .init(name: "New Project", screen: AppMode.specViewer.rawValue) { [weak self] in
             self?.specViewer.newProjectPresented = true
         })
+        presentations.register(openable: .init(name: "Get Ready for Analyses", screen: AppMode.specViewer.rawValue) { [weak self] in
+            self?.specViewer.getReadyPresented = true
+        })
         // The main window, when none shows: closed, minimized or hidden (plan 30 T2).
         presentations.register(openable: .init(name: "Main Window", screen: nil) { [weak self] in
             self?.appWindows?.showMain()

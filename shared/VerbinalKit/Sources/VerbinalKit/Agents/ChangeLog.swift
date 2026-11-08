@@ -168,7 +168,7 @@ public enum ChangeVerb {
         "download": "downloaded", "export": "exported", "get": "got", "launch": "launched", "make": "made",
         "mkdir": "made", "move": "moved", "open": "opened", "remove": "removed", "rename": "renamed",
         "renew": "renewed", "request": "requested", "resolve": "resolved", "run": "ran", "save": "saved", "send": "sent", "set": "set",
-        "start": "started", "stop": "stopped", "update": "updated", "upload": "uploaded", "use": "used",
+        "start": "started", "stop": "stopped", "update": "updated", "upload": "uploaded", "use": "used", "verify": "verified",
     ]
 
     /// When a kind has no verb in the table.

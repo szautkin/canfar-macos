@@ -25,6 +25,8 @@ struct AnalysisRunFolder: Sendable, Equatable {
     var run: String { "runs/\(runID)" }
     var request: String { "\(run)/request.json" }
     var result: String { "\(run)/result.json" }
+    /// The environment's report, when the run checked it first.
+    var check: String { "\(run)/check.json" }
     func input(_ index: Int) -> String { "\(run)/inputs/\(index).ecsv" }
 
     /// From the person's home, as storage writes them.
@@ -47,6 +49,10 @@ struct AnalysisRunRequest: Encodable, Equatable {
     let parameters: [String: JSONValue]
     /// Verbinal's package folder for the image (D16), once 2.4 installs into it.
     let packagesFolder: String?
+    /// Check the environment first, in this same request (`check.json`).
+    let check: Bool?
+    /// A CADC data file for the check to ask for.
+    let dataURL: String?
 
     struct Input: Encodable, Equatable {
         let identity: String
@@ -61,7 +67,8 @@ struct AnalysisRunRequest: Encodable, Equatable {
         let points: Int
     }
 
-    init(call: AnalysisCall, folder: AnalysisRunFolder, inputs: [Input], packagesFolder: String? = nil) {
+    init(call: AnalysisCall, folder: AnalysisRunFolder, inputs: [Input], packagesFolder: String? = nil,
+         check: Bool = false, dataURL: String? = nil) {
         analysis = call.descriptor.id
         version = call.descriptor.version
         runID = call.runID
@@ -71,6 +78,8 @@ struct AnalysisRunRequest: Encodable, Equatable {
         band = call.band
         parameters = call.parameters
         self.packagesFolder = packagesFolder
+        self.check = check ? true : nil
+        self.dataURL = check ? dataURL : nil
     }
 
     func data() throws -> Data {

@@ -14,6 +14,12 @@ The request (``runs/<id>/run.json`` for an analysis) says its
   folder). The answer is its envelope.
 - ``check``: the environment (layer 2) and the known answers (layer 3).
 
+A ``run`` may ask for the check too (``"check": true``): the first analysis
+on a session not yet checked gets its check in the same request, with no
+start of its own. The report goes to ``runs/<id>/check.json`` beside the
+answer, and a recipe whose packages are missing, too old or broken is not
+run: its answer names them (``needsPackages``).
+
 Before either, the package checks its own files; and Verbinal's package
 folder for this image, ``packagesFolder``, goes first on the path, so its
 installs serve only these analyses. A recipe's own prints go to stderr:
@@ -62,7 +68,7 @@ def main(request_path, out=None, root=ROOT):
     elif command == "check":
         document = check(request, report)
     elif command == "run":
-        document = run(request)
+        document = run(request, checked=_check_beside(request, report) if request.get("check") else None)
     else:
         document = envelope.envelope(request.get("analysis", "?"), request.get("version", "?"), "invalidInput",
                                      problem=envelope.problem("unknownCommand", f"There is no command {command}.",
@@ -86,9 +92,11 @@ def check(request, report):
             "knownAnswers": answers}
 
 
-def run(request):
+def run(request, checked=None):
     """One analysis's envelope: what its recipe found, or why it found
-    nothing, with the versions it ran with and how long it took."""
+    nothing, with the versions it ran with and how long it took. With the
+    check's report (``checked``), a recipe whose packages are not usable is
+    not run."""
     analysis = request.get("analysis", "?")
     version = request.get("version", "?")
     recipe = recipes.find(analysis)
@@ -99,6 +107,11 @@ def run(request):
     if getattr(recipe, "VERSION", None) != version:
         return envelope.envelope(analysis, version, "failed", problem=envelope.problem(
             "versionMismatch", f"The app asked for {analysis} {version}; this package has {getattr(recipe, 'VERSION', '?')}."))
+    if checked is not None:
+        unusable = unusable_needs(checked, getattr(recipe, "NEEDS", ()))
+        if unusable:
+            return envelope.envelope(analysis, version, "failed", problem=envelope.problem(
+                "needsPackages", f"The compute image needs {', '.join(unusable)}.", input=",".join(unusable)))
     workdir = request.get("workdir") or os.getcwd()
     started = time.monotonic()
     env = versions(getattr(recipe, "NEEDS", ()))
@@ -120,6 +133,25 @@ def run(request):
             "recipeFailed", f"The analysis stopped: {type(error).__name__}{': ' + first if first else ''}."),
             env=env, seconds=time.monotonic() - started)
     return envelope.envelope(analysis, version, "ok", result=result, env=env, seconds=time.monotonic() - started)
+
+
+def unusable_needs(checked, needs):
+    """The packages of ``needs`` the check found missing, too old or broken,
+    or whose known answer was wrong."""
+    statuses = {p["name"]: p["status"] for p in checked["environment"]["packages"]}
+    wrong = {need for case in checked["knownAnswers"]["cases"] if case["status"] in ("wrong", "error")
+             for need in known_answers.needs_of(case["name"])}
+    return [name for name in needs if statuses.get(name) in ("missing", "tooOld", "broken") or name in wrong]
+
+
+def _check_beside(request, report):
+    """The check, kept beside the run's answer as ``check.json``."""
+    document = check(request, report)
+    result = request.get("result")
+    if isinstance(result, str):
+        _keep(envelope.dumps(document), os.path.join(request.get("workdir") or os.getcwd(),
+                                                     os.path.dirname(result), "check.json"))
+    return document
 
 
 def versions(needs):

@@ -211,6 +211,9 @@ final class CodeQualityGuardrailTests: XCTestCase {
         // read, bookmarks. The projects themselves are kept in their place —
         // the person's storage or this Mac — not as a sync collection (plan 55 1.3).
         "spec_projects.json",
+        // What a check found of each compute image, for this account's
+        // sessions: checked again, never synced (plan 55 2.4).
+        "compute_env_reports.json",
         "archiveObservation", "portal_image_cache.json", "meta", "noteSearch", "observation_notes.json",
     ]
     /// The person's work kept where they chose (plan 55 1.3, the third

@@ -21,11 +21,13 @@ final class CanfarEngineTests: XCTestCase {
     private var compute: RemoteComputeService!
     private var package: AnalysisPackage!
     private var workplace = CanfarEngine.Workplace.storage("Verbinal-Analysis/HD 1")
+    private var environment = ComputeEnvironment(persistence: nil)
     /// Products brought back to a project on this Mac, by path.
     private var brought: [String: Data] = [:]
 
     override func setUp() async throws {
         arc = FakeArc()
+        environment = ComputeEnvironment(persistence: nil)
         package = try XCTUnwrap(AnalysisPackage.bundled(), "the app bundles the analysis package")
         compute = RemoteComputeService(
             runs: ComputeRunStore(persistence: nil),
@@ -36,9 +38,11 @@ final class CanfarEngineTests: XCTestCase {
 
     private func engine(package: AnalysisPackage?? = nil) -> CanfarEngine {
         let deployer = (package ?? self.package).map { AnalysisDeployer(files: arc, package: $0, changes: ChangeLog()) }
-        return CanfarEngine(compute: compute, files: arc, deployer: deployer, username: { [unowned self] in user },
+        return CanfarEngine(compute: compute, files: arc, deployer: deployer, environment: environment,
+                            username: { [unowned self] in user },
                             workplace: { [unowned self] in workplace }, spectra: { _ in Self.spectrum },
-                            products: { [unowned self] path, data in brought[path] = data }, waitStep: .milliseconds(5))
+                            products: { [unowned self] path, data in brought[path] = data },
+                            dataURL: { "https://cadc.example/files/x.fits" }, waitStep: .milliseconds(5))
     }
 
     private func runner(_ engine: CanfarEngine) -> AnalysisRunner {
@@ -184,6 +188,86 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertEqual(arc.removed, [scratch, scratch])
     }
 
+    // MARK: - The environment (plan 55 2.4)
+
+    func testTheFirstRunChecksTheEnvironmentInItsOwnRequestAndTheNextDoesNot() async throws {
+        var checked: [Bool] = []
+        arc.answer = { request, store in
+            checked.append(request.check)
+            if request.check {
+                // The package as this build deploys it checked itself.
+                store("\(request.workdirFromHome)/runs/20261109-104233-0001/check.json",
+                      ComputeEnvironmentTests.liveCheck.replacingOccurrences(of: ComputeEnvironmentTests.liveManifest, with: self.package.manifestHash))
+            }
+            return .printing(FakeArc.envelope(for: request))
+        }
+        _ = try await runner(engine()).run(request())
+        let sent = try XCTUnwrap(arc.json("Verbinal-Analysis/HD 1/runs/20261109-104233-0001/request.json"))
+        XCTAssertEqual(sent["check"] as? Bool, true)
+        XCTAssertEqual(sent["dataURL"] as? String, "https://cadc.example/files/x.fits")
+        guard case .verified(let report) = environment.state(of: image, manifest: package.manifestHash) else {
+            return XCTFail("the check that rode with the run is kept: \(environment.state(of: image, manifest: package.manifestHash))")
+        }
+        XCTAssertEqual(report.knownAnswersPassed, 5)
+        _ = try await runner(engine()).run(request(), rerun: true)
+        XCTAssertEqual(checked, [true, false], "checked once; the next run trusts the report that holds")
+    }
+
+    func testAReportThatHoldsBlocksAnAnalysisItLacksAndNothingIsSent() async throws {
+        var report = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.check("specutils", "missing").utf8), image: image)
+        report.packageManifest = package.manifestHash
+        environment.record(report)
+        XCTAssertEqual(engine().availability(of: SpectrumAnalyses.fitLineProfile), .blocked(.needs(["specutils"])))
+        do {
+            _ = try await runner(engine()).run(request())
+            XCTFail("blocked")
+        } catch {
+            XCTAssertEqual(error, .blocked(.needs(["specutils"])))
+        }
+        XCTAssertTrue(compute.runs.runs.isEmpty, "a blocked analysis is never sent")
+    }
+
+    func testWhatTheSessionLacksBlocksTheRunAndAFailedImportMakesTheReportStale() async throws {
+        arc.answer = { _, _ in
+            .printing(#"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"failed","problem":{"code":"needsPackages","input":"specutils","text":"The compute image needs specutils."}}"#)
+        }
+        do {
+            _ = try await runner(engine()).run(request())
+            XCTFail("it lacks specutils")
+        } catch {
+            XCTAssertEqual(error, .blocked(.needs(["specutils"])))
+        }
+
+        var report = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.liveCheck.utf8), image: image)
+        report.packageManifest = package.manifestHash
+        environment.record(report)
+        arc.answer = { _, _ in
+            .init(stdout: #"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"failed","problem":{"code":"recipeFailed","text":"The analysis stopped: ImportError: undefined symbol."}}"# + "\n")
+        }
+        _ = try? await runner(engine()).run(request(), rerun: true)
+        XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .stale(report, .importFailed))
+    }
+
+    func testVerifyNowChecksInAScratchFolderOfItsOwnAndKeepsTheReport() async throws {
+        var commands: [String] = []
+        arc.answer = { request, _ in
+            commands.append(request.command)
+            return .printing(ComputeEnvironmentTests.liveCheck.replacingOccurrences(of: ComputeEnvironmentTests.liveManifest,
+                                                                                    with: self.package.manifestHash))
+        }
+        let report = try await engine().verify()
+        XCTAssertEqual(commands, ["check"])
+        XCTAssertEqual(report.requirements.count, 5)
+        XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .verified(report))
+        let run = try XCTUnwrap(compute.runs.runs.first)
+        XCTAssertEqual(run.purpose?.analysis, "verify_compute_env")
+        XCTAssertEqual(RemoteComputeView.title(of: run), "You · Check the compute environment · ok")
+        let folder = try XCTUnwrap(run.purpose?.workdir)
+        XCTAssertTrue(folder.hasPrefix(".verbinal/exec/scratch/check-"), folder)
+        for _ in 0..<50 where arc.removed.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(arc.removed, [folder], "its scratch removed after it")
+    }
+
     // MARK: - Before anything is sent
 
     func testABandInAnotherUnitIsTheSpectrumsAndABandOffItIsRefused() async throws {
@@ -222,7 +306,7 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertEqual(state.analysisSpectrum(.init(identity: source.identity, name: url.lastPathComponent))?.pointCount, 3)
         XCTAssertNil(state.analysisSpectrum(.init(identity: "caom:HST/none/x.fits", name: "x.fits")), "not open, not sent")
         XCTAssertEqual(state.analysisWorkplace, .mac, "no project in storage: a scratch folder of its own")
-        XCTAssertEqual(state.analysisRunner.catalog, .standard)
+        XCTAssertEqual(state.analyses.runner.catalog, .standard)
     }
 
     private func XCTUnwrapAsync<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) async throws -> T {
@@ -238,6 +322,12 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertFalse(package.files.keys.contains { $0.contains("__pycache__") })
         let manifest = try JSONDecoder().decode(AnalysisPackage.Manifest.self, from: package.manifest)
         XCTAssertEqual(manifest.files, package.files)
+        // Compact, keys sorted: the form Python's json.dumps(sort_keys=True,
+        // separators=(",", ":")) writes, so either side makes the same bytes.
+        let text = String(decoding: package.manifest, as: UTF8.self)
+        XCTAssertTrue(text.hasPrefix(#"{"files":{"verbinal_analysis/__init__.py":""#), text)
+        XCTAssertTrue(text.hasSuffix(#"},"format":1,"version":"\#(package.version)"}"#), text)
+        XCTAssertFalse(text.contains(" ") || text.contains("\\/"), text)
         XCTAssertEqual(AnalysisPackage.version(in: "x = 1\n__version__ = \"2.10.3\"\n"), "2.10.3")
         XCTAssertNil(AnalysisPackage.version(in: "__version__ = version()"))
     }
@@ -266,6 +356,9 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
         let version: String
         let result: String
         let workdirFromHome: String
+        var command = "run"
+        /// Whether the request asks for the environment's check too.
+        var check = false
     }
 
     private let lock = NSLock()
@@ -311,7 +404,8 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
         guard let sent = json(path) else { return }
         let workdir = (sent["workdir"] as? String ?? "").replacingOccurrences(of: "~/", with: "")
         let answer = answer(Sent(analysis: sent["analysis"] as? String ?? "", version: sent["version"] as? String ?? "",
-                                 result: sent["result"] as? String ?? "", workdirFromHome: workdir)) { path, text in
+                                 result: sent["result"] as? String ?? "", workdirFromHome: workdir,
+                                 command: sent["command"] as? String ?? "run", check: sent["check"] as? Bool ?? false)) { path, text in
             self.lock.withLock { self.stored[path] = Data(text.utf8) }
         }
         let out: [String: Any] = ["id": request.id, "status": answer.status, "exit_code": 0, "stdout": answer.stdout,

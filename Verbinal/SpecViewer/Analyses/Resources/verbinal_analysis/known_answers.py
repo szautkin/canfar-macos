@@ -28,6 +28,14 @@ def case(name, needs, expected, rel=1e-9):
     return register
 
 
+def needs_of(name):
+    """The packages the case ``name`` needs; a wrong answer blames them all."""
+    for case_name, needs, _, _, _ in CASES:
+        if case_name == name:
+            return needs
+    return ()
+
+
 def _close(got, expected, rel):
     if isinstance(expected, (list, tuple)):
         return len(got) == len(expected) and all(_close(g, e, rel) for g, e in zip(got, expected))

@@ -40,6 +40,8 @@ final class SpecViewerModel {
     var projectMissing: [SpecProject.Source] = []
     /// New Project… is showing — the person's menu, or an assistant's `open_ui`.
     var newProjectPresented = false
+    /// Get Ready for Analyses is showing — from the CANFAR chip or Settings (plan 55 2.4).
+    var getReadyPresented = false
     /// Each source's id in the open project.
     @ObservationIgnored var projectSourceIDs: [SpecSource.ID: String] = [:]
     /// The save waiting for the edits to settle; a project being opened is not saved.

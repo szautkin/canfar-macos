@@ -47,6 +47,16 @@
         }
       }
     },
+    "%@ needs %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ requiert %@"
+          }
+        }
+      }
+    },
     "%@ opened in Spec Viewer, kept in Research" : {
       "localizations" : {
         "fr" : {
@@ -163,6 +173,16 @@
         }
       }
     },
+    "(yours, now)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(la vôtre, actuellement)"
+          }
+        }
+      }
+    },
     "-" : {
       "shouldTranslate" : false
     },
@@ -192,6 +212,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le nom d'un projet n'a ni « / », ni « : », ni « . » au début"
+          }
+        }
+      }
+    },
+    "a run failed to import a package since" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "une exécution n'a pas pu importer un paquet depuis"
           }
         }
       }
@@ -232,6 +262,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déjà corrigé"
+          }
+        }
+      }
+    },
+    "Analyses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyses"
+          }
+        }
+      }
+    },
+    "Analyses: %lld of %lld ready." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyses : %lld sur %lld prêtes."
           }
         }
       }
@@ -326,6 +376,26 @@
         }
       }
     },
+    "CANFAR analyses blocked: %lld of %lld · %@ missing or not working" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyses CANFAR bloquées : %lld sur %lld · %@ manquant ou ne fonctionnant pas"
+          }
+        }
+      }
+    },
+    "CANFAR analyses run on a compute image you choose: Get Ready for Analyses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les analyses CANFAR s'exécutent sur une image de calcul que vous choisissez : Préparer les analyses"
+          }
+        }
+      }
+    },
     "CANFAR storage" : {
       "localizations" : {
         "fr" : {
@@ -336,12 +406,152 @@
         }
       }
     },
+    "Check the compute environment" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier l'environnement de calcul"
+          }
+        }
+      }
+    },
+    "Checked %lld of %lld packages" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld paquets sur %lld vérifiés"
+          }
+        }
+      }
+    },
+    "Checked on the session · has everything" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifiée sur la session · a tout"
+          }
+        }
+      }
+    },
+    "Checked on the session, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifiée sur la session, %@"
+          }
+        }
+      }
+    },
+    "Checked, but %@: the next analysis checks again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifiée, mais %@ : la prochaine analyse la vérifie de nouveau"
+          }
+        }
+      }
+    },
+    "Checking on your compute session…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification sur votre session de calcul…"
+          }
+        }
+      }
+    },
+    "Checking the compute image on your session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification de l'image de calcul sur votre session"
+          }
+        }
+      }
+    },
+    "Checks the image's packages on your compute session and computes a known answer with each. Starts the session when it is stopped (about 1–2 min)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifie les paquets de l'image sur votre session de calcul et calcule une réponse connue avec chacun. Démarre la session si elle est arrêtée (environ 1 à 2 min)."
+          }
+        }
+      }
+    },
+    "Choose a compute image above for Spec Viewer's analyses." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez ci-dessus une image de calcul pour les analyses de la Visionneuse Spec."
+          }
+        }
+      }
+    },
+    "check again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à revérifier"
+          }
+        }
+      }
+    },
+    "checking…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vérification…"
+          }
+        }
+      }
+    },
     "Choose a spectrum: a FITS file, or a CSV or ECSV table" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez un spectre : un fichier FITS, ou une table CSV ou ECSV"
+          }
+        }
+      }
+    },
+    "Choose Another Image…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir une autre image…"
+          }
+        }
+      }
+    },
+    "Choose an image first." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez d'abord une image."
+          }
+        }
+      }
+    },
+    "choose an image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "choisir une image"
           }
         }
       }
@@ -532,6 +742,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer la marque (⌘Z l'annule)"
+          }
+        }
+      }
+    },
+    "does not import" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ne s'importe pas"
           }
         }
       }
@@ -736,6 +956,16 @@
         }
       }
     },
+    "From the image's package list" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D'après la liste des paquets de l'image"
+          }
+        }
+      }
+    },
     "FWHM" : {
       "localizations" : {
         "fr" : {
@@ -752,6 +982,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gaussien"
+          }
+        }
+      }
+    },
+    "Get Ready for Analyses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparer les analyses"
+          }
+        }
+      }
+    },
+    "Get Ready for Analyses…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparer les analyses…"
+          }
+        }
+      }
+    },
+    "Get Ready" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparer"
+          }
+        }
+      }
+    },
+    "Has everything" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tout"
           }
         }
       }
@@ -812,6 +1082,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comment manier le graphique"
+          }
+        }
+      }
+    },
+    "Images suggested for the analyses, what each lacks, and one button to get ready — in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les images suggérées pour les analyses, ce qui manque à chacune, et un bouton pour se préparer — dans la Visionneuse Spec"
           }
         }
       }
@@ -1002,6 +1282,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gardé sur ce Mac ; il ira dans votre stockage dès qu'il sera joignable"
+          }
+        }
+      }
+    },
+    "Known answers: %lld of %lld right" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponses connues : %lld sur %lld justes"
           }
         }
       }
@@ -1226,6 +1516,26 @@
         }
       }
     },
+    "missing %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "manque %@"
+          }
+        }
+      }
+    },
+    "missing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "manquant"
+          }
+        }
+      }
+    },
     "Missing: %@" : {
       "localizations" : {
         "fr" : {
@@ -1296,6 +1606,26 @@
         }
       }
     },
+    "needs %@ or newer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ou plus récent requis"
+          }
+        }
+      }
+    },
+    "needs %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "requiert %@"
+          }
+        }
+      }
+    },
     "New Project" : {
       "localizations" : {
         "fr" : {
@@ -1342,6 +1672,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune bande n'est sélectionnée"
+          }
+        }
+      }
+    },
+    "No image is chosen, and Image Discovery has looked inside none: choose one in Settings ▸ AI Compute." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune image n'est choisie, et la Découverte d'images n'en a examiné aucune : choisissez-en une dans Réglages ▸ Calcul IA."
           }
         }
       }
@@ -1466,12 +1806,52 @@
         }
       }
     },
+    "Not checked yet: the first analysis checks it, or Verify Now." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore vérifiée : la première analyse la vérifie, ou Vérifier maintenant."
+          }
+        }
+      }
+    },
+    "Not looked inside yet: Image Discovery can list its packages" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore examinée : la Découverte d'images peut lister ses paquets"
+          }
+        }
+      }
+    },
+    "not checked" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "non vérifiée"
+          }
+        }
+      }
+    },
     "Not on this Mac: %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Absent de ce Mac : %@"
+          }
+        }
+      }
+    },
+    "Nothing is known of this image yet: Get Ready checks it on your session." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien n'est encore connu de cette image : Préparer la vérifie sur votre session."
           }
         }
       }
@@ -1656,6 +2036,16 @@
         }
       }
     },
+    "Packages" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paquets"
+          }
+        }
+      }
+    },
     "Peak above the continuum" : {
       "localizations" : {
         "fr" : {
@@ -1746,12 +2136,72 @@
         }
       }
     },
+    "Readiness" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "État de préparation"
+          }
+        }
+      }
+    },
     "Reading %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lecture de %@"
+          }
+        }
+      }
+    },
+    "Ready for CANFAR analyses — verified %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prête pour les analyses CANFAR — vérifiée %@"
+          }
+        }
+      }
+    },
+    "Ready for Spec Viewer analyses — verified %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prête pour les analyses de la Visionneuse Spec — vérifiée %@"
+          }
+        }
+      }
+    },
+    "Ready — verified %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prête — vérifiée %@"
+          }
+        }
+      }
+    },
+    "Recommended · has everything" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommandée · a tout"
+          }
+        }
+      }
+    },
+    "ready" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "prête"
           }
         }
       }
@@ -2006,6 +2456,16 @@
         }
       }
     },
+    "Settings ▸ AI Compute, where the compute image is chosen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages ▸ Calcul IA, où l'image de calcul est choisie"
+          }
+        }
+      }
+    },
     "Show %@ at this mark" : {
       "localizations" : {
         "fr" : {
@@ -2076,12 +2536,32 @@
         }
       }
     },
+    "Sign in to run Spec Viewer's analyses on CANFAR." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous pour lancer les analyses de la Visionneuse Spec sur CANFAR."
+          }
+        }
+      }
+    },
     "Signed out: projects are kept on this Mac. Sign in to keep them in your CANFAR storage." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déconnecté : les projets sont gardés sur ce Mac. Connectez-vous pour les garder dans votre stockage CANFAR."
+          }
+        }
+      }
+    },
+    "Some CANFAR analyses are blocked: the image needs %@. Get Ready for Analyses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des analyses CANFAR sont bloquées : l'image requiert %@. Préparer les analyses"
           }
         }
       }
@@ -2112,6 +2592,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visionneuse Spec"
+          }
+        }
+      }
+    },
+    "Spec Viewer's CANFAR analyses run on this image, with your allocation. The first one checks it too, in the same request. The analyses on this Mac need none of this." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les analyses CANFAR de la Visionneuse Spec s'exécutent sur cette image, avec votre allocation. La première la vérifie aussi, dans la même requête. Les analyses sur ce Mac n'ont besoin de rien de tout cela."
           }
         }
       }
@@ -2156,6 +2646,26 @@
         }
       }
     },
+    "Starting or reusing the session, then checking each package and testing its known answer…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage ou réutilisation de la session, puis vérification de chaque paquet et test de sa réponse connue…"
+          }
+        }
+      }
+    },
+    "Still missing: %@. Choose an image that has them." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manque encore : %@. Choisissez une image qui les a."
+          }
+        }
+      }
+    },
     "Take back a mark added, renamed or removed" : {
       "localizations" : {
         "fr" : {
@@ -2176,12 +2686,32 @@
         }
       }
     },
+    "Tested %lld of %lld known answers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld réponses connues sur %lld testées"
+          }
+        }
+      }
+    },
     "The Assistant's" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Celles de l'assistant"
+          }
+        }
+      }
+    },
+    "The compute image is not checked yet: the first CANFAR analysis checks it, or Get Ready now" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image de calcul n'est pas encore vérifiée : la première analyse CANFAR la vérifie, ou Préparer maintenant"
           }
         }
       }
@@ -2236,12 +2766,32 @@
         }
       }
     },
+    "the image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l'image"
+          }
+        }
+      }
+    },
     "The image could not be drawn" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'image n'a pas pu être tracée"
+          }
+        }
+      }
+    },
+    "The image is your choice: the analyses run on it, with your allocation." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'image est votre choix : les analyses s'exécutent dessus, avec votre allocation."
           }
         }
       }
@@ -2436,6 +2986,16 @@
         }
       }
     },
+    "too old: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "trop ancien : %@"
+          }
+        }
+      }
+    },
     "Tool" : {
       "localizations" : {
         "fr" : {
@@ -2472,6 +3032,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unités"
+          }
+        }
+      }
+    },
+    "Uses your compute session (%@, %lld cores, %lld GB), starting it when it is stopped: about 1–2 min." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilise votre session de calcul (%@, %lld cœurs, %lld Go), en la démarrant si elle est arrêtée : environ 1 à 2 min."
+          }
+        }
+      }
+    },
+    "Verbinal's analysis package has changed since" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le paquet d'analyses de Verbinal a changé depuis"
+          }
+        }
+      }
+    },
+    "Verbinal's packages" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "les paquets de Verbinal"
+          }
+        }
+      }
+    },
+    "Verified %@, but %@: the next analysis checks it again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifiée %@, mais %@ : la prochaine analyse la vérifie de nouveau."
+          }
+        }
+      }
+    },
+    "Verify Now" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier maintenant"
           }
         }
       }
@@ -2642,6 +3252,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre stockage a déjà un projet « %@ »"
+          }
+        }
+      }
+    },
+    "your ~/.local hides the image's %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "votre ~/.local masque la version %@ de l'image"
+          }
+        }
+      }
+    },
+    "your ~/.local" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "votre ~/.local"
           }
         }
       }

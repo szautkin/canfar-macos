@@ -33,6 +33,8 @@ struct AIComputeSettingsTab: View {
         Form {
             computeImageSection
             resourcesSection
+            // Whether the image is ready for Spec Viewer's analyses (plan 55 2.4).
+            ComputeAnalysesSection()
             // Shared registry + credentials UI (see RegistryCredentialsSection).
             // Only the UI is shared — AI Compute keeps its own service and its
             // own SEPARATE Keychain keystore from Image Discovery, hence the

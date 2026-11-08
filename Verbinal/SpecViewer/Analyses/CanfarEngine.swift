@@ -35,36 +35,44 @@ final class CanfarEngine: AnalysisEngine {
     /// The most of a product brought back from scratch.
     static let maxProductBytes = 64 << 20
 
-    private let compute: RemoteComputeService
-    private let files: any ComputeFiles
-    private let deployer: AnalysisDeployer?
-    private let username: @MainActor () -> String
+    let compute: RemoteComputeService
+    let files: any ComputeFiles
+    let deployer: AnalysisDeployer?
+    /// What is known of each image's environment (plan 55 2.4).
+    let environment: ComputeEnvironment
+    let username: @MainActor () -> String
     private let workplace: @MainActor () -> Workplace
     private let spectra: Spectra
     private let products: Products
+    /// A CADC data file's URL for a check to ask for, from DataLink.
+    let dataURL: @MainActor () async -> String?
     /// How often the run's state, kept here, is looked at while waiting.
-    private let waitStep: Duration
+    let waitStep: Duration
 
     init(compute: RemoteComputeService, files: any ComputeFiles, deployer: AnalysisDeployer?,
-         username: @escaping @MainActor () -> String, workplace: @escaping @MainActor () -> Workplace,
-         spectra: @escaping Spectra, products: @escaping Products, waitStep: Duration = .milliseconds(250)) {
+         environment: ComputeEnvironment, username: @escaping @MainActor () -> String,
+         workplace: @escaping @MainActor () -> Workplace, spectra: @escaping Spectra, products: @escaping Products,
+         dataURL: @escaping @MainActor () async -> String? = { nil }, waitStep: Duration = .milliseconds(250)) {
         self.compute = compute
         self.files = files
         self.deployer = deployer
+        self.environment = environment
         self.username = username
         self.workplace = workplace
         self.spectra = spectra
         self.products = products
+        self.dataURL = dataURL
         self.waitStep = waitStep
     }
 
-    /// Ready once the person is signed in with a compute image chosen; the
-    /// environment's report joins in 2.4.
+    /// Ready once the person is signed in with a compute image chosen —
+    /// unless a report that holds finds what it needs unusable. Unchecked,
+    /// it is ready: its first run checks the environment with it.
     func availability(of descriptor: AnalysisDescriptor) -> AnalysisAvailability {
-        guard deployer != nil else { return .blocked(.noEngine(.canfar)) }
+        guard let deployer else { return .blocked(.noEngine(.canfar)) }
         guard compute.isSignedIn else { return .blocked(.signedOut) }
         guard compute.current.isConfigured else { return .blocked(.noComputeImage) }
-        return .ready
+        return environment.availability(of: descriptor, on: compute.current.image, manifest: deployer.manifestHash)
     }
 
     func run(_ call: AnalysisCall) async throws -> AnalysisEnvelope {
@@ -78,18 +86,25 @@ final class CanfarEngine: AnalysisEngine {
         case .mac: folder = AnalysisRunFolder(workdir: "\(AnalysisRunFolder.scratch)/\(call.runID)", runID: call.runID)
         }
         try await deployer.ensureDeployed(user)
+        // Not yet checked, or no longer: the check rides with this run.
+        let image = compute.current.image
+        let withCheck = environment.needsCheck(image, manifest: deployer.manifestHash)
+        if withCheck { environment.begin(image) }
+        defer { if withCheck { environment.end(image) } }
         var envelope: AnalysisEnvelope
         do {
             let inputs = try await send(call, to: folder, as: user)
-            let request = AnalysisRunRequest(call: call, folder: folder, inputs: inputs)
+            let request = AnalysisRunRequest(call: call, folder: folder, inputs: inputs, check: withCheck,
+                                             dataURL: withCheck ? await dataURL() : nil)
             try await upload(try request.data(), to: folder.home(folder.request), as: user)
-            let package = "\(AnalysisPackage.home)/\(deployer.version)"
-            envelope = try await submit(call, folder, package: package, attempt: 1)
+            envelope = try await submit(call, folder, attempt: 1)
             if envelope.status == .packageChanged {
                 // A file in the person's home was not as deployed: deploy again, once.
                 try await deployer.redeploy(user)
-                envelope = try await submit(call, folder, package: package, attempt: 2)
+                envelope = try await submit(call, folder, attempt: 2)
             }
+            if withCheck { await keepCheck(at: folder.home(folder.check), image: image, as: user) }
+            try settle(envelope, image: image)
             if place == .mac, envelope.status == .ok { try await bringBack(envelope, from: folder, as: user) }
         } catch let failure as AnalysisFailure where failure.code == Self.productNotKept {
             throw failure // its scratch stays: the product is there
@@ -99,6 +114,19 @@ final class CanfarEngine: AnalysisEngine {
         }
         if place == .mac { await clearScratch(folder, as: user) }
         return envelope
+    }
+
+    /// What a failed run says of the environment: packages the check
+    /// found it lacks block it; an import that failed makes the report stale.
+    private func settle(_ envelope: AnalysisEnvelope, image: String) throws {
+        guard envelope.status == .failed, let problem = envelope.problem else { return }
+        if problem.code == "needsPackages" {
+            let needs = (problem.input ?? "").split(separator: ",").map(String.init).filter { !$0.isEmpty }
+            throw AnalysisFailure.blocked(.needs(needs))
+        }
+        if ComputeEnvironment.isImportFailure(problem.text + (envelope.details ?? "")) {
+            environment.markStale(image, .importFailed)
+        }
     }
 
     // MARK: - A project on this Mac (D4)
@@ -167,84 +195,4 @@ final class CanfarEngine: AnalysisEngine {
         return (min(a, b) - hair)...(max(a, b) + hair)
     }
 
-    // MARK: - The run
-
-    /// Sends the stub and waits for what it answers.
-    private func submit(_ call: AnalysisCall, _ folder: AnalysisRunFolder, package: String,
-                        attempt: Int) async throws -> AnalysisEnvelope {
-        let id = attempt == 1 ? "analysis-\(call.runID)" : "analysis-\(call.runID)-\(attempt)"
-        let descriptor = call.descriptor
-        let request = RunCodeContract.Request(
-            id: id, language: "python",
-            code: AnalysisRunRequest.stub(package: package, request: folder.home(folder.request)),
-            timeout_seconds: Self.timeout(of: descriptor))
-        let purpose = ComputeRun.Purpose(analysis: descriptor.id, title: descriptor.title, runID: call.runID,
-                                         workdir: folder.workdir)
-        try await compute.submit(request, by: Initiator.current == .assistant ? .agent : .user,
-                                 purpose: purpose, waitedOn: true)
-        let result = try await finished(id)
-        return try await envelope(of: result, folder, id: id)
-    }
-
-    /// How long a run may take on the session: ten times its usual, at
-    /// least two minutes, within what a session run may have.
-    static func timeout(of descriptor: AnalysisDescriptor) -> Int {
-        RunCodeContract.clampTimeout(max(120, descriptor.usualSeconds.upperBound * 10))
-    }
-
-    /// The run once Remote Compute has settled it: its watcher reads the
-    /// result; this only looks at what it recorded.
-    private func finished(_ id: String) async throws -> ComputeRun {
-        while true {
-            try Task.checkCancellation()
-            if let run = compute.runs.find(id), run.isFinished { return run }
-            try await Task.sleep(for: waitStep)
-        }
-    }
-
-    /// The envelope the package printed, or kept in the run's folder when
-    /// the output was cut short; and why there is none.
-    private func envelope(of run: ComputeRun, _ folder: AnalysisRunFolder, id: String) async throws -> AnalysisEnvelope {
-        let result: RunCodeContract.ResultFile?
-        if case .done(let file) = try await compute.fetchOut(id) { result = file } else { result = nil }
-        let log = result?.decodedStderr.map(Self.tail)
-        var envelope = Self.decode(result?.decodedStdout, truncated: result?.truncated == true)
-        let user = username()
-        if envelope == nil, !user.isEmpty,
-           let kept = try? await files.readFile(username: user, path: folder.home(folder.result), maxBytes: RunCodeContract.maxResultBytes) {
-            envelope = try? JSONDecoder().decode(AnalysisEnvelope.self, from: kept)
-        }
-        guard var envelope else {
-            switch run.state {
-            case "timeout":
-                throw AnalysisFailure.failed(code: "timeout", text: "It took longer than its \(run.timeoutSeconds) s on the session.", details: log)
-            case ComputeRun.noResult:
-                throw AnalysisFailure.failed(code: "noResult", text: "No result came back from the compute session.", details: log)
-            default:
-                throw AnalysisFailure.failed(code: "noEnvelope", text: "The compute session answered without a result.", details: log)
-            }
-        }
-        envelope.details = log
-        return envelope
-    }
-
-    /// The last line of `stdout` that is an envelope, unless it was cut short.
-    static func decode(_ stdout: String?, truncated: Bool) -> AnalysisEnvelope? {
-        guard !truncated, let stdout else { return nil }
-        let line = stdout.split(whereSeparator: \.isNewline).last.map(String.init) ?? ""
-        return try? JSONDecoder().decode(AnalysisEnvelope.self, from: Data(line.utf8))
-    }
-
-    /// The end of a log, where a traceback says what happened.
-    static func tail(_ log: String) -> String {
-        let trimmed = log.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.count > 8000 ? "…" + trimmed.suffix(8000) : trimmed
-    }
-
-    private func upload(_ data: Data, to path: String, as user: String) async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("verbinal-analysis-\(UUID().uuidString)")
-        try data.write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        try await files.uploadFile(username: user, remotePath: path, fileURL: file)
-    }
 }

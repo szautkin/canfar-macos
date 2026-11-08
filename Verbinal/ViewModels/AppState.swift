@@ -599,8 +599,8 @@ final class AppState {
     let researchModel = ResearchModel()
     /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'. Mac only (D10).
     let specViewer = SpecViewerModel()
-    /// The one front to the analyses (plan 55 2.1), over every engine.
-    @ObservationIgnored private(set) lazy var analysisRunner = makeAnalysisRunner()
+    /// The analyses (plan 55 tier 2): the one runner, its engines, what is known of compute.
+    @ObservationIgnored private(set) lazy var analyses = makeAnalyses()
     #endif
     /// Where downloads go: the person's choice (plan 34 F).
     let downloadFolder = DownloadFolderSetting()

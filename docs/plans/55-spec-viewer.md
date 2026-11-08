@@ -1020,6 +1020,71 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     - Remove Verbinal's packages;
   - `verify_compute_env`, `get_compute_env`, `suggest_analysis_images`, `install_analysis_packages`,
     `remove_analysis_packages`.
+  - **Live, 2026-11-08: the package's first run on CANFAR passed.**
+    - Version 1.0.0 was put in the person's `~/.verbinal/analysis/1.0.0/` with Verbinal's own tools
+      (`create_vospace_folder`, `upload_text_to_vospace`, manifest last). Its `check` ran once through
+      `run_code` on `verbinal-execution:0.0.2` (4 cores, 8 GB), with the person's word.
+    - The package found itself intact: the manifest hash `918005…` is the one this build's
+      `AnalysisPackage` makes from the bundle, so the app will not deploy over it.
+    - Python 3.11.15 (`/opt/venv`), with numpy 2.4.6, scipy 1.17.1, astropy 8.0.1, specutils 2.4.0 and
+      photutils 3.0.0, all `ok` and all from the image. The account has a user site for 3.11, and it hides
+      none of them.
+    - numpy's solve works; the folders are writable; the proxy certificate is there; a `HEAD` on the
+      ESPaDOnS file (`raven`) answered 200; the cgroup gives 4 cores and 8 GiB.
+    - **The known answers: 5 of 5 right**, specutils' equivalent width and centroid and photutils' exact
+      aperture among them.
+    - The check took 3.7 s on the session (5.4 s for the run), with a cold start of about 40 s. Its scratch
+      folders were removed in the same run.
+  - Built 2026-11-08 (first part), with 13 more tests:
+    - **`ComputeEnvReport`** is read from the package's answer. A test holds it to the live answer, with
+      the username replaced.
+    - **`ComputeEnvironment`** keeps the reports on this Mac by image (`compute_env_reports.json`,
+      device-only), and never trusts one silently. A report is stale once the package it checked is not
+      the one the app deploys, or once a run fails importing a package. Another image is unverified.
+    - **The check rides with the first analysis.** On an image not yet checked, or whose report is stale,
+      the run asks for the check in its own request (`"check": true`). The report goes to
+      `runs/<id>/check.json`, and a recipe whose packages are unusable is not run (`needsPackages`).
+    - **A report that holds blocks** the analyses it finds lacking. They are never sent.
+    - **Verify now** runs layers 2 and 3 on their own, in a scratch folder of their own that is removed
+      after. The CADC file it asks for is the ESPaDOnS product, found through DataLink with the app's own
+      TAP client, so its URL is the registry's.
+    - **Settings ▸ AI Compute ▸ Analyses** shows ready (verified when), blocked by what, stale and why,
+      or not checked yet. Packages lists each one's version and where it came from, with the known
+      answers. Verify Now says it starts the session.
+    - **Tools:** `get_compute_env` (read) and `verify_compute_env` (a proposal, `allocationSessions`).
+  - Built 2026-11-08 (second part), with 5 more tests, and seen off screen in light and dark:
+    - **Layer 1, before any session.** An image's cached package list (Image Discovery) is read against
+      `requirements.json` as a report labelled "from the image's package list". `AnalysisRequirements`
+      compares versions by the same rule as the session's check, held by the same cases as the
+      package's own tests.
+    - **The images ranked** (`AnalysisImageSuggestion`):
+      - everything present first, then the fewest missing, then newer versions of what is needed, then
+        the images the person has used;
+      - the first is *Recommended* when it has everything;
+      - the person's current image is always listed, never-looked-inside included.
+      - `suggest_analysis_images` says the same to assistants.
+    - **Get Ready for Analyses**, the three steps on one page:
+      - **1 Image:** the list. Choosing a row sets Settings ▸ AI Compute's image, the same setting. An
+        image the session has checked says so ("Checked on the session · has everything").
+      - **2 Readiness:** each package, labelled honestly as from the package list or checked on the
+        session when; how many analyses are ready; what each blocked one needs; and that the analyses
+        on this Mac need none of this.
+      - **3 Get Ready:** one button, saying what it uses (image, cores, GB, about 1–2 min), then the
+        result: packages checked, known answers tested, Ready verified when, or what is still missing.
+    - **The CANFAR chip** sits at the top of Spec Viewer's detail pane: ready, needs X, not checked,
+      check again, or choose an image. A click opens the sheet. Signed out, it is not there (D15). Settings ▸
+      Analyses opens the sheet too (Get Ready for Analyses…), in the main window.
+    - The sheet is registered as an openable (`open_ui`). "Verify" joined the change log's verbs, which
+      `verify_compute_env` needed.
+  - **Seen live, 2026-11-08** (build `adc81f8f+`): Settings ▸ AI Compute ▸ Analyses says "Not checked
+    yet: the first analysis checks it, or Verify Now". That is honest: the hand check above went around
+    the app, so the app keeps no report of it.
+  - **Left in 2.4:**
+    - the install option and Remove Verbinal's packages (`install_analysis_packages`,
+      `remove_analysis_packages`), with the tick remembered per image;
+    - the user-site fingerprint as a stale trigger;
+    - `get_compute_state.analyses`;
+    - Verify Now pressed in the app, by the person, live.
 - 2.5 First recipe: `spec_fit_line_profile`. Then `spec_normalize_continuum` and `spec_template_redshift`.
 - 2.6 The Inspector: the analyses list grouped by engine, the form, run and cancel, the result, residuals,
   the runs table, *Show code*, *Copy as Python*.

@@ -17,7 +17,7 @@ import types
 import unittest
 
 import support
-from verbinal_analysis import envelope, known_answers, runner
+from verbinal_analysis import envelope, environment, known_answers, runner
 
 FAKE = "spec_fake_measure"
 
@@ -138,6 +138,32 @@ class RunnerTests(unittest.TestCase):
         fake_recipe(lambda request, workdir: seen.append(workdir) or envelope.Result())
         self.answer(self.request(workdir="~/Verbinal-Analysis/HD 12345"))
         self.assertEqual(seen, [os.path.join(home, "Verbinal-Analysis/HD 12345")])
+
+    def test_a_run_asked_to_check_keeps_the_report_beside_it_and_refuses_what_it_lacks(self):
+        ran = []
+        module_needs = ["vafake_not_installed"]
+        fake_recipe(lambda request, workdir: ran.append(1) or envelope.Result())
+        sys.modules[f"verbinal_analysis.recipes.{FAKE}"].NEEDS = module_needs
+        original = environment.requirements
+        environment.requirements = lambda path=None: {"format": 1, "python": "3.0",
+                                                      "packages": [{"name": "vafake_not_installed", "minimum": "1"}]}
+        try:
+            _, answer, _ = self.answer(self.request(check=True, result="runs/r2/result.json"))
+        finally:
+            environment.requirements = original
+        self.assertEqual(answer["status"], "failed")
+        self.assertEqual(answer["problem"], {"code": "needsPackages", "input": "vafake_not_installed",
+                                             "text": "The compute image needs vafake_not_installed."})
+        self.assertEqual(ran, [], "a recipe without its packages is not run")
+        with open(os.path.join(self.runs, "runs", "r2", "check.json"), encoding="utf-8") as handle:
+            kept = json.load(handle)
+        self.assertEqual(kept["environment"]["packages"][0]["status"], "missing")
+
+    def test_a_run_asked_to_check_with_everything_there_runs(self):
+        fake_recipe(lambda request, workdir: envelope.Result().value("flux", 1.0, 0.1, "Jy"))
+        _, answer, _ = self.answer(self.request(check=True, result="runs/r3/result.json"))
+        self.assertEqual(answer["status"], "ok", "it needs nothing the session lacks")
+        self.assertTrue(os.path.exists(os.path.join(self.runs, "runs", "r3", "check.json")))
 
     def test_a_request_that_cannot_be_read_says_so(self):
         out = io.StringIO()

@@ -39,6 +39,8 @@ struct SpecViewerRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { problemBanner }
+        .uiPresented("Get Ready for Analyses", .sheet, isPresented: Bindable(model).getReadyPresented)
+        .sheet(isPresented: Bindable(model).getReadyPresented) { GetReadySheet { model.getReadyPresented = false } }
         .uiPresented("New Project", .sheet, isPresented: Bindable(model).newProjectPresented)
         .sheet(isPresented: Bindable(model).newProjectPresented) { SpecNewProjectSheet(model: model) { model.newProjectPresented = false } }
         .uiPresented("Copy the Project to Your CANFAR Storage?", .confirmation, isPresented: $confirmingCopy)
@@ -95,17 +97,24 @@ struct SpecViewerRootView: View {
         }
     }
 
-    @ViewBuilder
+    /// One pane: the CANFAR chip above the source's detail (plan 55 2.4).
     private var detail: some View {
-        if let source = model.selected {
-            let actions = marks
-            SpecSourceDetail(source: source, focus: actions.selected, choose: { model.choose($0, of: source.id) }) {
-                SpecMarksSection(filter: Bindable(model).display.markFilter, list: actions.list,
-                                 unit: model.shownSpectralUnit ?? source.spectrum?.spectralUnit ?? .angstroms,
-                                 selected: actions.selected, elsewhere: actions.elsewhere(),
-                                 select: { actions.select($0) }, selectElsewhere: { actions.select($0, in: $1) },
-                                 step: { actions.step(forward: $0) }, rename: { actions.rename($0, $1) },
-                                 remove: { actions.remove($0) })
+        VStack(alignment: .leading, spacing: 0) {
+            CanfarChip { model.getReadyPresented = true }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            if let source = model.selected {
+                let actions = marks
+                SpecSourceDetail(source: source, focus: actions.selected, choose: { model.choose($0, of: source.id) }) {
+                    SpecMarksSection(filter: Bindable(model).display.markFilter, list: actions.list,
+                                     unit: model.shownSpectralUnit ?? source.spectrum?.spectralUnit ?? .angstroms,
+                                     selected: actions.selected, elsewhere: actions.elsewhere(),
+                                     select: { actions.select($0) }, selectElsewhere: { actions.select($0, in: $1) },
+                                     step: { actions.step(forward: $0) }, rename: { actions.rename($0, $1) },
+                                     remove: { actions.remove($0) })
+                }
+            } else {
+                Spacer()
             }
         }
     }

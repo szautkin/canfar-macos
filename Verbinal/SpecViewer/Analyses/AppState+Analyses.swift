@@ -7,15 +7,32 @@
 import Foundation
 import VerbinalKit
 
-/// What the analyses need of the app (plan 55 tier 2): the one runner over
-/// Verbinal's catalogue, with the CANFAR engine on Remote Compute. The
-/// viewer and the tools know only the runner.
+/// The analyses, as the app holds them (plan 55 tier 2): the one runner
+/// the viewer and the tools know, the CANFAR engine behind it, and what is
+/// known of each compute image's environment.
+@MainActor
+final class Analyses {
+    let runner: AnalysisRunner
+    let canfar: CanfarEngine
+    let environment: ComputeEnvironment
+
+    init(runner: AnalysisRunner, canfar: CanfarEngine, environment: ComputeEnvironment) {
+        self.runner = runner
+        self.canfar = canfar
+        self.environment = environment
+    }
+}
+
+/// What the analyses need of the app: Remote Compute, the person's
+/// storage, the viewer's spectra and the open project.
 extension AppState {
-    func makeAnalysisRunner() -> AnalysisRunner {
+    func makeAnalyses() -> Analyses {
         let files = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
+        let environment = ComputeEnvironment()
         let canfar = CanfarEngine(
             compute: remoteCompute, files: files,
             deployer: AnalysisPackage.bundled().map { AnalysisDeployer(files: files, package: $0) },
+            environment: environment,
             username: { [weak self] in self?.username ?? "" },
             workplace: { [weak self] in self?.analysisWorkplace ?? .mac },
             spectra: { [weak self] input in
@@ -27,8 +44,16 @@ extension AppState {
             products: { [weak self] path, data in
                 guard let self else { return }
                 try await self.specViewer.projects.writeFile(data, path)
-            })
-        return AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
+            },
+            dataURL: { [weak self] in await self?.checkDataURL() })
+        let runner = AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
+        return Analyses(runner: runner, canfar: canfar, environment: environment)
+    }
+
+    /// The file a check asks CADC for, as DataLink names it today.
+    func checkDataURL() async -> String? {
+        let links = try? await searchModel.tapClient.fetchDataLinks(publisherID: ComputeEnvironment.knownDataProduct)
+        return links?.directFiles.first?.url.absoluteString
     }
 
     /// Where a CANFAR run's folder goes: the open project's, when it is kept
