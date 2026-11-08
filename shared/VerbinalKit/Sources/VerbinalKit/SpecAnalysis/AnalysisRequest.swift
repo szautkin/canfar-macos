@@ -162,6 +162,37 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
     public let finishedAt: Date
     public let envelope: AnalysisEnvelope
 
+    /// As a project keeps it, `runs/<id>/run.json`: dates as ISO 8601 to the
+    /// millisecond, keys sorted, for a person or a script to read.
+    public func data() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(Self.dateFormatter(fractional: true).string(from: date))
+        }
+        return try encoder.encode(self)
+    }
+
+    /// A record, its dates with or without their fraction of a second.
+    public static func decoded(from data: Data) throws -> AnalysisRun {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let text = try decoder.singleValueContainer().decode(String.self)
+            guard let date = dateFormatter(fractional: true).date(from: text) ?? dateFormatter(fractional: false).date(from: text) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not an ISO 8601 date: \(text)"))
+            }
+            return date
+        }
+        return try decoder.decode(AnalysisRun.self, from: data)
+    }
+
+    private static func dateFormatter(fractional: Bool) -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = fractional ? [.withInternetDateTime, .withFractionalSeconds] : [.withInternetDateTime]
+        return formatter
+    }
+
     public init(call: AnalysisCall, cacheKey: String?, startedAt: Date, finishedAt: Date,
                 envelope: AnalysisEnvelope) {
         id = call.runID

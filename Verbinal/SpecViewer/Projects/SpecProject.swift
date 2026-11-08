@@ -12,7 +12,8 @@ import VerbinalKit
 /// and how they are shown, kept as `project.json` in its folder — in the
 /// person's CANFAR storage, or on this Mac. Marks are not copied in: they
 /// stay with each file (`MarkStore`, by the identity every device shares),
-/// one owner of marks. Runs and products join it with the analyses.
+/// one owner of marks. Its analysis runs are listed here, each one's whole
+/// record in `runs/<id>/run.json` beside it (plan 55 2.3).
 struct SpecProject: Codable, Equatable, Sendable {
     /// One file of the project, by an identity every device shares when it
     /// has one (`vos:`, `caom:`), else its path on the Mac it was added on.
@@ -36,11 +37,60 @@ struct SpecProject: Codable, Equatable, Sendable {
         var lineMedium: Spectrum1D.Medium?
     }
 
+    /// An analysis run of the project, as its runs table lists it; the
+    /// run's provenance and result are its `runs/<id>/run.json`.
+    struct Run: Codable, Equatable, Sendable, Identifiable {
+        let id: String
+        let analysis: String
+        let version: String
+        let engine: String
+        let finishedAt: Date
+        /// Nil when a source had no checksum: kept, never reused.
+        let cacheKey: String?
+        /// Its sources, by identity.
+        let sources: [String]
+
+        init(_ run: AnalysisRun) {
+            id = run.id
+            analysis = run.analysis
+            version = run.version
+            engine = run.engine.rawValue
+            finishedAt = run.finishedAt
+            cacheKey = run.cacheKey
+            sources = run.inputs.map(\.identity)
+        }
+
+        /// Its record, in the project's folder.
+        var record: String { "runs/\(id)/run.json" }
+    }
+
     var format = 1
     var name: String
     var created: Date
     var sources: [Source] = []
     var view = View()
+    var runs: [Run] = []
+
+    init(name: String, created: Date, sources: [Source] = [], view: View = View(), runs: [Run] = []) {
+        self.name = name
+        self.created = created
+        self.sources = sources
+        self.view = view
+        self.runs = runs
+    }
+
+    private enum CodingKeys: String, CodingKey { case format, name, created, sources, view, runs }
+
+    /// A project written before a field was added reads with its default.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        format = try container.decodeIfPresent(Int.self, forKey: .format) ?? 1
+        name = try container.decode(String.self, forKey: .name)
+        created = try container.decode(Date.self, forKey: .created)
+        sources = try container.decodeIfPresent([Source].self, forKey: .sources) ?? []
+        view = try container.decodeIfPresent(View.self, forKey: .view) ?? View()
+        runs = try container.decodeIfPresent([Run].self, forKey: .runs) ?? []
+    }
 }
 
 /// `project.json`: the project and its revision (plan 45's way, no clock):
@@ -97,34 +147,52 @@ struct SpecProjectFile: Equatable, Sendable {
 
     /// `mine` and `theirs` merged from `base` (plan 45's field merge): a
     /// field one side changed takes that side's; one both changed keeps
-    /// storage's. Sources merge one by one, by id, so two devices adding a
-    /// spectrum each keep both; their order is this device's, then theirs.
+    /// storage's. Sources and runs merge one by one, by id, so two devices
+    /// adding a spectrum or running an analysis each keep both. Sources go
+    /// in this device's order, then theirs; runs by when they finished.
     static func merge(base: SpecProject?, mine: SpecProject, theirs: SpecProject) throws -> SpecProject {
         func keyed(_ project: SpecProject?) throws -> [String: JSONValue]? {
             guard let project else { return nil }
             var object = try Self.content(of: project)
-            object["sources"] = .object(try Dictionary(uniqueKeysWithValues: project.sources.map {
-                ($0.id, JSONValue.object(try Self.content(ofSource: $0)))
-            }))
+            object["sources"] = try Self.byID(project.sources)
+            object["runs"] = try Self.byID(project.runs)
             return object
         }
         let merged = SyncMerge.merge(base: try keyed(base), mine: try keyed(mine) ?? [:], theirs: try keyed(theirs) ?? [:]).merged
         var fields = merged
-        var sources: [SpecProject.Source] = []
-        if case .object(let byID)? = merged["sources"] {
-            let order = mine.sources.map(\.id) + theirs.sources.map(\.id).filter { id in !mine.sources.contains { $0.id == id } }
-            for id in order {
-                guard case .object(let source)? = byID[id] else { continue }
-                sources.append(try JSONDecoder().decode(SpecProject.Source.self, from: JSONEncoder().encode(source)))
-            }
-        }
+        let order = mine.sources.map(\.id) + theirs.sources.map(\.id).filter { id in !mine.sources.contains { $0.id == id } }
+        let sources: [SpecProject.Source] = try Self.items(merged["sources"], order: order)
+        let runs: [SpecProject.Run] = try Self.items(merged["runs"], order: (mine.runs + theirs.runs).map(\.id))
         fields["sources"] = .array([])
+        fields["runs"] = .array([])
         var made = try Self.project(from: fields)
         made.sources = sources
+        var seen: Set<String> = []
+        made.runs = runs.filter { seen.insert($0.id).inserted }.sorted { $0.finishedAt < $1.finishedAt }
         return made
     }
 
-    private static func content(ofSource source: SpecProject.Source) throws -> [String: JSONValue] {
-        try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(source))
+    private static func byID<Item: Encodable & Identifiable>(_ items: [Item]) throws -> JSONValue where Item.ID == String {
+        .object(try Dictionary(items.map { ($0.id, try Self.json($0)) }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    private static func items<Item: Decodable>(_ value: JSONValue?, order: [String]) throws -> [Item] {
+        guard case .object(let byID)? = value else { return [] }
+        return try order.compactMap { id in
+            guard let item = byID[id] else { return nil }
+            return try Self.decoded(Item.self, from: item)
+        }
+    }
+
+    private static func json<Item: Encodable>(_ item: Item) throws -> JSONValue {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return try JSONDecoder().decode(JSONValue.self, from: encoder.encode(item))
+    }
+
+    private static func decoded<Item: Decodable>(_ type: Item.Type, from value: JSONValue) throws -> Item {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: JSONEncoder().encode(value))
     }
 }

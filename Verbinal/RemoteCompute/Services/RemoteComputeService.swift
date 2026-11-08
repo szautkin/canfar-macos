@@ -22,6 +22,9 @@ protocol ComputeFiles: Sendable {
     func ensureFolder(username: String, path: String) async throws
     /// The file's first `maxBytes`, or nil when it is not there (404).
     func readFile(username: String, path: String, maxBytes: Int) async throws -> Data?
+    /// Removes the folder at `path` and what it holds: only one Verbinal
+    /// made for itself (an analysis run's scratch, D4).
+    func removeFolder(username: String, path: String) async throws
 }
 
 extension SessionService: ComputeSessions {}
@@ -33,6 +36,10 @@ extension VOSpaceBrowserService: ComputeFiles {
         } catch NetworkError.httpError(404, _) {
             return nil
         }
+    }
+
+    func removeFolder(username: String, path: String) async throws {
+        _ = try await deleteNode(username: username, path: path, recursive: true)
     }
 }
 

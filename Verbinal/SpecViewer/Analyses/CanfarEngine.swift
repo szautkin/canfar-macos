@@ -18,27 +18,43 @@ final class CanfarEngine: AnalysisEngine {
 
     /// The spectrum the viewer reads for a source, as the person sees it.
     typealias Spectra = @MainActor (AnalysisInput) async throws -> Spectrum1D
+    /// Keeps a product brought back from Verbinal's scratch in the project
+    /// on this Mac, by its path in the project (`products/…`).
+    typealias Products = @MainActor (_ path: String, _ data: Data) async throws -> Void
+
+    /// Where a run's folder is.
+    enum Workplace: Equatable, Sendable {
+        /// The open project's folder in storage, from the person's home: the
+        /// run and its products stay there.
+        case storage(String)
+        /// A project on this Mac (D4): the run goes to a scratch folder of its
+        /// own, its products come back, and the folder is removed.
+        case mac
+    }
+
+    /// The most of a product brought back from scratch.
+    static let maxProductBytes = 64 << 20
 
     private let compute: RemoteComputeService
     private let files: any ComputeFiles
     private let deployer: AnalysisDeployer?
     private let username: @MainActor () -> String
-    /// Where runs go, from the person's home: the open project's folder in
-    /// storage, else Verbinal's scratch.
-    private let workdir: @MainActor () -> String
+    private let workplace: @MainActor () -> Workplace
     private let spectra: Spectra
+    private let products: Products
     /// How often the run's state, kept here, is looked at while waiting.
     private let waitStep: Duration
 
     init(compute: RemoteComputeService, files: any ComputeFiles, deployer: AnalysisDeployer?,
-         username: @escaping @MainActor () -> String, workdir: @escaping @MainActor () -> String,
-         spectra: @escaping Spectra, waitStep: Duration = .milliseconds(250)) {
+         username: @escaping @MainActor () -> String, workplace: @escaping @MainActor () -> Workplace,
+         spectra: @escaping Spectra, products: @escaping Products, waitStep: Duration = .milliseconds(250)) {
         self.compute = compute
         self.files = files
         self.deployer = deployer
         self.username = username
-        self.workdir = workdir
+        self.workplace = workplace
         self.spectra = spectra
+        self.products = products
         self.waitStep = waitStep
     }
 
@@ -55,17 +71,61 @@ final class CanfarEngine: AnalysisEngine {
         guard let deployer else { throw AnalysisFailure.blocked(.noEngine(.canfar)) }
         let user = username()
         guard !user.isEmpty else { throw AnalysisFailure.blocked(.signedOut) }
-        let folder = AnalysisRunFolder(workdir: workdir(), runID: call.runID)
+        let place = workplace()
+        let folder: AnalysisRunFolder
+        switch place {
+        case .storage(let project): folder = AnalysisRunFolder(workdir: project, runID: call.runID)
+        case .mac: folder = AnalysisRunFolder(workdir: "\(AnalysisRunFolder.scratch)/\(call.runID)", runID: call.runID)
+        }
         try await deployer.ensureDeployed(user)
-        let inputs = try await send(call, to: folder, as: user)
-        let request = AnalysisRunRequest(call: call, folder: folder, inputs: inputs)
-        try await upload(try request.data(), to: folder.home(folder.request), as: user)
-        let package = "\(AnalysisPackage.home)/\(deployer.version)"
-        let envelope = try await submit(call, folder, package: package, attempt: 1)
-        guard envelope.status == .packageChanged else { return envelope }
-        // A file in the person's home was not as deployed: deploy again, once.
-        try await deployer.redeploy(user)
-        return try await submit(call, folder, package: package, attempt: 2)
+        var envelope: AnalysisEnvelope
+        do {
+            let inputs = try await send(call, to: folder, as: user)
+            let request = AnalysisRunRequest(call: call, folder: folder, inputs: inputs)
+            try await upload(try request.data(), to: folder.home(folder.request), as: user)
+            let package = "\(AnalysisPackage.home)/\(deployer.version)"
+            envelope = try await submit(call, folder, package: package, attempt: 1)
+            if envelope.status == .packageChanged {
+                // A file in the person's home was not as deployed: deploy again, once.
+                try await deployer.redeploy(user)
+                envelope = try await submit(call, folder, package: package, attempt: 2)
+            }
+            if place == .mac, envelope.status == .ok { try await bringBack(envelope, from: folder, as: user) }
+        } catch let failure as AnalysisFailure where failure.code == Self.productNotKept {
+            throw failure // its scratch stays: the product is there
+        } catch {
+            if place == .mac { await clearScratch(folder, as: user) }
+            throw error
+        }
+        if place == .mac { await clearScratch(folder, as: user) }
+        return envelope
+    }
+
+    // MARK: - A project on this Mac (D4)
+
+    static let productNotKept = "productNotKept"
+
+    /// Each product into the project on this Mac. One that cannot come
+    /// fails the run, saying where it still is: a product is never lost.
+    private func bringBack(_ envelope: AnalysisEnvelope, from folder: AnalysisRunFolder, as user: String) async throws {
+        for path in envelope.products.values.sorted() {
+            do {
+                guard let data = try await files.readFile(username: user, path: folder.home(path), maxBytes: Self.maxProductBytes) else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                try await products(path, data)
+            } catch {
+                throw AnalysisFailure.failed(
+                    code: Self.productNotKept,
+                    text: "\(path) could not be brought to this Mac (\(error.localizedDescription)). It is still in your storage, at \(folder.home(path)).",
+                    details: nil)
+            }
+        }
+    }
+
+    /// Removes the run's scratch folder: Verbinal's own, made for this run.
+    private func clearScratch(_ folder: AnalysisRunFolder, as user: String) async {
+        try? await files.removeFolder(username: user, path: folder.workdir)
     }
 
     // MARK: - Sources

@@ -27,7 +27,8 @@ extension SpecViewerModel {
         let view = SpecProject.View(spectralUnit: display.spectralUnit?.label, fluxUnit: display.fluxUnit?.label,
                                     selected: selectedID.flatMap { projectSourceIDs[$0] }, redshift: display.redshift,
                                     lineLists: display.lineLists, lineMedium: display.lineMedium)
-        return SpecProject(name: name, created: created, sources: kept, view: view)
+        // Its runs are the store's, kept as each finishes: the viewer only carries them.
+        return SpecProject(name: name, created: created, sources: kept, view: view, runs: projects.open?.project.runs ?? [])
     }
 
     /// The open project is saved once the edits settle — not on every

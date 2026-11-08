@@ -990,9 +990,23 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     - One reader, so what is fitted is what the person sees: the same variant, units and medium.
     - The viewer reads that spectrum on the Mac anyway, and the band is small.
     - Reading in place (`vos:`, `caom:`) stays for the jobs over many files (2.8, 5.3).
-  - **Left in 2.3:** the run record in the project (`runs/<id>/run.json`), the cache kept with it,
-    products, and removing a Mac project's scratch after its run. Then the live check, with the person's
-    word.
+  - Built 2026-11-09 (second part), with 6 more tests:
+    - **The run record.** A finished run, whichever engine ran it, goes into the open project:
+      - its record, `runs/<id>/run.json`, holds its provenance and what it gave, with dates to the
+        millisecond;
+      - its line in the runs table goes in `project.json`.
+      - The runner keeps every run. The cache key only decides reuse.
+    - **The cache is the project's** (`ProjectRunLog`). An earlier run with the same key is read from its
+      record, also by another app run. With no project open, a run is remembered until the app quits,
+      and a project is never given a run it does not keep.
+    - **Across devices.** Runs merge by id, like sources, so two devices' runs are both kept, in the order
+      they finished. A project written before runs existed still reads. The viewer's own saves carry the
+      runs it did not make.
+    - **A project on this Mac (D4).** Its run gets a scratch folder of its own,
+      `.verbinal/exec/scratch/<id>/`, which is removed after the run. Its products come back into the
+      project's folder first. A product that cannot come back fails the run, saying where it still is, and
+      its scratch stays: a product is never lost.
+  - **Left:** the live check, with the person's word: a deploy to their home and a run on their session.
 - 2.4 Environment verification:
   - the manifest layer;
   - the live layer and the report store;

@@ -279,6 +279,41 @@ final class SpecProjectStore {
         persist()
     }
 
+    // MARK: - Its runs (plan 55 2.3)
+
+    /// Keeps `run` in the open project: its record, `runs/<id>/run.json`,
+    /// beside `project.json`, and its line in the runs table. Nothing is
+    /// written over — each run has its own folder.
+    func keep(_ run: AnalysisRun) async throws {
+        guard let current = open else { return }
+        let entry = SpecProject.Run(run)
+        let place = try place(current.entry.place)
+        let data = try run.data()
+        try await changes.run("save_analysis_run", "the run \(run.id) of \(run.analysis) in the project “\(current.entry.name)”") {
+            try await place.writeFile(data, entry.record, of: current.entry.name)
+        }
+        guard open?.entry == current.entry, let latest = open?.project else { return }
+        var project = latest
+        project.runs.removeAll { $0.id == entry.id }
+        project.runs.append(entry)
+        await save(project)
+    }
+
+    /// The open project's latest run with `key`, read from its record.
+    func run(forCacheKey key: String) async -> AnalysisRun? {
+        guard let current = open, let entry = current.project.runs.last(where: { $0.cacheKey == key }),
+              let place = try? place(current.entry.place),
+              let data = try? await place.readFile(entry.record, of: current.entry.name) else { return nil }
+        return try? AnalysisRun.decoded(from: data)
+    }
+
+    /// Writes a file into the open project's folder: a product brought back
+    /// from a run on CANFAR for a project on this Mac.
+    func writeFile(_ data: Data, _ path: String) async throws {
+        guard let current = open else { throw Problem(.refused, String(localized: "No project is open to keep it in"), retry: false) }
+        try await place(current.entry.place).writeFile(data, path, of: current.entry.name)
+    }
+
     // MARK: - From this Mac to storage
 
     /// The open project can be copied to the person's storage: it is on

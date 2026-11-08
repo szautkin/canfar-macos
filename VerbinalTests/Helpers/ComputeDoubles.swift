@@ -71,6 +71,11 @@ final class FakeComputeFiles: ComputeFiles, @unchecked Sendable {
         if failReads { throw URLError(.userAuthenticationRequired) }
         return lock.withLock { stored[path] }
     }
+
+    private(set) var removedFolders: [String] = []
+    func removeFolder(username: String, path: String) async throws {
+        lock.withLock { removedFolders.append(path) }
+    }
 }
 
 extension Session {

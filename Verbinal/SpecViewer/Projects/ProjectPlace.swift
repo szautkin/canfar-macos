@@ -19,6 +19,11 @@ protocol ProjectPlace: Sendable {
     func write(_ data: Data, _ project: String) async throws
     /// Where `project.json` of `project` is, as the person reads it.
     func location(_ project: String) -> String
+    /// A file of `project`'s folder by its path in it (`runs/<id>/run.json`);
+    /// nil when it is not there.
+    func readFile(_ path: String, of project: String) async throws -> Data?
+    /// Writes a file into `project`'s folder, making its folders first.
+    func writeFile(_ data: Data, _ path: String, of project: String) async throws
 }
 
 /// A place a project can be removed from: this Mac, once the project is
@@ -76,6 +81,17 @@ struct MacProjectPlace: LocalProjectPlace {
     func remove(_ project: String) async throws {
         try FileManager.default.removeItem(at: root.appendingPathComponent(project, isDirectory: true))
     }
+
+    func readFile(_ path: String, of project: String) async throws -> Data? {
+        let url = root.appendingPathComponent(project, isDirectory: true).appendingPathComponent(path)
+        return FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
+    }
+
+    func writeFile(_ data: Data, _ path: String, of project: String) async throws {
+        let url = root.appendingPathComponent(project, isDirectory: true).appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
 }
 
 /// Projects in the person's CANFAR storage: `Verbinal-Analysis/<name>/`
@@ -105,4 +121,16 @@ struct StorageProjectPlace: ProjectPlace {
     }
 
     func location(_ project: String) -> String { Self.path(project) }
+
+    func readFile(_ path: String, of project: String) async throws -> Data? {
+        let full = "\(Self.folder)/\(project)/\(path)"
+        let folder = (full as NSString).deletingLastPathComponent
+        guard let items = try await remote.list(folder),
+              items.contains(where: { $0.name == (full as NSString).lastPathComponent }) else { return nil }
+        return try await remote.read(full)
+    }
+
+    func writeFile(_ data: Data, _ path: String, of project: String) async throws {
+        try await remote.write(data, to: "\(Self.folder)/\(project)/\(path)")
+    }
 }

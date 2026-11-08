@@ -21,10 +21,12 @@ public protocol AnalysisEngine: Sendable {
     func run(_ call: AnalysisCall) async throws -> AnalysisEnvelope
 }
 
-/// Earlier runs, by their cache key: the same analysis, version,
-/// parameters and data give the earlier result at once.
+/// Where finished runs are kept — every one — and found again by their
+/// cache key: the same analysis, version, parameters and data give the
+/// earlier result at once.
 public protocol AnalysisCache: Sendable {
     func run(for key: String) async -> AnalysisRun?
+    /// Keeps a finished run; one without a cache key is kept, never reused.
     func keep(_ run: AnalysisRun) async
 }
 
@@ -116,7 +118,7 @@ public struct AnalysisRunner: Sendable {
             throw .failed(code: problem?.code ?? envelope.status.rawValue, text: problem?.text ?? "", details: envelope.details)
         }
         let run = AnalysisRun(call: call, cacheKey: key, startedAt: started, finishedAt: now(), envelope: envelope)
-        if key != nil { await cache?.keep(run) }
+        await cache?.keep(run)
         return AnalysisOutcome(run: run, reused: false)
     }
 

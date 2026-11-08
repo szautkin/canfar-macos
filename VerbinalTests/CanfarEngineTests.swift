@@ -20,6 +20,9 @@ final class CanfarEngineTests: XCTestCase {
     private var image = "images.canfar.net/p/compute:1"
     private var compute: RemoteComputeService!
     private var package: AnalysisPackage!
+    private var workplace = CanfarEngine.Workplace.storage("Verbinal-Analysis/HD 1")
+    /// Products brought back to a project on this Mac, by path.
+    private var brought: [String: Data] = [:]
 
     override func setUp() async throws {
         arc = FakeArc()
@@ -34,7 +37,8 @@ final class CanfarEngineTests: XCTestCase {
     private func engine(package: AnalysisPackage?? = nil) -> CanfarEngine {
         let deployer = (package ?? self.package).map { AnalysisDeployer(files: arc, package: $0, changes: ChangeLog()) }
         return CanfarEngine(compute: compute, files: arc, deployer: deployer, username: { [unowned self] in user },
-                            workdir: { "Verbinal-Analysis/HD 1" }, spectra: { _ in Self.spectrum }, waitStep: .milliseconds(5))
+                            workplace: { [unowned self] in workplace }, spectra: { _ in Self.spectrum },
+                            products: { [unowned self] path, data in brought[path] = data }, waitStep: .milliseconds(5))
     }
 
     private func runner(_ engine: CanfarEngine) -> AnalysisRunner {
@@ -148,6 +152,38 @@ final class CanfarEngineTests: XCTestCase {
         }
     }
 
+    func testAMacProjectsRunHasAScratchFolderOfItsOwnThatGoesOnceItsProductsAreBack() async throws {
+        workplace = .mac
+        let scratch = ".verbinal/exec/scratch/20261109-104233-0001"
+        arc.answer = { request, store in
+            store("\(request.workdirFromHome)/products/x.ecsv", "# %ECSV 1.0\n")
+            return .printing(FakeArc.envelope(for: request))
+        }
+        let outcome = try await runner(engine()).run(request())
+        XCTAssertTrue(arc.uploadOrder.contains("\(scratch)/runs/20261109-104233-0001/request.json"), "the run in its own scratch")
+        XCTAssertEqual(compute.runs.find("analysis-20261109-104233-0001")?.purpose?.workdir, scratch)
+        XCTAssertEqual(brought, ["products/x.ecsv": Data("# %ECSV 1.0\n".utf8)], "the product, into the project on this Mac")
+        XCTAssertEqual(outcome.run.envelope.products["profile"], "products/x.ecsv")
+        XCTAssertEqual(arc.removed, [scratch], "the scratch removed after it")
+
+        // A product that cannot come back fails the run, saying where it is;
+        // its scratch stays, so it is not lost.
+        arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
+        do {
+            _ = try await runner(engine()).run(request(), rerun: true)
+            XCTFail("the product did not come back")
+        } catch {
+            XCTAssertEqual(error.code, "productNotKept")
+            XCTAssertTrue(error.english.contains("It is still in your storage, at \(scratch)/products/x.ecsv."), error.english)
+        }
+        XCTAssertEqual(arc.removed, [scratch])
+
+        // A run that fails otherwise leaves no scratch behind.
+        arc.answer = { _, _ in .init(status: "timeout") }
+        _ = try? await runner(engine()).run(request(), rerun: true)
+        XCTAssertEqual(arc.removed, [scratch, scratch])
+    }
+
     // MARK: - Before anything is sent
 
     func testABandInAnotherUnitIsTheSpectrumsAndABandOffItIsRefused() async throws {
@@ -185,7 +221,7 @@ final class CanfarEngineTests: XCTestCase {
         let source = try await XCTUnwrapAsync(await state.specViewer.open(url))
         XCTAssertEqual(state.analysisSpectrum(.init(identity: source.identity, name: url.lastPathComponent))?.pointCount, 3)
         XCTAssertNil(state.analysisSpectrum(.init(identity: "caom:HST/none/x.fits", name: "x.fits")), "not open, not sent")
-        XCTAssertEqual(state.analysisWorkdir, AnalysisRunFolder.scratch, "no project in storage: Verbinal's scratch")
+        XCTAssertEqual(state.analysisWorkplace, .mac, "no project in storage: a scratch folder of its own")
         XCTAssertEqual(state.analysisRunner.catalog, .standard)
     }
 
@@ -247,6 +283,14 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
     }
 
     func ensureFolder(username: String, path: String) async throws {}
+
+    private(set) var removed: [String] = []
+    func removeFolder(username: String, path: String) async throws {
+        lock.withLock {
+            removed.append(path)
+            stored = stored.filter { !$0.key.hasPrefix(path + "/") }
+        }
+    }
 
     func readFile(username: String, path: String, maxBytes: Int) async throws -> Data? {
         lock.withLock { stored[path] }

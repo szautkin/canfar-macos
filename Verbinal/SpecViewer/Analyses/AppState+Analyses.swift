@@ -17,21 +17,25 @@ extension AppState {
             compute: remoteCompute, files: files,
             deployer: AnalysisPackage.bundled().map { AnalysisDeployer(files: files, package: $0) },
             username: { [weak self] in self?.username ?? "" },
-            workdir: { [weak self] in self?.analysisWorkdir ?? AnalysisRunFolder.scratch },
+            workplace: { [weak self] in self?.analysisWorkplace ?? .mac },
             spectra: { [weak self] input in
                 guard let spectrum = self?.analysisSpectrum(input) else {
                     throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Spec Viewer.")
                 }
                 return spectrum
+            },
+            products: { [weak self] path, data in
+                guard let self else { return }
+                try await self.specViewer.projects.writeFile(data, path)
             })
-        return AnalysisRunner(catalog: .standard, engines: [canfar])
+        return AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
     }
 
     /// Where a CANFAR run's folder goes: the open project's, when it is kept
-    /// in storage; else Verbinal's scratch (D4), for a project on the Mac.
-    var analysisWorkdir: String {
-        guard let open = specViewer.projects.open, open.entry.place == .storage else { return AnalysisRunFolder.scratch }
-        return "\(StorageProjectPlace.folder)/\(open.entry.name)"
+    /// in storage; else a scratch folder of its own (D4), for one on the Mac.
+    var analysisWorkplace: CanfarEngine.Workplace {
+        guard let open = specViewer.projects.open, open.entry.place == .storage else { return .mac }
+        return .storage("\(StorageProjectPlace.folder)/\(open.entry.name)")
     }
 
     /// The spectrum the viewer reads for `input`: its source by identity,

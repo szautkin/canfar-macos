@@ -263,6 +263,19 @@ final class AnalysisRunnerTests: XCTestCase {
         }
     }
 
+    func testARunsRecordReadsBackToTheMillisecondAndReadsOneWithout() throws {
+        let call = try AnalysisRunner.call(for: request(), of: fit, runID: "r")
+        let run = AnalysisRun(call: call, cacheKey: "k", startedAt: Date(timeIntervalSince1970: 1_794_200_000.123),
+                              finishedAt: Date(timeIntervalSince1970: 1_794_200_001.456), envelope: FixtureEngine.holding(call))
+        let text = String(decoding: try run.data(), as: UTF8.self)
+        XCTAssertTrue(text.contains(#""finishedAt" : "2026-11-09T04:53:21.456Z""#), text)
+        let back = try AnalysisRun.decoded(from: try run.data())
+        XCTAssertEqual(back.finishedAt.timeIntervalSince1970, 1_794_200_001.456, accuracy: 0.0005)
+        XCTAssertEqual(back.envelope, run.envelope)
+        let older = text.replacingOccurrences(of: "21.456Z", with: "21Z")
+        XCTAssertEqual(try AnalysisRun.decoded(from: Data(older.utf8)).finishedAt.timeIntervalSince1970, 1_794_200_001)
+    }
+
     func testARunIDSortsByWhenAndIsAFolderName() {
         let id = AnalysisRunner.runID(at: Date(timeIntervalSince1970: 1_794_200_000))
         XCTAssertNotNil(id.range(of: #"^\d{8}-\d{6}-[0-9a-f]{4}$"#, options: .regularExpression), id)
