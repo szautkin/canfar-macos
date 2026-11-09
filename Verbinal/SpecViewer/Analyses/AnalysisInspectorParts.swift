@@ -204,6 +204,7 @@ struct AnalysisResultView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             values
+            actions
             chart
             ForEach(run.envelope.warnings, id: \.code) { warning in
                 Label(warning.text, systemImage: "exclamationmark.triangle")
@@ -212,25 +213,86 @@ struct AnalysisResultView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(run.envelope.products.sorted(by: { $0.key < $1.key }), id: \.key) { _, path in
-                Label(path, systemImage: "doc").font(.caption).textSelection(.enabled)
+                product(path)
+            }
+            if let problem {
+                Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onChange(of: run.id) { _, _ in copied = false; problem = nil }
+    }
+
+    @State private var copied = false
+    @State private var problem: String?
+
+    /// Copy Values, and the run's folder — in storage or on this Mac.
+    private var actions: some View {
+        HStack(spacing: 8) {
+            Button(copied ? "Copied" : "Copy Values") { copied = appState.copyValues(of: run) }
+                .help("Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table")
+                .pointable("spec.analyses.result.copyValues")
+            switch appState.place(of: run) {
+            case .storage?:
+                Button("Show in Storage") { appState.show(of: run) }
+                    .help("The run's folder: its request, its spectrum, its result and its record")
+                    .pointable("spec.analyses.result.showInStorage")
+            case .mac?:
+                Button("Show in Finder") { appState.show(of: run) }
+                    .help("The run's record, in its project on this Mac")
+                    .pointable("spec.analyses.result.showInFinder")
+            case nil:
+                EmptyView()
+            }
+        }
+        .controlSize(.small)
+    }
+
+    /// A product: its name, saved as a copy where the person chooses, or
+    /// shown where it is kept.
+    private func product(_ path: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label((path as NSString).lastPathComponent, systemImage: "doc")
+                .font(.caption)
+                .textSelection(.enabled)
+                .help(path)
+            if let place = appState.place(of: run) {
+                HStack(spacing: 8) {
+                    Button("Save a Copy…") {
+                        Task {
+                            do { _ = try await appState.saveCopy(of: path, of: run) } catch { problem = Problem(error).message }
+                        }
+                    }
+                    .opens("Save a Copy")
+                    .pointable("spec.analyses.result.saveProduct")
+                    Group {
+                        if case .storage = place {
+                            Button("Show in Storage") { appState.show(path, of: run) }
+                        } else {
+                            Button("Show in Finder") { appState.show(path, of: run) }
+                        }
+                    }
+                    .pointable("spec.analyses.result.showProduct")
+                }
+                .controlSize(.small)
             }
         }
     }
 
-    /// Each value the descriptor declares, a component's in order.
+    /// Each value the descriptor declares, a component's in order, as the
+    /// kit's tables name them (`AnalysisResultTable.keys`).
     private var rows: [(label: String, measured: AnalysisEnvelope.Measured)] {
-        let values = run.envelope.values
-        return descriptor.outputs.flatMap { output -> [(label: String, measured: AnalysisEnvelope.Measured)] in
-            guard case .value = output.kind else { return [] }
-            let title = Analyses.said(output.title)
-            if output.perComponent {
-                let keys = values.keys.filter { $0.hasPrefix(output.name + "_") }
-                    .sorted { (Int($0.split(separator: "_").last ?? "") ?? 0) < (Int($1.split(separator: "_").last ?? "") ?? 0) }
-                return keys.compactMap { key in
-                    values[key].map { (keys.count > 1 ? "\(title) \(key.split(separator: "_").last ?? "")" : title, $0) }
-                }
+        let keys = AnalysisResultTable.keys(run, descriptor)
+        let perComponent = descriptor.outputs.filter(\.perComponent)
+        let components = Set(keys.compactMap { key in
+            perComponent.contains { key.hasPrefix($0.name + "_") } ? key.split(separator: "_").last.map(String.init) : nil
+        })
+        return keys.compactMap { key -> (label: String, measured: AnalysisEnvelope.Measured)? in
+            guard let measured = run.envelope.values[key] else { return nil }
+            if let output = perComponent.first(where: { key.hasPrefix($0.name + "_") }) {
+                let index = String(key.dropFirst(output.name.count + 1))
+                return (components.count > 1 ? "\(Analyses.said(output.title)) \(index)" : Analyses.said(output.title), measured)
             }
-            return values[output.name].map { [(title, $0)] } ?? []
+            return (descriptor.outputs.first { $0.name == key }.map { Analyses.said($0.title) } ?? key, measured)
         }
     }
 

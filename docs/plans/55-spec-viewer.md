@@ -1237,6 +1237,15 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
      provenance, PNG or PDF; values as ECSV or CSV; to the project in storage, or the Mac by choice); Open
      Product (the profile as a source); Show in Storage. The runs list gets them per row, Export All Runs…
      and Delete Run… (confirmed).
+     - 3a, built 2026-11-09 and seen off screen: **Copy Values** (tab-separated with a header, the run's
+       own names: `centre_1`…); **Show in Storage**, or **Show in Finder** for a project on the Mac (the
+       run's folder); each product with **Save a Copy…** and Show. The kit's `AnalysisResultTable` writes
+       one run's values (TSV, CSV, ECSV with the run's provenance as meta) and many runs side by side
+       (for 3c); the result's rows read their order from it.
+     - **Changed: no Open Product.** Spec Viewer draws one spectrum at a time and its text reader takes
+       the flux column only, so the profile opened as a spectrum shows the data without the fit. The
+       figure in Export… shows data, model and residuals together. Drawing the fit over the plot is the
+       person's to decide.
   4. **Verbinal's analysis code in Settings ▸ AI Compute ▸ Analyses:** version, where, unchanged or not
      deployed, Show in Storage, Remove… (asks; deployed again at the next run), older versions to remove.
   5. **Parity:** `get_analysis_code`, `export_analysis_run`, `export_analysis_table`,

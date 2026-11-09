@@ -70,6 +70,26 @@
         }
       }
     },
+    "Copy Values" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier les valeurs"
+          }
+        }
+      }
+    },
+    "Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque valeur avec son σ et son unité, séparées par des tabulations : un tableur les colle en tableau"
+          }
+        }
+      }
+    },
     "In your CANFAR storage, %@/runs/%@/run.json" : {
       "localizations" : {
         "fr" : {
@@ -140,6 +160,16 @@
         }
       }
     },
+    "Open the run's project to save its products" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez le projet de l’exécution pour enregistrer ses produits"
+          }
+        }
+      }
+    },
     "Puts it in Remote Compute's Run code box, without running it" : {
       "localizations" : {
         "fr" : {
@@ -190,12 +220,32 @@
         }
       }
     },
+    "Save a Copy…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer une copie…"
+          }
+        }
+      }
+    },
     "Show Code" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le code"
+          }
+        }
+      }
+    },
+    "Sign in to read your CANFAR storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous pour lire votre stockage CANFAR"
           }
         }
       }
@@ -226,6 +276,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La fonction de la recette sur le spectre de cette exécution, avec ses valeurs et sa graine : elle donne les nombres de l’exécution. C’est votre copie, à modifier ; la recette de Verbinal reste telle quelle."
+          }
+        }
+      }
+    },
+    "The run's folder: its request, its spectrum, its result and its record" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le dossier de l’exécution : sa requête, son spectre, son résultat et son enregistrement"
+          }
+        }
+      }
+    },
+    "The run's record, in its project on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’enregistrement de l’exécution, dans son projet sur ce Mac"
           }
         }
       }
