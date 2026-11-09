@@ -7,6 +7,7 @@
 #if os(macOS)
 import AppKit
 import Observation
+import VerbinalKit
 
 /// Puts hints on screen and keeps them right (plan 27 O): it reads what is
 /// on screen, shows hints on elements of that reading, lays each window's
@@ -165,14 +166,17 @@ final class UIHintPresenter {
         for (number, onWindow) in Dictionary(grouping: hints, by: \.window) {
             guard let window = NSApp.window(withWindowNumber: number) else { continue }
             let hinted = Set(onWindow.map(\.id))
-            let others = lastSnapshot.windows.first { $0.number == number }
-                .map { lastSnapshot.elements(in: $0.index).filter { !hinted.contains($0.id) } } ?? []
+            let all = lastSnapshot.windows.first { $0.number == number }.map { lastSnapshot.elements(in: $0.index) } ?? []
+            let others = all.filter { !hinted.contains($0.id) }
+            // An open menu, hinted items and all: a bubble there hides its items.
+            let menus = UIHintLayout.menuZones(items: all.filter { $0.kind == .menuItem }.map(\.visible),
+                                               bounds: CGRect(origin: .zero, size: window.frame.size))
             let scene = UIHintScene.build(
                 hints: onWindow, sets: store.sets, size: window.frame.size,
                 controls: others.filter(\.kind.keptClear).map(\.visible),
                 images: others.filter { $0.kind == .canvas || ($0.kind == .image && $0.visible.width * $0.visible.height > 40_000) }
                     .map(\.visible),
-                previous: previous, measure: measure)
+                menus: menus, previous: previous, measure: measure)
             for bubble in scene.bubbles {
                 guard let hint = onWindow.first(where: { $0.id == bubble.id }) else { continue }
                 let target = hint.frame.insetBy(dx: -UIHintMeasure.ringOutset, dy: -UIHintMeasure.ringOutset)

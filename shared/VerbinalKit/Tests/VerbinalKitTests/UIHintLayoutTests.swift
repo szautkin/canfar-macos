@@ -116,6 +116,40 @@ final class UIHintLayoutTests: XCTestCase {
         XCTAssertFalse(bubble.frame.intersects(image), "\(bubble)")
     }
 
+    /// A bubble never covers an open menu, nor where its submenus open
+    /// (the person, 2026-11-09: one on Spec Viewer's "Open Project" hid the
+    /// projects it was about) — even when that is the only room.
+    func testABubbleNeverCoversAnOpenMenuOrItsSubmenus() {
+        let window = CGRect(x: 0, y: 0, width: 1162, height: 890)
+        let items = [CGRect(x: 269, y: 105, width: 229, height: 24), CGRect(x: 269, y: 129, width: 229, height: 24),
+                     CGRect(x: 269, y: 153, width: 229, height: 11), CGRect(x: 269, y: 164, width: 229, height: 24)]
+        let zones = UIHintLayout.menuZones(items: items, bounds: window)
+        XCTAssertEqual(zones.first, CGRect(x: 269, y: 105, width: 229, height: 83), "the menu, all its items")
+        XCTAssertEqual(zones.last, CGRect(x: 498, y: 0, width: 240, height: 890), "to its right, the window's height")
+        XCTAssertEqual(UIHintLayout.menuZones(items: [], bounds: window), [])
+
+        let placement = UIHintLayout.place(.init(bounds: window.insetBy(dx: 4, dy: 4), hints: [
+            .init(id: "open", target: items[1].insetBy(dx: -3, dy: -3), bubble: CGSize(width: 220, height: 70)),
+        ], menus: zones))
+        let bubble = try! XCTUnwrap(placement.bubbles["open"], "room to the left of the menu")
+        XCTAssertFalse(zones.contains { $0.intersects(bubble.frame) }, "\(bubble)")
+        XCTAssertEqual(bubble.side, .left)
+
+        // Below the menu is room too: clear of it and of its submenus.
+        let below = UIHintLayout.place(.init(bounds: CGRect(x: 260, y: 0, width: 600, height: 890), hints: [
+            .init(id: "open", target: items[1], bubble: CGSize(width: 220, height: 70)),
+        ], menus: zones))
+        let under = try! XCTUnwrap(below.bubbles["open"])
+        XCTAssertFalse(zones.contains { $0.intersects(under.frame) }, "\(under)")
+
+        // No room but over the menu: the words go to the list, the ring stays.
+        let tight = UIHintLayout.place(.init(bounds: CGRect(x: 260, y: 100, width: 600, height: 100), hints: [
+            .init(id: "open", target: items[1], bubble: CGSize(width: 220, height: 70)),
+        ], menus: zones))
+        XCTAssertNil(tight.bubbles["open"])
+        XCTAssertEqual(tight.listed, ["open"])
+    }
+
     /// Other controls are covered only when there is no empty space.
     func testABubblePrefersEmptySpaceOverControls() {
         let target = CGRect(x: 500, y: 100, width: 80, height: 24)

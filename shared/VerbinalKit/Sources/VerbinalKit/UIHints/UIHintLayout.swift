@@ -15,7 +15,9 @@ import Foundation
 /// **Hard rules** — a spot that breaks one is never used:
 /// 1. bubbles never overlap each other (`gap` apart);
 /// 2. a bubble never covers a hinted element, its own included;
-/// 3. a bubble stays inside the window's visible content.
+/// 3. a bubble stays inside the window's visible content;
+/// 4. a bubble never covers an open menu, nor where its submenus open: there
+///    it hides the very items the hint is about (the person, 2026-11-09).
 ///
 /// **Preferences**, as a cost, lowest wins: covering other controls costs by
 /// the share covered, an image four times as much; the side with the most
@@ -60,14 +62,18 @@ public enum UIHintLayout {
         public let controls: [CGRect]
         /// Images (a FITS or cube canvas): covered last of all.
         public let images: [CGRect]
+        /// Open menus and where their submenus open (`menuZones`): never
+        /// covered.
+        public let menus: [CGRect]
         public let maxBubbles: Int
 
         public init(bounds: CGRect, hints: [Hint], controls: [CGRect] = [], images: [CGRect] = [],
-                    maxBubbles: Int = UIHintLayout.maxBubbles) {
+                    menus: [CGRect] = [], maxBubbles: Int = UIHintLayout.maxBubbles) {
             self.bounds = bounds
             self.hints = hints
             self.controls = controls
             self.images = images
+            self.menus = menus
             self.maxBubbles = maxBubbles
         }
     }
@@ -110,12 +116,14 @@ public enum UIHintLayout {
         let withBubbles = Array(wanting.prefix(input.maxBubbles))
         placement.listed = wanting.dropFirst(input.maxBubbles).map(\.element.id)
 
-        // Spots that keep rules 2 and 3, before any bubble is placed.
+        // Spots that keep rules 2 to 4, before any bubble is placed.
         var open: [Int: [Candidate]] = [:]
         for (index, hint) in withBubbles {
             open[index] = candidates(for: hint, in: input).filter { candidate in
-                input.bounds.contains(candidate.frame)
-                    && !hinted.contains { $0.intersects(candidate.frame.insetBy(dx: -gap, dy: -gap)) }
+                let around = candidate.frame.insetBy(dx: -gap, dy: -gap)
+                return input.bounds.contains(candidate.frame)
+                    && !hinted.contains { $0.intersects(around) }
+                    && !input.menus.contains { $0.intersects(around) }
             }
         }
         let order = withBubbles.map(\.offset).sorted { a, b in
@@ -150,6 +158,16 @@ public enum UIHintLayout {
         placement.listed.sort { (given[$0] ?? 0) < (given[$1] ?? 0) }
         placement.badges = badges(for: placement.listed, input: input, bubbles: placed)
         return placement
+    }
+
+    /// An open menu's items, as the zones no bubble covers: the menu, and
+    /// beside it, as high as the window, where a submenu opens — to its
+    /// right, as the Mac opens them, at least as wide as the menu.
+    public static func menuZones(items: [CGRect], bounds: CGRect) -> [CGRect] {
+        guard let first = items.first else { return [] }
+        let menu = items.dropFirst().reduce(first) { $0.union($1) }
+        let submenus = CGRect(x: menu.maxX, y: bounds.minY, width: max(menu.width, 240), height: bounds.height)
+        return [menu, submenus]
     }
 
     /// Where the hint list goes: docked to a side of the window, the side

@@ -70,7 +70,7 @@ struct UIHintScene: Equatable, Sendable {
     ///   - previous: where each bubble sat relative to its element last time.
     @MainActor
     static func build(hints: [UIHint], sets: [String: UIHintSet], size: CGSize,
-                      controls: [CGRect], images: [CGRect], previous: [String: CGRect],
+                      controls: [CGRect], images: [CGRect], menus: [CGRect] = [], previous: [String: CGRect],
                       measure: UIHintMeasuring) -> UIHintScene {
         var scene = UIHintScene(size: size)
         guard !hints.isEmpty else { return scene }
@@ -89,7 +89,7 @@ struct UIHintScene: Equatable, Sendable {
                               previous: previous[hint.id])
         }
         let placement = UIHintLayout.place(.init(bounds: bounds, hints: layoutHints,
-                                                 controls: controls, images: images))
+                                                 controls: controls, images: images, menus: menus))
         let byID = Dictionary(hints.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         scene.bubbles = hints.compactMap { hint in
             placement.bubbles[hint.id].map { placed in
@@ -109,7 +109,7 @@ struct UIHintScene: Equatable, Sendable {
             numbers[id].map { Badge(id: id, frame: frame, number: $0) }
         }.sorted { $0.number < $1.number }
         if !scene.entries.isEmpty {
-            let keepClear = hints.map(\.frame) + scene.bubbles.map(\.frame) + scene.badges.map(\.frame)
+            let keepClear = hints.map(\.frame) + scene.bubbles.map(\.frame) + scene.badges.map(\.frame) + menus
             let listSize = measure.list(scene.entries, maxHeight: size.height * 0.6)
             scene.listFrame = UIHintLayout.placeList(size: listSize, in: bounds, keepClear: keepClear)
             if scene.listFrame == nil {
