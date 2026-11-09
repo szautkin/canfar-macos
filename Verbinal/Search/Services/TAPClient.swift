@@ -350,13 +350,13 @@ actor TAPClient {
         guard var components = URLComponents(string: TAPConfig.resolverURL) else {
             throw SearchError.networkError("Invalid resolver URL")
         }
-        components.queryItems = [
+        components.setQueryItemsEncodingPlus([
             URLQueryItem(name: "target", value: name),
             URLQueryItem(name: "service", value: service.lowercased()),
             URLQueryItem(name: "format", value: "ascii"),
             URLQueryItem(name: "detail", value: "max"),
             URLQueryItem(name: "cached", value: "true"),
-        ]
+        ])
 
         guard let url = components.url else {
             throw SearchError.networkError("Invalid resolver URL")
@@ -408,10 +408,10 @@ actor TAPClient {
         guard var components = URLComponents(string: TAPConfig.datalinkURL) else {
             throw SearchError.networkError("Invalid DataLink URL")
         }
-        components.queryItems = [
+        components.setQueryItemsEncodingPlus([
             URLQueryItem(name: "id", value: publisherID),
             URLQueryItem(name: "request", value: "downloads-only"),
-        ]
+        ])
 
         guard let url = components.url else {
             throw SearchError.networkError("Invalid DataLink URL")
@@ -450,7 +450,7 @@ actor TAPClient {
     /// Build single-file download URL for an observation.
     static func downloadURL(publisherID: String) -> URL? {
         var components = URLComponents(string: TAPConfig.downloadURL)
-        components?.queryItems = [URLQueryItem(name: "ID", value: publisherID)]
+        components?.setQueryItemsEncodingPlus([URLQueryItem(name: "ID", value: publisherID)])
         return components?.url
     }
 
@@ -464,7 +464,7 @@ actor TAPClient {
             observationURI = publisherID
         }
         var components = URLComponents(string: CADCExternalURLs.caom2uiView)
-        components?.queryItems = [URLQueryItem(name: "ID", value: observationURI)]
+        components?.setQueryItemsEncodingPlus([URLQueryItem(name: "ID", value: observationURI)])
         return components?.url
     }
 

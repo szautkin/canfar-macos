@@ -35,7 +35,9 @@ final class ResearchRecordRepair {
     static let requestSeconds = RequestTimeout.standard
     /// No answer to this many requests, and none before: the archive is
     /// down. With it down, 36 records waited out 18 minutes and the check
-    /// said it had succeeded (plan 21 D3).
+    /// said it had succeeded (plan 21 D3). "It has none" is an answer: a
+    /// record or two the archive has no details for made every launch's
+    /// check fail as "not answering" (found 2026-11-09).
     static let givesUpAfter = 4
     /// Why the app runs the check at all: its rule, for the session log
     /// (plan 23 K).
@@ -81,33 +83,49 @@ final class ResearchRecordRepair {
                                why: Self.rule)
         progress = Progress(done: 0, total: toAsk.count)
         task.stage(String(localized: "\(0) of \(toAsk.count)"))
-        var answered = 0, asked = 0
+        var found = 0, none = 0, silent = 0
         let archive = archive, seconds = Self.requestSeconds
-        await withTaskGroup(of: (UUID, CAOM2Observation?).self) { group in
+        await withTaskGroup(of: (UUID, ArchiveAnswer).self) { group in
             var next = 0
             func ask() {
                 let id = toAsk[next].id, publisherID = toAsk[next].publisherID
                 next += 1
-                group.addTask { (id, await archive.observation(publisherID: publisherID, within: seconds)) }
+                group.addTask { (id, await archive.answer(publisherID: publisherID, within: seconds)) }
             }
             while next < min(Self.concurrentRequests, toAsk.count) { ask() }
-            for await (id, observation) in group {
-                asked += 1
-                if observation != nil { answered += 1 }
-                if store.complete(recordID: id, from: observation) { changed += 1 }
+            for await (id, answer) in group {
+                switch answer {
+                case .observation: found += 1
+                case .none: none += 1
+                case .silent: silent += 1
+                }
+                if store.complete(recordID: id, from: answer.observation) { changed += 1 }
                 progress?.done += 1
                 task.stage(String(localized: "\(progress?.done ?? 0) of \(toAsk.count)"))
-                let archiveDown = answered == 0 && asked >= Self.givesUpAfter
+                let archiveDown = found + none == 0 && silent >= Self.givesUpAfter
                 if next < toAsk.count, !archiveDown { ask() }
             }
         }
-        // An archive that answered for none has not been checked against.
-        if answered == 0 {
-            task.fail(Self.notAnswering)
-        } else {
-            task.succeed(String(localized: "The archive answered for \(answered) of \(toAsk.count)"))
+        switch Self.outcome(found: found, none: none, silent: silent, of: toAsk.count) {
+        case .success(let said): task.succeed(said)
+        case .failure(let failure): task.fail(failure.message)
         }
         return changed
+    }
+
+    /// How a check ended: failed only when the archive answered none at all
+    /// — then it has not been checked against.
+    static func outcome(found: Int, none: Int, silent: Int, of total: Int) -> Result<String, Failure> {
+        if found + none == 0, silent > 0 { return .failure(Failure(notAnswering)) }
+        var said = String(localized: "The archive gave the details of \(found) of \(total)")
+        if none > 0 { said += String(localized: "; it has none for \(none)") }
+        if silent > 0 { said += String(localized: "; no answer for \(silent), asked again at the next sign-in") }
+        return .success(said)
+    }
+
+    struct Failure: Error, Equatable {
+        let message: String
+        init(_ message: String) { self.message = message }
     }
 
     /// Records saved under the slash form, `ivo://cadc.nrc.ca/CFHT/1525350`,

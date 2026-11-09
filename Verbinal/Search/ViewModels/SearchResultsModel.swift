@@ -540,12 +540,12 @@ final class SearchResultsModel {
     func exportURL(format: String) -> URL? {
         guard !adqlQuery.isEmpty else { return nil }
         var components = URLComponents(string: TAPConfig.syncURL)
-        components?.queryItems = [
+        components?.setQueryItemsEncodingPlus([
             URLQueryItem(name: "LANG", value: "ADQL"),
             URLQueryItem(name: "FORMAT", value: format),
             URLQueryItem(name: "QUERY", value: adqlQuery),
             URLQueryItem(name: "MAXREC", value: String(TAPConfig.maxRecords)),
-        ]
+        ])
         return components?.url
     }
 

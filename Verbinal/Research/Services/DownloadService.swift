@@ -137,7 +137,7 @@ actor DownloadService {
         guard var components = URLComponents(string: endpoints.caom2PkgURL) else {
             throw SearchError.networkError("Invalid download URL")
         }
-        components.queryItems = [URLQueryItem(name: "ID", value: publisherID)]
+        components.setQueryItemsEncodingPlus([URLQueryItem(name: "ID", value: publisherID)])
         guard let pkgURL = components.url else {
             throw SearchError.networkError("Invalid download URL")
         }
@@ -304,10 +304,10 @@ actor DownloadService {
         guard var components = URLComponents(string: endpoints.datalinkURL) else {
             return DataLinkResult(thumbnails: [], previews: [], directFiles: [])
         }
-        components.queryItems = [
+        components.setQueryItemsEncodingPlus([
             URLQueryItem(name: "id", value: publisherID),
             URLQueryItem(name: "request", value: "downloads-only"),
-        ]
+        ])
         guard let url = components.url else {
             return DataLinkResult(thumbnails: [], previews: [], directFiles: [])
         }

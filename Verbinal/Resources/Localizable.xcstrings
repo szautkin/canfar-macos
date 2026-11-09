@@ -70,6 +70,26 @@
         }
       }
     },
+    "; it has none for %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " ; elle n’en a aucun pour %lld"
+          }
+        }
+      }
+    },
+    "; no answer for %lld, asked again at the next sign-in" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " ; pas de réponse pour %lld, redemandé à la prochaine connexion"
+          }
+        }
+      }
+    },
     "A different copy is there: the next analysis puts this Verbinal's back." : {
       "localizations" : {
         "fr" : {
@@ -686,6 +706,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lancée sur votre session de calcul par"
+          }
+        }
+      }
+    },
+    "The archive gave the details of %lld of %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’archive a donné les détails de %1$lld sur %2$lld"
           }
         }
       }

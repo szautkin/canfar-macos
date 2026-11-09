@@ -86,12 +86,12 @@ extension AppState {
         default: throw ProposalApplyError.backendError("unsupported format '\(format)'")
         }
         var components = URLComponents(string: TAPConfig.syncURL)
-        components?.queryItems = [
+        components?.setQueryItemsEncodingPlus([
             URLQueryItem(name: "LANG", value: "ADQL"),
             URLQueryItem(name: "FORMAT", value: format),
             URLQueryItem(name: "QUERY", value: adql),
             URLQueryItem(name: "MAXREC", value: String(maxRecords ?? TAPConfig.maxRecords)),
-        ]
+        ])
         guard let url = components?.url else {
             throw ProposalApplyError.backendError("could not build the TAP export URL")
         }

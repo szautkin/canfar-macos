@@ -50,9 +50,33 @@ enum CAOM2ServiceError: Error, LocalizedError {
 protocol ArchiveObservations: Sendable {
     /// What this Mac keeps of it; nil when the archive must be asked.
     func kept(publisherID: String) async -> CAOM2Observation?
-    /// The archive's record, kept on this Mac once had; nil when it did not
-    /// answer within `seconds` — its answer is still kept if it comes later.
-    func observation(publisherID: String, within seconds: TimeInterval) async -> CAOM2Observation?
+    /// What the archive says of it within `seconds`: its record, kept on
+    /// this Mac once had — and still kept if it comes later — or that it has
+    /// none, or nothing at all.
+    func answer(publisherID: String, within seconds: TimeInterval) async -> ArchiveAnswer
+}
+
+extension ArchiveObservations {
+    /// The archive's record; nil when it gave none, whatever the reason.
+    func observation(publisherID: String, within seconds: TimeInterval) async -> CAOM2Observation? {
+        await answer(publisherID: publisherID, within: seconds).observation
+    }
+}
+
+/// What the archive said of one record. "It has none" is an answer — no
+/// such observation, not for this account, an ID it cannot read — and not
+/// the archive being down: Research's check called both "not answering",
+/// and so failed at every launch on a record or two (found 2026-11-09).
+enum ArchiveAnswer: Sendable {
+    case observation(CAOM2Observation)
+    /// It answered, with no record to give; why, in words.
+    case none(String)
+    /// No answer in time, or no connection.
+    case silent
+
+    var observation: CAOM2Observation? {
+        if case .observation(let observation) = self { observation } else { nil }
+    }
 }
 
 actor CAOM2Service: ArchiveObservations {
@@ -77,9 +101,19 @@ actor CAOM2Service: ArchiveObservations {
         return keptObservation(uri)
     }
 
-    func observation(publisherID: String, within seconds: TimeInterval) async -> CAOM2Observation? {
-        await withHardDeadline(seconds: seconds, cancelsWork: false, onDeadline: { nil }) {
-            try? await self.fetch(publisherID: publisherID)
+    func answer(publisherID: String, within seconds: TimeInterval) async -> ArchiveAnswer {
+        await withHardDeadline(seconds: seconds, cancelsWork: false, onDeadline: { .silent }) {
+            do {
+                return .observation(try await self.fetch(publisherID: publisherID))
+            } catch let error as CAOM2ServiceError {
+                switch error {
+                case .transport: return .silent
+                case .serverError(let status, _) where status >= 500: return .silent
+                default: return .none(error.localizedDescription)
+                }
+            } catch {
+                return .silent
+            }
         }
     }
 
@@ -110,7 +144,7 @@ actor CAOM2Service: ArchiveObservations {
         guard var components = URLComponents(string: TAPConfig.metaURL) else {
             throw CAOM2ServiceError.transport(URLError(.badURL))
         }
-        components.queryItems = [URLQueryItem(name: "ID", value: observationURI)]
+        components.setQueryItemsEncodingPlus([URLQueryItem(name: "ID", value: observationURI)])
         guard let url = components.url else {
             throw CAOM2ServiceError.transport(URLError(.badURL))
         }

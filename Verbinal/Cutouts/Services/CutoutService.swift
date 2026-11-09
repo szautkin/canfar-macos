@@ -135,7 +135,7 @@ actor CutoutService {
         guard var components = URLComponents(string: endpoints.datalinkURL) else {
             throw CutoutFailure.noService("the DataLink address is not valid")
         }
-        components.queryItems = [URLQueryItem(name: "id", value: publisherID)]
+        components.setQueryItemsEncodingPlus([URLQueryItem(name: "id", value: publisherID)])
         guard let url = components.url else { throw CutoutFailure.noService("the DataLink address is not valid") }
         var request = URLRequest(url: url)
         request.setValue("application/x-votable+xml", forHTTPHeaderField: "Accept")

@@ -252,20 +252,25 @@ final class ResearchRecordDetailsTests: XCTestCase {
         private let lock = NSLock()
         private var keptAnswers: [String: CAOM2Observation] = [:]
         private let answers: [String: CAOM2Observation]
+        /// Records it answers it has none of: no such observation, an ID it cannot read.
+        private let none: Set<String>
         private(set) var asked: [String] = []
         private(set) var mostAtOnce = 0
         private var atOnce = 0
-        init(answers: [String: CAOM2Observation] = [:], kept: [String: CAOM2Observation] = [:]) {
-            (self.answers, self.keptAnswers) = (answers, kept)
+        init(answers: [String: CAOM2Observation] = [:], kept: [String: CAOM2Observation] = [:], none: Set<String> = []) {
+            (self.answers, self.keptAnswers, self.none) = (answers, kept, none)
         }
         func kept(publisherID: String) async -> CAOM2Observation? { lock.withLock { keptAnswers[publisherID] } }
-        func observation(publisherID: String, within seconds: TimeInterval) async -> CAOM2Observation? {
+        func answer(publisherID: String, within seconds: TimeInterval) async -> ArchiveAnswer {
             lock.withLock { asked.append(publisherID); atOnce += 1; mostAtOnce = max(mostAtOnce, atOnce) }
             try? await Task.sleep(for: .milliseconds(20))
             return lock.withLock {
                 atOnce -= 1
-                if let answer = answers[publisherID] { keptAnswers[publisherID] = answer }
-                return answers[publisherID]
+                if let answer = answers[publisherID] {
+                    keptAnswers[publisherID] = answer
+                    return .observation(answer)
+                }
+                return none.contains(publisherID) ? .none("no such observation") : .silent
             }
         }
     }
@@ -357,7 +362,36 @@ final class ResearchRecordDetailsTests: XCTestCase {
         let partial = TaskRegistry()
         await ResearchRecordRepair(store: some, tasks: partial, archive: FakeArchive(answers: [uBand: caom])).run()
         XCTAssertEqual(partial.tasks.first?.progress, .succeeded)
-        XCTAssertEqual(partial.tasks.first?.message, "The archive answered for 1 of 2")
+        XCTAssertEqual(partial.tasks.first?.message, "The archive gave the details of 1 of 2; no answer for 1, asked again at the next sign-in")
+    }
+
+    /// Found 2026-11-09: the check failed at every launch, "the archive is
+    /// not answering", on the only records left to ask — a slash-form
+    /// duplicate and an ID with a "+" — which the archive answered at once
+    /// that it had nothing for. That is an answer, not the archive down.
+    @MainActor
+    func testARecordTheArchiveHasNoneForIsAnAnswerNotTheArchiveDown() async throws {
+        let (store, file) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let ids = (10...15).map { "ivo://cadc.nrc.ca/CFHT?15732\($0)" }
+        for id in ids { store.save(described(id)) }
+        let registry = TaskRegistry()
+        let archive = FakeArchive(none: Set(ids))
+        await ResearchRecordRepair(store: store, tasks: registry, archive: archive).run()
+        XCTAssertEqual(archive.asked.count, ids.count, "every record asked: the archive is not down")
+        XCTAssertEqual(registry.tasks.first?.progress, .succeeded)
+        XCTAssertEqual(registry.tasks.first?.message, "The archive gave the details of 0 of 6; it has none for 6")
+
+        let caom = try CAOM2Parser.parse(data: try megaPipe())
+        let (mixed, mixedFile) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: mixedFile) }
+        mixed.save(described(uBand))
+        mixed.save(described(ids[0]))
+        mixed.save(described(ids[1]))
+        let said = TaskRegistry()
+        await ResearchRecordRepair(store: mixed, tasks: said, archive: FakeArchive(answers: [uBand: caom], none: [ids[0]])).run()
+        XCTAssertEqual(said.tasks.first?.message,
+                       "The archive gave the details of 1 of 3; it has none for 1; no answer for 1, asked again at the next sign-in")
     }
 
     /// Plan 19 R3: `1525350`, blank in the person's Research, was kept under
