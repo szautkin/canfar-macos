@@ -38,6 +38,52 @@ final class AnalysisRunRecordTests: XCTestCase {
         AnalysisRunner(catalog: .standard, engines: [engine], cache: log, newRunID: { id })
     }
 
+    // MARK: - D18: a run is never lost
+
+    func testARunsProjectIsNamedAfterItsTargetAndNeverTakesANameInUse() {
+        XCTAssertEqual(SpecViewerModel.runProjectName("HD 12345", taken: []), "HD 12345")
+        XCTAssertEqual(SpecViewerModel.runProjectName("hst_o5k_x1d.fits.gz", taken: []), "hst_o5k_x1d", "a file's name without its extensions")
+        XCTAssertEqual(SpecViewerModel.runProjectName("..a/b:c ", taken: []), "a-b-c")
+        XCTAssertEqual(SpecViewerModel.runProjectName("  ", taken: []), "Spectrum")
+        XCTAssertEqual(SpecViewerModel.runProjectName("HD 12345", taken: ["hd 12345", "HD 12345 2"]), "HD 12345 3")
+        XCTAssertNil(SpecProjectStore.problem(with: SpecViewerModel.runProjectName("..a/b:c ", taken: [])))
+    }
+
+    func testWithNoProjectOpenARunMakesOneOfWhatIsOpenAndOpensIt() async throws {
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store())
+        let url = folder.appendingPathComponent("vega.csv")
+        try Data("wavelength [Angstrom],flux\n6550,1\n6560,2\n6570,1\n".utf8).write(to: url)
+        let opened = await model.open(url)
+        let source = try XCTUnwrap(opened)
+
+        let made = try await model.projectForRun(of: source)
+        XCTAssertEqual(made, .init(name: "vega", place: .mac), "signed out: on this Mac")
+        XCTAssertEqual(model.projects.open?.entry, made, "opened, so the runs after it go there too")
+        XCTAssertEqual(model.projects.open?.project.sources.map(\.name), ["vega.csv"], "made of what is open")
+        XCTAssertEqual(model.sources.map(\.id), [source.id], "the person's spectra stay as they were")
+        let again = try await model.projectForRun(of: source)
+        XCTAssertNil(again, "one is open: nothing made")
+
+        model.projects.close()
+        let second = try await model.projectForRun(of: source)
+        XCTAssertEqual(second?.name, "vega 2", "the first is never written over")
+    }
+
+    func testOnlyARunOnCanfarMakesAProjectAndBeforeItRuns() async throws {
+        let state = AppState()
+        var asked: [String] = []
+        state.analyses.projectForRun = { descriptor, _ in
+            asked.append(descriptor.id)
+            return nil
+        }
+        do {
+            _ = try await state.analyses.run(request(), rerun: false)
+            XCTFail("signed out: the run is refused")
+        } catch {
+            XCTAssertEqual(asked, [SpectrumAnalyses.fitLineProfile.id], "asked for its project first")
+        }
+    }
+
     func testAProjectFromBeforeRunsReadsWithNone() throws {
         let old = #"{"created":"2026-11-08T10:00:00Z","format":1,"name":"Old","rev":2,"sources":[],"view":{"lineLists":[],"redshift":0}}"#
         let file = try SpecProjectFile(data: Data(old.utf8))

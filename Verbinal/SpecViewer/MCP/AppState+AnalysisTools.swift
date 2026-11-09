@@ -41,12 +41,14 @@ extension AppState {
             kind: AnalysisTool.proposalKind,
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                let runner = await MainActor.run { self.analyses.runner }
                 do {
-                    let outcome = try await runner.run(request.request, rerun: request.rerun)
-                    return AutoAppliedAck.Extra(id: outcome.run.id, note: AnalysisTools.sentence(outcome))
+                    let ran = try await self.analyses.run(request.request, rerun: request.rerun)
+                    let made = ran.madeProject.map { " " + Analyses.said(made: $0) } ?? ""
+                    return AutoAppliedAck.Extra(id: ran.outcome.run.id, note: AnalysisTools.sentence(ran.outcome) + made)
                 } catch let failure as AnalysisFailure {
                     throw ProposalApplyError.backendError(failure.english)
+                } catch let problem as Problem {
+                    throw ProposalApplyError.backendError(problem.message)
                 }
             },
             activity: activity)]
@@ -132,7 +134,7 @@ extension AppState {
         if let open = specViewer.projects.open {
             kept = "In the project “\(open.entry.name)” (\(open.entry.place == .storage ? "your CANFAR storage" : "this Mac")): runs/<id>/run.json."
         } else {
-            kept = "No project is open: a run is remembered until Verbinal quits. create_spec_project or open_spec_project keeps them."
+            kept = "No project is open: a run on CANFAR makes one named after its spectrum's target (in the person's storage when they have it) and opens it, so its runs are kept there. open_spec_project or create_spec_project first chooses another."
         }
         return AnalysisTools.Listing(analyses: entries, runsKept: kept)
     }

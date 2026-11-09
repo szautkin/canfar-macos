@@ -1197,6 +1197,32 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     again after a restart.
   - Get Ready checks the headless image.
   - The first job-sized recipe is `phot_light_curve`, in 5.3.
+- 2.9 Results and code, on CANFAR first (the person's review, 2026-11-09: "should not we have a way to
+  export/save results? also, the analysis code? how we can see and manage it, not obvious from the side
+  panel"). D18–D20. In this order, each its own commit, tested and seen on screen:
+  1. **A run is never lost (D18).**
+     - Found in the review: with no project open, a CANFAR run's product had nowhere to go, so the run
+       failed at its end ("No project is open to keep it in") and its values were dropped. The Inspector
+       even said runs were kept "until Verbinal quits".
+     - Now a run on CANFAR with no project open first makes one, named after the spectrum's target (its
+       file's name without extensions when it names none), of what is open, in storage when it can be
+       reached, and opens it. A name in use gets a number: an existing project is never written over, nor
+       opened under the person's spectra. The result says "Kept in the new project “…”, in your CANFAR
+       storage", and an assistant's answer says the same.
+     - One path for both (`Analyses.run`): the Inspector's Run and the analysis tools' applier.
+  2. **Show Code**, beside the analysis's title and on each result: a read-only sheet with Recipe (the
+     file that runs, its version, where it is in the person's home, unchanged against the manifest), This
+     run (the request as sent, the stub, the environment) and As Python (a script that reads the run's
+     own input and calls the recipe's function with the same values; Copy, and Open in Remote Compute,
+     which puts it in the editor without running it — D20).
+  3. **The result's actions:** Copy Values; Export… (figure of data, model and residuals with its
+     provenance, PNG or PDF; values as ECSV or CSV; to the project in storage, or the Mac by choice); Open
+     Product (the profile as a source); Show in Storage. The runs list gets them per row, Export All Runs…
+     and Delete Run… (confirmed).
+  4. **Verbinal's analysis code in Settings ▸ AI Compute ▸ Analyses:** version, where, unchanged or not
+     deployed, Show in Storage, Remove… (asks; deployed again at the next run), older versions to remove.
+  5. **Parity:** `get_analysis_code`, `export_analysis_run`, `export_analysis_table`,
+     `remove_analysis_package`; the Show Code sheet openable.
 
 **Tier 3 — native analyses (everyone)**
 - 3.1 `scripts/spec-golden/make_golden.py` and its fixtures; a golden test harness in VerbinalKit.
@@ -1559,7 +1585,8 @@ What changed, and why:
 
 ## Decisions
 
-D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's own choices.
+D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's own choices. D18–D20 were
+recommended and accepted on 2026-11-09.
 
 - **D1. Name and tile.**
   - **Recommended:** *Spec Viewer*, never locked, "Spectra, photometry & SEDs".
@@ -1618,6 +1645,15 @@ D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's
   - All of it in one clear workflow: *Get Ready for Analyses*.
   - The plan installs into Verbinal's own folder for the image, constrained to the image's versions, not
     into `~/.local`.
+
+- **D18. Where a run goes with no project open — decided 2026-11-09.** A run on CANFAR makes a project
+  named after the spectrum's target, of what is open, and opens it; later runs go there too. (Not chosen:
+  Run asking for a project first; one shared "Unsorted" project.)
+- **D19. Changing Verbinal's own recipes — decided 2026-11-09: not in 1.4.3.** An edited copy in the
+  person's home is found and deployed again, which keeps every number reproducible. To change one, the
+  person takes it As Python and runs their copy in Remote Compute. Their own recipes as analyses: later.
+- **D20. As Python opens in Remote Compute — decided 2026-11-09: yes,** beside Copy: in the editor, not
+  run.
 
 ## References: ADASS XXXVI posters (Perth, November 2026)
 

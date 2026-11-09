@@ -98,7 +98,7 @@ final class AnalysisInspectorTests: XCTestCase {
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)], newRunID: { "r1" })
         let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
                                       band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
-        model.start { try await runner.run(request) }
+        model.start { Analyses.Ran(outcome: try await runner.run(request)) }
         XCTAssertTrue(model.running.isWorking)
         for _ in 0..<100 where model.shown == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(model.shown?.id, "r1")
@@ -109,7 +109,7 @@ final class AnalysisInspectorTests: XCTestCase {
             return FixtureEngine.holding(call)
         })
         let waiting = AnalysisRunner(catalog: .standard, engines: [slow], newRunID: { "r2" })
-        model.start { try await waiting.run(request) }
+        model.start { Analyses.Ran(outcome: try await waiting.run(request)) }
         model.cancel()
         XCTAssertEqual(model.running.problem?.kind, .cancelled)
         XCTAssertEqual(model.shown?.id, "r1", "a run stopped waiting for shows nothing new")

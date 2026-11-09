@@ -28,7 +28,8 @@ struct AnalysisInspector: View {
                 }
                 if let run = model.shown, let descriptor = analyses.runner.catalog[run.analysis] {
                     Divider()
-                    AnalysisResultView(run: run, descriptor: descriptor, reused: model.shownReused)
+                    AnalysisResultView(run: run, descriptor: descriptor, reused: model.shownReused,
+                                       madeProject: model.shownMadeProject)
                 }
                 // Signed out with nothing to run here, the one line above is all (D15).
                 if !appState.username.isEmpty || !analyses.runner.catalog.analyses(.native).isEmpty
@@ -278,7 +279,7 @@ struct AnalysisInspector: View {
         if again { parameters["rerun"] = .bool(true) }
         model.start {
             let request = try await state.prepareAnalysis(descriptor, parameters)
-            return try await state.analyses.runner.run(request.request, rerun: request.rerun)
+            return try await state.analyses.run(request.request, rerun: request.rerun)
         }
     }
 }

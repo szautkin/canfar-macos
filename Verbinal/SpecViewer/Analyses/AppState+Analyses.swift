@@ -17,6 +17,14 @@ final class Analyses {
     let environment: ComputeEnvironment
     /// Spec Viewer's Inspector: what the person chose and ran (plan 55 2.6).
     let inspector = AnalysisInspectorModel()
+    /// The project a run is kept in when none is open (D18); nil: none made.
+    var projectForRun: (@MainActor (AnalysisDescriptor, AnalysisRequest) async throws -> SpecProjectStore.Entry?)?
+
+    /// A run, and the project made to keep it when none was open.
+    struct Ran: Equatable, Sendable {
+        let outcome: AnalysisOutcome
+        var madeProject: SpecProjectStore.Entry?
+    }
 
     init(runner: AnalysisRunner, canfar: CanfarEngine, environment: ComputeEnvironment) {
         self.runner = runner
@@ -31,6 +39,23 @@ final class Analyses {
         case .canfar: canfar.availability(of: descriptor)
         case .native: .blocked(.noEngine(.native))
         }
+    }
+
+    /// Runs `request`, for the person and the tools alike: a run on CANFAR
+    /// with no project open first gets one (D18), so what it gives is kept.
+    func run(_ request: AnalysisRequest, rerun: Bool) async throws -> Ran {
+        var made: SpecProjectStore.Entry?
+        if let descriptor = runner.catalog[request.analysis], descriptor.engine.kind == .canfar {
+            made = try await projectForRun?(descriptor, request)
+        }
+        return Ran(outcome: try await runner.run(request, rerun: rerun), madeProject: made)
+    }
+
+    /// A made project, as a run's answer says it.
+    nonisolated static func said(made entry: SpecProjectStore.Entry) -> String {
+        entry.place == .storage
+            ? String(localized: "Kept in the new project “\(entry.name)”, in your CANFAR storage.")
+            : String(localized: "Kept in the new project “\(entry.name)”, on this Mac.")
     }
 
     /// A descriptor's English text in the person's language: each is a key
@@ -64,7 +89,14 @@ extension AppState {
             },
             dataURL: { [weak self] in await self?.checkDataURL() })
         let runner = AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
-        return Analyses(runner: runner, canfar: canfar, environment: environment)
+        let analyses = Analyses(runner: runner, canfar: canfar, environment: environment)
+        analyses.projectForRun = { [weak self] _, request in
+            guard let self else { return nil }
+            let viewer = self.specViewer
+            let source = viewer.sources.first { $0.identity == request.inputs.first?.identity } ?? viewer.selected
+            return try await viewer.projectForRun(of: source)
+        }
+        return analyses
     }
 
     /// The file a check asks CADC for, as DataLink names it today.

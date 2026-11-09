@@ -171,6 +171,8 @@ struct AnalysisResultView: View {
     let run: AnalysisRun
     let descriptor: AnalysisDescriptor
     let reused: Bool
+    /// The project this run made to be kept in, when none was open (D18).
+    var madeProject: SpecProjectStore.Entry?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -183,6 +185,12 @@ struct AnalysisResultView: View {
                 Label("An earlier run of the same data and values, shown again", systemImage: "arrow.uturn.backward.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if let madeProject {
+                Label(Analyses.said(made: madeProject), systemImage: "folder.badge.plus")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             values
             chart
@@ -306,7 +314,7 @@ struct AnalysisRunsSection: View {
                     }
                 }
             } else {
-                Text("Runs are kept in a project; with none open, until Verbinal quits.")
+                Text("Runs are kept in a project. With none open, a run on CANFAR makes one, named after the spectrum's target.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("New Project…") { appState.specViewer.newProjectPresented = true }

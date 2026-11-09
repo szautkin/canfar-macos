@@ -51,6 +51,39 @@ extension SpecViewerModel {
         try await projects.create(projectSnapshot(name: name, created: Date()), in: place)
     }
 
+    /// The project a run on CANFAR is kept in when none is open (plan 55
+    /// D18): one named after the spectrum's target, made of what is open —
+    /// in storage when it can be reached, else on this Mac — and opened, so
+    /// the runs after it go there too. Nil when a project is open. A name
+    /// already taken gets a number: an existing project is never written
+    /// over, nor opened under the person's spectra.
+    func projectForRun(of source: SpecSource?) async throws -> SpecProjectStore.Entry? {
+        guard projects.open == nil else { return nil }
+        await projects.refresh()
+        let place = projects.defaultPlace
+        let taken = projects.entries.filter { $0.place == place }.map(\.name)
+        try await createProject(named: Self.runProjectName(source?.title ?? "", taken: taken), in: place)
+        return projects.open?.entry
+    }
+
+    /// A project's name from a spectrum's target — its file's name without
+    /// extensions when it names none — free among `taken`.
+    nonisolated static func runProjectName(_ title: String, taken: [String]) -> String {
+        var name = title
+        for suffix in [".gz", ".fz", ".fits", ".fit", ".fts", ".csv", ".ecsv", ".txt", ".dat"] where name.lowercased().hasSuffix(suffix) {
+            name = String(name.dropLast(suffix.count))
+        }
+        name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        while name.hasPrefix(".") { name.removeFirst() }
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { name = String(localized: "Spectrum") }
+        let lowered = Set(taken.map { $0.lowercased() })
+        guard lowered.contains(name.lowercased()) else { return name }
+        var number = 2
+        while lowered.contains("\(name) \(number)".lowercased()) { number += 1 }
+        return "\(name) \(number)"
+    }
+
     /// Opens `entry` in place of what is open: each source found by
     /// `locate` (storage, Research, or this Mac), shown as it was. Answers
     /// the sources this Mac could not open — kept in the project.

@@ -26,6 +26,8 @@ final class AnalysisInspectorModel {
     private(set) var shown: AnalysisRun?
     /// Whether the shown run is an earlier one answered again.
     private(set) var shownReused = false
+    /// The project the shown run made to be kept in (D18), said with it.
+    private(set) var shownMadeProject: SpecProjectStore.Entry?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// `parameter`'s value in `analysis`'s form: set, else its default.
@@ -79,16 +81,17 @@ final class AnalysisInspectorModel {
     // MARK: - A run
 
     /// Runs `work`; its outcome becomes the run shown. One at a time.
-    func start(_ work: @escaping @MainActor () async throws -> AnalysisOutcome) {
+    func start(_ work: @escaping @MainActor () async throws -> Analyses.Ran) {
         task?.cancel()
         let attempt = running.begin()
         task = Task { [weak self] in
-            let result: Result<AnalysisOutcome, any Error>
+            let result: Result<Analyses.Ran, any Error>
             do { result = .success(try await work()) } catch { result = .failure(Self.problem(error)) }
             guard let self else { return }
-            if self.running.finish(attempt, with: result), case .success(let outcome) = result {
-                self.shown = outcome.run
-                self.shownReused = outcome.reused
+            if self.running.finish(attempt, with: result.map(\.outcome)), case .success(let ran) = result {
+                self.shown = ran.outcome.run
+                self.shownReused = ran.outcome.reused
+                self.shownMadeProject = ran.madeProject
             }
         }
     }
@@ -105,6 +108,7 @@ final class AnalysisInspectorModel {
     func show(_ run: AnalysisRun) {
         shown = run
         shownReused = false
+        shownMadeProject = nil
     }
 
     /// An analysis's failure as the person reads it: what it said, never a traceback.
