@@ -90,12 +90,18 @@ struct AnalysisRunRequest: Encodable, Equatable {
         return try encoder.encode(self)
     }
 
-    /// The code sent: the package on the path, then its runner on this
-    /// request. Paths are the person's home's, quoted as JSON, which Python
-    /// reads as its own string literals.
+    /// The code sent: what it writes kept the person's alone, the package
+    /// on the path, then its runner on this request. Paths are the person's
+    /// home's, quoted as JSON, which Python reads as its own string literals.
+    ///
+    /// A session writes files anyone may read unless told otherwise, and
+    /// storage shows them public (found live, 2026-11-09: a run's
+    /// `result.json` and `products/` were, its request and record, written
+    /// through storage, were not) — hence the umask.
     static func stub(package: String, request: String) -> String {
         """
         import os, sys
+        os.umask(0o077)
         sys.path.insert(0, os.path.expanduser(\(literal("~/\(package)"))))
         import verbinal_analysis
         sys.exit(verbinal_analysis.main(os.path.expanduser(\(literal("~/\(request)")))))

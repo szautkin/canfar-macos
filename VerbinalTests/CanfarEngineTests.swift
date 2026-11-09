@@ -348,7 +348,8 @@ final class CanfarEngineTests: XCTestCase {
     func testTheStubQuotesItsPathsAsPythonReadsThem() {
         let stub = AnalysisRunRequest.stub(package: ".verbinal/analysis/1.0.0", request: #"Verbinal-Analysis/M "31"/runs/r/request.json"#)
         XCTAssertTrue(stub.contains(#"os.path.expanduser("~/Verbinal-Analysis/M \"31\"/runs/r/request.json")"#), stub)
-        XCTAssertEqual(stub.split(separator: "\n").count, 4)
+        XCTAssertEqual(stub.split(separator: "\n").count, 5)
+        XCTAssertTrue(stub.contains("os.umask(0o077)\n"), "what it writes is the person's alone: a session's files are public otherwise")
     }
 }
 
