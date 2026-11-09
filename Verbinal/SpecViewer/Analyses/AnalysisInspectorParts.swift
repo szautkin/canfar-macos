@@ -231,6 +231,9 @@ struct AnalysisResultView: View {
             Button(copied ? "Copied" : "Copy Values") { copied = appState.copyValues(of: run) }
                 .help("Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table")
                 .pointable("spec.analyses.result.copyValues")
+            Button("Export…") { appState.analyses.inspector.exporting = run }
+                .help("A figure of the data, the model and the residuals, or the values: into the project, or onto this Mac")
+                .pointable("spec.analyses.result.export", opens: "Export Result")
             switch appState.place(of: run) {
             case .storage?:
                 Button("Show in Storage") { appState.show(of: run) }
@@ -262,8 +265,7 @@ struct AnalysisResultView: View {
                             do { _ = try await appState.saveCopy(of: path, of: run) } catch { problem = Problem(error).message }
                         }
                     }
-                    .opens("Save a Copy")
-                    .pointable("spec.analyses.result.saveProduct")
+                    .pointable("spec.analyses.result.saveProduct", opens: "Save a Copy")
                     Group {
                         if case .storage = place {
                             Button("Show in Storage") { appState.show(path, of: run) }
@@ -278,9 +280,12 @@ struct AnalysisResultView: View {
         }
     }
 
+    private var rows: [(label: String, measured: AnalysisEnvelope.Measured)] { Self.rows(run, descriptor) }
+
     /// Each value the descriptor declares, a component's in order, as the
-    /// kit's tables name them (`AnalysisResultTable.keys`).
-    private var rows: [(label: String, measured: AnalysisEnvelope.Measured)] {
+    /// kit's tables order them (`AnalysisResultTable.keys`), labelled as the
+    /// person reads them: "Centre", or "Centre 2" beside other components.
+    static func rows(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor) -> [(label: String, measured: AnalysisEnvelope.Measured)] {
         let keys = AnalysisResultTable.keys(run, descriptor)
         let perComponent = descriptor.outputs.filter(\.perComponent)
         let components = Set(keys.compactMap { key in
@@ -313,40 +318,8 @@ struct AnalysisResultView: View {
 
     @ViewBuilder
     private var chart: some View {
-        if let model = run.envelope.series["model"], let residuals = run.envelope.series["residuals"], !model.x.isEmpty,
-           let low = model.x.min(), let high = model.x.max(), low < high {
-            let together = model.x == residuals.x
-            Chart {
-                if together {
-                    ForEach(model.x.indices, id: \.self) { index in
-                        PointMark(x: .value("x", model.x[index]), y: .value("flux", model.y[index] + residuals.y[index]))
-                            .symbolSize(6)
-                            .foregroundStyle(Color.gray)
-                    }
-                }
-                ForEach(model.x.indices, id: \.self) { index in
-                    LineMark(x: .value("x", model.x[index]), y: .value("model", model.y[index]))
-                        .foregroundStyle(Color.accentColor)
-                }
-            }
-            // The band's own range, not from zero: the line fills the chart.
-            .chartXScale(domain: low...high)
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartYAxis { AxisMarks(position: .leading) }
-            .frame(height: 150)
-            .accessibilityLabel(Text("The data and the fitted model"))
-            Chart {
-                RuleMark(y: .value("zero", 0)).foregroundStyle(.tertiary)
-                ForEach(residuals.x.indices, id: \.self) { index in
-                    PointMark(x: .value("x", residuals.x[index]), y: .value("residual", residuals.y[index]))
-                        .symbolSize(6)
-                        .foregroundStyle(Color.gray)
-                }
-            }
-            .chartXScale(domain: low...high)
-            .chartYAxis { AxisMarks(position: .leading) }
-            .frame(height: 70)
-            .accessibilityLabel(Text("The residuals"))
+        if let drawn = AnalysisFitChart.drawable(run.envelope) {
+            AnalysisFitChart(model: drawn.model, residuals: drawn.residuals)
         }
     }
 }

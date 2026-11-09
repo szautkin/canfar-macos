@@ -185,6 +185,9 @@ every later agent is told; **read** = pure data.
 | The Inspector's runs table, and a run's result | `list_analysis_runs`, `get_analysis_run` (`series`) | read |
 | Show Code: the recipe, a package file, a run's record and the run as Python | `get_analysis_code` (`run`, `file`); `open_ui` "Analysis Code" shows it | read |
 | Show Code ▸ Open in Remote Compute | `set_compute_snippet` with `get_analysis_code`'s `python` | live |
+| A result's Copy Values | `get_analysis_run` (`values`, each with σ and unit) | read |
+| A result's Export… (figure or values, into the project or onto the Mac) | `export_analysis_run` (`what`, `format`, `to`) | write (by where: `addToStorage` or `filesOnMac`) |
+| A result's Show in Storage, a product's Show and Save a Copy… | `show_storage_folder` with `list_analysis_runs`' record folder; `download_vospace_file` | live / write |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |

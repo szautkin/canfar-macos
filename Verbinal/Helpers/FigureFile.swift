@@ -42,6 +42,16 @@ enum FigureFile {
         }
     }
 
+    /// `view` as the bytes of a PNG at `scale`×, or of a one-page PDF —
+    /// for a figure kept somewhere other than a file on this Mac.
+    @MainActor
+    static func data<V: View>(_ view: V, as format: Format, scale: CGFloat) throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("figure-\(UUID().uuidString).\(format.rawValue)")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try render(view, as: format, scale: scale, to: url)
+        return try Data(contentsOf: url)
+    }
+
     @MainActor
     private static func render<V: View>(_ view: V, as format: Format, scale: CGFloat, to url: URL) throws {
         switch format {

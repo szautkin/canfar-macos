@@ -46,6 +46,13 @@ struct SpecViewerRootView: View {
         .sheet(item: Bindable(appState.analyses.inspector).code) { request in
             AnalysisCodeSheet(request: request) { appState.analyses.inspector.code = nil }
         }
+        .uiPresented("Export Result", .sheet, isPresented: Binding(get: { appState.analyses.inspector.exporting != nil },
+                                                                    set: { if !$0 { appState.analyses.inspector.exporting = nil } }))
+        .sheet(item: Bindable(appState.analyses.inspector).exporting) { run in
+            if let descriptor = appState.analyses.runner.catalog[run.analysis] {
+                AnalysisExportView(run: run, descriptor: descriptor) { appState.analyses.inspector.exporting = nil }
+            }
+        }
         .uiPresented("New Project", .sheet, isPresented: Bindable(model).newProjectPresented)
         .sheet(isPresented: Bindable(model).newProjectPresented) { SpecNewProjectSheet(model: model) { model.newProjectPresented = false } }
         .uiPresented("Copy the Project to Your CANFAR Storage?", .confirmation, isPresented: $confirmingCopy)

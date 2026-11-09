@@ -139,7 +139,7 @@ public enum AnalysisResultTable {
     static func number(_ value: Double) -> String { SpectrumTable.number(value) }
 
     /// A parameter's value as a cell: numbers as written, a list by `;`.
-    static func text(_ value: JSONValue) -> String {
+    public static func text(_ value: JSONValue) -> String {
         switch value {
         case .null: ""
         case .bool(let flag): flag ? "true" : "false"

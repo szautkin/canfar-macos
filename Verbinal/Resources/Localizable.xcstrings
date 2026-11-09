@@ -50,6 +50,26 @@
         }
       }
     },
+    "A figure of the data, the model and the residuals, or the values: into the project, or onto this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une figure des données, du modèle et des résidus, ou les valeurs : dans le projet, ou sur ce Mac"
+          }
+        }
+      }
+    },
+    "A place on this Mac…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un emplacement sur ce Mac…"
+          }
+        }
+      }
+    },
     "As Python" : {
       "localizations" : {
         "fr" : {
@@ -86,6 +106,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chaque valeur avec son σ et son unité, séparées par des tabulations : un tableur les colle en tableau"
+          }
+        }
+      }
+    },
+    "ECSV — astropy reads it, with the run's provenance" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ECSV — astropy le lit, avec la provenance de l’exécution"
+          }
+        }
+      }
+    },
+    "Energy (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Énergie (%@)"
+          }
+        }
+      }
+    },
+    "Export Result" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter le résultat"
+          }
+        }
+      }
+    },
+    "Flux (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux (%@)"
+          }
+        }
+      }
+    },
+    "Frequency (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquence (%@)"
           }
         }
       }
@@ -180,6 +250,16 @@
         }
       }
     },
+    "Ran with" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécutée avec"
+          }
+        }
+      }
+    },
     "Ran with %@" : {
       "localizations" : {
         "fr" : {
@@ -230,6 +310,26 @@
         }
       }
     },
+    "Save to" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer dans"
+          }
+        }
+      }
+    },
+    "Saved %@, at %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ enregistré, à %@"
+          }
+        }
+      }
+    },
     "Show Code" : {
       "localizations" : {
         "fr" : {
@@ -250,12 +350,42 @@
         }
       }
     },
+    "Spectral axis (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Axe spectral (%@)"
+          }
+        }
+      }
+    },
     "Started on your compute session by" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lancée sur votre session de calcul par"
+          }
+        }
+      }
+    },
+    "The project, in your CANFAR storage (%@/products)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le projet, dans votre stockage CANFAR (%@/products)"
+          }
+        }
+      }
+    },
+    "The project, on this Mac (products)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le projet, sur ce Mac (products)"
           }
         }
       }
@@ -326,6 +456,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recette de Verbinal %@, dans son paquet %@. En lecture seule : chaque exécution vérifie chaque fichier d’après le manifeste du paquet, et le redéploie si l’un d’eux a été modifié."
+          }
+        }
+      }
+    },
+    "Wavelength (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Longueur d’onde (%@)"
+          }
+        }
+      }
+    },
+    "Wavenumber (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre d’onde (%@)"
           }
         }
       }

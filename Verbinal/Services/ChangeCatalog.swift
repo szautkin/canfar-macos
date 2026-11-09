@@ -24,7 +24,8 @@ enum ChangeCatalog {
                           "export_session_log", "get_research_file_from_storage"])
         put(.addToStorage, ["create_vospace_folder", "vospace_mkdir", "upload_text_to_vospace",
                             "upload_file_to_vospace", "upload_to_vospace", "send_research_file_to_storage",
-                            "move_research_files", "create_spec_project", "copy_spec_project_to_storage"])
+                            "move_research_files", "create_spec_project", "copy_spec_project_to_storage",
+                            "export_analysis_run"])
         put(.allocationSessions, ["launch_session", "renew_session", "start_compute", "run_code", "verify_compute_env"])
         // Each CANFAR analysis, from the catalogue: its tool is generated, and so is its kind.
         put(.allocationSessions, AnalysisCatalog.standard.analyses(.canfar).map(\.id))
@@ -50,7 +51,8 @@ enum ChangeCatalog {
 
     /// Tools whose kind is what each call does, not one of the tool's: a
     /// choice on a sync conflict (plan 45), Move To's moves (plan 46).
-    static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_spec_project"]
+    static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_spec_project",
+                                          "export_analysis_run"]
 
     /// The closing sentence of a proposing tool's description: its kind, and
     /// what the person's setting does with it now. Live, plan 46 L8:
@@ -73,7 +75,8 @@ enum ChangeCatalog {
         if proposal.toolName == "move_research_files" {
             return moveKind(of: proposal.payload) ?? .everythingAtOnce
         }
-        if proposal.toolName == "create_spec_project" {
+        // A project made, a run's result exported (plan 55 2.9.3b): by where it is written.
+        if ["create_spec_project", "export_analysis_run"].contains(proposal.toolName) {
             return placeKind(of: proposal.payload) ?? .everythingAtOnce
         }
         return kind(ofTool: proposal.toolName) ?? .everythingAtOnce

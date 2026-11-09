@@ -71,6 +71,8 @@ struct FigureStyle: Equatable {
         /// Spectra keep their own: the FITS viewer's transparent background
         /// turned the person's spectra white on white (2026-11-04).
         static let spec = Keys(prefix: "specExport")
+        /// A Spec Viewer analysis run's figure (plan 55 2.9.3b).
+        static let analysis = Keys(prefix: "analysisExport")
     }
 
     /// The choices last made in a viewer's sheet.

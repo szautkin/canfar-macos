@@ -35,13 +35,28 @@ extension AppState {
                 guard let self else { throw ToolFailureReason.backendError("app state gone") }
                 return try await self.analysisCodeAnswer(args)
             },
+            ExportAnalysisRunTool { [weak self] id in
+                guard let self else { throw ToolFailureReason.backendError("app state gone") }
+                return try await self.analysisRunPlace(id)
+            },
         ]
     }
 
     /// The one applier for every analysis: it runs the request and answers
     /// with the run's id and what it found.
     func makeAnalysisAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
-        [ResultApplier<AnalysisToolRequest>(
+        [ResultApplier<AnalysisExportRequest>(
+            kind: "export_analysis_run",
+            run: { [weak self] request in
+                guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                do {
+                    return try await self.exportAnalysisRun(request)
+                } catch {
+                    throw ProposalApplyError.backendError(Problem(error).message)
+                }
+            },
+            activity: activity),
+         ResultApplier<AnalysisToolRequest>(
             kind: AnalysisTool.proposalKind,
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }

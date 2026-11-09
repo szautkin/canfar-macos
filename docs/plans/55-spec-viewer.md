@@ -1246,6 +1246,18 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
        the flux column only, so the profile opened as a spectrum shows the data without the fit. The
        figure in Export… shows data, model and residuals together. Drawing the fit over the plot is the
        person's to decide.
+     - 3b, built 2026-11-09 and seen off screen: **Export…** on a result (`AnalysisExportView`). A
+       **figure** (`AnalysisFigure`) on every viewer's plate: the data as points, the model, the residuals
+       beneath, axes titled by what the unit measures ("Wavelength (Å)", "Flux (erg s⁻¹ cm⁻² Å⁻¹)"), and a
+       legend of what made it (analysis and version, run, band, each value it ran with, choices by their
+       titles) and what it found (the result's own labels, each value ± σ with its unit), and what it ran
+       with; PNG 2×, 4× or PDF, in its own figure style (`analysisExport`). **Values**: ECSV with the run's
+       provenance in its header, or CSV, previewed. **Save to** the run's project (`products/<run>_figure.png`,
+       `_values.ecsv`; in storage first), or a place on this Mac.
+       - The Inspector's chart and the figure's are one view (`AnalysisFitChart`), in the screen's colours
+         or the figure's ink.
+       - `export_analysis_run` for assistants, from the same code; a proposal whose kind is where it
+         writes (`addToStorage` into a project in storage, `filesOnMac` otherwise), as `create_spec_project`.
   4. **Verbinal's analysis code in Settings ▸ AI Compute ▸ Analyses:** version, where, unchanged or not
      deployed, Show in Storage, Remove… (asks; deployed again at the next run), older versions to remove.
   5. **Parity:** `get_analysis_code`, `export_analysis_run`, `export_analysis_table`,

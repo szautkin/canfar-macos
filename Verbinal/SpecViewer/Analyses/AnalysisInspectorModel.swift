@@ -30,6 +30,8 @@ final class AnalysisInspectorModel {
     private(set) var shownMadeProject: SpecProjectStore.Entry?
     /// Show Code, open on an analysis and the run shown with it (2.9.2).
     var code: AnalysisCodeRequest?
+    /// Export, open on a run (2.9.3b).
+    var exporting: AnalysisRun?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// `parameter`'s value in `analysis`'s form: set, else its default.
