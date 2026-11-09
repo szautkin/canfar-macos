@@ -50,6 +50,46 @@
         }
       }
     },
+    "As Python" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Python"
+          }
+        }
+      }
+    },
+    "Code of “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code de « %@ »"
+          }
+        }
+      }
+    },
+    "In your CANFAR storage, %@/runs/%@/run.json" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans votre stockage CANFAR, %@/runs/%@/run.json"
+          }
+        }
+      }
+    },
+    "Its record, run.json" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son enregistrement, run.json"
+          }
+        }
+      }
+    },
     "Kept in the new project “%@”, in your CANFAR storage." : {
       "localizations" : {
         "fr" : {
@@ -70,12 +110,152 @@
         }
       }
     },
+    "Not kept: no project was open" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non conservée : aucun projet n’était ouvert"
+          }
+        }
+      }
+    },
+    "On this Mac, in the project “%@”, runs/%@/run.json" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ce Mac, dans le projet « %@ », runs/%@/run.json"
+          }
+        }
+      }
+    },
+    "Open in Remote Compute" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir dans Calcul à distance"
+          }
+        }
+      }
+    },
+    "Puts it in Remote Compute's Run code box, without running it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le place dans la zone de code de Calcul à distance, sans l’exécuter"
+          }
+        }
+      }
+    },
+    "Ran with %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécutée avec %@"
+          }
+        }
+      }
+    },
+    "Recipe" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recette"
+          }
+        }
+      }
+    },
+    "Run it, and This Run and As Python show the run's request and its code." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécutez-la, et Cette exécution et En Python montrent la requête de l’exécution et son code."
+          }
+        }
+      }
+    },
     "Runs are kept in a project. With none open, a run on CANFAR makes one, named after the spectrum's target." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les exécutions sont conservées dans un projet. Si aucun n’est ouvert, une exécution sur CANFAR en crée un, nommé d’après la cible du spectre."
+          }
+        }
+      }
+    },
+    "Show Code" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le code"
+          }
+        }
+      }
+    },
+    "Started on your compute session by" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancée sur votre session de calcul par"
+          }
+        }
+      }
+    },
+    "The recipe as it runs, read-only; a run's request, and the run as Python" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La recette telle qu’elle s’exécute, en lecture seule ; la requête d’une exécution, et l’exécution en Python"
+          }
+        }
+      }
+    },
+    "The recipe's function on this run's spectrum, with its values and its seed: it gives the run's numbers. It is your copy to change; Verbinal's recipe stays as it is." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La fonction de la recette sur le spectre de cette exécution, avec ses valeurs et sa graine : elle donne les nombres de l’exécution. C’est votre copie, à modifier ; la recette de Verbinal reste telle quelle."
+          }
+        }
+      }
+    },
+    "This Run" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette exécution"
+          }
+        }
+      }
+    },
+    "This run as Python, its request and its record" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette exécution en Python, sa requête et son enregistrement"
+          }
+        }
+      }
+    },
+    "Verbinal's recipe %@, in its package %@. Read-only: each run checks every file against the package's manifest, and deploys it again if one was changed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recette de Verbinal %@, dans son paquet %@. En lecture seule : chaque exécution vérifie chaque fichier d’après le manifeste du paquet, et le redéploie si l’un d’eux a été modifié."
           }
         }
       }

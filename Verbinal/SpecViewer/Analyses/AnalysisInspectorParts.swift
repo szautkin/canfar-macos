@@ -176,7 +176,18 @@ struct AnalysisResultView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Result").font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Result").font(.headline)
+                Spacer()
+                if descriptor.engine.kind == .canfar {
+                    Button { appState.analyses.inspector.showCode(descriptor.id, run: run, at: .python) } label: {
+                        Label("Show Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+                    .controlSize(.small)
+                    .help("This run as Python, its request and its record")
+                    .pointable("spec.analyses.result.showCode")
+                }
+            }
             Text(String(localized: "\(Analyses.said(descriptor.title)) · \(run.finishedAt.formatted(date: .abbreviated, time: .shortened)) · run \(run.id)"))
                 .font(.caption)
                 .foregroundStyle(.secondary)

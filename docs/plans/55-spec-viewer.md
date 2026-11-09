@@ -1215,6 +1215,24 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
      run (the request as sent, the stub, the environment) and As Python (a script that reads the run's
      own input and calls the recipe's function with the same values; Copy, and Open in Remote Compute,
      which puts it in the editor without running it — D20).
+     - Built 2026-11-09 and seen off screen:
+       - **The descriptor names its recipe's function on arrays** (`.canfar(needs:runs:calls:)`), and each
+         recipe names what it found (`measured(found, source)`), which its own run now uses too: one
+         mapping. A kit test holds the recipe file to both: the function's keywords are the descriptor's
+         parameters.
+       - **The script** is the kit's (`AnalysisPython`): the package the run ran with on the path, the run's
+         own `runs/<id>/inputs/0.ecsv` (or, for a project on the Mac, a file the person exports), the
+         function with every value written out, a spectral one converted from the band's unit by astropy
+         (`u.spectral()`), the run's seed, then each value by name. A Python test holds it to the run's
+         values exactly; it runs on the compute image.
+       - **The sheet** (`AnalysisCodeSheet`): Recipe has a file picker over the whole package (recipe
+         first), with each file's place in the home and SHA-256; This Run has where its record is, what it
+         ran with, the stub that started it and `run.json`; As Python has the script. Copy, Show in Storage
+         (the recipe's folder, or the run's), Open in Remote Compute (D20).
+       - Assistants: `get_analysis_code` (`run`, `file`), read-only, from the same `AnalysisCode`; `open_ui`
+         "Analysis Code" shows the sheet for the analysis chosen.
+     - Live check left: after the person's first run in a storage project, its As Python run in Remote
+       Compute gives the run's numbers.
   3. **The result's actions:** Copy Values; Export… (figure of data, model and residuals with its
      provenance, PNG or PDF; values as ECSV or CSV; to the project in storage, or the Mac by choice); Open
      Product (the profile as a source); Show in Storage. The runs list gets them per row, Export All Runs…

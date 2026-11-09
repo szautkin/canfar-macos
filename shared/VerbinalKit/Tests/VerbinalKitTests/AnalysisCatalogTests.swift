@@ -73,7 +73,7 @@ final class AnalysisCatalogTests: XCTestCase {
     func testAMalformedDescriptorIsNamedWithWhatIsWrong() {
         let bad = AnalysisDescriptor(
             id: "fit_line", version: "1.0", title: "Fit", summary: "No full stop", method: "least squares",
-            area: .spectrum, engine: .canfar(needs: [], runs: .either(jobAboveInputs: 1)), inputs: .oneSpectrum,
+            area: .spectrum, engine: .canfar(needs: [], runs: .either(jobAboveInputs: 1), calls: "fit"), inputs: .oneSpectrum,
             parameters: [
                 .init("band", "Band", .flag(default: false), help: "Clashes."),
                 .init("shape", "Shape", .choice([.init("a", "A"), .init("b", "B")], default: "c"), help: "Bad default."),
@@ -182,6 +182,16 @@ final class AnalysisCatalogTests: XCTestCase {
             XCTAssertTrue(text.contains(#"VERSION = "\#(descriptor.version)""#), "\(descriptor.id): the recipe's VERSION is the descriptor's")
             let needs = descriptor.engine.needs.map { "\"\($0)\"" }.joined(separator: ", ")
             XCTAssertTrue(text.contains("NEEDS = [\(needs)]"), "\(descriptor.id): the recipe's NEEDS are the descriptor's (\(needs))")
+            // Its code as Python calls the function on arrays with the parameters by name, and names what it found.
+            guard case .canfar(_, _, let calls) = descriptor.engine,
+                  let def = text.range(of: "def \(calls)\\(x, y, sigma, [^\n]*\\):\n", options: .regularExpression) else {
+                XCTFail("\(descriptor.id): no def of its function on arrays (x, y, sigma, then keywords)")
+                continue
+            }
+            for parameter in descriptor.parameters {
+                XCTAssertTrue(text[def].contains(" \(parameter.name)="), "\(descriptor.id): \(parameter.name) is a keyword of its function")
+            }
+            XCTAssertTrue(text.contains("def measured(found, source):"), "\(descriptor.id): it names what it found (measured)")
         }
     }
 

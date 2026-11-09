@@ -121,7 +121,18 @@ struct AnalysisInspector: View {
         let problems = model.problems(of: descriptor)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(Analyses.said(descriptor.title)).font(.headline)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(Analyses.said(descriptor.title)).font(.headline)
+                    Spacer()
+                    if descriptor.engine.kind == .canfar {
+                        Button { model.showCode(descriptor.id) } label: {
+                            Label("Show Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                        }
+                        .controlSize(.small)
+                        .help("The recipe as it runs, read-only; a run's request, and the run as Python")
+                        .pointable("spec.analyses.showCode")
+                    }
+                }
                 Text(Analyses.said(descriptor.method)).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

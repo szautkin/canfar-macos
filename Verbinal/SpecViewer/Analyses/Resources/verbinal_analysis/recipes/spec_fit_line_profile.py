@@ -51,16 +51,9 @@ def run(request, workdir):
                         centres=list(parameters.get("centres") or []),
                         draws=int(parameters.get("draws", 200)),
                         seed=request.get("runID", ANALYSIS))
-    x_unit = _unit_text(source.x_unit, "")
-    flux_unit = _unit_text(source.flux_unit, "relative")
-    line_unit = _line_flux_unit(source.flux_unit, source.x_unit)
     result = Result()
-    for index, component in enumerate(found["components"], start=1):
-        result.value(f"centre_{index}", component["centre"], component["centre_sigma"], x_unit)
-        result.value(f"fwhm_{index}", component["fwhm"], component["fwhm_sigma"], x_unit)
-        result.value(f"amplitude_{index}", component["amplitude"], component["amplitude_sigma"], flux_unit)
-        result.value(f"flux_{index}", component["flux"], component["flux_sigma"], line_unit)
-    result.value("chi2r", found["chi2r"])
+    for name, (value, sigma, unit) in measured(found, source).items():
+        result.value(name, value, sigma, unit)
     result.add_series("model", source.x, found["model"])
     result.add_series("residuals", source.x, source.flux - found["model"])
     for code, text in found["warnings"]:
@@ -91,6 +84,23 @@ def run(request, workdir):
 
     result.product("profile", inputs.write_product(workdir, request.get("runID", "run"), "profile", "ecsv", write))
     return result
+
+
+def measured(found, source):
+    """What ``fit_profile`` found, by name, as ``(value, σ, unit)``: each
+    component's centre, FWHM, peak and line flux, numbered, and χ²ᵣ — the
+    values a run answers, and its code as Python prints."""
+    x_unit = _unit_text(source.x_unit, "")
+    flux_unit = _unit_text(source.flux_unit, "relative")
+    line_unit = _line_flux_unit(source.flux_unit, source.x_unit)
+    values = {}
+    for index, component in enumerate(found["components"], start=1):
+        values[f"centre_{index}"] = (component["centre"], component["centre_sigma"], x_unit)
+        values[f"fwhm_{index}"] = (component["fwhm"], component["fwhm_sigma"], x_unit)
+        values[f"amplitude_{index}"] = (component["amplitude"], component["amplitude_sigma"], flux_unit)
+        values[f"flux_{index}"] = (component["flux"], component["flux_sigma"], line_unit)
+    values["chi2r"] = (found["chi2r"], None, None)
+    return values
 
 
 # MARK: - The fit, on arrays

@@ -152,6 +152,48 @@ class FitLineProfileTests(unittest.TestCase):
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
+    def test_its_code_as_python_gives_the_runs_own_values(self):
+        """Show Code's As Python (plan 55 2.9.2): the input read as the script
+        reads it, the function called with the values written out, a centre in
+        nm converted by astropy, the run's seed — the run's numbers exactly."""
+        import astropy.units as u
+        from verbinal_analysis import inputs
+        workdir = tempfile.mkdtemp(prefix="verbinal-python-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r2", "inputs"))
+            y = 1.0 + gaussian(self.x, 2.0, 6563.0, 1.5) + numpy.random.default_rng(3).normal(0, 0.02, self.x.size)
+            lines = ["# %ECSV 1.0", "# ---", "# datatype:",
+                     "# - {name: wavelength, unit: Angstrom, datatype: float64}",
+                     "# - {name: flux, datatype: float64}",
+                     "# - {name: uncertainty, datatype: float64}",
+                     "# schema: astropy-2.0", "wavelength flux uncertainty"]
+            lines += [f"{float(a)!r} {float(b)!r} {0.02!r}" for a, b in zip(self.x, y)]
+            with open(os.path.join(workdir, "runs", "r2", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write("\n".join(lines) + "\n")
+            request = {"runID": "r2", "inputs": [{"table": "runs/r2/inputs/0.ecsv", "name": "x1d.fits"}],
+                       "parameters": {"components": 1, "profile": "gaussian", "continuum": "linear",
+                                      "centres": [6562.5], "draws": 30}}
+            ran = recipe.run(request, workdir).values
+
+            spectrum = inputs.spectrum({"inputs": [{"table": "runs/r2/inputs/0.ecsv"}]}, workdir)
+            found = recipe.fit_profile(
+                spectrum.x, spectrum.flux, spectrum.sigma,
+                components=1,
+                profile="gaussian",
+                continuum="linear",
+                centres=u.Quantity([656.25], "nm").to_value(spectrum.x_unit, equivalencies=u.spectral()),
+                draws=30,
+                seed="r2",
+            )
+            again = recipe.measured(found, spectrum)
+            self.assertEqual(set(again), set(ran))
+            for name, (value, sigma, unit) in again.items():
+                self.assertAlmostEqual(value, ran[name]["value"], places=9, msg=name)
+                if sigma is not None:
+                    self.assertAlmostEqual(sigma, ran[name]["sigma"], places=9, msg=f"{name}: the same draws")
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
     def test_its_known_answer_is_registered_and_right(self):
         from verbinal_analysis import known_answers
         report = known_answers.run([c for c in known_answers.CASES if c[0] == "spec_fit_line_profile"])

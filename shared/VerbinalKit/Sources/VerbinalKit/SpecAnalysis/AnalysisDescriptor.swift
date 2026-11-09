@@ -85,8 +85,10 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         case native(basedOn: String)
         /// A recipe of Verbinal's `verbinal_analysis` package on Remote
         /// Compute. `needs` names packages of its `requirements.json`, which
-        /// alone says their minimum versions.
-        case canfar(needs: [String], runs: Runs)
+        /// alone says their minimum versions. `calls` is the recipe's
+        /// function on arrays — the source's, then the parameters by name —
+        /// which its code as Python calls (plan 55 2.9).
+        case canfar(needs: [String], runs: Runs, calls: String)
 
         public var kind: Kind {
             switch self {
@@ -97,7 +99,7 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
 
         /// The packages it needs on CANFAR; none on this Mac.
         public var needs: [String] {
-            if case .canfar(let needs, _) = self { return needs }
+            if case .canfar(let needs, _, _) = self { return needs }
             return []
         }
     }

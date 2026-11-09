@@ -44,7 +44,7 @@ final class AnalysisToolsTests: XCTestCase {
         XCTAssertEqual(properties, Set(fit.parameters.map(\.name) + ["band", "source", "rerun"]))
         XCTAssertTrue(tool.definition.description.hasPrefix(fit.summary))
         XCTAssertTrue(tool.definition.description.contains("uses the person's allocation"))
-        for name in ["list_analyses", "list_analysis_runs", "get_analysis_run"] {
+        for name in ["list_analyses", "list_analysis_runs", "get_analysis_run", "get_analysis_code"] {
             XCTAssertTrue(tools.contains { $0.name == name }, name)
         }
         XCTAssertEqual(ChangeCatalog.kind(ofTool: fit.id), .allocationSessions)

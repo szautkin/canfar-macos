@@ -183,6 +183,8 @@ every later agent is told; **read** = pure data.
 | The Inspector's Analyses list: each analysis, its engine, and whether it can run now and why not | `list_analyses` | read |
 | The Inspector ▸ an analysis ▸ its form ▸ Run (the source selected, the band selected, each parameter) | the analysis's own tool, named as it is (`spec_fit_line_profile`…), generated from its descriptor: `source`, `band`, its parameters, `rerun` | write (proposal; a CANFAR one uses the allocation) |
 | The Inspector's runs table, and a run's result | `list_analysis_runs`, `get_analysis_run` (`series`) | read |
+| Show Code: the recipe, a package file, a run's record and the run as Python | `get_analysis_code` (`run`, `file`); `open_ui` "Analysis Code" shows it | read |
+| Show Code ▸ Open in Remote Compute | `set_compute_snippet` with `get_analysis_code`'s `python` | live |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |

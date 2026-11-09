@@ -31,6 +31,10 @@ extension AppState {
                 guard let self else { throw ToolFailureReason.backendError("app state gone") }
                 return try await self.analysisRun(args)
             },
+            GetAnalysisCodeTool { [weak self] args in
+                guard let self else { throw ToolFailureReason.backendError("app state gone") }
+                return try await self.analysisCodeAnswer(args)
+            },
         ]
     }
 

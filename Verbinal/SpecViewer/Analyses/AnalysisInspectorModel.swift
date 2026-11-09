@@ -28,6 +28,8 @@ final class AnalysisInspectorModel {
     private(set) var shownReused = false
     /// The project the shown run made to be kept in (D18), said with it.
     private(set) var shownMadeProject: SpecProjectStore.Entry?
+    /// Show Code, open on an analysis and the run shown with it (2.9.2).
+    var code: AnalysisCodeRequest?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// `parameter`'s value in `analysis`'s form: set, else its default.
@@ -102,6 +104,12 @@ final class AnalysisInspectorModel {
         task?.cancel()
         task = nil
         running.fail(Problem(.cancelled, String(localized: "Stopped waiting for the run."), retry: true))
+    }
+
+    /// Opens Show Code on `analysis`, with the run shown when it is one of
+    /// it — at the recipe from the form, at the run as Python from a result.
+    func showCode(_ analysis: String, run: AnalysisRun? = nil, at tab: AnalysisCodeSheet.Tab = .recipe) {
+        code = AnalysisCodeRequest(analysis: analysis, run: run ?? (shown?.analysis == analysis ? shown : nil), tab: tab)
     }
 
     /// Shows an earlier run, from the runs table.

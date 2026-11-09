@@ -28,6 +28,12 @@ extension AppState {
         presentations.register(openable: .init(name: "Get Ready for Analyses", screen: AppMode.specViewer.rawValue) { [weak self] in
             self?.specViewer.getReadyPresented = true
         })
+        // Show Code: the analysis chosen in the Inspector, else the first; the run shown with it.
+        presentations.register(openable: .init(name: "Analysis Code", screen: AppMode.specViewer.rawValue) { [weak self] in
+            guard let self, let analysis = self.analyses.inspector.chosen ?? self.analyses.runner.catalog.analyses(.canfar).first?.id
+            else { return }
+            self.analyses.inspector.showCode(analysis)
+        })
         // The main window, when none shows: closed, minimized or hidden (plan 30 T2).
         presentations.register(openable: .init(name: "Main Window", screen: nil) { [weak self] in
             self?.appWindows?.showMain()

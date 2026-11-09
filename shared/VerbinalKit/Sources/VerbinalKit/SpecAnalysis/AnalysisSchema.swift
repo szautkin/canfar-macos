@@ -60,7 +60,7 @@ public enum AnalysisSchema {
         switch descriptor.engine {
         case .native(let basedOn):
             parts.append("Runs on this Mac, for everyone: a port of `\(basedOn)`, held to it by golden tests.")
-        case .canfar(let needs, let runs):
+        case .canfar(let needs, let runs, _):
             let place: String
             switch runs {
             case .session: place = "on the person's Remote Compute session"

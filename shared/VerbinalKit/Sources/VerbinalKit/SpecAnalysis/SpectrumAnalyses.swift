@@ -19,7 +19,7 @@ public enum SpectrumAnalyses {
         summary: "Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ.",
         method: "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors",
         area: .spectrum,
-        engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session),
+        engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "fit_profile"),
         inputs: .init(.spectrum, band: .required),
         parameters: [
             .init("components", "Components", .integer(range: 1...3, default: 1),

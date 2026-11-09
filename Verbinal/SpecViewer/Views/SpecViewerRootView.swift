@@ -41,6 +41,11 @@ struct SpecViewerRootView: View {
         .overlay(alignment: .top) { problemBanner }
         .uiPresented("Get Ready for Analyses", .sheet, isPresented: Bindable(model).getReadyPresented)
         .sheet(isPresented: Bindable(model).getReadyPresented) { GetReadySheet { model.getReadyPresented = false } }
+        .uiPresented("Analysis Code", .sheet, isPresented: Binding(get: { appState.analyses.inspector.code != nil },
+                                                                    set: { if !$0 { appState.analyses.inspector.code = nil } }))
+        .sheet(item: Bindable(appState.analyses.inspector).code) { request in
+            AnalysisCodeSheet(request: request) { appState.analyses.inspector.code = nil }
+        }
         .uiPresented("New Project", .sheet, isPresented: Bindable(model).newProjectPresented)
         .sheet(isPresented: Bindable(model).newProjectPresented) { SpecNewProjectSheet(model: model) { model.newProjectPresented = false } }
         .uiPresented("Copy the Project to Your CANFAR Storage?", .confirmation, isPresented: $confirmingCopy)

@@ -69,8 +69,11 @@ public struct AnalysisCatalog: Sendable, Equatable {
         if case .native(let basedOn) = descriptor.engine, basedOn.isEmpty {
             problems.append("a native analysis names the function it ports")
         }
-        if case .canfar(_, .either(let above)) = descriptor.engine, above < 2 {
+        if case .canfar(_, .either(let above), _) = descriptor.engine, above < 2 {
             problems.append("a job above \(above) inputs is always a job: say .job")
+        }
+        if case .canfar(_, _, let calls) = descriptor.engine, calls.range(of: #"^[a-z_][a-z0-9_]*$"#, options: .regularExpression) == nil {
+            problems.append("a CANFAR analysis names its recipe's function on arrays")
         }
         problems += parameterProblems(descriptor.parameters)
         problems += outputProblems(descriptor.outputs)
