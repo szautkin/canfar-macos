@@ -61,27 +61,27 @@ extension SpecViewerModel {
         guard projects.open == nil else { return nil }
         await projects.refresh()
         let place = projects.defaultPlace
-        let taken = projects.entries.filter { $0.place == place }.map(\.name)
+        // Taken in either place: a name like another's would read as its copy.
+        let taken = projects.entries.map { SpecProjectStore.keptName($0.name) }
         try await createProject(named: Self.runProjectName(source?.title ?? "", taken: taken), in: place)
         return projects.open?.entry
     }
 
     /// A project's name from a spectrum's target — its file's name without
-    /// extensions when it names none — free among `taken`.
+    /// extensions when it names none — as storage takes it ("NGC 6720
+    /// North" is "NGC_6720_North"), free among `taken`.
     nonisolated static func runProjectName(_ title: String, taken: [String]) -> String {
-        var name = title
+        var name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         for suffix in [".gz", ".fz", ".fits", ".fit", ".fts", ".csv", ".ecsv", ".txt", ".dat"] where name.lowercased().hasSuffix(suffix) {
             name = String(name.dropLast(suffix.count))
         }
-        name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        while name.hasPrefix(".") { name.removeFirst() }
-        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { name = String(localized: "Spectrum") }
+        name = SpecProjectStore.keptName(name)
+        if name.isEmpty { name = SpecProjectStore.keptName(String(localized: "Spectrum")) }
         let lowered = Set(taken.map { $0.lowercased() })
         guard lowered.contains(name.lowercased()) else { return name }
         var number = 2
-        while lowered.contains("\(name) \(number)".lowercased()) { number += 1 }
-        return "\(name) \(number)"
+        while lowered.contains("\(name)_\(number)".lowercased()) { number += 1 }
+        return "\(name)_\(number)"
     }
 
     /// Opens `entry` in place of what is open: each source found by

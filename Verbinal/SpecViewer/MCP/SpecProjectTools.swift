@@ -44,6 +44,13 @@ enum SpecProjectTools {
     struct NameArgs: Decodable, Sendable { let name: String }
     struct NameRequest: Codable, Sendable, Equatable { let name: String }
 
+    /// Whether the project `name` is the one `asked` for: as it is, in any
+    /// case, or as it is kept — "NGC 6720 North" asks for "NGC_6720_North".
+    static func names(_ name: String, _ asked: String) -> Bool {
+        name.caseInsensitiveCompare(asked) == .orderedSame
+            || name.caseInsensitiveCompare(SpecProjectStore.keptName(asked)) == .orderedSame
+    }
+
     /// Where projects can go now — the default place, and why not storage —
     /// and which there are.
     struct Places: Sendable {
@@ -79,7 +86,7 @@ enum SpecProjectTools {
         case .none: "none"
         case .checking: "checking"
         }
-        return Listing(storage: storage, storageNote: store.storageUnavailable,
+        return Listing(storage: storage, storageNote: store.storageUnavailable ?? store.listNote,
                        projects: store.entries.map { .init(name: $0.name, place: $0.place.rawValue) },
                        open: store.open.map { open in
                            Listing.Open(name: open.entry.name, place: open.entry.place.rawValue,
@@ -116,7 +123,7 @@ struct CreateSpecProjectTool: JSONWriteTool {
           "type": "object",
           "required": ["name"],
           "properties": {
-            "name": { "type": "string", "minLength": 1, "description": "Its name, also its folder's: no / or :, not starting with a dot." },
+            "name": { "type": "string", "minLength": 1, "description": "Its name, also its folder's, kept as CANFAR storage takes a name: spaces, accents, / : ; [ ] and the like become _ (\"NGC 6720 North\" is kept as \"NGC_6720_North\"). The proposal says the name kept." },
             "place": { "type": "string", "enum": ["storage", "mac"] }
           },
           "additionalProperties": false
@@ -137,7 +144,7 @@ struct CreateSpecProjectTool: JSONWriteTool {
             place = .storage
         default: throw ToolFailureReason.invalidArgument("place is \"storage\" or \"mac\"")
         }
-        let name = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = SpecProjectStore.keptName(args.name)
         let where_ = place == .storage ? "in your CANFAR storage" : "on this Mac"
         return try ProposalPlan.encoding(
             kind: "create_spec_project",
@@ -155,7 +162,7 @@ struct CopySpecProjectToStorageTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "copy_spec_project_to_storage",
-        description: "Copy a Spec Viewer project kept on this Mac to the person's CANFAR storage (Verbinal-Analysis/<name>/), as their Copy to CANFAR Storage… does — for a project made while they were signed out or had no storage. As the viewer shows it when it is the one open, which then opens from storage. The copy on this Mac stays: remove_spec_project_from_mac removes it, as its own step. Proposal-gated: it adds to the person's storage.",
+        description: "Copy a Spec Viewer project kept on this Mac to the person's CANFAR storage (Verbinal-Analysis/<name>/), as their Copy to CANFAR Storage… does — for a project made while they were signed out or had no storage; one named with a space or an accent goes as the name storage takes (\"NGC 6720 North\" as \"NGC_6720_North\"). As the viewer shows it when it is the one open, which then opens from storage. The copy on this Mac stays: remove_spec_project_from_mac removes it, as its own step. Proposal-gated: it adds to the person's storage.",
         schema: #"""
         {
           "type": "object",
@@ -170,7 +177,7 @@ struct CopySpecProjectToStorageTool: JSONWriteTool {
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         let now = await places()
         if let why = now.storageNote { throw ToolFailureReason.invalidArgument(why) }
-        guard let name = now.entries.first(where: { $0.place == .mac && $0.name.caseInsensitiveCompare(args.name) == .orderedSame })?.name else {
+        guard let name = now.entries.first(where: { $0.place == .mac && SpecProjectTools.names($0.name, args.name) })?.name else {
             throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_spec_projects)")
         }
         guard !now.has(name, .storage) else { throw ToolFailureReason.invalidArgument("The person's storage has a project “\(name)” already") }
@@ -203,10 +210,10 @@ struct RemoveSpecProjectFromMacTool: JSONWriteTool {
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         let now = await places()
-        guard let name = now.entries.first(where: { $0.place == .mac && $0.name.caseInsensitiveCompare(args.name) == .orderedSame })?.name else {
+        guard let name = now.entries.first(where: { $0.place == .mac && SpecProjectTools.names($0.name, args.name) })?.name else {
             throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_spec_projects)")
         }
-        guard now.has(name, .storage) else {
+        guard now.has(name, .storage) || now.has(SpecProjectStore.keptName(name), .storage) else {
             throw ToolFailureReason.invalidArgument("“\(name)” is only on this Mac: copy_spec_project_to_storage first")
         }
         return try ProposalPlan.encoding(kind: "remove_spec_project_from_mac",
@@ -287,7 +294,7 @@ extension AppState {
             let model = await MainActor.run { self.specViewer }
             await model.projects.refresh()
             let entries = await MainActor.run { model.projects.entries }
-            let matching = entries.filter { $0.name.caseInsensitiveCompare(args.name) == .orderedSame
+            let matching = entries.filter { SpecProjectTools.names($0.name, args.name)
                 && (args.place == nil || $0.place.rawValue == args.place) }
             guard let entry = matching.first else {
                 let names = entries.map { "\($0.name) (\($0.place.rawValue))" }

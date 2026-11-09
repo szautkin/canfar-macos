@@ -112,7 +112,7 @@ final class AnalysisToolsTests: XCTestCase {
 
     func testTheProjectsRunsAreListedAndOneIsReadWhole() async throws {
         let state = AppState()
-        let name = "Runs \(UUID().uuidString.prefix(6))"
+        let name = "Runs_\(UUID().uuidString.prefix(6))"
         try await state.specViewer.createProject(named: name, in: .mac)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],

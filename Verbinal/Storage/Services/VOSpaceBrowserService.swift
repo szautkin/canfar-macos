@@ -46,6 +46,15 @@ actor VOSpaceBrowserService {
             .joined(separator: "/")
     }
 
+    /// Refuses a write to a path with a name storage cannot take, before
+    /// asking: storage would answer 500 — asked again, three times — or
+    /// 400, or write it elsewhere.
+    private static func checkNames(_ path: String) throws {
+        for name in path.split(separator: "/").map(String.init) {
+            if let why = StorageName.problem(name) { throw VOSpaceError.unsafeName(why) }
+        }
+    }
+
     // MARK: - List
 
     /// Strip `/home/<user>` (and `..`) so MCP and the Storage UI share one
@@ -256,6 +265,7 @@ actor VOSpaceBrowserService {
         onProgress: NetworkClient.TransferProgressHandler?
     ) async throws {
         let relative = try relativePath(remotePath, username: username)
+        try Self.checkNames(relative)
         let urlString = "\(filesBase)/\(Self.encodeSegment(username))/\(Self.encodePath(relative))"
 
         // Sandbox: the source file came from an NSOpenPanel pick by the user,
@@ -333,8 +343,10 @@ actor VOSpaceBrowserService {
 
     private func makeFolder(username: String, parentPath: String, folderName: String) async throws {
         let parent = try relativePath(parentPath, username: username)
+        try Self.checkNames(parent.isEmpty ? folderName : "\(parent)/\(folderName)")
         let fullPath = parent.isEmpty ? "\(username)/\(folderName)" : "\(username)/\(parent)/\(folderName)"
-        let nodeURI = "\(Self.vosPrefix)/\(fullPath)"
+        // A URI: each name in it encoded, as in the URL.
+        let nodeURI = "\(Self.vosPrefix)/\(Self.encodePath(fullPath))"
         let xml = VOSpaceXMLParser.buildContainerNodeXml(nodeURI: nodeURI)
 
         let urlString = "\(nodesBase)/\(Self.encodePath(fullPath))"
@@ -533,12 +545,16 @@ enum VOSpaceError: LocalizedError, Equatable {
     case operationFailed(String)
     /// Recursive walk hit the safety cap; `deleted` nodes are already gone.
     case recursiveDeleteCapExceeded(deleted: Int, path: String)
+    /// A name storage cannot take (`StorageName.problem`), refused before
+    /// asking: asked, storage answers 500 or 400, or writes elsewhere.
+    case unsafeName(String)
 
     var errorDescription: String? {
         switch self {
         case .invalidResponse: return "Invalid VOSpace response"
         case .invalidPath: return "Invalid path"
         case .operationFailed(let msg): return msg
+        case .unsafeName(let why): return why
         case .recursiveDeleteCapExceeded(let deleted, let path):
             return String(
                 format: String(localized: "Folder delete stopped after %lld items (safety limit of %lld). Retry to continue from “%@”."),

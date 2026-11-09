@@ -51,6 +51,13 @@ struct SpecProjectBar: View {
             if let line = statusLine(store) {
                 Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }
+            if store.open == nil, let note = store.listNote {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if store.listIsLoading { ProgressView().controlSize(.mini) }
+                    Text(note).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
             if !model.projectMissing.isEmpty {
                 Text(String(localized: "Not on this Mac: \(model.projectMissing.map(\.name).joined(separator: ", "))"))
                     .font(.caption2).foregroundStyle(.orange).lineLimit(3)
@@ -99,7 +106,8 @@ struct SpecProjectMenu<MenuLabel: View>: View {
         Menu {
             Button("New Project…", action: actions.new)
             Menu("Open Project") {
-                if store.entries.isEmpty { Text("No projects yet") }
+                if let note = store.listNote { Text(note) }
+                if store.entries.isEmpty, !store.listIsLoading { Text("No projects yet") }
                 ForEach(store.entries) { entry in
                     Button { actions.open(entry) } label: {
                         Label(entry.name, systemImage: entry.place == .storage ? "icloud" : "laptopcomputer")
@@ -110,7 +118,9 @@ struct SpecProjectMenu<MenuLabel: View>: View {
                 Divider()
                 Button("Copy to CANFAR Storage…", action: actions.copyToStorage)
                     .disabled(!store.canCopyToStorage)
-                    .help(Text(store.storageUnavailable ?? String(localized: "It opens on any Mac you sign in on; the copy on this Mac stays until you remove it")))
+                    .help(Text(store.storageUnavailable
+                               ?? store.storageHasName.map { String(localized: "Your storage has a project “\($0)” already") }
+                               ?? String(localized: "It opens on any Mac you sign in on; the copy on this Mac stays until you remove it")))
             }
             if store.macCopyOfOpen != nil {
                 Divider()
@@ -158,6 +168,11 @@ struct SpecNewProjectSheet: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { create() }
                 .pointable("spec.newProject.name")
+            let kept = SpecProjectStore.keptName(name)
+            if !kept.isEmpty, kept != name.trimmingCharacters(in: .whitespacesAndNewlines) {
+                Text(String(localized: "Kept as “\(kept)”: CANFAR storage takes no spaces or accents in a name."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Picker("Kept", selection: $place) {
                 Text("In your CANFAR storage").tag(SpecProjectPlace.storage)
                 Text("On this Mac").tag(SpecProjectPlace.mac)
@@ -169,7 +184,7 @@ struct SpecNewProjectSheet: View {
                 if let why = store.storageUnavailable {
                     Text(why)
                 } else if place == .storage {
-                    Text("In \(StorageProjectPlace.folder)/\(name.isEmpty ? "…" : name)/ — it opens on any Mac you sign in on, and offline from this one.")
+                    Text("In \(StorageProjectPlace.folder)/\(SpecProjectStore.keptName(name).isEmpty ? "…" : SpecProjectStore.keptName(name))/ — it opens on any Mac you sign in on, and offline from this one.")
                 } else {
                     Text("Only on this Mac. You can make it again in your storage later.")
                 }

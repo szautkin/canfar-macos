@@ -100,6 +100,16 @@
         }
       }
     },
+    "A project's name needs a letter or a digit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nom d’un projet doit contenir une lettre ou un chiffre"
+          }
+        }
+      }
+    },
     "Actions of this run" : {
       "localizations" : {
         "fr" : {
@@ -116,6 +126,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En Python"
+          }
+        }
+      }
+    },
+    "CANFAR storage cannot take the name “%@”: no spaces, no letters with accents, and no [ ] { } < > | ; ? or marks like them. Letters, digits and - _ . ( ) + are safe." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le stockage CANFAR n’accepte pas le nom « %@ » : ni espaces, ni lettres accentuées, ni [ ] { } < > | ; ? ou signes semblables. Les lettres, les chiffres et - _ . ( ) + sont sûrs."
+          }
+        }
+      }
+    },
+    "Checking your CANFAR storage: its projects show here when it answers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification de votre stockage CANFAR : ses projets s’affichent ici dès qu’il répond"
           }
         }
       }
@@ -330,6 +360,16 @@
         }
       }
     },
+    "Kept as “%@”: CANFAR storage takes no spaces or accents in a name." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservé sous « %@ » : le stockage CANFAR n’accepte ni espaces ni accents dans un nom."
+          }
+        }
+      }
+    },
     "Kept in the new project “%@”, in your CANFAR storage." : {
       "localizations" : {
         "fr" : {
@@ -346,6 +386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conservée dans le nouveau projet « %@ », sur ce Mac."
+          }
+        }
+      }
+    },
+    "Loading the projects in your CANFAR storage…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement des projets de votre stockage CANFAR…"
           }
         }
       }
@@ -750,6 +800,26 @@
         }
       }
     },
+    "There is a project “%@” in your CANFAR storage already: one name, one project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y a déjà un projet « %@ » dans votre stockage CANFAR : un nom, un projet"
+          }
+        }
+      }
+    },
+    "There is a project “%@” on this Mac already: one name, one project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y a déjà un projet « %@ » sur ce Mac : un nom, un projet"
+          }
+        }
+      }
+    },
     "This Run" : {
       "localizations" : {
         "fr" : {
@@ -816,6 +886,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre d’onde (%@)"
+          }
+        }
+      }
+    },
+    "Your CANFAR storage cannot be reached: its projects as this Mac last saw them" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre stockage CANFAR est injoignable : ses projets tels que ce Mac les a vus en dernier"
           }
         }
       }
@@ -916,6 +996,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %@ » est ouvert depuis ce Mac : fermez-le d'abord"
+          }
+        }
+      }
+    },
+    "“%@” on this Mac is not a copy of “%@” in your storage: they were made apart. Nothing was removed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » sur ce Mac n’est pas une copie de « %2$@ » dans votre stockage : ils ont été créés séparément. Rien n’a été supprimé."
           }
         }
       }

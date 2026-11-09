@@ -40,13 +40,20 @@ final class AnalysisRunRecordTests: XCTestCase {
 
     // MARK: - D18: a run is never lost
 
-    func testARunsProjectIsNamedAfterItsTargetAndNeverTakesANameInUse() {
-        XCTAssertEqual(SpecViewerModel.runProjectName("HD 12345", taken: []), "HD 12345")
+    func testARunsProjectIsNamedAfterItsTargetAsStorageTakesItAndNeverTakesANameInUse() {
+        // Found live (2026-11-09): storage answered "NGC 6720 North" with HTTP 500.
+        XCTAssertEqual(SpecViewerModel.runProjectName("NGC 6720 North", taken: []), "NGC_6720_North")
+        XCTAssertEqual(SpecViewerModel.runProjectName("Nébuleuse de l'Anneau", taken: []), "Nebuleuse_de_l_Anneau")
         XCTAssertEqual(SpecViewerModel.runProjectName("hst_o5k_x1d.fits.gz", taken: []), "hst_o5k_x1d", "a file's name without its extensions")
-        XCTAssertEqual(SpecViewerModel.runProjectName("..a/b:c ", taken: []), "a-b-c")
+        XCTAssertEqual(SpecViewerModel.runProjectName("..a/b:c ", taken: []), "a_b_c")
         XCTAssertEqual(SpecViewerModel.runProjectName("  ", taken: []), "Spectrum")
-        XCTAssertEqual(SpecViewerModel.runProjectName("HD 12345", taken: ["hd 12345", "HD 12345 2"]), "HD 12345 3")
-        XCTAssertNil(SpecProjectStore.problem(with: SpecViewerModel.runProjectName("..a/b:c ", taken: [])))
+        XCTAssertEqual(SpecViewerModel.runProjectName("[ ]", taken: []), "Spectrum")
+        XCTAssertEqual(SpecViewerModel.runProjectName("HD 12345", taken: ["hd_12345", "HD_12345_2"]), "HD_12345_3")
+        for title in ["NGC 6720 North", "..a/b:c ", "Nébuleuse de l'Anneau", "α Ori"] {
+            let name = SpecViewerModel.runProjectName(title, taken: [])
+            XCTAssertNil(SpecProjectStore.problem(with: name), title)
+            XCTAssertNil(StorageName.problem(name), "storage takes it: \(name)")
+        }
     }
 
     func testWithNoProjectOpenARunMakesOneOfWhatIsOpenAndOpensIt() async throws {
@@ -66,7 +73,7 @@ final class AnalysisRunRecordTests: XCTestCase {
 
         model.projects.close()
         let second = try await model.projectForRun(of: source)
-        XCTAssertEqual(second?.name, "vega 2", "the first is never written over")
+        XCTAssertEqual(second?.name, "vega_2", "the first is never written over")
     }
 
     func testOnlyARunOnCanfarMakesAProjectAndBeforeItRuns() async throws {
@@ -93,12 +100,12 @@ final class AnalysisRunRecordTests: XCTestCase {
 
     func testARunIsKeptInItsProjectAndFoundThereAgainByItsKey() async throws {
         let store = store()
-        try await store.create(SpecProject(name: "HD 1", created: Date()), in: .mac)
+        try await store.create(SpecProject(name: "HD_1", created: Date()), in: .mac)
         let engine = FixtureEngine(kind: .canfar)
         let log = ProjectRunLog(projects: store)
         let first = try await runner(log, engine).run(request())
 
-        let record = folder.appendingPathComponent("mac/HD 1/runs/20261109-104233-0001/run.json")
+        let record = folder.appendingPathComponent("mac/HD_1/runs/20261109-104233-0001/run.json")
         let kept = try AnalysisRun.decoded(from: Data(contentsOf: record))
         XCTAssertEqual(kept.id, first.run.id)
         XCTAssertEqual(kept.envelope, first.run.envelope, "the record is the run: its provenance and what it gave")
@@ -106,7 +113,7 @@ final class AnalysisRunRecordTests: XCTestCase {
         XCTAssertEqual(kept.finishedAt.timeIntervalSince1970, first.run.finishedAt.timeIntervalSince1970, accuracy: 0.001)
         XCTAssertEqual(store.open?.project.runs.map(\.id), ["20261109-104233-0001"])
         XCTAssertEqual(store.open?.project.runs.first?.sources, ["vos:spectra/a.fits"])
-        let saved = try SpecProjectFile(data: Data(contentsOf: folder.appendingPathComponent("mac/HD 1/project.json")))
+        let saved = try SpecProjectFile(data: Data(contentsOf: folder.appendingPathComponent("mac/HD_1/project.json")))
         XCTAssertEqual(saved.project.runs.map(\.analysis), ["spec_fit_line_profile"], "the runs table is in project.json")
 
         // Another runner — another app run — finds it in the project.

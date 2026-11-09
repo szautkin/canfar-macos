@@ -18,7 +18,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
     private var context: AIToolContext { AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget()) }
 
     private func project(_ state: AppState, runs ids: [String]) async throws -> String {
-        let name = "Runs \(UUID().uuidString.prefix(6))"
+        let name = "Runs_\(UUID().uuidString.prefix(6))"
         try await state.specViewer.createProject(named: name, in: .mac)
         for (index, id) in ids.enumerated() {
             let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],

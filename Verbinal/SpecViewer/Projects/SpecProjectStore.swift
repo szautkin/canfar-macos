@@ -53,6 +53,10 @@ final class SpecProjectStore {
 
     private(set) var storage = Storage.signedOut
     private(set) var entries: [Entry] = []
+    /// The projects in storage are being listed.
+    private(set) var listing = false
+    /// Storage could not be listed: its projects are those this Mac kept.
+    private(set) var storageUnreachable = false
     private(set) var open: Open?
     private(set) var status = Status.idle
 
@@ -102,9 +106,32 @@ final class SpecProjectStore {
         self.remote = remote
         self.hasStorage = hasStorage
         refreshStorage()
+        answerWatch += 1
+        watchStorageAnswer(answerWatch)
+    }
+
+    /// Which sign-in's watch is current: an earlier one stops at its next change.
+    @ObservationIgnored private var answerWatch = 0
+
+    /// The account's storage is known after sign-in, when the sync has asked:
+    /// the projects there are listed then — Open Project showed this Mac's
+    /// alone until something else listed them again (found live, 2026-11-09).
+    private func watchStorageAnswer(_ watch: Int) {
+        withObservationTracking {
+            _ = hasStorage()
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, watch == self.answerWatch, self.storagePlace != nil else { return }
+                let before = self.storage
+                self.refreshStorage()
+                if self.storage != before { await self.refresh() }
+                self.watchStorageAnswer(watch)
+            }
+        }
     }
 
     func signedOut() {
+        answerWatch += 1
         storagePlace = nil
         remote = nil
         hasStorage = { nil }
@@ -121,6 +148,22 @@ final class SpecProjectStore {
         case nil: storage = .checking
         }
     }
+
+    /// What the list of projects waits on, or why storage's are not all
+    /// there: said where the person chooses one, so a list of this Mac's
+    /// alone does not read as all there are (the person, 2026-11-09).
+    var listNote: String? {
+        switch storage {
+        case .checking: return String(localized: "Checking your CANFAR storage: its projects show here when it answers")
+        case .available where listing: return String(localized: "Loading the projects in your CANFAR storage…")
+        case .available where storageUnreachable:
+            return String(localized: "Your CANFAR storage cannot be reached: its projects as this Mac last saw them")
+        default: return nil
+        }
+    }
+
+    /// The list is still coming.
+    var listIsLoading: Bool { storage == .checking || (storage == .available && listing) }
 
     /// Where a new project goes unless the person says otherwise.
     var defaultPlace: SpecProjectPlace { storage == .available ? .storage : .mac }
@@ -147,26 +190,42 @@ final class SpecProjectStore {
         refreshStorage()
         var found = ((try? await macPlace.projects()) ?? []).map { Entry(name: $0, place: .mac) }
         if storage == .available, let storagePlace {
+            listing = true
             if let names = try? await storagePlace.projects() {
                 found += names.map { Entry(name: $0, place: .storage) }
+                storageUnreachable = false
             } else {
                 // Offline: the projects this Mac has cached.
                 found += device.cached.keys.compactMap { key in
                     key.hasPrefix("storage/") ? Entry(name: String(key.dropFirst(8)), place: .storage) : nil
                 }
+                storageUnreachable = true
             }
+            listing = false
         }
         entries = found.sorted { ($0.name.lowercased(), $0.place.rawValue) < ($1.name.lowercased(), $1.place.rawValue) }
+        await findMacCopy()
+    }
+
+    /// The project of `name`, in either place, as kept: one name, one
+    /// project — a name like another's would read as its copy.
+    func existing(named name: String) -> Entry? {
+        let kept = Self.keptName(name)
+        return entries.first { Self.keptName($0.name).caseInsensitiveCompare(kept) == .orderedSame }
     }
 
     /// Why `name` cannot name a project; nil when it can.
     nonisolated static func problem(with name: String) -> String? {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return String(localized: "Name the project") }
-        if trimmed.contains("/") || trimmed.contains(":") || trimmed.hasPrefix(".") {
-            return String(localized: "A project's name has no “/”, “:” or leading “.”")
-        }
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return String(localized: "Name the project") }
+        if keptName(name).isEmpty { return String(localized: "A project's name needs a letter or a digit") }
         return nil
+    }
+
+    /// The name a project named `name` is kept under, here and in storage
+    /// alike: its folder's, one CANFAR storage can take (`StorageName`) —
+    /// "NGC 6720 North" is kept as "NGC_6720_North".
+    nonisolated static func keptName(_ name: String) -> String {
+        StorageName.safe(name.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     // MARK: - One project
@@ -191,10 +250,13 @@ final class SpecProjectStore {
     /// Makes `project` in `kind`, and opens it — a change, recorded as one.
     func create(_ project: SpecProject, in kind: SpecProjectPlace) async throws {
         if let why = Self.problem(with: project.name) { throw Problem(.refused, why, retry: false) }
-        let entry = Entry(name: project.name.trimmingCharacters(in: .whitespacesAndNewlines), place: kind)
+        let entry = Entry(name: Self.keptName(project.name), place: kind)
         await refresh()
-        guard !entries.contains(entry) else {
-            throw Problem(.refused, String(localized: "There is a project “\(entry.name)” there already"), retry: false)
+        if let there = existing(named: entry.name) {
+            let why = there.place == kind ? String(localized: "There is a project “\(there.name)” there already")
+                : there.place == .mac ? String(localized: "There is a project “\(there.name)” on this Mac already: one name, one project")
+                : String(localized: "There is a project “\(there.name)” in your CANFAR storage already: one name, one project")
+            throw Problem(.refused, why, retry: false)
         }
         var named = project
         named.name = entry.name
@@ -226,11 +288,13 @@ final class SpecProjectStore {
             status = .idle
         }
         open = Open(entry: entry, project: file.project, rev: file.rev, base: entry.place == .storage ? file.project : nil)
+        await findMacCopy()
         return file.project
     }
 
     func close() {
         open = nil
+        macCopyOfOpen = nil
         status = .idle
     }
 
@@ -336,40 +400,67 @@ final class SpecProjectStore {
     /// this Mac, they have storage, and it has no project of that name.
     var canCopyToStorage: Bool {
         guard let open, open.entry.place == .mac, storage == .available else { return false }
-        return !entries.contains(Entry(name: open.entry.name, place: .storage))
+        return storageHasName == nil
+    }
+
+    /// The project in storage under the open one's name, as kept: why it
+    /// cannot be copied there.
+    var storageHasName: String? {
+        guard let open, open.entry.place == .mac else { return nil }
+        return entries.first { $0.place == .storage && $0.name == Self.keptName(open.entry.name) }?.name
     }
 
     /// The copy on this Mac of the project open from storage, which the
-    /// person may remove now that storage has it.
-    var macCopyOfOpen: Entry? {
-        guard let open, open.entry.place == .storage else { return nil }
-        let mac = Entry(name: open.entry.name, place: .mac)
-        return entries.contains(mac) ? mac : nil
+    /// person may remove now that storage has it: the same project — made
+    /// at the same moment — under its name, or under its name from before
+    /// names were kept as storage takes them. Never one made apart under a
+    /// name like it (plan 55 2.9: found live, 2026-11-09 — "NGC 6720 North"
+    /// with its runs was offered for removal as the copy of a new
+    /// "NGC_6720_North").
+    private(set) var macCopyOfOpen: Entry?
+
+    private func findMacCopy() async {
+        guard let open, open.entry.place == .storage else { macCopyOfOpen = nil; return }
+        for entry in entries where entry.place == .mac && Self.keptName(entry.name) == Self.keptName(open.entry.name) {
+            if await isCopy(entry.name, of: open.project) { macCopyOfOpen = entry; return }
+        }
+        macCopyOfOpen = nil
+    }
+
+    /// Whether the project `name` on this Mac is `stored`: made at the
+    /// same moment (a file keeps it to the second).
+    private func isCopy(_ name: String, of stored: SpecProject) async -> Bool {
+        guard let data = try? await macPlace.read(name), let file = try? SpecProjectFile(data: data) else { return false }
+        return abs(file.project.created.timeIntervalSince(stored.created)) < 1
     }
 
     /// Copies the project `name` on this Mac to the person's storage — as
     /// `shown`, when it is open — and opens it from there if it was open.
+    /// One named before names were kept as storage takes them goes under
+    /// its kept name: "NGC 6720 North" as "NGC_6720_North".
     /// The Mac's copy stays until the person removes it (plan 55: moving is
     /// the person's confirmed, reversible action).
     func copyToStorage(_ name: String, as shown: SpecProject? = nil) async throws {
-        let from = Entry(name: name, place: .mac), to = Entry(name: name, place: .storage)
+        let from = Entry(name: name, place: .mac), to = Entry(name: Self.keptName(name), place: .storage)
         let storagePlace = try place(.storage)
         await refresh()
         guard entries.contains(from) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
+        if let why = Self.problem(with: name) { throw Problem(.refused, why, retry: false) }
         guard !entries.contains(to) else {
-            throw Problem(.refused, String(localized: "Your storage has a project “\(name)” already"), retry: false)
+            throw Problem(.refused, String(localized: "Your storage has a project “\(to.name)” already"), retry: false)
         }
-        let project: SpecProject
+        var project: SpecProject
         if let shown {
             project = shown
         } else {
             guard let data = try await macPlace.read(name) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
             project = try SpecProjectFile(data: data).project
         }
+        project.name = to.name
         let file = SpecProjectFile(project: project, rev: 1, device: device.device)
         try await changes.run("copy_spec_project_to_storage",
-                              "the Spec Viewer project “\(name)” to your CANFAR storage at \(storagePlace.location(name))") {
-            try await storagePlace.write(try file.data(), name)
+                              "the Spec Viewer project “\(name)” to your CANFAR storage at \(storagePlace.location(to.name))") {
+            try await storagePlace.write(try file.data(), to.name)
         }
         cache(file, to, unsent: false)
         if open?.entry == from {
@@ -380,13 +471,26 @@ final class SpecProjectStore {
     }
 
     /// Removes the project `name` from this Mac — only when storage has it
-    /// too, and it is not the one open from this Mac.
+    /// too, the same project (made at the same moment), and it is not the
+    /// one open from this Mac.
     func removeFromMac(_ name: String) async throws {
         let entry = Entry(name: name, place: .mac)
         await refresh()
         guard entries.contains(entry) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
-        guard entries.contains(Entry(name: name, place: .storage)) else {
+        guard let stored = entries.first(where: { $0.place == .storage && Self.keptName($0.name) == Self.keptName(name) }) else {
             throw Problem(.refused, String(localized: "“\(name)” is only on this Mac: copy it to your storage first"), retry: false)
+        }
+        let theirs: SpecProject
+        if let open, open.entry == stored {
+            theirs = open.project
+        } else {
+            guard let data = try await place(.storage).read(stored.name) else {
+                throw Problem(.refused, String(localized: "“\(name)” is only on this Mac: copy it to your storage first"), retry: false)
+            }
+            theirs = try SpecProjectFile(data: data).project
+        }
+        guard await isCopy(name, of: theirs) else {
+            throw Problem(.refused, String(localized: "“\(name)” on this Mac is not a copy of “\(stored.name)” in your storage: they were made apart. Nothing was removed."), retry: false)
         }
         guard open?.entry != entry else { throw Problem(.refused, String(localized: "“\(name)” is open from this Mac: close it first"), retry: false) }
         try await changes.run("remove_spec_project_from_mac", "the Spec Viewer project “\(name)” on this Mac") {

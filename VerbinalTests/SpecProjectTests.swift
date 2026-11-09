@@ -130,15 +130,57 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(store.storage, .signedOut)
 
         try await store.create(project("On the Mac"), in: .mac)
-        XCTAssertEqual(store.open?.entry, .init(name: "On the Mac", place: .mac))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/On the Mac/project.json").path))
-        XCTAssertEqual(store.entries.map(\.name), ["On the Mac"])
-        XCTAssertNotNil(SpecProjectStore.problem(with: "a/b"))
+        XCTAssertEqual(store.open?.entry, .init(name: "On_the_Mac", place: .mac), "kept as storage takes a name, here too")
+        XCTAssertEqual(store.open?.project.name, "On_the_Mac")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/On_the_Mac/project.json").path))
+        XCTAssertEqual(store.entries.map(\.name), ["On_the_Mac"])
+        XCTAssertEqual(SpecProjectStore.keptName("a/b"), "a_b")
+        XCTAssertNotNil(SpecProjectStore.problem(with: "[ ]"), "nothing left to name it by")
         XCTAssertNotNil(SpecProjectStore.problem(with: "  "))
         do {
             try await store.create(project("On the Mac"), in: .mac)
             XCTFail("one of that name there already")
         } catch {}
+    }
+
+    /// What the sync says of the account's storage, as it learns it.
+    @Observable @MainActor final class StorageAnswer { var value: Bool? }
+
+    func testProjectsInStorageAreListedOnceTheAccountsStorageIsKnown() async throws {
+        // Found live: after a relaunch Open Project listed this Mac's alone —
+        // the list was read while the storage was being checked.
+        let remote = FakeStorage()
+        await remote.put(try SpecProjectFile(project: project("Kept_there"), rev: 1, device: SyncDevice(id: "s", name: "Other")).data(),
+                         StorageProjectPlace.path("Kept_there"))
+        let answer = StorageAnswer()
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { answer.value })
+        await store.refresh()
+        XCTAssertEqual(store.storage, .checking)
+        XCTAssertFalse(store.entries.contains { $0.place == .storage })
+        XCTAssertTrue(store.listIsLoading)
+        XCTAssertEqual(store.listNote, String(localized: "Checking your CANFAR storage: its projects show here when it answers"),
+                       "said where the person chooses, so this Mac's alone do not read as all there are")
+
+        answer.value = true
+        for _ in 0..<40 where !store.entries.contains(where: { $0.place == .storage }) { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(store.storage, .available)
+        XCTAssertEqual(store.entries, [.init(name: "Kept_there", place: .storage)], "listed when the answer came")
+        XCTAssertNil(store.listNote)
+        XCTAssertFalse(store.listIsLoading)
+
+        await remote.setDown(true)
+        await store.refresh()
+        XCTAssertEqual(store.listNote, String(localized: "Your CANFAR storage cannot be reached: its projects as this Mac last saw them"))
+        XCTAssertFalse(store.listIsLoading)
+        await remote.setDown(false)
+        await store.refresh()
+        XCTAssertNil(store.listNote)
+
+        store.signedOut()
+        answer.value = false
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(store.storage, .signedOut, "a watch from before signing out does nothing")
     }
 
     func testAStorageProjectSavesByRevisionAndMergesAnotherMacs() async throws {
@@ -211,9 +253,10 @@ final class SpecProjectTests: XCTestCase {
 
         // b.csv is gone from this Mac: kept in the project, said.
         try FileManager.default.removeItem(at: b)
+        XCTAssertEqual(store.open?.entry.name, "Two_stars", "kept as storage takes a name")
         model.closeProject()
         XCTAssertTrue(model.sources.isEmpty)
-        let missing = try await model.openProject(.init(name: "Two stars", place: .mac)) { source in
+        let missing = try await model.openProject(.init(name: "Two_stars", place: .mac)) { source in
             let url = URL(fileURLWithPath: source.identity)
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
@@ -259,8 +302,8 @@ final class SpecProjectTests: XCTestCase {
             XCTAssertTrue(why.contains("mac"), why)
         }
         do {
-            _ = try await tool.plan(.init(name: "a/b", place: nil), context: context)
-            XCTFail("not a folder's name")
+            _ = try await tool.plan(.init(name: "[ ]", place: nil), context: context)
+            XCTFail("nothing left to name it by")
         } catch ToolFailureReason.invalidArgument {}
         let onMac = try await tool.plan(.init(name: " Here ", place: nil), context: context)
         XCTAssertEqual(try JSONDecoder().decode(SpecProjectTools.CreateRequest.self, from: onMac.payload), .init(name: "Here", place: .mac))
@@ -296,7 +339,7 @@ final class SpecProjectTests: XCTestCase {
 
     func testAnAssistantOpensAndClosesAProjectAsThePersonsMenuDoes() async throws {
         let state = AppState()
-        let name = "Two \(UUID().uuidString.prefix(6))"
+        let name = "Aa two \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
         _ = await state.specViewer.open(try spectrumFile("a.csv"))
         try await state.specViewer.createProject(named: name, in: .mac)
         let closed = try await call(state, "close_spec_project", "{}")
@@ -308,12 +351,12 @@ final class SpecProjectTests: XCTestCase {
 
         let missing = try await call(state, "open_spec_project", #"{"name":"no such project"}"#)
         XCTAssertFalse(missing.ok)
-        XCTAssertTrue(missing.text.contains(name), "the ones there are, named: \(missing.text)")
+        XCTAssertTrue(missing.text.contains(kept), "the ones there are, named: \(missing.text)")
 
         let opened = try await call(state, "open_spec_project", #"{"name":"\#(name.lowercased())"}"#)
         XCTAssertTrue(opened.ok, opened.text)
         let shown = try XCTUnwrap(opened.body["open"] as? [String: Any], opened.text)
-        XCTAssertEqual(shown["name"] as? String, name)
+        XCTAssertEqual(shown["name"] as? String, kept, "asked for as named, found as kept")
         XCTAssertEqual(shown["place"] as? String, "mac")
         XCTAssertEqual(shown["sources"] as? [String], ["a.csv"])
         XCTAssertEqual(state.currentMode, .specViewer, "shown where the person can see it")
@@ -327,10 +370,10 @@ final class SpecProjectTests: XCTestCase {
         let store = store()
         let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
         _ = await model.open(try spectrumFile("a.csv"))
-        try await model.createProject(named: "Signed out", in: .mac)
+        try await model.createProject(named: "Signed_out", in: .mac)
         XCTAssertFalse(store.canCopyToStorage, "no storage yet")
         do {
-            try await store.removeFromMac("Signed out")
+            try await store.removeFromMac("Signed_out")
             XCTFail("its only copy")
         } catch {}
 
@@ -338,22 +381,94 @@ final class SpecProjectTests: XCTestCase {
         await store.refresh()
         XCTAssertTrue(store.canCopyToStorage)
         model.display.redshift = 0.02   // shown, not saved yet: the copy is as shown
-        try await model.copyProjectToStorage("Signed out")
-        XCTAssertEqual(store.open?.entry, .init(name: "Signed out", place: .storage), "opened from storage")
-        let copied = try await stored(remote, StorageProjectPlace.path("Signed out"))
+        try await model.copyProjectToStorage("Signed_out")
+        XCTAssertEqual(store.open?.entry, .init(name: "Signed_out", place: .storage), "opened from storage")
+        let copied = try await stored(remote, StorageProjectPlace.path("Signed_out"))
         XCTAssertEqual(copied.project.view.redshift, 0.02)
         XCTAssertEqual(copied.project.sources.map(\.name), ["a.csv"])
-        XCTAssertEqual(store.macCopyOfOpen, .init(name: "Signed out", place: .mac), "the Mac's copy stays, offered for removal")
+        XCTAssertEqual(store.macCopyOfOpen, .init(name: "Signed_out", place: .mac), "the Mac's copy stays, offered for removal")
         XCTAssertFalse(store.canCopyToStorage)
         do {
-            try await model.copyProjectToStorage("Signed out")
+            try await model.copyProjectToStorage("Signed_out")
             XCTFail("storage has it already")
         } catch {}
 
-        try await store.removeFromMac("Signed out")
+        try await store.removeFromMac("Signed_out")
         XCTAssertNil(store.macCopyOfOpen)
-        XCTAssertEqual(store.entries, [.init(name: "Signed out", place: .storage)])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Signed out").path))
+        XCTAssertEqual(store.entries, [.init(name: "Signed_out", place: .storage)])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Signed_out").path))
+    }
+
+    func testAProjectNamedBeforeNamesWereKeptAsStorageTakesThemGoesThereUnderItsKeptName() async throws {
+        // As "NGC 6720 North" was, on this Mac: storage answered its name 500.
+        let mac = MacProjectPlace(root: folder.appendingPathComponent("mac"))
+        try await mac.write(try SpecProjectFile(project: project("NGC 6720 North"), rev: 3, device: SyncDevice(id: "old", name: "Old Mac")).data(), "NGC 6720 North")
+        let remote = FakeStorage()
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { true })
+        await store.refresh()
+        _ = try await store.open(.init(name: "NGC 6720 North", place: .mac))
+        XCTAssertTrue(store.canCopyToStorage)
+
+        try await store.copyToStorage("NGC 6720 North")
+        let copied = try await stored(remote, StorageProjectPlace.path("NGC_6720_North"))
+        XCTAssertEqual(copied.project.name, "NGC_6720_North")
+        XCTAssertEqual(copied.project.sources.map(\.name), ["a.fits"])
+        XCTAssertEqual(store.open?.entry, .init(name: "NGC_6720_North", place: .storage), "opened from storage, as kept")
+        XCTAssertEqual(store.macCopyOfOpen, .init(name: "NGC 6720 North", place: .mac), "its copy on this Mac, found by its kept name")
+        XCTAssertFalse(store.canCopyToStorage)
+
+        try await store.removeFromMac("NGC 6720 North")
+        XCTAssertNil(store.macCopyOfOpen)
+        XCTAssertEqual(store.entries, [.init(name: "NGC_6720_North", place: .storage)])
+    }
+
+    func testAProjectMadeApartUnderANameLikeAnothersIsNeverTakenForItsCopy() async throws {
+        // As found live: "NGC 6720 North", with its runs, on this Mac; a new
+        // "NGC_6720_North" in storage was offered as its copy, to remove.
+        var old = project("NGC 6720 North")
+        old.created = Date(timeIntervalSince1970: 1_790_000_000)
+        let mac = MacProjectPlace(root: folder.appendingPathComponent("mac"))
+        try await mac.write(try SpecProjectFile(project: old, rev: 4, device: SyncDevice(id: "m", name: "Mac")).data(), "NGC 6720 North")
+        let remote = FakeStorage()
+        var apart = project("NGC_6720_North")
+        apart.created = Date(timeIntervalSince1970: 1_800_000_000)
+        await remote.put(try SpecProjectFile(project: apart, rev: 1, device: SyncDevice(id: "s", name: "Other")).data(),
+                         StorageProjectPlace.path("NGC_6720_North"))
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { true })
+        await store.refresh()
+
+        try await store.open(.init(name: "NGC_6720_North", place: .storage))
+        XCTAssertNil(store.macCopyOfOpen, "made apart: not its copy, whatever the name")
+        do {
+            try await store.removeFromMac("NGC 6720 North")
+            XCTFail("not a copy of the one in storage")
+        } catch {
+            XCTAssertTrue(Problem(error).message.contains("Nothing was removed"), Problem(error).message)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/NGC 6720 North/project.json").path))
+        store.close()
+
+        // One name, one project: a new one takes a name in neither place.
+        do {
+            try await store.create(project("NGC 6720 North"), in: .storage)
+            XCTFail("storage has “NGC_6720_North”")
+        } catch {
+            XCTAssertTrue(Problem(error).message.contains("one name, one project"), Problem(error).message)
+        }
+        do {
+            try await store.create(project("ngc_6720_north"), in: .mac)
+            XCTFail("in storage already, in any case")
+        } catch {}
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let opened = await model.open(try spectrumFile("ring.csv"))
+        let source = try XCTUnwrap(opened)
+        let made = try await model.projectForRun(of: source)
+        XCTAssertEqual(made?.name, "ring", "named after its file")
+        model.projects.close()
+        XCTAssertEqual(SpecViewerModel.runProjectName("NGC 6720 North", taken: store.entries.map { SpecProjectStore.keptName($0.name) }),
+                       "NGC_6720_North_2", "taken in either place")
     }
 
     func testAnAssistantsCopyAddsToStorageAndItsRemovalWaitsAsARemoval() async throws {
@@ -363,7 +478,7 @@ final class SpecProjectTests: XCTestCase {
             await SpecProjectTools.places(await MainActor.run { state.specViewer.projects })
         }
         let copy = CopySpecProjectToStorageTool(places: places), remove = RemoveSpecProjectFromMacTool(places: places)
-        let name = "Copied \(UUID().uuidString.prefix(6))"
+        let name = "Copied \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
         try await state.specViewer.createProject(named: name, in: .mac)
         do {
             _ = try await copy.plan(.init(name: name), context: context)
@@ -376,7 +491,7 @@ final class SpecProjectTests: XCTestCase {
 
         state.specViewer.projects.signedIn(remote: remote, hasStorage: { true })
         let plan = try await copy.plan(.init(name: name.uppercased()), context: context)
-        XCTAssertEqual(try JSONDecoder().decode(SpecProjectTools.NameRequest.self, from: plan.payload).name, name, "named as it is")
+        XCTAssertEqual(try JSONDecoder().decode(SpecProjectTools.NameRequest.self, from: plan.payload).name, kept, "named as it is kept")
         XCTAssertEqual(ChangeCatalog.kind(ofTool: "copy_spec_project_to_storage"), .addToStorage)
         XCTAssertEqual(ChangeCatalog.kind(ofTool: "remove_spec_project_from_mac"), .removeFilesOnMac)
         XCTAssertTrue(ChangeKind.removeFilesOnMac.isDestructive, "it waits unless the person allows removals")
@@ -389,14 +504,14 @@ final class SpecProjectTests: XCTestCase {
             return try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal))
         }
         let copied = try await apply(plan)
-        XCTAssertTrue(copied.note?.contains(StorageProjectPlace.path(name)) == true, copied.note ?? "")
-        let written = await remote.file(StorageProjectPlace.path(name))
+        XCTAssertTrue(copied.note?.contains(StorageProjectPlace.path(kept)) == true, copied.note ?? "")
+        let written = await remote.file(StorageProjectPlace.path(kept))
         XCTAssertNotNil(written)
         let removal = try await remove.plan(.init(name: name), context: context)
         _ = try await apply(removal)
         let left = await SpecProjectTools.places(state.specViewer.projects)
-        XCTAssertFalse(left.has(name, .mac))
-        XCTAssertTrue(left.has(name, .storage))
+        XCTAssertFalse(left.has(kept, .mac))
+        XCTAssertTrue(left.has(kept, .storage))
         state.specViewer.closeProject()
     }
 }

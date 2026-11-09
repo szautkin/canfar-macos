@@ -59,11 +59,17 @@ struct SpecViewerRootView: View {
         .confirmationDialog(String(localized: "Copy the Project to Your CANFAR Storage?"), isPresented: $confirmingCopy) {
             Button("Copy") { projectTask { try await model.copyProjectToStorage($0) } }
         } message: {
-            Text("It is copied to \(StorageProjectPlace.folder)/\(model.projects.open?.entry.name ?? "")/ and opened from there, on any Mac you sign in on. The copy on this Mac stays until you remove it.")
+            Text("It is copied to \(StorageProjectPlace.folder)/\(SpecProjectStore.keptName(model.projects.open?.entry.name ?? ""))/ and opened from there, on any Mac you sign in on. The copy on this Mac stays until you remove it.")
         }
         .uiPresented("Remove the Copy on This Mac?", .confirmation, isPresented: $confirmingRemoval)
         .confirmationDialog(String(localized: "Remove the Copy on This Mac?"), isPresented: $confirmingRemoval) {
-            Button("Remove", role: .destructive) { projectTask { try await model.projects.removeFromMac($0) } }
+            Button("Remove", role: .destructive) {
+                // The copy's own name: one named before names were kept as storage takes them differs.
+                projectTask { _ in
+                    guard let copy = model.projects.macCopyOfOpen else { return }
+                    try await model.projects.removeFromMac(copy.name)
+                }
+            }
         } message: {
             Text("The project stays in your CANFAR storage, and opens from there.")
         }
