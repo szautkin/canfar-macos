@@ -53,7 +53,7 @@ final class AnalysisRunnerTests: XCTestCase {
             (request(band: .some(nil)), .invalidInput(input: "band", why: "It needs a band: give one, or select one in the viewer.")),
             (request(band: AnalysisBand(lower: 6590, upper: 6540, unit: "Angstrom")),
              .invalidInput(input: "band", why: "The band must go from a lower to a higher value.")),
-            (request(inputs: []), .invalidInput(input: "sources", why: "It takes 1 spectrum sources, not 0.")),
+            (request(inputs: []), .invalidInput(input: "sources", why: "It takes 1 spectrum, not 0.")),
             (request(["components": .int(5)]), .invalidInput(input: "components", why: "components must be from 1 to 3.")),
             (request(["shape": .string("voigt")]),
              .invalidInput(input: "shape", why: "shape is not one of its parameters (components, profile, continuum, centres, draws).")),

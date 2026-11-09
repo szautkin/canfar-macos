@@ -36,13 +36,58 @@ final class CanfarEngineTests: XCTestCase {
             registryAuth: { nil }, pollInterval: .milliseconds(10))
     }
 
-    private func engine(package: AnalysisPackage?? = nil) -> CanfarEngine {
+    private func engine(package: AnalysisPackage?? = nil, userSite: (any ComputeFolderChanges)? = nil) -> CanfarEngine {
         let deployer = (package ?? self.package).map { AnalysisDeployer(files: arc, package: $0, changes: ChangeLog()) }
         return CanfarEngine(compute: compute, files: arc, deployer: deployer, environment: environment,
                             username: { [unowned self] in user },
                             workplace: { [unowned self] in workplace }, spectra: { _ in Self.spectrum },
                             products: { [unowned self] path, data in brought[path] = data },
-                            dataURL: { "https://cadc.example/files/x.fits" }, waitStep: .milliseconds(5))
+                            dataURL: { "https://cadc.example/files/x.fits" }, userSite: userSite, waitStep: .milliseconds(5))
+    }
+
+    /// The account's user site, as storage says when it last changed.
+    private final class SiteFolder: ComputeFolderChanges, @unchecked Sendable {
+        var changed: Date? = Date(timeIntervalSince1970: 1_800_000_000)
+        var fails = false
+        private(set) var asked: [String] = []
+        func folderChanged(username: String, path: String) async throws -> Date? {
+            asked.append(path)
+            if fails { throw URLError(.timedOut) }
+            return changed
+        }
+    }
+
+    /// Plan 55: a check is stale once the account's ~/.local has changed
+    /// since — a package there may now hide the image's — read through
+    /// storage, with no session.
+    func testACheckIsStaleOnceTheUserSiteHasChangedSince() async throws {
+        XCTAssertEqual(CanfarEngine.userSiteFolder(python: "3.11.15"), ".local/lib/python3.11/site-packages")
+        XCTAssertNil(CanfarEngine.userSiteFolder(python: nil))
+        XCTAssertNil(CanfarEngine.userSiteFolder(python: "three"))
+        XCTAssertEqual(ComputeEnvReport.fromHome("/arc/home/someone/.local/lib/python3.11/site-packages"),
+                       ".local/lib/python3.11/site-packages")
+
+        let site = SiteFolder()
+        arc.answer = { _, _ in
+            .printing(ComputeEnvironmentTests.liveCheck.replacingOccurrences(of: ComputeEnvironmentTests.liveManifest,
+                                                                             with: self.package.manifestHash))
+        }
+        let engine = engine(userSite: site)
+        let report = try await engine.verify()
+        XCTAssertEqual(report.userSitePath, ".local/lib/python3.11/site-packages", "where the check found it")
+        XCTAssertEqual(report.userSite, "1800000000", "when it last changed, kept with the report")
+        XCTAssertEqual(site.asked, [".local/lib/python3.11/site-packages"])
+
+        await engine.noteUserSiteChange(on: image, as: user)
+        XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .verified(report), "unchanged")
+        site.fails = true
+        await engine.noteUserSiteChange(on: image, as: user)
+        XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .verified(report),
+                       "a read that failed concludes nothing")
+        site.fails = false
+        site.changed = Date(timeIntervalSince1970: 1_800_000_600)
+        await engine.noteUserSiteChange(on: image, as: user)
+        XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .stale(report, .userSiteChanged))
     }
 
     private func runner(_ engine: CanfarEngine) -> AnalysisRunner {
@@ -329,8 +374,10 @@ final class CanfarEngineTests: XCTestCase {
     // MARK: - The package
 
     func testThePackageIsTheBundlesFilesWithTheirManifest() throws {
-        XCTAssertEqual(package.version, "1.0.0")
+        // 1.1.0 adds spec_normalize_continuum: a package version's files never change once runs ran with them.
+        XCTAssertEqual(package.version, "1.1.0")
         XCTAssertNotNil(package.files["verbinal_analysis/runner.py"])
+        XCTAssertNotNil(package.files["verbinal_analysis/recipes/spec_normalize_continuum.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/__init__.py"])
         XCTAssertFalse(package.files.keys.contains { $0.contains("__pycache__") })
         let manifest = try JSONDecoder().decode(AnalysisPackage.Manifest.self, from: package.manifest)

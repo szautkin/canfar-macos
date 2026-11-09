@@ -17,6 +17,7 @@ import types
 import unittest
 
 import support
+import verbinal_analysis
 from verbinal_analysis import envelope, environment, known_answers, runner
 
 FAKE = "spec_fake_measure"
@@ -66,7 +67,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(answer["status"], "ok")
         self.assertEqual(answer["values"]["flux"], {"value": 2.5, "sigma": 0.1, "unit": "Jy Angstrom"})
         self.assertEqual(answer["series"]["model"], {"x": [1.0, 2.0], "y": [3.0, 4.0]})
-        self.assertEqual(answer["env"]["verbinal_analysis"], "1.0.0")
+        self.assertEqual(answer["env"]["verbinal_analysis"], verbinal_analysis.__version__)
         self.assertIn("python", answer["env"])
         self.assertIn("seconds", answer["timing"])
         self.assertIn("a library's chatter", err)
@@ -116,7 +117,7 @@ class RunnerTests(unittest.TestCase):
     def test_the_check_is_the_environment_and_the_known_answers_in_one_answer(self):
         _, answer, _ = self.answer({"command": "check", "workdir": os.path.join(self.runs, "project")})
         self.assertEqual(answer["check"], "environment")
-        self.assertEqual(answer["package"], "1.0.0")
+        self.assertEqual(answer["package"], verbinal_analysis.__version__)
         self.assertTrue(answer["environment"]["package"]["intact"])
         answers = answer["knownAnswers"]
         self.assertEqual(len(answers["cases"]), len(known_answers.CASES))

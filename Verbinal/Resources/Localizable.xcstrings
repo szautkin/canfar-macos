@@ -150,6 +150,16 @@
         }
       }
     },
+    "At most this many rounds of clipping and fitting again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au plus ce nombre de tours d’écrêtage et de nouvel ajustement."
+          }
+        }
+      }
+    },
     "CANFAR storage cannot take the name “%@”: no spaces, no letters with accents, and no [ ] { } < > | ; ? or marks like them. Letters, digits and - _ . ( ) + are safe." : {
       "localizations" : {
         "fr" : {
@@ -166,6 +176,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérification de votre stockage CANFAR : ses projets s’affichent ici dès qu’il répond"
+          }
+        }
+      }
+    },
+    "Clip above" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrêter au-dessus"
+          }
+        }
+      }
+    },
+    "Clip below" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrêter en dessous"
           }
         }
       }
@@ -300,6 +330,16 @@
         }
       }
     },
+    "Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuste le continuum sous un spectre, en laissant ses raies de côté, et divise le spectre par lui."
+          }
+        }
+      }
+    },
     "Flux (%@)" : {
       "localizations" : {
         "fr" : {
@@ -320,6 +360,16 @@
         }
       }
     },
+    "How the continuum is drawn through its points." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment le continuum passe par ses points."
+          }
+        }
+      }
+    },
     "In your CANFAR storage, %@/runs/%@/run.json" : {
       "localizations" : {
         "fr" : {
@@ -336,6 +386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans votre stockage, tel que cette version de Verbinal l’a. Chaque exécution vérifie chaque fichier d’après son manifeste."
+          }
+        }
+      }
+    },
+    "Iterations" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itérations"
           }
         }
       }
@@ -410,6 +470,16 @@
         }
       }
     },
+    "Knot spacing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espacement des nœuds"
+          }
+        }
+      }
+    },
     "Loading the projects in your CANFAR storage…" : {
       "localizations" : {
         "fr" : {
@@ -430,12 +500,52 @@
         }
       }
     },
+    "Next: run %@ from Analyses, on the whole spectrum or a band of it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ensuite : lancez %@ depuis Analyses, sur tout le spectre ou sur une bande."
+          }
+        }
+      }
+    },
     "No runs of it in the open project" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune exécution de celle-ci dans le projet ouvert"
+          }
+        }
+      }
+    },
+    "Normalize continuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normaliser le continuum"
+          }
+        }
+      }
+    },
+    "Normalized spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectre normalisé"
+          }
+        }
+      }
+    },
+    "Normalized spectrum, continuum and continuum points" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectre normalisé, continuum et points du continuum"
           }
         }
       }
@@ -496,6 +606,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez le projet de l’exécution pour enregistrer ses produits"
+          }
+        }
+      }
+    },
+    "Points between the spline's knots, or in the median's window: wider follows the continuum less closely, and lines less." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Points entre les nœuds de la spline, ou dans la fenêtre de la médiane : plus large suit le continuum de moins près, et les raies moins."
+          }
+        }
+      }
+    },
+    "Points this many σ above the continuum are left out of it: emission." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les points à ce nombre de σ au-dessus du continuum en sont écartés : émission."
+          }
+        }
+      }
+    },
+    "Points this many σ below the continuum are left out of it: absorption." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les points à ce nombre de σ sous le continuum en sont écartés : absorption."
           }
         }
       }
@@ -590,12 +730,32 @@
         }
       }
     },
+    "Running median" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Médiane glissante"
+          }
+        }
+      }
+    },
     "Runs are kept in a project. With none open, a run on CANFAR makes one, named after the spectrum's target." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les exécutions sont conservées dans un projet. Si aucun n’est ouvert, une exécution sur CANFAR en crée un, nommé d’après la cible du spectre."
+          }
+        }
+      }
+    },
+    "S/N of the continuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S/B du continuum"
           }
         }
       }
@@ -636,6 +796,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistré, à %@"
+          }
+        }
+      }
+    },
+    "Scatter about 1" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispersion autour de 1"
+          }
+        }
+      }
+    },
+    "Share taken as continuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part prise comme continuum"
+          }
+        }
+      }
+    },
+    "scipy cubic smoothing spline (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spline cubique de lissage de scipy (LSQUnivariateSpline) ou médiane glissante passant par les points du continuum, trouvés par rapport à une médiane glissante puis par écrêtage σ asymétrique itératif ; σ le plus grand de l’erreur de chaque point et de la dispersion des points du continuum"
           }
         }
       }
@@ -690,6 +880,16 @@
         }
       }
     },
+    "Smoothing spline" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spline de lissage"
+          }
+        }
+      }
+    },
     "Spectral axis (%@)" : {
       "localizations" : {
         "fr" : {
@@ -716,6 +916,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’archive a donné les détails de %1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "The data and its continuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les données et leur continuum"
+          }
+        }
+      }
+    },
+    "The normalized spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre normalisé"
+          }
+        }
+      }
+    },
+    "the packages in your ~/.local changed since" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "les paquets de votre ~/.local ont changé depuis"
           }
         }
       }

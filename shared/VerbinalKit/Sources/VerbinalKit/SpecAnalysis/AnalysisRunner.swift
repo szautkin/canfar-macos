@@ -136,7 +136,8 @@ public struct AnalysisRunner: Sendable {
             let count = inputs.count
             let needed = count.lowerBound == count.upperBound
                 ? "\(count.lowerBound)" : "from \(count.lowerBound) to \(count.upperBound)"
-            throw .invalidInput(input: "sources", why: "It takes \(needed) \(inputs.data.rawValue) sources, not \(request.inputs.count).")
+            let said = count.upperBound == 1 ? inputs.data.said.one : inputs.data.said.several
+            throw .invalidInput(input: "sources", why: "It takes \(needed) \(said), not \(request.inputs.count).")
         }
         if let empty = request.inputs.first(where: { $0.identity.isEmpty }) {
             throw .invalidInput(input: "sources", why: "\(empty.name.isEmpty ? "A source" : empty.name) has no identity.")

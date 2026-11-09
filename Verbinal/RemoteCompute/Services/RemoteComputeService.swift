@@ -33,7 +33,21 @@ protocol ComputeFolderListing: Sendable {
     func folderNames(username: String, path: String) async throws -> [String]?
 }
 
+/// When a folder in the person's home last changed — an entry added or
+/// removed — nil when it is not there (plan 55: the user site's fingerprint,
+/// read through storage, with no session needed).
+protocol ComputeFolderChanges: Sendable {
+    func folderChanged(username: String, path: String) async throws -> Date?
+}
+
 extension SessionService: ComputeSessions {}
+
+extension VOSpaceBrowserService: ComputeFolderChanges {
+    func folderChanged(username: String, path: String) async throws -> Date? {
+        guard let node = try await node(username: username, path: path) else { return nil }
+        return node.lastModified ?? .distantPast
+    }
+}
 
 extension VOSpaceBrowserService: ComputeFolderListing {
     func folderNames(username: String, path: String) async throws -> [String]? {

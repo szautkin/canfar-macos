@@ -21,6 +21,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
     /// The analyses Verbinal ships.
     public static let standard = AnalysisCatalog([
         SpectrumAnalyses.fitLineProfile,
+        SpectrumAnalyses.normalizeContinuum,
     ])
 
     public subscript(id: String) -> AnalysisDescriptor? {
@@ -66,6 +67,9 @@ public struct AnalysisCatalog: Sendable, Equatable {
         }
         if !descriptor.summary.hasSuffix(".") { problems.append("its summary is not a sentence ending in a full stop") }
         if descriptor.inputs.count.lowerBound < 1 { problems.append("it takes no sources") }
+        if descriptor.inputs.band != .none, descriptor.inputs.data != .spectrum {
+            problems.append("a band is a stretch of a spectrum: it takes \(descriptor.inputs.data.said.several)")
+        }
         if case .native(let basedOn) = descriptor.engine, basedOn.isEmpty {
             problems.append("a native analysis names the function it ports")
         }

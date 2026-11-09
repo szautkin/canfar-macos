@@ -63,6 +63,11 @@ struct ComputeAnalysesSection: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
+        // Said here, not only at the next run: a check the user site has changed since no longer holds.
+        .task(id: config.image) {
+            guard !appState.username.isEmpty, config.isConfigured else { return }
+            await analyses.canfar.noteUserSiteChange(on: config.image, as: appState.username)
+        }
     }
 
     // MARK: - Words
@@ -137,6 +142,7 @@ struct ComputeAnalysesSection: View {
         switch why {
         case .packageUpdated: String(localized: "Verbinal's analysis package has changed since")
         case .importFailed: String(localized: "a run failed to import a package since")
+        case .userSiteChanged: String(localized: "the packages in your ~/.local changed since")
         }
     }
 

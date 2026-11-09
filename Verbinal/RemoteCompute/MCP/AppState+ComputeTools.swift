@@ -31,10 +31,14 @@ extension AppState {
     }
 
     func makeGetComputeStateTool() -> GetComputeStateTool {
-        GetComputeStateTool(snapshot: { [weak self] in
+        var tool = GetComputeStateTool(snapshot: { [weak self] in
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
             return try await self.remoteCompute.snapshot()
         })
+        #if os(macOS)
+        tool.analyses = { [weak self] in await self?.computeAnalysesSummary() }
+        #endif
+        return tool
     }
 
     func makeListComputeRunsTool() -> ListComputeRunsTool {

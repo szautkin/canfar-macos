@@ -34,6 +34,9 @@ final class ComputeEnvironment {
         case packageUpdated
         /// A run failed importing a package the report found usable.
         case importFailed
+        /// The account's `~/.local` site packages changed: one may now hide
+        /// the image's, or stand in for one missing.
+        case userSiteChanged
     }
 
     struct Kept: Codable, Equatable, Sendable {

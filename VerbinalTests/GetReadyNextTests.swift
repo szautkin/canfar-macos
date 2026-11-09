@@ -18,7 +18,8 @@ final class GetReadyNextTests: XCTestCase {
     func testOnlyAReportThatHoldsMakesAnalysesReady() throws {
         let ready = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.liveCheck.utf8), image: image)
         let lacking = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.check("scipy", "missing").utf8), image: image)
-        XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(ready), catalog: .standard).map(\.id), ["spec_fit_line_profile"])
+        XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(ready), catalog: .standard).map(\.id),
+                       ["spec_fit_line_profile", "spec_normalize_continuum"])
         XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(lacking), catalog: .standard), [])
         XCTAssertEqual(GetReadySheet.readyAnalyses(.stale(ready, .packageUpdated), catalog: .standard), [], "stale: check again first")
         XCTAssertEqual(GetReadySheet.readyAnalyses(.unverified, catalog: .standard), [])
@@ -34,8 +35,18 @@ final class GetReadyNextTests: XCTestCase {
         _ = await state.specViewer.open(url)
         XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: ready), .selectBand)
         state.specViewer.display.band = 6550...6650
-        XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: ready), .run("Fit line profile"))
-        XCTAssertEqual(GetReadySheet.next(.run("Fit line profile")), "Next: run Fit line profile from Analyses, on the band selected.")
+        XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: ready), .run("Fit line profile", onBand: true))
+        XCTAssertEqual(GetReadySheet.next(.run("Fit line profile", onBand: true)),
+                       "Next: run Fit line profile from Analyses, on the band selected.")
+
+        // One that needs no band can run without one.
+        let both = [SpectrumAnalyses.fitLineProfile, SpectrumAnalyses.normalizeContinuum]
+        state.specViewer.display.band = nil
+        XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: both), .run("Normalize continuum", onBand: false))
+        XCTAssertEqual(GetReadySheet.next(.run("Normalize continuum", onBand: false)),
+                       "Next: run Normalize continuum from Analyses, on the whole spectrum or a band of it.")
+        state.specViewer.display.band = 6550...6650
+        XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: both), .run("Fit line profile", onBand: true))
     }
 
     func testTheImageListScrollsAfterAFewRowsAndTakesOnlyItsRoomBefore() {

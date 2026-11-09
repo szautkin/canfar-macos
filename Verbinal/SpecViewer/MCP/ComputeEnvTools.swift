@@ -15,7 +15,7 @@ enum ComputeEnvTools {
         let image: String?
         /// signedOut, notSetUp, unverified, checking, verified or stale.
         let state: String
-        /// Why a report no longer holds: packageUpdated or importFailed.
+        /// Why a report no longer holds: packageUpdated, importFailed or userSiteChanged.
         let stale: String?
         let verifiedAt: String?
         /// session (checked on it) or imageManifest (from its package list).
@@ -145,7 +145,7 @@ struct GetComputeEnvTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_compute_env",
-        description: "What is known of the compute environment Verbinal's CANFAR analyses run on — the image chosen in Settings ▸ AI Compute: `state` (signedOut, notSetUp, unverified, checking, verified, or stale with why: packageUpdated, importFailed); and, once checked, each package the analyses need with its status (ok, missing, tooOld, broken, shadowed by the account's ~/.local), version and where it came from (image, verbinal, userSite), the known answers right of those run, numpy's linear algebra, whether the project can be written, the proxy certificate, CADC data reachable, cores and memory. `analyses` lists every analysis, native and CANFAR, ready or blocked with why. verify_compute_env checks it now. Read-only; asks nothing of CANFAR.",
+        description: "What is known of the compute environment Verbinal's CANFAR analyses run on — the image chosen in Settings ▸ AI Compute: `state` (signedOut, notSetUp, unverified, checking, verified, or stale with why: packageUpdated, importFailed, userSiteChanged — the account's ~/.local changed since); and, once checked, each package the analyses need with its status (ok, missing, tooOld, broken, shadowed by the account's ~/.local), version and where it came from (image, verbinal, userSite), the known answers right of those run, numpy's linear algebra, whether the project can be written, the proxy certificate, CADC data reachable, cores and memory. `analyses` lists every analysis, native and CANFAR, ready or blocked with why. verify_compute_env checks it now. Read-only; asks nothing of CANFAR.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }
@@ -219,5 +219,32 @@ extension AppState {
                 }
             },
             activity: activity)]
+    }
+}
+
+// MARK: - get_compute_state's `analyses`
+
+extension AppState {
+    /// Whether the CANFAR analyses can run on the compute image, in a line
+    /// (plan 55: `get_compute_state.analyses`); nil when no image is chosen.
+    func computeAnalysesSummary() -> String? {
+        let config = remoteCompute.current
+        guard config.isConfigured, !config.image.isEmpty else { return nil }
+        let environment = analyses.environment
+        switch environment.state(of: config.image, manifest: analyses.canfar.deployer?.manifestHash) {
+        case .unverified:
+            return "unverified: never checked on this image; the first CANFAR analysis checks it in its own request, verify_compute_env now"
+        case .checking:
+            return "checking"
+        case .stale(_, let why):
+            return "unverified: checked, but it may no longer hold (\(why.rawValue)); the next CANFAR analysis checks again"
+        case .verified(let report):
+            let blocked = analyses.runner.catalog.all.compactMap { descriptor -> String? in
+                guard descriptor.engine.kind == .canfar else { return nil }
+                let unusable = report.unusable(descriptor.engine.needs)
+                return unusable.isEmpty ? nil : "\(descriptor.id) needs \(unusable.joined(separator: ", "))"
+            }
+            return blocked.isEmpty ? "ready" : "blocked: " + blocked.joined(separator: "; ")
+        }
     }
 }

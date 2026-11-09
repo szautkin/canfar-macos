@@ -308,14 +308,17 @@ struct GetReadySheet: View {
     enum NextStep: Equatable {
         case openSpectrum
         case selectBand
-        case run(String)
+        /// Run it, on the band selected or, with none, on the whole spectrum.
+        case run(String, onBand: Bool)
     }
 
     static func nextStep(_ viewer: SpecViewerModel, ready: [AnalysisDescriptor]) -> NextStep {
         guard viewer.selected != nil else { return .openSpectrum }
-        let analysis = ready.first { $0.inputs.band != .required } ?? ready.first
-        if analysis?.inputs.band == .required, viewer.display.band == nil { return .selectBand }
-        return .run(analysis.map { Analyses.said($0.title) } ?? "")
+        let banded = viewer.display.band != nil
+        // With no band, one that needs none can run now.
+        let analysis = banded ? ready.first : (ready.first { $0.inputs.band != .required } ?? ready.first)
+        if analysis?.inputs.band == .required, !banded { return .selectBand }
+        return .run(analysis.map { Analyses.said($0.title) } ?? "", onBand: banded)
     }
 
     static func next(_ step: NextStep) -> String {
@@ -324,8 +327,10 @@ struct GetReadySheet: View {
             String(localized: "Next: open a spectrum — from Search, Research, Storage or a file — select a band around a line, then run an analysis from Analyses.")
         case .selectBand:
             String(localized: "Next: select a band around a line (⌘-drag, or Select Band), then run an analysis from Analyses.")
-        case .run(let title):
+        case .run(let title, true):
             String(localized: "Next: run \(title) from Analyses, on the band selected.")
+        case .run(let title, false):
+            String(localized: "Next: run \(title) from Analyses, on the whole spectrum or a band of it.")
         }
     }
 

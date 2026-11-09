@@ -38,6 +38,10 @@ struct GetComputeStateTool: JSONReadTool {
         /// How the live session differs from the settings above, and what
         /// takes the settings; nil when it matches.
         let drift: String?
+        /// Whether Spec Viewer's CANFAR analyses can run on the image (plan
+        /// 55): ready, blocked with what each needs, unverified with why, or
+        /// checking; nil where there are none (not set up, or iOS).
+        var analyses: String?
 
         init(_ snapshot: ComputeSnapshot, now: Date = Date()) {
             let config = snapshot.configuration
@@ -76,17 +80,21 @@ struct GetComputeStateTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_compute_state",
-        description: "Whether remote compute (run_code) is set up, and the state of its session on the user's CANFAR account: notSetUp, stopped, starting, notReady (the session cannot start — `problem` says why, such as an image CANFAR cannot pull; stop_compute it), running, stopping or failed — with the image and size it launches at (image, cores, ram) and, while there is a session, what it actually runs and has (sessionImage, sessionCores, sessionRam, as list_sessions reports them; the platform can grant less than asked) and how long it has been up. `drift` says how a live session differs from the settings — an older image, fewer cores or less RAM — since a session keeps what it started with and run_code reuses it. The same status the Remote Compute screen shows.",
+        description: "Whether remote compute (run_code) is set up, and the state of its session on the user's CANFAR account: notSetUp, stopped, starting, notReady (the session cannot start — `problem` says why, such as an image CANFAR cannot pull; stop_compute it), running, stopping or failed — with the image and size it launches at (image, cores, ram) and, while there is a session, what it actually runs and has (sessionImage, sessionCores, sessionRam, as list_sessions reports them; the platform can grant less than asked) and how long it has been up. `drift` says how a live session differs from the settings — an older image, fewer cores or less RAM — since a session keeps what it started with and run_code reuses it. `analyses` says whether Spec Viewer's CANFAR analyses can run on the image: ready; blocked: what each needs; unverified, and why (the first analysis checks it in its own request; get_compute_env has the report, verify_compute_env checks now); or checking. The same status the Remote Compute screen shows.",
         schema: #"""
         { "type": "object", "properties": {}, "additionalProperties": false }
         """#
     )
 
     let snapshot: @Sendable () async throws -> ComputeSnapshot
+    /// Where the analyses stand; nil where there are none.
+    var analyses: @Sendable () async -> String? = { nil }
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
         do {
-            return Output(try await snapshot())
+            var output = Output(try await snapshot())
+            output.analyses = await analyses()
+            return output
         } catch let reason as ToolFailureReason {
             throw reason
         } catch {

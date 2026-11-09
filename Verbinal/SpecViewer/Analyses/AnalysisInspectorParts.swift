@@ -319,7 +319,7 @@ struct AnalysisResultView: View {
     @ViewBuilder
     private var chart: some View {
         if let drawn = AnalysisFitChart.drawable(run.envelope) {
-            AnalysisFitChart(model: drawn.model, residuals: drawn.residuals)
+            AnalysisFitChart(drawn: drawn)
         }
     }
 }

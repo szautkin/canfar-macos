@@ -115,7 +115,8 @@ extension CanfarEngine {
         }
         guard let data = answer.data else { throw Self.silence(of: answer) }
         do {
-            let report = try ComputeEnvReport(check: data, image: image)
+            var report = try ComputeEnvReport(check: data, image: image)
+            report.userSite = await userSiteFingerprint(of: report, as: user)
             environment.record(report)
             return report
         } catch {
@@ -127,8 +128,41 @@ extension CanfarEngine {
     /// Keeps the report a run's check left beside it, if it left one.
     func keepCheck(at path: String, image: String, as user: String) async {
         guard let data = try? await files.readFile(username: user, path: path, maxBytes: RunCodeContract.maxResultBytes),
-              let report = try? ComputeEnvReport(check: data, image: image) else { return }
+              var report = try? ComputeEnvReport(check: data, image: image) else { return }
+        report.userSite = await userSiteFingerprint(of: report, as: user)
         environment.record(report)
+    }
+
+    // MARK: - The user site (plan 55: a stale trigger)
+
+    /// `~/.local/lib/python3.11/site-packages` for Python "3.11.15": where
+    /// `pip install --user` puts packages that may hide the image's.
+    static func userSiteFolder(python: String?) -> String? {
+        let parts = (python ?? "").split(separator: ".")
+        guard parts.count >= 2, Int(parts[0]) != nil, Int(parts[1]) != nil else { return nil }
+        return ".local/lib/python\(parts[0]).\(parts[1])/site-packages"
+    }
+
+    /// When `report`'s user site last changed, to the second — where the
+    /// check found it, else where Python puts it — or "none" when there is
+    /// none; nil when it cannot be read: then nothing is concluded from it.
+    func userSiteFingerprint(of report: ComputeEnvReport, as user: String) async -> String? {
+        guard let userSite, let folder = report.userSitePath ?? Self.userSiteFolder(python: report.python) else { return nil }
+        do {
+            guard let changed = try await userSite.folderChanged(username: user, path: folder) else { return "none" }
+            return String(Int(changed.timeIntervalSince1970.rounded(.down)))
+        } catch {
+            return nil
+        }
+    }
+
+    /// A report that holds is stale once the user site has changed since:
+    /// a package there may now hide the image's, or stand in for one missing.
+    func noteUserSiteChange(on image: String, as user: String) async {
+        guard case .verified(let report) = environment.state(of: image, manifest: deployer?.manifestHash),
+              let then = report.userSite,
+              let now = await userSiteFingerprint(of: report, as: user), now != then else { return }
+        environment.markStale(image, .userSiteChanged)
     }
 
     // MARK: - Plumbing

@@ -48,4 +48,38 @@ public enum SpectrumAnalyses {
             .init("profile", "Data, model, components and residuals", .product(fileExtension: "ecsv")),
         ],
         usualSeconds: 5...20)
+
+    /// `spec_normalize_continuum`: the continuum under a spectrum, the lines
+    /// left out, and the spectrum divided by it, on CANFAR.
+    public static let normalizeContinuum = AnalysisDescriptor(
+        id: "spec_normalize_continuum",
+        version: "1.0.0",
+        title: "Normalize continuum",
+        summary: "Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it.",
+        method: "scipy cubic smoothing spline (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter",
+        area: .spectrum,
+        engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "normalize_continuum"),
+        inputs: .init(.spectrum, band: .optional),
+        parameters: [
+            .init("method", "Continuum",
+                  .choice([.init("spline", "Smoothing spline"), .init("median", "Running median")], default: "spline"),
+                  help: "How the continuum is drawn through its points."),
+            .init("spacing", "Knot spacing", .integer(range: 5...5000, default: 100),
+                  help: "Points between the spline's knots, or in the median's window: wider follows the continuum less closely, and lines less."),
+            .init("low", "Clip below", .number(unit: .none, range: 0.5...10, default: 2),
+                  help: "Points this many σ below the continuum are left out of it: absorption."),
+            .init("high", "Clip above", .number(unit: .none, range: 0.5...10, default: 3),
+                  help: "Points this many σ above the continuum are left out of it: emission."),
+            .init("iterations", "Iterations", .integer(range: 1...50, default: 10),
+                  help: "At most this many rounds of clipping and fitting again."),
+        ],
+        outputs: [
+            .init("rms", "Scatter about 1", .value(.none)),
+            .init("snr", "S/N of the continuum", .value(.none), optional: true),
+            .init("continuumFraction", "Share taken as continuum", .value(.none)),
+            .init("continuum", "Continuum", .series),
+            .init("normalized", "Normalized spectrum", .series),
+            .init("table", "Normalized spectrum, continuum and continuum points", .product(fileExtension: "ecsv")),
+        ],
+        usualSeconds: 3...15)
 }

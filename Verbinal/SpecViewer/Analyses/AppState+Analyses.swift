@@ -87,7 +87,7 @@ extension AppState {
                 guard let self else { return }
                 try await self.specViewer.projects.writeFile(data, path)
             },
-            dataURL: { [weak self] in await self?.checkDataURL() })
+            dataURL: { [weak self] in await self?.checkDataURL() }, userSite: files)
         let runner = AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
         let analyses = Analyses(runner: runner, canfar: canfar, environment: environment)
         analyses.projectForRun = { [weak self] _, request in

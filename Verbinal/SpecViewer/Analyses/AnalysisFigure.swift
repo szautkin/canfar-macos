@@ -8,12 +8,13 @@ import Charts
 import SwiftUI
 import VerbinalKit
 
-/// A fit's data, model and residuals (plan 55 2.6, 2.9.3): the data as
-/// points, the model over them, the residuals beneath on the same axis —
-/// the Inspector's, in the screen's colours, and a figure's, in its ink.
+/// A run's data and what it drew through them (plan 55 2.6, 2.9.3): the
+/// data as points, the line over them — a fit's model, a continuum — and
+/// beneath, on the same axis, what is left — the residuals about 0, the
+/// normalized spectrum about 1 — the Inspector's, in the screen's colours,
+/// and a figure's, in its ink.
 struct AnalysisFitChart: View {
-    let model: AnalysisEnvelope.Series
-    let residuals: AnalysisEnvelope.Series
+    let drawn: Drawn
     /// Axis titles: "Wavelength (Angstrom)", "Flux (…)"; none on screen.
     var xTitle: String?
     var yTitle: String?
@@ -37,52 +38,103 @@ struct AnalysisFitChart: View {
         }
     }
 
-    /// Whether there is anything to draw.
-    static func drawable(_ envelope: AnalysisEnvelope) -> (model: AnalysisEnvelope.Series, residuals: AnalysisEnvelope.Series)? {
-        guard let model = envelope.series["model"], let residuals = envelope.series["residuals"], !model.x.isEmpty,
-              let low = model.x.min(), let high = model.x.max(), low < high else { return nil }
-        return (model, residuals)
+    /// What a run's chart draws.
+    struct Drawn: Equatable {
+        /// The line through the data: a model, a continuum.
+        let line: AnalysisEnvelope.Series
+        /// The data as points, when the run gave them.
+        let data: AnalysisEnvelope.Series?
+        /// What is left beneath, and the value it is about.
+        let below: AnalysisEnvelope.Series
+        let reference: Double
+        /// For VoiceOver: what the two charts show.
+        let upperSaid: LocalizedStringKey
+        let belowSaid: LocalizedStringKey
+        /// The flux and the values beneath shown, when not all of them: a
+        /// continuum's chart is scaled to the continuum, its strong lines
+        /// running off the top — else they flatten what it is about.
+        var upperDomain: ClosedRange<Double>?
+        var belowDomain: ClosedRange<Double>?
+    }
+
+    /// What there is to draw: a fit's model and residuals (the data their
+    /// sum), or a continuum and the normalized spectrum (the data the run's
+    /// own flux); nil for neither.
+    static func drawable(_ envelope: AnalysisEnvelope) -> Drawn? {
+        let series = envelope.series
+        if let model = series["model"], let residuals = series["residuals"], spans(model.x) {
+            let data = model.x == residuals.x
+                ? AnalysisEnvelope.Series(x: model.x, y: zip(model.y, residuals.y).map(+)) : nil
+            return Drawn(line: model, data: data, below: residuals, reference: 0,
+                         upperSaid: "The data and the fitted model", belowSaid: "The residuals")
+        }
+        if let continuum = series["continuum"], let normalized = series["normalized"], spans(continuum.x) {
+            let data = series["flux"]
+            return Drawn(line: continuum, data: data, below: normalized, reference: 1,
+                         upperSaid: "The data and its continuum", belowSaid: "The normalized spectrum",
+                         upperDomain: bulk(continuum.y + (data?.y ?? []), including: continuum.y),
+                         belowDomain: bulk(normalized.y, including: [1]))
+        }
+        return nil
+    }
+
+    /// Where most of `values` lie — from the 2nd to the 98th percentile —
+    /// widened to hold `including` and a margin; nil when that is all of them.
+    static func bulk(_ values: [Double], including: [Double]) -> ClosedRange<Double>? {
+        let sorted = values.filter(\.isFinite).sorted()
+        guard sorted.count >= 10, let first = sorted.first, let last = sorted.last else { return nil }
+        let low = min(sorted[Int(Double(sorted.count - 1) * 0.02)], including.filter(\.isFinite).min() ?? .infinity)
+        let high = max(sorted[Int(Double(sorted.count - 1) * 0.98)], including.filter(\.isFinite).max() ?? -.infinity)
+        let margin = max((high - low) * 0.15, abs(high) * 1e-6, 1e-12)
+        let domain = (low - margin)...(high + margin)
+        return domain.contains(first) && domain.contains(last) ? nil : domain
+    }
+
+    private static func spans(_ x: [Double]) -> Bool {
+        guard let low = x.min(), let high = x.max() else { return false }
+        return low < high
     }
 
     var body: some View {
-        let low = model.x.min() ?? 0, high = model.x.max() ?? 1
-        let together = model.x == residuals.x
+        let line = drawn.line, below = drawn.below
+        let low = line.x.min() ?? 0, high = line.x.max() ?? 1
         VStack(spacing: 4) {
             Chart {
-                if together {
-                    ForEach(model.x.indices, id: \.self) { index in
-                        PointMark(x: .value("x", model.x[index]), y: .value("flux", model.y[index] + residuals.y[index]))
+                if let data = drawn.data {
+                    ForEach(data.x.indices, id: \.self) { index in
+                        PointMark(x: .value("x", data.x[index]), y: .value("flux", data.y[index]))
                             .symbolSize(6)
                             .foregroundStyle(look.data)
                     }
                 }
-                ForEach(model.x.indices, id: \.self) { index in
-                    LineMark(x: .value("x", model.x[index]), y: .value("model", model.y[index]))
+                ForEach(line.x.indices, id: \.self) { index in
+                    LineMark(x: .value("x", line.x[index]), y: .value("model", line.y[index]))
                         .foregroundStyle(look.model)
                 }
             }
             // The band's own range, not from zero: the line fills the chart.
             .chartXScale(domain: low...high)
-            .chartYScale(domain: .automatic(includesZero: false))
+            .scaled(to: drawn.upperDomain)
             .chartXAxis { axis(labels: false) }
             .chartYAxis { axis(labels: true, leading: true) }
             .chartYAxisLabel(position: .leading) { title(yTitle) }
             .frame(height: height)
-            .accessibilityLabel(Text("The data and the fitted model"))
+            .accessibilityLabel(Text(drawn.upperSaid))
             Chart {
-                RuleMark(y: .value("zero", 0)).foregroundStyle(look.axis ?? Color.secondary.opacity(0.5))
-                ForEach(residuals.x.indices, id: \.self) { index in
-                    PointMark(x: .value("x", residuals.x[index]), y: .value("residual", residuals.y[index]))
+                RuleMark(y: .value("reference", drawn.reference)).foregroundStyle(look.axis ?? Color.secondary.opacity(0.5))
+                ForEach(below.x.indices, id: \.self) { index in
+                    PointMark(x: .value("x", below.x[index]), y: .value("below", below.y[index]))
                         .symbolSize(6)
                         .foregroundStyle(look.data)
                 }
             }
+            .scaled(to: drawn.belowDomain)
             .chartXScale(domain: low...high)
             .chartXAxis { axis(labels: true) }
             .chartYAxis { axis(labels: true, leading: true) }
             .chartXAxisLabel(position: .bottom, alignment: .center) { title(xTitle) }
             .frame(height: residualHeight)
-            .accessibilityLabel(Text("The residuals"))
+            .accessibilityLabel(Text(drawn.belowSaid))
         }
     }
 
@@ -109,6 +161,19 @@ struct AnalysisFitChart: View {
     }
 }
 
+private extension View {
+    /// The y axis over `domain`, what is outside clipped; else what the
+    /// values need, from their own range rather than from zero.
+    @ViewBuilder
+    func scaled(to domain: ClosedRange<Double>?) -> some View {
+        if let domain {
+            chartYScale(domain: domain).chartPlotStyle { $0.clipped() }
+        } else {
+            chartYScale(domain: .automatic(includesZero: false))
+        }
+    }
+}
+
 /// A run as a publication figure (plan 55 2.9.3b): its data, model and
 /// residuals on the plate every viewer's figure has, with what made it —
 /// the analysis and version, the run, the band, every value it ran with —
@@ -126,8 +191,8 @@ struct AnalysisFigure: View {
                     file: run.inputs.map(\.name).joined(separator: ", "), made: FigureAttribution.made(run.finishedAt),
                     legend: Self.legend(run, descriptor), source: nil, ink: ink, annotate: style.annotate, width: Self.width) {
             if let drawn = AnalysisFitChart.drawable(run.envelope) {
-                AnalysisFitChart(model: drawn.model, residuals: drawn.residuals,
-                                 xTitle: Self.unit(of: .spectral, run, descriptor).map(Self.axisTitle),
+                AnalysisFitChart(drawn: drawn,
+                                 xTitle: (Self.unit(of: .spectral, run, descriptor) ?? run.band?.unit).map(Self.axisTitle),
                                  yTitle: Self.unit(of: .flux, run, descriptor).map { String(localized: "Flux (\(Self.said(unit: $0)))") },
                                  look: .figure(ink), height: 300, residualHeight: 110)
                     .padding(16)

@@ -47,13 +47,16 @@ final class CanfarEngine: AnalysisEngine {
     private let products: Products
     /// A CADC data file's URL for a check to ask for, from DataLink.
     let dataURL: @MainActor () async -> String?
+    /// When the account's user site last changed: its fingerprint.
+    let userSite: (any ComputeFolderChanges)?
     /// How often the run's state, kept here, is looked at while waiting.
     let waitStep: Duration
 
     init(compute: RemoteComputeService, files: any ComputeFiles, deployer: AnalysisDeployer?,
          environment: ComputeEnvironment, username: @escaping @MainActor () -> String,
          workplace: @escaping @MainActor () -> Workplace, spectra: @escaping Spectra, products: @escaping Products,
-         dataURL: @escaping @MainActor () async -> String? = { nil }, waitStep: Duration = .milliseconds(250)) {
+         dataURL: @escaping @MainActor () async -> String? = { nil }, userSite: (any ComputeFolderChanges)? = nil,
+         waitStep: Duration = .milliseconds(250)) {
         self.compute = compute
         self.files = files
         self.deployer = deployer
@@ -63,6 +66,7 @@ final class CanfarEngine: AnalysisEngine {
         self.spectra = spectra
         self.products = products
         self.dataURL = dataURL
+        self.userSite = userSite
         self.waitStep = waitStep
     }
 
@@ -89,6 +93,7 @@ final class CanfarEngine: AnalysisEngine {
         try await deployer.ensureDeployed(user)
         // Not yet checked, or no longer: the check rides with this run.
         let image = compute.current.image
+        await noteUserSiteChange(on: image, as: user)
         let withCheck = environment.needsCheck(image, manifest: deployer.manifestHash)
         if withCheck { environment.begin(image) }
         defer { if withCheck { environment.end(image) } }

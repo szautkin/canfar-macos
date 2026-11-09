@@ -63,6 +63,13 @@ struct ComputeEnvReport: Codable, Equatable, Sendable {
     var dataReachable: Bool?
     var cores: Double?
     var memoryBytes: Int?
+    /// The account's user site for this Python, from the home
+    /// (`.local/lib/python3.11/site-packages`), as the check found it.
+    var userSitePath: String?
+    /// When that user site last changed, as the check found it ("none"
+    /// when there is none); nil when it could not be read. Another later
+    /// makes the report stale.
+    var userSite: String?
 
     /// Of `needs`, the packages that stop an analysis: missing, too old or
     /// broken, or computing a known answer wrongly.
@@ -107,6 +114,16 @@ extension ComputeEnvReport {
         dataReachable = environment.cadc.flatMap { $0.data == "notChecked" ? nil : $0.data == "ok" }
         cores = environment.resources?.cores
         memoryBytes = environment.resources?.memoryBytes
+        userSitePath = environment.places?.userSite.flatMap(Self.fromHome)
+    }
+
+    /// `/arc/home/someone/.local/lib/…` as a path from the home: `.local/lib/…`.
+    static func fromHome(_ path: String) -> String? {
+        guard let home = path.range(of: "/home/") else { return nil }
+        let rest = path[home.upperBound...]
+        guard let slash = rest.firstIndex(of: "/") else { return nil }
+        let inside = String(rest[rest.index(after: slash)...])
+        return inside.isEmpty ? nil : inside
     }
 
     /// A case named for a package (`scipy.optimize.least_squares`) needs it.
@@ -128,7 +145,9 @@ extension ComputeEnvReport {
             let cadc: CADC?
             let resources: Resources?
             let package: Package
+            let places: Places?
         }
+        struct Places: Decodable { let userSite: String? }
         struct Python: Decodable { let version: String? }
         struct Flag: Decodable { let ok: Bool }
         struct Writable: Decodable { let project: Flag; let cache: Flag }
