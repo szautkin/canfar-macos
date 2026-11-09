@@ -1271,8 +1271,19 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
          the person allows that kind).
   4. **Verbinal's analysis code in Settings ▸ AI Compute ▸ Analyses:** version, where, unchanged or not
      deployed, Show in Storage, Remove… (asks; deployed again at the next run), older versions to remove.
+     - Built 2026-11-09 and seen off screen (`AnalysisPackageRows`): the version this Verbinal runs, its
+       folder, and what the home holds at it — this Verbinal's as deployed (by its manifest; each run
+       checks every file), a different copy (the next analysis puts this one back) or none yet — and older
+       versions left by earlier Verbinals. Show in Storage, Show Code… (Spec Viewer's sheet), Remove…,
+       Remove Older Versions… (each confirmed, saying what goes), Check Again.
+     - The deployer surveys and removes (`AnalysisDeployer.survey`, `remove`, a version's folder only); it
+       lists the versions through a new `ComputeFolderListing`, so the existing fakes are unchanged.
+     - Assistants: `get_analysis_package` (read; reads the person's storage) and `remove_analysis_package`
+       (destructive, `removeFromStorage`: waits unless allowed).
   5. **Parity:** `get_analysis_code`, `export_analysis_run`, `export_analysis_table`,
-     `remove_analysis_package`; the Show Code sheet openable.
+     `remove_analysis_package`; the Show Code sheet openable. — Done with each step, plus
+     `delete_analysis_run` and `get_analysis_package`; each in the catalogue, the change kinds, the parity
+     document and its tests.
 
 **Tier 3 — native analyses (everyone)**
 - 3.1 `scripts/spec-golden/make_golden.py` and its fixtures; a golden test harness in VerbinalKit.

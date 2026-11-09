@@ -39,7 +39,8 @@ enum ChangeCatalog {
                                    "delete_fits_bookmark", "remove_registry_image", "clear_probe_failures"])
         put(.removeFilesOnMac, ["remove_downloaded_file", "delete_downloaded_observation", "remove_research_file_from_mac",
                                 "remove_spec_project_from_mac"])
-        put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage", "delete_analysis_run"])
+        put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage", "delete_analysis_run",
+                                 "remove_analysis_package"])
         put(.stopWork, ["delete_session", "stop_compute"])
         put(.everythingAtOnce, ["clear_recent_searches", "clear_research_archive", "clear_user_site",
                                 "delete_sessions_bulk", "delete_session_logs"])

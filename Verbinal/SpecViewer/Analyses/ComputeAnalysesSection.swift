@@ -36,6 +36,7 @@ struct ComputeAnalysesSection: View {
                 }
                 .pointable("aiCompute.analyses.packages")
             }
+            AnalysisPackageRows()
             HStack {
                 if let problem = verifying.problem {
                     InlineErrorLabel(message: problem.message, retry: problem.retry ? { verify() } : nil)

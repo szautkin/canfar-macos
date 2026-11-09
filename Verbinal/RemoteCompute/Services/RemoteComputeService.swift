@@ -27,7 +27,23 @@ protocol ComputeFiles: Sendable {
     func removeFolder(username: String, path: String) async throws
 }
 
+/// The names of a folder's folders in the person's home; nil when the
+/// folder is not there (plan 55 2.9.4: the analysis package's versions).
+protocol ComputeFolderListing: Sendable {
+    func folderNames(username: String, path: String) async throws -> [String]?
+}
+
 extension SessionService: ComputeSessions {}
+
+extension VOSpaceBrowserService: ComputeFolderListing {
+    func folderNames(username: String, path: String) async throws -> [String]? {
+        do {
+            return try await listNodes(username: username, path: path).filter { $0.type == .container }.map(\.name)
+        } catch NetworkError.httpError(404, _) {
+            return nil
+        }
+    }
+}
 
 extension VOSpaceBrowserService: ComputeFiles {
     func readFile(username: String, path: String, maxBytes: Int) async throws -> Data? {

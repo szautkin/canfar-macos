@@ -37,6 +37,16 @@
         }
       }
     },
+    "%@ are removed from your CANFAR storage. This Verbinal does not use them." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sont supprimés de votre stockage CANFAR. Cette version de Verbinal ne les utilise pas."
+          }
+        }
+      }
+    },
     "%lld runs, one row each" : {
       "localizations" : {
         "fr" : {
@@ -56,6 +66,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "— un portail scientifique CANFAR"
+          }
+        }
+      }
+    },
+    "A different copy is there: the next analysis puts this Verbinal's back." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une autre copie s’y trouve : la prochaine analyse remet celle de cette version de Verbinal."
           }
         }
       }
@@ -260,6 +280,16 @@
         }
       }
     },
+    "In your storage, as this Verbinal has it. Each run checks every file against its manifest." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans votre stockage, tel que cette version de Verbinal l’a. Chaque exécution vérifie chaque fichier d’après son manifeste."
+          }
+        }
+      }
+    },
     "its folder (its request, spectrum, result and record) and its %lld products" : {
       "localizations" : {
         "fr" : {
@@ -320,6 +350,16 @@
         }
       }
     },
+    "Looking in your storage…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche dans votre stockage…"
+          }
+        }
+      }
+    },
     "No runs of it in the open project" : {
       "localizations" : {
         "fr" : {
@@ -330,12 +370,32 @@
         }
       }
     },
+    "Not in your storage yet: the first analysis puts it there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore dans votre stockage : la première analyse l’y place."
+          }
+        }
+      }
+    },
     "Not kept: no project was open" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non conservée : aucun projet n’était ouvert"
+          }
+        }
+      }
+    },
+    "Older versions in your storage: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anciennes versions dans votre stockage : %@"
           }
         }
       }
@@ -410,6 +470,46 @@
         }
       }
     },
+    "Remove Older Versions…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer les anciennes versions…"
+          }
+        }
+      }
+    },
+    "Remove Verbinal's Analysis Code?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le code d’analyse de Verbinal ?"
+          }
+        }
+      }
+    },
+    "Removes it from your CANFAR storage; the next analysis puts it back" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le supprime de votre stockage CANFAR ; la prochaine analyse le remet"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer…"
+          }
+        }
+      }
+    },
     "Run it, and This Run and As Python show the run's request and its code." : {
       "localizations" : {
         "fr" : {
@@ -480,6 +580,16 @@
         }
       }
     },
+    "Show Code…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le code…"
+          }
+        }
+      }
+    },
     "Show Result" : {
       "localizations" : {
         "fr" : {
@@ -496,6 +606,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connectez-vous pour lire votre stockage CANFAR"
+          }
+        }
+      }
+    },
+    "Sign in to see what is in your CANFAR storage." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous pour voir ce qui se trouve dans votre stockage CANFAR."
           }
         }
       }
@@ -546,6 +666,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le projet, sur ce Mac (products)"
+          }
+        }
+      }
+    },
+    "The recipe as it runs, and every file of the package, read-only — in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La recette telle qu’elle s’exécute, et chaque fichier du paquet, en lecture seule — dans la Visionneuse Spec"
           }
         }
       }
@@ -650,6 +780,16 @@
         }
       }
     },
+    "Verbinal's analysis code" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code d’analyse de Verbinal"
+          }
+        }
+      }
+    },
     "Verbinal's recipe %@, in its package %@. Read-only: each run checks every file against the package's manifest, and deploys it again if one was changed." : {
       "localizations" : {
         "fr" : {
@@ -676,6 +816,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre d’onde (%@)"
+          }
+        }
+      }
+    },
+    "~/%@ is removed from your CANFAR storage. The next analysis puts it back, in a few seconds." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/%@ est supprimé de votre stockage CANFAR. La prochaine analyse le remet, en quelques secondes."
           }
         }
       }

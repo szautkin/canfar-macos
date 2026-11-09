@@ -73,7 +73,7 @@ extension AppState {
         let environment = ComputeEnvironment()
         let canfar = CanfarEngine(
             compute: remoteCompute, files: files,
-            deployer: AnalysisPackage.bundled().map { AnalysisDeployer(files: files, package: $0) },
+            deployer: AnalysisPackage.bundled().map { AnalysisDeployer(files: files, package: $0, listing: files) },
             environment: environment,
             username: { [weak self] in self?.username ?? "" },
             workplace: { [weak self] in self?.analysisWorkplace ?? .mac },

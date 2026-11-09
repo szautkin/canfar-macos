@@ -188,6 +188,8 @@ every later agent is told; **read** = pure data.
 | A result's Copy Values | `get_analysis_run` (`values`, each with σ and unit) | read |
 | A result's Export… (figure or values, into the project or onto the Mac) | `export_analysis_run` (`what`, `format`, `to`) | write (by where: `addToStorage` or `filesOnMac`) |
 | The runs list's Export All Runs… | `export_analysis_table` (`analysis`, `format`, `to`) | write (by where) |
+| Settings ▸ AI Compute ▸ Analyses ▸ Verbinal's analysis code: its version, place, state, older versions | `get_analysis_package` | read |
+| Its Remove…, Remove Older Versions… | `remove_analysis_package` (`version`) | destructive (`removeFromStorage`, waits unless allowed) |
 | A run's Delete Run… | `delete_analysis_run` | destructive (`removeFromStorage` or `removeFilesOnMac`, waits unless allowed) |
 | A result's Show in Storage, a product's Show and Save a Copy… | `show_storage_folder` with `list_analysis_runs`' record folder; `download_vospace_file` | live / write |
 | ±1σ | `set_spec_view` `showUncertainty` | live |

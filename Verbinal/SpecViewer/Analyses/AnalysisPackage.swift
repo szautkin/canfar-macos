@@ -57,6 +57,11 @@ struct AnalysisPackage: Sendable, Equatable {
         let files: [String: String]
     }
 
+    /// "1.0.0": a version's folder name, nothing else.
+    static func isVersion(_ name: String) -> Bool {
+        name.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
+    }
+
     /// `__version__ = "1.0.0"` in the package's `__init__.py`.
     static func version(in initFile: String) -> String? {
         let pattern = #"(?m)^__version__\s*=\s*["']([0-9]+\.[0-9]+\.[0-9]+)["']"#
@@ -96,13 +101,56 @@ final class AnalysisDeployer {
     private let files: any ComputeFiles
     private let package: AnalysisPackage
     private let changes: ChangeLog
+    /// The folders of the person's home, for the versions kept there.
+    private let listing: (any ComputeFolderListing)?
     /// Whose home holds this manifest, as read or written this app run.
     private var deployed: Set<String> = []
 
-    init(files: any ComputeFiles, package: AnalysisPackage, changes: ChangeLog = .shared) {
+    init(files: any ComputeFiles, package: AnalysisPackage, listing: (any ComputeFolderListing)? = nil,
+         changes: ChangeLog = .shared) {
         self.files = files
         self.package = package
+        self.listing = listing
         self.changes = changes
+    }
+
+    /// Its folder in the person's home: `.verbinal/analysis/1.0.0`.
+    var folder: String { package.root }
+
+    /// What the person's home holds of Verbinal's package (plan 55 2.9.4).
+    struct Survey: Equatable, Sendable {
+        enum Here: String, Equatable, Sendable {
+            /// This Verbinal's own, by its manifest.
+            case deployed
+            /// Another copy at its version: the next run deploys this one again.
+            case different
+            /// None yet: the first run deploys it.
+            case none
+        }
+
+        let here: Here
+        /// Other versions kept there, oldest first: left by earlier Verbinals.
+        let others: [String]
+    }
+
+    /// Reads the manifest in the person's home, and lists the versions there.
+    func survey(_ user: String) async throws -> Survey {
+        let remote = try await files.readFile(username: user, path: "\(package.root)/\(AnalysisPackage.manifestName)",
+                                              maxBytes: 1 << 20)
+        let here: Survey.Here = remote == nil ? .none : (remote == package.manifest ? .deployed : .different)
+        if here == .deployed { deployed.insert(user) } else { deployed.remove(user) }
+        let names = try await listing?.folderNames(username: user, path: AnalysisPackage.home) ?? []
+        let others = names.filter { $0 != package.version && AnalysisPackage.isVersion($0) }
+            .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+        return Survey(here: here, others: others)
+    }
+
+    /// Removes `version` of the package from the person's home. This
+    /// Verbinal's own is deployed again at the next run.
+    func remove(_ user: String, version: String) async throws {
+        guard AnalysisPackage.isVersion(version) else { throw CocoaError(.fileNoSuchFile) }
+        try await files.removeFolder(username: user, path: "\(AnalysisPackage.home)/\(version)")
+        if version == package.version { deployed.remove(user) }
     }
 
     var version: String { package.version }

@@ -174,7 +174,7 @@ struct VerifyComputeEnvTool: JSONWriteTool {
 
 extension AppState {
     func makeComputeEnvTools() -> [any AITool] {
-        [makeSuggestAnalysisImagesTool(), GetComputeEnvTool { [weak self] in
+        makeAnalysisPackageTools() + [makeSuggestAnalysisImagesTool(), GetComputeEnvTool { [weak self] in
             guard let self else { return ComputeEnvTools.Output(image: nil, state: "signedOut", stale: nil, verifiedAt: nil, source: nil, package: nil, python: nil, requirements: nil, knownAnswers: nil, linearAlgebra: nil, projectWritable: nil, proxyCertificate: nil, dataReachable: nil, cores: nil, memoryGB: nil, analyses: [], note: "") }
             return await self.computeEnvOutput()
         },
@@ -205,7 +205,7 @@ extension AppState {
     }
 
     func makeComputeEnvAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
-        [ResultApplier<EmptyArgs>(
+        makeAnalysisPackageAppliers(activity: activity) + [ResultApplier<EmptyArgs>(
             kind: "verify_compute_env",
             result: { [weak self] _ in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
