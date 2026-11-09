@@ -46,7 +46,7 @@ final class AnalysisPythonTests: XCTestCase {
         let script = try XCTUnwrap(AnalysisPython.script(fit, run: made, package: ".verbinal/analysis/1.0.0", input: .notKept))
         XCTAssertFalse(script.contains("astropy.units"))
         XCTAssertTrue(script.contains("    centres=[],\n"), "none given: none, with nothing to convert")
-        XCTAssertTrue(script.contains("not in your CANFAR storage: export its band (655–657.5 nm)\n# as ECSV from Spec Viewer"))
+        XCTAssertTrue(script.contains("not in your CANFAR storage: export its band (655 to 657.5 nm)\n# as ECSV from Spec Viewer"))
         XCTAssertTrue(script.contains(#"{"table": "spectrum.ecsv"}"#))
     }
 

@@ -45,6 +45,8 @@ final class AnalysisCodeTests: XCTestCase {
         let python = try XCTUnwrap(ran.python)
         XCTAssertTrue(python.contains(#"{"table": "runs/20261109-120000-0001/inputs/0.ecsv"}"#), "the run's own input")
         XCTAssertTrue(python.contains(#"seed="20261109-120000-0001""#))
+        XCTAssertEqual(PastedCode.kinds(in: python), [], "nothing Remote Compute's editor flags: it opens there (found live, 2026-11-09)")
+        XCTAssertEqual(PastedCode.kinds(in: ran.started), [])
         XCTAssertEqual(AnalysisCodeSheet.environment(ran.environment), "Python 3.11.15, numpy 2.4.6, verbinal_analysis 1.0.0")
     }
 
@@ -54,6 +56,7 @@ final class AnalysisCodeTests: XCTestCase {
         XCTAssertNil(ran.folder)
         XCTAssertTrue(ran.recordAt.contains("On this Mac"))
         XCTAssertTrue(ran.python?.contains("is not in your CANFAR storage") == true)
+        XCTAssertEqual(PastedCode.kinds(in: ran.python ?? ""), [])
     }
 
     func testShowCodeOpensWithTheRunShownWhenItIsOneOfThatAnalysis() throws {
@@ -81,7 +84,7 @@ final class AnalysisCodeTests: XCTestCase {
             XCTAssertTrue("\(failure)".contains("`files` lists them"), "\(failure)")
         }
 
-        let name = "Code \(UUID().uuidString.prefix(6))"
+        let name = "Code_\(UUID().uuidString.prefix(6))"
         try await state.specViewer.createProject(named: name, in: .mac)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let made = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],

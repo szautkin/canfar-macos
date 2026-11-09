@@ -206,11 +206,18 @@ struct AnalysisInspector: View {
                 }
             }
             if descriptor.engine.kind == .canfar {
-                let config = appState.remoteCompute.current
-                Text(String(localized: "On your compute session (\(GetReadySheet.shortName(config.image))); usually \(descriptor.usualSeconds.lowerBound)–\(descriptor.usualSeconds.upperBound) s once it is up, about 1–2 min more to start it."))
+                // The image the session runs while there is one — it keeps what it
+                // started with — else the one it will start with (found live, 2026-11-09).
+                let running = appState.remoteComputeModel.snapshot?.session?.containerImage.trimmingCharacters(in: .whitespaces)
+                let image = running.flatMap { $0.isEmpty ? nil : $0 } ?? appState.remoteCompute.current.image
+                Text(String(localized: "On your compute session (\(GetReadySheet.shortName(image))); usually \(descriptor.usualSeconds.lowerBound)–\(descriptor.usualSeconds.upperBound) s once it is up, about 1–2 min more to start it."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    // Not yet asked since launch: ask once, quietly, as Remote Compute does.
+                    .task(id: descriptor.id) {
+                        if appState.remoteComputeModel.snapshot == nil { await appState.remoteComputeModel.refresh(quiet: true) }
+                    }
             }
             if case .blocked(let block) = availability, block != .signedOut {
                 Button("Get Ready…") { appState.specViewer.getReadyPresented = true }

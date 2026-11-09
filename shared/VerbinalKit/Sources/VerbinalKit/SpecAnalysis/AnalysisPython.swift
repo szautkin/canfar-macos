@@ -32,7 +32,7 @@ public enum AnalysisPython {
             "# \(descriptor.title) \(run.version), run \(run.id), from Verbinal.",
             "# The recipe's own function on the spectrum the run fitted, with the values",
             "# it ran with, its seed included: it gives the run's numbers. Change any of",
-            "# it freely — this copy is yours; Verbinal's recipe stays as it is.",
+            "# it freely: this copy is yours; Verbinal's recipe stays as it is.",
             "import os",
             "import sys",
             "",
@@ -52,7 +52,8 @@ public enum AnalysisPython {
             "from verbinal_analysis.recipes import \(descriptor.id) as recipe",
             "",
         ]
-        let band = run.band.map { " (\(number($0.lower))–\(number($0.upper)) \($0.unit))" } ?? ""
+        // Plain ASCII, as code is typed: Remote Compute's editor flags a typographic dash.
+        let band = run.band.map { " (\(number($0.lower)) to \(number($0.upper)) \($0.unit))" } ?? ""
         switch input {
         case .kept(let project):
             lines += [

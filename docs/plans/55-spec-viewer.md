@@ -1210,6 +1210,34 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
        opened under the person's spectra. The result says "Kept in the new project “…”, in your CANFAR
        storage", and an assistant's answer says the same.
      - One path for both (`Analyses.run`): the Inspector's Run and the analysis tools' applier.
+     - **Found in the live check (2026-11-09): storage cannot take the name.** The first run with no
+       project open, on "NGC 6720 North", failed: making `Verbinal-Analysis/NGC 6720 North` was refused
+       (400, "invalid node uri"), and asked again, storage answered 500 ("BUG: VOSURI syntax"), three
+       times. Asked (harmless reads of names that are not there), CANFAR storage answers any name with a
+       space, "[" or "]" 500 — even the folder `Untitled Folder` a Jupyter session made, which no
+       client can read back — one with a letter outside ASCII 400 ("unmappable characters"), and cuts a
+       path at ";". "-", "_", ".", "(", ")", "+", "#", "&", "=", "@", "!", "$", "*", "~", "," it takes.
+       No storage project had been made before: tier 1's live check was left for the person's word.
+       - Fixed (D21): Verbinal's storage client refuses such a name before asking, saying which and why
+         (`StorageName.problem`; no 500, no asking again), in its two writers (a folder, an upload); a
+         folder's URI in its request is encoded as its URL is.
+       - A project's name is kept as storage takes it, here and in storage alike (`StorageName.safe`):
+         "NGC 6720 North" is `NGC_6720_North`, "Nébuleuse de l'Anneau" `Nebuleuse_de_l_Anneau`. New
+         Project… says "Kept as “…”" under the name; a run's project is named so (a number as `_2`);
+         Copy to CANFAR Storage… copies one named before under its kept name. The project tools find a
+         project by the name as asked or as kept.
+     - **Then, with the fix (2026-11-09):** the run made `Verbinal-Analysis/NGC_6720_North/` and was kept
+       there ("Kept in the new project “NGC_6720_North”, in your CANFAR storage"), its values those of the
+       same fit the day before. Two more found:
+       - **A project made apart was offered as a copy.** The bar said "A copy is on this Mac too. Remove
+         It…" of the person's older "NGC 6720 North" on the Mac, with its runs: a copy was told by its
+         name alone. Now a copy is the same project, made at the same moment (`created`, kept by a copy);
+         Remove the Copy on This Mac checks it again and removes the copy by its own name; and a new
+         project takes a name in neither place (one name, one project), so a run's is `NGC_6720_North_2`.
+       - **What a run wrote was public.** `result.json` and `products/` (written by the recipe on the
+         session) were readable by anyone; the request and the record (written through storage) were
+         not. A session writes what others may read unless told; the stub now starts with
+         `os.umask(0o077)`, for runs and the environment check alike.
   2. **Show Code**, beside the analysis's title and on each result: a read-only sheet with Recipe (the
      file that runs, its version, where it is in the person's home, unchanged against the manifest), This
      run (the request as sent, the stub, the environment) and As Python (a script that reads the run's
@@ -1231,8 +1259,24 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
          (the recipe's folder, or the run's), Open in Remote Compute (D20).
        - Assistants: `get_analysis_code` (`run`, `file`), read-only, from the same `AnalysisCode`; `open_ui`
          "Analysis Code" shows the sheet for the analysis chosen.
-     - Live check left: after the person's first run in a storage project, its As Python run in Remote
-       Compute gives the run's numbers.
+     - **Live check, 2026-11-09: passed.** The run `20261109-084620-dbea` in `NGC_6720_North`, its As
+       Python opened in Remote Compute and run by the person on the session: every value and σ the run's,
+       to the last digit (centre 12.812639845640424 ± 3.252103518625604e-07 um, χ²ᵣ 17945.47), in 3 s.
+       This Run showed the stub with its `umask`, what it ran with, and `run.json`. Found and fixed:
+       - the script's comments had a typographic dash ("–", "—"), which Remote Compute's editor flags:
+         the script is plain ASCII now, and a test holds it to the editor's own check (`PastedCode`);
+       - the Inspector said a run goes to the image in Settings ("openscience:latest") while the session
+         ran another (`verbinal-execution:0.0.2`, started before): it names the session's own image
+         while one runs;
+       - a hint's bubble on an open menu's item hid the submenu it was about (the person): the hint
+         layout keeps bubbles off an open menu and where its submenus open (`UIHintLayout.menuZones`, a
+         hard rule), the ring stays on the item;
+       - Copy to CANFAR Storage… greyed out said nothing of why: it says storage has a project of that
+         name.
+       - After a relaunch, Open Project listed this Mac's projects alone: the list was read while the
+         account's storage was still being checked, and not again when the answer came (tier 1, shown
+         now). The store watches the storage sync's answer from sign-in and lists the projects again
+         when it changes.
   3. **The result's actions:** Copy Values; Export… (figure of data, model and residuals with its
      provenance, PNG or PDF; values as ECSV or CSV; to the project in storage, or the Mac by choice); Open
      Product (the profile as a source); Show in Storage. The runs list gets them per row, Export All Runs…
@@ -1647,7 +1691,7 @@ What changed, and why:
 ## Decisions
 
 D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's own choices. D18–D20 were
-recommended and accepted on 2026-11-09.
+recommended and accepted on 2026-11-09; D21 is recommended, from the live check that day.
 
 - **D1. Name and tile.**
   - **Recommended:** *Spec Viewer*, never locked, "Spectra, photometry & SEDs".
@@ -1715,6 +1759,11 @@ recommended and accepted on 2026-11-09.
   person takes it As Python and runs their copy in Remote Compute. Their own recipes as analyses: later.
 - **D20. As Python opens in Remote Compute — decided 2026-11-09: yes,** beside Copy: in the editor, not
   run.
+- **D21. Names in CANFAR storage — recommended 2026-11-09, in the live check; the person's to confirm.**
+  A name Verbinal writes keeps to what CANFAR storage can take: a project's name is its folder's, here
+  and there alike, with "_" for a space and accents dropped ("NGC_6720_North"). (Not chosen: a pretty
+  name in `project.json` over a different folder — two names for one thing, and a listing that reads
+  every project to show them; "-" for a space — it runs together with a designation's own, "BD-17 63".)
 
 ## References: ADASS XXXVI posters (Perth, November 2026)
 
