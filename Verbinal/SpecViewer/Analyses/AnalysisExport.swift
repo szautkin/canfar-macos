@@ -62,7 +62,7 @@ extension AppState {
     /// Writes `data` as `products/<name>` of `run`'s project — recorded as a
     /// change — and answers where it is, as the person reads it.
     @discardableResult
-    func keepInProject(_ data: Data, named name: String, of run: AnalysisRun) async throws -> String {
+    func keepInProject(_ data: Data, named name: String, of run: AnalysisRun, tool: String = "export_analysis_run") async throws -> String {
         let what = "\(name) of the run \(run.id), in its project"
         let said: String
         do {
@@ -82,10 +82,10 @@ extension AppState {
                 throw Problem(.refused, String(localized: "Open the run's project to save its products"), retry: false)
             }
         } catch {
-            ChangeLog.shared.failed("export_analysis_run", what, because: Problem(error).message)
+            ChangeLog.shared.failed(tool, what, because: Problem(error).message)
             throw error
         }
-        ChangeLog.shared.done("export_analysis_run", what)
+        ChangeLog.shared.done(tool, what)
         return said
     }
 

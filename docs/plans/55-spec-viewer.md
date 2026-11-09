@@ -1258,6 +1258,17 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
          or the figure's ink.
        - `export_analysis_run` for assistants, from the same code; a proposal whose kind is where it
          writes (`addToStorage` into a project in storage, `filesOnMac` otherwise), as `create_spec_project`.
+     - 3c, built 2026-11-09 and seen off screen: **the runs list**. Each run has its actions in sight
+       behind a ⋯ menu (not a context menu, which hides them): Show Result, Show Code, Copy Values,
+       Export…, Show in Storage or Finder, Delete Run…. **Export All Runs…**: one analysis's runs, a row
+       each (`AnalysisResultTable.runs`), ECSV or CSV, previewed, into the project or Downloads.
+       **Delete Run…** says in full what goes before the person confirms — the line, `runs/<id>/` and
+       its products (`products/<id>_*`, the recipe's and those exported) — and removes the files first,
+       so a file that cannot go leaves the run listed. In storage it goes through Verbinal's VOSpace
+       client, logged as `delete_vospace_node`.
+       - Assistants: `export_analysis_table` (kind by where it writes) and `delete_analysis_run`
+         (destructive; `removeFromStorage` or `removeFilesOnMac` by where the project is: it waits unless
+         the person allows that kind).
   4. **Verbinal's analysis code in Settings ▸ AI Compute ▸ Analyses:** version, where, unchanged or not
      deployed, Show in Storage, Remove… (asks; deployed again at the next run), older versions to remove.
   5. **Parity:** `get_analysis_code`, `export_analysis_run`, `export_analysis_table`,

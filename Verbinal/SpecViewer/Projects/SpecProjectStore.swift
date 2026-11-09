@@ -299,6 +299,14 @@ final class SpecProjectStore {
         await save(project)
     }
 
+    /// Takes run `id` out of the open project's runs table (plan 55
+    /// 2.9.3c); its files are removed by whoever deletes it.
+    func forget(run id: String) async {
+        guard var project = open?.project, project.runs.contains(where: { $0.id == id }) else { return }
+        project.runs.removeAll { $0.id == id }
+        await save(project)
+    }
+
     /// The open project's latest run with `key`, read from its record.
     func run(forCacheKey key: String) async -> AnalysisRun? {
         guard let current = open, let entry = current.project.runs.last(where: { $0.cacheKey == key }),

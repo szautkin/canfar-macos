@@ -114,6 +114,13 @@ final class AnalysisInspectorModel {
         code = AnalysisCodeRequest(analysis: analysis, run: run ?? (shown?.analysis == analysis ? shown : nil), tab: tab)
     }
 
+    /// The run shown was deleted: nothing is shown.
+    func clearShown() {
+        shown = nil
+        shownReused = false
+        shownMadeProject = nil
+    }
+
     /// Shows an earlier run, from the runs table.
     func show(_ run: AnalysisRun) {
         shown = run

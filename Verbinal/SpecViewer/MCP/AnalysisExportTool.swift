@@ -83,3 +83,101 @@ extension AppState {
         return open.entry.place.rawValue
     }
 }
+
+/// `export_analysis_table` — Export All Runs as a tool (plan 55 2.9.3c).
+struct ExportAnalysisTableTool: JSONWriteTool {
+    static let verbClass: VerbClass = .semanticWrite
+
+    struct Args: Decodable, Sendable {
+        let analysis: String
+        var format: String?
+        var to: String?
+    }
+
+    let definition = AIToolDefinition.withStaticSchema(
+        name: "export_analysis_table",
+        description: "Every run of one analysis in the open Spec Viewer project, one row each, oldest first — the run, when it finished, its sources and band, every value it ran with, then each value with its σ and unit (`centre_1`, `centre_1_sigma`, `centre_1_unit`…) — as Export All Runs writes them: to compare lines or epochs. `format` ecsv (the default) or csv. `to`: \"project\" (the default — `products/<analysis>_runs.ecsv` in the project, in the person's CANFAR storage when it is there) or \"mac\" (Downloads). Proposal-gated; its kind is where it writes. Once applied, the answer's `file` says where it is.",
+        schema: #"""
+        {
+          "type": "object",
+          "required": ["analysis"],
+          "properties": {
+            "analysis": { "type": "string", "minLength": 1 },
+            "format": { "type": "string", "enum": ["ecsv", "csv"] },
+            "to": { "type": "string", "enum": ["project", "mac"] }
+          },
+          "additionalProperties": false
+        }
+        """#)
+
+    /// Where the open project is kept — `storage` or `mac` — once it has runs of the analysis.
+    let place: @Sendable (String) async throws -> String
+
+    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        let format = args.format?.lowercased() ?? "ecsv"
+        guard ["ecsv", "csv"].contains(format) else { throw ToolFailureReason.invalidArgument("format is ecsv or csv") }
+        guard let to = AnalysisExportRequest.Destination(rawValue: args.to ?? "project") else {
+            throw ToolFailureReason.invalidArgument("to is project or mac")
+        }
+        let kept = try await place(args.analysis)
+        let request = AnalysisTableExportRequest(analysis: args.analysis, format: format, to: to, place: to == .mac ? "mac" : kept)
+        let into = to == .mac ? "to Downloads" : (kept == "storage" ? "into the project in your CANFAR storage" : "into the project on this Mac")
+        return try ProposalPlan.encoding(kind: "export_analysis_table",
+                                         summary: "Export every run of \(args.analysis) as \(format.uppercased()) \(into)",
+                                         payload: request)
+    }
+}
+
+/// `delete_analysis_run` — Delete Run… as a tool (plan 55 2.9.3c): a run's
+/// line, its folder and its products. Destructive: it waits for the person
+/// unless they allow that kind.
+struct DeleteAnalysisRunTool: JSONWriteTool {
+    static let verbClass: VerbClass = .destructive
+
+    struct Args: Decodable, Sendable {
+        let run: String
+    }
+
+    let definition = AIToolDefinition.withStaticSchema(
+        name: "delete_analysis_run",
+        description: "Delete a run of the open Spec Viewer project (list_analysis_runs): its line in the runs table, its folder (`runs/<id>/`: request, spectrum, result, record) and its products (`products/<id>_*`, the recipe's and those exported from it) — from the person's CANFAR storage, or this Mac, wherever the project is. It cannot be undone. Proposal-gated; its kind is a removal from where it is, which waits for the person unless they allow it.",
+        schema: #"""
+        {
+          "type": "object",
+          "required": ["run"],
+          "properties": { "run": { "type": "string", "minLength": 1 } },
+          "additionalProperties": false
+        }
+        """#)
+
+    /// What deleting it would remove.
+    let removal: @Sendable (String) async throws -> AnalysisRunRemoval
+
+    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        let removal = try await removal(args.run)
+        let from = removal.place == "storage" ? "your CANFAR storage" : "this Mac"
+        return try ProposalPlan.encoding(
+            kind: "delete_analysis_run",
+            summary: "Delete the run \(args.run) — \(removal.products.count) product(s) and its folder — from \(from)",
+            payload: removal)
+    }
+}
+
+extension AppState {
+    /// Where the open project is kept, once it has runs of `analysis`.
+    func analysisTablePlace(_ analysis: String) throws -> String {
+        guard let open = specViewer.projects.open else {
+            throw ToolFailureReason.notOpen("No project is open: runs are exported from the open one (list_spec_projects).")
+        }
+        guard open.project.runs.contains(where: { $0.analysis == analysis }) else {
+            throw ToolFailureReason.invalidArgument("No runs of \(analysis) in the open project: list_analysis_runs lists them.")
+        }
+        return open.entry.place.rawValue
+    }
+
+    /// What deleting run `id` would remove, for its proposal.
+    func analysisRunRemoval(_ id: String) async throws -> AnalysisRunRemoval {
+        _ = try analysisRunPlace(id)
+        do { return try await removal(ofRun: id) } catch { throw ToolFailureReason.backendError(Problem(error).message) }
+    }
+}

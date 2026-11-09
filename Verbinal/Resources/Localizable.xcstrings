@@ -37,6 +37,16 @@
         }
       }
     },
+    "%lld runs, one row each" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld exécutions, une ligne chacune"
+          }
+        }
+      }
+    },
     "-" : {
       "shouldTranslate" : false
     },
@@ -66,6 +76,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un emplacement sur ce Mac…"
+          }
+        }
+      }
+    },
+    "Actions of this run" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions de cette exécution"
           }
         }
       }
@@ -100,12 +120,52 @@
         }
       }
     },
+    "Delete Run…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer l’exécution…"
+          }
+        }
+      }
+    },
+    "Delete the Run?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer l’exécution ?"
+          }
+        }
+      }
+    },
+    "Downloads, on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargements, sur ce Mac"
+          }
+        }
+      }
+    },
     "Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chaque valeur avec son σ et son unité, séparées par des tabulations : un tableur les colle en tableau"
+          }
+        }
+      }
+    },
+    "ECSV — astropy reads it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ECSV — astropy le lit"
           }
         }
       }
@@ -126,6 +186,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Énergie (%@)"
+          }
+        }
+      }
+    },
+    "Every run of an analysis side by side, one row each: to compare lines or epochs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les exécutions d’une analyse côte à côte, une ligne chacune : pour comparer des raies ou des époques"
+          }
+        }
+      }
+    },
+    "Export All Runs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter toutes les exécutions"
+          }
+        }
+      }
+    },
+    "Export All Runs…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter toutes les exécutions…"
           }
         }
       }
@@ -170,6 +260,36 @@
         }
       }
     },
+    "its folder (its request, spectrum, result and record) and its %lld products" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "son dossier (sa requête, son spectre, son résultat et son enregistrement) et ses %lld produits"
+          }
+        }
+      }
+    },
+    "its folder (its request, spectrum, result and record) and its product" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "son dossier (sa requête, son spectre, son résultat et son enregistrement) et son produit"
+          }
+        }
+      }
+    },
+    "its folder (its request, spectrum, result and record)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "son dossier (sa requête, son spectre, son résultat et son enregistrement)"
+          }
+        }
+      }
+    },
     "Its record, run.json" : {
       "localizations" : {
         "fr" : {
@@ -196,6 +316,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conservée dans le nouveau projet « %@ », sur ce Mac."
+          }
+        }
+      }
+    },
+    "No runs of it in the open project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune exécution de celle-ci dans le projet ouvert"
           }
         }
       }
@@ -330,12 +460,32 @@
         }
       }
     },
+    "Saved, at %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré, à %@"
+          }
+        }
+      }
+    },
     "Show Code" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le code"
+          }
+        }
+      }
+    },
+    "Show Result" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le résultat"
           }
         }
       }
@@ -380,6 +530,16 @@
         }
       }
     },
+    "The project, in your CANFAR storage (products)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le projet, dans votre stockage CANFAR (products)"
+          }
+        }
+      }
+    },
     "The project, on this Mac (products)" : {
       "localizations" : {
         "fr" : {
@@ -406,6 +566,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La fonction de la recette sur le spectre de cette exécution, avec ses valeurs et sa graine : elle donne les nombres de l’exécution. C’est votre copie, à modifier ; la recette de Verbinal reste telle quelle."
+          }
+        }
+      }
+    },
+    "The run %@ could not be read from its project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution %@ n’a pas pu être lue dans son projet"
+          }
+        }
+      }
+    },
+    "The run %@ is taken off the list, and these are removed from this Mac: %@. This cannot be undone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution %@ est retirée de la liste, et ceci est supprimé de ce Mac : %@. C’est irréversible."
+          }
+        }
+      }
+    },
+    "The run %@ is taken off the list, and these are removed from your CANFAR storage: %@. This cannot be undone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution %@ est retirée de la liste, et ceci est supprimé de votre stockage CANFAR : %@. C’est irréversible."
           }
         }
       }
@@ -446,6 +636,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette exécution en Python, sa requête et son enregistrement"
+          }
+        }
+      }
+    },
+    "This run: its result, its code, its values, Export…, its folder, Delete Run…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette exécution : son résultat, son code, ses valeurs, Exporter…, son dossier, Supprimer l’exécution…"
           }
         }
       }

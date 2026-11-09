@@ -187,6 +187,8 @@ every later agent is told; **read** = pure data.
 | Show Code ▸ Open in Remote Compute | `set_compute_snippet` with `get_analysis_code`'s `python` | live |
 | A result's Copy Values | `get_analysis_run` (`values`, each with σ and unit) | read |
 | A result's Export… (figure or values, into the project or onto the Mac) | `export_analysis_run` (`what`, `format`, `to`) | write (by where: `addToStorage` or `filesOnMac`) |
+| The runs list's Export All Runs… | `export_analysis_table` (`analysis`, `format`, `to`) | write (by where) |
+| A run's Delete Run… | `delete_analysis_run` | destructive (`removeFromStorage` or `removeFilesOnMac`, waits unless allowed) |
 | A result's Show in Storage, a product's Show and Save a Copy… | `show_storage_folder` with `list_analysis_runs`' record folder; `download_vospace_file` | live / write |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |

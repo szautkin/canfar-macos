@@ -39,6 +39,14 @@ extension AppState {
                 guard let self else { throw ToolFailureReason.backendError("app state gone") }
                 return try await self.analysisRunPlace(id)
             },
+            ExportAnalysisTableTool { [weak self] analysis in
+                guard let self else { throw ToolFailureReason.backendError("app state gone") }
+                return try await self.analysisTablePlace(analysis)
+            },
+            DeleteAnalysisRunTool { [weak self] id in
+                guard let self else { throw ToolFailureReason.backendError("app state gone") }
+                return try await self.analysisRunRemoval(id)
+            },
         ]
     }
 
@@ -51,6 +59,27 @@ extension AppState {
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 do {
                     return try await self.exportAnalysisRun(request)
+                } catch {
+                    throw ProposalApplyError.backendError(Problem(error).message)
+                }
+            },
+            activity: activity),
+         ResultApplier<AnalysisTableExportRequest>(
+            kind: "export_analysis_table",
+            run: { [weak self] request in
+                guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                do { return try await self.exportAnalysisTable(request) } catch {
+                    throw ProposalApplyError.backendError(Problem(error).message)
+                }
+            },
+            activity: activity),
+         ResultApplier<AnalysisRunRemoval>(
+            kind: "delete_analysis_run",
+            result: { [weak self] removal in
+                guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                do {
+                    let removed = try await self.deleteAnalysisRun(removal.run)
+                    return AutoAppliedAck.Extra(id: removed.run, note: "Deleted the run \(removed.run): \(removed.products.count) product(s) and its folder.")
                 } catch {
                     throw ProposalApplyError.backendError(Problem(error).message)
                 }

@@ -218,6 +218,8 @@ enum AIGuideCatalog {
         "get_analysis_run": "spectra",
         "get_analysis_code": "spectra",
         "export_analysis_run": "spectra",
+        "export_analysis_table": "spectra",
+        "delete_analysis_run": "spectra",
         "find_spectrum_files": "spectra",
         "create_spec_project": "spectra",
         "copy_spec_project_to_storage": "spectra",

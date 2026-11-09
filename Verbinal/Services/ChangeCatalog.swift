@@ -25,7 +25,7 @@ enum ChangeCatalog {
         put(.addToStorage, ["create_vospace_folder", "vospace_mkdir", "upload_text_to_vospace",
                             "upload_file_to_vospace", "upload_to_vospace", "send_research_file_to_storage",
                             "move_research_files", "create_spec_project", "copy_spec_project_to_storage",
-                            "export_analysis_run"])
+                            "export_analysis_run", "export_analysis_table"])
         put(.allocationSessions, ["launch_session", "renew_session", "start_compute", "run_code", "verify_compute_env"])
         // Each CANFAR analysis, from the catalogue: its tool is generated, and so is its kind.
         put(.allocationSessions, AnalysisCatalog.standard.analyses(.canfar).map(\.id))
@@ -39,7 +39,7 @@ enum ChangeCatalog {
                                    "delete_fits_bookmark", "remove_registry_image", "clear_probe_failures"])
         put(.removeFilesOnMac, ["remove_downloaded_file", "delete_downloaded_observation", "remove_research_file_from_mac",
                                 "remove_spec_project_from_mac"])
-        put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage"])
+        put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage", "delete_analysis_run"])
         put(.stopWork, ["delete_session", "stop_compute"])
         put(.everythingAtOnce, ["clear_recent_searches", "clear_research_archive", "clear_user_site",
                                 "delete_sessions_bulk", "delete_session_logs"])
@@ -52,7 +52,7 @@ enum ChangeCatalog {
     /// Tools whose kind is what each call does, not one of the tool's: a
     /// choice on a sync conflict (plan 45), Move To's moves (plan 46).
     static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_spec_project",
-                                          "export_analysis_run"]
+                                          "export_analysis_run", "export_analysis_table", "delete_analysis_run"]
 
     /// The closing sentence of a proposing tool's description: its kind, and
     /// what the person's setting does with it now. Live, plan 46 L8:
@@ -76,8 +76,16 @@ enum ChangeCatalog {
             return moveKind(of: proposal.payload) ?? .everythingAtOnce
         }
         // A project made, a run's result exported (plan 55 2.9.3b): by where it is written.
-        if ["create_spec_project", "export_analysis_run"].contains(proposal.toolName) {
+        if ["create_spec_project", "export_analysis_run", "export_analysis_table"].contains(proposal.toolName) {
             return placeKind(of: proposal.payload) ?? .everythingAtOnce
+        }
+        // A run deleted (2.9.3c): a removal from where it is.
+        if proposal.toolName == "delete_analysis_run" {
+            switch placeKind(of: proposal.payload) {
+            case .addToStorage?: return .removeFromStorage
+            case .filesOnMac?: return .removeFilesOnMac
+            default: return .everythingAtOnce
+            }
         }
         return kind(ofTool: proposal.toolName) ?? .everythingAtOnce
     }
