@@ -1090,9 +1090,14 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
   - **Left in 2.4:**
     - the install option and Remove Verbinal's packages (`install_analysis_packages`,
       `remove_analysis_packages`), with the tick remembered per image;
-    - the user-site fingerprint as a stale trigger;
-    - `get_compute_state.analyses`;
     - Verify Now pressed in the app, by the person, live.
+  - **Built 2026-11-09:**
+    - **The user-site fingerprint as a stale trigger:** a check keeps where Python's user site is (as the
+      check found it) and when it last changed, read through storage; before each run, and when Settings
+      shows the Analyses row, a change since makes the report stale (`userSiteChanged`): "the packages
+      in your ~/.local changed since". A read that fails concludes nothing.
+    - **`get_compute_state.analyses`:** ready; blocked, with what each analysis needs; unverified, and why;
+      or checking. Mac only: Remote Compute's tool takes it from the analyses where there are some.
 - 2.5 First recipe: `spec_fit_line_profile`. Then `spec_normalize_continuum` and `spec_template_redshift`.
   - `spec_fit_line_profile` built 2026-11-08, and **its tests passed on the person's compute image**
     (`verbinal-execution:0.0.2`, 10 of 10 in 7 s, run through `run_code` from a scratch copy that was then
@@ -1191,6 +1196,64 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       - `get_analysis_run`: a run whole, its series as counts unless asked for.
     - The project tools lost their warnings about capturing `self` across actors (Swift 6 errors to be).
 
+- **2026-11-09, the person: CANFAR and Remote Compute only for now.** "I want to put aside local compute
+  and focus only on the canfar / remote only at the moment… I have something else for local that might
+  affect the implementation", then "just add those analysis types that we planned". So:
+  - **On hold:** the native analyses (Swift, on this Mac), their golden tests, and Show code / Copy as
+    Python for them (tier 3) — until the person's plans for local compute are known.
+  - **Next, the planned CANFAR analyses, as recipes with their descriptors**, spectra first (they take
+    what Spec Viewer has now): `spec_normalize_continuum`, `spec_radial_velocity`, `spec_stack_epochs`,
+    `spec_template_redshift` (it needs a template library kept on CANFAR: which one is the person's
+    choice); then images (`phot_detect_sources`, `phot_calibrate`, `phot_light_curve`, a job when long,
+    2.8) and SEDs (`sed_fit`), whose inputs Spec Viewer does not take yet.
+  - Each recipe's tests run on the person's compute image through `run_code`, as `spec_fit_line_profile`'s
+    did: the package and the recipe's tests go to `.verbinal/dev-checks/` as one bundle, and the code sent
+    unpacks them in a temporary folder on the session, runs them and removes them.
+  - **`spec_normalize_continuum`, built 2026-11-09; its 9 tests passed on `verbinal-execution:0.0.2`.**
+    - A cubic smoothing spline (knots every `spacing` points of the spectrum, a knot with too few
+      continuum points beside it dropped) or a running median, through the continuum points: found first
+      against a running median, which narrow lines barely move, then by asymmetric σ-clipping (`low` below,
+      `high` above) until none change. σ is the larger of a point's error and the continuum points'
+      scatter, so a fit's own small misses are not taken for lines — the first draft clipped against the
+      error alone and wandered 13 % off a clean continuum; the tests caught it on the image.
+    - Band optional: with none, the whole spectrum. Gives the scatter about 1, the S/N, the share taken as
+      continuum; the flux, continuum and normalized spectrum as series; `products/<run>_normalized.ecsv`
+      (flux, σ, continuum, normalized and its σ, which points are continuum).
+    - The Inspector's chart and the figure draw any run's line over its data and what is left beneath:
+      a fit's model and residuals about 0, or a continuum and the normalized spectrum about 1.
+    - **The package is 1.1.0:** a version's files never change once runs ran with them, so a recipe added
+      is a new version, deployed beside 1.0.0 (Settings offers the older one for removal).
+    - Echelle orders merged before normalizing: not yet.
+- **2.10 Inputs: several spectra, images, photometry (the person, 2026-11-09: "we need samples to ship
+  along", "update missed input for sed and photometry as well").** The planned CANFAR analyses need
+  inputs Spec Viewer did not take. They come in as the place's design has them — one area, its sources in
+  three kinds — before the recipes that use them:
+  - **Kinds.** A descriptor's input is `spectrum`, `image` or `photometry` (a table of flux points), with
+    how many it takes (`count`). Stack epochs and Radial velocity take several spectra; Detect sources and
+    Calibrate zero point an image; Light curve a series of images; Fit SED photometry.
+  - **Sources in Spec Viewer, by kind** (spectra as today; *Images*; *Photometry*), each kept in the project
+    by its identity:
+    - **an image** — from FITS Viewer's tabs, Research, Storage or a file — with its header's facts
+      (filter, time, exposure, WCS); drawn in the image pane of photometry mode later (5.1), listed with
+      its facts until then;
+    - **photometry** — a CSV, ECSV or VOTable of points: wavelength or frequency, flux density (or AB
+      magnitude), σ, band — from a file now, from VizieR and NED with `sed_collect` (6.2); drawn as points
+      on log axes (SED mode).
+  - **Choosing several:** the Inspector lists the open sources of the analysis's kind, ticked up to its
+    count; the analysis tools take `sources`.
+  - **Sent without moving data** (the design's "inputs"): an image in the person's storage is read in
+    place; one in CADC's archive is fetched by the session into the project's `cache/` (DataLink, with
+    the proxy certificate the check verifies); one only on this Mac is uploaded with the run; photometry
+    goes as ECSV, as a spectrum does. The package reads each kind (`inputs.spectrum`, `inputs.image`,
+    `inputs.photometry`).
+  - **Reference data comes in through Verbinal, never fetched by a recipe on its own:** a zero point's
+    catalogue (Gaia DR3 synthetic photometry, D6) through the VizieR client, sent as photometry; template
+    redshift's templates **ship with the package as samples** (small public sets: galaxies, quasars,
+    stars), so it works with no download.
+  - **Order:** the kit's kinds and photometry table; the package's readers; the sources in Spec Viewer
+    (images and photometry, projects, tools); choosing several; the engine sending each kind; then the
+    recipes — stack epochs, radial velocity, template redshift, detect sources, calibrate, light curve
+    (a job when long, 2.8), fit SED.
 - 2.8 `JobEngine`: an analysis as a headless job.
   - `runs:` on the descriptor; the launch reuses Batch Jobs.
   - The result is collected from `runs/<id>/result.json`, with progress from `progress.json`, and watched
@@ -1691,7 +1754,7 @@ What changed, and why:
 ## Decisions
 
 D1–D13 were accepted as recommended on 2026-11-04. D14–D16 were the person's own choices. D18–D20 were
-recommended and accepted on 2026-11-09; D21 is recommended, from the live check that day.
+recommended and accepted on 2026-11-09, and D21, from the live check that day.
 
 - **D1. Name and tile.**
   - **Recommended:** *Spec Viewer*, never locked, "Spectra, photometry & SEDs".
@@ -1759,7 +1822,7 @@ recommended and accepted on 2026-11-09; D21 is recommended, from the live check 
   person takes it As Python and runs their copy in Remote Compute. Their own recipes as analyses: later.
 - **D20. As Python opens in Remote Compute — decided 2026-11-09: yes,** beside Copy: in the editor, not
   run.
-- **D21. Names in CANFAR storage — recommended 2026-11-09, in the live check; the person's to confirm.**
+- **D21. Names in CANFAR storage — recommended 2026-11-09, in the live check; accepted the same day.**
   A name Verbinal writes keeps to what CANFAR storage can take: a project's name is its folder's, here
   and there alike, with "_" for a space and accents dropped ("NGC_6720_North"). (Not chosen: a pretty
   name in `project.json` over a different folder — two names for one thing, and a listing that reads

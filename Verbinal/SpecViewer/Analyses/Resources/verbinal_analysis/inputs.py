@@ -6,12 +6,16 @@
 
 """A run's sources, as the app sent them, and its products, as it keeps them.
 
-The app sends each source as the spectrum its viewer reads — ECSV with its
-units, cut to the band (plan 55 2.3) — so a recipe fits exactly what the
-person sees. A product is written beside its place and renamed there, so a
-reader sees all of it or none.
+The app sends each source as its viewer reads it (plan 55 2.3, 2.10): a
+spectrum as ECSV with its units, cut to the band, so a recipe fits exactly
+what the person sees; photometry as ECSV too, a row per band. An image is
+not moved: one in the person's storage is read where it is, one only on
+their Mac comes with the run, and one in CADC's archive is fetched by the
+session into the project's ``cache/``, once. A product is written beside its
+place and renamed there, so a reader sees all of it or none.
 """
 
+import hashlib
 import os
 
 from .envelope import InvalidInput
@@ -75,3 +79,153 @@ def write_product(workdir, run_id, name, extension, write):
     write(partial)
     os.replace(partial, final)
     return relative
+
+
+# MARK: - Photometry
+
+class Photometry:
+    """One source's flux points, in order along the axis: ``x``, ``flux``
+    and ``sigma`` (None where a point has none), each band's name, and the
+    units."""
+
+    def __init__(self, x, flux, sigma, bands, x_unit, flux_unit, name, axis="wavelength"):
+        self.axis = axis
+        self.x = x
+        self.flux = flux
+        self.sigma = sigma
+        self.bands = bands
+        self.x_unit = x_unit
+        self.flux_unit = flux_unit
+        self.name = name
+
+
+def photometry(request, workdir, index=0):
+    """The photometry at ``index`` of the request, read from its table."""
+    import numpy
+    from astropy.table import Table
+
+    source = _source(request, index)
+    table = Table.read(_inside(workdir, source.get("table", ""), source), format="ascii.ecsv")
+    names = table.colnames
+    if "flux" not in names or len(names) < 3:
+        raise InvalidInput("sources", f"{source.get('name', 'The photometry')} came without its flux column.")
+    axis = next((n for n in names if n in ("wavelength", "frequency", "energy", "wavenumber")), None)
+    if axis is None:
+        raise InvalidInput("sources", f"{source.get('name', 'The photometry')} came without its bands' wavelength.")
+    x = numpy.asarray(table[axis], dtype=float)
+    flux = numpy.asarray(table["flux"], dtype=float)
+    sigma = numpy.asarray(table["uncertainty"], dtype=float) if "uncertainty" in names else numpy.full_like(flux, numpy.nan)
+    bands = [str(b) for b in table["band"]] if "band" in names else [""] * len(x)
+    keep = numpy.isfinite(x) & numpy.isfinite(flux)
+    order = numpy.argsort(x[keep], kind="stable")
+    sigma = numpy.where(numpy.isfinite(sigma) & (sigma > 0), sigma, numpy.nan)[keep][order]
+    return Photometry(x[keep][order], flux[keep][order], sigma, [bands[i] for i in numpy.flatnonzero(keep)[order]],
+                      table[axis].unit, table["flux"].unit, source.get("name", "photometry"), axis=axis)
+
+
+# MARK: - Images
+
+class Image:
+    """One image: its pixels (``data``, float, NaN where blank), its header,
+    its WCS when it has a celestial one, and where its file is."""
+
+    def __init__(self, data, header, wcs, path, name, hdu):
+        self.data = data
+        self.header = header
+        self.wcs = wcs
+        self.path = path
+        self.name = name
+        self.hdu = hdu
+
+
+def image(request, workdir, index=0, timeout=300):
+    """The image at ``index`` of the request: its file — in the person's
+    home (``~/…``), sent with the run (``runs/…``), or fetched from its
+    ``url`` into ``cache/`` once — opened at its HDU (``hdu``, else the first
+    with an image)."""
+    import numpy
+    from astropy.io import fits
+    from astropy.wcs import WCS
+
+    source = _source(request, index)
+    path = image_path(source, workdir, timeout=timeout)
+    name = source.get("name", os.path.basename(path))
+    with fits.open(path, memmap=False) as hdus:
+        wanted = source.get("hdu")
+        if wanted is not None:
+            try:
+                hdu = hdus[wanted]
+            except (KeyError, IndexError):
+                raise InvalidInput("sources", f"{name} has no HDU {wanted}.")
+        else:
+            hdu = next((h for h in hdus if getattr(h, "data", None) is not None and h.data.ndim >= 2), None)
+            if hdu is None:
+                raise InvalidInput("sources", f"{name} holds no image.")
+        data = numpy.asarray(hdu.data, dtype=float)
+        while data.ndim > 2 and data.shape[0] == 1:
+            data = data[0]
+        if data.ndim != 2:
+            raise InvalidInput("sources", f"{name}'s HDU {hdu.name or 0} is not an image: it has {data.ndim} axes.")
+        header = hdu.header.copy()
+    try:
+        wcs = WCS(header, naxis=2)
+        wcs = wcs if wcs.has_celestial else None
+    except Exception:
+        wcs = None
+    return Image(data, header, wcs, path, name, wanted if wanted is not None else hdu.name or 0)
+
+
+def image_path(source, workdir, timeout=300):
+    """Where an image's file is on this session, fetching it first when it
+    is CADC's and not yet in ``cache/``."""
+    if source.get("file"):
+        given = source["file"]
+        path = os.path.expanduser(given) if given.startswith("~") else _inside(workdir, given, source)
+        if not os.path.isfile(path):
+            raise InvalidInput("sources", f"{source.get('name', given)} is not at {given}.")
+        return path
+    url = source.get("url")
+    if not url:
+        raise InvalidInput("sources", f"{source.get('name', 'An image')} came with neither its file nor its URL.")
+    key = source.get("checksum") or url
+    cached = os.path.join(workdir, "cache", hashlib.sha256(key.encode()).hexdigest()[:24] + ".fits")
+    if not os.path.isfile(cached):
+        _fetch(url, cached, timeout)
+    return cached
+
+
+def _fetch(url, path, timeout):
+    """``url`` into ``path``, written beside and renamed, with the person's
+    proxy certificate — CADC's files are theirs to read."""
+    import shutil
+    import urllib.error
+    import urllib.request
+
+    from .environment import ssl_context
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    partial = f"{path}.partial-{os.getpid()}"
+    try:
+        context = ssl_context() if url.startswith("https:") else None
+        with urllib.request.urlopen(url, timeout=timeout, context=context) as response, open(partial, "wb") as out:
+            shutil.copyfileobj(response, out, 1 << 20)
+        os.replace(partial, path)
+    except (urllib.error.URLError, OSError) as error:
+        if os.path.exists(partial):
+            os.remove(partial)
+        raise InvalidInput("sources", f"The image could not be fetched from CADC: {getattr(error, 'reason', error)}")
+
+
+# MARK: - Where a source is
+
+def _source(request, index):
+    sources = request.get("inputs") or []
+    if index >= len(sources):
+        raise InvalidInput("sources", f"The analysis needs source {index + 1}, and {len(sources)} came.")
+    return sources[index]
+
+
+def _inside(workdir, relative, source):
+    """``relative`` within ``workdir``: a source never reaches outside it."""
+    if not relative or os.path.isabs(relative) or ".." in relative.split("/"):
+        raise InvalidInput("sources", f"{source.get('name', 'A source')} is not in the run's folder: {relative}")
+    return os.path.join(workdir, relative)

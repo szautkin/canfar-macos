@@ -187,6 +187,15 @@ def writable(directory):
         return {"path": directory, "ok": False, "error": str(error)}
 
 
+def ssl_context(certificate=CERTIFICATE):
+    """TLS for CADC's services, with the person's proxy certificate when
+    the session has one — the one way a recipe reaches CADC's files."""
+    context = ssl.create_default_context()
+    if os.path.isfile(certificate):
+        context.load_cert_chain(certificate)
+    return context
+
+
 def cadc(data_url=None, certificate=CERTIFICATE, timeout=15):
     """Whether the person's proxy certificate is here, and a ``HEAD`` on a
     data URL the app names (from its registry), when it names one."""
@@ -194,13 +203,11 @@ def cadc(data_url=None, certificate=CERTIFICATE, timeout=15):
     if not data_url:
         report["data"] = "notChecked"
         return report
-    context = ssl.create_default_context()
-    if report["proxyCertificate"]:
-        try:
-            context.load_cert_chain(certificate)
-        except (OSError, ssl.SSLError) as error:
-            report.update(data="failed", error=f"The proxy certificate could not be read: {error}")
-            return report
+    try:
+        context = ssl_context(certificate)
+    except (OSError, ssl.SSLError) as error:
+        report.update(data="failed", error=f"The proxy certificate could not be read: {error}")
+        return report
     request = urllib.request.Request(data_url, method="HEAD")
     try:
         with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
