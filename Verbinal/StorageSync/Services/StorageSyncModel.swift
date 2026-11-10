@@ -250,6 +250,12 @@ final class StorageSyncModel {
             if task == nil, count.total >= Self.showFrom { task = beginTask(pausedBy: nil) }
             task?.stage(StorageSettingsTab.title(count.kind))
             task?.count(count.done, of: count.total)
+        case .storage:
+            // Known at the sync's first request: read the status now, so what
+            // waits on it — Spec Viewer's projects — need not wait for the end.
+            guard let running = self.sync else { return }
+            let mine = generation
+            Task { [weak self] in self?.update(await running.status(), from: mine) }
         case .ended(let imported, let sent, let failure, let paused, let found, let toChoose):
             current = nil
             slow?.cancel()

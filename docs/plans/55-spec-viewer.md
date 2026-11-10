@@ -1301,7 +1301,7 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       more than a little, and how much.
     - The run's project went to this Mac: the projects waited on the storage sync's answer, which came
       at the sync's end, minutes on. The sync now says it at its first request, and a run's project
-      waits for it a little (built; seen live next).
+      waits for it a little (seen live: `hasStorage` known while the sync still ran).
 - 2.8 `JobEngine`: an analysis as a headless job.
   - `runs:` on the descriptor; the launch reuses Batch Jobs.
   - The result is collected from `runs/<id>/result.json`, with progress from `progress.json`, and watched

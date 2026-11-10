@@ -471,6 +471,34 @@ final class SpecProjectTests: XCTestCase {
                        "NGC_6720_North_2", "taken in either place")
     }
 
+    /// Seen live, 2026-11-10: a run's project went to this Mac because the
+    /// storage's answer was still to come, while the run itself worked on
+    /// CANFAR. It waits for the answer a little, and goes to storage.
+    func testARunsProjectWaitsForTheStorageAnswerAndGoesThere() async throws {
+        let answer = StorageAnswer()
+        let store = store()
+        store.signedIn(remote: FakeStorage(), hasStorage: { answer.value })
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let opened = await model.open(try spectrumFile("epoch.csv"))
+        let source = try XCTUnwrap(opened)
+        XCTAssertEqual(store.storage, .checking)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            answer.value = true
+        }
+        let made = try await model.projectForRun(of: source)
+        XCTAssertEqual(made?.place, .storage, "storage first, once it answered")
+        store.close()
+
+        // No answer within the wait: this Mac, as before, said by its badge.
+        let silent = self.store()
+        silent.signedIn(remote: FakeStorage(), hasStorage: { nil })
+        let started = ContinuousClock.now
+        await silent.storageAnswer(within: .milliseconds(400))
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - started, .milliseconds(400))
+        XCTAssertEqual(silent.defaultPlace, .mac)
+    }
+
     func testAnAssistantsCopyAddsToStorageAndItsRemovalWaitsAsARemoval() async throws {
         let state = AppState()
         let remote = FakeStorage()

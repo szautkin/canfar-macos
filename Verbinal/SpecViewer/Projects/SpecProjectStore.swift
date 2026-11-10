@@ -168,6 +168,20 @@ final class SpecProjectStore {
     /// Where a new project goes unless the person says otherwise.
     var defaultPlace: SpecProjectPlace { storage == .available ? .storage : .mac }
 
+    /// Waits, at most `limit`, while the account has not yet said whether it
+    /// has CANFAR storage: what is made without the person choosing goes to
+    /// storage when it can (their rule: CANFAR storage first). The answer
+    /// comes at the storage sync's first request.
+    func storageAnswer(within limit: Duration = .seconds(15)) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + limit
+        refreshStorage()
+        while storage == .checking, clock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(200))
+            refreshStorage()
+        }
+    }
+
     /// Why a project cannot go to storage now; nil when it can.
     var storageUnavailable: String? {
         switch storage {

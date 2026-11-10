@@ -557,6 +557,12 @@ final class StorageSyncTests: XCTestCase {
         }
         XCTAssertEqual(counts, Array(0...10))
         XCTAssertEqual(events.all.last, .ended(imported: 10, sent: 0, failure: nil, paused: false))
+        // Whether the account has storage is said at the first request, before
+        // any kind moves — Spec Viewer's projects wait on it (2026-11-10).
+        let storageSaid = try XCTUnwrap(events.all.firstIndex(of: .storage(true)))
+        let firstProgress = try XCTUnwrap(events.all.firstIndex { if case .progress = $0 { true } else { false } })
+        XCTAssertLessThan(storageSaid, firstProgress)
+        XCTAssertEqual(events.all.filter { $0 == .storage(true) }.count, 1, "said once")
     }
 
     func testAPauseKeepsWhatWasTakenAndResumingGoesOnFromTheNext() async throws {

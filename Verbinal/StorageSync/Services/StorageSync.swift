@@ -94,6 +94,11 @@ actor StorageSync {
         /// was paused, and goes on when resumed. `found`: the conflicts it
         /// found; `toChoose`: all that wait for the person (plan 45).
         case ended(imported: Int, sent: Int, failure: String?, paused: Bool, found: Int = 0, toChoose: Int = 0)
+        /// Whether the account has CANFAR storage, said as soon as it is
+        /// known — at the run's first request, not its end: Spec Viewer's
+        /// projects wait on it (2026-11-10: a run's project went to the Mac
+        /// while a long sync went on).
+        case storage(Bool)
     }
 
     /// Why a sync runs.
@@ -367,6 +372,18 @@ actor StorageSync {
         state.kinds[kind.id] = kindState
     }
 
+    /// Whether the account has CANFAR storage: asked until it says yes, and
+    /// told the watcher when first known, or when it changes.
+    private func knowStorage() async throws -> Bool {
+        guard hasStorage != true else { return true }
+        let has = try await remote.hasHome()
+        if has != hasStorage {
+            hasStorage = has
+            await watcher?(.storage(has))
+        }
+        return has
+    }
+
     // MARK: - The manifest
 
     /// The manifest: as last read when it has not changed, read again when
@@ -374,8 +391,7 @@ actor StorageSync {
     /// and added to when one of them came after it. None for an account
     /// without CANFAR storage.
     private func currentManifest() async throws -> StorageManifest? {
-        if hasStorage != true { hasStorage = try await remote.hasHome() }
-        guard hasStorage == true else { return nil }
+        guard try await knowStorage() else { return nil }
         let root = try await remote.list(".verbinal") ?? []
         guard let item = root.first(where: { $0.name == "manifest.json" }) else { return try await firstManifest() }
         let manifest: StorageManifest
@@ -461,8 +477,7 @@ actor StorageSync {
     }
 
     private func declare(_ kindIDs: [String], _ declared: Bool) async throws {
-        if hasStorage != true { hasStorage = try await remote.hasHome() }
-        guard hasStorage == true else { throw NoStorage() }
+        guard try await knowStorage() else { throw NoStorage() }
         var manifest = try await latestManifest() ?? StorageManifest()
         let changing = kindIDs.compactMap { catalog.kind($0) }.filter { manifest.declares($0.id) != declared }
         guard !changing.isEmpty else { return }

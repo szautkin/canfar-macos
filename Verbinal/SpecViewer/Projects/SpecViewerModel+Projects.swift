@@ -60,9 +60,11 @@ extension SpecViewerModel {
     /// in storage when it can be reached, else on this Mac — and opened, so
     /// the runs after it go there too. Nil when a project is open. A name
     /// already taken gets a number: an existing project is never written
-    /// over, nor opened under the person's spectra.
+    /// over, nor opened under the person's spectra. While the account has
+    /// not said whether it has storage, it waits for that a little first.
     func projectForRun(of source: SpecSource?) async throws -> SpecProjectStore.Entry? {
         guard projects.open == nil else { return nil }
+        await projects.storageAnswer()
         await projects.refresh()
         let place = projects.defaultPlace
         // Taken in either place: a name like another's would read as its copy.
