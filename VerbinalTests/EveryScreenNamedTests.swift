@@ -57,7 +57,7 @@ final class EveryScreenNamedTests: XCTestCase {
         let wanted = Self.expected[place] ?? []
         var snapshot = source.snapshot()
         let loading = Date().addingTimeInterval(10)
-        while !Set(wanted).isSubset(of: snapshot.elements.filter(\.stable).map(\.id)), Date() < loading {
+        while !Set(wanted).isSubset(of: Self.handTags(snapshot)), Date() < loading {
             try await Task.sleep(for: .milliseconds(100))
             snapshot = source.snapshot()
         }
@@ -86,13 +86,21 @@ final class EveryScreenNamedTests: XCTestCase {
             }
         }
         problems += snapshot.duplicateIDs.map { Problem(place: place, what: "hand tag \($0) on more than one element") }
-        let stable = Set(snapshot.elements.filter(\.stable).map(\.id))
+        let stable = Self.handTags(snapshot)
         // What was in sight instead, to say why a hand tag is missing.
         let seen = mine.map { "\($0.kind.rawValue) \($0.screen) \(Int($0.frame.height)) tall, "
             + "\(snapshot.elements(in: $0.index).count) elements" }
         problems += (Self.expected[place] ?? []).filter { !stable.contains($0) }
             .map { Problem(place: place, what: "hand tag \($0) not found; windows: \(seen); shown: \(shownAtSnapshot)") }
         return problems
+    }
+
+    /// The hand tags on the screen, in sight or scrolled away inside it, as
+    /// `list_ui_targets` with `includeScrolled` lists them: a form taller
+    /// than its window has them all the same (Settings ▸ AI Agent, 1747
+    /// points in an 884-point window — failing every run until 2026-11-10).
+    private static func handTags(_ snapshot: UISnapshot) -> Set<String> {
+        Set((snapshot.elements + snapshot.outOfSight).filter(\.stable).map(\.id))
     }
 
     private func signedIn() -> AppState {

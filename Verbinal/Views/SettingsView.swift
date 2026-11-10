@@ -201,6 +201,8 @@ private struct AgentsSettingsTab: View {
                 Toggle("Allow external AI agents", isOn: allowExternalAgents)
                     .toggleStyle(.switch)
                     .pointable("settings.agent.allowExternal")
+                    // The tab opens here, not on Session Instructions below.
+                    .background(OpensAtTop())
                 statusRow
             } header: {
                 Text("MCP Server")

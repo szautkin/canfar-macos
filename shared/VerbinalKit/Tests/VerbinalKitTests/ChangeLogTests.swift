@@ -33,9 +33,9 @@ final class ChangeLogTests: XCTestCase {
     func testAChangeIsRecordedWithWhoWhyAndHowItEnded() async throws {
         let heard = Heard()
         let cause = Cause(why: "the rule")
-        try await Initiator.$current.withValue(.app) {
-            try await Cause.$current.withValue(cause) {
-                try await heard.log.run("delete_session", "session q9p87ajc") { }
+        await Initiator.$current.withValue(.app) {
+            await Cause.$current.withValue(cause) {
+                await heard.log.run("delete_session", "session q9p87ajc") { }
             }
         }
         let change = try XCTUnwrap(heard.changes.first)
@@ -76,8 +76,8 @@ final class ChangeLogTests: XCTestCase {
     func testAnAppliedProposalIsRecordedOnceWithItsWhyAndWhoApplied() async throws {
         let heard = Heard()
         let delete = proposal("delete_session", "Delete session q9p87ajc", why: "throwaway from the QA pass")
-        try await heard.log.applying(delete, by: .person) {
-            try await heard.log.run("delete_session", "session q9p87ajc") { }
+        await heard.log.applying(delete, by: .person) {
+            await heard.log.run("delete_session", "session q9p87ajc") { }
             heard.log.done("delete_session", "session q9p87ajc")
         }
         XCTAssertEqual(heard.changes.count, 1, "once")
@@ -91,8 +91,8 @@ final class ChangeLogTests: XCTestCase {
 
     func testAChangeKnowsTheTaskThatTrackedIt() async throws {
         let heard = Heard()
-        try await Cause.$current.withValue(Cause(task: 7)) {
-            try await heard.log.run("download_observation", "observation x") { }
+        await Cause.$current.withValue(Cause(task: 7)) {
+            await heard.log.run("download_observation", "observation x") { }
         }
         heard.log.done("launch_headless_job", "batch job y", task: 9)
         XCTAssertEqual(heard.changes.map(\.task), [7, 9])

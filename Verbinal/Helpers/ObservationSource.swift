@@ -33,9 +33,12 @@ struct ObservationSource: Equatable, Sendable {
 
     /// Where the file at `url` came from, by the identity every device shares
     /// (`FileOrigins`); nil for no file.
+    /// `origins`: the app's own when nil — read here, on the main actor, not
+    /// in a default argument, which is evaluated outside it.
     @MainActor
-    static func of(_ url: URL?, program: String?, origins: FileOrigins = .shared) -> ObservationSource? {
+    static func of(_ url: URL?, program: String?, origins: FileOrigins? = nil) -> ObservationSource? {
         guard let url else { return nil }
+        let origins = origins ?? .shared
         let identity = origins.identity(of: url)
         // caom:<record key>/<file name> — the record key, a publisher ID, has slashes of its own.
         if identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/"),

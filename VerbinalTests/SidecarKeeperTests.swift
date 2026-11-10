@@ -24,7 +24,16 @@ final class SidecarKeeperTests: XCTestCase {
     }
 
     private func sidecar() -> String? { try? SocketSidecar.read(directories: [directory]) }
-    private func path(_ name: String) -> String { "/tmp/vb-\(name)-\(UUID().uuidString.prefix(8)).sock" }
+    /// In the test host's own temporary folder, as the app's socket is in its
+    /// container: the sandboxed host may not bind in /tmp ("bind(): Operation
+    /// not permitted", every full run until 2026-11-10). Under the socket
+    /// path's 104 bytes.
+    private func path(_ name: String) -> String {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vb-\(name)-\(UUID().uuidString.prefix(8)).sock").path
+        precondition(path.utf8.count <= 100, path)
+        return path
+    }
 
     func testItRewritesASidecarThatNamesASocketNobodyListensAt() throws {
         let mine = path("mine")

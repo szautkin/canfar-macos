@@ -226,7 +226,7 @@ extension AppState {
     func makeSpecProjectTools() -> [any AITool] {
         let places: @Sendable () async -> SpecProjectTools.Places = { [weak self] in
             guard let self else { return .none }
-            return await SpecProjectTools.places(await self.specViewer.projects)
+            return await SpecProjectTools.places(self.specViewer.projects)
         }
         return [ListSpecProjectsTool { [weak self] in
             guard let self else { return SpecProjectTools.Listing(storage: "signedOut", storageNote: nil, projects: [], open: nil) }
