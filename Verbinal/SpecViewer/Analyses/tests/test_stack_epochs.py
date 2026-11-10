@@ -90,7 +90,15 @@ class StackEpochsTests(unittest.TestCase):
         found = recipe.stack_epochs([a, b], [line(a), line(b)], [None, None], scale=False)
         self.assertGreaterEqual(found["lower"], 6539.0)
         self.assertLessEqual(found["upper"], 6621.0)
-        self.assertIn("partialOverlap", [code for code, _ in found["warnings"]])
+        warned = {code: args for code, _, args in found["warnings"]}
+        self.assertIn("partialOverlap", warned)
+        self.assertAlmostEqual(warned["partialOverlap"]["lost"], 1 / 3, places=2, msg="a third of each is left out")
+        self.assertAlmostEqual(warned["partialOverlap"]["lower"], 6540.0, places=6)
+        # Ends a few pixels apart, as every pair of epochs has them: not said
+        # (live, 2026-11-10: 0.3 nm in 678 nm was warned of).
+        nudged = a + 0.4
+        quiet = recipe.stack_epochs([a, nudged], [line(a), line(nudged)], [None, None], scale=False)
+        self.assertNotIn("partialOverlap", [code for code, *_ in quiet["warnings"]])
         with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.stack_epochs([a, a + 500.0], [line(a), line(a)], [None, None])
         self.assertEqual(raised.exception.input, "sources")

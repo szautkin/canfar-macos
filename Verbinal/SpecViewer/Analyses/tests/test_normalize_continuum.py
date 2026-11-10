@@ -89,7 +89,7 @@ class NormalizeContinuumTests(unittest.TestCase):
         rng = numpy.random.default_rng(3)
         y = self.continuum * (1.0 - self.lines) + rng.normal(0.0, 0.01, self.x.size)
         found = recipe.normalize_continuum(self.x, y, None, spacing=150)
-        self.assertIn("noErrorColumn", [code for code, _ in found["warnings"]])
+        self.assertIn("noErrorColumn", [code for code, *_ in found["warnings"]])
         self.assertIsNone(found["normalized_sigma"])
         self.assertFalse(found["continuum_points"][int(numpy.argmin(numpy.abs(self.x - 5450.0)))])
 

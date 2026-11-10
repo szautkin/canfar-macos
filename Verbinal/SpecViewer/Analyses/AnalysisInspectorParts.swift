@@ -206,8 +206,9 @@ struct AnalysisResultView: View {
             values
             actions
             chart
-            ForEach(run.envelope.warnings, id: \.code) { warning in
-                Label(warning.text, systemImage: "exclamationmark.triangle")
+            // By place: one code can come twice (a warning per component).
+            ForEach(Array(run.envelope.warnings.enumerated()), id: \.offset) { _, warning in
+                Label(AnalysisWarnings.said(warning, analysis: descriptor.id), systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)

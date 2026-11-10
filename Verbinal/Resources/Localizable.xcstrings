@@ -47,6 +47,16 @@
         }
       }
     },
+    "%@ has no usable σ." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de σ utilisable."
+          }
+        }
+      }
+    },
     "%@ holds no spectrum, image or photometry Spec Viewer can read" : {
       "localizations" : {
         "fr" : {
@@ -73,6 +83,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld bandes"
+          }
+        }
+      }
+    },
+    "%lld of %lld Monte Carlo refits did not converge; each σ comes from the rest." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld des %lld réajustements Monte-Carlo n’ont pas convergé ; chaque σ vient des autres."
           }
         }
       }
@@ -166,6 +186,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le nom d’un projet doit contenir une lettre ou un chiffre"
+          }
+        }
+      }
+    },
+    "A spectrum has no error column: the stack is the plain mean, with no σ." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un spectre n’a pas de colonne d’erreur : l’empilement est la moyenne simple, sans σ."
           }
         }
       }
@@ -280,6 +310,16 @@
         }
       }
     },
+    "Clipping would leave too few points to fit: the continuum is the one before it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rejet laisserait trop peu de points pour l’ajustement : le continu est celui d’avant."
+          }
+        }
+      }
+    },
     "Code of “%@”" : {
       "localizations" : {
         "fr" : {
@@ -296,6 +336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Combiner"
+          }
+        }
+      }
+    },
+    "Component %lld's FWHM is under 2.5 channels: it may be unresolved." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La FWHM de la composante %lld est inférieure à 2,5 canaux : elle n’est peut-être pas résolue."
           }
         }
       }
@@ -336,6 +386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Téléchargements, sur ce Mac"
+          }
+        }
+      }
+    },
+    "Each curve is binned to %lld points, so the answer fits." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque courbe est regroupée en %lld points, pour que la réponse tienne."
           }
         }
       }
@@ -780,6 +840,16 @@
         }
       }
     },
+    "Only %@ of the spectrum was taken as continuum: lines may fill the band, or the spacing may be too fine." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls %@ du spectre ont été pris comme continu : des raies remplissent peut-être la bande, ou l’espacement est trop fin."
+          }
+        }
+      }
+    },
     "Open a photometry table first: a CSV or ECSV with a band column, its wavelength, flux and σ." : {
       "localizations" : {
         "fr" : {
@@ -806,6 +876,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir dans Calcul à distance"
+          }
+        }
+      }
+    },
+    "Open or drop a spectrum — a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table — or, for the analyses, an image or photometry." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez ou déposez un spectre — une table FITS comme un _x1d, une image à une dimension, un produit ESPaDOnS, ou une table CSV ou ECSV — ou, pour les analyses, une image ou de la photométrie."
           }
         }
       }
@@ -1190,6 +1270,16 @@
         }
       }
     },
+    "Spectrum %lld could not be scaled to the first: it is stacked as it is." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre %lld n’a pas pu être mis à l’échelle du premier : il est empilé tel quel."
+          }
+        }
+      }
+    },
     "Stack epochs" : {
       "localizations" : {
         "fr" : {
@@ -1266,6 +1356,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Celle du spectre le plus grossier"
+          }
+        }
+      }
+    },
+    "The continuum is zero or negative at %lld points: the normalized spectrum is left out there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le continu est nul ou négatif en %lld points : le spectre normalisé y est laissé de côté."
           }
         }
       }
@@ -1426,6 +1526,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La SED : %lld bandes"
+          }
+        }
+      }
+    },
+    "The spectra cover different stretches: the stack is where all of them do, from %@ to %@; %@ of one is left out." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les spectres couvrent des intervalles différents : l’empilement est là où tous le font, de %@ à %@ ; %@ de l’un d’eux est laissé de côté."
+          }
+        }
+      }
+    },
+    "The spectrum has no error column: each σ comes from the scatter around the fit, and χ²ᵣ is 1 by construction." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre n’a pas de colonne d’erreur : chaque σ vient de la dispersion autour de l’ajustement, et χ²ᵣ vaut 1 par construction."
+          }
+        }
+      }
+    },
+    "The spectrum has no error column: the clipping σ is the scatter of the continuum points." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre n’a pas de colonne d’erreur : le σ du rejet est la dispersion des points du continu."
           }
         }
       }
@@ -19278,17 +19408,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez ou déposez un cube spectral FITS pour l'explorer en tranches à résolution native et en volume 3D rendu par le GPU."
-          }
-        }
-      }
-    },
-    "Open or drop a spectrum: a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrez ou déposez un spectre : une table FITS comme un _x1d, une image à une dimension, un produit ESPaDOnS, ou une table CSV ou ECSV."
           }
         }
       }

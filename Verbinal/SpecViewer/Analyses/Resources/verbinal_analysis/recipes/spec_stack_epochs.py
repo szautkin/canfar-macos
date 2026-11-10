@@ -30,6 +30,8 @@ NEEDS = ["numpy", "scipy", "astropy"]
 
 COMBINES = ("mean", "median")
 GRIDS = ("coarsest", "first")
+# The share of a spectrum the stack may leave out before it is said.
+LEFT_OUT = 0.01
 
 
 def run(request, workdir):
@@ -47,8 +49,8 @@ def run(request, workdir):
         if value is not None:
             result.value(name, value, sigma, unit)
     result.add_series("stack", found["x"], found["flux"])
-    for code, text in found["warnings"]:
-        result.warn(code, text)
+    for code, text, args in found["warnings"]:
+        result.warn(code, text, args)
 
     def write(path):
         from astropy.table import Table
@@ -141,9 +143,14 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, se
     if not lower < upper:
         raise InvalidInput("sources", "The spectra share no stretch of the axis: there is nothing to stack.")
     warnings = []
+    # Said only when a spectrum loses more than a little of itself: ends a few
+    # pixels apart are every pair of epochs (seen live: 0.3 nm in 678 nm).
     spans = [(float(numpy.min(x)), float(numpy.max(x))) for x in xs]
-    if any(a < lower - 1e-12 * abs(lower) or b > upper + 1e-12 * abs(upper) for a, b in spans):
-        warnings.append(("partialOverlap", "The spectra cover different stretches: the stack is where all of them do."))
+    lost = max(1.0 - (upper - lower) / (b - a) if b > a else 0.0 for a, b in spans)
+    if lost > LEFT_OUT:
+        warnings.append(("partialOverlap", f"The spectra cover different stretches: the stack is where all of them "
+                                           f"do, from {lower:g} to {upper:g}; {lost:.0%} of one is left out.",
+                         {"lower": lower, "upper": upper, "lost": lost}))
 
     steps = [float(numpy.median(numpy.diff(x[(x >= lower) & (x <= upper)]))) if ((x >= lower) & (x <= upper)).sum() > 1
              else float("inf") for x in xs]
@@ -165,7 +172,8 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, se
             ratio = epochs[0][both] / epochs[index][both]
             ratio = ratio[numpy.isfinite(ratio) & (ratio > 0)]
             if len(ratio) == 0:
-                warnings.append(("notScaled", f"Spectrum {index + 1} could not be scaled to the first: it is stacked as it is."))
+                warnings.append(("notScaled", f"Spectrum {index + 1} could not be scaled to the first: it is stacked "
+                                              f"as it is.", {"spectrum": index + 1}))
                 continue
             scales[index] = float(numpy.median(ratio))
             epochs[index] = epochs[index] * scales[index]
@@ -194,7 +202,7 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, se
     else:
         with numpy.errstate(all="ignore"):
             flux = numpy.nanmean(numpy.where(finite, data, numpy.nan), axis=0)
-        warnings.append(("noErrorColumn", "A spectrum has no error column: the stack is the plain mean, with no σ."))
+        warnings.append(("noErrorColumn", "A spectrum has no error column: the stack is the plain mean, with no σ.", {}))
     snr = None
     if sigma is not None:
         ratio = flux / sigma

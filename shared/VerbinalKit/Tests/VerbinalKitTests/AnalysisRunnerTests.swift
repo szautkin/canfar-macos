@@ -226,7 +226,9 @@ final class AnalysisRunnerTests: XCTestCase {
                       "chi2r": { "value": 1.04 } },
           "series": { "model": { "x": [6560, 6563], "y": [1.0, 2.5] } },
           "products": { "profile": "products/HD12345_Halpha_profile.ecsv" },
-          "warnings": [ { "code": "noErrorColumn", "text": "σ from the scatter." } ],
+          "warnings": [ { "code": "noErrorColumn", "text": "σ from the scatter." },
+                        { "code": "monteCarloFailures", "text": "3 of 200 Monte Carlo refits did not converge; each σ comes from the rest.",
+                          "args": { "failed": 3, "draws": 200 } } ],
           "env": { "python": "3.11.15", "astropy": "8.0.1" },
           "timing": { "seconds": 1.8 } }
         """#
@@ -234,6 +236,11 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertEqual(envelope.values["flux_1"], .init(value: 3.1e-15, sigma: 0.2e-15, unit: "erg / (s cm2)"))
         XCTAssertEqual(envelope.products["profile"], "products/HD12345_Halpha_profile.ecsv")
         XCTAssertEqual(envelope.warnings.first?.code, "noErrorColumn")
+        XCTAssertNil(envelope.warnings.first?.args, "a warning with no numbers, as older runs have them")
+        // Its numbers by name, for the app to say it in the person's language.
+        XCTAssertEqual(envelope.warnings.last?.number("failed"), 3)
+        XCTAssertEqual(envelope.warnings.last?.number("draws"), 200)
+        XCTAssertNil(envelope.warnings.last?.number("lost"))
         XCTAssertEqual(envelope.timing?.seconds, 1.8)
 
         let failed = try JSONDecoder().decode(AnalysisEnvelope.self, from: Data(#"""

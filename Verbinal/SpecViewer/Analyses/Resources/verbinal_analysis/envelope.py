@@ -58,7 +58,7 @@ class Result:
             if math.isfinite(sigma) and sigma >= 0:
                 entry["sigma"] = sigma
             else:
-                self.warn("noSigma", f"{name} has no usable σ ({sigma}).")
+                self.warn("noSigma", f"{name} has no usable σ ({sigma}).", {"name": name})
         if unit:
             entry["unit"] = str(unit)
         self.values[name] = entry
@@ -74,8 +74,13 @@ class Result:
         self.products[name] = path
         return self
 
-    def warn(self, code, text):
-        self.warnings.append({"code": code, "text": text})
+    def warn(self, code, text, args=None):
+        """A warning: its code, its English for tools, and the numbers in it
+        by name, so the app says it in the person's language."""
+        entry = {"code": code, "text": text}
+        if args:
+            entry["args"] = dict(args)
+        self.warnings.append(entry)
         return self
 
 
@@ -138,7 +143,8 @@ def dumps(document):
         smaller = dict(document)
         smaller["series"] = {name: binned(s["x"], s["y"], points) for name, s in document["series"].items()}
         smaller["warnings"] = list(document.get("warnings", [])) + [
-            {"code": "seriesBinned", "text": f"Series binned to {points} points to fit the answer."}]
+            {"code": "seriesBinned", "text": f"Each curve is binned to {points} points, so the answer fits.",
+             "args": {"points": points}}]
         text = encoded(smaller)
     if len(text.encode("utf-8")) > MAX_BYTES:
         text = encoded(envelope(document.get("analysis", "?"), document.get("version", "?"), "failed",

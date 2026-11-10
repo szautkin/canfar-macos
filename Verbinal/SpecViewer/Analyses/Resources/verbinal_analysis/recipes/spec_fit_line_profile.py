@@ -56,8 +56,8 @@ def run(request, workdir):
         result.value(name, value, sigma, unit)
     result.add_series("model", source.x, found["model"])
     result.add_series("residuals", source.x, source.flux - found["model"])
-    for code, text in found["warnings"]:
-        result.warn(code, text)
+    for code, text, args in found["warnings"]:
+        result.warn(code, text, args)
 
     def write(path):
         from astropy.table import Table
@@ -155,7 +155,7 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
         scaled_sigma = numpy.full_like(f, scatter if scatter > 0 else 1e-12)
         best, fitter = _fit(best, t, f, scaled_sigma)
         warnings.append(("noErrorColumn", "The spectrum has no error column: each σ comes from the scatter around "
-                                          "the fit, and χ²ᵣ is 1 by construction."))
+                                          "the fit, and χ²ᵣ is 1 by construction.", {}))
     chi2r = float(numpy.sum(((f - best(t)) / scaled_sigma) ** 2) / max(len(t) - free, 1))
 
     values = _derived(best, components, profile, continuum, xs, ys, x0)
@@ -163,13 +163,14 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
                                      xs, ys, x0, draws, seed)
     if failed:
         warnings.append(("monteCarloFailures", f"{failed} of {draws} Monte Carlo refits did not converge; "
-                                               f"each σ comes from the rest."))
+                                               f"each σ comes from the rest.", {"failed": failed, "draws": draws}))
     for index, component in enumerate(values):
         for key in ("centre", "fwhm", "amplitude", "flux"):
             component[f"{key}_sigma"] = spreads[index][key]
         if component["fwhm"] < 2.5 * float(numpy.median(numpy.diff(x))):
             warnings.append(("narrowerThanSampling",
-                             f"Component {index + 1}'s FWHM is under 2.5 channels: it may be unresolved."))
+                             f"Component {index + 1}'s FWHM is under 2.5 channels: it may be unresolved.",
+                             {"component": index + 1}))
     curves = [_component(best, i, continuum)(t) * ys for i in range(components)]
     continuum_curve = (_continuum(best, continuum)(t) * ys) if continuum != "none" else numpy.zeros_like(y)
     return {"components": values, "chi2r": chi2r, "model": best(t) * ys, "continuum": continuum_curve,

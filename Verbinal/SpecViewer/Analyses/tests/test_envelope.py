@@ -62,6 +62,7 @@ class EnvelopeTests(unittest.TestCase):
         answer = json.loads(text)
         self.assertEqual(answer["status"], "ok")
         self.assertEqual([w["code"] for w in answer["warnings"]], ["seriesBinned"])
+        self.assertIsInstance(answer["warnings"][0]["args"]["points"], int, "its number, for the app to say")
 
     def test_an_answer_that_cannot_fit_says_so_rather_than_being_cut(self):
         document = envelope.envelope("spec_x_y", "1.0.0", result=envelope.Result())

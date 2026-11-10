@@ -1,0 +1,61 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+import VerbinalKit
+import XCTest
+@testable import Verbinal
+
+/// A recipe's warnings in the person's language (plan 55, from the live
+/// check of 2026-11-10: they were shown in the recipe's English). In
+/// English, the app's words are the recipe's, number for number — what
+/// tools give; a warning it does not know, or without its numbers, is the
+/// recipe's English.
+final class AnalysisWarningsTests: XCTestCase {
+    private func note(_ code: String, _ text: String, _ args: [String: JSONValue]? = nil) -> AnalysisEnvelope.Note {
+        .init(code: code, text: text, args: args)
+    }
+
+    func testInEnglishTheAppSaysWhatTheRecipeSays() {
+        let recipes: [(String, AnalysisEnvelope.Note)] = [
+            ("spec_fit_line_profile", note("noErrorColumn", "The spectrum has no error column: each σ comes from the scatter around the fit, and χ²ᵣ is 1 by construction.")),
+            ("spec_fit_line_profile", note("monteCarloFailures", "3 of 200 Monte Carlo refits did not converge; each σ comes from the rest.",
+                                           ["failed": .int(3), "draws": .int(200)])),
+            ("spec_fit_line_profile", note("narrowerThanSampling", "Component 2's FWHM is under 2.5 channels: it may be unresolved.",
+                                           ["component": .int(2)])),
+            ("spec_normalize_continuum", note("tooFewContinuumPoints", "Clipping would leave too few points to fit: the continuum is the one before it.")),
+            ("spec_normalize_continuum", note("noErrorColumn", "The spectrum has no error column: the clipping σ is the scatter of the continuum points.")),
+            ("spec_normalize_continuum", note("continuumNotPositive", "The continuum is zero or negative at 12 points: the normalized spectrum is left out there.",
+                                              ["points": .int(12)])),
+            ("spec_normalize_continuum", note("fewContinuumPoints", "Only 12% of the spectrum was taken as continuum: lines may fill the band, or the spacing may be too fine.",
+                                              ["fraction": .double(0.12)])),
+            ("spec_stack_epochs", note("partialOverlap", "The spectra cover different stretches: the stack is where all of them do, from 6540 to 6620; 33% of one is left out.",
+                                       ["lower": .double(6540), "upper": .double(6620), "lost": .double(1.0 / 3)])),
+            ("spec_stack_epochs", note("notScaled", "Spectrum 2 could not be scaled to the first: it is stacked as it is.", ["spectrum": .int(2)])),
+            ("spec_stack_epochs", note("noErrorColumn", "A spectrum has no error column: the stack is the plain mean, with no σ.")),
+            ("spec_stack_epochs", note("seriesBinned", "Each curve is binned to 512 points, so the answer fits.", ["points": .int(512)])),
+        ]
+        for (analysis, warning) in recipes {
+            XCTAssertEqual(AnalysisWarnings.said(warning, analysis: analysis), warning.text, "\(analysis) \(warning.code)")
+        }
+    }
+
+    func testOneCodeIsSaidAsItsAnalysisMeansIt() {
+        let fit = AnalysisWarnings.said(note("noErrorColumn", "x"), analysis: "spec_fit_line_profile")
+        let stack = AnalysisWarnings.said(note("noErrorColumn", "x"), analysis: "spec_stack_epochs")
+        XCTAssertNotEqual(fit, stack)
+        XCTAssertTrue(stack.contains("plain mean"), stack)
+    }
+
+    func testWhatItDoesNotKnowIsTheRecipesEnglish() {
+        XCTAssertEqual(AnalysisWarnings.said(note("somethingNew", "A new recipe's words."), analysis: "spec_stack_epochs"),
+                       "A new recipe's words.")
+        XCTAssertEqual(AnalysisWarnings.said(note("notScaled", "Spectrum 2 could not…"), analysis: "spec_stack_epochs"),
+                       "Spectrum 2 could not…", "an older run's warning, without its numbers")
+        XCTAssertEqual(AnalysisWarnings.said(note("noSigma", "fwhm_1 has no usable σ (nan).", ["name": .string("fwhm_1")]),
+                                             analysis: "spec_fit_line_profile"), "fwhm_1 has no usable σ.")
+    }
+}

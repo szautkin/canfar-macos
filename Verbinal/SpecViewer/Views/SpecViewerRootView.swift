@@ -205,7 +205,7 @@ struct SpecViewerRootView: View {
                 Divider()
             }
             ViewerEmptyState(icon: "chart.xyaxis.line", title: "Spec Viewer",
-                             message: "Open or drop a spectrum: a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table.",
+                             message: "Open or drop a spectrum — a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table — or, for the analyses, an image or photometry.",
                              recents: model.recentFiles, openRecent: { model.openRecent($0) }) {
                 HStack(spacing: 10) {
                     Button("Open…") { Task { await model.openWithPicker() } }

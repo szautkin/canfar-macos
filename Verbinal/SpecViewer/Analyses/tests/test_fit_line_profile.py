@@ -93,7 +93,7 @@ class FitLineProfileTests(unittest.TestCase):
         rng = numpy.random.default_rng(3)
         y = 1.0 + gaussian(self.x, 1.0, 6563.0, 1.5) + rng.normal(0, 0.02, self.x.size)
         found = recipe.fit_profile(self.x, y, None, draws=50, seed="s")
-        self.assertIn("noErrorColumn", [code for code, _ in found["warnings"]])
+        self.assertIn("noErrorColumn", [code for code, *_ in found["warnings"]])
         self.assertAlmostEqual(found["chi2r"], 1.0, places=1)
         self.assertIsNotNone(found["components"][0]["centre_sigma"])
 

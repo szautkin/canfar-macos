@@ -1294,11 +1294,15 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       terminal, apart from its window (the person: "ok").
     - Stack epochs ran on CANFAR on the two epochs, the whole spectrum: 2 epochs, 369.936–1047.95 nm,
       median S/N 486.6, the stack drawn and kept; the image's check passed in the same run.
-  - **Next, from the live check:**
-    - A recipe's warnings are shown in its English: they get typed like a parameter's problem — a code
-      and its numbers — and the app says them in the person's language; tools get the English.
-    - `partialOverlap` warned for ends 0.3 nm apart in 678 nm: it says so only when a spectrum loses
-      more than a little, and how much.
+  - **From the live check, done 2026-11-10:**
+    - A recipe's warnings were shown in its English. A warning now carries its numbers (`args`) beside
+      its English, and the app says it by analysis and code — `noErrorColumn` means another thing in
+      each recipe — in the person's language; tools give the English, which in English is the app's
+      word for word (a test holds them together). One the app does not know is the recipe's English.
+    - `partialOverlap` warned for ends 0.3 nm apart in 678 nm: it is said only when a spectrum loses
+      more than 1 % of itself, with how much. Package 1.1.0, not yet released, changed in place; its
+      69 tests passed on the compute image, and the run again gave the same stack, without it.
+    - Spec Viewer's empty screen says it opens images and photometry too.
     - The run's project went to this Mac: the projects waited on the storage sync's answer, which came
       at the sync's end, minutes on. The sync now says it at its first request, and a run's project
       waits for it a little (seen live: `hasStorage` known while the sync still ran).

@@ -61,8 +61,8 @@ def run(request, workdir):
     result.add_series("flux", source.x, source.flux)
     result.add_series("continuum", source.x, found["continuum"])
     result.add_series("normalized", source.x, found["normalized"])
-    for code, text in found["warnings"]:
-        result.warn(code, text)
+    for code, text, args in found["warnings"]:
+        result.warn(code, text, args)
 
     def write(path):
         from astropy.table import Table
@@ -141,7 +141,7 @@ def normalize_continuum(x, y, sigma, method="spline", spacing=100, low=2.0, high
         changed = _within(y - continuum, errors, keep, low, high)
         if changed.sum() < max(FEWEST_POINTS // 2, int(0.05 * count)):
             warnings.append(("tooFewContinuumPoints",
-                             "Clipping would leave too few points to fit: the continuum is the one before it."))
+                             "Clipping would leave too few points to fit: the continuum is the one before it.", {}))
             break
         if numpy.array_equal(changed, keep):
             break
@@ -149,7 +149,7 @@ def normalize_continuum(x, y, sigma, method="spline", spacing=100, low=2.0, high
         continuum = _fit(x, y, errors, keep, method, spacing)
     if errors is None:
         warnings.append(("noErrorColumn", "The spectrum has no error column: the clipping σ is the scatter of "
-                                          "the continuum points."))
+                                          "the continuum points.", {}))
 
     positive = continuum > 0
     with numpy.errstate(divide="ignore", invalid="ignore"):
@@ -158,12 +158,12 @@ def normalize_continuum(x, y, sigma, method="spline", spacing=100, low=2.0, high
     if not positive.all():
         warnings.append(("continuumNotPositive",
                          f"The continuum is zero or negative at {int((~positive).sum())} points: the normalized "
-                         f"spectrum is left out there."))
+                         f"spectrum is left out there.", {"points": int((~positive).sum())}))
     fraction = float(keep.mean())
     if fraction < FEW_CONTINUUM:
         warnings.append(("fewContinuumPoints",
                          f"Only {fraction:.0%} of the spectrum was taken as continuum: lines may fill the band, "
-                         f"or the spacing may be too fine."))
+                         f"or the spacing may be too fine.", {"fraction": fraction}))
     used = keep & positive
     rms = float(numpy.std(normalized[used], ddof=1)) if used.sum() > 1 else None
     snr = 1.0 / rms if rms else None

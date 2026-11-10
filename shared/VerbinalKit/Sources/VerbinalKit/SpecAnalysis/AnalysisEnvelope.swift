@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import MCPCore
 
 /// What a run gives back, whichever engine ran it: the JSON a recipe of
 /// `verbinal_analysis` prints, and what a native analysis returns, so the
@@ -53,12 +54,26 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         }
     }
 
+    /// A warning: its code, its English — what tools give — and the numbers
+    /// in it by name, so the app says it in the person's language, as a
+    /// parameter's problem is typed.
     public struct Note: Codable, Sendable, Equatable {
         public var code: String
         public var text: String
-        public init(code: String, text: String) {
+        public var args: [String: JSONValue]?
+        public init(code: String, text: String, args: [String: JSONValue]? = nil) {
             self.code = code
             self.text = text
+            self.args = args
+        }
+
+        /// A number among its args, whether written as an integer or not.
+        public func number(_ name: String) -> Double? {
+            switch args?[name] {
+            case .int(let value)?: Double(value)
+            case .double(let value)?: value
+            default: nil
+            }
         }
     }
 
