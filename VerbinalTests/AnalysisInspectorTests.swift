@@ -80,17 +80,17 @@ final class AnalysisInspectorTests: XCTestCase {
 
     func testRunWaitsForASpectrumAndABandSayingWhichItLacks() async throws {
         let state = AppState()
-        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, [:]), "Open a spectrum to run it on.")
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]), "Open a spectrum to run it on.")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("inspector-\(UUID().uuidString).csv")
         try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         _ = await state.specViewer.open(url)
-        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, [:]),
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]),
                        "Select the band to work in: drag with Select Band, or ⌘-drag.")
         state.specViewer.display.band = 6550...6650
-        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, ["draws": .missing]),
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, ["draws": .missing]),
                        "Some values are not ones it takes: see above.")
-        XCTAssertNil(AnalysisInspector.missing(fit, state.specViewer, [:]))
+        XCTAssertNil(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]))
     }
 
     func testARunsOutcomeIsTheResultShownAndCancelStopsWaiting() async throws {

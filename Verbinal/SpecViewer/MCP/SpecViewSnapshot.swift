@@ -73,7 +73,33 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     var state: String?
     var problem: String?
     let sources: [Source]
+    /// The images open (plan 55 2.10): sources of the photometry analyses.
+    let images: [Image]
+    /// The photometry tables open: SEDs' flux points.
+    let photometry: [Photometry]
+    /// The id of what is selected, of any kind, and which kind.
     let selected: String?
+    let selectedKind: String?
+
+    struct Image: Encodable, Sendable {
+        let id: String
+        let file: String
+        let identity: String
+        let title: String
+        let facts: FITSImageFacts
+    }
+
+    struct Photometry: Encodable, Sendable {
+        struct Point: Encodable, Sendable { let band: String?; let spectral: Double; let flux: Double; let sigma: Double? }
+        let id: String
+        let file: String
+        let identity: String
+        let spectralUnit: String
+        let fluxUnit: String
+        let detail: String
+        let assumptions: [String]
+        let points: [Point]
+    }
     let display: Display
     let marks: Marks?
 
@@ -81,7 +107,22 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil) {
         self.onScreen = onScreen
         sources = model.sources.map(Self.source)
-        selected = model.selected?.id.uuidString
+        images = model.images.map {
+            Image(id: $0.id.uuidString, file: $0.url.path, identity: $0.identity, title: $0.title, facts: $0.facts)
+        }
+        photometry = model.photometry.map { table in
+            Photometry(id: table.id.uuidString, file: table.url.path, identity: table.identity,
+                       spectralUnit: table.table.spectralUnit.label, fluxUnit: table.table.fluxUnit.label,
+                       detail: table.table.detail, assumptions: table.table.assumptions,
+                       points: table.table.points.map { Photometry.Point(band: $0.band, spectral: $0.spectral, flux: $0.flux, sigma: $0.sigma) })
+        }
+        if let image = model.selectedImage {
+            (selected, selectedKind) = (image.id.uuidString, "image")
+        } else if let table = model.selectedPhotometry {
+            (selected, selectedKind) = (table.id.uuidString, "photometry")
+        } else {
+            (selected, selectedKind) = (model.selected?.id.uuidString, model.selected == nil ? nil : "spectrum")
+        }
         let d = model.display
         display = Display(spectralUnit: model.shownSpectralUnit?.label, fluxUnit: model.shownFluxUnit?.label,
                           range: d.xRange.map { [$0.lowerBound, $0.upperBound] },

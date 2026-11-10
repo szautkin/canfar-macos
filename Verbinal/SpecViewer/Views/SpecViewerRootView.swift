@@ -21,7 +21,7 @@ struct SpecViewerRootView: View {
 
     var body: some View {
         Group {
-            if model.sources.isEmpty {
+            if model.isEmpty {
                 switch model.document.state {
                 case .opening(let stage, _): opening(stage)
                 default: emptyState
@@ -85,8 +85,21 @@ struct SpecViewerRootView: View {
         }
     }
 
-    /// The plot, its units over it and the whole spectrum under it.
+    /// What is selected, drawn: a spectrum's plot, photometry's SED, or an
+    /// image's place until photometry mode draws it (plan 55 2.10).
+    @ViewBuilder
     private var plotPane: some View {
+        if let photometry = model.selectedPhotometry {
+            SpecPhotometryPlot(photometry: photometry)
+        } else if let image = model.selectedImage {
+            SpecImagePane(image: image)
+        } else {
+            spectrumPane
+        }
+    }
+
+    /// The plot, its units over it and the whole spectrum under it.
+    private var spectrumPane: some View {
         let actions = marks
         let list = actions.list
         return VStack(spacing: 0) {
@@ -120,7 +133,7 @@ struct SpecViewerRootView: View {
     private var detail: some View {
         VStack(alignment: .leading, spacing: 0) {
             Picker("Side pane", selection: Bindable(model).detailPane) {
-                Text("Spectrum").tag(SpecViewerModel.DetailPane.spectrum)
+                Text("Source").tag(SpecViewerModel.DetailPane.spectrum)
                 Text("Analyses").tag(SpecViewerModel.DetailPane.analyses)
             }
             .pickerStyle(.segmented)
@@ -132,6 +145,10 @@ struct SpecViewerRootView: View {
                 CanfarChip { model.getReadyPresented = true }
                     .padding(.horizontal, 10)
                 AnalysisInspector()
+            } else if let image = model.selectedImage {
+                SpecItemFacts.image(image)
+            } else if let photometry = model.selectedPhotometry {
+                SpecItemFacts.photometry(photometry)
             } else if let source = model.selected {
                 let actions = marks
                 SpecSourceDetail(source: source, focus: actions.selected, choose: { model.choose($0, of: source.id) }) {
@@ -191,9 +208,9 @@ struct SpecViewerRootView: View {
                              message: "Open or drop a spectrum: a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table.",
                              recents: model.recentFiles, openRecent: { model.openRecent($0) }) {
                 HStack(spacing: 10) {
-                    Button("Open Spectrum…") { Task { await model.openWithPicker() } }
+                    Button("Open…") { Task { await model.openWithPicker() } }
                         .buttonStyle(.borderedProminent)
-                        .pointable("spec.open", opens: "Open Spectrum")
+                        .pointable("spec.open", opens: "Open in Spec Viewer")
                     if model.projects.open == nil {
                         SpecProjectMenu(model: model, actions: projectActions) { Label("Projects", systemImage: "folder") }
                             .fixedSize()
@@ -239,17 +256,25 @@ private struct SpecSourcesList: View {
             SpecProjectBar(model: model, problem: problem, actions: actions)
             Divider()
             List(selection: $model.selectedID) {
-                Section("Sources") {
-                    ForEach(model.sources) { source in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(source.title).lineLimit(1)
-                            Text(source.choice?.name ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if !model.sources.isEmpty {
+                    Section(model.images.isEmpty && model.photometry.isEmpty ? "Sources" : "Spectra") {
+                        ForEach(model.sources) { source in
+                            row(source.id, title: source.title, detail: source.listDetail, file: source.url)
                         }
-                        .tag(source.id)
-                        .contextMenu {
-                            Button("Close") { model.close(source.id) }
+                    }
+                }
+                if !model.images.isEmpty {
+                    Section("Images") {
+                        ForEach(model.images) { image in
+                            row(image.id, title: image.title, detail: image.listDetail, file: image.url)
                         }
-                        .pointableItem(source.title) { model.selectedID = source.id }
+                    }
+                }
+                if !model.photometry.isEmpty {
+                    Section("Photometry") {
+                        ForEach(model.photometry) { table in
+                            row(table.id, title: table.title, detail: table.listDetail, file: table.url)
+                        }
                     }
                 }
             }
@@ -257,13 +282,29 @@ private struct SpecSourcesList: View {
             Divider()
             HStack {
                 Button { Task { await model.openWithPicker() } } label: {
-                    Label("Open Spectrum…", systemImage: "plus")
+                    Label("Open…", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
-                .pointable("spec.addSource", opens: "Open Spectrum")
+                .help("A spectrum, an image or photometry: a FITS file, or a CSV or ECSV table")
+                .pointable("spec.addSource", opens: "Open in Spec Viewer")
                 Spacer()
             }
             .padding(8)
         }
+    }
+
+    /// One source of any kind: selected by its id, closed from its menu, its
+    /// file named when the pointer rests on it.
+    private func row(_ id: UUID, title: String, detail: String, file: URL) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).lineLimit(1)
+            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .help(file.lastPathComponent)
+        .tag(id)
+        .contextMenu {
+            Button("Close") { model.close(id) }
+        }
+        .pointableItem(title) { model.selectedID = id }
     }
 }

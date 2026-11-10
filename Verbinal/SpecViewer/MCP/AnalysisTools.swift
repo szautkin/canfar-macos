@@ -45,16 +45,33 @@ struct AnalysisTool: JSONWriteTool {
         self.descriptor = descriptor
         self.prepare = prepare
         definition = AIToolDefinition(name: descriptor.id, description: Self.description(of: descriptor),
-                                      inputSchema: AnalysisSchema.inputSchema(of: descriptor, adding: Self.common))
+                                      inputSchema: AnalysisSchema.inputSchema(of: descriptor, adding: Self.common(for: descriptor)))
     }
 
-    /// What every analysis tool takes besides the descriptor's own.
-    static let common: [String: JSONValue] = [
-        "source": .object(["type": .string("string"),
-                           "description": .string("The spectrum: its id from get_spec_view's sources. Without it, the one selected.")]),
-        "rerun": .object(["type": .string("boolean"), "default": .bool(false),
-                          "description": .string("Run it again even when the same data and parameters ran before; else that run is answered at once.")]),
-    ]
+    /// What an analysis tool takes besides the descriptor's own: its
+    /// spectrum (`source`), or, for one of images, photometry or several
+    /// spectra, its sources (`sources`, plan 55 2.10); and `rerun`.
+    static func common(for descriptor: AnalysisDescriptor) -> [String: JSONValue] {
+        var common: [String: JSONValue] = [
+            "rerun": .object(["type": .string("boolean"), "default": .bool(false),
+                              "description": .string("Run it again even when the same data and parameters ran before; else that run is answered at once.")]),
+        ]
+        let inputs = descriptor.inputs
+        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
+            common["source"] = .object(["type": .string("string"),
+                                        "description": .string("The spectrum: its id from get_spec_view's sources. Without it, the one selected.")])
+        } else {
+            let count = inputs.count
+            let takes = count.lowerBound == count.upperBound ? "\(count.lowerBound)" : "\(count.lowerBound) to \(count.upperBound)"
+            let said = count.upperBound == 1 ? inputs.data.said.one : inputs.data.said.several
+            common["sources"] = .object([
+                "type": .string("array"), "items": .object(["type": .string("string")]),
+                "minItems": .int(count.lowerBound), "maxItems": .int(count.upperBound),
+                "description": .string("Its \(said) — it takes \(takes) — by id, title or file name, as get_spec_view lists them. Without it, those open in Spec Viewer, as many as it takes."),
+            ])
+        }
+        return common
+    }
 
     static func description(of descriptor: AnalysisDescriptor) -> String {
         let how: String
@@ -84,6 +101,12 @@ enum AnalysisTools {
         let runsKept: String
     }
 
+    struct Inputs: Encodable, Sendable {
+        let kind: String
+        /// [fewest, most].
+        let count: [Int]
+    }
+
     struct Entry: Encodable, Sendable {
         let id: String
         let title: String
@@ -95,6 +118,8 @@ enum AnalysisTools {
         let basedOn: String?
         /// For a CANFAR analysis, the packages it needs.
         let needs: [String]?
+        /// What it takes: spectrum, image or photometry, and how many (plan 55 2.10).
+        let inputs: Inputs
         /// none, optional or required.
         let band: String
         let parameters: [String]
@@ -113,6 +138,8 @@ enum AnalysisTools {
         return Entry(id: descriptor.id, title: descriptor.title, engine: descriptor.engine.kind.rawValue,
                      area: descriptor.area.rawValue, summary: descriptor.summary, method: descriptor.method,
                      basedOn: basedOn, needs: descriptor.engine.kind == .canfar ? descriptor.engine.needs : nil,
+                     inputs: Inputs(kind: descriptor.inputs.data.rawValue,
+                                    count: [descriptor.inputs.count.lowerBound, descriptor.inputs.count.upperBound]),
                      band: descriptor.inputs.band.rawValue, parameters: descriptor.parameters.map(\.name),
                      usualSeconds: [descriptor.usualSeconds.lowerBound, descriptor.usualSeconds.upperBound],
                      availability: blocked == nil ? "ready" : "blocked", blockedBy: blocked?.code, why: blocked?.english)

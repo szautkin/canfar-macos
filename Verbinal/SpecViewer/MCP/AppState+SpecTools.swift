@@ -38,9 +38,16 @@ extension AppState {
                 return .failure(failure)
             } catch { return .failure(.backendError("\(error)")) }
             await MainActor.run { self.navigateTo(.specViewer) }
-            guard let source = await self.specViewer.open(url) else {
+            guard let item = await self.specViewer.openItem(url) else {
                 let why = await MainActor.run { self.specViewer.document.state.problem?.message }
-                return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum Spec Viewer can read"))
+                return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
+            }
+            guard case .spectrum(let source) = item else {
+                // An image or photometry (plan 55 2.10): listed beside the spectra.
+                return await MainActor.run {
+                    self.logSpec("open_spectrum", "Opened \(url.lastPathComponent) in Spec Viewer, as \(item.kind.said.one)")
+                    return .success(self.specSnapshot())
+                }
             }
             return await MainActor.run {
                 if let choice = args.choice {
@@ -154,8 +161,10 @@ extension AppState {
             model.display.markFilter = filter
         }
         if let key = args.source {
-            guard let source = Self.source(key, in: model) else { return "No source “\(key)” is open: \(model.sources.map(\.title))" }
-            model.selectedID = source.id
+            guard let found = Self.anySource(key, in: model) else {
+                return "No source “\(key)” is open: \((model.sources.map(\.title) + model.images.map(\.title) + model.photometry.map(\.title)))"
+            }
+            model.selectedID = found.id
         }
         guard let source = model.selected else {
             return args.choice == nil && !hasSpecViewChange(args) ? nil : "No spectrum is open in Spec Viewer"
@@ -272,8 +281,11 @@ extension AppState {
             guard let self else { return .failure(.backendError("App state unavailable")) }
             return await MainActor.run {
                 let model = self.specViewer
-                guard let source = args.source.map({ Self.source($0, in: model) }) ?? model.selected else {
-                    return .failure(.notOpen(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer"))
+                let selected = (model.selectedImage?.id ?? model.selectedPhotometry?.id ?? model.selected?.id).map { id in
+                    (id: id, title: model.selectedImage?.title ?? model.selectedPhotometry?.title ?? model.selected?.title ?? "")
+                }
+                guard let source = args.source.map({ Self.anySource($0, in: model) }) ?? selected else {
+                    return .failure(.notOpen(args.source.map { "No source “\($0)” is open" } ?? "Nothing is open in Spec Viewer"))
                 }
                 model.close(source.id)
                 self.logSpec("close_spectrum", "Closed \(source.title) in Spec Viewer")
@@ -290,6 +302,19 @@ extension AppState {
         return model.sources.first { $0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4 }
             ?? model.sources.first { $0.title.caseInsensitiveCompare(k) == .orderedSame }
             ?? model.sources.first { $0.url.lastPathComponent.caseInsensitiveCompare(k) == .orderedSame }
+    }
+
+    /// A source of any kind (plan 55 2.10) by id, title or file name — a
+    /// spectrum also by its index — as `source` names spectra.
+    static func anySource(_ key: String, in model: SpecViewerModel) -> (id: UUID, title: String)? {
+        if let spectrum = source(key, in: model) { return (spectrum.id, spectrum.title) }
+        let k = key.trimmingCharacters(in: .whitespaces)
+        let others: [(id: UUID, title: String, file: String)] = model.images.map { ($0.id, $0.title, $0.url.lastPathComponent) }
+            + model.photometry.map { ($0.id, $0.title, $0.url.lastPathComponent) }
+        let found = others.first { $0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4 }
+            ?? others.first { $0.title.caseInsensitiveCompare(k) == .orderedSame }
+            ?? others.first { $0.file.caseInsensitiveCompare(k) == .orderedSame }
+        return found.map { ($0.id, $0.title) }
     }
 
     private static func choice(_ key: String, in source: SpecSource) -> String? {

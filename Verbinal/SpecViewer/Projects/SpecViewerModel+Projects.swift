@@ -17,12 +17,16 @@ extension SpecViewerModel {
     /// What the open project keeps of the viewer now: its sources — those
     /// this Mac could not open too — and how they are shown.
     func projectSnapshot(name: String, created: Date) -> SpecProject {
-        var kept: [SpecProject.Source] = sources.map { source in
-            let id = projectSourceIDs[source.id] ?? UUID().uuidString
-            projectSourceIDs[source.id] = id
-            projects.remember(source.url, as: source.identity)
-            return SpecProject.Source(id: id, identity: source.identity, name: source.url.lastPathComponent, choice: source.chosen)
+        func keep(_ sourceID: UUID, _ url: URL, _ identity: String, choice: String,
+                  kind: AnalysisDescriptor.DataKind?) -> SpecProject.Source {
+            let id = projectSourceIDs[sourceID] ?? UUID().uuidString
+            projectSourceIDs[sourceID] = id
+            projects.remember(url, as: identity)
+            return SpecProject.Source(id: id, identity: identity, name: url.lastPathComponent, choice: choice, kind: kind)
         }
+        var kept: [SpecProject.Source] = sources.map { keep($0.id, $0.url, $0.identity, choice: $0.chosen, kind: nil) }
+        kept += images.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .image) }
+        kept += photometry.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .photometry) }
         kept += projectMissing
         let view = SpecProject.View(spectralUnit: display.spectralUnit?.label, fluxUnit: display.fluxUnit?.label,
                                     selected: selectedID.flatMap { projectSourceIDs[$0] }, redshift: display.redshift,
@@ -96,9 +100,11 @@ extension SpecViewerModel {
         closeAll()
         var missing: [SpecProject.Source] = []
         for source in project.sources {
-            guard let url = await locate(source), let opened = await open(url) else { missing.append(source); continue }
+            guard let url = await locate(source), let opened = await openItem(url) else { missing.append(source); continue }
             projectSourceIDs[opened.id] = source.id
-            if opened.choices.contains(where: { $0.id == source.choice }) { choose(source.choice, of: opened.id) }
+            if case .spectrum(let spectrum) = opened, spectrum.choices.contains(where: { $0.id == source.choice }) {
+                choose(source.choice, of: spectrum.id)
+            }
         }
         projectMissing = missing
         var shown = display
@@ -132,7 +138,7 @@ extension SpecViewerModel {
     }
 
     private func closeAll() {
-        for source in sources { close(source.id) }
+        for id in sources.map(\.id) + images.map(\.id) + photometry.map(\.id) { close(id) }
         projectSourceIDs = [:]
         projectMissing = []
     }

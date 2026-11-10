@@ -78,12 +78,12 @@ enum SpecViewerTools {
         let binned: Bool
     }
 
-    static let sourceSchema = #""source": { "type": "string", "description": "A source's id (or its start), title, file name, or 0-based index; omit for the one selected." }"#
+    static let sourceSchema = #""source": { "type": "string", "description": "A source's id (or its start), title or file name — a spectrum, an image or photometry — or a spectrum's 0-based index; omit for the one selected." }"#
 
     static func open(_ perform: @escaping @Sendable (OpenArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<OpenArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
             name: "open_spectrum",
-            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder), `downloaded_observation_id` (a Research record: its main file, or `file`, any of its files on this Mac by name — list_downloaded_observations `files` — as Research's Open In does), or `fromViewer`: \"fits\" opens the FITS Viewer's table on show (its Open in Spec Viewer button), \"cube\" sends the Cube Viewer's spectrum probe on the cube's spectral axis (its Send to Spec Viewer), or with `mark` (a circle's or box's id, list_cube_annotations) the mean spectrum of the spaxels inside it, blanked ones left out, in the cube's unit (the mark's Send Its Spectrum to Spec Viewer; a cube held in memory only). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), 1D images with a wavelength WCS, and CSV or ECSV tables; a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. A file already open is selected, not opened again. Answers the view, with what was read and every assumption made (a unit the file did not say). Live-applied; no proposal.",
+            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder), `downloaded_observation_id` (a Research record: its main file, or `file`, any of its files on this Mac by name — list_downloaded_observations `files` — as Research's Open In does), or `fromViewer`: \"fits\" opens the FITS Viewer's table on show (its Open in Spec Viewer button), \"cube\" sends the Cube Viewer's spectrum probe on the cube's spectral axis (its Send to Spec Viewer), or with `mark` (a circle's or box's id, list_cube_annotations) the mean spectrum of the spaxels inside it, blanked ones left out, in the cube's unit (the mark's Send Its Spectrum to Spec Viewer; a cube held in memory only). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), 1D images with a wavelength WCS, and CSV or ECSV tables — also an image (a FITS file with a 2D image, not a spectrum: its header's facts) or a photometry table (a band column, flux densities or AB magnitudes: an SED), each a source of the analyses, listed apart in `images` and `photometry` (plan 55 2.10); a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. A file already open is selected, not opened again. Answers the view, with what was read and every assumption made (a unit the file did not say). Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
@@ -142,7 +142,7 @@ enum SpecViewerTools {
     static func close(_ perform: @escaping @Sendable (SourceArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<SourceArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
             name: "close_spectrum",
-            description: "Close a source in Spec Viewer, as its Close menu item does. Answers the view. Live-applied; no proposal.",
+            description: "Close a source in Spec Viewer — a spectrum, an image or photometry — as its Close menu item does. Answers the view. Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
@@ -158,7 +158,7 @@ struct GetSpecViewTool: JSONReadTool {
     typealias Args = EmptyArgs
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_spec_view",
-        description: "What Spec Viewer shows: whether it is on screen, the sources open (each with its choices, how it was read, its units, size, range, air or vacuum, a velocity correction already applied, and every assumption made), the one selected, and the display — units, the range and flux range shown, the band selected, the ±1σ band, what a drag on the plot does (`tool`), the Marks list's filter, and the line lists drawn (`lineLists`, `redshift`, `lineMedium`) — and `marks`: the selected source's count, how many the filter lets through, and the one picked out. Read-only.",
+        description: "What Spec Viewer shows: whether it is on screen, the images open (`images`: each one's header facts — size, object, filter, time, exposure, centre, pixel scale) and the photometry tables (`photometry`: each band's point and σ), `selected` and `selectedKind` (spectrum, image or photometry), the spectra open (`sources`, each with its choices, how it was read, its units, size, range, air or vacuum, a velocity correction already applied, and every assumption made), the one selected, and the display — units, the range and flux range shown, the band selected, the ±1σ band, what a drag on the plot does (`tool`), the Marks list's filter, and the line lists drawn (`lineLists`, `redshift`, `lineMedium`) — and `marks`: the selected source's count, how many the filter lets through, and the one picked out. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let snapshot: @Sendable () async -> SpecViewSnapshot
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> SpecViewSnapshot { await snapshot() }

@@ -44,8 +44,9 @@ struct AnalysisFitChart: View {
         let line: AnalysisEnvelope.Series
         /// The data as points, when the run gave them.
         let data: AnalysisEnvelope.Series?
-        /// What is left beneath, and the value it is about.
-        let below: AnalysisEnvelope.Series
+        /// What is left beneath, and the value it is about; nil for a run
+        /// that leaves nothing — a stack.
+        let below: AnalysisEnvelope.Series?
         let reference: Double
         /// For VoiceOver: what the two charts show.
         let upperSaid: LocalizedStringKey
@@ -75,6 +76,11 @@ struct AnalysisFitChart: View {
                          upperDomain: bulk(continuum.y + (data?.y ?? []), including: continuum.y),
                          belowDomain: bulk(normalized.y, including: [1]))
         }
+        if let stack = series["stack"], spans(stack.x) {
+            return Drawn(line: stack, data: nil, below: nil, reference: 0,
+                         upperSaid: "The stacked spectrum", belowSaid: "",
+                         upperDomain: bulk(stack.y, including: []))
+        }
         return nil
     }
 
@@ -96,7 +102,7 @@ struct AnalysisFitChart: View {
     }
 
     var body: some View {
-        let line = drawn.line, below = drawn.below
+        let line = drawn.line
         let low = line.x.min() ?? 0, high = line.x.max() ?? 1
         VStack(spacing: 4) {
             Chart {
@@ -115,26 +121,30 @@ struct AnalysisFitChart: View {
             // The band's own range, not from zero: the line fills the chart.
             .chartXScale(domain: low...high)
             .scaled(to: drawn.upperDomain)
-            .chartXAxis { axis(labels: false) }
+            // With nothing beneath, its own x axis is labelled.
+            .chartXAxis { axis(labels: drawn.below == nil) }
             .chartYAxis { axis(labels: true, leading: true) }
             .chartYAxisLabel(position: .leading) { title(yTitle) }
+            .chartXAxisLabel(position: .bottom, alignment: .center) { title(drawn.below == nil ? xTitle : nil) }
             .frame(height: height)
             .accessibilityLabel(Text(drawn.upperSaid))
-            Chart {
-                RuleMark(y: .value("reference", drawn.reference)).foregroundStyle(look.axis ?? Color.secondary.opacity(0.5))
-                ForEach(below.x.indices, id: \.self) { index in
-                    PointMark(x: .value("x", below.x[index]), y: .value("below", below.y[index]))
-                        .symbolSize(6)
-                        .foregroundStyle(look.data)
+            if let below = drawn.below {
+                Chart {
+                    RuleMark(y: .value("reference", drawn.reference)).foregroundStyle(look.axis ?? Color.secondary.opacity(0.5))
+                    ForEach(below.x.indices, id: \.self) { index in
+                        PointMark(x: .value("x", below.x[index]), y: .value("below", below.y[index]))
+                            .symbolSize(6)
+                            .foregroundStyle(look.data)
+                    }
                 }
+                .scaled(to: drawn.belowDomain)
+                .chartXScale(domain: low...high)
+                .chartXAxis { axis(labels: true) }
+                .chartYAxis { axis(labels: true, leading: true) }
+                .chartXAxisLabel(position: .bottom, alignment: .center) { title(xTitle) }
+                .frame(height: residualHeight)
+                .accessibilityLabel(Text(drawn.belowSaid))
             }
-            .scaled(to: drawn.belowDomain)
-            .chartXScale(domain: low...high)
-            .chartXAxis { axis(labels: true) }
-            .chartYAxis { axis(labels: true, leading: true) }
-            .chartXAxisLabel(position: .bottom, alignment: .center) { title(xTitle) }
-            .frame(height: residualHeight)
-            .accessibilityLabel(Text(drawn.belowSaid))
         }
     }
 

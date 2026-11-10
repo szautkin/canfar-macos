@@ -136,9 +136,7 @@ struct AnalysisInspector: View {
                 Text(Analyses.said(descriptor.method)).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            LabeledContent("Spectrum") {
-                Text(viewer.selected?.title ?? String(localized: "Open a spectrum first.")).lineLimit(1)
-            }
+            sourcesRow(descriptor, viewer, model)
             if descriptor.inputs.band != .none { bandRow(descriptor, viewer) }
             ForEach(descriptor.parameters, id: \.name) { parameter in
                 AnalysisParameterField(parameter: parameter, unit: viewer.shownSpectralUnit,
@@ -148,8 +146,8 @@ struct AnalysisInspector: View {
                                        suggested: model.isSuggested(parameter, in: descriptor.id),
                                        revision: model.suggestionRevision)
             }
-            runRow(descriptor, availability: availability, ready: Self.missing(descriptor, viewer, problems) == nil, model)
-            if let missing = Self.missing(descriptor, viewer, problems) {
+            runRow(descriptor, availability: availability, ready: Self.missing(descriptor, viewer, model, problems) == nil, model)
+            if let missing = Self.missing(descriptor, viewer, model, problems) {
                 Text(missing).font(.caption).foregroundStyle(.secondary)
             }
             switch model.running {
@@ -168,6 +166,74 @@ struct AnalysisInspector: View {
         }
         // A band selected, or the count changed: the suggestion follows.
         .task(id: Self.suggestionKey(descriptor, viewer, model)) { Self.suggest(descriptor, viewer, model) }
+    }
+
+    /// What it runs on (plan 55 2.10): the spectrum selected, for an
+    /// analysis of one; else the open sources of its kind, ticked — the
+    /// first ones, as many as it takes, until the person ticks others.
+    @ViewBuilder
+    private func sourcesRow(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel) -> some View {
+        let inputs = descriptor.inputs
+        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
+            LabeledContent("Spectrum") {
+                Text(viewer.selected?.title ?? String(localized: "Open a spectrum first.")).lineLimit(1)
+            }
+        } else {
+            let open = AppState.openSources(of: inputs.data, in: viewer)
+            let ids = open.map(\.id)
+            let chosen = model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(Self.sourcesTitle(inputs.data)).font(.callout)
+                    Spacer()
+                    Text(Self.takes(inputs)).font(.caption).foregroundStyle(.secondary)
+                }
+                if open.isEmpty {
+                    Text(Self.openFirst(inputs.data)).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(open) { source in
+                    Toggle(isOn: Binding(
+                        get: { chosen.contains(source.id) },
+                        set: { model.tick(source.id, $0, in: descriptor.id, among: ids, upTo: inputs.count.upperBound) })) {
+                        // Its title and, as in the list, what tells it from the
+                        // others: two epochs of one star are not "Betelgeuse" twice.
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(source.title).lineLimit(1)
+                            if !source.detail.isEmpty {
+                                Text(source.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .help(source.url.lastPathComponent)
+                    .pointable("spec.analyses.source.\(source.id.uuidString.prefix(8))")
+                }
+            }
+        }
+    }
+
+    static func sourcesTitle(_ kind: AnalysisDescriptor.DataKind) -> String {
+        switch kind {
+        case .spectrum: String(localized: "Spectra")
+        case .image: String(localized: "Images")
+        case .photometry: String(localized: "Photometry")
+        }
+    }
+
+    /// "Takes 2 to 50", "Takes 1".
+    static func takes(_ inputs: AnalysisDescriptor.Inputs) -> String {
+        let count = inputs.count
+        return count.lowerBound == count.upperBound ? String(localized: "Takes \(count.lowerBound)")
+            : String(localized: "Takes \(count.lowerBound) to \(count.upperBound)")
+    }
+
+    static func openFirst(_ kind: AnalysisDescriptor.DataKind) -> String {
+        switch kind {
+        case .spectrum: String(localized: "Open the spectra first: Open… below the sources.")
+        case .image: String(localized: "Open an image first: Open… below the sources, or from Research or Storage.")
+        case .photometry: String(localized: "Open a photometry table first: a CSV or ECSV with a band column, its wavelength, flux and σ.")
+        }
     }
 
     private func bandRow(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel) -> some View {
@@ -228,9 +294,18 @@ struct AnalysisInspector: View {
     }
 
     /// What the form still lacks, said; nil when it can run.
-    static func missing(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel,
+    static func missing(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel,
                         _ problems: [String: AnalysisParameter.Problem]) -> String? {
-        if viewer.selected == nil { return String(localized: "Open a spectrum to run it on.") }
+        let inputs = descriptor.inputs
+        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
+            if viewer.selected == nil { return String(localized: "Open a spectrum to run it on.") }
+        } else {
+            let ids = AppState.openSources(of: inputs.data, in: viewer).map(\.id)
+            let chosen = model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound)
+            if !inputs.count.contains(chosen.count) {
+                return String(localized: "Tick the sources to run it on: \(Self.takes(inputs).lowercased()).")
+            }
+        }
         if descriptor.inputs.band == .required, viewer.display.band == nil {
             return String(localized: "Select the band to work in: drag with Select Band, or ⌘-drag.")
         }
@@ -295,6 +370,12 @@ struct AnalysisInspector: View {
         let model = state.analyses.inspector
         var parameters = model.parameters(of: descriptor.id)
         if again { parameters["rerun"] = .bool(true) }
+        let inputs = descriptor.inputs
+        if inputs.data != .spectrum || inputs.count.upperBound > 1 {
+            let ids = AppState.openSources(of: inputs.data, in: state.specViewer).map(\.id)
+            parameters["sources"] = .array(model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound)
+                .map { .string($0.uuidString) })
+        }
         model.start {
             let request = try await state.prepareAnalysis(descriptor, parameters)
             return try await state.analyses.run(request.request, rerun: request.rerun)

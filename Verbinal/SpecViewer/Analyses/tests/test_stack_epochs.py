@@ -1,0 +1,166 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Copyright (C) 2025-2026 Serhii Zautkin
+
+"""Stack epochs against synthetic truth (plan 55, the CANFAR analyses).
+These need numpy, scipy and astropy: they run on the compute image, through
+Verbinal, and are skipped elsewhere."""
+
+import math
+import os
+import shutil
+import tempfile
+import unittest
+
+import support  # noqa: F401
+
+try:
+    import numpy
+    import astropy  # noqa: F401
+    import scipy  # noqa: F401
+    HAVE_SCIENCE = True
+except ImportError:
+    HAVE_SCIENCE = False
+
+from verbinal_analysis import envelope
+
+if HAVE_SCIENCE:
+    from verbinal_analysis import inputs
+    from verbinal_analysis.recipes import spec_stack_epochs as recipe
+
+AREA = 2.0 * 1.5 * math.sqrt(2 * math.pi)
+
+
+def line(x, centre=6563.0):
+    return 1.0 + 2.0 * numpy.exp(-0.5 * ((x - centre) / 1.5) ** 2)
+
+
+def table_text(x, flux, sigma, x_unit="Angstrom", flux_unit="erg s-1 cm-2 Angstrom-1"):
+    lines = ["# %ECSV 1.0", "# ---", "# datatype:",
+             f"# - {{name: wavelength, unit: {x_unit}, datatype: float64}}",
+             f"# - {{name: flux, unit: {flux_unit}, datatype: float64}}",
+             f"# - {{name: uncertainty, unit: {flux_unit}, datatype: float64}}",
+             "# schema: astropy-2.0", "wavelength flux uncertainty"]
+    lines += [f"{float(a)!r} {float(b)!r} {float(c)!r}" for a, b, c in zip(x, flux, sigma)]
+    return "\n".join(lines) + "\n"
+
+
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class StackEpochsTests(unittest.TestCase):
+    def setUp(self):
+        self.grids = [numpy.linspace(6500.0, 6620.0, n) for n in (1201, 961, 601)]
+
+    def test_one_line_on_three_grids_keeps_its_flux_on_the_coarsest(self):
+        found = recipe.stack_epochs(self.grids, [line(x) for x in self.grids],
+                                    [numpy.full_like(x, 0.01) for x in self.grids], scale=False)
+        numpy.testing.assert_allclose(found["x"][1:-1], self.grids[2][1:-1])
+        step = float(numpy.median(numpy.diff(found["x"])))
+        self.assertAlmostEqual(float(numpy.nansum(found["flux"] - 1.0) * step), AREA, delta=2e-3 * AREA)
+        self.assertEqual(found["count"], 3)
+        self.assertTrue(numpy.all(found["used"][1:-1] == 3))
+
+    def test_the_weighted_mean_has_the_sigma_of_its_weights(self):
+        rng = numpy.random.default_rng(11)
+        x = self.grids[2]
+        sigmas = [0.02, 0.04, 0.08]
+        ys = [line(x) + rng.normal(0, s, x.size) for s in sigmas]
+        found = recipe.stack_epochs([x, x, x], ys, [numpy.full_like(x, s) for s in sigmas], scale=False)
+        expected = 1.0 / math.sqrt(sum(1 / s ** 2 for s in sigmas))
+        self.assertAlmostEqual(float(numpy.nanmedian(found["sigma"])), expected, delta=0.02 * expected)
+        residual = (found["flux"] - line(x))[1:-1]
+        self.assertAlmostEqual(float(numpy.std(residual)), expected, delta=0.15 * expected)
+
+    def test_the_median_is_not_moved_by_one_bad_epoch(self):
+        x = self.grids[2]
+        bad = line(x) + 5.0
+        found = recipe.stack_epochs([x, x, x], [line(x), line(x), bad], [None, None, None], combine="median", scale=False)
+        numpy.testing.assert_allclose(found["flux"][1:-1], line(x)[1:-1], rtol=1e-9)
+
+    def test_each_is_scaled_to_the_first_by_their_median_ratio(self):
+        x = self.grids[2]
+        found = recipe.stack_epochs([x, x], [line(x), 2.0 * line(x)], [numpy.full_like(x, 0.01)] * 2)
+        self.assertAlmostEqual(found["scales"][1], 0.5, places=9)
+        numpy.testing.assert_allclose(found["flux"][1:-1], line(x)[1:-1], rtol=1e-9)
+
+    def test_spectra_covering_different_stretches_stack_where_all_do(self):
+        a = numpy.linspace(6500.0, 6620.0, 601)
+        b = numpy.linspace(6540.0, 6660.0, 601)
+        found = recipe.stack_epochs([a, b], [line(a), line(b)], [None, None], scale=False)
+        self.assertGreaterEqual(found["lower"], 6539.0)
+        self.assertLessEqual(found["upper"], 6621.0)
+        self.assertIn("partialOverlap", [code for code, _ in found["warnings"]])
+        with self.assertRaises(envelope.InvalidInput) as raised:
+            recipe.stack_epochs([a, a + 500.0], [line(a), line(a)], [None, None])
+        self.assertEqual(raised.exception.input, "sources")
+
+    def test_what_it_cannot_do_it_refuses_naming_the_input(self):
+        x = self.grids[2]
+        for given, named in (({"combine": "sum"}, "combine"), ({"grid": "finest"}, "grid")):
+            with self.assertRaises(envelope.InvalidInput) as raised:
+                recipe.stack_epochs([x, x], [line(x), line(x)], [None, None], **given)
+            self.assertEqual(raised.exception.input, named)
+        with self.assertRaises(envelope.InvalidInput) as raised:
+            recipe.stack_epochs([x], [line(x)], [None])
+        self.assertEqual(raised.exception.input, "sources")
+
+    def test_spectra_in_other_units_are_put_in_the_firsts(self):
+        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            x = self.grids[2]
+            flam = 1e-15 * line(x)
+            # The same spectrum in nm and in Jy (F_ν = F_λ λ² / c).
+            fnu_jy = flam * x ** 2 / 2.99792458e18 / 1e-23
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write(table_text(x, flam, numpy.full_like(x, 1e-17)))
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "1.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write(table_text(x / 10.0, fnu_jy, fnu_jy * 0.01, x_unit="nm", flux_unit="Jy"))
+            request = {"inputs": [{"table": "runs/r1/inputs/0.ecsv"}, {"table": "runs/r1/inputs/1.ecsv"}]}
+            sources = [inputs.spectrum(request, workdir, i) for i in range(2)]
+            xs, ys, sigmas = recipe.same_units(sources)
+            numpy.testing.assert_allclose(xs[1], xs[0], rtol=1e-12)
+            numpy.testing.assert_allclose(ys[1], ys[0], rtol=1e-6)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def test_a_run_reads_the_apps_tables_and_keeps_the_stack(self):
+        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            for index, x in enumerate(self.grids[:2]):
+                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
+                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17)))
+            request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
+                       "parameters": {"combine": "mean", "grid": "coarsest", "scale": True}}
+            result = recipe.run(request, workdir)
+            self.assertEqual(set(result.values), {"epochs", "lower", "upper", "snr"})
+            self.assertEqual(result.values["epochs"]["value"], 2)
+            self.assertEqual(result.values["lower"]["unit"], "Angstrom")
+            self.assertEqual(set(result.series), {"stack"})
+            product = result.products["table"]
+            self.assertEqual(product, "products/r1_stack.ecsv")
+            from astropy.table import Table
+            table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
+            for column in ("wavelength", "flux", "uncertainty", "epochs", "epoch_1", "epoch_2"):
+                self.assertIn(column, table.colnames)
+            self.assertEqual(list(table.meta["sources"]), ["e0.fits", "e1.fits"])
+
+            # Its code as Python: the same tables, same_units, the function — the run's numbers.
+            sources = [inputs.spectrum(request, workdir, i) for i in range(2)]
+            xs, ys, sigmas = recipe.same_units(sources)
+            found = recipe.stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, seed="r1")
+            for name, (value, sigma, unit) in recipe.measured(found, sources[0]).items():
+                self.assertEqual(value, result.values[name]["value"], name)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def test_its_known_answer_is_registered_and_right(self):
+        from verbinal_analysis import known_answers
+        report = known_answers.run([c for c in known_answers.CASES if c[0] == "spec_stack_epochs"])
+        self.assertEqual(report["cases"], [{"name": "spec_stack_epochs", "status": "ok"}])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,7 +19,7 @@ final class GetReadyNextTests: XCTestCase {
         let ready = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.liveCheck.utf8), image: image)
         let lacking = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.check("scipy", "missing").utf8), image: image)
         XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(ready), catalog: .standard).map(\.id),
-                       ["spec_fit_line_profile", "spec_normalize_continuum"])
+                       ["spec_fit_line_profile", "spec_normalize_continuum", "spec_stack_epochs"])
         XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(lacking), catalog: .standard), [])
         XCTAssertEqual(GetReadySheet.readyAnalyses(.stale(ready, .packageUpdated), catalog: .standard), [], "stale: check again first")
         XCTAssertEqual(GetReadySheet.readyAnalyses(.unverified, catalog: .standard), [])
@@ -47,6 +47,17 @@ final class GetReadyNextTests: XCTestCase {
                        "Next: run Normalize continuum from Analyses, on the whole spectrum or a band of it.")
         state.specViewer.display.band = 6550...6650
         XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: both), .run("Fit line profile", onBand: true))
+
+        // Stack epochs first, one spectrum open: not named until a second is.
+        let stackFirst = [SpectrumAnalyses.stackEpochs, SpectrumAnalyses.fitLineProfile]
+        XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: stackFirst), .run("Fit line profile", onBand: true))
+        let second = FileManager.default.temporaryDirectory.appendingPathComponent("next-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,3\n6700,1\n".utf8).write(to: second)
+        defer { try? FileManager.default.removeItem(at: second) }
+        _ = await state.specViewer.open(second)
+        state.specViewer.display.band = 6550...6650
+        XCTAssertEqual(GetReadySheet.nextStep(state.specViewer, ready: stackFirst), .run("Stack epochs", onBand: true))
+        for id in state.specViewer.sources.map(\.id) { state.specViewer.close(id) }
     }
 
     func testTheImageListScrollsAfterAFewRowsAndTakesOnlyItsRoomBefore() {

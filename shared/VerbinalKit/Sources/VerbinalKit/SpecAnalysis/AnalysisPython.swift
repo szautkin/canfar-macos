@@ -25,7 +25,9 @@ public enum AnalysisPython {
 
     /// The script for `run` of `descriptor`, with Verbinal's package at
     /// `package` in the person's home (`.verbinal/analysis/1.0.0`); nil for
-    /// an analysis that is not a CANFAR recipe on a spectrum.
+    /// an analysis that is not a CANFAR recipe on spectra. A recipe of
+    /// several spectra puts them in the first's units with its own
+    /// `same_units(sources)`, then calls its function on the lists.
     public static func script(_ descriptor: AnalysisDescriptor, run: AnalysisRun, package: String, input: Input) -> String? {
         guard case .canfar(_, _, let calls) = descriptor.engine, descriptor.inputs.data == .spectrum else { return nil }
         var lines = [
@@ -54,7 +56,27 @@ public enum AnalysisPython {
         ]
         // Plain ASCII, as code is typed: Remote Compute's editor flags a typographic dash.
         let band = run.band.map { " (\(number($0.lower)) to \(number($0.upper)) \($0.unit))" } ?? ""
+        let several = descriptor.inputs.count.upperBound > 1
         switch input {
+        case .kept(let project) where several:
+            let tables = run.inputs.indices.map { "{\"table\": \(literal(.string("runs/\(run.id)/inputs/\($0).ecsv")))}" }
+            lines += [
+                "# The spectra the run stacked\(band), as Spec Viewer read them, in the first's units.",
+                "folder = os.path.expanduser(\(literal(.string("~/\(project)"))))",
+                "request = {\"inputs\": [\(tables.joined(separator: ", "))]}",
+                "sources = [inputs.spectrum(request, folder, index) for index in range(\(run.inputs.count))]",
+                "xs, ys, sigmas = recipe.same_units(sources)",
+                "spectrum = sources[0]",
+            ]
+        case .notKept where several:
+            lines += [
+                "# The run's spectra are not in your CANFAR storage: export each\(band)",
+                "# as ECSV from Spec Viewer, and list their paths here.",
+                "request = {\"inputs\": [{\"table\": \"spectrum_1.ecsv\"}, {\"table\": \"spectrum_2.ecsv\"}]}",
+                "sources = [inputs.spectrum(request, os.getcwd(), index) for index in range(len(request[\"inputs\"]))]",
+                "xs, ys, sigmas = recipe.same_units(sources)",
+                "spectrum = sources[0]",
+            ]
         case .kept(let project):
             lines += [
                 "# The spectrum the run fitted, cut to its band\(band), as Spec Viewer read it.",
@@ -68,7 +90,7 @@ public enum AnalysisPython {
                 "spectrum = inputs.spectrum({\"inputs\": [{\"table\": \"spectrum.ecsv\"}]}, os.getcwd())",
             ]
         }
-        lines += ["", "found = recipe.\(calls)(", "    spectrum.x, spectrum.flux, spectrum.sigma,"]
+        lines += ["", "found = recipe.\(calls)(", several ? "    xs, ys, sigmas," : "    spectrum.x, spectrum.flux, spectrum.sigma,"]
         for parameter in descriptor.parameters {
             guard let value = run.parameters[parameter.name] else { continue }
             if spectral.contains(where: { $0.name == parameter.name }), let unit = run.band?.unit {

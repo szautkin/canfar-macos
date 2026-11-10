@@ -315,8 +315,11 @@ struct GetReadySheet: View {
     static func nextStep(_ viewer: SpecViewerModel, ready: [AnalysisDescriptor]) -> NextStep {
         guard viewer.selected != nil else { return .openSpectrum }
         let banded = viewer.display.band != nil
-        // With no band, one that needs none can run now.
-        let analysis = banded ? ready.first : (ready.first { $0.inputs.band != .required } ?? ready.first)
+        // One that what is open can feed — Stack epochs takes two spectra or
+        // more — and, with no band, one that needs none can run now.
+        let fed = ready.filter { AppState.openSources(of: $0.inputs.data, in: viewer).count >= $0.inputs.count.lowerBound }
+        let candidates = fed.isEmpty ? ready : fed
+        let analysis = banded ? candidates.first : (candidates.first { $0.inputs.band != .required } ?? candidates.first)
         if analysis?.inputs.band == .required, !banded { return .selectBand }
         return .run(analysis.map { Analyses.said($0.title) } ?? "", onBand: banded)
     }

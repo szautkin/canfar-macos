@@ -312,6 +312,23 @@ final class UIElementRulesTests: XCTestCase {
         XCTAssertEqual(result.elements.first { $0.name == "RA" }?.kind, .menuItem)
     }
 
+    /// A menu's separator is no target, and a menu item is never called by
+    /// the words of the window beside it (live, 2026-11-10: the project
+    /// menu's separator listed as "Normalized", a list row's words).
+    func testAMenuSeparatorIsNotATargetNorNamedByTheWindowBeside() {
+        let result = elements([
+            node("AXStaticText", rect(16, 160, 60, 14), text: "Normalized"),
+            node("AXMenuButton", rect(270, 80, 20, 16), label: "More",
+                 children: [node("AXMenu", rect(270, 105, 150, 85), children: [
+                    node("AXMenuItem", rect(270, 105, 150, 24), label: "Open Project"),
+                    node("AXMenuItem", rect(270, 153, 150, 11)),
+                    node("AXMenuItem", rect(270, 164, 150, 24), label: "Close Project"),
+                 ])]),
+        ])
+        XCTAssertEqual(result.elements.filter { $0.kind == .menuItem }.map(\.name), ["Open Project", "Close Project"])
+        XCTAssertFalse(result.elements.contains { $0.kind == .menuItem && $0.name == "Normalized" })
+    }
+
     /// A sheet is its own window: not walked as part of its parent's.
     func testASheetIsNotPartOfItsParent() {
         let result = elements([

@@ -1254,6 +1254,54 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     (images and photometry, projects, tools); choosing several; the engine sending each kind; then the
     recipes — stack epochs, radial velocity, template redshift, detect sources, calibrate, light curve
     (a job when long, 2.8), fit SED.
+  - **Built 2026-11-10 (the inputs, before the recipes):**
+    - Opening a file in Spec Viewer opens what it holds: a table laid out as photometry (a band column,
+      or magnitudes) is photometry; else its spectra; else a FITS file's image (`FITSImageFacts`: size,
+      object, filter, time, exposure, instrument, centre, pixel scale). The list has *Spectra*,
+      *Images*, *Photometry*; one selection over the three. Photometry draws as an SED (points with σ,
+      log axes, each band named; a point at or below zero counted, not drawn); an image shows its facts
+      and **Open in FITS Viewer** until photometry mode draws it (5.1). The side pane's first face is
+      *Source*. **Open…** opens any of them.
+    - A project keeps each source with its kind (none for a spectrum, as every project before has it)
+      and opens them again.
+    - Assistants: `open_spectrum` opens any kind; `get_spec_view` lists `images` (their facts) and
+      `photometry` (their points), `selected` and `selectedKind`; `set_spec_view` and `close_spectrum`
+      take any kind by id, title or file. `list_analyses` says what each analysis takes (`inputs`: kind,
+      count); an analysis tool takes `source` (one spectrum) or `sources` (images, photometry, several).
+    - The Inspector, for an analysis of images, photometry or several spectra: the open sources of its
+      kind with ticks, the first ones ticked until the person ticks others, "Takes 2 to 50". One path
+      with the tools (`prepareAnalysis`).
+    - The engine sends each kind: a spectrum or photometry as ECSV; an image in the person's storage by
+      its path, read there; one in CADC's archive by its file URL (DataLink, Verbinal's client), which
+      the session fetches once into `cache/`; one only on this Mac with the run (up to 2 GB; larger:
+      put it in storage).
+  - **Stack epochs (`spec_stack_epochs`, package 1.1.0), built 2026-11-10:** 2 to 50 spectra, each put
+    in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the
+    stretch all share, optionally scaled to the first by the median ratio, combined by the
+    inverse-variance weighted mean or the median. Outputs: epochs, from, to, median S/N; the stack as a
+    series and an ECSV product with each epoch's column. Its known answer: one line on three grids keeps
+    its peak and area. As Python writes the several spectra's script.
+  - **Live check, 2026-11-10** (the SED sample, M101 J from OMM, two ESPaDOnS epochs of Betelgeuse):
+    - The SED's log axes made Swift Charts trap (`EXC_BREAKPOINT`) laying out the bands' names, and the
+      app looked hung under Xcode. Both domains are now given; the axes read at 1, 2 and 5 of each
+      decade; a band's name goes below its point when above would cover another name or point.
+    - Two epochs of one star read "Betelgeuse · Normalized" twice, in the list and in the ticks: each
+      now says when it was observed, and its file on hover.
+    - Get Ready names next only an analysis that what is open can feed.
+    - A menu's separator was listed as a target, named by the words of the list beside the menu; it is
+      not a target now.
+    - `open_ui` brings Verbinal in front, active, before opening a menu: the menu hung over the
+      terminal, apart from its window (the person: "ok").
+    - Stack epochs ran on CANFAR on the two epochs, the whole spectrum: 2 epochs, 369.936–1047.95 nm,
+      median S/N 486.6, the stack drawn and kept; the image's check passed in the same run.
+  - **Next, from the live check:**
+    - A recipe's warnings are shown in its English: they get typed like a parameter's problem — a code
+      and its numbers — and the app says them in the person's language; tools get the English.
+    - `partialOverlap` warned for ends 0.3 nm apart in 678 nm: it says so only when a spectrum loses
+      more than a little, and how much.
+    - The run's project went to this Mac: the projects waited on the storage sync's answer, which came
+      at the sync's end, minutes on. The sync now says it at its first request, and a run's project
+      waits for it a little (built; seen live next).
 - 2.8 `JobEngine`: an analysis as a headless job.
   - `runs:` on the descriptor; the launch reuses Batch Jobs.
   - The result is collected from `runs/<id>/result.json`, with progress from `progress.json`, and watched

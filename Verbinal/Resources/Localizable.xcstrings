@@ -47,6 +47,46 @@
         }
       }
     },
+    "%@ holds no spectrum, image or photometry Spec Viewer can read" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne contient aucun spectre, image ni photométrie que Spec Viewer sache lire"
+          }
+        }
+      }
+    },
+    "%@ looks like photometry, but: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ressemble à de la photométrie, mais : %2$@"
+          }
+        }
+      }
+    },
+    "%lld bands" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bandes"
+          }
+        }
+      }
+    },
+    "%lld points at or below zero are not drawn on log axes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld points nuls ou négatifs ne sont pas tracés sur des axes logarithmiques."
+          }
+        }
+      }
+    },
     "%lld runs, one row each" : {
       "localizations" : {
         "fr" : {
@@ -130,6 +170,16 @@
         }
       }
     },
+    "A spectrum, an image or photometry: a FITS file, or a CSV or ECSV table" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un spectre, une image ou de la photométrie : un fichier FITS, ou une table CSV ou ECSV"
+          }
+        }
+      }
+    },
     "Actions of this run" : {
       "localizations" : {
         "fr" : {
@@ -140,12 +190,32 @@
         }
       }
     },
+    "An image for the photometry analyses. Spec Viewer draws images in photometry mode, to come; FITS Viewer shows it now." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une image pour les analyses de photométrie. Spec Viewer affichera les images dans le mode photométrie, à venir ; FITS Viewer la montre dès maintenant."
+          }
+        }
+      }
+    },
     "As Python" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "En Python"
+          }
+        }
+      }
+    },
+    "Assumed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supposé"
           }
         }
       }
@@ -180,6 +250,16 @@
         }
       }
     },
+    "Choose a spectrum, an image or photometry: a FITS file, or a CSV or ECSV table" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez un spectre, une image ou de la photométrie : un fichier FITS, ou une table CSV ou ECSV"
+          }
+        }
+      }
+    },
     "Clip above" : {
       "localizations" : {
         "fr" : {
@@ -206,6 +286,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code de « %@ »"
+          }
+        }
+      }
+    },
+    "Combine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combiner"
           }
         }
       }
@@ -250,6 +340,16 @@
         }
       }
     },
+    "Each spectrum scaled to the first by their median ratio where they overlap: for epochs of different brightness or calibration." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque spectre mis à l’échelle du premier par leur rapport médian là où ils se recouvrent : pour des époques de luminosité ou d’étalonnage différents."
+          }
+        }
+      }
+    },
     "Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table" : {
       "localizations" : {
         "fr" : {
@@ -286,6 +386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Énergie (%@)"
+          }
+        }
+      }
+    },
+    "Epochs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Époques"
           }
         }
       }
@@ -350,6 +460,16 @@
         }
       }
     },
+    "Flux density (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Densité de flux (%@)"
+          }
+        }
+      }
+    },
     "Frequency (%@)" : {
       "localizations" : {
         "fr" : {
@@ -360,12 +480,52 @@
         }
       }
     },
+    "From" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De"
+          }
+        }
+      }
+    },
+    "Grid" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grille"
+          }
+        }
+      }
+    },
+    "HDU" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDU"
+          }
+        }
+      }
+    },
     "How the continuum is drawn through its points." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comment le continuum passe par ses points."
+          }
+        }
+      }
+    },
+    "How the epochs are combined at each point: their mean weighted by each one's σ, or their median, which one bad epoch moves less." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment les époques sont combinées en chaque point : leur moyenne pondérée par le σ de chacune, ou leur médiane, qu’une mauvaise époque déplace moins."
           }
         }
       }
@@ -386,6 +546,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans votre stockage, tel que cette version de Verbinal l’a. Chaque exécution vérifie chaque fichier d’après son manifeste."
+          }
+        }
+      }
+    },
+    "It keeps what is open — %lld spectra, %lld images, %lld photometry tables — with the spectra's units, lines and z. Marks stay with each file." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il conserve ce qui est ouvert — %1$lld spectres, %2$lld images, %3$lld tables de photométrie — avec les unités, les raies et le z des spectres. Les marques restent avec chaque fichier."
           }
         }
       }
@@ -500,6 +670,16 @@
         }
       }
     },
+    "Median S/N" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S/B médian"
+          }
+        }
+      }
+    },
     "Next: run %@ from Analyses, on the whole spectrum or a band of it." : {
       "localizations" : {
         "fr" : {
@@ -516,6 +696,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune exécution de celle-ci dans le projet ouvert"
+          }
+        }
+      }
+    },
+    "None: it has no celestial WCS" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune : elle n’a pas de WCS céleste"
           }
         }
       }
@@ -590,6 +780,26 @@
         }
       }
     },
+    "Open a photometry table first: a CSV or ECSV with a band column, its wavelength, flux and σ." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez d’abord une table de photométrie : un CSV ou ECSV avec une colonne de bande, sa longueur d’onde, son flux et σ."
+          }
+        }
+      }
+    },
+    "Open an image first: Open… below the sources, or from Research or Storage." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez d’abord une image : Ouvrir… sous les sources, ou depuis Recherche ou Stockage."
+          }
+        }
+      }
+    },
     "Open in Remote Compute" : {
       "localizations" : {
         "fr" : {
@@ -606,6 +816,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez le projet de l’exécution pour enregistrer ses produits"
+          }
+        }
+      }
+    },
+    "Open the spectra first: Open… below the sources." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez d’abord les spectres : Ouvrir… sous les sources."
+          }
+        }
+      }
+    },
+    "Photometry" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photométrie"
           }
         }
       }
@@ -646,6 +876,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le place dans la zone de code de Calcul à distance, sans l’exécuter"
+          }
+        }
+      }
+    },
+    "Puts several spectra of one source on one grid and combines them." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place plusieurs spectres d’une même source sur une même grille et les combine."
           }
         }
       }
@@ -800,12 +1040,32 @@
         }
       }
     },
+    "Scale to the first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à l’échelle du premier"
+          }
+        }
+      }
+    },
     "Scatter about 1" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dispersion autour de 1"
+          }
+        }
+      }
+    },
+    "SED" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SED"
           }
         }
       }
@@ -880,12 +1140,42 @@
         }
       }
     },
+    "Sky position" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position sur le ciel"
+          }
+        }
+      }
+    },
     "Smoothing spline" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spline de lissage"
+          }
+        }
+      }
+    },
+    "Spectra" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectres"
+          }
+        }
+      }
+    },
+    "Spectra put in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectres mis dans les unités du premier (astropy), rééchantillonnés en conservant le flux sur les points du plus grossier, sur l’intervalle commun à tous, éventuellement mis à l’échelle du premier par le rapport médian, puis combinés par la moyenne pondérée par l’inverse de la variance ou par la médiane"
           }
         }
       }
@@ -900,12 +1190,62 @@
         }
       }
     },
+    "Stack epochs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empiler des époques"
+          }
+        }
+      }
+    },
+    "Stack" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empilement"
+          }
+        }
+      }
+    },
+    "Stack, its σ and each epoch resampled" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empilement, son σ et chaque époque rééchantillonnée"
+          }
+        }
+      }
+    },
     "Started on your compute session by" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lancée sur votre session de calcul par"
+          }
+        }
+      }
+    },
+    "Takes %lld to %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En prend de %1$lld à %2$lld"
+          }
+        }
+      }
+    },
+    "Takes %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En prend %lld"
           }
         }
       }
@@ -920,12 +1260,32 @@
         }
       }
     },
+    "The coarsest spectrum's" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celle du spectre le plus grossier"
+          }
+        }
+      }
+    },
     "The data and its continuum" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les données et leur continuum"
+          }
+        }
+      }
+    },
+    "The first spectrum's" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celle du premier spectre"
           }
         }
       }
@@ -1060,6 +1420,26 @@
         }
       }
     },
+    "The SED: %lld bands" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La SED : %lld bandes"
+          }
+        }
+      }
+    },
+    "The stacked spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre empilé"
+          }
+        }
+      }
+    },
     "There is a project “%@” in your CANFAR storage already: one name, one project" : {
       "localizations" : {
         "fr" : {
@@ -1110,6 +1490,16 @@
         }
       }
     },
+    "Tick the sources to run it on: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cochez les sources sur lesquelles le lancer : %@."
+          }
+        }
+      }
+    },
     "Verbinal's analysis code" : {
       "localizations" : {
         "fr" : {
@@ -1146,6 +1536,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre d’onde (%@)"
+          }
+        }
+      }
+    },
+    "Weighted mean" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyenne pondérée"
+          }
+        }
+      }
+    },
+    "Whose points the stack is on: the coarsest one's makes nothing finer than it was measured." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les points de quel spectre se trouve l’empilement : ceux du plus grossier ne rendent rien plus fin qu’il n’a été mesuré."
           }
         }
       }

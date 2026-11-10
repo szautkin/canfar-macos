@@ -114,6 +114,11 @@ enum UIElementRules {
         // in sight by what is in sight, one scrolled away by where it lies. A
         // row is called by the words drawn over it — a list's section heading
         // — never by a caption: the words above a list name no row of it.
+        // A menu draws its own items: the words beside one are the window's
+        // beneath, and an item with none is a separator — never a target
+        // (seen 2026-11-10: a separator listed as "Normalized", a list row's
+        // words beside the menu).
+        drafts.removeAll { $0.kind == .menuItem && $0.name == nil }
         let inSightTexts = texts.filter(\.inSight).map { (frame: $0.frame, words: $0.words) }
         let allTexts = texts.map { (frame: $0.frame, words: $0.words) }
         for index in drafts.indices where drafts[index].name == nil && drafts[index].kind.isControl {

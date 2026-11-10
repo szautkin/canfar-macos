@@ -17,8 +17,21 @@ import VerbinalKit
 final class CanfarEngine: AnalysisEngine {
     nonisolated let kind: AnalysisDescriptor.Kind = .canfar
 
-    /// The spectrum the viewer reads for a source, as the person sees it.
-    typealias Spectra = @MainActor (AnalysisInput) async throws -> Spectrum1D
+    /// A run's source as the engine sends it (plan 55 2.10): a spectrum as
+    /// the viewer reads it, photometry, or an image's file and where else it
+    /// is — in the person's storage (its path there) or CADC's archive (a
+    /// file URL the session fetches) — so it is not moved when it need not be.
+    enum Source {
+        case spectrum(Spectrum1D)
+        case photometry(PhotometryTable)
+        case image(file: URL, storagePath: String?, archiveURL: String?)
+    }
+
+    /// A source of `kind` for a run, as the person sees it.
+    typealias Sources = @MainActor (AnalysisInput, AnalysisDescriptor.DataKind) async throws -> Source
+    /// The largest image sent with a run from this Mac; one larger is read
+    /// in place from storage or fetched from the archive.
+    static let largestImageSent: Int64 = 2 << 30
     /// Keeps a product brought back from Verbinal's scratch in the project
     /// on this Mac, by its path in the project (`products/…`).
     typealias Products = @MainActor (_ path: String, _ data: Data) async throws -> Void
@@ -43,7 +56,7 @@ final class CanfarEngine: AnalysisEngine {
     let environment: ComputeEnvironment
     let username: @MainActor () -> String
     private let workplace: @MainActor () -> Workplace
-    private let spectra: Spectra
+    private let sources: Sources
     private let products: Products
     /// A CADC data file's URL for a check to ask for, from DataLink.
     let dataURL: @MainActor () async -> String?
@@ -54,7 +67,7 @@ final class CanfarEngine: AnalysisEngine {
 
     init(compute: RemoteComputeService, files: any ComputeFiles, deployer: AnalysisDeployer?,
          environment: ComputeEnvironment, username: @escaping @MainActor () -> String,
-         workplace: @escaping @MainActor () -> Workplace, spectra: @escaping Spectra, products: @escaping Products,
+         workplace: @escaping @MainActor () -> Workplace, sources: @escaping Sources, products: @escaping Products,
          dataURL: @escaping @MainActor () async -> String? = { nil }, userSite: (any ComputeFolderChanges)? = nil,
          waitStep: Duration = .milliseconds(250)) {
         self.compute = compute
@@ -63,7 +76,7 @@ final class CanfarEngine: AnalysisEngine {
         self.environment = environment
         self.username = username
         self.workplace = workplace
-        self.spectra = spectra
+        self.sources = sources
         self.products = products
         self.dataURL = dataURL
         self.userSite = userSite
@@ -102,7 +115,7 @@ final class CanfarEngine: AnalysisEngine {
             let inputs = try await send(call, to: folder, as: user)
             let request = AnalysisRunRequest(
                 call: call, folder: folder, inputs: inputs,
-                parameters: Self.inDataUnit(call, unit: inputs.first.flatMap { SpectralUnit.parse($0.spectralUnit) }),
+                parameters: Self.inDataUnit(call, unit: inputs.first?.spectralUnit.flatMap(SpectralUnit.parse)),
                 check: withCheck, dataURL: withCheck ? await dataURL() : nil)
             try await upload(try request.data(), to: folder.home(folder.request), as: user)
             envelope = try await submit(call, folder, attempt: 1)
@@ -172,20 +185,39 @@ final class CanfarEngine: AnalysisEngine {
         // Its parents with it: a missing parent fails an upload.
         try await files.ensureFolder(username: user, path: folder.home(call.inputs.isEmpty ? folder.run : "\(folder.run)/inputs"))
         for (index, input) in call.inputs.enumerated() {
-            let spectrum = try await spectra(input)
-            let range = try call.band.map { try Self.range(of: $0, in: spectrum.spectralUnit) }
-            let points = SpectrumTable.count(spectrum, over: range)
-            guard points > 0 else {
-                throw AnalysisFailure.invalidInput(input: "band", why: "The band holds none of \(input.name)'s points.")
+            switch try await sources(input, call.descriptor.inputs.data) {
+            case .spectrum(let spectrum):
+                let range = try call.band.map { try Self.range(of: $0, in: spectrum.spectralUnit) }
+                let points = SpectrumTable.count(spectrum, over: range)
+                guard points > 0 else {
+                    throw AnalysisFailure.invalidInput(input: "band", why: "The band holds none of \(input.name)'s points.")
+                }
+                let meta = [("identity", input.identity), ("name", input.name), ("medium", spectrum.medium.rawValue)]
+                    + (input.choice.map { [("choice", $0)] } ?? [])
+                let text = SpectrumTable.text(spectrum, over: range, format: .ecsv, meta: meta)
+                try await upload(Data(text.utf8), to: folder.home(folder.input(index)), as: user)
+                sent.append(.spectrum(input, table: folder.input(index), spectralUnit: UnitText.machine(spectrum.spectralUnit.label),
+                                      fluxUnit: UnitText.machine(spectrum.fluxUnit.label), medium: spectrum.medium.rawValue,
+                                      points: points))
+            case .photometry(let table):
+                let text = table.ecsv(meta: [("identity", input.identity), ("name", input.name)])
+                try await upload(Data(text.utf8), to: folder.home(folder.input(index)), as: user)
+                sent.append(.photometry(input, table: folder.input(index), spectralUnit: UnitText.machine(table.spectralUnit.label),
+                                        fluxUnit: UnitText.machine(table.fluxUnit.label), points: table.points.count))
+            case .image(let file, let storagePath, let archiveURL):
+                if let storagePath {
+                    sent.append(.image(input, file: "~/\(storagePath)", url: nil))
+                } else if let archiveURL {
+                    sent.append(.image(input, file: nil, url: archiveURL))
+                } else {
+                    let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+                    guard size <= Self.largestImageSent else {
+                        throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is only on this Mac and larger than 2 GB: put it in your CANFAR storage, and it is read there.")
+                    }
+                    try await files.uploadFile(username: user, remotePath: folder.home(folder.image(index)), fileURL: file)
+                    sent.append(.image(input, file: folder.image(index), url: nil))
+                }
             }
-            let meta = [("identity", input.identity), ("name", input.name), ("medium", spectrum.medium.rawValue)]
-                + (input.choice.map { [("choice", $0)] } ?? [])
-            let text = SpectrumTable.text(spectrum, over: range, format: .ecsv, meta: meta)
-            try await upload(Data(text.utf8), to: folder.home(folder.input(index)), as: user)
-            sent.append(.init(identity: input.identity, name: input.name, choice: input.choice, checksum: input.checksum,
-                              table: folder.input(index), spectralUnit: UnitText.machine(spectrum.spectralUnit.label),
-                              fluxUnit: UnitText.machine(spectrum.fluxUnit.label), medium: spectrum.medium.rawValue,
-                              points: points))
         }
         return sent
     }

@@ -110,20 +110,7 @@ extension AppState {
     /// descriptor, and refused when the analysis cannot run now.
     func prepareAnalysis(_ descriptor: AnalysisDescriptor, _ args: [String: JSONValue]) async throws -> AnalysisToolRequest {
         let viewer = specViewer
-        let source: SpecSource
-        if case .string(let wanted)? = args["source"] {
-            guard let found = viewer.sources.first(where: {
-                $0.id.uuidString == wanted || $0.identity == wanted || $0.url.lastPathComponent == wanted
-            }) else {
-                throw ToolFailureReason.invalidArgument("No spectrum “\(wanted)” is open in Spec Viewer: get_spec_view lists the sources.")
-            }
-            source = found
-        } else {
-            guard let selected = viewer.selected else {
-                throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer: open_spectrum opens one.")
-            }
-            source = selected
-        }
+        let chosen = try analysisSources(descriptor, args)
         let unit = viewer.shownSpectralUnit
         var band: AnalysisBand?
         if let given = args["band"] {
@@ -136,10 +123,13 @@ extension AppState {
             band = AnalysisBand(lower: selected.lowerBound, upper: selected.upperBound, unit: UnitText.machine(unit.label))
         }
         var parameters = args
-        for name in ["source", "band", "rerun"] { parameters[name] = nil }
-        let input = AnalysisInput(identity: source.identity, name: source.url.lastPathComponent, choice: source.chosen,
-                                  checksum: await Self.checksum(of: source.url))
-        let request = AnalysisToolRequest(analysis: descriptor.id, inputs: [input], band: band, parameters: parameters,
+        for name in ["source", "sources", "band", "rerun"] { parameters[name] = nil }
+        var inputs: [AnalysisInput] = []
+        for source in chosen {
+            inputs.append(AnalysisInput(identity: source.identity, name: source.url.lastPathComponent, choice: source.choice,
+                                        checksum: await Self.checksum(of: source.url)))
+        }
+        let request = AnalysisToolRequest(analysis: descriptor.id, inputs: inputs, band: band, parameters: parameters,
                                           rerun: args["rerun"] == .bool(true))
         let runner = analyses.runner
         do {
@@ -151,6 +141,74 @@ extension AppState {
             throw block == .signedOut ? ToolFailureReason.authRequired : ToolFailureReason.invalidArgument(block.english)
         }
         return request
+    }
+
+    /// A source open in Spec Viewer, of any kind, as a run takes it.
+    struct OpenSource: Identifiable, Equatable {
+        let id: UUID
+        let identity: String
+        let url: URL
+        let title: String
+        /// A spectrum's choice shown.
+        let choice: String?
+        /// What tells it from others of its kind: the list's line under its title.
+        let detail: String
+    }
+
+    /// The sources of `kind` open in Spec Viewer, in the list's order.
+    static func openSources(of kind: AnalysisDescriptor.DataKind, in viewer: SpecViewerModel) -> [OpenSource] {
+        switch kind {
+        case .spectrum: viewer.sources.map {
+            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: $0.chosen, detail: $0.listDetail)
+        }
+        case .image: viewer.images.map {
+            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: nil, detail: $0.listDetail)
+        }
+        case .photometry: viewer.photometry.map {
+            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: nil, detail: $0.listDetail)
+        }
+        }
+    }
+
+    /// The sources a run takes (plan 55 2.10): those `sources` names (or
+    /// `source`), else the one spectrum selected for an analysis of one,
+    /// else those open of its kind, as many as it takes.
+    func analysisSources(_ descriptor: AnalysisDescriptor, _ args: [String: JSONValue]) throws -> [OpenSource] {
+        let inputs = descriptor.inputs
+        let kind = inputs.data
+        let open = Self.openSources(of: kind, in: specViewer)
+        var named: [String] = []
+        if case .array(let items)? = args["sources"] {
+            named = items.compactMap { if case .string(let key) = $0 { key } else { nil } }
+        } else if case .string(let key)? = args["source"] {
+            named = [key]
+        }
+        let chosen: [OpenSource]
+        if !named.isEmpty {
+            chosen = try named.map { key in
+                let k = key.trimmingCharacters(in: .whitespaces)
+                guard let found = open.first(where: { $0.id.uuidString == k || ($0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4) })
+                    ?? open.first(where: { $0.identity == k })
+                    ?? open.first(where: { $0.title.caseInsensitiveCompare(k) == .orderedSame || $0.url.lastPathComponent == k }) else {
+                    throw ToolFailureReason.invalidArgument("No \(kind.said.one) “\(key)” is open in Spec Viewer: get_spec_view lists them.")
+                }
+                return found
+            }
+        } else if kind == .spectrum, inputs.count.upperBound == 1 {
+            guard let selected = specViewer.selected, let shown = open.first(where: { $0.id == selected.id }) else {
+                throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer: open_spectrum opens one.")
+            }
+            chosen = [shown]
+        } else {
+            chosen = Array(open.prefix(inputs.count.upperBound))
+        }
+        guard inputs.count.contains(chosen.count) else {
+            let count = inputs.count
+            let needed = count.lowerBound == count.upperBound ? "\(count.lowerBound)" : "from \(count.lowerBound) to \(count.upperBound)"
+            let said = count.upperBound == 1 ? kind.said.one : kind.said.several
+            throw ToolFailureReason.invalidArgument("\(descriptor.title) takes \(needed) \(said); \(chosen.count) \(named.isEmpty ? "open in Spec Viewer" : "named"). open_spectrum opens more.")
+        }
+        return chosen
     }
 
     static func number(_ value: JSONValue) -> Double? {

@@ -105,10 +105,36 @@ final class UIHintPresenter {
     /// screen again. Answers whether it worked, and the elements that
     /// appeared — what was behind it.
     func setOpen(_ element: UIElement, _ open: Bool) async -> (done: Bool, appeared: [UIElement]) {
+        if open, element.kind != .disclosure, let window = window(of: element), !Self.isInFront(window) {
+            Self.bringForward(window)
+            try? await Task.sleep(for: .milliseconds(150))
+        }
         let settles = element.kind == .disclosure ? 100 : element.presents != nil ? 700 : 400
         return await appearing(after: settles) { [source] in
             open ? await source.open(element) : await source.close(element)
         }
+    }
+
+    /// The window of an element of the last reading.
+    private func window(of element: UIElement) -> NSWindow? {
+        lastSnapshot.windows.first { $0.index == element.window }.flatMap { NSApp.window(withWindowNumber: $0.number) }
+    }
+
+    /// Whether the person sees `window` in front: the app active, it key.
+    static func isInFront(_ window: NSWindow) -> Bool {
+        NSApp.isActive && window.isKeyWindow && !window.isMiniaturized
+    }
+
+    /// A menu, a pop-up or what a control opens comes with its window, in
+    /// front, as the person's click would have it: a menu draws above every
+    /// window, and opened while another app was in front it hung over that
+    /// app, apart from its own (the person, 2026-11-09).
+    static func bringForward(_ window: NSWindow) {
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.orderFrontRegardless()
+        NSApp.activate()
+        window.makeKey()
     }
 
     /// Acts, waits for the screen to settle, and reads it again: whether it

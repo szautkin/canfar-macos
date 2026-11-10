@@ -22,6 +22,14 @@ final class SpecViewerModel {
     private(set) var sources: [SpecSource] = [] {
         didSet { projectMayHaveChanged() }
     }
+    /// The images open (plan 55 2.10): sources of the photometry analyses.
+    private(set) var images: [SpecImage] = [] {
+        didSet { projectMayHaveChanged() }
+    }
+    /// The photometry tables open: SEDs' flux points.
+    private(set) var photometry: [SpecPhotometry] = [] {
+        didSet { projectMayHaveChanged() }
+    }
     var selectedID: SpecSource.ID? {
         didSet {
             if selectedID != oldValue { display.xRange = nil; display.yRange = nil; display.band = nil; refreshPlot() }
@@ -85,37 +93,108 @@ final class SpecViewerModel {
         self.projects = projects ?? SpecProjectStore()
     }
 
-    var selected: SpecSource? { sources.first { $0.id == selectedID } ?? sources.first }
+    /// The spectrum shown: the one selected — none while an image or
+    /// photometry is — else the first.
+    var selected: SpecSource? {
+        if selectedImage != nil || selectedPhotometry != nil { return nil }
+        return sources.first { $0.id == selectedID } ?? sources.first
+    }
+    var selectedImage: SpecImage? { images.first { $0.id == selectedID } }
+    var selectedPhotometry: SpecPhotometry? { photometry.first { $0.id == selectedID } }
+
+    /// Nothing is open, of any kind.
+    var isEmpty: Bool { sources.isEmpty && images.isEmpty && photometry.isEmpty }
 
     /// Files Spec Viewer offers to open.
     static let fileExtensions = SpectrumFile.fileExtensions
 
     // MARK: - Opening
 
-    /// Reads `url` off the main actor and adds what it holds; the file
-    /// stays open in the viewer when it was already. Answers the source,
-    /// or nil when the file holds no spectrum (the document says why).
+    /// Reads `url` and adds what it holds; answers the spectrum, or nil
+    /// when the file holds none — an image or photometry it opens all the
+    /// same (`openItem`).
     @discardableResult
     func open(_ url: URL) async -> SpecSource? {
-        if let open = sources.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
+        if case .spectrum(let source)? = await openItem(url) { return source }
+        return nil
+    }
+
+    /// Reads `url` off the main actor and adds what it holds — a spectrum,
+    /// an image or photometry (plan 55 2.10); a file open already is
+    /// selected. Nil when it holds none of them (the document says why).
+    @discardableResult
+    func openItem(_ url: URL) async -> SpecItem? {
+        let file = url.standardizedFileURL
+        if let open = sources.first(where: { $0.url.standardizedFileURL == file }) {
             selectedID = open.id
-            return open
+            return .spectrum(open)
+        }
+        if let open = images.first(where: { $0.url.standardizedFileURL == file }) {
+            selectedID = open.id
+            return .image(open)
+        }
+        if let open = photometry.first(where: { $0.url.standardizedFileURL == file }) {
+            selectedID = open.id
+            return .photometry(open)
         }
         document.send(.begin)
         document.send(.stage(String(localized: "Reading \(url.lastPathComponent)")))
-        let choices = await Self.read(url)
-        switch choices {
+        let item: SpecItem
+        switch await Self.readItem(url) {
         case .failure(let problem):
             document.send(.failed(problem))
             return nil
-        case .success(let choices):
+        case .success(.spectra(let choices)):
             let source = SpecSource(url: url, identity: identity(url), choices: choices)
             sources.append(source)
-            selectedID = source.id
-            recentFiles.add(url)
-            document.send(.opened)
-            return source
+            item = .spectrum(source)
+        case .success(.image(let facts)):
+            let image = SpecImage(url: url, identity: identity(url), facts: facts)
+            images.append(image)
+            item = .image(image)
+        case .success(.photometry(let table)):
+            let points = SpecPhotometry(url: url, identity: identity(url), table: table)
+            photometry.append(points)
+            item = .photometry(points)
         }
+        selectedID = item.id
+        recentFiles.add(url)
+        document.send(.opened)
+        return item
+    }
+
+    /// What a file holds, of what Spec Viewer opens.
+    enum Read {
+        case spectra([SpectrumChoice])
+        case image(FITSImageFacts)
+        case photometry(PhotometryTable)
+    }
+
+    /// What `url` holds, read where the main actor is not: a table laid out
+    /// as photometry (a band column, or magnitudes) is photometry; else the
+    /// spectra in it; else, a FITS file's image.
+    nonisolated static func readItem(_ url: URL) async -> Result<Read, Problem> {
+        await Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+                return .failure(Problem(.other, String(localized: "Could not read \(url.lastPathComponent)")))
+            }
+            let isFITS = data.prefix(9) == Data("SIMPLE  =".utf8)
+            if !isFITS, PhotometryTable.looksLikePhotometry(String(decoding: data.prefix(65_536), as: UTF8.self)) {
+                do {
+                    return .success(.photometry(try PhotometryTable.read(text: String(decoding: data, as: UTF8.self))))
+                } catch {
+                    return .failure(Problem(.other, String(localized: "\(url.lastPathComponent) looks like photometry, but: \((error as? PhotometryTable.Problem)?.english ?? error.localizedDescription)")))
+                }
+            }
+            let choices = SpectrumFile.read(data: data, url: url)
+            if !choices.isEmpty { return .success(.spectra(choices)) }
+            if isFITS, let file = try? FITSParser.parse(from: data, url: url), let facts = FITSImageFacts(file) {
+                return .success(.image(facts))
+            }
+            return .failure(Problem(.other, String(localized: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read")))
+        }.value
     }
 
     /// The spectra in the file, read where the main actor is not.
@@ -166,8 +245,8 @@ final class SpecViewerModel {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = Self.fileExtensions.compactMap { UTType(filenameExtension: $0) }
-        panel.message = String(localized: "Choose a spectrum: a FITS file, or a CSV or ECSV table")
-        guard await UIPresentations.shared.runModal(panel, "Open Spectrum") == .OK, let url = panel.url else { return }
+        panel.message = String(localized: "Choose a spectrum, an image or photometry: a FITS file, or a CSV or ECSV table")
+        guard await UIPresentations.shared.runModal(panel, "Open in Spec Viewer") == .OK, let url = panel.url else { return }
         await open(url)
     }
     #endif
@@ -182,10 +261,13 @@ final class SpecViewerModel {
         if sourceID == selected?.id { refreshPlot() }
     }
 
+    /// Closes a source of any kind.
     func close(_ sourceID: SpecSource.ID) {
         sources.removeAll { $0.id == sourceID }
-        if selectedID == sourceID { selectedID = sources.last?.id }
-        if sources.isEmpty { document.send(.close) }
+        images.removeAll { $0.id == sourceID }
+        photometry.removeAll { $0.id == sourceID }
+        if selectedID == sourceID { selectedID = sources.last?.id ?? images.last?.id ?? photometry.last?.id }
+        if isEmpty { document.send(.close) }
         refreshPlot()
     }
 

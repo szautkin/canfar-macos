@@ -77,11 +77,9 @@ extension AppState {
             environment: environment,
             username: { [weak self] in self?.username ?? "" },
             workplace: { [weak self] in self?.analysisWorkplace ?? .mac },
-            spectra: { [weak self] input in
-                guard let spectrum = self?.analysisSpectrum(input) else {
-                    throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Spec Viewer.")
-                }
-                return spectrum
+            sources: { [weak self] input, kind in
+                guard let self else { throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Spec Viewer.") }
+                return try await self.analysisSource(input, kind)
             },
             products: { [weak self] path, data in
                 guard let self else { return }
@@ -110,6 +108,37 @@ extension AppState {
     var analysisWorkplace: CanfarEngine.Workplace {
         guard let open = specViewer.projects.open, open.entry.place == .storage else { return .mac }
         return .storage("\(StorageProjectPlace.folder)/\(open.entry.name)")
+    }
+
+    /// A run's source of `kind`, as Spec Viewer has it open (plan 55 2.10):
+    /// a spectrum as it reads it, photometry, or an image's file and where
+    /// else it is — the person's storage, or CADC's archive by DataLink.
+    func analysisSource(_ input: AnalysisInput, _ kind: AnalysisDescriptor.DataKind) async throws -> CanfarEngine.Source {
+        let notOpen = AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Spec Viewer.")
+        switch kind {
+        case .spectrum:
+            guard let spectrum = analysisSpectrum(input) else { throw notOpen }
+            return .spectrum(spectrum)
+        case .photometry:
+            guard let table = specViewer.photometry.first(where: { $0.identity == input.identity }) else { throw notOpen }
+            return .photometry(table.table)
+        case .image:
+            guard let image = specViewer.images.first(where: { $0.identity == input.identity }) else { throw notOpen }
+            if input.identity.hasPrefix("vos:") {
+                return .image(file: image.url, storagePath: String(input.identity.dropFirst(4)), archiveURL: nil)
+            }
+            return .image(file: image.url, storagePath: nil, archiveURL: await archiveFileURL(input.identity))
+        }
+    }
+
+    /// An archive file's URL, by DataLink, for a `caom:` identity
+    /// (`caom:<publisher ID>/<file>`); nil for another, or none found.
+    func archiveFileURL(_ identity: String) async -> String? {
+        guard identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") else { return nil }
+        let publisherID = String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash])
+        let file = String(identity[identity.index(after: slash)...])
+        let links = try? await searchModel.tapClient.fetchDataLinks(publisherID: publisherID)
+        return links?.directFiles.first { $0.filename == file }?.url.absoluteString
     }
 
     /// The spectrum the viewer reads for `input`: its source by identity,

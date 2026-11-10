@@ -71,6 +71,24 @@ final class AnalysisInspectorModel {
     /// What the form gives the run: only what the person set.
     func parameters(of analysis: String) -> [String: JSONValue] { values[analysis] ?? [:] }
 
+    /// The sources the person ticked, per analysis that takes images,
+    /// photometry or several spectra (plan 55 2.10); not ticked yet, the
+    /// first open ones, as many as it takes.
+    private(set) var ticked: [String: [UUID]] = [:]
+
+    /// `analysis`'s sources among `open`, in their order.
+    func sources(of analysis: String, among open: [UUID], upTo most: Int) -> [UUID] {
+        guard let ticked = ticked[analysis] else { return Array(open.prefix(most)) }
+        return open.filter(ticked.contains)
+    }
+
+    func tick(_ source: UUID, _ on: Bool, in analysis: String, among open: [UUID], upTo most: Int) {
+        var now = sources(of: analysis, among: open, upTo: most)
+        now.removeAll { $0 == source }
+        if on { now.append(source) }
+        ticked[analysis] = open.filter(now.contains)
+    }
+
     /// What is wrong with `analysis`'s form, by parameter: the field says it.
     func problems(of descriptor: AnalysisDescriptor) -> [String: AnalysisParameter.Problem] {
         var problems: [String: AnalysisParameter.Problem] = [:]

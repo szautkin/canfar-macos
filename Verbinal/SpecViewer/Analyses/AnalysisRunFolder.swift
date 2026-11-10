@@ -28,6 +28,8 @@ struct AnalysisRunFolder: Sendable, Equatable {
     /// The environment's report, when the run checked it first.
     var check: String { "\(run)/check.json" }
     func input(_ index: Int) -> String { "\(run)/inputs/\(index).ecsv" }
+    /// An image sent with the run from this Mac.
+    func image(_ index: Int) -> String { "\(run)/inputs/\(index).fits" }
 
     /// From the person's home, as storage writes them.
     func home(_ relative: String) -> String { "\(workdir)/\(relative)" }
@@ -54,17 +56,41 @@ struct AnalysisRunRequest: Encodable, Equatable {
     /// A CADC data file for the check to ask for.
     let dataURL: String?
 
+    /// One source as the recipe reads it (plan 55 2.10): `kind` says how —
+    /// a spectrum or photometry from its `table`, an image from its `file`
+    /// (in the person's home, `~/…`, or sent with the run) or its `url`
+    /// (CADC's, fetched once into the project's `cache/`).
     struct Input: Encodable, Equatable {
+        let kind: String
         let identity: String
         let name: String
         let choice: String?
         let checksum: String?
-        /// The spectrum, as ECSV with its units, from `workdir`.
-        let table: String
-        let spectralUnit: String
-        let fluxUnit: String
-        let medium: String
-        let points: Int
+        /// The spectrum or photometry, as ECSV with its units, from `workdir`.
+        var table: String?
+        var spectralUnit: String?
+        var fluxUnit: String?
+        var medium: String?
+        var points: Int?
+        var file: String?
+        var url: String?
+
+        static func spectrum(_ input: AnalysisInput, table: String, spectralUnit: String, fluxUnit: String,
+                             medium: String, points: Int) -> Input {
+            Input(kind: "spectrum", identity: input.identity, name: input.name, choice: input.choice, checksum: input.checksum,
+                  table: table, spectralUnit: spectralUnit, fluxUnit: fluxUnit, medium: medium, points: points)
+        }
+
+        static func photometry(_ input: AnalysisInput, table: String, spectralUnit: String, fluxUnit: String,
+                               points: Int) -> Input {
+            Input(kind: "photometry", identity: input.identity, name: input.name, choice: nil, checksum: input.checksum,
+                  table: table, spectralUnit: spectralUnit, fluxUnit: fluxUnit, points: points)
+        }
+
+        static func image(_ input: AnalysisInput, file: String?, url: String?) -> Input {
+            Input(kind: "image", identity: input.identity, name: input.name, choice: nil, checksum: input.checksum,
+                  file: file, url: url)
+        }
     }
 
     /// `parameters` as the recipe takes them — those in a spectral unit

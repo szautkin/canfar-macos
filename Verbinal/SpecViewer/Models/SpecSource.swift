@@ -32,4 +32,10 @@ struct SpecSource: Identifiable, Equatable {
 
     /// What the person reads: the object when the header names it, else the file.
     var title: String { spectrum?.observation.object ?? url.lastPathComponent }
+
+    /// What the list says under its title: the spectrum shown and when it
+    /// was observed — two epochs of one star are told apart.
+    var listDetail: String {
+        [choice?.name, spectrum?.observation.dateObs].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+    }
 }

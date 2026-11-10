@@ -191,10 +191,12 @@ struct SpecNewProjectSheet: View {
             }
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Group {
-                if model.sources.isEmpty {
+                if model.isEmpty {
                     Text("No spectra are open: it starts empty, and keeps those you open. Marks stay with each file.")
-                } else {
+                } else if model.images.isEmpty, model.photometry.isEmpty {
                     Text(String(localized: "It keeps the spectra open (\(model.sources.count)), with their units, lines and z. Marks stay with each file."))
+                } else {
+                    Text(String(localized: "It keeps what is open — \(model.sources.count) spectra, \(model.images.count) images, \(model.photometry.count) photometry tables — with the spectra's units, lines and z. Marks stay with each file."))
                 }
             }
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

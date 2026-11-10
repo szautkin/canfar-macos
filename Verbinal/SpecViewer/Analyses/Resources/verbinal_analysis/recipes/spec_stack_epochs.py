@@ -1,0 +1,269 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Copyright (C) 2025-2026 Serhii Zautkin
+
+"""Stack epochs: several spectra of one source on one grid, combined (plan
+55, the CANFAR analyses).
+
+Every spectrum is put in the first one's units (astropy, with the spectral
+equivalencies; a flux that cannot be is refused, naming it), then onto one
+grid over the stretch all of them cover — the coarsest one's points there,
+so nothing is made finer than it was measured — by flux-conserving
+resampling: each new bin's flux is the mean of what falls in it, its σ
+carried through. Each may be scaled to the first by the median ratio where
+they overlap. They are combined by their inverse-variance weighted mean
+(their plain mean without σ), or their median.
+
+What it gives: the stack and its σ, the number of epochs, the stretch, the
+median S/N; each epoch as resampled beside the stack in the product.
+"""
+
+from .. import inputs
+from ..envelope import InvalidInput, Result
+from ..known_answers import case
+
+ANALYSIS = "spec_stack_epochs"
+VERSION = "1.0.0"
+NEEDS = ["numpy", "scipy", "astropy"]
+
+COMBINES = ("mean", "median")
+GRIDS = ("coarsest", "first")
+
+
+def run(request, workdir):
+    """Reads every source, stacks them, and keeps the stack as a product."""
+    parameters = request.get("parameters") or {}
+    count = len(request.get("inputs") or [])
+    sources = [inputs.spectrum(request, workdir, index) for index in range(count)]
+    xs, ys, sigmas = same_units(sources)
+    found = stack_epochs(xs, ys, sigmas, combine=parameters.get("combine", "mean"),
+                         grid=parameters.get("grid", "coarsest"), scale=bool(parameters.get("scale", True)),
+                         seed=request.get("runID", ANALYSIS))
+    first = sources[0]
+    result = Result()
+    for name, (value, sigma, unit) in measured(found, first).items():
+        if value is not None:
+            result.value(name, value, sigma, unit)
+    result.add_series("stack", found["x"], found["flux"])
+    for code, text in found["warnings"]:
+        result.warn(code, text)
+
+    def write(path):
+        from astropy.table import Table
+        table = Table()
+        table[first.axis] = found["x"]
+        table["flux"] = found["flux"]
+        if found["sigma"] is not None:
+            table["uncertainty"] = found["sigma"]
+        table["epochs"] = found["used"]
+        for index, epoch in enumerate(found["epochs"], start=1):
+            table[f"epoch_{index}"] = epoch
+        if first.x_unit is not None:
+            table[first.axis].unit = first.x_unit
+        for name in ["flux", "uncertainty"] + [f"epoch_{i}" for i in range(1, len(found["epochs"]) + 1)]:
+            if name in table.colnames and first.flux_unit is not None:
+                table[name].unit = first.flux_unit
+        table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
+                           "sources": [source.name for source in sources], "scales": found["scales"],
+                           "parameters": dict(parameters)})
+        table.write(path, format="ascii.ecsv", overwrite=True)
+
+    result.product("table", inputs.write_product(workdir, request.get("runID", "run"), "stack", "ecsv", write))
+    return result
+
+
+def measured(found, source):
+    """What ``stack_epochs`` found, by name, as ``(value, σ, unit)``: how
+    many epochs, the stretch stacked, the median S/N — the values a run
+    answers, and its code as Python prints."""
+    unit = _unit_text(source.x_unit, "")
+    return {
+        "epochs": (float(found["count"]), None, None),
+        "lower": (found["lower"], None, unit),
+        "upper": (found["upper"], None, unit),
+        "snr": (found["snr"], None, None),
+    }
+
+
+def same_units(sources):
+    """Each source's axis, flux and σ in the first one's units; a flux
+    that does not convert is refused, naming its source."""
+    import astropy.units as u
+    import numpy
+
+    first = sources[0]
+    xs, ys, sigmas = [], [], []
+    for source in sources:
+        x, flux, sigma = source.x, source.flux, source.sigma
+        if source.x_unit is not None and first.x_unit is not None and source.x_unit != first.x_unit:
+            try:
+                x = (x * source.x_unit).to_value(first.x_unit, equivalencies=u.spectral())
+            except u.UnitConversionError:
+                raise InvalidInput("sources", f"{source.name}'s axis ({source.x_unit}) is not {first.x_unit}'s kind.")
+        if source.flux_unit is not None and first.flux_unit is not None and source.flux_unit != first.flux_unit:
+            try:
+                where = x * first.x_unit if first.x_unit is not None else None
+                factor = (1 * source.flux_unit).to(first.flux_unit, equivalencies=u.spectral_density(where)).value
+                flux = flux * factor
+                sigma = None if sigma is None else sigma * factor
+            except (u.UnitConversionError, TypeError):
+                raise InvalidInput("sources", f"{source.name}'s flux ({source.flux_unit}) does not convert to "
+                                              f"{first.flux_unit}: stack spectra of one kind of flux.")
+        order = numpy.argsort(x, kind="stable")
+        xs.append(numpy.asarray(x, dtype=float)[order])
+        ys.append(numpy.asarray(flux, dtype=float)[order])
+        sigmas.append(None if sigma is None else numpy.asarray(sigma, dtype=float)[order])
+    return xs, ys, sigmas
+
+
+# MARK: - The stack, on arrays
+
+def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, seed=""):
+    """``xs``, ``ys`` and ``sigmas`` (lists, one per spectrum, ``sigmas``'
+    items None without σ), on one grid over the stretch all cover, scaled to
+    the first when ``scale``, combined by ``combine``: the grid, the stack
+    and its σ, how many epochs each point has, each epoch resampled, the
+    scales, the stretch, the median S/N, and warnings as ``(code, text)``.
+    It draws nothing at random: ``seed`` is taken, as every recipe's is."""
+    import numpy
+
+    if combine not in COMBINES:
+        raise InvalidInput("combine", f"It combines by mean or median, not {combine}.")
+    if grid not in GRIDS:
+        raise InvalidInput("grid", f"The grid is the coarsest spectrum's or the first's, not {grid}.")
+    count = len(xs)
+    if count < 2:
+        raise InvalidInput("sources", "Stacking takes 2 spectra or more.")
+    lower = max(float(numpy.min(x)) for x in xs)
+    upper = min(float(numpy.max(x)) for x in xs)
+    if not lower < upper:
+        raise InvalidInput("sources", "The spectra share no stretch of the axis: there is nothing to stack.")
+    warnings = []
+    spans = [(float(numpy.min(x)), float(numpy.max(x))) for x in xs]
+    if any(a < lower - 1e-12 * abs(lower) or b > upper + 1e-12 * abs(upper) for a, b in spans):
+        warnings.append(("partialOverlap", "The spectra cover different stretches: the stack is where all of them do."))
+
+    steps = [float(numpy.median(numpy.diff(x[(x >= lower) & (x <= upper)]))) if ((x >= lower) & (x <= upper)).sum() > 1
+             else float("inf") for x in xs]
+    base = 0 if grid == "first" else int(numpy.argmax(steps))
+    centres = xs[base][(xs[base] >= lower) & (xs[base] <= upper)]
+    if len(centres) < 3:
+        raise InvalidInput("sources", "The stretch all the spectra share holds fewer than 3 points.")
+    edges = _edges(centres)
+
+    epochs, variances = [], []
+    for x, y, sigma in zip(xs, ys, sigmas):
+        flux, variance = resample(x, y, sigma, edges)
+        epochs.append(flux)
+        variances.append(variance)
+    scales = [1.0] * count
+    if scale:
+        for index in range(1, count):
+            both = numpy.isfinite(epochs[0]) & numpy.isfinite(epochs[index]) & (epochs[index] != 0)
+            ratio = epochs[0][both] / epochs[index][both]
+            ratio = ratio[numpy.isfinite(ratio) & (ratio > 0)]
+            if len(ratio) == 0:
+                warnings.append(("notScaled", f"Spectrum {index + 1} could not be scaled to the first: it is stacked as it is."))
+                continue
+            scales[index] = float(numpy.median(ratio))
+            epochs[index] = epochs[index] * scales[index]
+            if variances[index] is not None:
+                variances[index] = variances[index] * scales[index] ** 2
+
+    data = numpy.vstack(epochs)
+    finite = numpy.isfinite(data)
+    used = finite.sum(axis=0)
+    have_sigma = all(v is not None for v in variances)
+    sigma = None
+    if combine == "median":
+        with numpy.errstate(all="ignore"):
+            flux = numpy.nanmedian(numpy.where(finite, data, numpy.nan), axis=0)
+            if have_sigma:
+                # The median's σ for normal errors: √(π/2) × the mean's.
+                var = numpy.vstack(variances)
+                sigma = numpy.sqrt(numpy.pi / 2 * numpy.nansum(numpy.where(finite, var, 0), axis=0)) / numpy.maximum(used, 1)
+    elif have_sigma:
+        var = numpy.vstack(variances)
+        weights = numpy.where(finite & (var > 0), 1.0 / numpy.where(var > 0, var, numpy.inf), 0.0)
+        total = weights.sum(axis=0)
+        with numpy.errstate(all="ignore"):
+            flux = numpy.where(total > 0, (numpy.where(finite, data, 0) * weights).sum(axis=0) / total, numpy.nan)
+            sigma = numpy.where(total > 0, 1.0 / numpy.sqrt(total), numpy.nan)
+    else:
+        with numpy.errstate(all="ignore"):
+            flux = numpy.nanmean(numpy.where(finite, data, numpy.nan), axis=0)
+        warnings.append(("noErrorColumn", "A spectrum has no error column: the stack is the plain mean, with no σ."))
+    snr = None
+    if sigma is not None:
+        ratio = flux / sigma
+        ratio = ratio[numpy.isfinite(ratio)]
+        snr = float(numpy.median(ratio)) if len(ratio) else None
+    return {"x": centres, "flux": flux, "sigma": sigma, "used": used, "epochs": epochs, "scales": scales,
+            "count": count, "lower": float(edges[0]), "upper": float(edges[-1]), "snr": snr, "warnings": warnings}
+
+
+def _edges(centres):
+    """Bin edges around ``centres``: halfway between neighbours, the ends
+    half a step out."""
+    import numpy
+
+    middle = 0.5 * (centres[1:] + centres[:-1])
+    return numpy.concatenate([[centres[0] - (middle[0] - centres[0])], middle, [centres[-1] + (centres[-1] - middle[-1])]])
+
+
+def resample(x, y, sigma, edges):
+    """``y`` over ``x`` into the bins ``edges`` bound, conserving flux: each
+    bin's value is the mean over it of ``y`` taken as constant across each
+    of its own bins; its variance from ``sigma`` by the same weights. A bin
+    not wholly covered is NaN."""
+    import numpy
+    from scipy import sparse
+
+    source = _edges(x)
+    rows, columns, values = [], [], []
+    for index in range(len(edges) - 1):
+        low, high = edges[index], edges[index + 1]
+        if low < source[0] or high > source[-1]:
+            continue
+        first = max(int(numpy.searchsorted(source, low, side="right")) - 1, 0)
+        last = min(int(numpy.searchsorted(source, high, side="left")), len(x))
+        for j in range(first, last):
+            overlap = min(high, source[j + 1]) - max(low, source[j])
+            if overlap > 0:
+                rows.append(index)
+                columns.append(j)
+                values.append(overlap / (high - low))
+    weights = sparse.csr_matrix((values, (rows, columns)), shape=(len(edges) - 1, len(x)))
+    covered = numpy.asarray(weights.sum(axis=1)).ravel()
+    flux = numpy.where(covered > 0.999, weights @ numpy.where(numpy.isfinite(y), y, 0.0), numpy.nan)
+    variance = None
+    if sigma is not None:
+        variance = numpy.where(covered > 0.999, weights.multiply(weights) @ (sigma ** 2), numpy.nan)
+    return flux, variance
+
+
+def _unit_text(unit, fallback):
+    if unit is None:
+        return fallback
+    return unit.to_string() or fallback
+
+
+# MARK: - Its known answer
+
+# One Gaussian line, peak 2 above 1 and σ 1.5 Å, sampled on three grids,
+# without noise: the stack on the coarsest grid gives back the line's peak
+# and its area, 2 × 1.5 × √(2π).
+@case("spec_stack_epochs", ["numpy", "scipy", "astropy"],
+      {"peak": 3.0, "area": 2.0 * 1.5 * (2 * 3.141592653589793) ** 0.5}, rel=2e-3)
+def _known_answer():
+    import numpy
+
+    def line(x):
+        return 1.0 + 2.0 * numpy.exp(-0.5 * ((x - 6563.0) / 1.5) ** 2)
+
+    grids = [numpy.linspace(6500.0, 6620.0, n) for n in (1201, 961, 601)]
+    found = stack_epochs(grids, [line(x) for x in grids], [numpy.full_like(x, 0.01) for x in grids], scale=False)
+    step = float(numpy.median(numpy.diff(found["x"])))
+    return {"peak": float(numpy.nanmax(found["flux"])), "area": float(numpy.nansum(found["flux"] - 1.0) * step)}

@@ -24,6 +24,9 @@ struct SpecProject: Codable, Equatable, Sendable {
         var name: String
         /// The spectrum shown of the ones it offers.
         var choice: String
+        /// What it is: nil for a spectrum, as every project before images
+        /// and photometry (plan 55 2.10) has it.
+        var kind: AnalysisDescriptor.DataKind?
     }
 
     /// How the spectra are shown — what the viewer's display keeps that is

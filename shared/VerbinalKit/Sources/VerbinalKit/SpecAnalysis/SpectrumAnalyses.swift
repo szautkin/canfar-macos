@@ -82,4 +82,35 @@ public enum SpectrumAnalyses {
             .init("table", "Normalized spectrum, continuum and continuum points", .product(fileExtension: "ecsv")),
         ],
         usualSeconds: 3...15)
+
+    /// `spec_stack_epochs`: several spectra of one source on one grid,
+    /// combined, on CANFAR.
+    public static let stackEpochs = AnalysisDescriptor(
+        id: "spec_stack_epochs",
+        version: "1.0.0",
+        title: "Stack epochs",
+        summary: "Puts several spectra of one source on one grid and combines them.",
+        method: "Spectra put in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median",
+        area: .spectrum,
+        engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "stack_epochs"),
+        inputs: .init(.spectrum, count: 2...50, band: .optional),
+        parameters: [
+            .init("combine", "Combine",
+                  .choice([.init("mean", "Weighted mean"), .init("median", "Median")], default: "mean"),
+                  help: "How the epochs are combined at each point: their mean weighted by each one's σ, or their median, which one bad epoch moves less."),
+            .init("grid", "Grid",
+                  .choice([.init("coarsest", "The coarsest spectrum's"), .init("first", "The first spectrum's")], default: "coarsest"),
+                  help: "Whose points the stack is on: the coarsest one's makes nothing finer than it was measured."),
+            .init("scale", "Scale to the first", .flag(default: true),
+                  help: "Each spectrum scaled to the first by their median ratio where they overlap: for epochs of different brightness or calibration."),
+        ],
+        outputs: [
+            .init("epochs", "Epochs", .value(.none)),
+            .init("lower", "From", .value(.spectral)),
+            .init("upper", "To", .value(.spectral)),
+            .init("snr", "Median S/N", .value(.none), optional: true),
+            .init("stack", "Stack", .series),
+            .init("table", "Stack, its σ and each epoch resampled", .product(fileExtension: "ecsv")),
+        ],
+        usualSeconds: 3...30)
 }

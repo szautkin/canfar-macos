@@ -22,6 +22,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
     public static let standard = AnalysisCatalog([
         SpectrumAnalyses.fitLineProfile,
         SpectrumAnalyses.normalizeContinuum,
+        SpectrumAnalyses.stackEpochs,
     ])
 
     public subscript(id: String) -> AnalysisDescriptor? {

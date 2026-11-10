@@ -183,10 +183,16 @@ final class AnalysisCatalogTests: XCTestCase {
             let needs = descriptor.engine.needs.map { "\"\($0)\"" }.joined(separator: ", ")
             XCTAssertTrue(text.contains("NEEDS = [\(needs)]"), "\(descriptor.id): the recipe's NEEDS are the descriptor's (\(needs))")
             // Its code as Python calls the function on arrays with the parameters by name, and names what it found.
+            // One spectrum: (x, y, sigma, …); several: the lists, (xs, ys, sigmas, …), with same_units.
+            let several = descriptor.inputs.count.upperBound > 1
+            let arrays = several ? "xs, ys, sigmas" : "x, y, sigma"
             guard case .canfar(_, _, let calls) = descriptor.engine,
-                  let def = text.range(of: "def \(calls)\\(x, y, sigma, [^\n]*\\):\n", options: .regularExpression) else {
-                XCTFail("\(descriptor.id): no def of its function on arrays (x, y, sigma, then keywords)")
+                  let def = text.range(of: "def \(calls)\\(\(arrays), [^\n]*\\):\n", options: .regularExpression) else {
+                XCTFail("\(descriptor.id): no def of its function on arrays (\(arrays), then keywords)")
                 continue
+            }
+            if several {
+                XCTAssertTrue(text.contains("def same_units(sources):"), "\(descriptor.id): it puts its spectra in one's units (same_units)")
             }
             for parameter in descriptor.parameters {
                 XCTAssertTrue(text[def].contains(" \(parameter.name)="), "\(descriptor.id): \(parameter.name) is a keyword of its function")

@@ -36,11 +36,12 @@ final class CanfarEngineTests: XCTestCase {
             registryAuth: { nil }, pollInterval: .milliseconds(10))
     }
 
-    private func engine(package: AnalysisPackage?? = nil, userSite: (any ComputeFolderChanges)? = nil) -> CanfarEngine {
+    private func engine(package: AnalysisPackage?? = nil, userSite: (any ComputeFolderChanges)? = nil,
+                        sources: CanfarEngine.Sources? = nil) -> CanfarEngine {
         let deployer = (package ?? self.package).map { AnalysisDeployer(files: arc, package: $0, changes: ChangeLog()) }
         return CanfarEngine(compute: compute, files: arc, deployer: deployer, environment: environment,
                             username: { [unowned self] in user },
-                            workplace: { [unowned self] in workplace }, spectra: { _ in Self.spectrum },
+                            workplace: { [unowned self] in workplace }, sources: sources ?? { _, _ in .spectrum(Self.spectrum) },
                             products: { [unowned self] path, data in brought[path] = data },
                             dataURL: { "https://cadc.example/files/x.fits" }, userSite: userSite, waitStep: .milliseconds(5))
     }
@@ -369,6 +370,66 @@ final class CanfarEngineTests: XCTestCase {
 
     private func XCTUnwrapAsync<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) async throws -> T {
         try XCTUnwrap(value, file: file, line: line)
+    }
+
+    // MARK: - Sources of every kind (plan 55 2.10)
+
+    /// An analysis of one photometry table, or of one image, for these tests.
+    private static func descriptor(_ kind: AnalysisDescriptor.DataKind) -> AnalysisDescriptor {
+        AnalysisDescriptor(id: kind == .image ? "phot_test" : "sed_test", version: "1.0.0", title: "Test", summary: "A test.",
+                           method: "none", area: kind == .image ? .photometry : .sed,
+                           engine: .canfar(needs: [], runs: .session, calls: "test"), inputs: .init(kind),
+                           outputs: [.init("n", "N", .value(.none))], usualSeconds: 1...2)
+    }
+
+    /// Runs `descriptor` on one source given by `sources`, answering a
+    /// fixed envelope; the request as the package reads it.
+    private func sent(_ descriptor: AnalysisDescriptor, _ sources: @escaping CanfarEngine.Sources) async throws -> [String: Any] {
+        arc.answer = { request, _ in
+            .printing("{\"analysis\":\"\(request.analysis)\",\"version\":\"1.0.0\",\"status\":\"ok\",\"values\":{\"n\":{\"value\":2}}}")
+        }
+        let runner = AnalysisRunner(catalog: AnalysisCatalog([descriptor]), engines: [engine(sources: sources)],
+                                    newRunID: { "20261110-100000-0001" })
+        let input = AnalysisInput(identity: "x", name: "x.fits", checksum: "sha256:ab")
+        _ = try await runner.run(AnalysisRequest(analysis: descriptor.id, inputs: [input]))
+        return try XCTUnwrap(arc.json("Verbinal-Analysis/HD 1/runs/20261110-100000-0001/request.json"))
+    }
+
+    func testPhotometryGoesAsECSVBesideTheRun() async throws {
+        let table = try PhotometryTable.read(text: "band,wavelength [um],flux [mJy]\nJ,1.235,20.1\nW1,3.4,12.5\n")
+        let request = try await sent(Self.descriptor(.photometry)) { _, kind in
+            XCTAssertEqual(kind, .photometry)
+            return .photometry(table)
+        }
+        let input = try XCTUnwrap((request["inputs"] as? [[String: Any]])?.first)
+        XCTAssertEqual(input["kind"] as? String, "photometry")
+        XCTAssertEqual(input["table"] as? String, "runs/20261110-100000-0001/inputs/0.ecsv")
+        XCTAssertEqual(input["points"] as? Int, 2)
+        XCTAssertTrue(arc.text("Verbinal-Analysis/HD 1/runs/20261110-100000-0001/inputs/0.ecsv")?.contains("\"W1\" 3.4 12.5") == true)
+    }
+
+    func testAnImageIsReadWhereItIsSentOnlyWhenOnlyOnThisMac() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("image-\(UUID().uuidString).fits")
+        try Data(repeating: 1, count: 2880).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let image = Self.descriptor(.image)
+
+        var request = try await sent(image) { _, _ in .image(file: file, storagePath: "m31/r.fits", archiveURL: nil) }
+        var input = try XCTUnwrap((request["inputs"] as? [[String: Any]])?.first)
+        XCTAssertEqual(input["kind"] as? String, "image")
+        XCTAssertEqual(input["file"] as? String, "~/m31/r.fits", "in the person's storage: read there")
+        XCTAssertNil(input["url"])
+        XCTAssertFalse(arc.uploadOrder.contains { $0.hasSuffix(".fits") }, "not moved")
+
+        request = try await sent(image) { _, _ in .image(file: file, storagePath: nil, archiveURL: "https://cadc.example/files/r.fits") }
+        input = try XCTUnwrap((request["inputs"] as? [[String: Any]])?.first)
+        XCTAssertEqual(input["url"] as? String, "https://cadc.example/files/r.fits", "CADC's: the session fetches it")
+        XCTAssertEqual(input["checksum"] as? String, "sha256:ab", "its key in the project's cache")
+
+        request = try await sent(image) { _, _ in .image(file: file, storagePath: nil, archiveURL: nil) }
+        input = try XCTUnwrap((request["inputs"] as? [[String: Any]])?.first)
+        XCTAssertEqual(input["file"] as? String, "runs/20261110-100000-0001/inputs/0.fits", "only on this Mac: sent with the run")
+        XCTAssertTrue(arc.uploadOrder.contains("Verbinal-Analysis/HD 1/runs/20261110-100000-0001/inputs/0.fits"))
     }
 
     // MARK: - The package

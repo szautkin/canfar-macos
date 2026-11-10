@@ -168,9 +168,9 @@ extension AppState {
         switch chosen {
         case .spec?:
             navigateTo(.specViewer)
-            guard await specViewer.open(url) != nil else {
+            guard await specViewer.openItem(url) != nil else {
                 throw AstronomyOpenError(message: specViewer.document.state.problem?.message
-                                         ?? "\(name) holds no spectrum Spec Viewer reads")
+                                         ?? "\(name) holds no spectrum, image or photometry Spec Viewer reads")
             }
             return nil
         case .astronomy(let choice)?:
