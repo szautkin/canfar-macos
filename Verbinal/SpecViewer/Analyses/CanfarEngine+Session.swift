@@ -94,7 +94,8 @@ extension CanfarEngine {
         let user = username()
         guard !user.isEmpty else { throw AnalysisFailure.blocked(.signedOut) }
         guard compute.current.isConfigured else { throw AnalysisFailure.blocked(.noComputeImage) }
-        let image = compute.current.image
+        // The image the check runs on: the session's when one is up.
+        let image = await compute.imageForNextRun()
         environment.begin(image)
         defer { environment.end(image) }
         try await deployer.ensureDeployed(user)
@@ -115,7 +116,8 @@ extension CanfarEngine {
         }
         guard let data = answer.data else { throw Self.silence(of: answer) }
         do {
-            var report = try ComputeEnvReport(check: data, image: image)
+            // Kept as the image the check ran on, as its run says.
+            var report = try ComputeEnvReport(check: data, image: answer.run.image ?? image)
             report.userSite = await userSiteFingerprint(of: report, as: user)
             environment.record(report)
             return report

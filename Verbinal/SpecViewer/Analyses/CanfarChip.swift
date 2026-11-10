@@ -42,7 +42,7 @@ struct CanfarChip: View {
 
     private var state: ComputeEnvironment.State {
         let analyses = appState.analyses
-        return analyses.environment.state(of: appState.remoteCompute.current.image, manifest: analyses.canfar.deployer?.manifestHash)
+        return analyses.environment.state(of: appState.analysisImageNow, manifest: analyses.canfar.deployer?.manifestHash)
     }
 
     /// Its symbol, word, colour and sentence.

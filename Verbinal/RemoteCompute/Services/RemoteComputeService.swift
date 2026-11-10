@@ -110,6 +110,8 @@ final class RemoteComputeService {
     }
 
     let runs: ComputeRunStore
+    /// The images sessions have run on, to go back to one.
+    let images: ComputeImageHistory
     private let sessions: any ComputeSessions
     private let files: any ComputeFiles
     private let username: @MainActor () -> String
@@ -133,6 +135,7 @@ final class RemoteComputeService {
     private(set) var sessionChanges = 0
 
     init(runs: ComputeRunStore,
+         images: ComputeImageHistory? = nil,
          sessions: any ComputeSessions,
          files: any ComputeFiles,
          username: @escaping @MainActor () -> String,
@@ -145,6 +148,7 @@ final class RemoteComputeService {
         self.tasks = tasks
         self.changes = changes
         self.runs = runs
+        self.images = images ?? ComputeImageHistory(persistence: nil)
         self.sessions = sessions
         self.files = files
         self.username = username
@@ -198,6 +202,16 @@ final class RemoteComputeService {
         }
         return .reused(cores: kept.cpuAllocated, memory: kept.memoryAllocated,
                        drift: ComputeDrift(session: kept, configuration: asked))
+    }
+
+    /// The image the next run goes to: the live session's, which it keeps
+    /// until it is stopped, else the one a launch would start (the Settings'
+    /// when `launch` is nil). What a check found is about this image — seen
+    /// live, 2026-11-10: a check on the session's image was kept as the
+    /// Settings' other one's.
+    func imageForNextRun(_ launch: Configuration? = nil) async -> String {
+        let running = (try? await warmSession())?.containerImage.trimmingCharacters(in: .whitespaces) ?? ""
+        return running.isEmpty ? (launch ?? configuration()).image : running
     }
 
     /// The live session reused, or nil when one was launched from `launch`
@@ -307,7 +321,9 @@ final class RemoteComputeService {
         let reused = try await reuseOrLaunch(launch)
         let drift = reused.flatMap { ComputeDrift(session: $0, configuration: launch ?? configuration()) }
         let running = reused?.containerImage.trimmingCharacters(in: .whitespaces) ?? ""
-        runs.ranOn(request.id, image: running.isEmpty ? (launch ?? configuration()).image : running)
+        let image = running.isEmpty ? (launch ?? configuration()).image : running
+        runs.ranOn(request.id, image: image)
+        images.used(image)
         // A just-launched session may not have made its inbox yet, and a missing parent 404s the PUT.
         await ensureTree(user)
         let file = FileManager.default.temporaryDirectory

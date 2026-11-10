@@ -214,6 +214,9 @@ final class CodeQualityGuardrailTests: XCTestCase {
         // What a check found of each compute image, for this account's
         // sessions: checked again, never synced (plan 55 2.4).
         "compute_env_reports.json",
+        // The compute images sessions ran on, to go back to one: this Mac's,
+        // as the person chose (2026-11-10); a sync kind later, if they want.
+        "compute_images.json",
         "archiveObservation", "portal_image_cache.json", "meta", "noteSearch", "observation_notes.json",
     ]
     /// The person's work kept where they chose (plan 55 1.3, the third

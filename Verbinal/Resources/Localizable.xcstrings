@@ -210,6 +210,16 @@
         }
       }
     },
+    "About %@, the image your compute session runs now." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour %@, l’image que votre session de calcul exécute maintenant."
+          }
+        }
+      }
+    },
     "Actions of this run" : {
       "localizations" : {
         "fr" : {
@@ -276,6 +286,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérification de votre stockage CANFAR : ses projets s’affichent ici dès qu’il répond"
+          }
+        }
+      }
+    },
+    "Checks on your compute session, which runs %@ now." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifie sur votre session de calcul, qui exécute %@ maintenant."
           }
         }
       }
@@ -356,6 +376,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copier les valeurs"
+          }
+        }
+      }
+    },
+    "default" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "par défaut"
           }
         }
       }
@@ -620,6 +650,16 @@
         }
       }
     },
+    "it may have been of another image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "elle portait peut-être sur une autre image"
+          }
+        }
+      }
+    },
     "Iterations" : {
       "localizations" : {
         "fr" : {
@@ -716,6 +756,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chargement des projets de votre stockage CANFAR…"
+          }
+        }
+      }
+    },
+    "Looking at your compute session…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultation de votre session de calcul…"
           }
         }
       }
@@ -1060,6 +1110,16 @@
         }
       }
     },
+    "running now" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en cours"
+          }
+        }
+      }
+    },
     "Runs are kept in a project. With none open, a run on CANFAR makes one, named after the spectrum's target." : {
       "localizations" : {
         "fr" : {
@@ -1360,6 +1420,16 @@
         }
       }
     },
+    "The compute images used before: choose one to make it the default, for the next session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les images de calcul utilisées auparavant : choisissez-en une pour qu’elle soit celle par défaut, pour la prochaine session"
+          }
+        }
+      }
+    },
     "The continuum is zero or negative at %lld points: the normalized spectrum is left out there." : {
       "localizations" : {
         "fr" : {
@@ -1630,6 +1700,26 @@
         }
       }
     },
+    "used %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utilisée %@"
+          }
+        }
+      }
+    },
+    "Used before" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisées auparavant"
+          }
+        }
+      }
+    },
     "Verbinal's analysis code" : {
       "localizations" : {
         "fr" : {
@@ -1696,6 +1786,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre stockage CANFAR est injoignable : ses projets tels que ce Mac les a vus en dernier"
+          }
+        }
+      }
+    },
+    "Your compute session runs %@ now and keeps it until it is stopped; the next one starts on this image." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre session de calcul exécute %@ maintenant et la garde jusqu’à son arrêt ; la suivante démarrera sur cette image."
           }
         }
       }

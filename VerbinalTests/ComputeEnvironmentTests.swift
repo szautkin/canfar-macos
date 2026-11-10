@@ -106,6 +106,24 @@ final class ComputeEnvironmentTests: XCTestCase {
         XCTAssertEqual(ComputeEnvironment(persistence: persistence).state(of: image, manifest: manifest), .verified(report))
     }
 
+    /// Kept before a check was kept as the image its run went to (found
+    /// 2026-11-10: the session's image's check kept as the one Settings
+    /// named): not trusted — the next analysis checks again.
+    func testAReportKeptBeforeItsImageWasSureIsNotTrusted() throws {
+        let persistence = DiskPersistence<[String: ComputeEnvironment.Kept]>(
+            subdirectory: "VerbinalTests", fileName: "compute_env_reports-\(UUID().uuidString).json",
+            logger: Logger(subsystem: "test", category: "env"))
+        defer { if let url = persistence.fileURL { try? FileManager.default.removeItem(at: url) } }
+        let report = try ComputeEnvReport(check: Data(Self.liveCheck.utf8), image: image)
+        _ = persistence.write([image: .init(report: report, stale: nil)])
+        let environment = ComputeEnvironment(persistence: persistence)
+        XCTAssertEqual(environment.state(of: image, manifest: manifest), .stale(report, .imageUnsure))
+        XCTAssertTrue(environment.needsCheck(image, manifest: manifest))
+        environment.record(report)
+        XCTAssertEqual(environment.state(of: image, manifest: manifest), .verified(report), "checked again, it holds")
+        XCTAssertEqual(ComputeAnalysesSection.said(.imageUnsure), "it may have been of another image")
+    }
+
     // MARK: - The tools' answer
 
     func testGetComputeEnvSaysTheStateAndEveryAnalysis() throws {

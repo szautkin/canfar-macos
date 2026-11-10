@@ -29,6 +29,9 @@ struct AIComputeSettingsTab: View {
 
     private var service: AIComputeSettingsService { appState.aiComputeSettings }
 
+    /// The image the compute session runs now — read again when this tab opens.
+    private var runningImage: String? { appState.remoteComputeModel.liveImage }
+
     var body: some View {
         Form {
             computeImageSection
@@ -61,6 +64,8 @@ struct AIComputeSettingsTab: View {
         }
         .formStyle(.grouped)
         .onAppear { hydrateFromService() }
+        // Which image the session runs now: Recent marks it, and a drift is said.
+        .task { await appState.remoteComputeModel.refresh(quiet: true) }
         .uiPresented("Reset AI Remote Compute Settings?", .alert, isPresented: $resetConfirmShown)
         .alert("Reset AI Remote Compute settings?", isPresented: $resetConfirmShown) {
             Button("Reset", role: .destructive) { resetAll() }
@@ -86,6 +91,17 @@ struct AIComputeSettingsTab: View {
                 Button("Save") { saveImage() }
                     .controlSize(.small)
                     .disabled(image == service.settings.image)
+                ComputeImageHistoryMenu(listed: appState.remoteCompute.images.listed(default: service.settings.image),
+                                        runningNow: runningImage) { chosen in
+                    image = chosen
+                    saveImage()
+                }
+            }
+            if let drift = ComputeImageHistory.drift(running: runningImage, chosen: service.settings.image) {
+                Text(drift)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         } header: {
             Text("AI Remote Compute")

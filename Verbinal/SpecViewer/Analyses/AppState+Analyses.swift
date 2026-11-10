@@ -68,6 +68,19 @@ final class Analyses {
 /// What the analyses need of the app: Remote Compute, the person's
 /// storage, the viewer's spectra and the open project.
 extension AppState {
+    /// The image Spec Viewer's CANFAR analyses run on now: the live session's,
+    /// which it keeps until stopped, else the one chosen in Settings — what
+    /// readiness is said about, and what a check checks (seen live,
+    /// 2026-11-10: Settings named openscience, the session ran
+    /// verbinal-execution, and the check was kept as openscience's).
+    var analysisImageNow: String { remoteComputeModel.liveImage ?? remoteCompute.current.image }
+
+    /// Whether `analysisImageNow` is known: signed in with an image, the
+    /// session not yet read, it is not — what readiness then says.
+    var analysisImageKnown: Bool {
+        username.isEmpty || !remoteCompute.current.isConfigured || remoteComputeModel.hasRead
+    }
+
     func makeAnalyses() -> Analyses {
         let files = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
         let environment = ComputeEnvironment()
@@ -85,7 +98,8 @@ extension AppState {
                 guard let self else { return }
                 try await self.specViewer.projects.writeFile(data, path)
             },
-            dataURL: { [weak self] in await self?.checkDataURL() }, userSite: files)
+            dataURL: { [weak self] in await self?.checkDataURL() }, userSite: files,
+            imageNow: { [weak self] in self?.analysisImageNow ?? "" })
         let runner = AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
         let analyses = Analyses(runner: runner, canfar: canfar, environment: environment)
         analyses.projectForRun = { [weak self] _, request in

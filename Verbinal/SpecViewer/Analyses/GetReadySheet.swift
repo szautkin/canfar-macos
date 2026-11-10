@@ -30,14 +30,29 @@ struct GetReadySheet: View {
 
     var body: some View {
         let config = appState.remoteCompute.current
+        // Readiness is the image analyses run on now: the session's while one runs.
+        let imageNow = appState.analysisImageNow
         VStack(alignment: .leading, spacing: 16) {
             Text("Get Ready for Analyses").font(.title2.weight(.semibold))
-            step(1, "Image") { imageStep(current: config.isConfigured ? config.image : nil) }
-            Divider()
-            step(2, "Readiness") { readinessStep(image: config.isConfigured ? config.image : nil) }
-            Divider()
-            step(3, "Get Ready") { getReadyStep(config) }
-            Spacer(minLength: 0)
+            // The steps scroll, Done stays: the sheet's height is fixed, and a
+            // step that grew cut the last line short (seen live, 2026-11-10);
+            // in French, more so.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    step(1, "Image") { imageStep(current: config.isConfigured ? config.image : nil) }
+                    Divider()
+                    // Until the session is read, which image readiness is about is not known.
+                    if appState.analysisImageKnown {
+                        step(2, "Readiness") { readinessStep(image: config.isConfigured ? imageNow : nil) }
+                        Divider()
+                        step(3, "Get Ready") { getReadyStep(config) }
+                    } else {
+                        step(2, "Readiness") { ComputeAnalysesSection.lookingAtSession }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 12)
+            }
             HStack {
                 Spacer()
                 Button("Done", action: close)
@@ -48,6 +63,8 @@ struct GetReadySheet: View {
         .padding(20)
         .frame(minWidth: 580, idealWidth: 640, minHeight: 720, idealHeight: 760)
         .task { await loadSuggestions() }
+        // Which image the session runs now: readiness is about it, and a drift is said.
+        .task { await appState.remoteComputeModel.refresh(quiet: true) }
     }
 
     private func step(_ number: Int, _ title: LocalizedStringKey, @ViewBuilder _ content: () -> some View) -> some View {
@@ -78,11 +95,22 @@ struct GetReadySheet: View {
                 Text("No image is chosen, and Image Discovery has looked inside none: choose one in Settings ▸ AI Compute.")
                     .foregroundStyle(.secondary)
             }
-            // The person's own first, always in sight; the suggestions under it scroll.
-            ForEach(found.filter(\.isCurrent), id: \.image) { suggestion in
+            let groups = AnalysisImageSuggestion.groups(found)
+            // The person's own first, always in sight; then those used before;
+            // the suggestions under them scroll.
+            ForEach(groups.yours, id: \.image) { suggestion in
                 imageRow(suggestion, chosen: suggestion.image == current)
             }
-            let others = found.filter { !$0.isCurrent }
+            if let current, let drift = ComputeImageHistory.drift(running: appState.remoteComputeModel.liveImage, chosen: current) {
+                Text(drift).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if !groups.usedBefore.isEmpty {
+                Text("Used before").font(.caption).foregroundStyle(.secondary)
+                ForEach(groups.usedBefore, id: \.image) { suggestion in
+                    imageRow(suggestion, chosen: suggestion.image == current)
+                }
+            }
+            let others = groups.suggested
             if !others.isEmpty {
                 Text(String(localized: "Suggested: \(others.count) images, those with everything first"))
                     .font(.caption)
@@ -121,7 +149,8 @@ struct GetReadySheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.shortName(suggestion.image) + (suggestion.isCurrent ? " " + String(localized: "(yours, now)") : ""))
                         .fontWeight(chosen ? .semibold : .regular)
-                    Text(Self.said(suggestion, checked: checkedReport(of: suggestion.image))).font(.caption).foregroundStyle(.secondary)
+                    Text(Self.said(suggestion, checked: checkedReport(of: suggestion.image), stale: staleness(of: suggestion.image)))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())
@@ -135,7 +164,12 @@ struct GetReadySheet: View {
 
     /// What is known of a suggestion, in a line: a check on the session
     /// over its package list, which cannot see whether anything imports.
-    static func said(_ suggestion: AnalysisImageSuggestion, checked: ComputeEnvReport? = nil) -> String {
+    static func said(_ suggestion: AnalysisImageSuggestion, checked: ComputeEnvReport? = nil,
+                     stale: ComputeEnvironment.Staleness? = nil) -> String {
+        // A check that no longer holds says so, as the CANFAR chip does.
+        if checked != nil, let stale {
+            return String(localized: "Checked, but \(ComputeAnalysesSection.said(stale)): the next analysis checks again")
+        }
         guard let report = checked ?? suggestion.report else {
             return String(localized: "Not looked inside yet: Image Discovery can list its packages")
         }
@@ -151,9 +185,7 @@ struct GetReadySheet: View {
         return parts.joined(separator: " · ")
     }
 
-    static func shortName(_ image: String) -> String {
-        image.split(separator: "/").last.map(String.init) ?? image
-    }
+    static func shortName(_ image: String) -> String { ComputeImageHistory.shortName(image) }
 
     private func choose(_ image: String) {
         guard image != appState.remoteCompute.current.image else { return }
@@ -165,6 +197,9 @@ struct GetReadySheet: View {
 
     @ViewBuilder
     private func readinessStep(image: String?) -> some View {
+        if let image, image != appState.remoteCompute.current.image {
+            Text(ComputeAnalysesSection.aboutNow(image)).font(.caption).foregroundStyle(.secondary)
+        }
         if let image {
             let (report, checked) = readiness(of: image)
             if let report {
@@ -205,6 +240,15 @@ struct GetReadySheet: View {
         ForEach(blocked, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
     }
 
+    /// Why the session check of `image` no longer holds, when it does not.
+    private func staleness(of image: String) -> ComputeEnvironment.Staleness? {
+        let analyses = appState.analyses
+        if case .stale(_, let why) = analyses.environment.state(of: image, manifest: analyses.canfar.deployer?.manifestHash) {
+            return why
+        }
+        return nil
+    }
+
     /// The session check's report of `image`, when there is one.
     private func checkedReport(of image: String) -> ComputeEnvReport? {
         let analyses = appState.analyses
@@ -224,7 +268,8 @@ struct GetReadySheet: View {
     @ViewBuilder
     private func getReadyStep(_ config: RemoteComputeService.Configuration) -> some View {
         let analyses = appState.analyses
-        let state = analyses.environment.state(of: config.image, manifest: analyses.canfar.deployer?.manifestHash)
+        let live = appState.remoteComputeModel.liveImage
+        let state = analyses.environment.state(of: live ?? config.image, manifest: analyses.canfar.deployer?.manifestHash)
         let ready = Self.readyAnalyses(state, catalog: analyses.runner.catalog)
         HStack(spacing: 12) {
             if ready.isEmpty {
@@ -235,7 +280,12 @@ struct GetReadySheet: View {
                     .pointable("getReady.goToAnalyses")
                 getReadyButton(config, title: "Check Again")
             }
-            if config.isConfigured {
+            if let live {
+                Text(String(localized: "Checks on your compute session, which runs \(Self.shortName(live)) now."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if config.isConfigured {
                 Text(String(localized: "Uses your compute session (\(Self.shortName(config.image)), \(config.cores) cores, \(config.ram) GB), starting it when it is stopped: about 1–2 min."))
                     .font(.caption)
                     .foregroundStyle(.secondary)

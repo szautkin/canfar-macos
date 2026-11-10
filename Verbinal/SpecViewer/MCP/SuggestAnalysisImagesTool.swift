@@ -71,8 +71,10 @@ extension AppState {
             }
         }
         let config = remoteCompute.current
-        let used = Set(recentLaunchStore.launches.map(\.image))
-        return AnalysisImageSuggestion.ranked(reports, current: config.isConfigured ? config.image : nil, used: used)
+        let history = remoteCompute.images.entries.map(\.image)
+        let used = Set(recentLaunchStore.launches.map(\.image)).union(history)
+        return AnalysisImageSuggestion.ranked(reports, current: config.isConfigured ? config.image : nil, used: used,
+                                              history: history)
     }
 
     func makeSuggestAnalysisImagesTool() -> SuggestAnalysisImagesTool {

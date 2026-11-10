@@ -49,7 +49,7 @@ extension AppState {
         GetComputeConfigTool(snapshot: { [weak self] in
             guard let self else {
                 return .init(isEnabled: false, image: "", cores: 0, ramGB: 0,
-                             registryHost: "", registryUsername: "", hasRegistrySecret: false)
+                             registryHost: "", registryUsername: "", hasRegistrySecret: false, recentImages: [])
             }
             return await MainActor.run {
                 let settings = self.aiComputeSettings.settings
@@ -60,7 +60,11 @@ extension AppState {
                     ramGB: settings.ram,
                     registryHost: settings.registryHost,
                     registryUsername: settings.username,
-                    hasRegistrySecret: settings.hasSecret)
+                    hasRegistrySecret: settings.hasSecret,
+                    recentImages: self.remoteCompute.images.listed(default: settings.image).map {
+                        .init(image: $0.image, isDefault: $0.isDefault,
+                              lastUsedISO: $0.lastUsed.map { SharedFormatters.iso8601.string(from: $0) })
+                    })
             }
         })
     }

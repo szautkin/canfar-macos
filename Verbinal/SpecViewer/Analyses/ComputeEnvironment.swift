@@ -37,11 +37,17 @@ final class ComputeEnvironment {
         /// The account's `~/.local` site packages changed: one may now hide
         /// the image's, or stand in for one missing.
         case userSiteChanged
+        /// Kept before a check was kept as the image its run went to: it may
+        /// be the check of the session's other image (found 2026-11-10).
+        case imageUnsure
     }
 
     struct Kept: Codable, Equatable, Sendable {
         var report: ComputeEnvReport
         var stale: Staleness?
+        /// True for a check kept as the image its run went to; nil for one
+        /// kept before that, which is not trusted.
+        var imageSure: Bool?
     }
 
     private(set) var kept: [String: Kept] = [:]
@@ -69,6 +75,7 @@ final class ComputeEnvironment {
         if checking.contains(image) { return .checking }
         guard let kept = kept[image] else { return .unverified }
         if let stale = kept.stale { return .stale(kept.report, stale) }
+        if kept.imageSure != true { return .stale(kept.report, .imageUnsure) }
         if let manifest, kept.report.packageManifest != manifest { return .stale(kept.report, .packageUpdated) }
         return .verified(kept.report)
     }
@@ -95,7 +102,7 @@ final class ComputeEnvironment {
 
     /// Keeps `report` as its image's, which no longer is stale.
     func record(_ report: ComputeEnvReport) {
-        kept[report.image] = Kept(report: report, stale: nil)
+        kept[report.image] = Kept(report: report, stale: nil, imageSure: true)
         save()
     }
 

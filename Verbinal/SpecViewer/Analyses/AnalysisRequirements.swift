@@ -103,12 +103,19 @@ struct AnalysisImageSuggestion: Equatable, Sendable {
     let isCurrent: Bool
     /// The first one listed, with everything present.
     var isRecommended = false
+    /// Its place among the images compute sessions ran on, the newest 0;
+    /// nil for one never used.
+    var usedRank: Int?
 
     /// The images whose package lists Image Discovery holds, ranked for the
     /// analyses — everything present; then the fewest missing; then newer
     /// versions of what is needed; then the ones the person has used — with
     /// the person's current image always among them.
-    static func ranked(_ reports: [ComputeEnvReport], current: String?, used: Set<String>) -> [AnalysisImageSuggestion] {
+    /// `history`: the images compute sessions have run on — listed too when
+    /// Image Discovery never looked inside them, so one used before is
+    /// always there to go back to.
+    static func ranked(_ reports: [ComputeEnvReport], current: String?, used: Set<String>,
+                       history: [String] = []) -> [AnalysisImageSuggestion] {
         let sorted = reports.sorted { a, b in
             if a.lacking != b.lacking { return a.lacking < b.lacking }
             let newer = Self.versions(a), older = Self.versions(b)
@@ -122,7 +129,22 @@ struct AnalysisImageSuggestion: Equatable, Sendable {
         if let current, !current.isEmpty, !listed.contains(where: { $0.image == current }) {
             listed.append(AnalysisImageSuggestion(image: current, report: nil, isCurrent: true))
         }
+        for image in history where !listed.contains(where: { $0.image == image }) {
+            listed.append(AnalysisImageSuggestion(image: image, report: nil, isCurrent: false))
+        }
+        for index in listed.indices { listed[index].usedRank = history.firstIndex(of: listed[index].image) }
         return listed
+    }
+
+    /// The image step's three groups: the person's own; those compute
+    /// sessions ran on, the newest first — always in sight, not among a few
+    /// hundred suggestions (2026-11-10); and the rest, as ranked.
+    static func groups(_ found: [AnalysisImageSuggestion])
+        -> (yours: [AnalysisImageSuggestion], usedBefore: [AnalysisImageSuggestion], suggested: [AnalysisImageSuggestion]) {
+        let yours = found.filter(\.isCurrent)
+        let usedBefore = found.filter { !$0.isCurrent && $0.usedRank != nil }.sorted { ($0.usedRank ?? 0) < ($1.usedRank ?? 0) }
+        let suggested = found.filter { !$0.isCurrent && $0.usedRank == nil }
+        return (yours, usedBefore, suggested)
     }
 
     /// Each requirement's version as numbers, in the list's order: what

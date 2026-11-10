@@ -40,6 +40,17 @@ final class RemoteComputeModel {
     let service: RemoteComputeService
 
     private(set) var snapshot: ComputeSnapshot?
+    /// The session has been read once, or tried: until then which image a
+    /// live session runs is not known, and readiness waits rather than
+    /// show the chosen image's for a moment (seen live, 2026-11-10).
+    private(set) var hasRead = false
+    /// The image a live session runs, as last read: what analyses and checks
+    /// run on while it runs, whatever Settings names.
+    var liveImage: String? {
+        guard let session = snapshot?.session, RunCodeContract.isLive(session.status) else { return nil }
+        let image = session.containerImage.trimmingCharacters(in: .whitespaces)
+        return image.isEmpty ? nil : image
+    }
     var tab: Tab = .run
     var selectedRunID: String?
     private(set) var output: Output = .none
@@ -101,6 +112,7 @@ final class RemoteComputeModel {
         } catch {
             if let attempt { change.finish(attempt, with: .failure(error)) }
         }
+        hasRead = true
     }
 
     /// A session was started or stopped — here or by an assistant: read it

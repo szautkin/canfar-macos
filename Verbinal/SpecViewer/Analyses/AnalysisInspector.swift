@@ -274,8 +274,7 @@ struct AnalysisInspector: View {
             if descriptor.engine.kind == .canfar {
                 // The image the session runs while there is one — it keeps what it
                 // started with — else the one it will start with (found live, 2026-11-09).
-                let running = appState.remoteComputeModel.snapshot?.session?.containerImage.trimmingCharacters(in: .whitespaces)
-                let image = running.flatMap { $0.isEmpty ? nil : $0 } ?? appState.remoteCompute.current.image
+                let image = appState.analysisImageNow
                 Text(String(localized: "On your compute session (\(GetReadySheet.shortName(image))); usually \(descriptor.usualSeconds.lowerBound)–\(descriptor.usualSeconds.upperBound) s once it is up, about 1–2 min more to start it."))
                     .font(.caption)
                     .foregroundStyle(.secondary)

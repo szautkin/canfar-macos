@@ -50,6 +50,9 @@ final class CanfarEngine: AnalysisEngine {
     static let maxProductBytes = 64 << 20
 
     let compute: RemoteComputeService
+    /// The image analyses run on now, as last read: the live session's,
+    /// else the one chosen — what availability is said about.
+    private let imageNow: @MainActor () -> String
     let files: any ComputeFiles
     let deployer: AnalysisDeployer?
     /// What is known of each image's environment (plan 55 2.4).
@@ -69,7 +72,9 @@ final class CanfarEngine: AnalysisEngine {
          environment: ComputeEnvironment, username: @escaping @MainActor () -> String,
          workplace: @escaping @MainActor () -> Workplace, sources: @escaping Sources, products: @escaping Products,
          dataURL: @escaping @MainActor () async -> String? = { nil }, userSite: (any ComputeFolderChanges)? = nil,
+         imageNow: (@MainActor () -> String)? = nil,
          waitStep: Duration = .milliseconds(250)) {
+        self.imageNow = imageNow ?? { compute.current.image }
         self.compute = compute
         self.files = files
         self.deployer = deployer
@@ -90,7 +95,7 @@ final class CanfarEngine: AnalysisEngine {
         guard let deployer else { return .blocked(.noEngine(.canfar)) }
         guard compute.isSignedIn else { return .blocked(.signedOut) }
         guard compute.current.isConfigured else { return .blocked(.noComputeImage) }
-        return environment.availability(of: descriptor, on: compute.current.image, manifest: deployer.manifestHash)
+        return environment.availability(of: descriptor, on: imageNow(), manifest: deployer.manifestHash)
     }
 
     func run(_ call: AnalysisCall) async throws -> AnalysisEnvelope {
@@ -104,8 +109,9 @@ final class CanfarEngine: AnalysisEngine {
         case .mac: folder = AnalysisRunFolder(workdir: "\(AnalysisRunFolder.scratch)/\(call.runID)", runID: call.runID)
         }
         try await deployer.ensureDeployed(user)
-        // Not yet checked, or no longer: the check rides with this run.
-        let image = compute.current.image
+        // Not yet checked, or no longer: the check rides with this run — of
+        // the image it runs on, the session's when one is up.
+        let image = await compute.imageForNextRun()
         await noteUserSiteChange(on: image, as: user)
         let withCheck = environment.needsCheck(image, manifest: deployer.manifestHash)
         if withCheck { environment.begin(image) }

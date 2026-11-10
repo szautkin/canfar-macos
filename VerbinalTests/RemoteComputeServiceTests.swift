@@ -135,6 +135,8 @@ final class RemoteComputeServiceTests: XCTestCase {
         let reusing = service(poll: .seconds(60))
         try await reusing.submit(request(), by: .agent)
         XCTAssertEqual(reusing.runs.find("r1")?.image, "images.canfar.net/p/compute:0")
+        XCTAssertEqual(reusing.images.entries.map(\.image), ["images.canfar.net/p/compute:0"],
+                       "the image used is remembered, to go back to (2026-11-10)")
         reusing.stopWatching()
 
         sessions = FakeComputeSessions()

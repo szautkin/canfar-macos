@@ -1303,6 +1303,27 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       more than 1 % of itself, with how much. Package 1.1.0, not yet released, changed in place; its
       69 tests passed on the compute image, and the run again gave the same stack, without it.
     - Spec Viewer's empty screen says it opens images and photometry too.
+  - **Recent compute images (the person, 2026-11-10: "a small history of the images used in the app"):**
+    - Decided (option a): the image the person enters in Settings ▸ AI Compute is the default, listed first;
+      a new person's stays empty — `verbinal-execution` is in a private registry, no default for everyone.
+    - `ComputeImageHistory`: the images sessions ran code on, newest first, at most five, each with when it
+      was last used; recorded where a run goes to a session; filled from the runs the first time. Its own
+      record on this Mac: the runs keep only their last fifty.
+    - Settings ▸ AI Compute: **Recent** beside the image — the default, then the others, each with when it
+      was used and "running now" for the session's; choosing one makes it the default. Under the image,
+      when the session runs another: it keeps it until stopped, and the next one starts on this image.
+    - Get Ready lists the images used before under the person's own, looked inside or not (they were
+      last among 276 suggestions); `get_compute_config` gives `recentImages`.
+  - **The image analyses run on now (found with the history, 2026-11-10):** a check asked the session up
+    — verbinal-execution:0.0.2 — but was kept as the image Settings named, openscience:latest: "Ready"
+    for an image nothing had run on. One rule now: the analyses run on the live session's image while
+    one runs, else on the one chosen. A check is kept as the image its run went to; readiness — Settings
+    ▸ Analyses, Get Ready, the CANFAR chip, availability, `get_compute_env`, `get_compute_state` — is said
+    about that image, and where it is not the chosen one, so: the session keeps its image until stopped,
+    the next starts on the chosen one. A report kept before this cannot say which image it was of: it is
+    stale (`imageUnsure`, "it may have been of another image") and the next analysis checks again. Until
+    the session is read, readiness says "Looking at your compute session…" rather than show the chosen
+    image's for a moment. Get Ready's steps scroll: a grown step cut its last line short.
     - The run's project went to this Mac: the projects waited on the storage sync's answer, which came
       at the sync's end, minutes on. The sync now says it at its first request, and a run's project
       waits for it a little (seen live: `hasStorage` known while the sync still ran).

@@ -20,9 +20,17 @@ struct ComputeAnalysesSection: View {
         let analyses = appState.analyses
         let config = appState.remoteCompute.current
         let manifest = analyses.canfar.deployer?.manifestHash
-        let state = analyses.environment.state(of: config.image, manifest: manifest)
+        let image = appState.analysisImageNow
+        let state = analyses.environment.state(of: image, manifest: manifest)
         Section {
-            summary(state, signedIn: !appState.username.isEmpty, configured: config.isConfigured)
+            if !appState.analysisImageKnown {
+                Self.lookingAtSession
+            } else {
+                if config.isConfigured, image != config.image {
+                    Text(Self.aboutNow(image)).font(.caption).foregroundStyle(.secondary)
+                }
+                summary(state, signedIn: !appState.username.isEmpty, configured: config.isConfigured)
+            }
             if let report = Self.report(of: state) {
                 DisclosureGroup(isExpanded: $showsPackages) {
                     ForEach(report.requirements, id: \.name) { requirement in
@@ -64,9 +72,9 @@ struct ComputeAnalysesSection: View {
                 .foregroundStyle(.secondary)
         }
         // Said here, not only at the next run: a check the user site has changed since no longer holds.
-        .task(id: config.image) {
+        .task(id: image) {
             guard !appState.username.isEmpty, config.isConfigured else { return }
-            await analyses.canfar.noteUserSiteChange(on: config.image, as: appState.username)
+            await analyses.canfar.noteUserSiteChange(on: image, as: appState.username)
         }
     }
 
@@ -138,11 +146,28 @@ struct ComputeAnalysesSection: View {
         }
     }
 
+    /// Said while the session is read, before readiness can name its image.
+    static var lookingAtSession: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text("Looking at your compute session…")
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+
+    /// Said above readiness when it is the session's image's, not the one
+    /// chosen: the analyses run on it while it runs.
+    static func aboutNow(_ image: String) -> String {
+        String(localized: "About \(ComputeImageHistory.shortName(image)), the image your compute session runs now.")
+    }
+
     static func said(_ why: ComputeEnvironment.Staleness) -> String {
         switch why {
         case .packageUpdated: String(localized: "Verbinal's analysis package has changed since")
         case .importFailed: String(localized: "a run failed to import a package since")
         case .userSiteChanged: String(localized: "the packages in your ~/.local changed since")
+        case .imageUnsure: String(localized: "it may have been of another image")
         }
     }
 

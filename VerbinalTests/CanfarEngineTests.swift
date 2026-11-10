@@ -314,6 +314,29 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertEqual(arc.removed, [folder], "its scratch removed after it")
     }
 
+    /// Seen live, 2026-11-10: the session ran verbinal-execution while
+    /// Settings named openscience, and the check was kept as openscience's
+    /// — "Ready" for an image nothing had run on. It is the session's image.
+    func testACheckIsKeptAsTheImageItRanOnNotTheOneInSettings() async throws {
+        let running = "images.canfar.net/p/compute:0"
+        compute = RemoteComputeService(
+            runs: ComputeRunStore(persistence: nil),
+            sessions: FakeComputeSessions([.compute(id: "s1", status: "Running", image: running)]), files: arc,
+            username: { [unowned self] in user }, configuration: { [unowned self] in .init(image: image, cores: 2, ram: 8) },
+            registryAuth: { nil }, pollInterval: .milliseconds(10))
+        let next = await compute.imageForNextRun()
+        XCTAssertEqual(next, running)
+        arc.answer = { _, _ in
+            .printing(ComputeEnvironmentTests.liveCheck.replacingOccurrences(of: ComputeEnvironmentTests.liveManifest,
+                                                                             with: self.package.manifestHash))
+        }
+        let report = try await engine().verify()
+        XCTAssertEqual(report.image, running)
+        XCTAssertEqual(environment.state(of: running, manifest: package.manifestHash), .verified(report))
+        XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .unverified,
+                       "the image in Settings was not checked")
+    }
+
     // MARK: - Before anything is sent
 
     func testABandInAnotherUnitIsTheSpectrumsAndABandOffItIsRefused() async throws {

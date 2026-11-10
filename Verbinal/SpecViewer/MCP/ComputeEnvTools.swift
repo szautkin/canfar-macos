@@ -199,7 +199,8 @@ extension AppState {
         var rows: [(AnalysisDescriptor, AnalysisAvailability)] = []
         for descriptor in runner.catalog.all { rows.append((descriptor, await runner.availability(of: descriptor))) }
         let config = remoteCompute.current
-        return ComputeEnvTools.output(image: config.isConfigured ? config.image : nil, signedIn: !username.isEmpty,
+        // The image analyses run on now: the live session's, else the one chosen.
+        return ComputeEnvTools.output(image: config.isConfigured ? analysisImageNow : nil, signedIn: !username.isEmpty,
                                       environment: analyses.environment,
                                       manifest: analyses.canfar.deployer?.manifestHash, analyses: rows)
     }
@@ -231,7 +232,7 @@ extension AppState {
         let config = remoteCompute.current
         guard config.isConfigured, !config.image.isEmpty else { return nil }
         let environment = analyses.environment
-        switch environment.state(of: config.image, manifest: analyses.canfar.deployer?.manifestHash) {
+        switch environment.state(of: analysisImageNow, manifest: analyses.canfar.deployer?.manifestHash) {
         case .unverified:
             return "unverified: never checked on this image; the first CANFAR analysis checks it in its own request, verify_compute_env now"
         case .checking:

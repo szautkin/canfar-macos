@@ -22,11 +22,20 @@ struct GetComputeConfigTool: JSONReadTool {
         let registryHost: String
         let registryUsername: String
         let hasRegistrySecret: Bool
+        /// The images sessions have run on: the default first, then the
+        /// newest first, at most five more.
+        let recentImages: [RecentImage]
+    }
+
+    struct RecentImage: Encodable, Sendable, Equatable {
+        let image: String
+        let isDefault: Bool
+        let lastUsedISO: String?
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_compute_config",
-        description: "The Settings ▸ AI Compute configuration that gates `run_code` / `start_compute`: whether compute is enabled, the container image, default cores/RAM, and the private-registry host/username (the secret itself is never returned — only whether one is stored). Read-only; changing these stays a user decision in Settings.",
+        description: "The Settings ▸ AI Compute configuration that gates `run_code` / `start_compute`: whether compute is enabled, the container image, default cores/RAM, and the private-registry host/username (the secret itself is never returned — only whether one is stored), and `recentImages`: the images sessions have run on, the default first, each with when it was last used. Read-only; changing these stays a user decision in Settings, where Recent beside the image goes back to one.",
         schema: #"""
         {
           "type": "object",
