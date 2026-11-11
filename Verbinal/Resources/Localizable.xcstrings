@@ -470,12 +470,32 @@
         }
       }
     },
+    "Cape Town, South Africa" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Cap, Afrique du Sud"
+          }
+        }
+      }
+    },
     "Catalogues (VizieR and Sesame)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catalogues (VizieR et Sesame)"
+          }
+        }
+      }
+    },
+    "CDS (second address)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CDS (seconde adresse)"
           }
         }
       }
@@ -956,6 +976,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Grille"
+          }
+        }
+      }
+    },
+    "Harvard, USA" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Harvard, États-Unis"
           }
         }
       }
@@ -2130,6 +2160,16 @@
         }
       }
     },
+    "Strasbourg, France" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strasbourg, France"
+          }
+        }
+      }
+    },
     "Takes %lld to %lld" : {
       "localizations" : {
         "fr" : {
@@ -2646,6 +2686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temps (MJD)"
+          }
+        }
+      }
+    },
+    "Tokyo, Japan" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tokyo, Japon"
           }
         }
       }

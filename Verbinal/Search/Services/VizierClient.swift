@@ -82,6 +82,49 @@ struct VizierClient: Sendable {
             "No VizieR mirror answered — \(tried.joined(separator: "; ")). Try again later; Settings ▸ Endpoints ▸ Catalogues lists the mirrors, and you can add one.")
     }
 
+    // MARK: - Check Now
+
+    /// One mirror's check: a known cone through the very path a search takes.
+    struct Check: Sendable, Equatable {
+        let id: String
+        let name: String
+        let answered: Bool
+        let seconds: Double?
+        /// What went wrong, in the service's words; nil when Vega came back.
+        let problem: String?
+    }
+
+    /// Settings ▸ Endpoints ▸ Catalogues ▸ Check Now, and check_catalogue_mirrors:
+    /// Vega in the Bright Star Catalogue from each mirror switched on, at once.
+    static func check(_ mirrors: [CatalogueMirror], tap: TAPClient = TAPClient(), session: URLSession = .shared) async -> [Check] {
+        let asked = mirrors.filter { $0.enabled && ($0.tapSyncURL != nil || $0.asu != nil) }
+        let vega = VizierASU.Cone(catalogue: "V/50/catalog", raDeg: 279.2347, decDeg: 38.7837, radiusDeg: 60.0 / 3600,
+                                  raColumn: "RAJ2000", decColumn: "DEJ2000", columns: ["HR", "Name"], maxRec: 5)
+        let found = await withTaskGroup(of: Check.self) { group in
+            for mirror in asked {
+                group.addTask {
+                    var client = VizierClient(tap: tap, mirrors: { [mirror] })
+                    client.session = session
+                    let start = Date()
+                    do {
+                        let answer = try await client.cone(vega)
+                        let seconds = Date().timeIntervalSince(start)
+                        return Check(id: mirror.id, name: mirror.name, answered: !answer.rows.isEmpty, seconds: seconds,
+                                     problem: answer.rows.isEmpty ? "answered, but without Vega" : nil)
+                    } catch {
+                        return Check(id: mirror.id, name: mirror.name, answered: false, seconds: nil,
+                                     problem: error.localizedDescription)
+                    }
+                }
+            }
+            var all: [Check] = []
+            for await check in group { all.append(check) }
+            return all
+        }
+        // In the person's order, as the list shows them.
+        return asked.compactMap { mirror in found.first { $0.id == mirror.id } }
+    }
+
     /// A mirror whose cone search is not there, or not working: the next is asked.
     struct MirrorUnavailable: Error, LocalizedError {
         let why: String

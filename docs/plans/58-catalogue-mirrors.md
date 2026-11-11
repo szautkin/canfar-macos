@@ -207,6 +207,33 @@ The app checks again from the Mac before NAOJ or China-VO is listed.
 | D5 | A mirror that does not hold a catalogue (large ones such as Gaia DR3 may not be everywhere) | "No such catalogue" from a mirror other than CDS moves on to the next. From CDS it stops. |
 | D6 | Which release | 1.4.3, with plan 55: its F and K templates and its photometry wait on VizieR. |
 
+## Review, 2026-11-11 (the person: "review tools mcp description… 100% covered, all translations… guidance for datalink")
+
+- **Parity of the Catalogues view, now complete.** Three gaps were closed:
+  - Remove (a mirror the person added) and Restore Defaults had no tool: `set_catalogue_mirrors` now takes
+    `remove` (the app's own are refused, with "disable" said) and `restoreDefaults`.
+  - Check Now's real cone had no tool: `check_catalogue_mirrors` runs `VizierClient.check`, which the
+    button runs too.
+  - A mirror's state had no time: `get_endpoints` now gives `since`.
+  - Every control now has its row in `docs/agent-ui-parity.md`.
+- **French.** All 45 user-facing literals of the new and changed views were checked against the
+  catalogue, and all have French. The shipped mirrors' names and places were data, shown in English: they
+  now go through the catalogue ("Harvard, États-Unis", "Le Cap, Afrique du Sud", "CDS (seconde
+  adresse)"). A mirror the person adds keeps the name they typed.
+- **Descriptions:**
+  - `resolve_target` now says Sesame answers when CADC's resolver cannot, and `service` says which did.
+  - `get_service_health` said cone searches fail when CDS is down; it now says the next mirror is asked.
+  - `vizier_cone_search` says values come as the serving mirror writes them, decimal from TAP and the
+    catalogue's own format from the others.
+  - `search_observations` names the collections kept elsewhere, and the slow collection-only queries.
+  - `download_observation` says DataLink's address may be the collection's own archive.
+  - `find_spectrum_files` marks such a file `elsewhere`, not "unread", and says what to do.
+  - `get_data_links` says never to build a `/data/pub` URL for such a file.
+  - The overview (`describe_app`) is updated to match.
+- **The person's guides:** amendments to `cds_vizier_queries` (mirrors, Sesame, collections kept
+  elsewhere) and to `canfar_storage_and_network_facts` (where a file is, measured) were proposed. They
+  wait in Pending, as every change to what assistants are told does.
+
 ## Live cases
 
 **Live, 2026-11-11, after the person's rebuild, with CDS still down:**

@@ -138,14 +138,18 @@ struct DescribeAppTool: JSONReadTool {
         OGLE/ASAS-SN/ZTF for general transients, etc.), at CDS or the
         first of the person's mirrors that answers (CfA, IDIA, …);
         `servedBy` says which. Public, no auth, returns parsed rows.
-        `get_endpoints.catalogueMirrors` lists the mirrors;
-        `set_catalogue_mirrors` proposes a change to them.
+        `get_endpoints.catalogueMirrors` lists the mirrors and how each
+        has been answering; `check_catalogue_mirrors` asks each for a real
+        cone; `set_catalogue_mirrors` proposes a change to them.
       * `resolve_target` — name → coordinates via the CADC resolver, and
         Sesame at the mirrors when it cannot place a name.
       * `get_observation_caom2` — full CAOM-2 metadata document for an
         observation by publisher_id (`ivo://...`).
       * `get_data_links` — preview / thumbnail / file URLs for an
-        observation.
+        observation. Some collections are catalogued at CADC but kept at
+        their own archive (SDSS at sdss.org, TESS at MAST): their files'
+        addresses are DataLink's, on that archive, with `atCADC: false`
+        and a `note` — never build a `/data/pub` URL for them.
       * `list_recent_searches`, `list_saved_queries`, `get_saved_query`.
       * `list_workflows`, `get_workflow`.
       * `list_downloaded_observations`, `get_downloaded_observation`,
@@ -175,6 +179,37 @@ struct DescribeAppTool: JSONReadTool {
       * `get_session_log`, `explain_log_entry`, `list_session_logs` —
         what happened while you are connected, why, and how long; see
         "When something is slow or fails" below.
+
+    ## Where the data is — CADC, other archives, catalogues
+
+      * **CADC does not keep every collection it catalogues.** Measured
+        2026-11-11, one science file per collection: CADC serves
+        `cadc:`, `gemini:`, `mast:HST`, `mast:JWST`, `esa:` (Euclid),
+        `casda:` (RACS) and `nrao:` (VLASS) files; SDSS's are at
+        sdss.org, TESS's at MAST, NOAO's and LSST DP1's elsewhere, and
+        CHANDRA has no DataLink. Search finds their rows all the same.
+      * **Ask `get_data_links` where a file is; never build the URL.**
+        Its `downloadURL` is CADC's when CADC keeps the file, else
+        DataLink's on that archive, with `atCADC` and a `note`; a
+        `/data/pub` URL made from an `sdss:` URI answers 404. Inside
+        `run_code`, fetch that URL with Python's urllib (curl and wget
+        are not installed), straight to the session's storage.
+      * **Catalogues: VizieR at CDS or a mirror.** `vizier_cone_search`
+        asks CDS, then the person's mirrors (Settings ▸ Endpoints ▸
+        Catalogues: CfA, IDIA, …), each for 15 s while others remain;
+        one that failed is asked last next time. `servedBy` and `tried`
+        say who answered and who did not. Values are as the serving
+        mirror writes them (decimal from CDS's TAP, the catalogue's own
+        format elsewhere); each row's separation, sep_arcsec, is the same
+        either way. A very
+        large catalogue (Gaia DR3) may be missing from a mirror, which
+        is then passed over.
+      * **Names:** `resolve_target` asks CADC's resolver, and Sesame at
+        the mirrors when it cannot place a name; `service` says which.
+      * **The mirrors:** `get_endpoints.catalogueMirrors` (order, switch,
+        `state`, `since`), `check_catalogue_mirrors` (a real cone from
+        each), `set_catalogue_mirrors` (proposes a change; the person
+        decides, by the kind "Verbinal's settings").
 
     ## Write surface — what the person allows, kind by kind
 

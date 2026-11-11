@@ -24,10 +24,12 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
     }
 
     struct Args: Decodable, Sendable {
-        let order: [String]?
-        let enable: [String]?
-        let disable: [String]?
-        let add: [NewMirror]?
+        var order: [String]?
+        var enable: [String]?
+        var disable: [String]?
+        var add: [NewMirror]?
+        var remove: [String]?
+        var restoreDefaults: Bool?
     }
 
     struct Payload: Codable, Sendable, Equatable {
@@ -35,11 +37,13 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
         let enable: [String]
         let disable: [String]
         let add: [NewMirror]
+        var remove: [String] = []
+        var restoreDefaults = false
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_catalogue_mirrors",
-        description: "Propose a change to the VizieR and Sesame mirrors catalogue searches ask (Settings ▸ Endpoints ▸ Catalogues): `order`, the ids from get_endpoints' `catalogueMirrors` first-asked first (the rest keep their order after them); `enable` and `disable`, ids to switch; `add`, a mirror of the person's own (`name`, `vizier`: its https …/viz-bin address, `sesame` if it has one), asked after the others. Use it when one mirror keeps failing (get_service_health, `tried` in vizier_cone_search) and another answers.",
+        description: "Propose a change to the VizieR and Sesame mirrors catalogue searches ask, as Settings ▸ Endpoints ▸ Catalogues does: `order`, the ids from get_endpoints' `catalogueMirrors`, first-asked first (the rest keep their order after them) — the list's up and down arrows; `enable` and `disable`, ids to switch on or off; `add`, a mirror of the person's own (`name`, `vizier`: its https …/viz-bin address, `sesame` if it has one), asked after the others — Add Mirror…; `remove`, ids of mirrors the person added (the app's own are switched off instead); `restoreDefaults`, the app's own list, as shipped. Use it when a mirror keeps failing (check_catalogue_mirrors, `tried` in vizier_cone_search) and another answers.",
         schema: #"""
         {
           "type": "object",
@@ -47,6 +51,8 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
             "order":   { "type": "array", "items": { "type": "string" }, "description": "Mirror ids, the first asked first." },
             "enable":  { "type": "array", "items": { "type": "string" } },
             "disable": { "type": "array", "items": { "type": "string" } },
+            "remove":  { "type": "array", "items": { "type": "string" }, "description": "Ids of mirrors the person added." },
+            "restoreDefaults": { "type": "boolean", "description": "The app's own list, as shipped; applied first." },
             "add": {
               "type": "array",
               "items": {
@@ -70,14 +76,21 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
     var current: @Sendable () -> [CatalogueMirror] = { LiveMirrors.shared.current }
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let payload = Payload(order: args.order ?? [], enable: args.enable ?? [], disable: args.disable ?? [], add: args.add ?? [])
-        guard !(payload.order.isEmpty && payload.enable.isEmpty && payload.disable.isEmpty && payload.add.isEmpty) else {
-            throw ToolFailureReason.invalidArgument("nothing to change: give order, enable, disable or add")
+        let payload = Payload(order: args.order ?? [], enable: args.enable ?? [], disable: args.disable ?? [], add: args.add ?? [],
+                              remove: args.remove ?? [], restoreDefaults: args.restoreDefaults ?? false)
+        guard !(payload.order.isEmpty && payload.enable.isEmpty && payload.disable.isEmpty && payload.add.isEmpty
+                && payload.remove.isEmpty && !payload.restoreDefaults) else {
+            throw ToolFailureReason.invalidArgument("nothing to change: give order, enable, disable, add, remove or restoreDefaults")
         }
-        let known = Set(current().map(\.id))
-        let unknown = (payload.order + payload.enable + payload.disable).filter { !known.contains($0) }
+        let mirrors = current()
+        let known = Set((payload.restoreDefaults ? CatalogueMirror.defaults : mirrors).map(\.id))
+        let unknown = (payload.order + payload.enable + payload.disable + payload.remove).filter { !known.contains($0) }
         guard unknown.isEmpty else {
             throw ToolFailureReason.invalidArgument("no mirror \(unknown.joined(separator: ", ")): get_endpoints lists their ids")
+        }
+        let builtIn = payload.remove.filter { id in mirrors.first { $0.id == id }?.builtIn == true }
+        guard builtIn.isEmpty else {
+            throw ToolFailureReason.invalidArgument("\(builtIn.joined(separator: ", ")) came with the app: switch it off with `disable` instead")
         }
         for mirror in payload.add {
             guard mirror.vizier.lowercased().hasPrefix("https://"), mirror.sesame.map({ $0.lowercased().hasPrefix("https://") }) ?? true else {
@@ -89,6 +102,8 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
 
     static func summary(_ payload: Payload) -> String {
         var said: [String] = []
+        if payload.restoreDefaults { said.append("restore the app's own list") }
+        if !payload.remove.isEmpty { said.append("remove \(payload.remove.joined(separator: ", "))") }
         if !payload.order.isEmpty { said.append("ask \(payload.order.joined(separator: ", ")) first") }
         if !payload.enable.isEmpty { said.append("switch on \(payload.enable.joined(separator: ", "))") }
         if !payload.disable.isEmpty { said.append("switch off \(payload.disable.joined(separator: ", "))") }
@@ -98,7 +113,8 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
 
     /// The list once the change is made, from the list as it is then.
     static func applied(_ payload: Payload, to mirrors: [CatalogueMirror]) -> [CatalogueMirror] {
-        var list = mirrors
+        var list = payload.restoreDefaults ? CatalogueMirror.defaults : mirrors
+        list.removeAll { mirror in payload.remove.contains(mirror.id) && !mirror.builtIn }
         for mirror in payload.add {
             let id = "mine-" + mirror.name.lowercased().filter { $0.isLetter || $0.isNumber }
             guard !list.contains(where: { $0.id == id }) else { continue }
@@ -128,5 +144,43 @@ struct SetCatalogueMirrorsApplier: ProposalApplier {
                           why: SetCatalogueMirrorsTool.summary(payload))
             activity.append(.applied(proposal: proposal, kind: kind))
         }
+    }
+}
+
+// MARK: - check_catalogue_mirrors
+
+/// Settings ▸ Endpoints ▸ Catalogues ▸ Check Now: Vega in the Bright Star
+/// Catalogue from each mirror switched on, through the path a search takes.
+struct CheckCatalogueMirrorsTool: JSONReadTool {
+    typealias Args = EmptyArgs
+
+    struct Output: Encodable, Sendable {
+        let mirrors: [Mirror]
+
+        struct Mirror: Encodable, Sendable {
+            let id: String
+            let name: String
+            let answered: Bool
+            let seconds: Double?
+            let problem: String?
+        }
+    }
+
+    let definition = AIToolDefinition.withStaticSchema(
+        name: "check_catalogue_mirrors",
+        description: "Check each VizieR mirror switched on, as Settings ▸ Endpoints ▸ Catalogues ▸ Check Now does: one known cone (Vega in the Bright Star Catalogue, V/50) asked of each at once, through the very path vizier_cone_search takes — TAP at CDS, VizieR's own interface at the others. Each says whether it answered, in how many seconds, or what went wrong. A mirror switched off is not asked. Its requests count toward each mirror's state in get_endpoints. Read-only.",
+        schema: #"""
+        { "type": "object", "properties": {}, "additionalProperties": false }
+        """#
+    )
+
+    var mirrors: @Sendable () -> [CatalogueMirror] = { LiveMirrors.shared.current }
+    var check: @Sendable ([CatalogueMirror]) async -> [VizierClient.Check] = { await VizierClient.check($0) }
+
+    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
+        Output(mirrors: await check(mirrors()).map {
+            Output.Mirror(id: $0.id, name: $0.name, answered: $0.answered,
+                          seconds: $0.seconds.map { ($0 * 10).rounded() / 10 }, problem: $0.problem)
+        })
     }
 }

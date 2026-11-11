@@ -132,6 +132,29 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertTrue(out.note.contains("open_spectrum"), out.note)
     }
 
+    /// An SDSS plane: CADC catalogues its file but does not keep it, so its
+    /// headers are not read here — said as such, not "unread" (plan 58 review).
+    func testAFileKeptElsewhereIsSaidToBe() async throws {
+        let artifact = CAOM2Observation.Artifact(uri: "sdss:sdss/spectro/redux/26/spectra/0520/spec-0520-52288-0266.fits",
+                                                 productType: "science", releaseType: "data", contentLength: nil,
+                                                 contentType: nil, contentChecksum: nil)
+        let plane = CAOM2Observation.Plane(productID: "spec-0520-52288-0266", creatorID: nil, metaRelease: nil, dataRelease: nil,
+                                           dataProductType: "spectrum", calibrationLevel: 2, provenance: nil, metrics: nil,
+                                           quality: nil, position: nil, energy: nil, time: nil, polarization: nil,
+                                           artifacts: [artifact])
+        let observation = CAOM2Observation(collection: "SDSS", observationID: "spec-0520-52288-0266", observationType: nil,
+                                           intent: nil, sequenceNumber: nil, metaRelease: nil, algorithm: nil, proposal: nil,
+                                           target: nil, telescope: nil, instrument: nil, environment: nil, planes: [plane])
+        let tool = FindSpectrumFilesTool(
+            fetch: { _ in observation },
+            find: { _, _ in [.init(artifact: artifact, plane: plane.productID, content: .nothing)] },
+            kept: { _, _ in false })
+        let out = try await tool.handle(.init(publisher_id: "ivo://cadc.nrc.ca/SDSS?spec-0520-52288-0266/spec-0520-52288-0266",
+                                              row: nil), context: context)
+        XCTAssertEqual(out.files.map(\.holds), ["elsewhere"])
+        XCTAssertTrue(out.note.contains("get_data_links"), out.note)
+    }
+
     /// A cube's circle mark: its region's mean spectrum, sent as the mark's
     /// Send Its Spectrum to Spec Viewer sends it.
     func testACubeRegionsMeanSpectrumGoesToSpecViewer() async throws {

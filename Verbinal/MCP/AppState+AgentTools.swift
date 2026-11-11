@@ -308,6 +308,7 @@ extension AppState {
         // Recent-searches writes — the side panel's rename/remove/clear.
         tools.append(RenameRecentSearchTool())
         tools.append(SetCatalogueMirrorsTool())
+        tools.append(CheckCatalogueMirrorsTool())
         tools.append(RemoveRecentSearchTool())
         tools.append(ClearRecentSearchesTool())
 

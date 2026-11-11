@@ -238,6 +238,8 @@ struct GetEndpointsTool: JSONReadTool {
             let builtIn: Bool
             /// "answering", "failing" or "unknown", from Verbinal's own requests.
             let state: String
+            /// Since when it has been answering or failing; nil when not asked lately.
+            let since: String?
 
             init(_ mirror: CatalogueMirror) {
                 id = mirror.id
@@ -248,10 +250,11 @@ struct GetEndpointsTool: JSONReadTool {
                 sesame = mirror.sesame
                 enabled = mirror.enabled
                 builtIn = mirror.builtIn
-                state = switch VizierClient.ledgerState(mirror) {
-                case .answering: "answering"
-                case .failing: "failing"
-                case .unknown: "unknown"
+                let iso = ISO8601DateFormatter()
+                switch VizierClient.ledgerState(mirror) {
+                case .answering(let at): state = "answering"; since = iso.string(from: at)
+                case .failing(let at): state = "failing"; since = at == .distantPast ? nil : iso.string(from: at)
+                case .unknown: state = "unknown"; since = nil
                 }
             }
         }

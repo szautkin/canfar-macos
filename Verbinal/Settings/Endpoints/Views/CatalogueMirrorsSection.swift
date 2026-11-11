@@ -66,10 +66,10 @@ struct CatalogueMirrorsSection: View {
             Toggle(isOn: Binding(get: { mirror.enabled }, set: { store.setEnabled($0, id: mirror.id) })) {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
-                        Text(mirror.name)
+                        Text(said(mirror.name, mirror))
                         ForEach(offers(mirror), id: \.self) { badge($0) }
                     }
-                    Text(mirror.place.isEmpty ? (mirror.coneHost ?? "") : "\(mirror.place) · \(mirror.coneHost ?? mirror.sesameHost ?? "")")
+                    Text(mirror.place.isEmpty ? (mirror.coneHost ?? "") : "\(said(mirror.place, mirror)) · \(mirror.coneHost ?? mirror.sesameHost ?? "")")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -94,6 +94,11 @@ struct CatalogueMirrorsSection: View {
             }
         }
         .buttonStyle(.borderless)
+    }
+
+    /// The app's own mirrors in the person's language; theirs as they typed it.
+    private func said(_ text: String, _ mirror: CatalogueMirror) -> String {
+        mirror.builtIn ? String(localized: String.LocalizationValue(text)) : text
     }
 
     private func offers(_ mirror: CatalogueMirror) -> [String] {
@@ -134,31 +139,20 @@ struct CatalogueMirrorsSection: View {
     private func check() {
         checking = true
         checked = [:]
-        let mirrors = store.mirrors.filter { $0.enabled && ($0.tapSyncURL != nil || $0.asu != nil) }
+        let mirrors = store.mirrors
         Task {
-            await withTaskGroup(of: (String, Bool, String).self) { group in
-                for mirror in mirrors {
-                    group.addTask {
-                        let client = VizierClient(tap: TAPClient(), mirrors: { [mirror] })
-                        let start = Date()
-                        do {
-                            let answer = try await client.cone(VizierASU.Cone(
-                                catalogue: "V/50/catalog", raDeg: 279.2347, decDeg: 38.7837, radiusDeg: 60 / 3600,
-                                raColumn: "RAJ2000", decColumn: "DEJ2000", columns: ["HR", "Name"], maxRec: 5))
-                            let seconds = Date().timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)))
-                            return answer.rows.isEmpty
-                                ? (mirror.id, false, String(localized: "Answered, but without Vega: \(seconds) s"))
-                                : (mirror.id, true, String(localized: "Answered in \(seconds) s"))
-                        } catch {
-                            return (mirror.id, false, String(localized: "Did not answer: \(error.localizedDescription)"))
-                        }
-                    }
+            let results = await VizierClient.check(mirrors)
+            await MainActor.run {
+                for result in results {
+                    let seconds = (result.seconds ?? 0).formatted(.number.precision(.fractionLength(1)))
+                    checked[result.id] = result.answered
+                        ? (true, String(localized: "Answered in \(seconds) s"))
+                        : (false, result.seconds != nil
+                            ? String(localized: "Answered, but without Vega: \(seconds) s")
+                            : String(localized: "Did not answer: \(result.problem ?? "")"))
                 }
-                for await (id, ok, words) in group {
-                    await MainActor.run { checked[id] = (ok, words) }
-                }
+                checking = false
             }
-            await MainActor.run { checking = false }
         }
     }
 }

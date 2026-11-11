@@ -34,7 +34,7 @@ struct ResolveTargetTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "resolve_target",
-        description: "Look up a target name (e.g. 'M31', 'NGC 1234', 'HD 209458') and return its coordinates plus type/morphology. `objectType` is a noisy Simbad/NED passthrough (M31 is often labelled AGN) — prefer `raDeg`/`decDeg`. Service defaults to 'all'.",
+        description: "Look up a target name (e.g. 'M31', 'NGC 1234', 'HD 209458') and return its coordinates plus type/morphology, from CADC's resolver, which asks SIMBAD, NED and VizieR. When it cannot place the name — its SIMBAD is at CDS, and degrades with it — Sesame at the person's catalogue mirrors is asked (for all, simbad or vizier; not for ned alone). `service` says which answered: \"ned(ned.ipac.caltech.edu)\", or \"Sesame at CfA, by Simbad\". `objectType` is a noisy Simbad/NED passthrough (M31 is often labelled AGN) — prefer `raDeg`/`decDeg`. Service defaults to 'all'.",
         schema: #"""
         {
           "type": "object",

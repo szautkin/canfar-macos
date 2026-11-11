@@ -275,7 +275,12 @@ every later agent is told; **read** = pure data.
 | Local file-browser panel: open file | `open_local_file` (optional `viewer` skips Open as…) | live |
 | Settings ▸ Endpoints (effective URLs) | `get_endpoints` | read |
 | Settings ▸ Endpoints ▸ Catalogues (VizieR and Sesame mirrors: order, switches, add) | `get_endpoints` (`catalogueMirrors`), `set_catalogue_mirrors` | read; write, "Verbinal's settings", asks by default |
-| Settings ▸ Endpoints ▸ Catalogues ▸ Check Now | `get_service_health` (the person's mirrors) | read |
+| Settings ▸ Endpoints ▸ Catalogues ▸ each mirror's state ("Answering, last at…", "Not answering since…") | `get_endpoints` (`catalogueMirrors[].state`, `since`) | read |
+| Settings ▸ Endpoints ▸ Catalogues ▸ switch, ▲ ▼ | `set_catalogue_mirrors` (`enable`, `disable`, `order`) | write, "Verbinal's settings" |
+| Settings ▸ Endpoints ▸ Catalogues ▸ Add Mirror… (sheet "Add a Catalogue Mirror") | `set_catalogue_mirrors` (`add`); `open_ui` opens the sheet | write, "Verbinal's settings" |
+| Settings ▸ Endpoints ▸ Catalogues ▸ Remove (a mirror the person added; dialog "Remove a Catalogue Mirror?") | `set_catalogue_mirrors` (`remove`) | write, "Verbinal's settings" |
+| Settings ▸ Endpoints ▸ Catalogues ▸ Restore Defaults | `set_catalogue_mirrors` (`restoreDefaults`) | write, "Verbinal's settings" |
+| Settings ▸ Endpoints ▸ Catalogues ▸ Check Now | `check_catalogue_mirrors` (the same cone, the same path); `get_service_health` probes each mirror's address | read |
 | Settings ▸ AI Compute | `get_compute_config` | read |
 | Research module (downloads, notes, open in viewer, export) | pre-existing batch | mixed |
 | Save to Research (Search detail, row menu) — no file | `save_observation_to_research` | write |

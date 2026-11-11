@@ -67,4 +67,45 @@ final class CatalogueMirrorToolsTests: XCTestCase {
         XCTAssertEqual(store.live.current.first?.id, "idia", "the next search follows")
         XCTAssertEqual(CatalogueMirrorStore(userDefaults: defaults, live: LiveMirrors()).mirrors.first?.id, "idia", "kept")
     }
+
+    // MARK: - Every control of the Catalogues view has its tool (plan 58 review)
+
+    func testRemoveIsForThePersonsOwnAndRestoreGivesTheAppsList() async throws {
+        var mine = CatalogueMirror(id: "mine-x", name: "X", place: "", asu: "https://vizier.example.org/viz-bin")
+        mine.enabled = true
+        let now = CatalogueMirror.defaults + [mine]
+        let tool = SetCatalogueMirrorsTool(current: { now })
+        do {
+            _ = try await tool.plan(.init(order: nil, enable: nil, disable: nil, add: nil, remove: ["cfa"], restoreDefaults: nil),
+                                    context: context())
+            XCTFail("the app's own is switched off, not removed")
+        } catch {
+            XCTAssertTrue("\(error)".contains("disable"), "\(error)")
+        }
+        let removed = SetCatalogueMirrorsTool.applied(.init(order: [], enable: [], disable: [], add: [], remove: ["mine-x"]), to: now)
+        XCTAssertFalse(removed.contains { $0.id == "mine-x" })
+        var changed = CatalogueMirror.defaults
+        changed[2].enabled = false
+        let restored = SetCatalogueMirrorsTool.applied(.init(order: [], enable: [], disable: [], add: [], restoreDefaults: true),
+                                                       to: changed + [mine])
+        XCTAssertEqual(restored, CatalogueMirror.defaults)
+        XCTAssertEqual(SetCatalogueMirrorsTool.summary(.init(order: [], enable: [], disable: [], add: [], remove: ["mine-x"],
+                                                             restoreDefaults: true)),
+                       "Catalogue mirrors: restore the app's own list; remove mine-x")
+    }
+
+    func testCheckNowHasItsTool() async throws {
+        let tool = CheckCatalogueMirrorsTool(
+            mirrors: { CatalogueMirror.defaults },
+            check: { mirrors in
+                mirrors.filter(\.enabled).map {
+                    VizierClient.Check(id: $0.id, name: $0.name, answered: $0.id == "cfa", seconds: $0.id == "cfa" ? 0.4567 : nil,
+                                       problem: $0.id == "cfa" ? nil : "The request timed out.")
+                }
+            })
+        let out = try await tool.handle(EmptyArgs(), context: context())
+        XCTAssertEqual(out.mirrors.map(\.id), ["cds-unistra", "cds-u-strasbg", "cfa", "idia"], "the ones switched on, in order")
+        XCTAssertEqual(out.mirrors.first { $0.id == "cfa" }?.seconds, 0.5)
+        XCTAssertEqual(out.mirrors.first?.problem, "The request timed out.")
+    }
 }

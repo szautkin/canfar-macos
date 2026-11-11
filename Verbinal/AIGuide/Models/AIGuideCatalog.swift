@@ -104,6 +104,7 @@ enum AIGuideCatalog {
         "run_saved_query": "search",
         "vizier_cone_search": "search",
         "set_catalogue_mirrors": "search",
+        "check_catalogue_mirrors": "search",
         "resolve_target": "search",
         "get_observation_caom2": "search",
         "get_data_links": "search",

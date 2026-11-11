@@ -171,6 +171,10 @@ The `Verbinal mcp` process your client started is your bridge.
   account, and stay locked until they sign in.
   - Their tools answer that sign-in is required until then.
   - Never ask for their password. You cannot sign in for them.
+- **Where the data is.** CADC catalogues some collections whose files stay at their own archive
+  (SDSS at sdss.org, TESS at MAST): `get_data_links` says where each file is (`atCADC`), so never
+  build a CADC URL by hand. VizieR answers from CDS or the person's mirrors, and `vizier_cone_search`
+  says which (`servedBy`). `describe_app` has the details under "Where the data is".
 - **Running code on CANFAR:** `run_code` runs Python or Bash in a session on their CANFAR account. It
   works only after they have chosen a compute image in Settings ▸ AI Compute, which is their decision
   and their allocation. The Remote Compute screen (`navigate_to remoteCompute`) explains how, and
