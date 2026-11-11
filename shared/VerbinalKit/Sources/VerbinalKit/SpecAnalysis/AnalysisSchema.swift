@@ -83,6 +83,7 @@ public enum AnalysisSchema {
             let what: String
             switch output.kind {
             case .value(let unit): what = unit == .none ? "\(name) (\(output.title))" : "\(name) (\(output.title), \(unit.description), ± σ)"
+            case .text: what = "\(name) (\(output.title), in words)"
             case .series: what = "the series \(name) (\(output.title))"
             case .product(let fileExtension): what = "the product \(name) (\(output.title), .\(fileExtension))"
             }

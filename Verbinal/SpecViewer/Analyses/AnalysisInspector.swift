@@ -15,10 +15,57 @@ import VerbinalKit
 /// same runner.
 struct AnalysisInspector: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let resultPlace = "spec.analyses.result"
 
     var body: some View {
         let analyses = appState.analyses
         let model = analyses.inspector
+        VStack(spacing: 0) {
+            if let running = model.assistantRunning, let descriptor = analyses.runner.catalog[running] {
+                assistantRun(descriptor, model)
+            }
+            inspector(analyses, model)
+        }
+    }
+
+    /// An assistant's run, in sight however the form is scrolled: who, what,
+    /// and the way to stop it.
+    private func assistantRun(_ descriptor: AnalysisDescriptor, _ model: AnalysisInspectorModel) -> some View {
+        HStack(spacing: 8) {
+            Image.agentRobot.foregroundStyle(.tint).accessibilityHidden(true)
+            ProgressView().controlSize(.small)
+            Text(String(localized: "An assistant is running \(Analyses.said(descriptor.title))…"))
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Cancel") { model.cancel() }
+                .controlSize(.small)
+                .pointable("spec.analyses.assistantRun.cancel")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color.accentColor.opacity(0.12))
+    }
+
+    private func inspector(_ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+        ScrollViewReader { reader in
+            form(of: analyses, model)
+                // A result lands below the form, out of sight: the run seemed to
+                // have come back to where it began (the person, 2026-11-10).
+                .onChange(of: model.shown?.id) { _, shown in
+                    guard shown != nil else { return }
+                    Task { @MainActor in
+                        withAppAnimation(AppMotion.quick, reduceMotion: reduceMotion) {
+                            reader.scrollTo(Self.resultPlace, anchor: .top)
+                        }
+                    }
+                }
+        }
+    }
+
+    private func form(of analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 list(analyses, model)
@@ -30,6 +77,7 @@ struct AnalysisInspector: View {
                     Divider()
                     AnalysisResultView(run: run, descriptor: descriptor,
                                        madeProject: model.shownMadeProject)
+                        .id(Self.resultPlace)
                 }
                 // Signed out with nothing to run here, the one line above is all (D15).
                 if !appState.username.isEmpty || !analyses.runner.catalog.analyses(.native).isEmpty
@@ -260,7 +308,9 @@ struct AnalysisInspector: View {
     private func runRow(_ descriptor: AnalysisDescriptor, availability: AnalysisAvailability, ready: Bool,
                         _ model: AnalysisInspectorModel) -> some View {
         HStack(spacing: 10) {
-            if model.running.isWorking {
+            if model.assistantRunning != nil {
+                // The banner says who is running it, and holds its Cancel.
+            } else if model.running.isWorking {
                 Button("Cancel") { model.cancel() }
                     .pointable("spec.analyses.cancel")
             } else {

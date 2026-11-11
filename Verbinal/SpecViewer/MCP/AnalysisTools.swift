@@ -159,6 +159,7 @@ enum AnalysisTools {
         let startedAt: String
         let finishedAt: String
         let values: [String: AnalysisEnvelope.Measured]
+        let texts: [String: String]
         let series: [String: AnalysisEnvelope.Series]?
         let seriesPoints: [String: Int]
         let products: [String: String]
@@ -179,6 +180,7 @@ enum AnalysisTools {
             startedAt = iso.string(from: run.startedAt)
             finishedAt = iso.string(from: run.finishedAt)
             values = run.envelope.values
+            texts = run.envelope.texts
             series = withSeries ? run.envelope.series : nil
             seriesPoints = run.envelope.series.mapValues(\.x.count)
             products = run.envelope.products
@@ -196,7 +198,7 @@ enum AnalysisTools {
             let sigma = measured.sigma.map { " ± \(number($0))" } ?? ""
             let unit = measured.unit.map { " \($0)" } ?? ""
             return "\(name) = \(number(measured.value))\(sigma)\(unit)"
-        }
+        } + run.envelope.texts.sorted { $0.key < $1.key }.map { "\($0.key) = \($0.value)" }
         var said = "\(run.analysis) run \(run.id)\(outcome.reused ? " (an earlier run with the same data and parameters, answered again)" : ""): "
             + values.joined(separator: "; ") + "."
         if !run.envelope.warnings.isEmpty {

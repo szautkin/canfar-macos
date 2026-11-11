@@ -24,14 +24,21 @@ final class AnalysisInspectorModel {
     private(set) var running: Phase<AnalysisOutcome> = .idle
     /// The run the result shows: the last one, or one picked from the runs table.
     private(set) var shown: AnalysisRun?
-    /// Whether the shown run is an earlier one answered again.
     /// The project the shown run made to be kept in (D18), said with it.
     private(set) var shownMadeProject: SpecProjectStore.Entry?
+    /// Whether an assistant ran the run shown; the result says so.
+    private(set) var shownByAssistant = false
     /// Show Code, open on an analysis and the run shown with it (2.9.2).
     var code: AnalysisCodeRequest?
     /// Export, open on a run (2.9.3b).
     var exporting: AnalysisRun?
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var task: Task<Analyses.Ran, any Error>?
+    private var runningForAssistant: String?
+
+    /// The analysis an assistant has under way here, by id: the panel says
+    /// so, as a run started by a tool would otherwise show nothing at all
+    /// (the person, 2026-11-10).
+    var assistantRunning: String? { running.isWorking ? runningForAssistant : nil }
 
     /// `parameter`'s value in `analysis`'s form: set, else its default.
     func value(of parameter: AnalysisParameter, in analysis: String) -> JSONValue? {
@@ -103,17 +110,40 @@ final class AnalysisInspectorModel {
 
     /// Runs `work`; its outcome becomes the run shown. One at a time.
     func start(_ work: @escaping @MainActor () async throws -> Analyses.Ran) {
+        let job = begin(work, forAssistant: nil)
+        Task { [weak self] in _ = await self?.finish(job) }
+    }
+
+    /// An assistant's run of `analysis`, shown here as the person's is:
+    /// chosen, under way, then the result; its answer goes back to the tool.
+    /// With one already going, that one stays on show and this runs beside it.
+    func run(forAssistant analysis: String,
+             _ work: @escaping @MainActor () async throws -> Analyses.Ran) async throws -> Analyses.Ran {
+        guard !running.isWorking else { return try await work() }
+        chosen = analysis
+        return try await finish(begin(work, forAssistant: analysis)).get()
+    }
+
+    private typealias Job = (attempt: Attempt, task: Task<Analyses.Ran, any Error>)
+
+    private func begin(_ work: @escaping @MainActor () async throws -> Analyses.Ran, forAssistant analysis: String?) -> Job {
         task?.cancel()
+        runningForAssistant = analysis
         let attempt = running.begin()
-        task = Task { [weak self] in
-            let result: Result<Analyses.Ran, any Error>
-            do { result = .success(try await work()) } catch { result = .failure(Self.problem(error)) }
-            guard let self else { return }
-            if self.running.finish(attempt, with: result.map(\.outcome)), case .success(let ran) = result {
-                self.shown = ran.outcome.run
-                self.shownMadeProject = ran.madeProject
-            }
+        let job = Task { try await work() }
+        task = job
+        return (attempt, job)
+    }
+
+    private func finish(_ job: Job) async -> Result<Analyses.Ran, any Error> {
+        let result = await job.task.result
+        let said = result.mapError { Self.problem($0) as any Error }
+        if running.finish(job.attempt, with: said.map(\.outcome)), case .success(let ran) = result {
+            shown = ran.outcome.run
+            shownMadeProject = ran.madeProject
+            shownByAssistant = runningForAssistant != nil
         }
+        return result
     }
 
     /// Stops waiting for the run. What the session is doing goes on; its
@@ -134,12 +164,14 @@ final class AnalysisInspectorModel {
     func clearShown() {
         shown = nil
         shownMadeProject = nil
+        shownByAssistant = false
     }
 
     /// Shows an earlier run, from the runs table.
     func show(_ run: AnalysisRun) {
         shown = run
         shownMadeProject = nil
+        shownByAssistant = false
     }
 
     /// An analysis's failure as the person reads it: what it said, never a traceback.

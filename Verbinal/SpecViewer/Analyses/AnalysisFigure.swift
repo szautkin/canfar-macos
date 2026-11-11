@@ -62,6 +62,8 @@ struct AnalysisFitChart: View {
         var ySaid: String?
         /// The data's points: small among thousands, large for a few epochs.
         var pointSize: CGFloat = 6
+        /// Whether the line stops at a gap in its points rather than crossing it.
+        var breaksAtGaps = false
     }
 
     /// What there is to draw: a fit's model and residuals (the data their
@@ -99,6 +101,13 @@ struct AnalysisFitChart: View {
                              xSaid: String(localized: "Velocity (km/s)"), ySaid: String(localized: "Correlation"))
             }
         }
+        if let match = series["match"], let spectrum = series["spectrum"], spans(match.x) {
+            return Drawn(line: match, data: spectrum, below: nil, reference: 0,
+                         upperSaid: "The spectrum and the template at this redshift", belowSaid: "",
+                         upperDomain: bulk(match.y + spectrum.y, including: match.y),
+                         xSaid: String(localized: "Rest wavelength (Å)"), ySaid: String(localized: "Flux, continuum taken off"),
+                         pointSize: 2, breaksAtGaps: true)
+        }
         if let stack = series["stack"], spans(stack.x) {
             return Drawn(line: stack, data: nil, below: nil, reference: 0,
                          upperSaid: "The stacked spectrum", belowSaid: "",
@@ -126,6 +135,18 @@ struct AnalysisFitChart: View {
         return (low - margin)...(high + margin)
     }
 
+    /// Which piece of a line each point is on: a step far wider than the
+    /// usual one, where bands were left out, starts the next piece.
+    static func pieces(_ x: [Double]) -> [Int] {
+        let steps = zip(x.dropFirst(), x).map(-)
+        guard !steps.isEmpty, case let usual = steps.sorted()[steps.count / 2], usual > 0 else { return x.map { _ in 0 } }
+        var piece = 0
+        return [0] + steps.map { step in
+            if step > 8 * usual { piece += 1 }
+            return piece
+        }
+    }
+
     private static func spans(_ x: [Double]) -> Bool {
         guard let low = x.min(), let high = x.max() else { return false }
         return low < high
@@ -134,6 +155,7 @@ struct AnalysisFitChart: View {
     var body: some View {
         let line = drawn.line
         let low = line.x.min() ?? 0, high = line.x.max() ?? 1
+        let pieces = drawn.breaksAtGaps ? Self.pieces(line.x) : line.x.map { _ in 0 }
         VStack(spacing: 4) {
             Chart {
                 if let data = drawn.data {
@@ -144,7 +166,8 @@ struct AnalysisFitChart: View {
                     }
                 }
                 ForEach(line.x.indices, id: \.self) { index in
-                    LineMark(x: .value("x", line.x[index]), y: .value("model", line.y[index]))
+                    LineMark(x: .value("x", line.x[index]), y: .value("model", line.y[index]),
+                             series: .value("piece", pieces[index]))
                         .foregroundStyle(look.model)
                 }
             }
@@ -293,9 +316,12 @@ struct AnalysisFigure: View {
             }
         }
         for row in AnalysisResultView.rows(run, descriptor) {
-            let measured = row.measured
-            let value = AnalysisTools.number(measured.value) + (measured.sigma.map { " ± " + AnalysisTools.number($0) } ?? "")
-            legend.append((row.label, [value, measured.unit.map(said(unit:))].compactMap { $0 }.joined(separator: " ")))
+            legend.append((row.label, [row.said, row.measured.unit.map(said(unit:))].compactMap { $0 }.joined(separator: " ")))
+        }
+        for output in descriptor.outputs {
+            if case .text = output.kind, let text = run.envelope.texts[output.name] {
+                legend.append((Analyses.said(output.title), Analyses.said(text)))
+            }
         }
         if !run.envelope.env.isEmpty {
             legend.append((String(localized: "Ran with"), AnalysisCodeSheet.environment(run.envelope.env)))

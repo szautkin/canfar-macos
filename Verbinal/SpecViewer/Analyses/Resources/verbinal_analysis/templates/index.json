@@ -1,0 +1,176 @@
+{
+ "format": 1,
+ "stepKms": 150.0,
+ "credit": "Based on observations made with the NASA/ESA Hubble Space Telescope, as Hubble Advanced Spectral Products, obtained from the Canadian Astronomy Data Centre. Each template is one product, at rest, on a grid of 150 km/s, its flux scaled to a median of 1.",
+ "templates": [
+  {
+   "id": "quasar_3c273",
+   "title": "Quasar (3C 273)",
+   "class": "quasar",
+   "z": 0.1583,
+   "zFrom": "catalogue",
+   "file": "hst_7568_stis_3c273_g430l-g750l_o443_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_7568_stis_3c273_o443/hst_hasp_7568_stis_3c273_o443-CALIBRATED",
+   "rest": [
+    2576.6,
+    8842.0
+   ]
+  },
+  {
+   "id": "agn_broad_mrk817",
+   "title": "Broad-line AGN (Mrk 817)",
+   "class": "quasar",
+   "z": 0.03138,
+   "zFrom": "[O III]",
+   "file": "hst_16196_cos-stis_mrk-817_g130m-g160m-sg230l-g430l-g750l_lede_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_16196_cos-stis_mrk-817_lede/hst_hasp_16196_cos-stis_mrk-817_lede-CALIBRATED",
+   "rest": [
+    1115.3,
+    9925.0
+   ]
+  },
+  {
+   "id": "agn_narrow_mrk3",
+   "title": "Narrow-line AGN (Mrk 3)",
+   "class": "galaxy",
+   "z": 0.01355,
+   "zFrom": "[O III], Hβ",
+   "file": "hst_8480_stis_mrk3_sg140l-sg230l-g430l-g750l_o5ks_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_8480_stis_mrk3_o5ks/hst_hasp_8480_stis_mrk3_o5ks-CALIBRATED",
+   "rest": [
+    1212.4,
+    10110.4
+   ]
+  },
+  {
+   "id": "liner_m81",
+   "title": "LINER nucleus (M 81)",
+   "class": "galaxy",
+   "z": 0.00024,
+   "zFrom": "[O III], Hβ",
+   "file": "hst_15123_stis_m-81_sg140l-sg230l-g430l-g750l-g750m_odk8_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_15123_stis_m-81_odk8/hst_hasp_15123_stis_m-81_odk8-CALIBRATED",
+   "rest": [
+    1150.4,
+    10212.1
+   ]
+  },
+  {
+   "id": "spiral_ngc3507",
+   "title": "Old stars, weak emission (NGC 3507)",
+   "class": "galaxy",
+   "z": 0.00295,
+   "zFrom": "[O III], Hβ",
+   "file": "hst_7357_stis_ngc3507_sg230l-g430l-g750l_o560_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_7357_stis_ngc3507_o560/hst_hasp_7357_stis_ngc3507_o560-CALIBRATED",
+   "rest": [
+    1650.0,
+    10217.2
+   ]
+  },
+  {
+   "id": "elliptical_m87",
+   "title": "Elliptical nucleus (M 87)",
+   "class": "galaxy",
+   "z": 0.00351,
+   "zFrom": "[O III], Hβ",
+   "file": "hst_7357_stis_ngc4486_sg140l-sg230l-g430l-g750l_o560_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_7357_stis_ngc4486_o560/hst_hasp_7357_stis_ngc4486_o560-CALIBRATED",
+   "rest": [
+    1152.1,
+    10212.1
+   ]
+  },
+  {
+   "id": "starburst_ngc4194",
+   "title": "Starburst (NGC 4194)",
+   "class": "galaxy",
+   "z": 0.00795,
+   "zFrom": "[O III], Hα, Hβ",
+   "file": "hst_8032_stis_ngc4194-fuvknot_sg140l-g430l-g750l_o5fy_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_8032_stis_ngc4194-fuvknot_o5fy/hst_hasp_8032_stis_ngc4194-fuvknot_o5fy-CALIBRATED",
+   "rest": [
+    1141.2,
+    10166.2
+   ]
+  },
+  {
+   "id": "cluster_ngc1569b",
+   "title": "Young star cluster (NGC 1569-B)",
+   "class": "galaxy",
+   "z": -0.0001,
+   "zFrom": "[O III], Hα",
+   "file": "hst_8293_stis_ngc1569-b_g430l-g750l-g750m_o5b0_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_8293_stis_ngc1569-b_o5b0/hst_hasp_8293_stis_ngc1569-b_o5b0-CALIBRATED",
+   "rest": [
+    2983.3,
+    10242.8
+   ]
+  },
+  {
+   "id": "star_o_10lac",
+   "title": "O star (10 Lac)",
+   "class": "star",
+   "z": 0.0,
+   "zFrom": "at rest",
+   "file": "hst_12682_stis_10lac_g230lb-g430l-g750l_obto_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_12682_stis_10lac_obto/hst_hasp_12682_stis_10lac_obto-CALIBRATED",
+   "rest": [
+    1667.4,
+    10232.6
+   ]
+  },
+  {
+   "id": "star_b_etauma",
+   "title": "B star (η UMa)",
+   "class": "star",
+   "z": 0.0,
+   "zFrom": "at rest",
+   "file": "hst_15485_stis_etauma_g230lb-g430l-g750l_odta_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_15485_stis_etauma_odta/hst_hasp_15485_stis_etauma_odta-CALIBRATED",
+   "rest": [
+    1669.9,
+    10232.6
+   ]
+  },
+  {
+   "id": "star_a_109vir",
+   "title": "A star (109 Vir)",
+   "class": "star",
+   "z": 0.0,
+   "zFrom": "at rest",
+   "file": "hst_15485_stis_109vir_g230lb-g430l-g750l_odta_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_15485_stis_109vir_odta/hst_hasp_15485_stis_109vir_odta-CALIBRATED",
+   "rest": [
+    1667.4,
+    10237.7
+   ]
+  },
+  {
+   "id": "star_g_18sco",
+   "title": "G star (18 Sco)",
+   "class": "star",
+   "z": 0.0,
+   "zFrom": "at rest",
+   "file": "hst_15485_stis_18sco_g230lb-g430l-g750l_odta_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_15485_stis_18sco_odta/hst_hasp_15485_stis_18sco_odta-CALIBRATED",
+   "rest": [
+    1667.4,
+    10237.7
+   ]
+  },
+  {
+   "id": "star_m_gj3929",
+   "title": "M star (GJ 3929)",
+   "class": "star",
+   "z": 0.0,
+   "zFrom": "at rest",
+   "file": "hst_17904_cos-stis_gj-3929_g130m-g160m-sg230l-g430l-g750l_lfkb_cspec.fits",
+   "publisherID": "ivo://cadc.nrc.ca/mirror/HST?hst_hasp_17904_cos-stis_gj-3929_lfkb/hst_hasp_17904_cos-stis_gj-3929_lfkb-CALIBRATED",
+   "rest": [
+    2683.1,
+    10237.7
+   ]
+  }
+ ]
+}

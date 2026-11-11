@@ -129,12 +129,17 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         /// Whether each source's time, position, observatory and frame go
         /// with it: a radial velocity needs them.
         public let observations: Bool
+        /// Whether its function takes the axis in Å and the medium, as a
+        /// redshift does; otherwise the spectrum's own unit will do.
+        public let absoluteAxis: Bool
 
-        public init(_ data: DataKind, count: ClosedRange<Int> = 1...1, band: Need = .none, observations: Bool = false) {
+        public init(_ data: DataKind, count: ClosedRange<Int> = 1...1, band: Need = .none, observations: Bool = false,
+                    absoluteAxis: Bool = false) {
             self.data = data
             self.count = count
             self.band = band
             self.observations = observations
+            self.absoluteAxis = absoluteAxis
         }
 
         public static let oneSpectrum = Inputs(.spectrum)
@@ -194,6 +199,8 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
     public enum OutputKind: Sendable, Equatable {
         /// A number with its σ and unit.
         case value(ValueUnit)
+        /// A result in words.
+        case text
         /// x and y, binned when long.
         case series
         /// A file written into the project's `products/`.

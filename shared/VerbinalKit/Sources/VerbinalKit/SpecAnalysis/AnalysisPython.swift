@@ -91,7 +91,9 @@ public enum AnalysisPython {
                 "spectrum = inputs.spectrum({\"inputs\": [{\"table\": \"spectrum.ecsv\"}]}, os.getcwd())",
             ]
         }
-        lines += ["", "found = recipe.\(calls)(", several ? "    xs, ys, sigmas," : "    spectrum.x, spectrum.flux, spectrum.sigma,"]
+        let arguments = several ? "    xs, ys, sigmas,"
+            : descriptor.inputs.absoluteAxis ? "    *recipe.in_angstrom(spectrum)," : "    spectrum.x, spectrum.flux, spectrum.sigma,"
+        lines += ["", "found = recipe.\(calls)(", arguments]
         for parameter in descriptor.parameters {
             guard let value = run.parameters[parameter.name] else { continue }
             if spectral.contains(where: { $0.name == parameter.name }), let unit = run.band?.unit {
@@ -104,6 +106,9 @@ public enum AnalysisPython {
         }
         if descriptor.inputs.observations {
             lines.append("    observations=[source.observation for source in sources],  # each one's time, place and frame")
+        }
+        if descriptor.inputs.absoluteAxis {
+            lines.append("    medium=spectrum.medium,  # air or vacuum, as the spectrum says")
         }
         lines += [
             "    seed=\(literal(.string(run.id))),  # the Monte Carlo draws, as the run drew them",

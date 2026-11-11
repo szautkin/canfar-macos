@@ -12,7 +12,7 @@ import support  # noqa: F401
 from verbinal_analysis import envelope
 
 #: The keys Verbinal's AnalysisEnvelope reads; any other is lost.
-SWIFT_KEYS = {"analysis", "version", "status", "values", "series", "products", "warnings", "problem", "env", "timing"}
+SWIFT_KEYS = {"analysis", "version", "status", "values", "texts", "series", "products", "warnings", "problem", "env", "timing"}
 
 
 class EnvelopeTests(unittest.TestCase):

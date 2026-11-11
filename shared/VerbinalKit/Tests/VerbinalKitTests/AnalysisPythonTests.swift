@@ -50,6 +50,28 @@ final class AnalysisPythonTests: XCTestCase {
         XCTAssertTrue(script.contains(#"{"table": "spectrum.ecsv"}"#))
     }
 
+    /// A redshift needs the axis in Å and the medium, whatever the spectrum's
+    /// own unit: its code as Python hands it them, so it gives the run's z.
+    func testAnAnalysisOfAnAbsoluteAxisIsHandedItInAngstroms() throws {
+        let redshift = SpectrumAnalyses.templateRedshift
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0003" })
+            .call(for: AnalysisRequest(analysis: redshift.id, inputs: [.init(identity: "a", name: "a.fits")]))
+        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let script = try XCTUnwrap(AnalysisPython.script(redshift, run: made, package: ".verbinal/analysis/1.3.0",
+                                                         input: .kept(project: "Verbinal-Analysis/Q 1")))
+        XCTAssertTrue(script.contains("found = recipe.template_redshift(\n    *recipe.in_angstrom(spectrum),\n"), script)
+        XCTAssertTrue(script.contains("    medium=spectrum.medium,"))
+        XCTAssertTrue(script.canBeConverted(to: .ascii), "plain ASCII, as code is typed")
+
+        let normalize = SpectrumAnalyses.normalizeContinuum
+        let otherCall = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0004" })
+            .call(for: AnalysisRequest(analysis: normalize.id, inputs: [.init(identity: "a", name: "a.fits")]))
+        let other = AnalysisRun(call: otherCall, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(otherCall))
+        let plain = try XCTUnwrap(AnalysisPython.script(normalize, run: other, package: ".verbinal/analysis/1.3.0", input: .notKept))
+        XCTAssertTrue(plain.contains("    spectrum.x, spectrum.flux, spectrum.sigma,"), "the spectrum's own unit will do for the rest")
+        XCTAssertFalse(plain.contains("medium=spectrum.medium"))
+    }
+
     /// A recipe that needs each spectrum's time and place is handed them, so
     /// its code as Python gives the run's numbers.
     func testAnAnalysisOfObservationsIsHandedThem() throws {

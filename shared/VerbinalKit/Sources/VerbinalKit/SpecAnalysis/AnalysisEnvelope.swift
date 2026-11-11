@@ -98,6 +98,8 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
     public var version: String
     public var status: Status
     public var values: [String: Measured]
+    /// Results in words, such as which template matched.
+    public var texts: [String: String]
     public var series: [String: Series]
     /// A product's output name → its path in the project folder.
     public var products: [String: String]
@@ -112,13 +114,14 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
     public var details: String?
 
     public init(analysis: String, version: String, status: Status = .ok,
-                values: [String: Measured] = [:], series: [String: Series] = [:],
+                values: [String: Measured] = [:], texts: [String: String] = [:], series: [String: Series] = [:],
                 products: [String: String] = [:], warnings: [Note] = [], problem: Problem? = nil,
                 env: [String: String] = [:], timing: Timing? = nil) {
         self.analysis = analysis
         self.version = version
         self.status = status
         self.values = values
+        self.texts = texts
         self.series = series
         self.products = products
         self.warnings = warnings
@@ -128,7 +131,7 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case analysis, version, status, values, series, products, warnings, problem, env, timing, details
+        case analysis, version, status, values, texts, series, products, warnings, problem, env, timing, details
     }
 
     /// Absent sections read as empty: a failed run says only its problem.
@@ -138,6 +141,7 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         version = try container.decode(String.self, forKey: .version)
         status = try container.decode(Status.self, forKey: .status)
         values = try container.decodeIfPresent([String: Measured].self, forKey: .values) ?? [:]
+        texts = try container.decodeIfPresent([String: String].self, forKey: .texts) ?? [:]
         series = try container.decodeIfPresent([String: Series].self, forKey: .series) ?? [:]
         products = try container.decodeIfPresent([String: String].self, forKey: .products) ?? [:]
         warnings = try container.decodeIfPresent([Note].self, forKey: .warnings) ?? []
@@ -186,6 +190,8 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
             case .value(let unit):
                 guard let measured = values[key] else { return "it gives no \(output.keys.pattern)" }
                 return unit.hasUnit && (measured.unit ?? "").isEmpty ? "\(key) has no unit" : nil
+            case .text:
+                return texts[key] == nil ? "it gives no \(output.keys.pattern)" : nil
             case .series:
                 return series[key] == nil ? "it gives no series \(output.keys.pattern)" : nil
             case .product:

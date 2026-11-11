@@ -197,6 +197,11 @@ struct AnalysisResultView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if appState.analyses.inspector.shownByAssistant, appState.analyses.inspector.shown?.id == run.id {
+                Label { Text("Run by an assistant") } icon: { Image.agentRobot.foregroundStyle(.tint) }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             values
             actions
             chart
@@ -275,24 +280,46 @@ struct AnalysisResultView: View {
         }
     }
 
-    private var rows: [(label: String, measured: AnalysisEnvelope.Measured)] { Self.rows(run, descriptor) }
+    private var rows: [(label: String, measured: AnalysisEnvelope.Measured, said: String)] { Self.rows(run, descriptor) }
 
     /// Each value the descriptor declares, a component's in order, as the
     /// kit's tables order them (`AnalysisResultTable.keys`), labelled as the
     /// person reads them: "Centre", or "Centre 2" beside other components.
-    static func rows(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor) -> [(label: String, measured: AnalysisEnvelope.Measured)] {
+    static func rows(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor) -> [(label: String, measured: AnalysisEnvelope.Measured, said: String)] {
         let keys = AnalysisResultTable.keys(run, descriptor)
         let perComponent = descriptor.outputs.filter(\.perComponent)
         let components = Set(keys.compactMap { key in
             perComponent.contains { key.hasPrefix($0.name + "_") } ? key.split(separator: "_").last.map(String.init) : nil
         })
-        return keys.compactMap { key -> (label: String, measured: AnalysisEnvelope.Measured)? in
+        return keys.compactMap { key -> (label: String, measured: AnalysisEnvelope.Measured, said: String)? in
             guard let measured = run.envelope.values[key] else { return nil }
             if let output = perComponent.first(where: { key.hasPrefix($0.name + "_") }) {
                 let index = String(key.dropFirst(output.name.count + 1))
-                return (components.count > 1 ? "\(Analyses.said(output.title)) \(index)" : Analyses.said(output.title), measured)
+                return (components.count > 1 ? "\(Analyses.said(output.title)) \(index)" : Analyses.said(output.title), measured,
+                        said(measured, as: output.kind))
             }
-            return (descriptor.outputs.first { $0.name == key }.map { Analyses.said($0.title) } ?? key, measured)
+            let output = descriptor.outputs.first { $0.name == key }
+            return (output.map { Analyses.said($0.title) } ?? key, measured, said(measured, as: output?.kind))
+        }
+    }
+
+    /// A value as the person reads it. A redshift has as many decimals as
+    /// its σ holds at two figures, never scientific notation: "-6.09125e-05
+    /// ± 0.000836302" claimed digits it did not have (seen live, 2026-11-10).
+    static func said(_ measured: AnalysisEnvelope.Measured, as kind: AnalysisDescriptor.OutputKind?) -> String {
+        guard case .value(.redshift)? = kind else {
+            return AnalysisTools.number(measured.value) + (measured.sigma.map { " ± " + AnalysisTools.number($0) } ?? "")
+        }
+        let places = measured.sigma.flatMap { $0 > 0 ? max(1 - Int(floor(log10($0))), 1) : nil } ?? 5
+        let value = String(format: "%.\(places)f", measured.value)
+        return measured.sigma.map { value + " ± " + String(format: "%.\(places)f", $0) } ?? value
+    }
+
+    /// The results in words, in the person's language.
+    private var words: [(label: String, text: String)] {
+        descriptor.outputs.compactMap { output in
+            guard case .text = output.kind, let text = run.envelope.texts[output.name] else { return nil }
+            return (Analyses.said(output.title), Analyses.said(text))
         }
     }
 
@@ -301,10 +328,18 @@ struct AnalysisResultView: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 GridRow {
                     Text(row.label).foregroundStyle(.secondary)
-                    Text(AnalysisTools.number(row.measured.value) + (row.measured.sigma.map { " ± " + AnalysisTools.number($0) } ?? ""))
+                    Text(row.said)
                         .monospacedDigit()
                         .textSelection(.enabled)
                     Text(row.measured.unit ?? "").foregroundStyle(.secondary)
+                }
+            }
+            ForEach(words, id: \.label) { row in
+                GridRow {
+                    Text(row.label).foregroundStyle(.secondary)
+                    Text(row.text)
+                        .textSelection(.enabled)
+                        .gridCellColumns(2)
                 }
             }
         }

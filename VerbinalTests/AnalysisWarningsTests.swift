@@ -46,6 +46,14 @@ final class AnalysisWarningsTests: XCTestCase {
             ("spec_radial_velocity", note("peakAtEdge", "Spectrum 2's best match is at or beyond the edge of the reach: widen it.", ["spectrum": .int(2)])),
             ("spec_radial_velocity", note("weakPeak", "Spectrum 2 correlates weakly with the first (peak 0.12): its velocity may mean little.",
                                           ["spectrum": .int(2), "peak": .double(0.12)])),
+            ("spec_template_redshift", note("noErrorColumn", "The spectrum has no error column: every channel counts the same.")),
+            ("spec_template_redshift", note("mediumUnknown", "The spectrum does not say whether it is in air or vacuum: its redshift may be off by 0.0003.")),
+            ("spec_template_redshift", note("atEdge", "The best match is at the edge of the range, z 1.234: widen it.", ["z": .double(1.234)])),
+            ("spec_template_redshift", note("scatterAcrossSpectrum", "The redshift differs across the spectrum by more than the fit allows: its σ includes that scatter, 0.00123.",
+                                            ["scatter": .double(0.00123)])),
+            ("spec_template_redshift", note("weakMatch", "The best template correlates weakly with the spectrum (peak 0.12): its redshift may mean little.",
+                                            ["peak": .double(0.12)])),
+            ("spec_template_redshift", note("ambiguous", "Another redshift, z 0.4321, fits nearly as well: look at both.", ["z": .double(0.4321)])),
         ]
         for (analysis, warning) in recipes {
             XCTAssertEqual(AnalysisWarnings.said(warning, analysis: analysis), warning.text, "\(analysis) \(warning.code)")

@@ -90,7 +90,7 @@ extension AppState {
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 do {
-                    let ran = try await self.analyses.run(request.request, rerun: request.rerun)
+                    let ran = try await self.runForAssistant(request)
                     let made = ran.madeProject.map { " " + Analyses.said(made: $0) } ?? ""
                     return AutoAppliedAck.Extra(id: ran.outcome.run.id, note: AnalysisTools.sentence(ran.outcome) + made)
                 } catch let failure as AnalysisFailure {
@@ -100,6 +100,15 @@ extension AppState {
                 }
             },
             activity: activity)]
+    }
+
+    /// Every analysis an assistant runs comes through here: the panel shows
+    /// it under way and says whose it is, as it does the person's own.
+    private func runForAssistant(_ request: AnalysisToolRequest) async throws -> Analyses.Ran {
+        if agentsService.followAgentActivity { specViewer.detailPane = .analyses }
+        return try await analyses.inspector.run(forAssistant: request.request.analysis) { [analyses] in
+            try await analyses.run(request.request, rerun: request.rerun)
+        }
     }
 
     // MARK: - A call, resolved

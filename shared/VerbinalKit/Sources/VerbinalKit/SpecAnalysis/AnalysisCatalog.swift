@@ -24,6 +24,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
         SpectrumAnalyses.normalizeContinuum,
         SpectrumAnalyses.stackEpochs,
         SpectrumAnalyses.radialVelocity,
+        SpectrumAnalyses.templateRedshift,
     ])
 
     public subscript(id: String) -> AnalysisDescriptor? {

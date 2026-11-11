@@ -60,6 +60,30 @@ enum AnalysisWarnings {
             }
         case ("spec_stack_epochs", "noErrorColumn"):
             return String(localized: "A spectrum has no error column: the stack is the plain mean, with no σ.")
+        case ("spec_template_redshift", "noErrorColumn"):
+            return String(localized: "The spectrum has no error column: every channel counts the same.")
+        case ("spec_template_redshift", "mediumUnknown"):
+            return String(localized: "The spectrum does not say whether it is in air or vacuum: its redshift may be off by 0.0003.")
+        case ("spec_template_redshift", "atEdge"):
+            if let z = note.number("z") {
+                let shown = String(format: "%.4g", z)
+                return String(localized: "The best match is at the edge of the range, z \(shown): widen it.")
+            }
+        case ("spec_template_redshift", "scatterAcrossSpectrum"):
+            if let scatter = note.number("scatter") {
+                let shown = String(format: "%.3g", scatter)
+                return String(localized: "The redshift differs across the spectrum by more than the fit allows: its σ includes that scatter, \(shown).")
+            }
+        case ("spec_template_redshift", "weakMatch"):
+            if let peak = note.number("peak") {
+                let height = peak.formatted(.number.precision(.fractionLength(2)))
+                return String(localized: "The best template correlates weakly with the spectrum (peak \(height)): its redshift may mean little.")
+            }
+        case ("spec_template_redshift", "ambiguous"):
+            if let z = note.number("z") {
+                let shown = String(format: "%.4g", z)
+                return String(localized: "Another redshift, z \(shown), fits nearly as well: look at both.")
+            }
         case ("spec_radial_velocity", "noErrorColumn"):
             return String(localized: "A spectrum has no error column: each σ comes from the shape of its correlation.")
         case ("spec_radial_velocity", "mediumUnknown"):

@@ -1300,6 +1300,31 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       **+2.94 ± 0.12 km/s**; the telluric O₂ band alone gives 53.15 km/s against 53.04 from the headers, so
       the correction is right; nine separate stretches all positive, +2.4 to +3.8; telluric bands left in
       gives 4.54 with a peak of 0.68. **As Python** matched its run to the last digit.
+  - **Built 2026-11-10: Template redshift (`spec_template_redshift`, package 1.3.0).** The library is the
+    person's choice: "pick from CADC data". 13 real spectra, the Hubble Advanced Spectral Products in CADC's
+    archive, each at rest on a 150 km/s grid and citing its product in `templates/index.json`: 2 quasars and
+    broad-line AGN, 6 galaxies (narrow-line, LINER, old stars, elliptical, starburst, young cluster), 5 stars
+    (O, B, A, G, M; no good F or K product was found). About 600 KB, shipped in the package, no download.
+    - At each shift the template's best amplitude is fitted, weighted by σ; the shift explaining most of the
+      spectrum wins, a negative amplitude never does. Continuum off with a 15000 km/s moving mean, so broad
+      lines stay. Strong lines are kept and softened, not clipped (`logspectrum.prepared(spike=None)`).
+    - Stars only near rest, galaxies to z 1.5, quasars as far as asked. Too little shared is refused.
+    - **Checked on real spectra outside the library: 14 of 14 right**, 3C 48 at z 0.367 to 3C 273 moved to
+      z 0.9; rms error 230 km/s, while the fit alone claimed about 40. So σ adds the library's own 250 km/s.
+    - The template named is the closest in shape, not a classification (Mrk 110 matched the starburst and
+      still gave the right z): it is said "Closest template".
+    - A result in words is a new output kind (`.text`, the envelope's `texts`).
+    - A redshift is said to the digits its σ holds, as `-0.00006 ± 0.00084`; the next-best redshifts are one line
+      in words below the values; the chart's template line stops at the bands left out.
+    - The correlating code Radial velocity had moved to `verbinal_analysis/logspectrum.py`, unchanged in
+      behaviour; its tests still pass.
+  - **An assistant's run shows in the panel (the person, 2026-11-10: "the panel app should provide the
+    feedback").** Every analysis tool comes through one applier, which runs through the Inspector's model:
+    the analysis is chosen, a banner stays in sight above the scrolling form ("An assistant is running …",
+    a spinner, Cancel, which really stops it), the pane switches to Analyses when Follow agent activity is on,
+    and the result says "Run by an assistant". With the person's run going, theirs stays on show and the
+    assistant's goes on beside it. When any run finishes, the panel scrolls to its result, which lands below
+    the form. Running analyses is allowed by default (`allocationSessions`), each new one by the catalogue.
   - **Stack epochs (`spec_stack_epochs`, package 1.1.0), built 2026-11-10:** 2 to 50 spectra, each put
     in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the
     stretch all share, optionally scaled to the first by the median ratio, combined by the

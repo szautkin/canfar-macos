@@ -230,6 +230,16 @@
         }
       }
     },
+    "A star (109 Vir)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoile A (109 Vir)"
+          }
+        }
+      }
+    },
     "About %@, the image your compute session runs now." : {
       "localizations" : {
         "fr" : {
@@ -250,12 +260,32 @@
         }
       }
     },
+    "An assistant is running %@…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un assistant exécute %@…"
+          }
+        }
+      }
+    },
     "An image for the photometry analyses. Spec Viewer draws images in photometry mode, to come; FITS Viewer shows it now." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Une image pour les analyses de photométrie. Spec Viewer affichera les images dans le mode photométrie, à venir ; FITS Viewer la montre dès maintenant."
+          }
+        }
+      }
+    },
+    "Another redshift, z %@, fits nearly as well: look at both." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre décalage, z %@, convient presque aussi bien : regardez les deux."
           }
         }
       }
@@ -290,12 +320,32 @@
         }
       }
     },
+    "B star (η UMa)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoile B (η UMa)"
+          }
+        }
+      }
+    },
     "Barycentric, unless already corrected" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Barycentrique, sauf si déjà corrigé"
+          }
+        }
+      }
+    },
+    "Broad-line AGN (Mrk 817)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NAG à raies larges (Mrk 817)"
           }
         }
       }
@@ -376,6 +426,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le rejet laisserait trop peu de points pour l’ajustement : le continu est celui d’avant."
+          }
+        }
+      }
+    },
+    "Closest template" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gabarit le plus proche"
           }
         }
       }
@@ -570,6 +630,16 @@
         }
       }
     },
+    "Elliptical nucleus (M 87)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noyau d'elliptique (M 87)"
+          }
+        }
+      }
+    },
     "Energy (%@)" : {
       "localizations" : {
         "fr" : {
@@ -640,6 +710,16 @@
         }
       }
     },
+    "Finds a spectrum's redshift from the quasar, galaxy or star in CADC's archive that it looks most like." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouve le décalage vers le rouge d'un spectre d'après le quasar, la galaxie ou l'étoile des archives du CADC auquel il ressemble le plus."
+          }
+        }
+      }
+    },
     "Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it." : {
       "localizations" : {
         "fr" : {
@@ -670,6 +750,16 @@
         }
       }
     },
+    "Flux, continuum taken off" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux, continu retiré"
+          }
+        }
+      }
+    },
     "Frequency (%@)" : {
       "localizations" : {
         "fr" : {
@@ -686,6 +776,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De"
+          }
+        }
+      }
+    },
+    "G star (18 Sco)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoile G (18 Sco)"
+          }
+        }
+      }
+    },
+    "Galaxies" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Galaxies"
           }
         }
       }
@@ -720,6 +830,16 @@
         }
       }
     },
+    "How far to look. Further finds more, and more chance matches." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu'où chercher. Plus loin, on trouve plus, et plus de coïncidences."
+          }
+        }
+      }
+    },
     "How many draws of the errors give each σ; 0 gives the σ from the correlation's shape." : {
       "localizations" : {
         "fr" : {
@@ -746,6 +866,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comment les époques sont combinées en chaque point : leur moyenne pondérée par le σ de chacune, ou leur médiane, qu’une mauvaise époque déplace moins."
+          }
+        }
+      }
+    },
+    "How well each redshift fits" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualité de l'ajustement à chaque décalage"
           }
         }
       }
@@ -880,12 +1010,32 @@
         }
       }
     },
+    "Largest redshift" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décalage maximal"
+          }
+        }
+      }
+    },
     "Leave out telluric bands" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exclure les bandes telluriques"
+          }
+        }
+      }
+    },
+    "LINER nucleus (M 81)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noyau LINER (M 81)"
           }
         }
       }
@@ -920,6 +1070,16 @@
         }
       }
     },
+    "M star (GJ 3929)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoile M (GJ 3929)"
+          }
+        }
+      }
+    },
     "Measures each spectrum's velocity against the first, to see whether a star's velocity changes." : {
       "localizations" : {
         "fr" : {
@@ -936,6 +1096,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "S/B médian"
+          }
+        }
+      }
+    },
+    "Narrow-line AGN (Mrk 3)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NAG à raies étroites (Mrk 3)"
+          }
+        }
+      }
+    },
+    "Next-best redshifts" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décalages suivants"
           }
         }
       }
@@ -1026,6 +1206,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non conservée : aucun projet n’était ouvert"
+          }
+        }
+      }
+    },
+    "O star (10 Lac)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoile O (10 Lac)"
+          }
+        }
+      }
+    },
+    "Old stars, weak emission (NGC 3507)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoiles vieilles, émission faible (NGC 3507)"
           }
         }
       }
@@ -1180,6 +1380,26 @@
         }
       }
     },
+    "Quasar (3C 273)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quasar (3C 273)"
+          }
+        }
+      }
+    },
+    "Quasars and broad-line AGN" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quasars et NAG à raies larges"
+          }
+        }
+      }
+    },
     "Radial velocity" : {
       "localizations" : {
         "fr" : {
@@ -1266,6 +1486,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer…"
+          }
+        }
+      }
+    },
+    "Rest wavelength (Å)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Longueur d'onde au repos (Å)"
+          }
+        }
+      }
+    },
+    "Run by an assistant" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécuté par un assistant"
           }
         }
       }
@@ -1620,6 +1860,36 @@
         }
       }
     },
+    "Starburst (NGC 4194)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flambée d'étoiles (NGC 4194)"
+          }
+        }
+      }
+    },
+    "Stars are only tried near rest, galaxies to z 1.5, quasars as far as you ask." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les étoiles ne sont essayées que près du repos, les galaxies jusqu'à z 1,5, les quasars aussi loin que demandé."
+          }
+        }
+      }
+    },
+    "Stars" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étoiles"
+          }
+        }
+      }
+    },
     "Started on your compute session by" : {
       "localizations" : {
         "fr" : {
@@ -1650,6 +1920,26 @@
         }
       }
     },
+    "Template redshift" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décalage vers le rouge par gabarit"
+          }
+        }
+      }
+    },
+    "Templates" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gabarits"
+          }
+        }
+      }
+    },
     "The archive gave the details of %lld of %lld" : {
       "localizations" : {
         "fr" : {
@@ -1660,12 +1950,52 @@
         }
       }
     },
+    "The atmosphere's bands stay at rest at the observatory; a spectrum taken from space has none." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les bandes de l'atmosphère restent au repos à l'observatoire ; un spectre pris depuis l'espace n'en a pas."
+          }
+        }
+      }
+    },
     "The atmosphere's lines stay at rest at the observatory: left in, they pull the velocity towards the difference of the corrections." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les raies de l’atmosphère restent au repos à l’observatoire : conservées, elles tirent la vitesse vers la différence des corrections."
+          }
+        }
+      }
+    },
+    "The best match is at the edge of the range, z %@: widen it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La meilleure correspondance est au bord de l'intervalle, z %@ : élargissez-le."
+          }
+        }
+      }
+    },
+    "The best redshifts and their templates" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les meilleurs décalages et leurs gabarits"
+          }
+        }
+      }
+    },
+    "The best template correlates weakly with the spectrum (peak %@): its redshift may mean little." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le meilleur gabarit est faiblement corrélé au spectre (pic %@) : son décalage peut avoir peu de sens."
           }
         }
       }
@@ -1810,6 +2140,16 @@
         }
       }
     },
+    "The redshift differs across the spectrum by more than the fit allows: its σ includes that scatter, %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le décalage varie le long du spectre plus que l'ajustement ne le permet : son σ inclut cette dispersion, %@."
+          }
+        }
+      }
+    },
     "The run %@ could not be read from its project" : {
       "localizations" : {
         "fr" : {
@@ -1890,12 +2230,72 @@
         }
       }
     },
+    "The spectrum and a small library of real spectra from CADC on one logarithmic grid, continua taken off and strong lines softened; each template's best amplitude fitted at every redshift, weighted by the spectrum's σ; σ from the fit's curvature, or from the scatter between stretches of the spectrum when that is well beyond it, with the library's own 250 km/s added" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre et une petite bibliothèque de spectres réels du CADC sur une même grille logarithmique, continus retirés et raies fortes adoucies ; l'amplitude optimale de chaque gabarit ajustée à chaque décalage, pondérée par le σ du spectre ; σ d'après la courbure de l'ajustement, ou d'après la dispersion entre tronçons du spectre lorsqu'elle la dépasse nettement, à quoi s'ajoutent les 250 km/s propres à la bibliothèque"
+          }
+        }
+      }
+    },
+    "The spectrum and the template at rest" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre et le gabarit au repos"
+          }
+        }
+      }
+    },
+    "The spectrum and the template at this redshift" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre et le gabarit à ce décalage"
+          }
+        }
+      }
+    },
+    "The spectrum at rest" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre au repos"
+          }
+        }
+      }
+    },
+    "The spectrum does not say whether it is in air or vacuum: its redshift may be off by 0.0003." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre ne dit pas s'il est dans l'air ou le vide : son décalage peut être faux de 0,0003."
+          }
+        }
+      }
+    },
     "The spectrum has no error column: each σ comes from the scatter around the fit, and χ²ᵣ is 1 by construction." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le spectre n’a pas de colonne d’erreur : chaque σ vient de la dispersion autour de l’ajustement, et χ²ᵣ vaut 1 par construction."
+          }
+        }
+      }
+    },
+    "The spectrum has no error column: every channel counts the same." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre n'a pas de colonne d'erreur : tous les canaux comptent autant."
           }
         }
       }
@@ -1916,6 +2316,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le spectre empilé"
+          }
+        }
+      }
+    },
+    "The template at this redshift" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le gabarit à ce décalage"
           }
         }
       }
@@ -2110,6 +2520,16 @@
         }
       }
     },
+    "Young star cluster (NGC 1569-B)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeune amas d'étoiles (NGC 1569-B)"
+          }
+        }
+      }
+    },
     "Your CANFAR storage cannot be reached: its projects as this Mac last saw them" : {
       "localizations" : {
         "fr" : {
@@ -2156,6 +2576,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "σ d’après les erreurs"
+          }
+        }
+      }
+    },
+    "σ from the fit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ d'après l'ajustement"
           }
         }
       }

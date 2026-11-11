@@ -13,6 +13,6 @@ environment's report. Nothing here is imported at module level beyond the
 standard library, so a broken numpy is reported, never a traceback.
 """
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 from .runner import main  # noqa: E402,F401

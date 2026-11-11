@@ -122,6 +122,93 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(model.shown?.id, "r1", "a run stopped waiting for shows nothing new")
     }
 
+    /// A run started by a tool showed nothing in the panel (the person,
+    /// 2026-11-10): it is chosen, said to be an assistant's while it goes,
+    /// and its result is the one shown, marked as theirs.
+    func testAnAssistantsRunIsShownAndSaidToBeTheirs() async throws {
+        let model = AnalysisInspectorModel()
+        let gate = AsyncStream<Void>.makeStream()
+        let engine = FixtureEngine(kind: .canfar, answer: { call in
+            for await _ in gate.stream { break }
+            return FixtureEngine.holding(call)
+        })
+        let runner = AnalysisRunner(catalog: .standard, engines: [engine], newRunID: { "a1" })
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
+                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
+        let answer = Task { try await model.run(forAssistant: fit.id) { Analyses.Ran(outcome: try await runner.run(request)) } }
+        for _ in 0..<100 where model.assistantRunning == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.assistantRunning, fit.id)
+        XCTAssertEqual(model.chosen, fit.id, "its form is the one in sight")
+        gate.continuation.yield()
+        let ran = try await answer.value
+        XCTAssertEqual(ran.outcome.run.id, "a1", "the tool has its answer")
+        XCTAssertNil(model.assistantRunning)
+        XCTAssertEqual(model.shown?.id, "a1")
+        XCTAssertTrue(model.shownByAssistant)
+
+        model.start { Analyses.Ran(outcome: try await AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
+                                                                     newRunID: { "p1" }).run(request)) }
+        XCTAssertNil(model.assistantRunning, "the person's own run is not said to be an assistant's")
+        for _ in 0..<100 where model.shown?.id != "p1" { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.shownByAssistant)
+    }
+
+    /// The person's run stays on show: an assistant's goes on beside it.
+    func testAnAssistantsRunNeverTakesThePanelFromThePersons() async throws {
+        let model = AnalysisInspectorModel()
+        let slow = FixtureEngine(kind: .canfar, answer: { call in
+            try await Task.sleep(for: .seconds(30))
+            return FixtureEngine.holding(call)
+        })
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
+                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
+        let theirs = AnalysisRunner(catalog: .standard, engines: [slow], newRunID: { "p2" })
+        model.start { Analyses.Ran(outcome: try await theirs.run(request)) }
+        let quick = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)], newRunID: { "a2" })
+        let ran = try await model.run(forAssistant: fit.id) { Analyses.Ran(outcome: try await quick.run(request)) }
+        XCTAssertEqual(ran.outcome.run.id, "a2")
+        XCTAssertNil(model.assistantRunning)
+        XCTAssertTrue(model.running.isWorking, "the person's is still the one going")
+        XCTAssertNil(model.shown, "and nothing replaced it")
+        model.cancel()
+    }
+
+    /// The panel's Cancel stops an assistant's run too, and the tool hears.
+    func testCancelStopsAnAssistantsRun() async throws {
+        let model = AnalysisInspectorModel()
+        let slow = FixtureEngine(kind: .canfar, answer: { call in
+            try await Task.sleep(for: .seconds(30))
+            return FixtureEngine.holding(call)
+        })
+        let runner = AnalysisRunner(catalog: .standard, engines: [slow], newRunID: { "a3" })
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
+                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
+        let answer = Task { try await model.run(forAssistant: fit.id) { Analyses.Ran(outcome: try await runner.run(request)) } }
+        for _ in 0..<100 where model.assistantRunning == nil { try await Task.sleep(for: .milliseconds(10)) }
+        model.cancel()
+        XCTAssertNil(model.assistantRunning)
+        XCTAssertEqual(model.running.problem?.kind, .cancelled)
+        do { _ = try await answer.value; XCTFail("the tool must not be told it ran") } catch {}
+    }
+
+    /// A redshift says only the digits its σ holds.
+    func testARedshiftIsSaidToTheDigitsItsSigmaHolds() {
+        let redshift = AnalysisDescriptor.OutputKind.value(.redshift)
+        XCTAssertEqual(AnalysisResultView.said(.init(value: -6.09125e-05, sigma: 0.000836302, unit: nil), as: redshift), "-0.00006 ± 0.00084")
+        XCTAssertEqual(AnalysisResultView.said(.init(value: 0.36921, sigma: 0.012, unit: nil), as: redshift), "0.369 ± 0.012")
+        XCTAssertEqual(AnalysisResultView.said(.init(value: 6.38672e-05, sigma: nil, unit: nil), as: redshift), "0.00006")
+        XCTAssertEqual(AnalysisResultView.said(.init(value: 2.93655, sigma: 0.122352, unit: "km / s"), as: .value(.velocity)),
+                       "2.93655 ± 0.122352", "other values as they were")
+    }
+
+    /// The template's line stops where bands were left out.
+    func testALineBreaksAtAGapAndOnlyThere() {
+        XCTAssertEqual(AnalysisFitChart.pieces([1, 2, 3, 4, 50, 51, 52]), [0, 0, 0, 0, 1, 1, 1])
+        XCTAssertEqual(AnalysisFitChart.pieces([1, 2, 3, 4]), [0, 0, 0, 0])
+        XCTAssertEqual(AnalysisFitChart.pieces([5]), [0])
+        XCTAssertEqual(AnalysisFitChart.pieces([]), [])
+    }
+
     func testAFailureIsSaidAsItsSentenceNeverItsCode() {
         XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.blocked(.signedOut)).kind, .signInRequired)
         XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.invalidInput(input: "band", why: "The band holds 3 points.")).message,

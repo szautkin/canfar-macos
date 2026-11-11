@@ -40,10 +40,12 @@ class Failure(Exception):
 
 
 class Result:
-    """What a recipe found: values with σ and unit, series, products, warnings."""
+    """What a recipe found: values with σ and unit, words, series, products,
+    warnings."""
 
     def __init__(self):
         self.values = {}
+        self.texts = {}
         self.series = {}
         self.products = {}
         self.warnings = []
@@ -62,6 +64,11 @@ class Result:
         if unit:
             entry["unit"] = str(unit)
         self.values[name] = entry
+        return self
+
+    def text(self, name, value):
+        """A result in words, such as which template matched."""
+        self.texts[name] = str(value)
         return self
 
     def add_series(self, name, x, y, points=SERIES_POINTS):
@@ -110,6 +117,7 @@ def envelope(analysis, version, status="ok", result=None, problem=None, env=None
     out = {"analysis": analysis, "version": version, "status": status}
     if result is not None:
         out["values"] = result.values
+        out["texts"] = result.texts
         out["series"] = result.series
         out["products"] = result.products
         out["warnings"] = result.warnings

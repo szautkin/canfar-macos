@@ -1,0 +1,193 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Copyright (C) 2025-2026 Serhii Zautkin
+
+"""Template redshift against synthetic truth and its library (plan 55, the
+CANFAR analyses). What needs numpy, scipy and astropy runs on the compute
+image, through Verbinal, and is skipped elsewhere."""
+
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+import support  # noqa: F401
+
+try:
+    import numpy
+    import astropy  # noqa: F401
+    import scipy  # noqa: F401
+    HAVE_SCIENCE = True
+except ImportError:
+    HAVE_SCIENCE = False
+
+from verbinal_analysis import envelope
+
+if HAVE_SCIENCE:
+    from verbinal_analysis import inputs
+    from verbinal_analysis.recipes import spec_template_redshift as recipe
+
+FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "Resources", "verbinal_analysis", "templates")
+RNG_SEED = 7
+
+
+def emission(x, z=0.0, height=3.0, width=6.0):
+    rest = x / (1 + z)
+    centres = (3728.5, 4102.9, 4341.7, 4862.7, 4960.3, 5008.2, 6549.9, 6564.6, 6585.3, 6718.3, 6732.7)
+    return 1.0 + sum(height * numpy.exp(-0.5 * ((rest - c) / width) ** 2) for c in centres)
+
+
+def axis(low, high, step=3e-4):
+    return numpy.exp(numpy.arange(numpy.log(low), numpy.log(high), step))
+
+
+def template(flux, kind="galaxy", name="lines", low=3000.0, high=9500.0):
+    x = axis(low, high)
+    return {"id": name, "title": name, "class": kind, "wavelength": x, "flux": flux(x)}
+
+
+class LibraryTests(unittest.TestCase):
+    """What the shipped library promises; needs only the standard library."""
+
+    def setUp(self):
+        with open(os.path.join(FOLDER, "index.json"), encoding="utf-8") as file:
+            self.index = json.load(file)
+
+    def test_every_entry_has_its_file_and_cites_cadc(self):
+        self.assertGreaterEqual(len(self.index["templates"]), 10)
+        for entry in self.index["templates"]:
+            self.assertTrue(os.path.isfile(os.path.join(FOLDER, entry["id"] + ".ecsv")), entry["id"])
+            self.assertTrue(entry["publisherID"].startswith("ivo://cadc.nrc.ca/"), entry["id"])
+            self.assertIn(entry["class"], ("galaxy", "quasar", "star"))
+
+    def test_every_kind_is_there(self):
+        self.assertEqual({entry["class"] for entry in self.index["templates"]}, {"galaxy", "quasar", "star"})
+
+    def test_no_stray_file(self):
+        names = {entry["id"] + ".ecsv" for entry in self.index["templates"]} | {"index.json"}
+        self.assertEqual(set(os.listdir(FOLDER)), names)
+
+
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy")
+class RedshiftTests(unittest.TestCase):
+    def test_the_redshift_comes_back(self):
+        x = axis(3800.0, 9000.0)
+        for z in (0.02, 0.1234, 0.45):
+            found = recipe.template_redshift(x, emission(x, z), None, telluric=False, among=[template(emission)])
+            self.assertAlmostEqual(found["z"], z, delta=3e-4 * (1 + z), msg=str(z))
+            self.assertGreater(found["peak"], 0.9)
+
+    def test_noise_leaves_it_within_its_sigma(self):
+        rng = numpy.random.default_rng(RNG_SEED)
+        x = axis(3800.0, 9000.0)
+        sigma = numpy.full(len(x), 0.2)
+        y = emission(x, 0.2) + rng.normal(0.0, 0.2, len(x))
+        found = recipe.template_redshift(x, y, sigma, telluric=False, among=[template(emission)])
+        self.assertAlmostEqual(found["z"], 0.2, delta=max(5 * found["sigma"], 3e-4))
+        self.assertGreater(found["sigma"], 0.0)
+
+    def test_the_sigma_never_claims_better_than_the_library_allows(self):
+        x = axis(3800.0, 9000.0)
+        found = recipe.template_redshift(x, emission(x, 0.5), None, telluric=False, among=[template(emission)])
+        self.assertGreaterEqual(found["sigma"], 1.5 * recipe.LIBRARY_KMS / recipe.C_KMS * 0.999)
+
+    def test_an_absorption_template_never_fits_emission_upside_down(self):
+        x = axis(3800.0, 9000.0)
+        def absorption(values):
+            return 2.0 - (emission(values) - 1.0) * 0.2
+        with self.assertRaises(envelope.InvalidInput):
+            recipe.template_redshift(x, emission(x, 0.1), None, telluric=False, zmax=0.0001,
+                                     among=[template(absorption, kind="star")])
+
+    def test_stars_are_only_tried_near_rest(self):
+        x = axis(3800.0, 9000.0)
+        stellar = template(emission, kind="star", name="star")
+        with self.assertRaises(envelope.InvalidInput):
+            recipe.template_redshift(x, emission(x, 0.3), None, telluric=False, among=[stellar])
+        found = recipe.template_redshift(x, emission(x, 0.001), None, telluric=False, among=[stellar])
+        self.assertAlmostEqual(found["z"], 0.001, delta=4e-4)
+
+    def test_the_best_template_wins(self):
+        x = axis(3800.0, 9000.0)
+        def other(values):
+            return 1.0 + 3.0 * numpy.exp(-0.5 * ((values - 5500.0) / 3.0) ** 2)
+        found = recipe.template_redshift(x, emission(x, 0.1), None, telluric=False,
+                                         among=[template(other, name="other"), template(emission, name="right")])
+        self.assertEqual(found["template"], "right")
+
+    def test_one_line_is_ambiguous_and_says_so(self):
+        # Short enough that neither answer predicts a second line in sight.
+        x = axis(6000.0, 8000.0)
+        def pair(values):
+            return 1.0 + sum(5.0 * numpy.exp(-0.5 * ((values - c) / 3.0) ** 2) for c in (5000.0, 6500.0))
+        def line(values):
+            return 1.0 + 5.0 * numpy.exp(-0.5 * ((values - 7000.0) / 3.0) ** 2)
+        found = recipe.template_redshift(x, line(x), None, telluric=False, among=[template(pair)])
+        self.assertIn("ambiguous", [code for code, _, _ in found["warnings"]])
+        self.assertTrue(found["alternatives"])
+
+    def test_too_little_shared_is_refused(self):
+        x = axis(20000.0, 21000.0)
+        with self.assertRaises(envelope.InvalidInput):
+            recipe.template_redshift(x, emission(x), None, telluric=False, zmax=0.01, among=[template(emission)])
+
+    def test_a_kind_and_a_range_are_checked(self):
+        x = axis(3800.0, 9000.0)
+        with self.assertRaises(envelope.InvalidInput):
+            recipe.template_redshift(x, emission(x), None, templates="planet")
+        with self.assertRaises(envelope.InvalidInput):
+            recipe.template_redshift(x, emission(x), None, zmax=0)
+
+    def test_strong_lines_are_kept(self):
+        x = axis(3800.0, 9000.0)
+        strong = recipe.template_redshift(x, emission(x, 0.1, height=500.0), None, telluric=False, among=[template(emission)])
+        self.assertAlmostEqual(strong["z"], 0.1, delta=4e-4)
+
+    def test_air_goes_to_vacuum(self):
+        x = axis(3800.0, 9000.0)
+        vacuum = emission(x, 0.1)
+        air = x / (recipe.air_to_vacuum(x) / x)
+        found = recipe.template_redshift(air, vacuum, None, telluric=False, medium="air", among=[template(emission)])
+        self.assertAlmostEqual(found["z"], 0.1, delta=3e-4)
+
+    def test_the_whole_library_reads(self):
+        for entry in recipe.library():
+            self.assertGreater(len(entry["wavelength"]), 500, entry["id"])
+            self.assertTrue(numpy.all(numpy.diff(entry["wavelength"]) > 0), entry["id"])
+            self.assertTrue(numpy.all(numpy.isfinite(entry["flux"])), entry["id"])
+
+    def test_each_template_finds_itself_redshifted(self):
+        for entry in recipe.library():
+            z = 0.0 if entry["class"] == "star" else 0.1
+            x = entry["wavelength"] * (1 + z)
+            found = recipe.template_redshift(x, entry["flux"], None, telluric=False, templates=entry["class"])
+            self.assertAlmostEqual(found["z"], z, delta=6e-4, msg=entry["id"])
+
+    def test_a_run_answers_and_keeps_its_products(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        import astropy.units as u
+        from astropy.table import Table
+        x = axis(3800.0, 9000.0)
+        table = Table()
+        table["wavelength"] = x * u.AA
+        table["flux"] = emission(x, 0.1)
+        table.meta["medium"] = "vacuum"
+        table.write(os.path.join(folder, "input.ecsv"), format="ascii.ecsv")
+        request = {"runID": "r1", "inputs": [{"table": "input.ecsv", "name": "lines"}],
+                   "parameters": {"templates": "galaxy", "zmax": 0.5, "telluric": False}}
+        result = recipe.run(request, folder)
+        self.assertLess(abs(result.values["z"]["value"] - 0.1), 0.01)
+        self.assertTrue(result.texts["template"])
+        for product in ("candidates", "comparison"):
+            self.assertTrue(os.path.isfile(os.path.join(folder, result.products[product])), product)
+        self.assertEqual({"score", "spectrum", "match"}, set(result.series))
+        self.assertIsNotNone(inputs)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -54,6 +54,8 @@ public actor FixtureEngine: AnalysisEngine {
             switch output.kind {
             case .value(let unit):
                 envelope.values[key] = .init(value: 1, sigma: 0.1, unit: unit.hasUnit ? "unit" : nil)
+            case .text:
+                envelope.texts[key] = "words"
             case .series:
                 envelope.series[key] = .init(x: [0, 1], y: [0, 1])
             case .product(let fileExtension):

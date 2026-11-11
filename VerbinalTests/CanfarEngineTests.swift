@@ -482,8 +482,8 @@ final class CanfarEngineTests: XCTestCase {
     // MARK: - The package
 
     func testThePackageIsTheBundlesFilesWithTheirManifest() throws {
-        // A recipe added is a new version (1.2.0 adds spec_radial_velocity); a released version's files never change.
-        XCTAssertEqual(package.version, "1.2.0")
+        // A recipe added is a new version (1.3.0 adds spec_template_redshift); a released version's files never change.
+        XCTAssertEqual(package.version, "1.3.0")
         XCTAssertNotNil(package.files["verbinal_analysis/runner.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/spec_normalize_continuum.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/__init__.py"])
@@ -587,18 +587,20 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
     static func envelope(for sent: Sent) -> String {
         let descriptor = AnalysisCatalog.standard[sent.analysis]!
         var values: [String] = []
+        var texts: [String] = []
         var series: [String] = []
         var products: [String] = []
         for output in descriptor.outputs {
             switch output.kind {
             case .value(let unit):
                 values.append("\"\(output.keys.first)\":{\"value\":1,\"sigma\":0.1\(unit.hasUnit ? ",\"unit\":\"Angstrom\"" : "")}")
+            case .text: texts.append("\"\(output.name)\":\"words\"")
             case .series: series.append("\"\(output.name)\":{\"x\":[1,2],\"y\":[3,4]}")
             case .product(let ext): products.append("\"\(output.name)\":\"products/x.\(ext)\"")
             }
         }
         return "{\"analysis\":\"\(sent.analysis)\",\"version\":\"\(sent.version)\",\"status\":\"ok\","
-            + "\"values\":{\(values.joined(separator: ","))},\"series\":{\(series.joined(separator: ","))},"
+            + "\"values\":{\(values.joined(separator: ","))},\"texts\":{\(texts.joined(separator: ","))},\"series\":{\(series.joined(separator: ","))},"
             + "\"products\":{\(products.joined(separator: ","))},\"env\":{\"python\":\"3.11.15\"},\"timing\":{\"seconds\":1.8}}"
     }
 }

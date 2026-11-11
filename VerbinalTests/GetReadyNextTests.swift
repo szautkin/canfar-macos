@@ -19,7 +19,8 @@ final class GetReadyNextTests: XCTestCase {
         let ready = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.liveCheck.utf8), image: image)
         let lacking = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.check("scipy", "missing").utf8), image: image)
         XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(ready), catalog: .standard).map(\.id),
-                       ["spec_fit_line_profile", "spec_normalize_continuum", "spec_stack_epochs", "spec_radial_velocity"])
+                       ["spec_fit_line_profile", "spec_normalize_continuum", "spec_stack_epochs", "spec_radial_velocity",
+                        "spec_template_redshift"])
         XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(lacking), catalog: .standard), [])
         XCTAssertEqual(GetReadySheet.readyAnalyses(.stale(ready, .packageUpdated), catalog: .standard), [], "stale: check again first")
         XCTAssertEqual(GetReadySheet.readyAnalyses(.unverified, catalog: .standard), [])

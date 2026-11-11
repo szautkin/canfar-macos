@@ -149,4 +149,38 @@ public enum SpectrumAnalyses {
             .init("ccfs", "Each correlation", .product(fileExtension: "ecsv")),
         ],
         usualSeconds: 5...60)
+
+    public static let templateRedshift = AnalysisDescriptor(
+        id: "spec_template_redshift",
+        version: "1.0.0",
+        title: "Template redshift",
+        summary: "Finds a spectrum's redshift from the quasar, galaxy or star in CADC's archive that it looks most like.",
+        method: "The spectrum and a small library of real spectra from CADC on one logarithmic grid, continua taken off and strong lines softened; each template's best amplitude fitted at every redshift, weighted by the spectrum's σ; σ from the fit's curvature, or from the scatter between stretches of the spectrum when that is well beyond it, with the library's own 250 km/s added",
+        area: .spectrum,
+        engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "template_redshift"),
+        inputs: .init(.spectrum, band: .optional, absoluteAxis: true),
+        parameters: [
+            .init("templates", "Templates",
+                  .choice([.init("all", "All"), .init("galaxy", "Galaxies"), .init("quasar", "Quasars and broad-line AGN"),
+                           .init("star", "Stars")], default: "all"),
+                  help: "Stars are only tried near rest, galaxies to z 1.5, quasars as far as you ask."),
+            .init("zmax", "Largest redshift", .number(unit: .none, range: 0.01...7, default: 2),
+                  help: "How far to look. Further finds more, and more chance matches."),
+            .init("telluric", "Leave out telluric bands", .flag(default: true),
+                  help: "The atmosphere's bands stay at rest at the observatory; a spectrum taken from space has none."),
+        ],
+        outputs: [
+            .init("z", "Redshift", .value(.redshift)),
+            .init("template", "Closest template", .text),
+            .init("peak", "Correlation peak", .value(.none)),
+            .init("fitSigma", "σ from the fit", .value(.redshift), optional: true),
+            .init("stretchSigma", "σ between stretches", .value(.redshift), optional: true),
+            .init("alternatives", "Next-best redshifts", .text, optional: true),
+            .init("score", "How well each redshift fits", .series),
+            .init("spectrum", "The spectrum at rest", .series),
+            .init("match", "The template at this redshift", .series),
+            .init("candidates", "The best redshifts and their templates", .product(fileExtension: "ecsv")),
+            .init("comparison", "The spectrum and the template at rest", .product(fileExtension: "ecsv")),
+        ],
+        usualSeconds: 5...60)
 }
