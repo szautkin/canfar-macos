@@ -118,7 +118,8 @@ public struct APIEndpoints: Sendable, Equatable {
     /// Direct download URL for a single CAOM-2 artefact URI of the
     /// form `<scheme>:<collection>/<path>` (e.g.
     /// `cadc:JCMT/scuba2_foo.fits.gz`). Returns `nil` for inputs
-    /// that don't carry a `<scheme>:` prefix.
+    /// that don't carry a `<scheme>:` prefix, and for a file CADC does
+    /// not keep (`ArtifactStore.keptAtCADC`): a link built for it fails.
     ///
     /// The host is the same archive base every other CADC service
     /// lives on; the path is `/data/pub/` + everything after the
@@ -127,7 +128,7 @@ public struct APIEndpoints: Sendable, Equatable {
     /// shape was previously a manual derivation step the 2026-05-13
     /// QA pass had to perform by hand.
     public func dataPubURL(forArtifactURI uri: String) -> URL? {
-        guard let colon = uri.firstIndex(of: ":") else { return nil }
+        guard ArtifactStore.keptAtCADC(uri), let colon = uri.firstIndex(of: ":") else { return nil }
         let rest = uri[uri.index(after: colon)...]
         guard !rest.isEmpty else { return nil }
         // Percent-encode each path segment so filenames containing

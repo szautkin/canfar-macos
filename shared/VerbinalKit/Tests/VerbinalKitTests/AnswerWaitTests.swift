@@ -110,4 +110,59 @@ final class AnswerWaitTests: XCTestCase {
         XCTAssertEqual(ends.failures, ["the CADC archive search did not answer in time"])
         XCTAssertEqual(ToolFailureReason.authRequired.message, "authRequired", "one with no words keeps its tag")
     }
+
+    // MARK: - A late answer is kept for the repeat (plan 58 E)
+
+    private func context() -> AIToolContext {
+        AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8))
+    }
+
+    /// Asked again after it ended, a slow read answers at once with what it
+    /// found — it was thrown away before, and the repeat started over.
+    func testAReadAskedAgainGetsItsLateAnswer() async throws {
+        let ran = Ran()
+        let router = AIToolRouter(tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(), answerWait: 0.15)
+        let first = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
+        guard case .failed(.backendError(let message)) = first else { return XCTFail("\(first)") }
+        XCTAssertTrue(message.contains("ask again with the same arguments within 10 minutes"), message)
+        try await Task.sleep(for: .milliseconds(900))
+        let started = Date()
+        let again = await router.dispatch(name: "slow", rawArguments: Data("{ }".utf8), context: context())
+        guard case .data = again else { return XCTFail("\(again)") }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.1, "the kept answer, not a new request")
+    }
+
+    /// Asked again while the first is still running, it waits for that one
+    /// rather than starting another.
+    func testAReadAskedAgainWhileRunningWaitsForTheFirst() async throws {
+        let ran = Ran()
+        let router = AIToolRouter(tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(), answerWait: 0.4)
+        _ = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
+        let again = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
+        guard case .data = again else { return XCTFail("the first one's answer: \(again)") }
+    }
+
+    func testOnlyAnswersAreKeptNotFailures() async throws {
+        let late = LateAnswers()
+        let key = LateAnswers.Key(tool: "t", arguments: Data(#"{"b":1,"a":2}"#.utf8))
+        XCTAssertTrue(late.begin(key))
+        XCTAssertFalse(late.begin(LateAnswers.Key(tool: "t", arguments: Data(#"{"a":2,"b":1}"#.utf8))), "same call, either order")
+        late.end(key, result: .failed(.backendError("no")), late: true)
+        XCTAssertNil(late.answer(for: key), "a failure is tried again")
+        XCTAssertTrue(late.begin(key))
+        late.end(key, result: .data(Data("{}".utf8)), late: false)
+        XCTAssertNil(late.answer(for: key), "an answer its caller had is not kept")
+    }
+
+    func testAKeptAnswerGoesStale() {
+        final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 0) }
+        let clock = Clock()
+        let late = LateAnswers(now: { clock.now })
+        let key = LateAnswers.Key(tool: "t", arguments: Data("{}".utf8))
+        _ = late.begin(key)
+        late.end(key, result: .data(Data("{}".utf8)), late: true)
+        XCTAssertNotNil(late.answer(for: key))
+        clock.now = clock.now.addingTimeInterval(LateAnswers.keep + 1)
+        XCTAssertNil(late.answer(for: key))
+    }
 }

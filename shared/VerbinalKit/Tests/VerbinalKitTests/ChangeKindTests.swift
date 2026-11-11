@@ -25,6 +25,17 @@ final class ChangeKindTests: XCTestCase {
                                      .stopWork, .everythingAtOnce])
     }
 
+    /// Plan 58 D3: an assistant may propose a change to Verbinal's settings —
+    /// the catalogue mirrors — and it waits unless the person allows the kind.
+    func testSettingsAskUnlessThePersonAllowsThem() {
+        XCTAssertFalse(ChangePermissions.defaults.allows(.settings))
+        XCTAssertFalse(ChangeKind.settings.isDestructive)
+        var permissions = ChangePermissions.defaults
+        permissions.set(.settings, allowed: true)
+        XCTAssertTrue(permissions.allows(.settings))
+        XCTAssertEqual(ChangeKind.settings.title, "Verbinal's settings")
+    }
+
     /// What every later assistant is told always waits: it cannot be allowed.
     func testStandingInstructionsAlwaysWait() {
         var permissions = ChangePermissions.defaults

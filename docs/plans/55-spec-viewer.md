@@ -1304,7 +1304,9 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     person's choice: "pick from CADC data". 13 real spectra, the Hubble Advanced Spectral Products in CADC's
     archive, each at rest on a 150 km/s grid and citing its product in `templates/index.json`: 2 quasars and
     broad-line AGN, 6 galaxies (narrow-line, LINER, old stars, elliptical, starburst, young cluster), 5 stars
-    (O, B, A, G, M; no good F or K product was found). About 600 KB, shipped in the package, no download.
+    (O, B, A, G, M; no F or K: only HST's coadded products were searched, not CADC's other collections or
+    HST's single products, see "CADC's collections, used properly" below; 1.4.0 adds F, K and a red galaxy).
+    About 600 KB, shipped in the package, no download.
     - At each shift the template's best amplitude is fitted, weighted by σ; the shift explaining most of the
       spectrum wins, a negative amplitude never does. Continuum off with a 15000 km/s moving mean, so broad
       lines stay. Strong lines are kept and softened, not clipped (`logspectrum.prepared(spike=None)`).
@@ -1325,6 +1327,87 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
     and the result says "Run by an assistant". With the person's run going, theirs stays on show and the
     assistant's goes on beside it. When any run finishes, the panel scrolls to its result, which lands below
     the form. Running analyses is allowed by default (`allocationSessions`), each new one by the catalogue.
+  - **CADC's collections, used properly (the person, 2026-11-10: "why you do not use cadc collections
+    properly for all our astronomy artefact needs? do we need to improve search app and mcp tools there?").**
+    Looked at on 2026-11-11, through Verbinal only (the person's session rule: no connection outside it).
+    - **CADC catalogues some collections whose files it does not keep.** One science file of each of Search's
+      44 collections, asked for at `/data/pub` with the person's certificate: `cadc:` collections, `gemini:`,
+      `mast:HST`, `mast:JWST`, `esa:` (Euclid), `casda:` (RACS), `nrao:` (VLASS) answered 200; SDSS (`sdss:`,
+      files at sdss.org), TESS (`mast:TESS`, at MAST), NOAO (at NOIRLab), LSST DP1 answered 404, CHANDRA 400
+      and has no DataLink. APASS, HSTHLA, SDSS, SUBARU, UKIRT and XMM did not answer a collection-only query
+      in 90 s. SDSS's records have no file sizes. The person then amended the session rule (2026-11-11): a
+      file's link from CADC's DataLink may be followed wherever it leads, and the recommended VizieR and
+      Sesame mirrors may be used. Verbinal's built-in session instructions and the manual say so.
+    - **Fixed: `get_data_links` gave a CADC link for every file**, built from the URI by taking its scheme
+      off (`APIEndpoints.dataPubURL`), so an SDSS file's link answered 404 and an assistant held to CADC was
+      sent off it unknowingly. Now kit `ArtifactStore`: a CADC link only for the URIs measured to work; else
+      DataLink's address for the same name, else none. Each file says `atCADC`, and `note` says where the
+      files are. A download of a file CADC does not keep says so, not "has no file named".
+    - **The template library's gap (no F or K star) came from searching one product kind**, HST's coadds.
+      CADC keeps HST STIS observations (G230LB, G430L, G750L, 0.2–1 µm) of 185+ stars of the Next Generation
+      Spectral Library (programmes 9786, 10222, 10713), every type, but only as 2-D images (`_flt`, `_raw`):
+      NGSL's 1-D spectra are its team's own extraction, a MAST high-level product, not at CADC. Types from
+      Skiff's B/mk through the CfA VizieR mirror: HD 160922 F4V/F5V, HD 148513 K4III, HD 164058 K5III,
+      HD 222404 K0III, HD 124425 F6IV–F7V (CADC's records give a class for two only).
+    - **Tested against SDSS's own redshifts, 2026-11-11** (package 1.3.0 on the person's image): 72 SDSS
+      spectra found in CADC's records in six fields, fetched where DataLink sends them (dr14.sdss.org),
+      `templates="all"`, `zmax=4`. Of the 62 that SDSS itself is sure of (`ZWARNING` 0):
+      - **Stars 15 of 15** within 1000 km/s, rms 68 km/s. **Quasars 9 of 10** (z 0.33 to 3.21; the miss is
+        1593 km/s off at z 2.73), rms of the right ones 454 km/s. **Galaxies 22 of 37**, rms 58 km/s:
+        19 of 20 below z 0.4, but **3 of 17 luminous red galaxies at z 0.44–0.64** (BOSS, low S/N, little
+        but the 4000 Å break and Ca H&K to go by).
+      - **Every wrong answer carried `weakMatch`, and all 32 answers without it were right.** The warning is
+        what to trust; it is also on 15 right answers.
+      - σ is about 250 km/s, the library's own, against 58–68 km/s found for galaxies and stars: honest,
+        cautious. For quasars, 454 km/s found is beyond it.
+      - F stars came out closest to the G star or the O star, K stars to the G or the M star: the library has
+        no F or K star, as known.
+      - The person chose (2026-11-11): F and K templates from CFHT ESPaDOnS, since CADC has no 1-D optical
+        HST spectrum of a bright F or K star (they saturate STIS's CCD); and, for the z 0.5 red galaxies,
+        "both": a red-galaxy template and a lighter continuum removal for galaxies.
+  - **Built 2026-11-11: package 1.4.0, 17 templates.**
+    - **F5 Procyon, K2 ε Eri, K5 61 Cyg A**, each from one ESPaDOnS product (S/N 145–243). Their types are
+      Skiff's and the Bright Star Catalogue's, through the CfA mirror. Each is shifted to rest by its
+      catalogue velocity (Upena's files are heliocentric already). Telluric bands are left out at either
+      sign of the correction.
+    - **ESPaDOnS writes air wavelengths, measured:** Hα, Na D2 and Na D1 of the three and of β Vir, at their
+      catalogue velocities, sat 0 to 4 km/s from their air wavelengths and 82 from the vacuum ones. The
+      templates are in vacuum. The kit now reads ESPaDOnS products as air and says that was measured, not
+      read (`SpectrumHeader.measuredMedia`); it said "unknown", 83 km/s of doubt in every redshift from
+      them. NARVAL shares the pipeline but was not measured.
+    - **A red galaxy, SDSS composite:** the inverse-variance mean of 99 SDSS galaxies without emission
+      lines that SDSS is sure of, z 0.05–0.79, from ten fields that are not the test's. Each is put at rest
+      by SDSS's own redshift and scaled at 4150–4750 Å. Its index entry cites all 99 products.
+    - **The lighter continuum removal was tried, and turned down by the numbers.** On the same 62 SDSS
+      spectra:
+
+      | Variant | Galaxies at z ≥ 0.4 | Galaxies | Wrong answers with "weak match" | Right answers without it |
+      |---|---|---|---|---|
+      | 1.3.0 | 3 of 17 | 22 of 37 | 16 of 16 | 32 of 32 |
+      | the new templates | 16 of 17 | 36 of 37 | 2 of 2 | 45 of 45 |
+      | and galaxies at 40000 km/s | 14 of 17 | 34 of 37 | 2 of 4 | 48 of 50 |
+      | and galaxies at 80000 km/s | 10 of 17 | 29 of 37 | 3 of 10 | 45 of 52 |
+
+      A wider window loses galaxies and lets wrong answers through without the warning. Scoring each
+      kind's fit as a fraction of its own preparation, needed for windows by kind, changed nothing, so
+      neither was kept: 15000 km/s for all, as before.
+    - **1.4.0 as shipped:** its 112 tests pass on the person's image, none skipped. On the SDSS set:
+      - Stars 15 of 15, rms 56 km/s; quasars 9 of 10, rms 454; galaxies 36 of 37, rms 38.
+      - Both wrong answers carry "weak match", and every one without it is right.
+      - F5 stars pick Procyon, K1 and K3 ε Eri, K5 61 Cyg A; F9 picks the G star. One F3/F5V star still
+        picks the O star.
+    - Caution: the red galaxy is SDSS's own, tested on SDSS (other fields, the same instrument), so the
+      test favours it.
+    - **Live, after the rebuild:**
+      - The app deployed 1.4.0 to the person's session and ran it on Betelgeuse (ESPaDOnS, now read as
+        air): z 0.000027 ± 0.00083 (+8 km/s), peak 0.75, closest template the late K star.
+      - With the medium unknown it had given −18 km/s. The catalogue says +22.
+      - Spec Viewer lists the assumption "air — what ESPaDOnS products were measured to be in".
+    - **Proposed, not built** (each needs the person's word, and a Search screen to match, for parity):
+      a collections guide from the data train already cached (which collections hold spectra, in which
+      bands, by which instruments, and whether CADC keeps their files); `get_search_constraints` by column,
+      its filter list is over 600 names; a word in the ADQL tools that a query filtered by collection alone,
+      with no position, may scan for minutes.
   - **Stack epochs (`spec_stack_epochs`, package 1.1.0), built 2026-11-10:** 2 to 50 spectra, each put
     in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the
     stretch all share, optionally scaled to the first by the median ratio, combined by the

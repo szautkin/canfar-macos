@@ -16,6 +16,7 @@ public enum ChangeKind: String, Codable, Sendable, CaseIterable {
     case allocationSessions
     case allocationBatch
     case sharing
+    case settings
     case standingInstruction
     // Removes, replaces or stops.
     case removeAssistantMade
@@ -28,7 +29,7 @@ public enum ChangeKind: String, Codable, Sendable, CaseIterable {
     /// Removes, replaces or stops something: what cannot simply be added back.
     public var isDestructive: Bool {
         switch self {
-        case .notesAndSaved, .filesOnMac, .addToStorage, .allocationSessions, .allocationBatch, .sharing,
+        case .notesAndSaved, .filesOnMac, .addToStorage, .allocationSessions, .allocationBatch, .sharing, .settings,
              .standingInstruction:
             false
         case .removeAssistantMade, .removeNotesAndSaved, .removeFilesOnMac, .removeFromStorage, .stopWork,
@@ -42,13 +43,14 @@ public enum ChangeKind: String, Codable, Sendable, CaseIterable {
     public var isSettable: Bool { self != .standingInstruction }
 
     /// As the person decided (plan 30 A0): what adds goes ahead, sharing
-    /// asks; what removes asks, but for what an assistant made.
+    /// asks; what removes asks, but for what an assistant made. Settings ask
+    /// (plan 58 D3).
     public var allowedByDefault: Bool {
         switch self {
         case .notesAndSaved, .filesOnMac, .addToStorage, .allocationSessions, .allocationBatch,
              .removeAssistantMade:
             true
-        case .sharing, .standingInstruction, .removeNotesAndSaved, .removeFilesOnMac, .removeFromStorage,
+        case .sharing, .settings, .standingInstruction, .removeNotesAndSaved, .removeFilesOnMac, .removeFromStorage,
              .stopWork, .everythingAtOnce:
             false
         }
@@ -63,6 +65,7 @@ public enum ChangeKind: String, Codable, Sendable, CaseIterable {
         case .allocationSessions: "Use your CANFAR allocation: sessions and compute"
         case .allocationBatch: "Use your CANFAR allocation: batch jobs and image probes"
         case .sharing: "Sharing: who may read or write your files"
+        case .settings: "Verbinal's settings"
         case .standingInstruction: "What every assistant is told"
         case .removeAssistantMade: "Remove what an assistant made"
         case .removeNotesAndSaved: "Remove notes and saved things on this Mac"
@@ -82,6 +85,7 @@ public enum ChangeKind: String, Codable, Sendable, CaseIterable {
         case .allocationSessions: "Launching and renewing sessions; Remote Compute and the code it runs."
         case .allocationBatch: "Batch jobs, and the probe jobs that find what an image has installed."
         case .sharing: "Who may read or write your VOSpace files and folders."
+        case .settings: "Where catalogue searches go: the VizieR and Sesame mirrors, their order, and which are on."
         case .standingInstruction: "Guide tools and tool descriptions every later assistant reads. Always waits."
         case .removeAssistantMade: "Anything an assistant made, as the session log records it — never yours."
         case .removeNotesAndSaved: "Saved queries, recent searches, workflows, bookmarks, image list entries, probe errors."

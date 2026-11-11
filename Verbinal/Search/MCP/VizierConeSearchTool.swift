@@ -7,7 +7,7 @@
 import Foundation
 import VerbinalKit
 
-/// Cone-search a VizieR catalogue at CDS. Closes the recurring
+/// Cone-search a VizieR catalogue, at CDS or a mirror (plan 58). Closes the recurring
 /// "I want all known variables within N arcmin of M71 from
 /// catalogue V/97" pattern that the 2026-05-14 QA review named —
 /// previously every agent had to write the CDS TAP boilerplate
@@ -41,11 +41,15 @@ struct VizierConeSearchTool: JSONReadTool {
         /// meaning the server probably had more matches and the
         /// caller may want to widen `maxRec` or narrow the cone.
         let probablyTruncated: Bool
+        /// The mirror that answered: "CfA (vizier.cfa.harvard.edu)" (plan 58).
+        let servedBy: String
+        /// The mirrors asked before it, each with why it was passed over.
+        let tried: [String]
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "vizier_cone_search",
-        description: "Cone-search a VizieR catalogue at CDS. Standard pattern for catalogue cross-matches against any of VizieR's many holdings (variable stars as B/vsx/vsx, Gaia DR3 as I/355/gaiadr3, OGLE, ASAS-SN, ZTF, etc.). Public, no auth. `catalogue` is the VizieR identifier exactly (`B/vsx/vsx`, `I/355/gaiadr3`, …); a catalogue without position columns cannot be cone-searched, and the answer says so. Position columns default to RAJ2000 / DEJ2000, except Gaia DR3 (`I/355/…`) which defaults to RA_ICRS / DE_ICRS — override `raColumn` / `decColumn` if the catalogue uses different names. `radiusArcsec` is in arcseconds for the convenience of typical cluster work; the tool converts to degrees internally. Rows come nearest first, each with its separation from the centre in a last column, `sep_arcsec` — so with `maxRec` they are the nearest. `columns` picks the catalogue's columns to return (Gaia DR3 has ~250; e.g. [\"Source\", \"RA_ICRS\", \"DE_ICRS\", \"Gmag\"]); all of them when omitted. Returns parsed rows + a `probablyTruncated` hint when the row count hit the cap.",
+        description: "Cone-search a VizieR catalogue, at CDS or the first of the person's mirrors that answers (Settings ▸ Endpoints ▸ Catalogues: CfA, IDIA, …; `servedBy` says which, `tried` which were passed over and why). Standard pattern for catalogue cross-matches against any of VizieR's many holdings (variable stars as B/vsx/vsx, Gaia DR3 as I/355/gaiadr3, OGLE, ASAS-SN, ZTF, etc.). Public, no auth. `catalogue` is the VizieR identifier exactly (`B/vsx/vsx`, `I/355/gaiadr3`, …); a catalogue without position columns cannot be cone-searched, and the answer says so. Position columns default to RAJ2000 / DEJ2000, except Gaia DR3 (`I/355/…`) which defaults to RA_ICRS / DE_ICRS — override `raColumn` / `decColumn` if the catalogue uses different names. `radiusArcsec` is in arcseconds for the convenience of typical cluster work; the tool converts to degrees internally. Rows come nearest first, each with its separation from the centre in a last column, `sep_arcsec` — so with `maxRec` they are the nearest. `columns` picks the catalogue's columns to return (Gaia DR3 has ~250; e.g. [\"Source\", \"RA_ICRS\", \"DE_ICRS\", \"Gmag\"]); all of them when omitted. Returns parsed rows + a `probablyTruncated` hint when the row count hit the cap.",
         schema: #"""
         {
           "type": "object",
@@ -65,18 +69,8 @@ struct VizierConeSearchTool: JSONReadTool {
         """#
     )
 
-    /// Closure shape so the tool doesn't depend on TAPClient directly.
-    /// Mirrors `search_observations` and friends.
-    let search: @Sendable (
-        _ catalogue: String,
-        _ raDeg: Double,
-        _ decDeg: Double,
-        _ radiusDeg: Double,
-        _ raColumn: String,
-        _ decColumn: String,
-        _ columns: [String]?,
-        _ maxRec: Int
-    ) async throws -> (headers: [String], rows: [[String]])
+    /// Closure shape so the tool doesn't depend on VizierClient directly.
+    let search: @Sendable (_ cone: VizierASU.Cone) async throws -> VizierClient.Answer
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let maxRec = args.maxRec ?? 500
@@ -84,16 +78,17 @@ struct VizierConeSearchTool: JSONReadTool {
         let decCol = args.decColumn ?? TAPClient.vizierDefaultPositionColumns(catalogue: args.catalogue).dec
         let radiusDeg = args.radiusArcsec / 3600.0
         do {
-            let (headers, rows) = try await search(
-                args.catalogue, args.raDeg, args.decDeg, radiusDeg,
-                raCol, decCol, args.columns, maxRec
-            )
+            let answer = try await search(VizierASU.Cone(
+                catalogue: args.catalogue, raDeg: args.raDeg, decDeg: args.decDeg, radiusDeg: radiusDeg,
+                raColumn: raCol, decColumn: decCol, columns: args.columns, maxRec: maxRec))
             return Output(
                 catalogue: args.catalogue,
-                headers: headers,
-                rows: rows,
-                rowCount: rows.count,
-                probablyTruncated: rows.count >= maxRec
+                headers: answer.headers,
+                rows: answer.rows,
+                rowCount: answer.rows.count,
+                probablyTruncated: answer.rows.count >= maxRec,
+                servedBy: answer.servedBy,
+                tried: answer.tried
             )
         } catch {
             throw ToolFailureReason.backendError("vizier_cone_search: \(error.localizedDescription)")

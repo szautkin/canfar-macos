@@ -263,6 +263,7 @@ extension AppState {
         appliers.append(RenameRecentSearchApplier(store: recentStore, activity: activity))
         appliers.append(RemoveRecentSearchApplier(store: recentStore, activity: activity))
         appliers.append(ClearRecentSearchesApplier(store: recentStore, activity: activity))
+        appliers.append(SetCatalogueMirrorsApplier(store: catalogueMirrors, activity: activity))
 
         agentsService.register(appliers: appliers)
     }

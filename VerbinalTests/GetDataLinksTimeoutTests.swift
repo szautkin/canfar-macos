@@ -36,8 +36,8 @@ final class GetDataLinksTimeoutTests: XCTestCase {
     private func emptyFetch() -> @Sendable (_ id: String) async throws -> (
         thumbnails: [URL],
         previews: [URL],
-        files: [(url: URL, contentType: String, filename: String, isUncompressedFITS: Bool)],
-        artifacts: [(uri: String, productID: String, publisherID: String?, productType: String?, contentType: String?, contentLength: Int64?, filename: String, downloadURL: URL?)],
+        files: [GetDataLinksTool.File],
+        artifacts: [GetDataLinksTool.Artifact],
         packageDownloadURL: URL?,
         faults: [String]
     ) {
@@ -74,6 +74,50 @@ final class GetDataLinksTimeoutTests: XCTestCase {
         case .image:
             XCTFail("read tool should not surface an image")
         }
+    }
+
+    // MARK: - Files CADC does not keep (plan 55)
+
+    /// An SDSS spectrum: CADC catalogues it, sdss.org keeps it. The reply
+    /// says so — never a CADC link that answers 404.
+    func testFilesKeptElsewhereAreSaidToBe() async throws {
+        let sdss = try XCTUnwrap(URL(string: "https://dr14.sdss.org/sas/dr14/sdss/spectro/redux/26/spectra/0520/spec-0520-52288-0266.fits"))
+        let tool = GetDataLinksTool(fetch: { _ in (
+            thumbnails: [], previews: [],
+            files: [(url: sdss, contentType: "", filename: "spec-0520-52288-0266.fits", isUncompressedFITS: false, atCADC: false)],
+            artifacts: [
+                (uri: "sdss:sdss/spectro/redux/26/spectra/0520/spec-0520-52288-0266.fits", productID: "spec-0520-52288-0266",
+                 publisherID: nil, productType: "science", contentType: nil, contentLength: nil,
+                 filename: "spec-0520-52288-0266.fits", downloadURL: sdss, atCADC: false),
+                (uri: "sdss:sdss/aux.fits", productID: "spec-0520-52288-0266", publisherID: nil, productType: "auxiliary",
+                 contentType: nil, contentLength: nil, filename: "aux.fits", downloadURL: nil, atCADC: false),
+            ],
+            packageDownloadURL: nil, faults: []
+        ) })
+        let result = await tool.invoke(arguments: Data(#"{"publisher_id":"x"}"#.utf8), context: ctx())
+        guard case .data(let bytes) = result else { return XCTFail("expected data, got \(result)") }
+        struct Decoded: Decodable {
+            struct File: Decodable { let atCADC: Bool }
+            struct Artifact: Decodable { let atCADC: Bool; let downloadURL: String? }
+            let files: [File]
+            let caom2Artifacts: [Artifact]
+            let note: String?
+        }
+        let decoded = try JSONDecoder().decode(Decoded.self, from: bytes)
+        XCTAssertEqual(decoded.files.map(\.atCADC), [false])
+        XCTAssertEqual(decoded.caom2Artifacts.map(\.atCADC), [false, false])
+        XCTAssertEqual(decoded.caom2Artifacts.first?.downloadURL, sdss.absoluteString)
+        let note = try XCTUnwrap(decoded.note)
+        XCTAssertTrue(note.contains("dr14.sdss.org"), note)
+        XCTAssertTrue(note.contains("1 of the record's files"), note)
+    }
+
+    func testFilesAtCADCSayNothingMore() {
+        let cadc = URL(string: "https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/data/pub/DAO/a.fits")!
+        XCTAssertNil(GetDataLinksTool.note(
+            files: [(url: cadc, contentType: "application/fits", filename: "a.fits", isUncompressedFITS: true, atCADC: true)],
+            artifacts: [(uri: "cadc:DAO/a.fits", productID: "a", publisherID: nil, productType: "science", contentType: nil,
+                         contentLength: 1, filename: "a.fits", downloadURL: cadc, atCADC: true)]))
     }
 
     // MARK: - Applier-level watchdog wiring (inner deadline)

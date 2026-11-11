@@ -31,6 +31,7 @@ enum ChangeCatalog {
         put(.allocationSessions, AnalysisCatalog.standard.analyses(.canfar).map(\.id))
         put(.allocationBatch, ["launch_headless_job", "discover_image_packages"])
         put(.sharing, ["set_vospace_acl"])
+        put(.settings, ["set_catalogue_mirrors"])
         // Removing a guide tool changes what assistants are told as surely as
         // adding one: it could remove the person's own rule.
         put(.standingInstruction, ["add_guide_tool", "update_guide_tool", "delete_guide_tool",

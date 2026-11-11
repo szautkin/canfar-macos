@@ -155,7 +155,23 @@ enum SpectrumHeader {
         let space = ["HST", "JWST", "SPITZER", "IUE", "FUSE", "GALEX", "EUCLID", "ROMAN", "GAIA"]
         if let telescope = headers.lazy.compactMap({ $0.text("TELESCOP")?.uppercased() }).first,
            space.contains(where: { telescope.hasPrefix($0) }) { return .vacuum }
+        if let measured = measuredMedium(headers) { return measured.medium }
         return .unknown
+    }
+
+    /// Instruments whose pipeline writes no medium, measured on their own
+    /// products: ESPaDOnS (Upena, Libre-ESpRIT) writes air. Hα and Na D of
+    /// Procyon, ε Eri, 61 Cyg A and β Vir, at their catalogue velocities, sat
+    /// 0 to 4 km/s from their air wavelengths and 82 from the vacuum ones
+    /// (plan 55, 2026-11-11). NARVAL shares the pipeline but was not measured.
+    static let measuredMedia: [String: Spectrum1D.Medium] = ["ESPADONS": .air]
+
+    /// The medium an instrument was measured to write, with the words that say
+    /// it was taken, not read.
+    static func measuredMedium(_ headers: [FITSHeader]) -> (medium: Spectrum1D.Medium, reason: String)? {
+        guard let instrument = headers.lazy.compactMap({ $0.text("INSTRUME") }).first,
+              let medium = measuredMedia[instrument.uppercased()] else { return nil }
+        return (medium, "\(medium.rawValue) — what \(instrument) products were measured to be in")
     }
 
     /// "Heliocentric velocity of observer towards star : -24.324 km/s"

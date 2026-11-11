@@ -94,6 +94,12 @@ final class SessionApprovalTests: XCTestCase {
         XCTAssertEqual(SessionApprovals.words("Use only Verbinal,  and\nits tools."), 6)
     }
 
+    /// The built-in instructions fit the window's own limit, so Reset never
+    /// gives text the person could not save.
+    func testTheBuiltInInstructionsFitTheLimit() {
+        XCTAssertLessThanOrEqual(SessionApprovals.words(SessionApprovals.builtInInstructions), SessionApprovals.maxWords)
+    }
+
     // MARK: - start_session
 
     private final class Notes: @unchecked Sendable {

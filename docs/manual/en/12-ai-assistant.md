@@ -100,7 +100,11 @@ app restarts, it is a new session, and you are asked again.
 
 Your default instructions are in **Settings ▸ AI Agent ▸ Session Instructions**. Out of the box they
 read: *"Use only Verbinal and its tools for this work: no other apps, and no network connections
-outside Verbinal. Ask before anything destructive."* The assistant is told to follow them, and the
+outside Verbinal, with two exceptions. You may follow a link that CADC's DataLink gives for a data
+file, even when it leads to another archive, and retrieve the file. You may use the recommended
+mirrors of VizieR and Sesame. Ask before anything destructive."* CADC catalogues some collections
+whose files stay at their own archive, such as SDSS's at sdss.org, and DataLink's link leads there.
+The assistant is told to follow them, and the
 session log keeps them, but Verbinal cannot stop an assistant from using its other tools or
 connections outside Verbinal.
 

@@ -57,6 +57,7 @@ struct EndpointsSettingsTab: View {
             )
             resetSection
             testConnectionsSection
+            CatalogueMirrorsSection()
         }
         .formStyle(.grouped)
         .onAppear(perform: seedBuffers)
@@ -270,7 +271,7 @@ struct EndpointsSettingsTab: View {
         } header: {
             Text("Test Connections")
         } footer: {
-            Text("Probes each service's /availability endpoint for reachability. Reflects the saved/effective values services use at the next launch, not unsaved edits. VizieR mirrors are excluded.")
+            Text("Probes each service's /availability endpoint for reachability, at the addresses in use now, not unsaved edits. The catalogue mirrors are checked below.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -321,14 +322,10 @@ struct EndpointsSettingsTab: View {
         guard !isTesting else { return }
         isTesting = true
         testResults = []
-        // Scope to the configured deployment services only, dropping the
-        // deployment-independent VizieR mirrors. `Endpoint` is Equatable, so
-        // the mirror list filters cleanly. Probe the effective values: the
-        // ones the services use now.
-        let mirrors = GetServiceHealthTool.vizierMirrors
-        let endpoints = GetServiceHealthTool
-            .deploymentEndpoints(for: registry.effectiveEndpoints())
-            .filter { !mirrors.contains($0) }
+        // Scope to the configured deployment services only: the catalogue
+        // mirrors have their own section and check (plan 58). Probe the
+        // effective values: the ones the services use now.
+        let endpoints = GetServiceHealthTool.deploymentEndpoints(for: registry.effectiveEndpoints(), mirrors: [])
         Task {
             let output = await GetServiceHealthTool.runCanonicalProbes(endpoints: endpoints)
             await MainActor.run {

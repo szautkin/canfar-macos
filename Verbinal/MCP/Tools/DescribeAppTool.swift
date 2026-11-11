@@ -133,11 +133,15 @@ struct DescribeAppTool: JSONReadTool {
       * `search_observations` — TAP/ADQL query against CADC's archive.
         Accepts target name (resolved server-side), RA/Dec + radius, or
         free-form ADQL. Always cap maxRec sensibly.
-      * `vizier_cone_search` — TAP cone-search against any VizieR
-        catalogue at CDS (`B/vsx/vsx` for variable stars, `I/355/gaiadr3`
-        for Gaia DR3, OGLE/ASAS-SN/ZTF for general transients, etc.).
-        Public, no auth, returns parsed rows.
-      * `resolve_target` — name → coordinates via the CADC resolver.
+      * `vizier_cone_search` — cone-search any VizieR catalogue
+        (`B/vsx/vsx` for variable stars, `I/355/gaiadr3` for Gaia DR3,
+        OGLE/ASAS-SN/ZTF for general transients, etc.), at CDS or the
+        first of the person's mirrors that answers (CfA, IDIA, …);
+        `servedBy` says which. Public, no auth, returns parsed rows.
+        `get_endpoints.catalogueMirrors` lists the mirrors;
+        `set_catalogue_mirrors` proposes a change to them.
+      * `resolve_target` — name → coordinates via the CADC resolver, and
+        Sesame at the mirrors when it cannot place a name.
       * `get_observation_caom2` — full CAOM-2 metadata document for an
         observation by publisher_id (`ivo://...`).
       * `get_data_links` — preview / thumbnail / file URLs for an
@@ -177,7 +181,8 @@ struct DescribeAppTool: JSONReadTool {
     Every change you can make is one kind: notes and saved things on this
     Mac, files saved on this Mac, adding to their CANFAR storage, using
     their allocation (sessions and compute; batch jobs and probes),
-    sharing, what every assistant is told — and, destructive, removing
+    sharing, Verbinal's settings (the catalogue mirrors), what every
+    assistant is told — and, destructive, removing
     what an assistant made, removing their notes or files, removing or
     replacing in their storage, stopping running work, clearing
     everything at once. The person sets each kind in Settings ▸ AI Agent:
@@ -351,7 +356,10 @@ struct DescribeAppTool: JSONReadTool {
         `request_folder_access` (MCP clients get `granted: false` —
         the user grants folders in Storage).
       * **Settings, read-only**: `get_endpoints`,
-        `get_compute_config`. Changing settings stays a user decision.
+        `get_compute_config`. Changing settings stays a user decision,
+        but for the catalogue mirrors: `set_catalogue_mirrors` proposes
+        a change, of the kind "Verbinal's settings", which asks the
+        person by default.
 
     Steering tools change what the user is looking at — narrate as
     you go, same as the other live ops.
@@ -493,9 +501,10 @@ struct DescribeAppTool: JSONReadTool {
 
       * No answer takes longer than 45 s. A call still working then
         answers that it carries on — on the activity bar, in
-        `list_activity` — and is not cut off: ask again shortly for its
-        answer. A change still applying answers with its job, to follow
-        with `get_job_status`.
+        `list_activity` — and is not cut off. A read asked again with the
+        same arguments within 10 minutes gets that answer, or waits for it
+        if it is still coming. A change still applying answers with its
+        job, to follow with `get_job_status`.
       * A task that counts says how far it has got (`done` of `total`),
         and one that can wait is `pausable`: `pause_activity` and
         `resume_activity` take its `id`, as the bar's Pause and Resume

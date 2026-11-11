@@ -32,16 +32,16 @@ final class VizierConeSearchTests: XCTestCase {
     }
 
     private func makeTool(spy: Spy, rows: [[String]] = []) -> VizierConeSearchTool {
-        VizierConeSearchTool(search: { cat, ra, dec, rad, raCol, decCol, columns, max in
-            spy.lastColumns = columns
-            spy.lastCatalogue = cat
-            spy.lastRaDeg = ra
-            spy.lastDecDeg = dec
-            spy.lastRadiusDeg = rad
-            spy.lastRaCol = raCol
-            spy.lastDecCol = decCol
-            spy.lastMaxRec = max
-            return (headers: ["RAJ2000", "DEJ2000"], rows: rows)
+        VizierConeSearchTool(search: { cone in
+            spy.lastColumns = cone.columns
+            spy.lastCatalogue = cone.catalogue
+            spy.lastRaDeg = cone.raDeg
+            spy.lastDecDeg = cone.decDeg
+            spy.lastRadiusDeg = cone.radiusDeg
+            spy.lastRaCol = cone.raColumn
+            spy.lastDecCol = cone.decColumn
+            spy.lastMaxRec = cone.maxRec
+            return VizierClient.Answer(headers: ["RAJ2000", "DEJ2000"], rows: rows, servedBy: "CDS (test)", tried: [])
         })
     }
 
@@ -210,8 +210,10 @@ final class VizierConeSearchTests: XCTestCase {
         }
         defer { MockURLProtocol.requestHandler = nil }
         do {
-            _ = try await TAPClient(session: MockURLProtocol.mockSession())
-                .vizierConeSearch(catalogue: "V/97/variabls", raDeg: 10.68, decDeg: 41.27, radiusDeg: 0.01)
+            _ = try await VizierClient(tap: TAPClient(session: MockURLProtocol.mockSession()),
+                                       mirrors: { [CatalogueMirror.defaults[0]] })
+                .cone(VizierASU.Cone(catalogue: "V/97/variabls", raDeg: 10.68, decDeg: 41.27, radiusDeg: 0.01,
+                                     raColumn: "RAJ2000", decColumn: "DEJ2000", columns: nil, maxRec: 500))
             XCTFail("refused")
         } catch {
             let message = ToolFailureReason.backendError("vizier_cone_search: \(error.localizedDescription)").description

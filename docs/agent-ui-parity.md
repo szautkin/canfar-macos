@@ -274,6 +274,8 @@ every later agent is told; **read** = pure data.
 | Local file-browser panel: browse | `list_local_folder` | read |
 | Local file-browser panel: open file | `open_local_file` (optional `viewer` skips Open as…) | live |
 | Settings ▸ Endpoints (effective URLs) | `get_endpoints` | read |
+| Settings ▸ Endpoints ▸ Catalogues (VizieR and Sesame mirrors: order, switches, add) | `get_endpoints` (`catalogueMirrors`), `set_catalogue_mirrors` | read; write, "Verbinal's settings", asks by default |
+| Settings ▸ Endpoints ▸ Catalogues ▸ Check Now | `get_service_health` (the person's mirrors) | read |
 | Settings ▸ AI Compute | `get_compute_config` | read |
 | Research module (downloads, notes, open in viewer, export) | pre-existing batch | mixed |
 | Save to Research (Search detail, row menu) — no file | `save_observation_to_research` | write |

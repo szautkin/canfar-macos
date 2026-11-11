@@ -51,7 +51,9 @@ actor TAPClient {
     /// Caller is responsible for picking the right endpoint URL
     /// and (for non-CADC services) any `FORMAT` other than CSV
     /// if their server doesn't speak that dialect.
-    func tapQueryAt(endpoint: String, adql: String, maxRec: Int) async throws -> String {
+    /// `timeout`: how long it may go without an answer — shorter for a
+    /// mirror while others remain to be asked (plan 58 D2).
+    func tapQueryAt(endpoint: String, adql: String, maxRec: Int, timeout: TimeInterval = RequestTimeout.standard) async throws -> String {
         guard let url = URL(string: endpoint) else {
             throw SearchError.networkError("Invalid TAP URL")
         }
@@ -62,7 +64,7 @@ actor TAPClient {
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            request.timeoutInterval = RequestTimeout.standard
+            request.timeoutInterval = timeout
 
             // TAP 1.1 requires REQUEST=doQuery on /sync. CADC accepts it;
             // VizieR TAPVizieR returns HTTP 400 without it (2026-08-28 QA).
@@ -116,31 +118,6 @@ actor TAPClient {
         return CSVParser.parse(csv)
     }
 
-    /// VizieR cone search with mirror failover. Builds the canonical
-    /// ADQL pattern (`CIRCLE`+`CONTAINS` against the catalogue's RA/Dec
-    /// columns) and rotates through the public VizieR TAP mirrors when
-    /// the primary host is unreachable.
-    ///
-    /// **Why failover.** The 2026-05-15 QA report documented that every
-    /// call to `tap.cds.unistra.fr` returned `cannotFindHost` for an
-    /// entire 12-hour user session — a DNS-level failure specific to
-    /// that one VizieR host, while SIMBAD / NED resolved fine in the
-    /// same session. A single hardcoded endpoint blocked an entire
-    /// astronomical replication workflow; the fix is to treat the four
-    /// public mirrors as interchangeable for catalogue-cone-search
-    /// purposes (they all mirror the same VizieR corpus) and fall over
-    /// when the lead host is unreachable.
-    ///
-    /// **Failover discipline.** Only host-specific errors (URLError, 5xx)
-    /// trigger rotation — 4xx (bad ADQL, unknown catalogue) would give
-    /// the same answer on every mirror, so we raise immediately rather
-    /// than burn the budget. The final error surfaces every host that
-    /// was tried so the user knows whether this is a "VizieR is down
-    /// globally" or "your query is wrong" situation.
-    ///
-    /// `catalogue` is the VizieR catalogue identifier (e.g. `"B/vsx/vsx"`,
-    /// `"I/355/gaiadr3"`). Defaults (`"RAJ2000"` / `"DEJ2000"`) cover most
-    /// VizieR holdings; a catalogue without them is said so (plan 36 2.6).
     /// Build the VizieR TAP ADQL for a cone search. `TOP` is intentionally
     /// omitted — VizieR TAP 1.1 rejects `SELECT TOP N` when `MAXREC` is
     /// also posted (HTTP 400 on every catalogue, 2026-08-28 QA). Row
@@ -203,101 +180,6 @@ actor TAPClient {
             return ("RA_ICRS", "DE_ICRS")
         }
         return ("RAJ2000", "DEJ2000")
-    }
-
-    func vizierConeSearch(
-        catalogue: String,
-        raDeg: Double,
-        decDeg: Double,
-        radiusDeg: Double,
-        raColumn: String = "RAJ2000",
-        decColumn: String = "DEJ2000",
-        columns: [String]? = nil,
-        maxRec: Int = 500
-    ) async throws -> (headers: [String], rows: [[String]]) {
-        let adql = Self.vizierConeADQL(
-            catalogue: catalogue,
-            raDeg: raDeg,
-            decDeg: decDeg,
-            radiusDeg: radiusDeg,
-            raColumn: raColumn,
-            decColumn: decColumn,
-            columns: columns
-        )
-        var attempts: [(host: String, error: Error)] = []
-        for endpoint in Self.queryableVizierEndpoints {
-            do {
-                let csv = try await tapQueryAt(endpoint: endpoint.syncURL, adql: adql, maxRec: maxRec)
-                return CSVParser.parse(csv)
-            } catch {
-                if !Self.isHostFailoverWorthy(error) {
-                    // What to do first, then the service's reason: the answer is clipped,
-                    // and VizieR's own reason is long (each column, twice).
-                    let reason = error.localizedDescription
-                    let missing = [raColumn, decColumn].filter { reason.contains("\"\($0)\"") }
-                    let hint = missing.isEmpty ? "" : "\(catalogue) has no \(missing.joined(separator: " or ")) column: pass raColumn and decColumn (TAP_SCHEMA lists its columns), or it holds no positions. "
-                    throw SearchError.networkError(
-                        "\(hint)\(endpoint.host) refused the query: \(reason). ADQL sent: \(adql.replacingOccurrences(of: "\n", with: " "))"
-                    )
-                }
-                attempts.append((endpoint.host, error))
-            }
-        }
-        let tried = attempts.map(\.host).joined(separator: ", ")
-        let lastReason = attempts.last?.error.localizedDescription ?? "unknown"
-        throw SearchError.networkError(
-            "vizier_cone_search exhausted all VizieR mirrors [\(tried)]; last error: \(lastReason). VizieR may be globally degraded — retry in a few minutes, or use astroquery from inside a Skaha session as a workaround."
-        )
-    }
-
-    // MARK: - VizieR mirror registry
-
-    /// One public VizieR TAP mirror — host + canonical `/sync` URL.
-    /// `host` is exposed separately so error messages can surface the
-    /// rotation path without parsing URLs back out.
-    struct VizierEndpoint: Sendable, Equatable {
-        /// Short name, for the service health check.
-        let name: String
-        let host: String
-        let syncURL: String
-
-        /// The TAP service's own availability page.
-        var availabilityURL: String {
-            syncURL.hasSuffix("/sync") ? String(syncURL.dropLast("/sync".count)) + "/availability" : syncURL
-        }
-    }
-
-    /// Ordered fallback list of VizieR TAP mirrors: CDS's TAPVizieR under
-    /// its two DNS zones, `cds.unistra.fr` and `u-strasbg.fr`. Checked
-    /// 2026-09-28 (QA M8): `tap.cds.unistra.fr` and `tapvizier.esac.esa.int`
-    /// no longer resolve, China-VO answers only plain HTTP (refused on
-    /// Apple platforms; its HTTPS times out), and CfA's VizieR has no TAP.
-    /// The service health check probes this same list.
-    static let vizierEndpoints: [VizierEndpoint] = [
-        VizierEndpoint(
-            name: "cds-unistra",
-            host: "tapvizier.cds.unistra.fr",
-            syncURL: "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync"
-        ),
-        VizierEndpoint(
-            name: "cds-u-strasbg",
-            host: "tapvizier.u-strasbg.fr",
-            syncURL: "https://tapvizier.u-strasbg.fr/TAPVizieR/tap/sync"
-        ),
-    ]
-
-    /// The subset of `vizierEndpoints` actually worth querying on this
-    /// platform. On Apple platforms App Transport Security blocks plaintext
-    /// http, so the http-only China-VO mirror can never answer — drop it
-    /// rather than burn a failover attempt on a guaranteed ATS failure
-    /// (2026-07-21 Mac QA, F13). `vizierEndpoints` stays the full canonical
-    /// list (tests pin it); this is the runtime query set.
-    static var queryableVizierEndpoints: [VizierEndpoint] {
-        #if os(macOS) || os(iOS)
-        return vizierEndpoints.filter { $0.syncURL.lowercased().hasPrefix("https://") }
-        #else
-        return vizierEndpoints
-        #endif
     }
 
     /// Predicate for "this error means *this host* is the problem,

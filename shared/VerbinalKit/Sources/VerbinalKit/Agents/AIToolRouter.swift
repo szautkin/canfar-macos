@@ -55,6 +55,9 @@ public actor AIToolRouter {
     private let onCarryOn: (@Sendable (_ tool: String, _ origin: String) async -> (@Sendable (_ failure: String?) async -> Void))?
     /// The longest an assistant waits for an answer: `RequestTimeout.answer`.
     private let answerWait: TimeInterval
+    /// A read's answer that came after its caller stopped waiting, for the
+    /// repeat (plan 58 E).
+    private let lateAnswers = LateAnswers()
     /// Where the router's decisions are recorded: auto-applied or held, the
     /// dispatch ceiling reached (plan 23 A).
     private let decisions: DecisionLog
@@ -203,6 +206,18 @@ public actor AIToolRouter {
         // carries on past it — not cut off — and shows on the activity bar
         // until it ends (plan 30 L). Waiting for the person is not work.
         let wait = verbClass == .sessionControl ? .infinity : answerWait
+        // A read asked again: its late answer, or the one still running (plan 58 E).
+        let isRead = verbClass == .read
+        let key = LateAnswers.Key(tool: name, arguments: rawArguments)
+        if isRead {
+            if let kept = lateAnswers.answer(for: key) { return kept }
+            if !lateAnswers.begin(key) {
+                if let waited = await lateAnswers.wait(for: key, upTo: wait) { return waited }
+                return .failed(.backendError(
+                    "\(name) with these arguments is still working, from an earlier call; it carries on in Verbinal, on the activity bar (list_activity): ask again with the same arguments within \(Int(LateAnswers.keep / 60)) minutes for its answer"))
+            }
+        }
+        let late = DeadlineFlag()
         let carried = CarriedOn()
         let origin = context.origin.label
         let result = await Initiator.$current.withValue(initiator) { await Cause.$current.withValue(cause) { await withHardDeadline(
@@ -210,12 +225,16 @@ public actor AIToolRouter {
             cancelsWork: false,
             callerCancels: true,
             onDeadline: {
+                late.set()
                 let detail = self.decisions.deadlineReached(name, after: wait)
                 if let onCarryOn = self.onCarryOn {
                     Task { await carried.begin(await onCarryOn(name, origin)) }
                 }
+                let next = isRead
+                    ? "ask again with the same arguments within \(Int(LateAnswers.keep / 60)) minutes for its answer"
+                    : "when it ends, its outcome shows there and in get_session_log"
                 return ToolResult.failed(.backendError(
-                    "\(name) has not answered in \(Int(wait)) s — \(detail.isEmpty ? "it is still working" : detail); it carries on in Verbinal, on the activity bar (list_activity): ask again shortly for its answer"))
+                    "\(name) has not answered in \(Int(wait)) s — \(detail.isEmpty ? "it is still working" : detail); it carries on in Verbinal, on the activity bar (list_activity): \(next)"))
             },
             work: {
                 let result = await withHardDeadline(
@@ -227,6 +246,7 @@ public actor AIToolRouter {
                             "\(name) exceeded the \(Int(ceiling))s dispatch deadline — \(detail.isEmpty ? "" : detail + "; ")the app-side operation was asked to cancel and may still be finishing in the background. The server stays responsive; check state with a read tool before retrying."))
                     },
                     work: { await self.dispatchInner(name: name, rawArguments: arguments, context: context) })
+                if isRead { self.lateAnswers.end(key, result: result, late: late.value) }
                 if case .failed(let reason) = result { await carried.end(failure: reason.message) } else { await carried.end(failure: nil) }
                 return result
             }

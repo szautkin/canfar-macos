@@ -99,7 +99,8 @@ actor DownloadService {
         return try await tasks.track(.download, Self.label(publisherID, file: name)) { _ in
             try await self.changes.run("download_observation", "\(name) of observation \(publisherID)") {
                 guard let url = self.endpoints.dataPubURL(forArtifactURI: uri) else {
-                    throw SearchError.networkError("\(uri) has no download address")
+                    throw SearchError.networkError(ArtifactStore.keptAtCADC(uri) || !uri.contains(":")
+                        ? "\(uri) has no download address" : Self.notKept(name))
                 }
                 return try await self.fetchToTemp(url: url, publisherID: publisherID, suggested: name)
             }
@@ -112,6 +113,9 @@ actor DownloadService {
         }
         let artifact = await planeArtifacts(publisherID: publisherID)
             .first { ($0.uri as NSString).lastPathComponent == file }
+        if let artifact, !ArtifactStore.keptAtCADC(artifact.uri) {
+            throw SearchError.networkError(Self.notKept(file))
+        }
         guard let artifact, let url = endpoints.dataPubURL(forArtifactURI: artifact.uri) else {
             // Another plane of the observation may hold it: get_data_links lists
             // every plane's files. Said, with that plane's ID — never fetched
@@ -169,6 +173,11 @@ actor DownloadService {
                 try await self.fetchToTemp(url: url, publisherID: publisherID, suggested: suggestedFilename)
             }
         }
+    }
+
+    /// A file CADC catalogues but does not keep, and DataLink gives no address for.
+    static func notKept(_ file: String) -> String {
+        String(localized: "CADC does not keep \(file): its collection's files are at their own archive, and DataLink gives no address for it.")
     }
 
     /// "Download M31 (MegaPipe…)" — the observation, or the file when there is one.

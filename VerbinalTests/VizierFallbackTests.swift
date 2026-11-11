@@ -12,55 +12,56 @@ import XCTest
 /// report documented that the single hardcoded host
 /// `tap.cds.unistra.fr` was DNS-unresolvable for the duration of a
 /// 12-hour user session, blocking the entire `vizier_cone_search`
-/// workflow. The fix is a four-mirror fallback chain — these tests
-/// pin the registry shape, the failover predicate, and the error
+/// workflow. The fix is a mirror chain, since plan 58 the person's — these tests
+/// pin its defaults, the failover predicate, and the error
 /// surface so future changes can't silently regress to "one host or
 /// nothing."
 final class VizierFallbackTests: XCTestCase {
 
-    // MARK: - Mirror registry
+    // MARK: - The mirrors (plan 58: the person's list, CDS first)
 
-    /// Primary host is the CDS Strasbourg unistra alias — the
-    /// canonical VizieR TAP endpoint. Ordering is load-bearing:
-    /// the fallback chain assumes try-primary-first semantics.
-    func testFirstMirrorIsCDSUnistra() {
-        XCTAssertEqual(TAPClient.vizierEndpoints.first?.host, "tapvizier.cds.unistra.fr")
-        XCTAssertTrue(
-            TAPClient.vizierEndpoints.first?.syncURL.contains("TAPVizieR") == true,
-            "primary must be TAPVizieR — tap.cds.unistra.fr/tap/sync is DNS-dead")
+    /// CDS's TAPVizieR is asked first while it answers: the list's head,
+    /// and the cone search's first turn with nothing known of any mirror.
+    func testCDSIsAskedFirst() {
+        let first = CatalogueMirror.defaults.first
+        XCTAssertEqual(first?.coneHost, "tapvizier.cds.unistra.fr")
+        XCTAssertEqual(first?.tapSyncURL?.contains("TAPVizieR"), true,
+                       "primary must be TAPVizieR — tap.cds.unistra.fr/tap/sync is DNS-dead")
+        let client = VizierClient(tap: TAPClient(), mirrors: { CatalogueMirror.defaults }, state: { _ in .unknown })
+        XCTAssertEqual(client.order().map(\.id), ["cds-unistra", "cds-u-strasbg", "cfa", "idia"],
+                       "NAOJ is off until it answers")
     }
 
-    /// Only mirrors that answer (plan 15 R4, QA M8): CDS under its two DNS
-    /// zones. ESAC's host and `tap.cds.unistra.fr` no longer resolve, and
-    /// China-VO answers only plain HTTP, which Apple platforms refuse.
-    func testOnlyMirrorsThatAnswer() {
-        XCTAssertEqual(TAPClient.vizierEndpoints.map(\.host), ["tapvizier.cds.unistra.fr", "tapvizier.u-strasbg.fr"])
-        XCTAssertEqual(TAPClient.queryableVizierEndpoints, TAPClient.vizierEndpoints, "all of them HTTPS")
-        XCTAssertEqual(TAPClient.vizierEndpoints.first?.availabilityURL,
+    /// Only HTTPS: Apple platforms refuse plain HTTP, so China-VO's plain
+    /// address is not offered (QA M8).
+    func testOnlyHTTPSMirrors() {
+        for mirror in CatalogueMirror.defaults {
+            for url in [mirror.tap, mirror.asu, mirror.sesame].compactMap({ $0 }) {
+                XCTAssertTrue(url.hasPrefix("https://"), url)
+            }
+        }
+        XCTAssertEqual(CatalogueMirror.defaults.first?.availabilityURL,
                        "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/availability")
     }
 
     /// The health check probes the mirrors cone searches use, and no others.
     func testTheHealthCheckProbesTheSameMirrors() {
-        XCTAssertEqual(GetServiceHealthTool.vizierMirrors.map(\.host), TAPClient.vizierEndpoints.map(\.host))
+        let client = VizierClient(tap: TAPClient(), mirrors: { CatalogueMirror.defaults }, state: { _ in .unknown })
+        XCTAssertEqual(GetServiceHealthTool.vizierMirrors().map(\.host), client.order().compactMap(\.coneHost))
     }
 
     /// The mirror hostnames must be distinct — otherwise the
     /// "rotate to the next host" semantics degenerates.
     func testMirrorHostsAreDistinct() {
-        let hosts = Set(TAPClient.vizierEndpoints.map(\.host))
-        XCTAssertEqual(hosts.count, TAPClient.vizierEndpoints.count,
-                       "mirrors must have distinct hostnames")
+        let hosts = CatalogueMirror.defaults.compactMap(\.coneHost)
+        XCTAssertEqual(Set(hosts).count, hosts.count, "mirrors must have distinct hostnames")
     }
 
-    /// Each entry's `syncURL` must end with `/sync` — the TAP-1.1
-    /// synchronous endpoint convention. A typo here would surface
-    /// as a runtime 404, well after the agent has spent budget
-    /// rotating to a "working" mirror.
+    /// TAP's `/sync` is where a query is posted; a typo would surface as a
+    /// runtime 404, well after budget was spent rotating to it.
     func testEverySyncURLEndsWithSync() {
-        for endpoint in TAPClient.vizierEndpoints {
-            XCTAssertTrue(endpoint.syncURL.hasSuffix("/sync"),
-                          "mirror \(endpoint.host) syncURL must end with /sync; got \(endpoint.syncURL)")
+        for sync in CatalogueMirror.defaults.compactMap(\.tapSyncURL) {
+            XCTAssertTrue(sync.hasSuffix("/sync"), sync)
         }
     }
 

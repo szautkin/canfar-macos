@@ -48,8 +48,8 @@ final class GetServiceHealthTests: XCTestCase {
     /// down the person sees at a glance whether the other answers.
     func testCanonicalEndpointsCoverAllVizieRMirrors() {
         let names = Set(GetServiceHealthTool.canonicalEndpoints.map(\.name))
-        for mirror in TAPClient.vizierEndpoints {
-            XCTAssertTrue(names.contains("vizier-\(mirror.name)"), mirror.host)
+        for mirror in CatalogueMirror.defaults where mirror.enabled {
+            XCTAssertTrue(names.contains(mirror.coneServiceID), mirror.coneHost ?? mirror.id)
         }
     }
 
@@ -112,21 +112,23 @@ final class GetServiceHealthTests: XCTestCase {
     }
 
     /// The Settings ▸ Endpoints "Test Connections" self-test scopes to the
-    /// configured deployment services only: filtering out `vizierMirrors`
-    /// (deployment-independent global infrastructure) leaves exactly the five
-    /// deployment probes and none of the mirror names. Pins the tab's
-    /// probe-scope contract — `Endpoint` being Equatable is what makes the
-    /// `!mirrors.contains($0)` filter possible.
-    func testDeploymentEndpointsFilterExcludesVizieRMirrors() {
-        let mirrors = GetServiceHealthTool.vizierMirrors
-        let scoped = GetServiceHealthTool.deploymentEndpoints(for: APIEndpoints())
-            .filter { !mirrors.contains($0) }
-        let names = Set(scoped.map(\.name))
-        XCTAssertEqual(names, ["cadc-auth", "cadc-registry", "cadc-tap", "cadc-resolver", "vospace", "skaha"])
-        for mirror in mirrors {
-            XCTAssertFalse(names.contains(mirror.name),
-                           "self-test scope must exclude VizieR mirror \(mirror.name)")
-        }
+    /// configured deployment services only: the catalogue mirrors have their
+    /// own section and check (plan 58), so with no mirrors the probe set is
+    /// exactly the six deployment services.
+    func testDeploymentEndpointsWithoutMirrorsAreTheDeploymentServices() {
+        let scoped = GetServiceHealthTool.deploymentEndpoints(for: APIEndpoints(), mirrors: [])
+        XCTAssertEqual(Set(scoped.map(\.name)), ["cadc-auth", "cadc-registry", "cadc-tap", "cadc-resolver", "vospace", "skaha"])
+    }
+
+    /// The health check probes the person's mirrors: one switched off is not
+    /// probed, one they added is.
+    func testTheHealthCheckProbesThePersonsMirrors() {
+        var mirrors = CatalogueMirror.defaults
+        mirrors[2].enabled = false
+        mirrors.append(CatalogueMirror(id: "mine", name: "Mine", place: "", asu: "https://vizier.example.org/viz-bin"))
+        let names = Set(GetServiceHealthTool.deploymentEndpoints(for: APIEndpoints(), mirrors: mirrors).map(\.name))
+        XCTAssertFalse(names.contains("vizier-cfa"))
+        XCTAssertTrue(names.contains("vizier-mine"))
     }
 
     // MARK: - classify() pure function

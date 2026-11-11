@@ -113,6 +113,20 @@ public enum KeychainStorage {
         delete(account: passwordAccount)
     }
 
+    // MARK: - Away from the caller's thread
+
+    /// `loadToken()`, read on a thread of its own: a Keychain read can wait on
+    /// the security daemon, and the main thread must not (Security's
+    /// performance diagnostics said so for every sign-in check).
+    public static func loadTokenAway() async -> (token: String?, username: String?) {
+        await Task.detached(priority: .userInitiated) { loadToken() }.value
+    }
+
+    /// `loadCredentials()`, read on a thread of its own, as `loadTokenAway()`.
+    public static func loadCredentialsAway() async -> (username: String?, password: String?) {
+        await Task.detached(priority: .userInitiated) { loadCredentials() }.value
+    }
+
     // MARK: - Private
 
     private static func baseQuery(account: String) -> [String: Any] {

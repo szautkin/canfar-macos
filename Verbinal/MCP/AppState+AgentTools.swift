@@ -73,7 +73,7 @@ extension AppState {
         let savedStore = searchModel.savedQueryStore
 
         tools.append(makeSearchObservationsTool(tap: tap, resolver: resolver))
-        tools.append(makeVizierConeSearchTool(tap: tap))
+        tools.append(makeVizierConeSearchTool(vizier: VizierClient(tap: tap, mirrors: { [live = catalogueMirrors.live] in live.current })))
         tools.append(makeResolveTargetTool(resolver: resolver))
         tools.append(makeGetObservationCAOM2Tool(caom2: caom2))
         tools.append(makeFindSpectrumFilesTool(caom2: caom2))
@@ -103,9 +103,9 @@ extension AppState {
         // the EFFECTIVE registry/archive/VOSpace/Skaha endpoints plus the
         // global VizieR mirrors (the canonical CANFAR list would report the
         // wrong backend when endpoints are overridden or resolved).
-        tools.append(GetServiceHealthTool(probe: { [liveEndpoints] in
+        tools.append(GetServiceHealthTool(probe: { [liveEndpoints, mirrors = catalogueMirrors.live] in
             await GetServiceHealthTool.runCanonicalProbes(
-                endpoints: GetServiceHealthTool.deploymentEndpoints(for: liveEndpoints.current))
+                endpoints: GetServiceHealthTool.deploymentEndpoints(for: liveEndpoints.current, mirrors: mirrors.current))
         }))
 
         // Sessions domain
@@ -307,6 +307,7 @@ extension AppState {
 
         // Recent-searches writes — the side panel's rename/remove/clear.
         tools.append(RenameRecentSearchTool())
+        tools.append(SetCatalogueMirrorsTool())
         tools.append(RemoveRecentSearchTool())
         tools.append(ClearRecentSearchesTool())
 
@@ -529,16 +530,19 @@ extension AppState {
         })
     }
 
+    /// The endpoints as they are when asked — live, not as they were when the
+    /// tool was made — and the catalogue mirrors in their order (plan 58).
     private func makeGetEndpointsTool() -> GetEndpointsTool {
-        let endpoints = self.endpoints
-        return GetEndpointsTool(snapshot: {
-            .init(loginBaseURL: endpoints.loginBaseURL,
-                  skahaBaseURL: endpoints.skahaBaseURL,
-                  acBaseURL: endpoints.acBaseURL,
-                  storageBaseURL: endpoints.storageBaseURL,
-                  registryBaseURL: endpoints.registryBaseURL,
-                  archiveBaseURL: endpoints.archiveBaseURL,
-                  externalBaseURL: endpoints.externalBaseURL)
+        GetEndpointsTool(snapshot: { [liveEndpoints, mirrors = catalogueMirrors.live] in
+            let endpoints = liveEndpoints.current
+            return .init(loginBaseURL: endpoints.loginBaseURL,
+                         skahaBaseURL: endpoints.skahaBaseURL,
+                         acBaseURL: endpoints.acBaseURL,
+                         storageBaseURL: endpoints.storageBaseURL,
+                         registryBaseURL: endpoints.registryBaseURL,
+                         archiveBaseURL: endpoints.archiveBaseURL,
+                         externalBaseURL: endpoints.externalBaseURL,
+                         catalogueMirrors: mirrors.current.map(GetEndpointsTool.Output.Mirror.init))
         })
     }
 }

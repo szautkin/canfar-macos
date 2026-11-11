@@ -52,6 +52,15 @@ final class SpectrumReaderTests: XCTestCase {
         XCTAssertTrue(normalized.provenance.assumptions.contains { $0.contains("ESPaDOnS") }, "the unit is said to be assumed")
     }
 
+    /// ESPaDOnS writes no medium; its products were measured to be in air
+    /// (plan 55), and the spectrum says that was taken, not read.
+    func testAnESPaDOnSProductIsInAirAndSaysItWasMeasured() throws {
+        let spectrum = try XCTUnwrap(SpectrumFile.read(data: Self.espadons()).first).spectrum
+        XCTAssertEqual(spectrum.medium, .air)
+        XCTAssertTrue(spectrum.provenance.assumptions.contains { $0.contains("air") && $0.contains("measured") },
+                      "\(spectrum.provenance.assumptions)")
+    }
+
     func testItSaysTheHeliocentricCorrectionIsAlreadyApplied() throws {
         let spectrum = try XCTUnwrap(SpectrumFile.read(data: Self.espadons()).first).spectrum
         XCTAssertEqual(spectrum.observation.frameCorrection?.frame, "heliocentric")

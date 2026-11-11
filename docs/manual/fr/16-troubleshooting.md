@@ -25,8 +25,11 @@ où regarder : elle dit ce que fait Verbinal, ce qui a échoué et pourquoi. Cli
 - **Réglages ▸ Points d'accès ▸ Tester les connexions** demande à chaque service s’il répond, et à quelle
   vitesse.
 - Si vous avez changé une adresse dans **Réglages ▸ Points d'accès**,
-  **Tout réinitialiser aux valeurs par défaut** remet les adresses habituelles ; elles s’appliquent après
-  un redémarrage.
+  **Tout réinitialiser aux valeurs par défaut** remet les adresses habituelles ; elles s’appliquent tout
+  de suite.
+- Si les recherches dans les catalogues échouent, **Réglages ▸ Points d'accès ▸ Catalogues ▸ Vérifier
+  maintenant** dit quels miroirs de VizieR répondent. Quand le CDS est en panne, les autres sont interrogés
+  d’eux-mêmes.
 - Si **Stockage** montre les fichiers d’un autre dossier que celui de son chemin, rouvrez Stockage (depuis
   l’accueil, ou ⌘6).
 

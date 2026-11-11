@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 /// A transient's name, however it is written, reaches the object
@@ -38,7 +39,8 @@ final class TransientNameTests: XCTestCase {
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
         }
         defer { MockURLProtocol.requestHandler = nil }
-        let resolver = TargetResolverService(tapClient: TAPClient(session: MockURLProtocol.mockSession()))
+        // No mirrors: this is CADC's spellings; Sesame's fallback is tested on its own.
+        let resolver = TargetResolverService(tapClient: TAPClient(session: MockURLProtocol.mockSession()), mirrors: LiveMirrors([]))
 
         let found = try await resolver.resolve(target: "AT 2023ixf", service: .all)
         XCTAssertEqual(found.coordsRA, "210.910675")
@@ -64,6 +66,53 @@ final class TransientNameTests: XCTestCase {
         do {
             _ = try await client.resolveTarget(name: "Nowhere")
             XCTFail("a miss is not a position")
+        } catch {}
+    }
+
+    // MARK: - Sesame at the mirrors (plan 58 C)
+
+    private static let sesameFound = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <Sesame><Target option="SNV"><name>HD160922</name>
+      <Resolver name="Sc=Simbad (CDS, via client/server)">
+        <otype>SB*</otype><jradeg>264.23789295</jradeg><jdedeg>68.75796709</jdedeg>
+      </Resolver></Target></Sesame>
+    """
+
+    /// CADC's resolver cannot place the name (its SIMBAD down, as on
+    /// 2026-11-11): Sesame at a mirror does, and the answer says where from.
+    func testWhenCADCCannotPlaceANameSesameAtAMirrorDoes() async throws {
+        final class Asked: @unchecked Sendable { var names: [String] = [] }
+        let asked = Asked()
+        MockURLProtocol.requestHandler = { request in
+            asked.names.append(request.url?.host ?? "")
+            if request.url?.host == "vizier.cfa.harvard.edu" {
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(Self.sesameFound.utf8))
+            }
+            return (HTTPURLResponse(url: request.url!, statusCode: 425, httpVersion: nil, headerFields: nil)!, Data("error=Target not found\n".utf8))
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let mirrors = LiveMirrors([CatalogueMirror.defaults[2]])
+        let resolver = TargetResolverService(tapClient: TAPClient(session: MockURLProtocol.mockSession()), mirrors: mirrors,
+                                             session: MockURLProtocol.mockSession())
+        let found = try await resolver.resolve(target: "HD 160922", service: .all)
+        XCTAssertEqual(Double(found.coordsRA) ?? 0, 264.23789295, accuracy: 1e-8)
+        XCTAssertEqual(Double(found.coordsDec) ?? 0, 68.75796709, accuracy: 1e-8)
+        XCTAssertEqual(found.service, "Sesame at CfA, by Simbad", "the answer says where it came from")
+        XCTAssertEqual(asked.names.last, "vizier.cfa.harvard.edu")
+    }
+
+    /// NED alone was asked for: Sesame, which answers for SIMBAD first, is not.
+    func testNEDAloneIsNotAnsweredBySesame() async {
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 425, httpVersion: nil, headerFields: nil)!, Data("error=Target not found\n".utf8))
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let resolver = TargetResolverService(tapClient: TAPClient(session: MockURLProtocol.mockSession()),
+                                             mirrors: LiveMirrors([CatalogueMirror.defaults[2]]), session: MockURLProtocol.mockSession())
+        do {
+            _ = try await resolver.resolve(target: "HD 160922", service: .ned)
+            XCTFail("NED did not find it")
         } catch {}
     }
 }

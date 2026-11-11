@@ -91,11 +91,12 @@ struct LoginSheet: View {
         }
         .padding(32)
         .sheetFrame(width: 360)
-        .onAppear {
+        .task {
             guard !didPrefill else { return }
             didPrefill = true
-            let (storedUsername, _) = KeychainStorage.loadCredentials()
-            if let stored = storedUsername, !stored.isEmpty {
+            // Read away from the main thread; what the person already typed stays.
+            let (storedUsername, _) = await KeychainStorage.loadCredentialsAway()
+            if let stored = storedUsername, !stored.isEmpty, username.isEmpty {
                 username = stored
             }
             // Land the cursor where typing starts: the password field when a

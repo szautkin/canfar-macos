@@ -113,7 +113,11 @@ final class SessionApprovals {
     static let maxWords = 250
 
     /// The instructions every window starts from, unless the person set their own.
-    static let builtInInstructions = "Use only Verbinal and its tools for this work: no other apps, and no network connections outside Verbinal. Ask before anything destructive."
+    /// Two outside connections are allowed by the person's word (2026-11-11): a
+    /// data file's link from CADC's DataLink, wherever it leads (SDSS's files are
+    /// at sdss.org, TESS's at MAST), and the mirrors recommended for VizieR and
+    /// Sesame when CDS is down (plan 58).
+    static let builtInInstructions = "Use only Verbinal and its tools for this work: no other apps, and no network connections outside Verbinal, with two exceptions. You may follow a link that CADC's DataLink gives for a data file, even when it leads to another archive, and retrieve the file. You may use the recommended mirrors of VizieR and Sesame. Ask before anything destructive."
 
     private static let instructionsKey = "verbinal.agent.sessionInstructions"
     private static let instructionsChangedKey = "verbinal.agent.sessionInstructionsChangedAt"

@@ -140,7 +140,8 @@ struct GetServiceHealthTool: JSONReadTool {
     /// registry follow the endpoint settings; the VizieR mirrors are
     /// global infrastructure shared by every deployment. Probe URL is the
     /// canonical IVOA `/availability` off each service root.
-    static func deploymentEndpoints(for endpoints: APIEndpoints) -> [Endpoint] {
+    static func deploymentEndpoints(for endpoints: APIEndpoints,
+                                    mirrors: [CatalogueMirror] = CatalogueMirror.defaults) -> [Endpoint] {
         func host(_ urlString: String) -> String {
             URL(string: urlString)?.host ?? "?"
         }
@@ -182,21 +183,17 @@ struct GetServiceHealthTool: JSONReadTool {
                 host: host(endpoints.skahaBaseURL),
                 url: endpoints.availabilityURL(of: ServiceCapability.sessions.resourceID, else: endpoints.skahaBaseURL)
             ),
-        ] + vizierMirrors
+        ] + vizierMirrors(mirrors)
     }
 
-    /// VizieR mirrors — deployment-independent; probed regardless of the
-    /// configured endpoints. The mirrors cone searches go to, and no others.
-    static let vizierMirrors: [Endpoint] = TAPClient.queryableVizierEndpoints.map {
-        Endpoint(name: "vizier-\($0.name)", host: $0.host, url: $0.availabilityURL)
-    }
-
-    /// Names the mirrors in the request ledger by the ids this tool
-    /// reports, so the session log and `seenByApp` say "vizier-cds-unistra"
-    /// as the probe does (plan 23). CADC's own services are named by path.
-    static func nameServicesInLedger() {
-        for mirror in vizierMirrors {
-            RequestService.register(host: mirror.host, id: mirror.name, name: "the VizieR mirror \(mirror.host)")
+    /// The VizieR mirrors cone searches go to — the person's, switched on, in
+    /// their order (plan 58) — and no others: deployment-independent, probed
+    /// whatever the endpoints. Each by the id the request ledger names it by
+    /// (`LiveMirrors.nameInLedger`), so `seenByApp` says the same.
+    static func vizierMirrors(_ mirrors: [CatalogueMirror] = CatalogueMirror.defaults) -> [Endpoint] {
+        mirrors.filter { $0.enabled && $0.isUsable }.compactMap { mirror in
+            guard let host = mirror.coneHost, let url = mirror.availabilityURL else { return nil }
+            return Endpoint(name: mirror.coneServiceID, host: host, url: url)
         }
     }
 

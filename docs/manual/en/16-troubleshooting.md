@@ -20,7 +20,9 @@ it says what Verbinal is doing, and what failed and why. Click it for the **Acti
 - A search shows **Waiting for CADC** with the seconds; **Cancel** stops it, and you can try again later.
 - **Settings ▸ Endpoints ▸ Test Connections** asks each service whether it answers, and how fast.
 - If you changed an address in **Settings ▸ Endpoints**, **Reset All to Defaults** puts the usual ones
-  back; addresses apply after a restart.
+  back; addresses apply at once.
+- If catalogue searches fail, **Settings ▸ Endpoints ▸ Catalogues ▸ Check Now** says which VizieR mirrors
+  answer. When CDS is down, the others are asked by themselves.
 - If **Storage** shows the files of another folder than the one in its path, open Storage again (from
   Home, or ⌘6).
 

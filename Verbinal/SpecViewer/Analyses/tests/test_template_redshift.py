@@ -67,6 +67,16 @@ class LibraryTests(unittest.TestCase):
     def test_every_kind_is_there(self):
         self.assertEqual({entry["class"] for entry in self.index["templates"]}, {"galaxy", "quasar", "star"})
 
+    def test_the_stars_span_o_to_m(self):
+        # 1.4.0: F and K from CFHT ESPaDOnS, the gap SDSS's stars showed.
+        stars = {entry["id"].split("_")[1] for entry in self.index["templates"] if entry["class"] == "star"}
+        self.assertEqual(stars, {"o", "b", "a", "f", "g", "k", "m"})
+
+    def test_a_composite_cites_every_product(self):
+        red = next(entry for entry in self.index["templates"] if entry["id"] == "galaxy_red_sdss")
+        self.assertGreaterEqual(len(red["products"]), 50)
+        self.assertTrue(all(product.startswith("ivo://cadc.nrc.ca/SDSS?") for product in red["products"]))
+
     def test_no_stray_file(self):
         names = {entry["id"] + ".ecsv" for entry in self.index["templates"]} | {"index.json"}
         self.assertEqual(set(os.listdir(FOLDER)), names)

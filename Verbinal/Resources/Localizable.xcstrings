@@ -150,6 +150,16 @@
         }
       }
     },
+    "A catalogue search asks these in turn, mirrors that answered lately first, and moves on when one does not answer. CDS is asked through TAP; a mirror without TAP through VizieR's own interface. The answer says which one gave it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une recherche dans un catalogue les interroge tour à tour, ceux qui ont répondu récemment d’abord, et passe au suivant quand l’un ne répond pas. Le CDS est interrogé par TAP ; un miroir sans TAP, par l’interface propre de VizieR. La réponse dit lequel l’a donnée."
+          }
+        }
+      }
+    },
     "A different copy is there: the next analysis puts this Verbinal's back." : {
       "localizations" : {
         "fr" : {
@@ -166,6 +176,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Une figure des données, du modèle et des résidus, ou les valeurs : dans le projet, ou sur ce Mac"
+          }
+        }
+      }
+    },
+    "A mirror needs an address that starts with https://." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un miroir doit avoir une adresse qui commence par https://."
+          }
+        }
+      }
+    },
+    "A mirror of that name is in the list already." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un miroir de ce nom est déjà dans la liste."
           }
         }
       }
@@ -260,6 +290,26 @@
         }
       }
     },
+    "Add Mirror…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un miroir…"
+          }
+        }
+      }
+    },
+    "Add a Catalogue Mirror" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un miroir de catalogues"
+          }
+        }
+      }
+    },
     "An assistant is running %@…" : {
       "localizations" : {
         "fr" : {
@@ -290,12 +340,62 @@
         }
       }
     },
+    "Answered in %@ s" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A répondu en %@ s"
+          }
+        }
+      }
+    },
+    "Answered, but without Vega: %@ s" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A répondu, mais sans Véga : %@ s"
+          }
+        }
+      }
+    },
+    "Answering, last at %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répond, dernière fois à %@"
+          }
+        }
+      }
+    },
     "As Python" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "En Python"
+          }
+        }
+      }
+    },
+    "Ask it earlier" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’interroger plus tôt"
+          }
+        }
+      }
+    },
+    "Ask it later" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’interroger plus tard"
           }
         }
       }
@@ -350,12 +450,42 @@
         }
       }
     },
+    "CADC does not keep %@: its collection's files are at their own archive, and DataLink gives no address for it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le CADC ne conserve pas %@ : les fichiers de sa collection sont dans leur propre archive, et DataLink ne donne aucune adresse pour celui-ci."
+          }
+        }
+      }
+    },
     "CANFAR storage cannot take the name “%@”: no spaces, no letters with accents, and no [ ] { } < > | ; ? or marks like them. Letters, digits and - _ . ( ) + are safe." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le stockage CANFAR n’accepte pas le nom « %@ » : ni espaces, ni lettres accentuées, ni [ ] { } < > | ; ? ou signes semblables. Les lettres, les chiffres et - _ . ( ) + sont sûrs."
+          }
+        }
+      }
+    },
+    "Catalogues (VizieR and Sesame)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalogues (VizieR et Sesame)"
+          }
+        }
+      }
+    },
+    "Check Now" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier maintenant"
           }
         }
       }
@@ -470,6 +600,16 @@
         }
       }
     },
+    "Cone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cône"
+          }
+        }
+      }
+    },
     "Copy Values" : {
       "localizations" : {
         "fr" : {
@@ -546,6 +686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer l’exécution ?"
+          }
+        }
+      }
+    },
+    "Did not answer: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N’a pas répondu : %@"
           }
         }
       }
@@ -900,6 +1050,16 @@
         }
       }
     },
+    "It is removed from this Mac's list. You can add it again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est retiré de la liste de ce Mac. Vous pouvez l’ajouter de nouveau."
+          }
+        }
+      }
+    },
     "It keeps what is open — %lld spectra, %lld images, %lld photometry tables — with the spectra's units, lines and z. Marks stay with each file." : {
       "localizations" : {
         "fr" : {
@@ -1100,6 +1260,16 @@
         }
       }
     },
+    "Names" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noms"
+          }
+        }
+      }
+    },
     "Narrow-line AGN (Mrk 3)" : {
       "localizations" : {
         "fr" : {
@@ -1190,6 +1360,26 @@
         }
       }
     },
+    "Not answering since %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne répond plus depuis %@"
+          }
+        }
+      }
+    },
+    "Not asked lately" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas interrogé récemment"
+          }
+        }
+      }
+    },
     "Not in your storage yet: the first analysis puts it there." : {
       "localizations" : {
         "fr" : {
@@ -1216,6 +1406,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Étoile O (10 Lac)"
+          }
+        }
+      }
+    },
+    "Off: not asked" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé : non interrogé"
           }
         }
       }
@@ -1360,6 +1560,16 @@
         }
       }
     },
+    "Probes each service's /availability endpoint for reachability, at the addresses in use now, not unsaved edits. The catalogue mirrors are checked below." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interroge le point /availability de chaque service pour savoir s’il est joignable, aux adresses en usage maintenant, sans les modifications non enregistrées. Les miroirs de catalogues sont vérifiés plus bas."
+          }
+        }
+      }
+    },
     "Puts it in Remote Compute's Run code box, without running it" : {
       "localizations" : {
         "fr" : {
@@ -1446,6 +1656,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recette"
+          }
+        }
+      }
+    },
+    "Remove it from the list" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le retirer de la liste"
           }
         }
       }
@@ -1626,6 +1846,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SED"
+          }
+        }
+      }
+    },
+    "Sesame address (optional)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse de Sesame (facultative)"
           }
         }
       }
@@ -1920,6 +2150,16 @@
         }
       }
     },
+    "TAP" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TAP"
+          }
+        }
+      }
+    },
     "Template redshift" : {
       "localizations" : {
         "fr" : {
@@ -1936,6 +2176,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gabarits"
+          }
+        }
+      }
+    },
+    "The address is VizieR's own interface, ending in /viz-bin. It is asked after the mirrors above it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’adresse est l’interface propre de VizieR, qui se termine par /viz-bin. Il est interrogé après les miroirs au-dessus de lui."
           }
         }
       }
@@ -2480,6 +2730,26 @@
         }
       }
     },
+    "Verbinal's settings" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les réglages de Verbinal"
+          }
+        }
+      }
+    },
+    "VizieR address" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse de VizieR"
+          }
+        }
+      }
+    },
     "Wavelength (%@)" : {
       "localizations" : {
         "fr" : {
@@ -2506,6 +2776,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moyenne pondérée"
+          }
+        }
+      }
+    },
+    "Where catalogue searches go: the VizieR and Sesame mirrors, their order, and which are on." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où vont les recherches dans les catalogues : les miroirs de VizieR et de Sesame, leur ordre et lesquels sont activés."
           }
         }
       }

@@ -74,6 +74,9 @@ final class AppState {
     /// default so `init()` can read it before any service is constructed.
     let endpointSettings = EndpointSettingsService()
 
+    /// The VizieR and Sesame mirrors, in the person's order (plan 58).
+    let catalogueMirrors = CatalogueMirrorStore()
+
     /// IVOA-registry endpoint resolution: cache, refresh state, and the
     /// per-field precedence (override > resolved > default). Constructed
     /// in `init()` because it wraps `endpointSettings`.
@@ -258,7 +261,6 @@ final class AppState {
         // Search/Research read endpoints through the TAPConfig static —
         // configure it before any of their models exist.
         TAPConfig.configure(liveEndpoints)
-        GetServiceHealthTool.nameServicesInLedger()
         #endif
         let authService = AuthService(network: network, endpoints: liveEndpoints)
         self.authService = authService

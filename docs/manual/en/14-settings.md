@@ -137,10 +137,16 @@ The addresses of the CADC and CANFAR services Verbinal talks to. You rarely need
 | **Archive & Data** | **Archive (TAP / DataLink)**, for search, metadata and downloads, and **External web (browser)**. |
 | **Reset All to Defaults** | Removes every address you typed. |
 | **Test Connections** | Asks each service whether it is available, and how fast it answers. |
+| **Catalogues (VizieR and Sesame)** | The mirrors a catalogue search asks, in turn: CDS first, then CfA and IDIA, and NAOJ, off until it answers. Switch one off, move it up or down, **Add Mirror…** for one of your own (its `https://…/viz-bin` address), or **Restore Defaults**. Each says how it has been answering; **Check Now** asks each for Vega in the Bright Star Catalogue. |
 
 Each address shows where its value comes from: **Default**, **Resolved** (from the registry), or the one
 you typed, which always wins; **Clear override** removes yours. An address applies at once: when the
 registry moves a service, or you type an address, Verbinal's next request goes there, with no restart.
+
+A catalogue search goes to the first mirror that answers, mirrors that answered lately first, and moves on
+after 15 seconds when one does not. CDS is asked through TAP; the others through VizieR's own interface.
+The answer says which one gave it. When CADC's name resolver cannot place a name, Sesame at the mirrors is
+asked, and the result says so.
 
 ## About
 

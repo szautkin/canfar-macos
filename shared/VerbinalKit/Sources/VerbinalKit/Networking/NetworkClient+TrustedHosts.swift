@@ -39,9 +39,22 @@ extension NetworkClient {
     /// Exposed for callers that need to decide whether to even make a call
     /// (e.g., authenticated endpoints).
     public func isTrustedAuthHost(_ host: String?) -> Bool {
+        Self.host(host, isIn: trustedAuthHostSuffixes)
+    }
+
+    /// Whether `host` is one of `suffixes` or under one of them.
+    static func host(_ host: String?, isIn suffixes: [String]) -> Bool {
         guard let host = host?.lowercased() else { return false }
-        return trustedAuthHostSuffixes.contains { suffix in
+        return suffixes.contains { suffix in
             host == suffix || host.hasSuffix("." + suffix)
         }
+    }
+}
+
+extension APIEndpoints {
+    /// Whether `url` is on CADC or CANFAR: the endpoints in use, or the
+    /// classic families. A DataLink row on a partner archive's host is not.
+    public func isCADC(_ url: URL?) -> Bool {
+        NetworkClient.host(url?.host, isIn: NetworkClient.trustedHostSuffixes(from: self))
     }
 }

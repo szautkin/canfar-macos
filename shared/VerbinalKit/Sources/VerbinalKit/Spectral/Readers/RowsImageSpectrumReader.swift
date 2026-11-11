@@ -64,10 +64,12 @@ struct RowsImageSpectrumReader: SpectrumReading {
             let normalized = group.name.lowercased().hasPrefix("normali")
             let fluxUnit = FluxUnit(kind: .relative, scale: 1, label: normalized ? "normalized" : "relative")
             let detail = "rows \(group.rows.map { String($0 + 1) }.joined(separator: ", ")) (\(group.name))"
+            let mediumTaken = SpectrumHeader.measuredMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
             guard let spectrum = Spectrum1D(spectralUnit: guess.unit, fluxUnit: fluxUnit, medium: medium, segments: segments,
                                             observation: observation,
                                             provenance: .init(reader: name, hdu: hdu.id, detail: detail,
-                                                              assumptions: [guess.reason])) else { continue }
+                                                              assumptions: [guess.reason] + [mediumTaken].compactMap { $0 }))
+            else { continue }
             choices.append(SpectrumChoice(id: "hdu\(hdu.id)/\(choices.count)", name: group.name, spectrum: spectrum))
         }
         return choices.isEmpty ? nil : choices

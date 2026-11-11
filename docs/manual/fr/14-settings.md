@@ -141,11 +141,17 @@ de les changer. Certains de leurs noms restent en anglais dans l’app.
 | **Archive & Data** | **Archive (TAP / DataLink)**, pour la recherche, les métadonnées et les téléchargements, et **External web (browser)**. |
 | **Tout réinitialiser aux valeurs par défaut** | Retire toutes les adresses que vous avez saisies. |
 | **Tester les connexions** | Demande à chaque service s’il est disponible, et à quelle vitesse il répond. |
+| **Catalogues (VizieR et Sesame)** | Les miroirs qu’une recherche dans un catalogue interroge, tour à tour : le CDS d’abord, puis CfA et IDIA, et NAOJ, désactivé tant qu’il ne répond pas. Désactivez-en un, montez-le ou descendez-le, **Ajouter un miroir…** pour le vôtre (son adresse `https://…/viz-bin`), ou **Rétablir les valeurs par défaut**. Chacun dit comment il a répondu ; **Vérifier maintenant** demande à chacun Véga dans le Bright Star Catalogue. |
 
 Chaque adresse montre d’où vient sa valeur : **Default** (par défaut), **Resolved** (du registre), ou
 celle que vous avez saisie, qui l’emporte toujours ; **Effacer le remplacement** retire la vôtre. Une
 adresse s’applique tout de suite : quand le registre déplace un service, ou que vous saisissez une
 adresse, la requête suivante de Verbinal y va, sans redémarrage.
+
+Une recherche dans un catalogue va au premier miroir qui répond, ceux qui ont répondu récemment d’abord,
+et passe au suivant au bout de 15 secondes quand l’un ne répond pas. Le CDS est interrogé par TAP ; les
+autres, par l’interface propre de VizieR. La réponse dit lequel l’a donnée. Quand le résolveur de noms du
+CADC ne place pas un nom, Sesame est interrogé aux miroirs, et le résultat le dit.
 
 ## À propos
 

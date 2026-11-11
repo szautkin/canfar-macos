@@ -482,8 +482,9 @@ final class CanfarEngineTests: XCTestCase {
     // MARK: - The package
 
     func testThePackageIsTheBundlesFilesWithTheirManifest() throws {
-        // A recipe added is a new version (1.3.0 adds spec_template_redshift); a released version's files never change.
-        XCTAssertEqual(package.version, "1.3.0")
+        // A recipe or a template added is a new version (1.3.0 adds spec_template_redshift, 1.4.0 its F, K and
+        // red-galaxy templates); a released version's files never change.
+        XCTAssertEqual(package.version, "1.4.0")
         XCTAssertNotNil(package.files["verbinal_analysis/runner.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/spec_normalize_continuum.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/__init__.py"])

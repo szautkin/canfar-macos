@@ -116,7 +116,12 @@ final class AuthLifecycleController {
     /// is nothing to check (plan 52 E2).
     func validateStoredToken() async {
         guard !isAuthenticated, activity == .idle else { return }
-        let (storedToken, storedUsername) = KeychainStorage.loadToken()
+        // Taken before the Keychain is read, away from the main thread: a
+        // second launch arriving meanwhile finds the check under way. Every
+        // way out ends idle, as before.
+        activity = .validating
+        defer { activity = .idle }
+        let (storedToken, storedUsername) = await KeychainStorage.loadTokenAway()
 
         guard let token = storedToken, !token.isEmpty else {
             statusMessage = String(localized: "Please log in")
@@ -133,7 +138,6 @@ final class AuthLifecycleController {
             return
         }
 
-        activity = .validating
         statusMessage = String(localized: "Validating session...")
 
         switch await authService.validateToken(token) {
@@ -151,8 +155,6 @@ final class AuthLifecycleController {
             awaitingConnectivity = true
             statusMessage = String(localized: "Cannot connect: \(message). Verbinal will retry when the network returns.")
         }
-
-        activity = .idle
     }
 
     /// Re-run the stored-token validation after a network-path change.
@@ -168,7 +170,7 @@ final class AuthLifecycleController {
               connectivityProvider() == .satisfied else { return }
         awaitingConnectivity = false
         if isAuthenticated {
-            let (storedToken, _) = KeychainStorage.loadToken()
+            let (storedToken, _) = await KeychainStorage.loadTokenAway()
             guard let token = storedToken else {
                 handleTokenExpired()
                 return
@@ -258,7 +260,7 @@ final class AuthLifecycleController {
         case .first:
             return await renew() == .renewed
         case .again:
-            let (_, password) = KeychainStorage.loadCredentials()
+            let (_, password) = await KeychainStorage.loadCredentialsAway()
             guard let password, !password.isEmpty else { return false }
             return await renew(from: .refusedToken) == .renewed
         }
@@ -333,7 +335,7 @@ final class AuthLifecycleController {
     private let decisions: DecisionLog = .shared
 
     private func silentReauth(from start: RenewalStart) async -> Renewal {
-        let (storedToken, storedUsername) = KeychainStorage.loadToken()
+        let (storedToken, storedUsername) = await KeychainStorage.loadTokenAway()
         guard let token = storedToken, let storedUser = storedUsername else {
             await authService.logout()
             username = ""
@@ -373,7 +375,7 @@ final class AuthLifecycleController {
 
         // Stage 2: token's gone. If the user said Remember-me, the
         // password is in the Keychain; try a fresh login.
-        let (_, storedPassword) = KeychainStorage.loadCredentials()
+        let (_, storedPassword) = await KeychainStorage.loadCredentialsAway()
         if let password = storedPassword, !password.isEmpty {
             statusMessage = String(localized: "Re-authenticating…")
             activity = .renewing

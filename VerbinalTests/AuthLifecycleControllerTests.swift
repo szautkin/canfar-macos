@@ -8,6 +8,28 @@ import XCTest
 import VerbinalKit
 @testable import Verbinal
 
+/// The Keychain as these tests set it and read it, away from the main thread:
+/// Security warns of every Keychain call made there, and the app makes none.
+enum TestKeychain {
+    private static func away<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await Task.detached { work() }.value
+    }
+
+    static func clear() async { await away { KeychainStorage.clearToken() } }
+
+    static func saveToken(_ token: String, username: String) async {
+        await away { KeychainStorage.saveToken(token, username: username) }
+    }
+
+    static func saveCredentials(token: String, username: String, password: String?) async {
+        await away { KeychainStorage.saveCredentials(token: token, username: username, password: password) }
+    }
+
+    static func loadToken() async -> (token: String?, username: String?) { await KeychainStorage.loadTokenAway() }
+
+    static func loadCredentials() async -> (username: String?, password: String?) { await KeychainStorage.loadCredentialsAway() }
+}
+
 /// Behaviour tests for the auth lifecycle slice extracted from AppState.
 ///
 /// These tests use a real `AuthService` backed by `MockURLProtocol` so we
@@ -44,14 +66,14 @@ final class AuthLifecycleControllerTests: XCTestCase {
         return (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, Data())
     }
 
-    override func setUp() {
-        super.setUp()
-        KeychainStorage.clearToken()
+    override func setUp() async throws {
+        try await super.setUp()
+        await TestKeychain.clear()
     }
 
-    override func tearDown() {
-        KeychainStorage.clearToken()
-        super.tearDown()
+    override func tearDown() async throws {
+        await TestKeychain.clear()
+        try await super.tearDown()
     }
 
     // MARK: - Initial state
@@ -74,7 +96,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
 
     func testValidateStoredTokenWithValidTokenAuthenticates() async {
         // Seed Keychain with a valid token.
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         // /whoami returns the username (text), /users/<u> returns XML user info.
         let controller = makeController { request in
             if request.url?.path.contains("/whoami") == true {
@@ -95,7 +117,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testValidateStoredTokenWithExpiredTokenSurfacesPrompt() async {
-        KeychainStorage.saveToken("stale-token", username: "alice")
+        await TestKeychain.saveToken("stale-token", username: "alice")
         let controller = makeController { _ in self.errorResponse(401) }
         await controller.validateStoredToken()
         XCTAssertFalse(controller.isAuthenticated)
@@ -149,7 +171,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testHandleTokenExpiredSuccessfulReauthKeepsAuthenticated() async throws {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         let controller = makeController { request in
             if request.url?.path.contains("/whoami") == true {
                 return self.okResponse(Data("alice".utf8))
@@ -198,7 +220,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     // MARK: - handleNetworkUnauthorized
 
     func testHandleNetworkUnauthorizedReturnsTrueWhenTokenStillValid() async {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         let controller = makeController { _ in self.okResponse(Data("alice".utf8)) }
         let shouldRetry = await controller.handleNetworkUnauthorized()
         XCTAssertTrue(shouldRetry)
@@ -211,7 +233,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testHandleNetworkUnauthorizedReturnsFalseOnExpiredToken() async {
-        KeychainStorage.saveToken("stale-token", username: "alice")
+        await TestKeychain.saveToken("stale-token", username: "alice")
         let controller = makeController { _ in self.errorResponse(401) }
         let shouldRetry = await controller.handleNetworkUnauthorized()
         XCTAssertFalse(shouldRetry)
@@ -220,7 +242,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     // MARK: - Offline gating / connectivity retry
 
     func testValidateStoredTokenOfflineShortCircuitsWithoutNetworkCall() async {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         let controller = makeController { _ in
             XCTFail("No network call expected while definitely offline")
             return self.errorResponse(500)
@@ -239,7 +261,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     func testUnknownConnectivityStillAttemptsValidation() async {
         // Regression pin: the default (unwired) provider must not change
         // online behavior — .unknown proceeds with the network call.
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         var sawRequest = false
         let controller = makeController { request in
             if request.url?.path.contains("/whoami") == true {
@@ -257,7 +279,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testNetworkErrorArmsAwaitingConnectivity() async {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         let controller = makeController { _ in self.okResponse(Data()) }
         controller.connectivityProvider = { .satisfied }
         MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }
@@ -270,7 +292,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testRetryAfterConnectivityRestoredAuthenticates() async {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         var connectivity = NetworkPathMonitor.Connectivity.unsatisfied
         let controller = makeController { request in
             if request.url?.path.contains("/whoami") == true {
@@ -301,7 +323,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testRetryIsNoOpWhileStillUnsatisfied() async {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         let controller = makeController { _ in
             XCTFail("Retry must not fire while the path is still down")
             return self.errorResponse(500)
@@ -328,7 +350,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testHandleTokenExpiredOfflineDoesNotFireSessionExpired() async throws {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         let controller = makeController { _ in
             XCTFail("No network call expected while definitely offline")
             return self.errorResponse(500)
@@ -345,14 +367,14 @@ final class AuthLifecycleControllerTests: XCTestCase {
         XCTAssertEqual(sessionExpiredFires, 0, "Offline must not masquerade as session expiry")
         XCTAssertTrue(controller.isAuthenticated, "Mid-session offline must keep the live session")
         XCTAssertTrue(controller.awaitingConnectivity)
-        let (token, _) = KeychainStorage.loadToken()
+        let (token, _) = await TestKeychain.loadToken()
         XCTAssertEqual(token, "valid-token", "Offline must not clear the stored token")
         XCTAssertTrue(offlineMessages.contains(controller.statusMessage),
                       "Expected an offline status, got '\(controller.statusMessage)'")
     }
 
     func testRetryAfterMidSessionOfflineSoftValidates() async throws {
-        KeychainStorage.saveToken("valid-token", username: "alice")
+        await TestKeychain.saveToken("valid-token", username: "alice")
         var connectivity = NetworkPathMonitor.Connectivity.unsatisfied
         let controller = makeController { request in
             if request.url?.path.contains("/whoami") == true {
@@ -378,7 +400,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
     func testHandleTokenExpiredExpiredTokenStillFiresSessionExpired() async throws {
         // Regression guard: real expiry (401 from /whoami, no stored password)
         // must still surface the login sheet even with connectivity wired.
-        KeychainStorage.saveToken("stale-token", username: "alice")
+        await TestKeychain.saveToken("stale-token", username: "alice")
         let controller = makeController { _ in self.errorResponse(401) }
         controller.connectivityProvider = { .satisfied }
         controller.apply(username: "alice", userInfo: nil)
@@ -476,7 +498,7 @@ final class RenewalTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        KeychainStorage.clearToken()
+        await TestKeychain.clear()
         cadc = CADC()
         MockURLProtocol.requestHandler = { [cadc] request in try cadc!.answer(request) }
         network = NetworkClient(session: MockURLProtocol.mockSession())
@@ -489,15 +511,15 @@ final class RenewalTests: XCTestCase {
         }
     }
 
-    override func tearDown() {
-        KeychainStorage.clearToken()
+    override func tearDown() async throws {
+        await TestKeychain.clear()
         MockURLProtocol.requestHandler = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// Signed in with `old-token`, with or without a stored password.
     private func signedIn(rememberMe: Bool) async {
-        KeychainStorage.saveCredentials(token: "old-token", username: "alice", password: rememberMe ? "pw" : nil)
+        await TestKeychain.saveCredentials(token: "old-token", username: "alice", password: rememberMe ? "pw" : nil)
         await network.setToken("old-token")
         controller.apply(username: "alice", userInfo: nil)
     }
@@ -520,7 +542,8 @@ final class RenewalTests: XCTestCase {
         XCTAssertEqual(cadc.signIns, 1, "five 401s, one sign-in")
         XCTAssertTrue(controller.isAuthenticated)
         XCTAssertEqual(ended, 0)
-        XCTAssertEqual(KeychainStorage.loadToken().token, "new-token")
+        let storedToken = await TestKeychain.loadToken().token
+        XCTAssertEqual(storedToken, "new-token")
         XCTAssertNil(controller.signInReason)
     }
 
@@ -540,7 +563,8 @@ final class RenewalTests: XCTestCase {
         _ = await fetchAll(1)
         XCTAssertEqual(cadc.signIns, 1)
         XCTAssertEqual(ended, 1)
-        XCTAssertNil(KeychainStorage.loadCredentials().password, "a password CADC refuses is not kept")
+        let storedPassword = await TestKeychain.loadCredentials().password
+        XCTAssertNil(storedPassword, "a password CADC refuses is not kept")
         controller.apply(username: "alice", userInfo: nil)
         XCTAssertNil(controller.signInReason, "signing in clears the reason")
     }
@@ -568,7 +592,8 @@ final class RenewalTests: XCTestCase {
         XCTAssertEqual(cadc.signIns, 0)
         XCTAssertEqual(ended, 0)
         XCTAssertTrue(controller.isAuthenticated)
-        XCTAssertEqual(KeychainStorage.loadToken().token, "old-token")
+        let storedToken = await TestKeychain.loadToken().token
+        XCTAssertEqual(storedToken, "old-token")
     }
 
     /// A service that refuses even a fresh sign-in: the request fails after
@@ -594,7 +619,7 @@ final class RenewalTests: XCTestCase {
     /// At launch, a stored sign-in that expired and cannot be renewed asks
     /// to sign in again, saying why: it was the person's session.
     func testAStoredSignInThatEndedAtLaunchAsksToSignIn() async {
-        KeychainStorage.saveCredentials(token: "old-token", username: "alice", password: nil)
+        await TestKeychain.saveCredentials(token: "old-token", username: "alice", password: nil)
         await controller.validateStoredToken()
         XCTAssertFalse(controller.isAuthenticated)
         XCTAssertEqual(ended, 1)
@@ -611,7 +636,7 @@ final class RenewalTests: XCTestCase {
     /// What a sign-in starts (watchers, sync) asks for a renewal on its own
     /// 401s, even when the sign-in was a renewal's.
     func testWhatASignInStartsStillAsksForRenewals() async {
-        KeychainStorage.saveCredentials(token: "old-token", username: "alice", password: "pw")
+        await TestKeychain.saveCredentials(token: "old-token", username: "alice", password: "pw")
         let go = Flag()
         var started: Task<String?, Never>?
         controller.onAuthenticated = { [network, data] in
@@ -664,7 +689,7 @@ final class RenewalTests: XCTestCase {
 
     /// E1: checking another token never changes the one requests carry.
     func testCheckingAnOlderTokenLeavesTheLiveOne() async {
-        KeychainStorage.saveCredentials(token: "old-token", username: "alice", password: nil)
+        await TestKeychain.saveCredentials(token: "old-token", username: "alice", password: nil)
         await network.setToken("new-token")
         let outcome = await AuthService(network: network).validateToken("old-token")
         guard case .expired = outcome else { return XCTFail("\(outcome)") }
@@ -675,7 +700,7 @@ final class RenewalTests: XCTestCase {
     /// E2: two launch checks at once — two windows — check once, and leave
     /// the fresh sign-in in place; a check while signed in asks nothing.
     func testTwoLaunchChecksAtOnceCheckOnce() async {
-        KeychainStorage.saveCredentials(token: "old-token", username: "alice", password: "pw")
+        await TestKeychain.saveCredentials(token: "old-token", username: "alice", password: "pw")
         async let first: Void = controller.validateStoredToken()
         async let second: Void = controller.validateStoredToken()
         _ = await (first, second)
@@ -724,7 +749,8 @@ final class RenewalTests: XCTestCase {
         XCTAssertEqual(why, "service is in read-only mode")
         XCTAssertTrue(controller.isAuthenticated)
         XCTAssertEqual(cadc.signIns, 0, "the password is not spent on an outage")
-        XCTAssertNotNil(KeychainStorage.loadCredentials().password)
+        let storedPassword = await TestKeychain.loadCredentials().password
+        XCTAssertNotNil(storedPassword)
         XCTAssertEqual(ended, 0)
 
         cadc.accountAvailable = true
@@ -749,7 +775,8 @@ final class RenewalTests: XCTestCase {
         if case .success = results.first { XCTFail("offline") }
         XCTAssertEqual(cadc.signIns, 0)
         XCTAssertEqual(ended, 0)
-        XCTAssertEqual(KeychainStorage.loadCredentials().password, "pw")
+        let storedPassword = await TestKeychain.loadCredentials().password
+        XCTAssertEqual(storedPassword, "pw")
         XCTAssertTrue(controller.isAuthenticated)
     }
 }
@@ -757,19 +784,19 @@ final class RenewalTests: XCTestCase {
 /// Plan 23 A: the sign-in's decisions are said, with their reasons.
 @MainActor
 final class SignInDecisionTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        KeychainStorage.clearToken()
+    override func setUp() async throws {
+        try await super.setUp()
+        await TestKeychain.clear()
     }
 
-    override func tearDown() {
-        KeychainStorage.clearToken()
+    override func tearDown() async throws {
+        await TestKeychain.clear()
         MockURLProtocol.requestHandler = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testAnExpiredSignInWithNoPasswordEndsAndSaysWhy() async throws {
-        KeychainStorage.saveToken("old-token", username: "alice")
+        await TestKeychain.saveToken("old-token", username: "alice")
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!, Data())
         }

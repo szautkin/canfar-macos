@@ -107,9 +107,15 @@ de l’assistant elle-même redémarre, c’est une nouvelle session, et votre a
 
 Vos instructions par défaut sont dans **Réglages ▸ Agent IA ▸ Instructions de session**. Au départ,
 elles disent : *« Use only Verbinal and its tools for this work: no other apps, and no network
-connections outside Verbinal. Ask before anything destructive. »* (n’utiliser que Verbinal et ses
-outils, sans autre app ni connexion réseau hors de Verbinal, et demander avant toute action
-destructive). L’assistant doit les suivre et le journal de session les conserve, mais Verbinal ne peut
+connections outside Verbinal, with two exceptions. You may follow a link that CADC's DataLink gives
+for a data file, even when it leads to another archive, and retrieve the file. You may use the
+recommended mirrors of VizieR and Sesame. Ask before anything destructive. »* (n’utiliser que
+Verbinal et ses outils, sans autre app ni connexion réseau hors de Verbinal, avec deux exceptions :
+suivre le lien que donne DataLink du CADC pour un fichier de données, même quand il mène à une autre
+archive, et récupérer le fichier ; utiliser les miroirs recommandés de VizieR et de Sesame ; et
+demander avant toute action destructive). Le CADC catalogue certaines collections dont les fichiers
+restent dans leur propre archive, comme ceux de SDSS sur sdss.org, et le lien de DataLink y mène.
+L’assistant doit les suivre et le journal de session les conserve, mais Verbinal ne peut
 pas empêcher un assistant d’utiliser ses autres outils ou des connexions hors de Verbinal.
 
 ## Les assistants connectés

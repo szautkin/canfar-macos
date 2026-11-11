@@ -223,11 +223,43 @@ struct GetEndpointsTool: JSONReadTool {
         let registryBaseURL: String
         let archiveBaseURL: String
         let externalBaseURL: String
+        /// The VizieR and Sesame mirrors, in the order a catalogue search
+        /// asks them (plan 58).
+        let catalogueMirrors: [Mirror]
+
+        struct Mirror: Encodable, Sendable {
+            let id: String
+            let name: String
+            let place: String
+            let tap: String?
+            let asu: String?
+            let sesame: String?
+            let enabled: Bool
+            let builtIn: Bool
+            /// "answering", "failing" or "unknown", from Verbinal's own requests.
+            let state: String
+
+            init(_ mirror: CatalogueMirror) {
+                id = mirror.id
+                name = mirror.name
+                place = mirror.place
+                tap = mirror.tap
+                asu = mirror.asu
+                sesame = mirror.sesame
+                enabled = mirror.enabled
+                builtIn = mirror.builtIn
+                state = switch VizierClient.ledgerState(mirror) {
+                case .answering: "answering"
+                case .failing: "failing"
+                case .unknown: "unknown"
+                }
+            }
+        }
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_endpoints",
-        description: "The EFFECTIVE backend base URLs this app instance talks to (after Settings ▸ Endpoints overrides and IVOA registry resolution): login, Skaha, AC, storage, registry, archive, and external web. Read-only — endpoint changes stay a user decision in Settings. Pair with `get_service_health` to see whether these backends are reachable.",
+        description: "The EFFECTIVE backend base URLs this app instance talks to (after Settings ▸ Endpoints overrides and IVOA registry resolution): login, Skaha, AC, storage, registry, archive, and external web; and `catalogueMirrors`, the VizieR and Sesame mirrors in the order a catalogue search asks them, each switched on or off, with how it has been answering. Read-only — endpoint and mirror changes stay a user decision in Settings ▸ Endpoints. Pair with `get_service_health` to see whether these backends are reachable.",
         schema: #"""
         {
           "type": "object",

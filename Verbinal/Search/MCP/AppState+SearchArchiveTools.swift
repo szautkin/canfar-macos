@@ -42,15 +42,8 @@ extension AppState {
         )
     }
 
-    func makeVizierConeSearchTool(tap: TAPClient) -> VizierConeSearchTool {
-        VizierConeSearchTool(search: { catalogue, ra, dec, radius, raCol, decCol, columns, max in
-            try await tap.vizierConeSearch(
-                catalogue: catalogue,
-                raDeg: ra, decDeg: dec, radiusDeg: radius,
-                raColumn: raCol, decColumn: decCol, columns: columns,
-                maxRec: max
-            )
-        })
+    func makeVizierConeSearchTool(vizier: VizierClient) -> VizierConeSearchTool {
+        VizierConeSearchTool(search: { cone in try await vizier.cone(cone) })
     }
 
     func makeResolveTargetTool(resolver: TargetResolverService) -> ResolveTargetTool {
@@ -125,9 +118,10 @@ extension AppState {
             let r = try await withApplierTimeout(seconds: 30, label: "get_data_links") {
                 try await tap.fetchDataLinks(publisherID: id)
             }
+            let endpoints = self.endpoints
             let files = r.directFiles.map {
                 (url: $0.url, contentType: $0.contentType, filename: $0.filename,
-                 isUncompressedFITS: $0.isUncompressedFITS)
+                 isUncompressedFITS: $0.isUncompressedFITS, atCADC: endpoints.isCADC($0.url))
             }
 
             // Always consult CAOM-2 for the full inventory. The
@@ -142,13 +136,14 @@ extension AppState {
             // `CAOM2Service` (5-min LRU) makes the extra fetch
             // free on the second call. Failure-to-fetch is
             // tolerated: agents still get the DataLink URLs.
-            var artifacts: [(uri: String, productID: String, publisherID: String?, productType: String?, contentType: String?,
-                             contentLength: Int64?, filename: String, downloadURL: URL?)] = []
-            let endpoints = self.endpoints
+            var artifacts: [GetDataLinksTool.Artifact] = []
+            // A file CADC does not keep is fetched where DataLink says (plan 55).
+            let named = Dictionary(r.directFiles.map { ($0.filename, $0.url) }, uniquingKeysWith: { first, _ in first })
             if let obs = try? await caom2.fetch(publisherID: id) {
                 for plane in obs.planes {
                     for a in plane.artifacts {
                         let filename = (a.uri as NSString).lastPathComponent
+                        let address = ArtifactStore.address(of: a.uri, dataLink: named, endpoints: endpoints)
                         artifacts.append((
                             uri: a.uri,
                             productID: plane.productID,
@@ -157,7 +152,8 @@ extension AppState {
                             contentType: a.contentType,
                             contentLength: a.contentLength,
                             filename: filename,
-                            downloadURL: endpoints.dataPubURL(forArtifactURI: a.uri)
+                            downloadURL: address.url,
+                            atCADC: address.atCADC
                         ))
                     }
                 }
