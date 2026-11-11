@@ -119,6 +119,11 @@ enum SpectrumHeader {
         o.program = FITSHeader.program(in: headers)
         o.mjd = number("MJD-OBS", "MJD_OBS", "EXPSTART")
         o.exposure = number("EXPTIME", "EXPOSURE")
+        // Only keywords east-positive by definition or by their header's word:
+        // SITELONG is west-positive at some observatories.
+        o.siteLatitude = number("LATITUDE", "OBSGEO-B")
+        o.siteLongitude = number("LONGITUD", "LONGITUDE", "OBSGEO-L")
+        o.siteElevation = number("ALTITUDE", "OBSGEO-H")
         if let ra = first("RA_TARG", "RA", "OBJRA") {
             o.rightAscension = Double(ra) ?? Sexagesimal.rightAscension(ra)
         }

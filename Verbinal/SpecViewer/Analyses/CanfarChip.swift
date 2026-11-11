@@ -37,12 +37,24 @@ struct CanfarChip: View {
             .controlSize(.small)
             .help(help)
             .pointable("spec.canfar", opens: "Get Ready for Analyses")
+            .task {
+                if !appState.remoteComputeModel.hasRead { await appState.remoteComputeModel.refresh(quiet: true) }
+            }
         }
     }
 
     private var state: ComputeEnvironment.State {
         let analyses = appState.analyses
-        return analyses.environment.state(of: appState.analysisImageNow, manifest: analyses.canfar.deployer?.manifestHash)
+        return Self.state(known: appState.analysisImageKnown, of: appState.analysisImageNow, analyses.environment,
+                          manifest: analyses.canfar.deployer?.manifestHash)
+    }
+
+    /// Until the session is read, which image readiness is about is not
+    /// known, so nothing is said of any (seen live, 2026-11-10: "check again"
+    /// at launch, of the image in Settings, with a session ready on another).
+    static func state(known: Bool, of image: String, _ environment: ComputeEnvironment,
+                      manifest: String?) -> ComputeEnvironment.State {
+        known ? environment.state(of: image, manifest: manifest) : .checking
     }
 
     /// Its symbol, word, colour and sentence.

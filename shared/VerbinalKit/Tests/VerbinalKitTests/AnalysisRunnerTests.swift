@@ -137,6 +137,21 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertEqual(sent, 3, "run again, and another parameter, each run anew")
     }
 
+    /// Found live, 2026-11-10: the recipe's σ had changed, and Run offered
+    /// the earlier run's. A result from other code is never reused.
+    func testAResultFromOtherCodeIsNeverReused() async throws {
+        let engine = FixtureEngine(kind: .canfar, code: "manifest-a")
+        let runner = runner([engine])
+        _ = try await runner.run(request())
+        let same = try await runner.run(request())
+        XCTAssertTrue(same.reused, "the same code, data and values")
+        await engine.set(code: "manifest-b")
+        let changed = try await runner.run(request())
+        XCTAssertFalse(changed.reused, "the code changed")
+        let sent = await engine.calls.count
+        XCTAssertEqual(sent, 2)
+    }
+
     func testDataWithoutAChecksumIsNeverReused() async throws {
         let engine = FixtureEngine(kind: .canfar)
         let runner = runner([engine])

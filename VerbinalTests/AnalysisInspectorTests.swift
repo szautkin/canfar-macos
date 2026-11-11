@@ -93,6 +93,14 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertNil(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]))
     }
 
+    /// Pressed, Run runs: it showed an earlier result instead, and looked as
+    /// if nothing had happened (the person, 2026-11-10).
+    func testPressingRunAlwaysRuns() {
+        let state = AppState()
+        XCTAssertEqual(AnalysisInspector.runArguments(fit, state)["rerun"], .bool(true))
+        XCTAssertEqual(AnalysisInspector.runArguments(SpectrumAnalyses.stackEpochs, state)["rerun"], .bool(true), "several spectra too")
+    }
+
     func testARunsOutcomeIsTheResultShownAndCancelStopsWaiting() async throws {
         let model = AnalysisInspectorModel()
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)], newRunID: { "r1" })
@@ -102,7 +110,6 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertTrue(model.running.isWorking)
         for _ in 0..<100 where model.shown == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(model.shown?.id, "r1")
-        XCTAssertFalse(model.shownReused)
 
         let slow = FixtureEngine(kind: .canfar, answer: { call in
             try await Task.sleep(for: .seconds(30))

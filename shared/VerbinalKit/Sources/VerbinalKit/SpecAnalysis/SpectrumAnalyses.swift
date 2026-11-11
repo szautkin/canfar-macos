@@ -113,4 +113,40 @@ public enum SpectrumAnalyses {
             .init("table", "Stack, its σ and each epoch resampled", .product(fileExtension: "ecsv")),
         ],
         usualSeconds: 3...30)
+
+    /// `spec_radial_velocity`: each spectrum's velocity against the first,
+    /// by cross-correlation, on CANFAR.
+    public static let radialVelocity = AnalysisDescriptor(
+        id: "spec_radial_velocity",
+        version: "1.0.0",
+        title: "Radial velocity",
+        summary: "Measures each spectrum's velocity against the first, to see whether a star's velocity changes.",
+        method: "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors, or from the scatter between stretches of the spectrum when that is well beyond them",
+        area: .spectrum,
+        engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "radial_velocities"),
+        inputs: .init(.spectrum, count: 2...50, band: .optional, observations: true),
+        parameters: [
+            .init("reach", "Reach", .number(unit: .fixed("km/s"), range: 1...3000, default: 200),
+                  help: "How far either way to look for the best match."),
+            .init("correction", "Correction",
+                  .choice([.init("auto", "Barycentric, unless already corrected"), .init("none", "None: as observed")], default: "auto"),
+                  help: "A spectrum its file says is corrected is never corrected again; the others need their time, position and observatory."),
+            .init("telluric", "Leave out telluric bands", .flag(default: true),
+                  help: "The atmosphere's lines stay at rest at the observatory: left in, they pull the velocity towards the difference of the corrections."),
+            .init("draws", "Monte Carlo draws", .integer(range: 0...1000, default: 100),
+                  help: "How many draws of the errors give each σ; 0 gives the σ from the correlation's shape."),
+        ],
+        outputs: [
+            .init("epochs", "Epochs", .value(.none)),
+            .init("rv", "Velocity", .value(.velocity), perComponent: true),
+            .init("peak", "Correlation peak", .value(.none), perComponent: true),
+            .init("errorSigma", "σ from the errors", .value(.velocity), perComponent: true, optional: true),
+            .init("stretchSigma", "σ between stretches", .value(.velocity), perComponent: true, optional: true),
+            .init("span", "Span", .value(.velocity)),
+            .init("velocities", "Velocity against time", .series),
+            .init("ccf", "Correlation of the last spectrum", .series),
+            .init("table", "Each epoch's velocity, σ, correction and frame", .product(fileExtension: "ecsv")),
+            .init("ccfs", "Each correlation", .product(fileExtension: "ecsv")),
+        ],
+        usualSeconds: 5...60)
 }

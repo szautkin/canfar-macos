@@ -19,6 +19,13 @@ public protocol AnalysisEngine: Sendable {
     func availability(of descriptor: AnalysisDescriptor) async -> AnalysisAvailability
     /// Runs `call`. Throws an `AnalysisFailure`, or stops on cancellation.
     func run(_ call: AnalysisCall) async throws -> AnalysisEnvelope
+    /// What identifies the code it runs: a result from other code is never
+    /// reused, whatever its data. Nil when it has no such thing.
+    func codeIdentity() async -> String?
+}
+
+public extension AnalysisEngine {
+    func codeIdentity() async -> String? { nil }
 }
 
 /// Where finished runs are kept — every one — and found again by their
@@ -94,7 +101,7 @@ public struct AnalysisRunner: Sendable {
         let descriptor = call.descriptor
         guard let engine = engines[descriptor.engine.kind] else { throw .blocked(.noEngine(descriptor.engine.kind)) }
         if case .blocked(let block) = await engine.availability(of: descriptor) { throw .blocked(block) }
-        let key = Self.cacheKey(of: call)
+        let key = Self.cacheKey(of: call, code: await engine.codeIdentity())
         if !rerun, let key, let earlier = await cache?.run(for: key) {
             return AnalysisOutcome(run: earlier, reused: true)
         }
@@ -174,19 +181,21 @@ public struct AnalysisRunner: Sendable {
 
     // MARK: - The cache key
 
-    /// A hash of the analysis, its version, the parameters, the band and
-    /// each input's identity, choice and checksum; nil when an input has no
-    /// checksum, as its data may have changed under the same name.
-    public static func cacheKey(of call: AnalysisCall) -> String? {
+    /// A hash of the analysis, its version, the code that runs it, the
+    /// parameters, the band and each input's identity, choice and checksum;
+    /// nil when an input has no checksum, as its data may have changed under
+    /// the same name.
+    public static func cacheKey(of call: AnalysisCall, code: String? = nil) -> String? {
         guard call.inputs.allSatisfy({ !($0.checksum ?? "").isEmpty }) else { return nil }
         struct Keyed: Encodable {
             let analysis: String
             let version: String
+            let code: String?
             let inputs: [AnalysisInput]
             let band: AnalysisBand?
             let parameters: [String: JSONValue]
         }
-        let keyed = Keyed(analysis: call.descriptor.id, version: call.descriptor.version,
+        let keyed = Keyed(analysis: call.descriptor.id, version: call.descriptor.version, code: code,
                           inputs: call.inputs.map { AnalysisInput(identity: $0.identity, name: "", choice: $0.choice, checksum: $0.checksum) },
                           band: call.band, parameters: call.parameters)
         let encoder = JSONEncoder()

@@ -28,7 +28,7 @@ struct AnalysisInspector: View {
                 }
                 if let run = model.shown, let descriptor = analyses.runner.catalog[run.analysis] {
                     Divider()
-                    AnalysisResultView(run: run, descriptor: descriptor, reused: model.shownReused,
+                    AnalysisResultView(run: run, descriptor: descriptor,
                                        madeProject: model.shownMadeProject)
                 }
                 // Signed out with nothing to run here, the one line above is all (D15).
@@ -50,6 +50,11 @@ struct AnalysisInspector: View {
         let catalog = analyses.runner.catalog
         let native = catalog.analyses(.native)
         let canfar = catalog.analyses(.canfar)
+        if model.chosen == nil, !native.isEmpty || (!appState.username.isEmpty && !canfar.isEmpty) {
+            Text("Choose an analysis to set it up and run it.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
         if !native.isEmpty {
             group("On This Mac", native, analyses, model)
         }
@@ -82,22 +87,21 @@ struct AnalysisInspector: View {
     private func row(_ descriptor: AnalysisDescriptor, availability: AnalysisAvailability, chosen: Bool,
                      choose: @escaping () -> Void) -> some View {
         Button(action: choose) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Analyses.said(descriptor.title)).fontWeight(chosen ? .semibold : .regular)
-                Text(Analyses.said(descriptor.summary)).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if case .blocked(let block) = availability {
-                    Label(Self.said(block), systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                ChoiceMark(chosen: chosen)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Analyses.said(descriptor.title)).fontWeight(chosen ? .semibold : .regular)
+                    Text(Analyses.said(descriptor.summary)).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if case .blocked(let block) = availability {
+                        Label(Self.said(block), systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(chosen ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChoiceRowStyle(chosen: chosen))
         .accessibilityAddTraits(chosen ? .isSelected : [])
         .pointableItem(Analyses.said(descriptor.title), whole: true) { choose() }
     }
@@ -264,12 +268,6 @@ struct AnalysisInspector: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!ready || availability != .ready)
                     .pointable("spec.analyses.run")
-                if model.shownReused, model.shown?.analysis == descriptor.id {
-                    Button("Run Again") { run(descriptor, again: true) }
-                        .disabled(!ready || availability != .ready)
-                        .help("The result shown is an earlier run of the same data and values: run it anew")
-                        .pointable("spec.analyses.runAgain")
-                }
             }
             if descriptor.engine.kind == .canfar {
                 // The image the session runs while there is one — it keeps what it
@@ -364,17 +362,26 @@ struct AnalysisInspector: View {
 
     /// Runs the chosen analysis as its tool would: the same request, the
     /// same runner. `again` runs it even when the same run is kept.
-    private func run(_ descriptor: AnalysisDescriptor, again: Bool = false) {
-        let state = appState
+    /// What Run sends. Pressed, it always runs (the person, 2026-11-10: it
+    /// showed an earlier result instead, and looked as if nothing happened);
+    /// earlier runs are in the runs table. An assistant's call may reuse one.
+    static func runArguments(_ descriptor: AnalysisDescriptor, _ state: AppState) -> [String: JSONValue] {
         let model = state.analyses.inspector
         var parameters = model.parameters(of: descriptor.id)
-        if again { parameters["rerun"] = .bool(true) }
+        parameters["rerun"] = .bool(true)
         let inputs = descriptor.inputs
         if inputs.data != .spectrum || inputs.count.upperBound > 1 {
             let ids = AppState.openSources(of: inputs.data, in: state.specViewer).map(\.id)
             parameters["sources"] = .array(model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound)
                 .map { .string($0.uuidString) })
         }
+        return parameters
+    }
+
+    private func run(_ descriptor: AnalysisDescriptor) {
+        let state = appState
+        let model = state.analyses.inspector
+        let parameters = Self.runArguments(descriptor, state)
         model.start {
             let request = try await state.prepareAnalysis(descriptor, parameters)
             return try await state.analyses.run(request.request, rerun: request.rerun)

@@ -56,6 +56,12 @@ struct AnalysisFitChart: View {
         /// running off the top — else they flatten what it is about.
         var upperDomain: ClosedRange<Double>?
         var belowDomain: ClosedRange<Double>?
+        /// Axis titles of a chart that is not of the spectrum's axes; they
+        /// show on screen too, where nothing else would say what they are.
+        var xSaid: String?
+        var ySaid: String?
+        /// The data's points: small among thousands, large for a few epochs.
+        var pointSize: CGFloat = 6
     }
 
     /// What there is to draw: a fit's model and residuals (the data their
@@ -75,6 +81,23 @@ struct AnalysisFitChart: View {
                          upperSaid: "The data and its continuum", belowSaid: "The normalized spectrum",
                          upperDomain: bulk(continuum.y + (data?.y ?? []), including: continuum.y),
                          belowDomain: bulk(normalized.y, including: [1]))
+        }
+        if let velocities = series["velocities"], let correlation = series["ccf"] {
+            // Three epochs or more: how the velocity moves. Two: a line
+            // between two points says less than their correlation does.
+            if velocities.x.count >= 3, spans(velocities.x) {
+                let timed = (velocities.x.min() ?? 0) > 1000
+                return Drawn(line: velocities, data: velocities, below: nil, reference: 0,
+                             upperSaid: "Velocity against time", belowSaid: "",
+                             upperDomain: padded(velocities.y),
+                             xSaid: timed ? String(localized: "Time (MJD)") : String(localized: "Epoch"),
+                             ySaid: String(localized: "Velocity against the first (km/s)"), pointSize: 40)
+            }
+            if spans(correlation.x) {
+                return Drawn(line: correlation, data: nil, below: nil, reference: 0,
+                             upperSaid: "The correlation with the first", belowSaid: "",
+                             xSaid: String(localized: "Velocity (km/s)"), ySaid: String(localized: "Correlation"))
+            }
         }
         if let stack = series["stack"], spans(stack.x) {
             return Drawn(line: stack, data: nil, below: nil, reference: 0,
@@ -96,6 +119,13 @@ struct AnalysisFitChart: View {
         return domain.contains(first) && domain.contains(last) ? nil : domain
     }
 
+    /// `values` with room around them, never a domain of no height.
+    private static func padded(_ values: [Double]) -> ClosedRange<Double>? {
+        guard let low = values.filter(\.isFinite).min(), let high = values.filter(\.isFinite).max() else { return nil }
+        let margin = max((high - low) * 0.15, 0.1)
+        return (low - margin)...(high + margin)
+    }
+
     private static func spans(_ x: [Double]) -> Bool {
         guard let low = x.min(), let high = x.max() else { return false }
         return low < high
@@ -109,7 +139,7 @@ struct AnalysisFitChart: View {
                 if let data = drawn.data {
                     ForEach(data.x.indices, id: \.self) { index in
                         PointMark(x: .value("x", data.x[index]), y: .value("flux", data.y[index]))
-                            .symbolSize(6)
+                            .symbolSize(drawn.pointSize)
                             .foregroundStyle(look.data)
                     }
                 }
@@ -124,8 +154,8 @@ struct AnalysisFitChart: View {
             // With nothing beneath, its own x axis is labelled.
             .chartXAxis { axis(labels: drawn.below == nil) }
             .chartYAxis { axis(labels: true, leading: true) }
-            .chartYAxisLabel(position: .leading) { title(yTitle) }
-            .chartXAxisLabel(position: .bottom, alignment: .center) { title(drawn.below == nil ? xTitle : nil) }
+            .chartYAxisLabel(position: .leading) { title(drawn.ySaid ?? yTitle) }
+            .chartXAxisLabel(position: .bottom, alignment: .center) { title(drawn.below == nil ? drawn.xSaid ?? xTitle : nil) }
             .frame(height: height)
             .accessibilityLabel(Text(drawn.upperSaid))
             if let below = drawn.below {

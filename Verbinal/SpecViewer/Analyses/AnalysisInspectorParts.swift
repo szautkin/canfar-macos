@@ -170,7 +170,6 @@ struct AnalysisResultView: View {
     @Environment(AppState.self) private var appState
     let run: AnalysisRun
     let descriptor: AnalysisDescriptor
-    let reused: Bool
     /// The project this run made to be kept in, when none was open (D18).
     var madeProject: SpecProjectStore.Entry?
 
@@ -192,11 +191,6 @@ struct AnalysisResultView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
-            if reused {
-                Label("An earlier run of the same data and values, shown again", systemImage: "arrow.uturn.backward.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             if let madeProject {
                 Label(Analyses.said(made: madeProject), systemImage: "folder.badge.plus")
                     .font(.caption)

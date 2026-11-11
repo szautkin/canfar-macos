@@ -23,9 +23,11 @@ from .envelope import InvalidInput
 
 class Spectrum:
     """One source's points, in order along the axis: ``x``, ``flux`` and
-    ``sigma`` (None without an error column), with their astropy units."""
+    ``sigma`` (None without an error column), with their astropy units;
+    ``observation``, what the app read of when, where and in what frame."""
 
-    def __init__(self, x, flux, sigma, x_unit, flux_unit, medium, name, axis="wavelength"):
+    def __init__(self, x, flux, sigma, x_unit, flux_unit, medium, name, axis="wavelength", observation=None):
+        self.observation = dict(observation or {}, medium=medium)
         self.axis = axis
         self.x = x
         self.flux = flux
@@ -65,8 +67,24 @@ def spectrum(request, workdir, index=0):
     order = numpy.argsort(x[keep], kind="stable")
     x_unit = table[axis].unit
     flux_unit = table["flux"].unit
+    # The table says its medium too, so its code as Python reads what the run read.
+    medium = source.get("medium") or table.meta.get("medium", "unknown")
     return Spectrum(x[keep][order], flux[keep][order], None if sigma is None else sigma[keep][order],
-                    x_unit, flux_unit, source.get("medium", "unknown"), source.get("name", "source"), axis=axis)
+                    x_unit, flux_unit, medium, source.get("name") or table.meta.get("name", "source"), axis=axis,
+                    observation=_observation(table.meta))
+
+
+def _observation(meta):
+    """When, where and in what frame, as the app wrote them in the table's
+    meta; numbers as numbers. Absent for an analysis that does not ask."""
+    found = {}
+    for key in ("mjd", "exposure", "ra", "dec", "latitude", "longitude", "elevation", "frame_velocity"):
+        if meta.get(key) is not None:
+            found[key] = float(meta[key])
+    for key in ("date_obs", "telescope", "frame"):
+        if meta.get(key):
+            found[key] = str(meta[key])
+    return found
 
 
 def write_product(workdir, run_id, name, extension, write):

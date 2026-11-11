@@ -88,6 +88,9 @@ final class CanfarEngine: AnalysisEngine {
         self.waitStep = waitStep
     }
 
+    /// The package's manifest: any file of it changed is other code.
+    func codeIdentity() async -> String? { deployer?.manifestHash }
+
     /// Ready once the person is signed in with a compute image chosen —
     /// unless a report that holds finds what it needs unusable. Unchecked,
     /// it is ready: its first run checks the environment with it.
@@ -200,6 +203,7 @@ final class CanfarEngine: AnalysisEngine {
                 }
                 let meta = [("identity", input.identity), ("name", input.name), ("medium", spectrum.medium.rawValue)]
                     + (input.choice.map { [("choice", $0)] } ?? [])
+                    + (call.descriptor.inputs.observations ? spectrum.observation.meta : [])
                 let text = SpectrumTable.text(spectrum, over: range, format: .ecsv, meta: meta)
                 try await upload(Data(text.utf8), to: folder.home(folder.input(index)), as: user)
                 sent.append(.spectrum(input, table: folder.input(index), spectralUnit: UnitText.machine(spectrum.spectralUnit.label),

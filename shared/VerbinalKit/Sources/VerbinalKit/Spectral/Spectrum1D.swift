@@ -75,7 +75,33 @@ public struct Spectrum1D: Sendable, Equatable {
         public var resolvingPower: Double?
         public var exposure: Double?
         public var frameCorrection: FrameCorrection?
+        /// Where it was observed: geodetic degrees, east positive, and
+        /// metres, when the header says.
+        public var siteLatitude: Double?
+        public var siteLongitude: Double?
+        public var siteElevation: Double?
         public init() {}
+
+        /// What an analysis is told of it, as a table's meta: when, where,
+        /// and the frame its axis is already in. Only what is known.
+        public var meta: [(String, String)] {
+            var pairs: [(String, String)] = []
+            func add(_ key: String, _ value: Double?) { if let value { pairs.append((key, "\(value)")) } }
+            add("mjd", mjd)
+            add("exposure", exposure)
+            add("ra", rightAscension)
+            add("dec", declination)
+            add("latitude", siteLatitude)
+            add("longitude", siteLongitude)
+            add("elevation", siteElevation)
+            if let dateObs { pairs.append(("date_obs", dateObs)) }
+            if let telescope { pairs.append(("telescope", telescope)) }
+            if let frameCorrection {
+                pairs.append(("frame", frameCorrection.frame))
+                add("frame_velocity", frameCorrection.velocity)
+            }
+            return pairs
+        }
     }
 
     /// How it was read, so a result can say where its numbers came from.

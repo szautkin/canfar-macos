@@ -60,6 +60,30 @@ enum AnalysisWarnings {
             }
         case ("spec_stack_epochs", "noErrorColumn"):
             return String(localized: "A spectrum has no error column: the stack is the plain mean, with no σ.")
+        case ("spec_radial_velocity", "noErrorColumn"):
+            return String(localized: "A spectrum has no error column: each σ comes from the shape of its correlation.")
+        case ("spec_radial_velocity", "mediumUnknown"):
+            return String(localized: "Some spectra do not say whether they are in air or vacuum, and others do: their velocities may be off by 83 km/s.")
+        case ("spec_radial_velocity", "mixedFrames"):
+            return String(localized: "The spectra are in different frames: heliocentric and barycentric differ by up to 13 m/s.")
+        case ("spec_radial_velocity", "notCorrected"):
+            if let spectrum = count("spectrum") {
+                return String(localized: "Spectrum \(spectrum) has no barycentric correction: its time, position or observatory is not known.")
+            }
+        case ("spec_radial_velocity", "scatterAcrossSpectrum"):
+            if let spectrum = count("spectrum"), let scatter = note.number("scatter"), let errors = note.number("errors") {
+                let between = String(format: "%.3g", scatter), from = String(format: "%.3g", errors)
+                return String(localized: "Spectrum \(spectrum)'s velocity differs across the spectrum by more than its errors allow: its σ is from that scatter, \(between) km/s, not the errors' \(from).")
+            }
+        case ("spec_radial_velocity", "peakAtEdge"):
+            if let spectrum = count("spectrum") {
+                return String(localized: "Spectrum \(spectrum)'s best match is at or beyond the edge of the reach: widen it.")
+            }
+        case ("spec_radial_velocity", "weakPeak"):
+            if let spectrum = count("spectrum"), let peak = note.number("peak") {
+                let height = peak.formatted(.number.precision(.fractionLength(2)))
+                return String(localized: "Spectrum \(spectrum) correlates weakly with the first (peak \(height)): its velocity may mean little.")
+            }
         default:
             break
         }

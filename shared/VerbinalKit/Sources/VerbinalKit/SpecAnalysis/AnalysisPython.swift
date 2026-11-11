@@ -30,9 +30,11 @@ public enum AnalysisPython {
     /// `same_units(sources)`, then calls its function on the lists.
     public static func script(_ descriptor: AnalysisDescriptor, run: AnalysisRun, package: String, input: Input) -> String? {
         guard case .canfar(_, _, let calls) = descriptor.engine, descriptor.inputs.data == .spectrum else { return nil }
+        let several = descriptor.inputs.count.upperBound > 1
         var lines = [
             "# \(descriptor.title) \(run.version), run \(run.id), from Verbinal.",
-            "# The recipe's own function on the spectrum the run fitted, with the values",
+            several ? "# The recipe's own function on the spectra the run used, with the values"
+                : "# The recipe's own function on the spectrum the run fitted, with the values",
             "# it ran with, its seed included: it gives the run's numbers. Change any of",
             "# it freely: this copy is yours; Verbinal's recipe stays as it is.",
             "import os",
@@ -56,12 +58,11 @@ public enum AnalysisPython {
         ]
         // Plain ASCII, as code is typed: Remote Compute's editor flags a typographic dash.
         let band = run.band.map { " (\(number($0.lower)) to \(number($0.upper)) \($0.unit))" } ?? ""
-        let several = descriptor.inputs.count.upperBound > 1
         switch input {
         case .kept(let project) where several:
             let tables = run.inputs.indices.map { "{\"table\": \(literal(.string("runs/\(run.id)/inputs/\($0).ecsv")))}" }
             lines += [
-                "# The spectra the run stacked\(band), as Spec Viewer read them, in the first's units.",
+                "# The spectra the run used\(band), as Spec Viewer read them, in the first's units.",
                 "folder = os.path.expanduser(\(literal(.string("~/\(project)"))))",
                 "request = {\"inputs\": [\(tables.joined(separator: ", "))]}",
                 "sources = [inputs.spectrum(request, folder, index) for index in range(\(run.inputs.count))]",
@@ -101,12 +102,15 @@ public enum AnalysisPython {
                 lines.append("    \(parameter.name)=\(literal(value)),")
             }
         }
+        if descriptor.inputs.observations {
+            lines.append("    observations=[source.observation for source in sources],  # each one's time, place and frame")
+        }
         lines += [
             "    seed=\(literal(.string(run.id))),  # the Monte Carlo draws, as the run drew them",
             ")",
             "",
             "for name, (value, sigma, unit) in recipe.measured(found, spectrum).items():",
-            "    print(name, \"=\", value, \"\" if sigma is None else f\"± {sigma}\", unit or \"\")",
+            "    print(name, \"=\", value, \"\" if sigma is None else f\"+/- {sigma}\", unit or \"\")",
         ]
         return lines.joined(separator: "\n") + "\n"
     }

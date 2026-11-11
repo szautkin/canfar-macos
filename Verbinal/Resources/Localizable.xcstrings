@@ -190,12 +190,32 @@
         }
       }
     },
+    "A spectrum has no error column: each σ comes from the shape of its correlation." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un spectre n’a pas de colonne d’erreur : chaque σ vient de la forme de sa corrélation."
+          }
+        }
+      }
+    },
     "A spectrum has no error column: the stack is the plain mean, with no σ." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un spectre n’a pas de colonne d’erreur : l’empilement est la moyenne simple, sans σ."
+          }
+        }
+      }
+    },
+    "A spectrum its file says is corrected is never corrected again; the others need their time, position and observatory." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un spectre que son fichier dit corrigé n’est jamais corrigé de nouveau ; les autres ont besoin de leur date, de leur position et de leur observatoire."
           }
         }
       }
@@ -270,6 +290,16 @@
         }
       }
     },
+    "Barycentric, unless already corrected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barycentrique, sauf si déjà corrigé"
+          }
+        }
+      }
+    },
     "CANFAR storage cannot take the name “%@”: no spaces, no letters with accents, and no [ ] { } < > | ; ? or marks like them. Letters, digits and - _ . ( ) + are safe." : {
       "localizations" : {
         "fr" : {
@@ -306,6 +336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez un spectre, une image ou de la photométrie : un fichier FITS, ou une table CSV ou ECSV"
+          }
+        }
+      }
+    },
+    "Choose an analysis to set it up and run it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une analyse pour la régler et l'exécuter."
           }
         }
       }
@@ -380,6 +420,46 @@
         }
       }
     },
+    "Correction" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correction"
+          }
+        }
+      }
+    },
+    "Correlation of the last spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrélation du dernier spectre"
+          }
+        }
+      }
+    },
+    "Correlation peak" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pic de corrélation"
+          }
+        }
+      }
+    },
+    "Correlation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrélation"
+          }
+        }
+      }
+    },
     "default" : {
       "localizations" : {
         "fr" : {
@@ -420,12 +500,32 @@
         }
       }
     },
+    "Each correlation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque corrélation"
+          }
+        }
+      }
+    },
     "Each curve is binned to %lld points, so the answer fits." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chaque courbe est regroupée en %lld points, pour que la réponse tienne."
+          }
+        }
+      }
+    },
+    "Each epoch's velocity, σ, correction and frame" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse, σ, correction et référentiel de chaque époque"
           }
         }
       }
@@ -476,6 +576,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Énergie (%@)"
+          }
+        }
+      }
+    },
+    "Epoch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Époque"
           }
         }
       }
@@ -596,6 +706,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HDU"
+          }
+        }
+      }
+    },
+    "How far either way to look for the best match." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’où chercher la meilleure correspondance, de part et d’autre."
+          }
+        }
+      }
+    },
+    "How many draws of the errors give each σ; 0 gives the σ from the correlation's shape." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre de tirages des erreurs pour chaque σ ; 0 donne le σ d’après la forme de la corrélation."
           }
         }
       }
@@ -750,6 +880,16 @@
         }
       }
     },
+    "Leave out telluric bands" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exclure les bandes telluriques"
+          }
+        }
+      }
+    },
     "Loading the projects in your CANFAR storage…" : {
       "localizations" : {
         "fr" : {
@@ -780,6 +920,16 @@
         }
       }
     },
+    "Measures each spectrum's velocity against the first, to see whether a star's velocity changes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesure la vitesse de chaque spectre par rapport au premier, pour voir si la vitesse d’une étoile change."
+          }
+        }
+      }
+    },
     "Median S/N" : {
       "localizations" : {
         "fr" : {
@@ -806,6 +956,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune exécution de celle-ci dans le projet ouvert"
+          }
+        }
+      }
+    },
+    "None: as observed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune : tel qu’observé"
           }
         }
       }
@@ -1020,6 +1180,16 @@
         }
       }
     },
+    "Radial velocity" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse radiale"
+          }
+        }
+      }
+    },
     "Ran with" : {
       "localizations" : {
         "fr" : {
@@ -1036,6 +1206,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exécutée avec %@"
+          }
+        }
+      }
+    },
+    "Reach" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portée"
           }
         }
       }
@@ -1300,12 +1480,42 @@
         }
       }
     },
+    "Some spectra do not say whether they are in air or vacuum, and others do: their velocities may be off by 83 km/s." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certains spectres ne disent pas s’ils sont dans l’air ou le vide, d’autres si : leurs vitesses peuvent être fausses de 83 km/s."
+          }
+        }
+      }
+    },
+    "Span" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étendue"
+          }
+        }
+      }
+    },
     "Spectra" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spectres"
+          }
+        }
+      }
+    },
+    "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors, or from the scatter between stretches of the spectrum when that is well beyond them" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectres sur une même grille logarithmique, bandes telluriques exclues et continu retiré, corrélés avec le premier, chaque canal pondéré par son σ ; correction barycentrique d’astropy pour ceux qui ne sont pas déjà dans un référentiel ; chaque σ tiré de réalisations Monte-Carlo des erreurs par canal, ou de la dispersion entre tronçons du spectre quand elle les dépasse nettement"
           }
         }
       }
@@ -1330,12 +1540,52 @@
         }
       }
     },
+    "Spectrum %lld correlates weakly with the first (peak %@): its velocity may mean little." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre %lld est peu corrélé au premier (pic %@) : sa vitesse a peut-être peu de sens."
+          }
+        }
+      }
+    },
     "Spectrum %lld could not be scaled to the first: it is stacked as it is." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le spectre %lld n’a pas pu être mis à l’échelle du premier : il est empilé tel quel."
+          }
+        }
+      }
+    },
+    "Spectrum %lld has no barycentric correction: its time, position or observatory is not known." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre %lld n’a pas de correction barycentrique : sa date, sa position ou son observatoire est inconnu."
+          }
+        }
+      }
+    },
+    "Spectrum %lld's best match is at or beyond the edge of the reach: widen it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La meilleure correspondance du spectre %lld est au bord de la portée ou au-delà : élargissez-la."
+          }
+        }
+      }
+    },
+    "Spectrum %lld's velocity differs across the spectrum by more than its errors allow: its σ is from that scatter, %@ km/s, not the errors' %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vitesse du spectre %lld varie le long du spectre plus que ses erreurs ne le permettent : son σ vient de cette dispersion, %@ km/s, et non des erreurs, %@."
           }
         }
       }
@@ -1410,6 +1660,16 @@
         }
       }
     },
+    "The atmosphere's lines stay at rest at the observatory: left in, they pull the velocity towards the difference of the corrections." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les raies de l’atmosphère restent au repos à l’observatoire : conservées, elles tirent la vitesse vers la différence des corrections."
+          }
+        }
+      }
+    },
     "The coarsest spectrum's" : {
       "localizations" : {
         "fr" : {
@@ -1436,6 +1696,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le continu est nul ou négatif en %lld points : le spectre normalisé y est laissé de côté."
+          }
+        }
+      }
+    },
+    "The correlation with the first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La corrélation avec le premier"
           }
         }
       }
@@ -1600,6 +1870,16 @@
         }
       }
     },
+    "The spectra are in different frames: heliocentric and barycentric differ by up to 13 m/s." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les spectres sont dans des référentiels différents : héliocentrique et barycentrique diffèrent de 13 m/s au plus."
+          }
+        }
+      }
+    },
     "The spectra cover different stretches: the stack is where all of them do, from %@ to %@; %@ of one is left out." : {
       "localizations" : {
         "fr" : {
@@ -1700,6 +1980,16 @@
         }
       }
     },
+    "Time (MJD)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps (MJD)"
+          }
+        }
+      }
+    },
     "used %@" : {
       "localizations" : {
         "fr" : {
@@ -1716,6 +2006,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utilisées auparavant"
+          }
+        }
+      }
+    },
+    "Velocity (km/s)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse (km/s)"
+          }
+        }
+      }
+    },
+    "Velocity against the first (km/s)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse par rapport au premier (km/s)"
+          }
+        }
+      }
+    },
+    "Velocity against time" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse en fonction du temps"
+          }
+        }
+      }
+    },
+    "Velocity" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse"
           }
         }
       }
@@ -1806,6 +2136,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "~/%@ est supprimé de votre stockage CANFAR. La prochaine analyse le remet, en quelques secondes."
+          }
+        }
+      }
+    },
+    "σ between stretches" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ entre tronçons"
+          }
+        }
+      }
+    },
+    "σ from the errors" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ d’après les erreurs"
           }
         }
       }
@@ -4956,17 +5306,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un assistant veut ouvrir une session"
-          }
-        }
-      }
-    },
-    "An earlier run of the same data and values, shown again" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une exécution antérieure des mêmes données et valeurs, montrée de nouveau"
           }
         }
       }
@@ -28006,17 +28345,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le résultat n'est plus dans votre stockage."
-          }
-        }
-      }
-    },
-    "The result shown is an earlier run of the same data and values: run it anew" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le résultat montré est une exécution antérieure des mêmes données et valeurs : l'exécuter de nouveau"
           }
         }
       }

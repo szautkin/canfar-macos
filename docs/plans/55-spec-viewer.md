@@ -1146,8 +1146,15 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       - The spectrum is the one selected and the band the one selected, with Select Band to arm the tool.
     - **Run** is off until nothing is missing, and says what is: a spectrum, the band, a value. It says
       what it costs (the image, the usual seconds, about 1–2 min more for a cold start). Cancel stops
-      waiting; the session's run is its own folder, so nothing is left half-written. Run Again shows when
-      the result is an earlier run reused, and a blocked analysis offers Get Ready….
+      waiting; the session's run is its own folder, so nothing is left half-written. A blocked analysis
+      offers Get Ready…. Pressed, **Run always runs** (changed 2026-11-10 by the person's word: it showed an
+      earlier result and looked as if nothing happened; Run Again is gone, the runs table shows earlier
+      runs). An assistant's call may reuse a run, unless it asks `rerun`; reuse also compares the code —
+      the package's manifest — so a result from other code is never offered.
+      The list's rows look like what they are (the person, 2026-11-10: they read as plain text): the round
+      mark of one-among-several, as Get Ready's images have, an edge at rest, a fill under the pointer, and
+      a line saying what choosing does until one is chosen. The CANFAR chip reads the session itself and
+      says "checking…" until it knows which image readiness is about.
     - **The result** shows each value with its σ and unit (a component's numbered when there are several),
       the data with the fitted model, the residuals beneath on the same axis, the warnings and the
       products.
@@ -1275,6 +1282,24 @@ The catalogue gets a new category, `spectra`. Its tools live in `Verbinal/SpecVi
       its path, read there; one in CADC's archive by its file URL (DataLink, Verbinal's client), which
       the session fetches once into `cache/`; one only on this Mac with the run (up to 2 GB; larger:
       put it in storage).
+  - **Built 2026-11-10: Radial velocity (`spec_radial_velocity`, package 1.2.0).** Two or more spectra of
+    one object, each measured against the first, whose velocity is 0 by definition.
+    - Each spectrum goes on one log-wavelength grid (oversampled twice), its continuum taken off with a
+      moving mean, the telluric bands masked by default; the cross-correlation is weighted by the errors and
+      its peak found by a parabola through the points around it.
+    - **σ says what the data allows.** From the errors: Monte Carlo draws where the spectrum has errors,
+      Zucker's shape formula where it has none. Then the velocity is measured again on separate stretches of
+      the spectrum: when their scatter is more than three times the errors' σ, σ is that scatter and the
+      warning `scatterAcrossSpectrum` says so. Found live: the errors alone gave ±0.0007 km/s on two
+      ESPaDOnS epochs of Betelgeuse, whose stretches differ by 480 m/s.
+    - **Barycentric correction** from the header's time and site (`Spectrum1D.Observation` reads the site;
+      the descriptor's `inputs.observations` is what sends it), with astropy and its bundled IERS tables, no
+      download. A spectrum already corrected by its pipeline is not corrected again.
+    - A peak at the edge of the reach, or a weak one with a better match beyond it, warns to widen the reach.
+    - **Checked on the session's image:** the recipe's known answer (12.34 km/s); the two Betelgeuse epochs
+      **+2.94 ± 0.12 km/s**; the telluric O₂ band alone gives 53.15 km/s against 53.04 from the headers, so
+      the correction is right; nine separate stretches all positive, +2.4 to +3.8; telluric bands left in
+      gives 4.54 with a peak of 0.68. **As Python** matched its run to the last digit.
   - **Stack epochs (`spec_stack_epochs`, package 1.1.0), built 2026-11-10:** 2 to 50 spectra, each put
     in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the
     stretch all share, optionally scaled to the first by the median ratio, combined by the

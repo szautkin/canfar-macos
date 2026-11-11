@@ -143,9 +143,7 @@ struct GetReadySheet: View {
             choose(suggestion.image)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: chosen ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(chosen ? Color.accentColor : .secondary)
-                    .accessibilityHidden(true)
+                ChoiceMark(chosen: chosen)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.shortName(suggestion.image) + (suggestion.isCurrent ? " " + String(localized: "(yours, now)") : ""))
                         .fontWeight(chosen ? .semibold : .regular)

@@ -431,6 +431,30 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertTrue(arc.text("Verbinal-Analysis/HD 1/runs/20261110-100000-0001/inputs/0.ecsv")?.contains("\"W1\" 3.4 12.5") == true)
     }
 
+    /// Time, place and frame go only with an analysis that asks: the others'
+    /// tables stay as they were.
+    func testASpectrumsObservationGoesOnlyWhereAsked() async throws {
+        var observation = Spectrum1D.Observation()
+        observation.mjd = 55971.44
+        observation.frameCorrection = .init(frame: "heliocentric", velocity: -24324)
+        let x = (0...120).map { 6500.0 + Double($0) }
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: .fLambdaCGS, medium: .vacuum,
+                                                segments: [.make(spectral: x, flux: x.map { _ in 1e-15 }, uncertainty: nil)!],
+                                                observation: observation, provenance: .init(reader: "test", hdu: 1, detail: "")))
+        func descriptor(_ asks: Bool) -> AnalysisDescriptor {
+            AnalysisDescriptor(id: "spec_test", version: "1.0.0", title: "Test", summary: "A test.", method: "none", area: .spectrum,
+                               engine: .canfar(needs: [], runs: .session, calls: "test"), inputs: .init(.spectrum, observations: asks),
+                               outputs: [.init("n", "N", .value(.none))], usualSeconds: 1...2)
+        }
+        let table = "Verbinal-Analysis/HD 1/runs/20261110-100000-0001/inputs/0.ecsv"
+        _ = try await sent(descriptor(true)) { _, _ in .spectrum(spectrum) }
+        let asked = try XCTUnwrap(arc.text(table))
+        XCTAssertTrue(asked.contains("#   mjd: 55971.44\n"), asked)
+        XCTAssertTrue(asked.contains("#   frame: heliocentric\n"))
+        _ = try await sent(descriptor(false)) { _, _ in .spectrum(spectrum) }
+        XCTAssertFalse(try XCTUnwrap(arc.text(table)).contains("mjd:"))
+    }
+
     func testAnImageIsReadWhereItIsSentOnlyWhenOnlyOnThisMac() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("image-\(UUID().uuidString).fits")
         try Data(repeating: 1, count: 2880).write(to: file)
@@ -458,8 +482,8 @@ final class CanfarEngineTests: XCTestCase {
     // MARK: - The package
 
     func testThePackageIsTheBundlesFilesWithTheirManifest() throws {
-        // 1.1.0 adds spec_normalize_continuum: a package version's files never change once runs ran with them.
-        XCTAssertEqual(package.version, "1.1.0")
+        // A recipe added is a new version (1.2.0 adds spec_radial_velocity); a released version's files never change.
+        XCTAssertEqual(package.version, "1.2.0")
         XCTAssertNotNil(package.files["verbinal_analysis/runner.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/spec_normalize_continuum.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/__init__.py"])

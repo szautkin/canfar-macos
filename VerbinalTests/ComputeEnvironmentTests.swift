@@ -69,6 +69,19 @@ final class ComputeEnvironmentTests: XCTestCase {
         XCTAssertEqual(shadowed.shadowed.map(\.name), ["astropy"])
     }
 
+    /// The chip says nothing of an image until the session is read: at
+    /// launch it said "check again" of the one in Settings (seen live, 2026-11-10).
+    func testTheChipWaitsForTheSessionBeforeSayingAnything() throws {
+        let environment = ComputeEnvironment(persistence: nil)
+        let report = try ComputeEnvReport(check: Data(Self.liveCheck.utf8), image: "images.canfar.net/p/compute:1")
+        environment.record(report)
+        XCTAssertEqual(CanfarChip.state(known: false, of: "images.canfar.net/p/compute:1", environment, manifest: nil), .checking)
+        XCTAssertEqual(CanfarChip.state(known: false, of: "images.canfar.net/p/other:1", environment, manifest: nil), .checking)
+        XCTAssertEqual(CanfarChip.state(known: true, of: "images.canfar.net/p/compute:1", environment, manifest: nil),
+                       environment.state(of: "images.canfar.net/p/compute:1", manifest: nil))
+        XCTAssertEqual(CanfarChip.state(known: true, of: "images.canfar.net/p/other:1", environment, manifest: nil), .unverified)
+    }
+
     func testAReportIsKeptByImageAndNeverSilentlyTrusted() throws {
         let environment = ComputeEnvironment(persistence: nil)
         let fit = SpectrumAnalyses.fitLineProfile

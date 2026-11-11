@@ -81,6 +81,10 @@ final class EveryScreenNamedTests: XCTestCase {
                 problems.append(Problem(place: "\(place) [\(ref.screen)]",
                                         what: "unnamed \(element.kind.rawValue) at (\(Int(at.minX)), \(Int(at.minY)), \(Int(at.width))×\(Int(at.height)))"))
             }
+            // Scrolled away inside a form taller than its window: named all the same.
+            for element in snapshot.outOfSight(in: ref.index) where element.kind.isControl && element.name == nil {
+                problems.append(Problem(place: "\(place) [\(ref.screen)]", what: "unnamed \(element.kind.rawValue), scrolled away"))
+            }
             for element in elements where !bounds.contains(element.visible) {
                 problems.append(Problem(place: "\(place) [\(ref.screen)]", what: "\(element.id) outside its window"))
             }

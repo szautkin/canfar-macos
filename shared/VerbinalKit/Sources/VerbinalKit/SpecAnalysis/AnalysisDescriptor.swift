@@ -126,11 +126,15 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         public let count: ClosedRange<Int>
         /// Whether it takes a spectral band, `[from, to]`.
         public let band: Need
+        /// Whether each source's time, position, observatory and frame go
+        /// with it: a radial velocity needs them.
+        public let observations: Bool
 
-        public init(_ data: DataKind, count: ClosedRange<Int> = 1...1, band: Need = .none) {
+        public init(_ data: DataKind, count: ClosedRange<Int> = 1...1, band: Need = .none, observations: Bool = false) {
             self.data = data
             self.count = count
             self.band = band
+            self.observations = observations
         }
 
         public static let oneSpectrum = Inputs(.spectrum)

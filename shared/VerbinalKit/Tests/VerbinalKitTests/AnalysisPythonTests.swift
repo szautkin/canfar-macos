@@ -50,6 +50,51 @@ final class AnalysisPythonTests: XCTestCase {
         XCTAssertTrue(script.contains(#"{"table": "spectrum.ecsv"}"#))
     }
 
+    /// A recipe that needs each spectrum's time and place is handed them, so
+    /// its code as Python gives the run's numbers.
+    func testAnAnalysisOfObservationsIsHandedThem() throws {
+        let velocity = SpectrumAnalyses.radialVelocity
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0001" })
+            .call(for: AnalysisRequest(analysis: velocity.id, inputs: [.init(identity: "a", name: "a.fits"), .init(identity: "b", name: "b.fits")]))
+        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let script = try XCTUnwrap(AnalysisPython.script(velocity, run: made, package: ".verbinal/analysis/1.2.0",
+                                                         input: .kept(project: "Verbinal-Analysis/HD 1")))
+        XCTAssertTrue(script.contains("found = recipe.radial_velocities(\n    xs, ys, sigmas,\n"))
+        XCTAssertTrue(script.contains("    observations=[source.observation for source in sources],"))
+        XCTAssertTrue(script.canBeConverted(to: .ascii), "plain ASCII, as code is typed")
+        XCTAssertTrue(script.contains("# The spectra the run used, as Spec Viewer read them"), "not any one analysis's word")
+        XCTAssertTrue(script.contains("# The recipe's own function on the spectra the run used,"), "several, said as several")
+
+        let stack = SpectrumAnalyses.stackEpochs
+        let stackCall = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0002" })
+            .call(for: AnalysisRequest(analysis: stack.id, inputs: [.init(identity: "a", name: "a.fits"), .init(identity: "b", name: "b.fits")]))
+        let stacked = AnalysisRun(call: stackCall, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(stackCall))
+        let other = try XCTUnwrap(AnalysisPython.script(stack, run: stacked, package: ".verbinal/analysis/1.2.0", input: .notKept))
+        XCTAssertFalse(other.contains("observations="), "only one that asks")
+    }
+
+    /// What an analysis is told of an observation, read from an ESPaDOnS
+    /// product's own keywords.
+    func testAnObservationSaysWhenWhereAndItsFrame() {
+        var header = FITSHeader()
+        for (keyword, value) in [("MJD-OBS", "55971.4403676"), ("EXPTIME", "1.0"), ("LATITUDE", "19.825252"),
+                                 ("LONGITUD", "-155.468876"), ("TELESCOP", "CFHT 3.6m")] {
+            header.add(FITSCard(keyword: keyword, value: value, comment: ""))
+        }
+        var observation = SpectrumHeader.observation([header])
+        XCTAssertEqual(observation.siteLatitude, 19.825252)
+        XCTAssertEqual(observation.siteLongitude, -155.468876)
+        XCTAssertNil(observation.siteElevation)
+        observation.frameCorrection = .init(frame: "heliocentric", velocity: -24324)
+        let meta = Dictionary(uniqueKeysWithValues: observation.meta)
+        XCTAssertEqual(meta["mjd"], "55971.4403676")
+        XCTAssertEqual(meta["longitude"], "-155.468876")
+        XCTAssertEqual(meta["telescope"], "CFHT 3.6m")
+        XCTAssertEqual(meta["frame"], "heliocentric")
+        XCTAssertEqual(meta["frame_velocity"], "-24324.0")
+        XCTAssertNil(meta["elevation"], "only what is known")
+    }
+
     func testValuesArePythonLiterals() {
         XCTAssertEqual(AnalysisPython.literal(.bool(true)), "True")
         XCTAssertEqual(AnalysisPython.literal(.null), "None")

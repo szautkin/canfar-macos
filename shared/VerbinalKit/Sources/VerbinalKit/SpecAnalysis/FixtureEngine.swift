@@ -15,15 +15,17 @@ public actor FixtureEngine: AnalysisEngine {
     public nonisolated let kind: AnalysisDescriptor.Kind
     private var answer: Answer
     private var availability: AnalysisAvailability
+    private var code: String?
     /// Every call it was given, in order.
     public private(set) var calls: [AnalysisCall] = []
 
     /// Answers `answer`, by default an envelope that holds to the
     /// descriptor (`FixtureEngine.holding(_:)`).
-    public init(kind: AnalysisDescriptor.Kind, availability: AnalysisAvailability = .ready,
+    public init(kind: AnalysisDescriptor.Kind, availability: AnalysisAvailability = .ready, code: String? = nil,
                 answer: @escaping Answer = { FixtureEngine.holding($0) }) {
         self.kind = kind
         self.availability = availability
+        self.code = code
         self.answer = answer
     }
 
@@ -34,7 +36,10 @@ public actor FixtureEngine: AnalysisEngine {
         return try await answer(call)
     }
 
+    public func codeIdentity() -> String? { code }
+
     public func set(availability: AnalysisAvailability) { self.availability = availability }
+    public func set(code: String?) { self.code = code }
     public func set(answer: @escaping Answer) { self.answer = answer }
 
     /// An answer that gives every output the descriptor declares: 1 ± 0.1

@@ -23,6 +23,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
         SpectrumAnalyses.fitLineProfile,
         SpectrumAnalyses.normalizeContinuum,
         SpectrumAnalyses.stackEpochs,
+        SpectrumAnalyses.radialVelocity,
     ])
 
     public subscript(id: String) -> AnalysisDescriptor? {

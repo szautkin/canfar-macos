@@ -37,6 +37,15 @@ final class AnalysisWarningsTests: XCTestCase {
             ("spec_stack_epochs", note("notScaled", "Spectrum 2 could not be scaled to the first: it is stacked as it is.", ["spectrum": .int(2)])),
             ("spec_stack_epochs", note("noErrorColumn", "A spectrum has no error column: the stack is the plain mean, with no σ.")),
             ("spec_stack_epochs", note("seriesBinned", "Each curve is binned to 512 points, so the answer fits.", ["points": .int(512)])),
+            ("spec_radial_velocity", note("noErrorColumn", "A spectrum has no error column: each σ comes from the shape of its correlation.")),
+            ("spec_radial_velocity", note("mediumUnknown", "Some spectra do not say whether they are in air or vacuum, and others do: their velocities may be off by 83 km/s.")),
+            ("spec_radial_velocity", note("mixedFrames", "The spectra are in different frames: heliocentric and barycentric differ by up to 13 m/s.")),
+            ("spec_radial_velocity", note("notCorrected", "Spectrum 2 has no barycentric correction: its time, position or observatory is not known.", ["spectrum": .int(2)])),
+            ("spec_radial_velocity", note("scatterAcrossSpectrum", "Spectrum 2's velocity differs across the spectrum by more than its errors allow: its σ is from that scatter, 0.163 km/s, not the errors' 0.000712.",
+                                          ["spectrum": .int(2), "scatter": .double(0.163), "errors": .double(0.000712)])),
+            ("spec_radial_velocity", note("peakAtEdge", "Spectrum 2's best match is at or beyond the edge of the reach: widen it.", ["spectrum": .int(2)])),
+            ("spec_radial_velocity", note("weakPeak", "Spectrum 2 correlates weakly with the first (peak 0.12): its velocity may mean little.",
+                                          ["spectrum": .int(2), "peak": .double(0.12)])),
         ]
         for (analysis, warning) in recipes {
             XCTAssertEqual(AnalysisWarnings.said(warning, analysis: analysis), warning.text, "\(analysis) \(warning.code)")

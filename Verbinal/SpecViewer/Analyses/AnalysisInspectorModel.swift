@@ -25,7 +25,6 @@ final class AnalysisInspectorModel {
     /// The run the result shows: the last one, or one picked from the runs table.
     private(set) var shown: AnalysisRun?
     /// Whether the shown run is an earlier one answered again.
-    private(set) var shownReused = false
     /// The project the shown run made to be kept in (D18), said with it.
     private(set) var shownMadeProject: SpecProjectStore.Entry?
     /// Show Code, open on an analysis and the run shown with it (2.9.2).
@@ -112,7 +111,6 @@ final class AnalysisInspectorModel {
             guard let self else { return }
             if self.running.finish(attempt, with: result.map(\.outcome)), case .success(let ran) = result {
                 self.shown = ran.outcome.run
-                self.shownReused = ran.outcome.reused
                 self.shownMadeProject = ran.madeProject
             }
         }
@@ -135,14 +133,12 @@ final class AnalysisInspectorModel {
     /// The run shown was deleted: nothing is shown.
     func clearShown() {
         shown = nil
-        shownReused = false
         shownMadeProject = nil
     }
 
     /// Shows an earlier run, from the runs table.
     func show(_ run: AnalysisRun) {
         shown = run
-        shownReused = false
         shownMadeProject = nil
     }
 
