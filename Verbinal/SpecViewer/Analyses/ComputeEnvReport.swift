@@ -42,9 +42,13 @@ struct ComputeEnvReport: Codable, Equatable, Sendable {
         enum Status: String, Codable, Sendable { case ok, wrong, error, skipped }
         let name: String
         let status: Status
-        /// The packages it needs: a wrong answer blames them.
+        /// What a wrong answer blames, as the case itself says (plan 59 Q1):
+        /// the package it tests, or the recipe it is of — never the packages
+        /// a recipe needs. A report kept before says it by the case's name.
         let needs: [String]
         let error: String?
+
+        var isWrong: Bool { status == .wrong || status == .error }
     }
 
     var source: Source
@@ -74,11 +78,44 @@ struct ComputeEnvReport: Codable, Equatable, Sendable {
     /// Of `needs`, the packages that stop an analysis: missing, too old or
     /// broken, or computing a known answer wrongly.
     func unusable(_ needs: [String]) -> [String] {
-        let wrong = Set(knownAnswers.filter { $0.status == .wrong || $0.status == .error }.flatMap(\.needs))
+        let wrong = Set(knownAnswers.filter(\.isWrong).flatMap(\.needs))
         return needs.filter { name in
             guard let requirement = requirements.first(where: { $0.name == name }) else { return source == .session }
             return !requirement.isUsable || wrong.contains(name)
         }
+    }
+
+    /// The analyses whose own known answer came out wrong: their results
+    /// on this image cannot be trusted, whatever their packages say.
+    var recipesWrong: [String] {
+        knownAnswers.filter { $0.isWrong && $0.needs == [$0.name] && AnalysisCatalog.standard[$0.name] != nil }.map(\.name)
+    }
+
+    /// What stops `descriptor` on this image, by the rule the runner keeps
+    /// on the session too: a package it needs that is unusable, else its own
+    /// known answer wrong (plan 59 Q1); nil when nothing does. The one rule
+    /// the form, the chip, Settings and the tools read.
+    func block(of descriptor: AnalysisDescriptor) -> AnalysisBlock? {
+        let lacking = unusable(descriptor.engine.needs)
+        if !lacking.isEmpty { return .needs(lacking) }
+        return recipesWrong.contains(descriptor.id) ? .knownAnswerWrong : nil
+    }
+
+    /// What the report blocks of `descriptors`, by `block(of:)`.
+    struct Blocked: Equatable {
+        /// How many are blocked.
+        var analyses = 0
+        /// The packages missing or not working that block them.
+        var packages: [String] = []
+        /// The titles of those whose own known answer came out wrong.
+        var wrong: [String] = []
+    }
+
+    func blocked(_ descriptors: [AnalysisDescriptor]) -> Blocked {
+        let blocks = descriptors.compactMap { descriptor in block(of: descriptor).map { (descriptor, $0) } }
+        let packages = blocks.flatMap { _, block -> [String] in if case .needs(let names) = block { names } else { [] } }
+        return Blocked(analyses: blocks.count, packages: Set(packages).sorted(),
+                       wrong: blocks.filter { $0.1 == .knownAnswerWrong }.map(\.0.title))
     }
 
     /// Those shadowed by the account's `~/.local`, to be said.
@@ -105,7 +142,7 @@ extension ComputeEnvReport {
         requirements = environment.packages
         knownAnswers = answer.knownAnswers.cases.map { found in
             KnownAnswer(name: found.name, status: found.status,
-                        needs: found.needs ?? Self.needs(ofCase: found.name, in: environment.packages.map(\.name)),
+                        needs: found.blames ?? found.needs ?? Self.needs(ofCase: found.name, in: environment.packages.map(\.name)),
                         error: found.error)
         }
         linearAlgebra = environment.linearAlgebra.ok
@@ -158,6 +195,8 @@ extension ComputeEnvReport {
         struct Case: Decodable {
             let name: String
             let status: KnownAnswer.Status
+            /// What a wrong answer blames, by the case's own word (plan 59 Q1).
+            let blames: [String]?
             let needs: [String]?
             let error: String?
         }

@@ -24,18 +24,63 @@ from .envelope import InvalidInput
 class Spectrum:
     """One source's points, in order along the axis: ``x``, ``flux`` and
     ``sigma`` (None without an error column), with their astropy units;
-    ``observation``, what the app read of when, where and in what frame."""
+    ``observation``, what the app read of when, where and in what frame.
 
-    def __init__(self, x, flux, sigma, x_unit, flux_unit, medium, name, axis="wavelength", observation=None):
-        self.observation = dict(observation or {}, medium=medium)
+    A unit astropy cannot do arithmetic with is None, and its text is kept
+    as ``flux_unit_text``: a result is then in the file's own unit, said as
+    the file says it, never a traceback (plan 59 1.1)."""
+
+    def __init__(self, x, flux, sigma, x_unit, flux_unit, medium, name, axis="wavelength", observation=None,
+                 flux_unit_text=None):
+        # What the analyses that compare spectra read of each (``frames``): its medium and its axis's kind.
+        self.observation = dict(observation or {}, medium=medium, axis=axis)
         self.axis = axis
         self.x = x
         self.flux = flux
         self.sigma = sigma
         self.x_unit = x_unit
         self.flux_unit = flux_unit
+        self.flux_unit_text = flux_unit_text
         self.medium = medium
         self.name = name
+
+    @property
+    def x_said(self):
+        """The axis's unit as a result says it."""
+        return _said(self.x_unit) or ""
+
+    @property
+    def flux_said(self):
+        """The flux's unit as a result says it: astropy's, else the file's
+        own text, else relative."""
+        return _said(self.flux_unit) or self.flux_unit_text or "relative"
+
+    @property
+    def line_flux_said(self):
+        """A line's flux unit, the flux's times the axis's, as a result says it."""
+        if _said(self.flux_unit) and self.x_unit is not None:
+            return (self.flux_unit * self.x_unit).to_string()
+        if self.flux_unit_text:
+            return f"{self.flux_unit_text} {self.x_said}".strip()
+        return self.x_said or "relative"
+
+
+def _said(unit):
+    """``unit``'s text, or None for no unit or a dimensionless one."""
+    if unit is None:
+        return None
+    return unit.to_string() or None
+
+
+def arithmetic_unit(unit):
+    """``unit`` when astropy can do arithmetic with it; None, with its text,
+    when it cannot (an unrecognized spelling) or there is none."""
+    if unit is None:
+        return None, None
+    from astropy import units as u
+    if isinstance(unit, u.UnrecognizedUnit):
+        return None, str(unit)
+    return unit, None
 
 
 def spectrum(request, workdir, index=0):
@@ -65,13 +110,15 @@ def spectrum(request, workdir, index=0):
         else:
             keep &= usable
     order = numpy.argsort(x[keep], kind="stable")
-    x_unit = table[axis].unit
-    flux_unit = table["flux"].unit
+    x_unit, _ = arithmetic_unit(table[axis].unit)
+    flux_unit, unread = arithmetic_unit(table["flux"].unit)
+    # A unit Verbinal does not know comes as none, its text in the meta.
+    flux_text = table.meta.get("flux_unit_text") or unread
     # The table says its medium too, so its code as Python reads what the run read.
     medium = source.get("medium") or table.meta.get("medium", "unknown")
     return Spectrum(x[keep][order], flux[keep][order], None if sigma is None else sigma[keep][order],
                     x_unit, flux_unit, medium, source.get("name") or table.meta.get("name", "source"), axis=axis,
-                    observation=_observation(table.meta))
+                    observation=_observation(table.meta), flux_unit_text=None if flux_unit is not None else flux_text)
 
 
 def _observation(meta):

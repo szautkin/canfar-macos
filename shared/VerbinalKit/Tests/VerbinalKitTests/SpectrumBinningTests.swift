@@ -19,7 +19,7 @@ final class SpectrumBinningTests: XCTestCase {
 
     func testBinsAreMeansWithTheirSigmaOverRootN() throws {
         let s = try spectrum([(0..<1000).map { 5000 + Double($0) }])
-        let bins = s.binned(maxPoints: 100)
+        let bins = s.binned(maxPoints: 100).segments
         XCTAssertEqual(bins.count, 1)
         XCTAssertEqual(bins[0].count, 100)
         XCTAssertEqual(bins[0][0].points, 9, "the NaN at 5005 is not a point")
@@ -28,11 +28,67 @@ final class SpectrumBinningTests: XCTestCase {
         XCTAssertEqual(bins[0][1].x, 5014.5)
     }
 
+    /// Plan 59 1.6 (S8): a bin's σ was mean(σ)/√n, which is the mean's σ
+    /// only when every σ is the same. It is √Σσ²/n.
+    func testABinsSigmaIsTheMeansWithUnequalSigma() throws {
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [5000, 5001], flux: [1, 1], uncertainty: [1, 3]))
+        let s = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: .jansky, segments: [segment],
+                                         provenance: .init(reader: "test", hdu: nil, detail: "test")))
+        let bin = try XCTUnwrap(s.binned(maxPoints: 1).segments.first?.first)
+        XCTAssertEqual(bin.points, 2)
+        XCTAssertEqual(bin.sigma ?? 0, (1.0 + 9.0).squareRoot() / 2, accuracy: 1e-12)
+    }
+
     func testARangeKeepsOnlyWhatIsInIt() throws {
         let s = try spectrum([(0..<100).map { 5000 + Double($0) }, (0..<100).map { 6000 + Double($0) }])
-        let bins = s.binned(maxPoints: 1000, over: 5050...5059)
+        let bins = s.binned(maxPoints: 1000, over: 5050...5059).segments
         XCTAssertEqual(bins.count, 1, "the second segment is outside")
         XCTAssertEqual(bins[0].map(\.x), (50...59).map { 5000 + Double($0) })
+    }
+
+    // MARK: - The cap (plan 61 T5)
+
+    /// The QA case: 16 asked of 37 orders gave ~36, one per order. At most
+    /// 16 now, binned across the orders along the axis, and said so; every
+    /// point is in a bin, none left out.
+    func testFewerBinsThanSegmentsAreBinnedAcrossThem() throws {
+        let orders = (0..<37).map { order in (0..<100).map { 5000 + Double(order * 100 + $0) } }
+        let s = try spectrum(orders)
+        let binned = s.binned(maxPoints: 16)
+        XCTAssertTrue(binned.merged)
+        XCTAssertEqual(binned.segments.count, 1, "one list along the axis")
+        XCTAssertEqual(binned.segments[0].count, 16, "every equal stretch of the axis holds points")
+        XCTAssertEqual(binned.segments[0].reduce(0) { $0 + $1.points }, 37 * 100 - 1, "every measured point, once (the NaN at 5005 is none)")
+        XCTAssertTrue(zip(binned.segments[0], binned.segments[0].dropFirst()).allSatisfy { $0.x < $1.x }, "in order along the axis")
+        let width = (8699.0 - 5000.0) / 16
+        XCTAssertEqual(binned.segments[0][0].points, Int(width.rounded(.up)) - 1, "the first stretch, 5000–\(5000 + width), less the NaN")
+    }
+
+    /// Orders that overlap, as an echelle's do, merge by where they are on
+    /// the axis, not by which order a point came from.
+    func testOverlappingOrdersMergeByTheAxis() throws {
+        let s = try spectrum([(0..<100).map { 6000 + Double($0) }, (0..<100).map { 6050 + Double($0) }])
+        let binned = s.binned(maxPoints: 1)
+        XCTAssertTrue(binned.merged)
+        let bin = try XCTUnwrap(binned.segments.first?.first)
+        XCTAssertEqual(bin.points, 200)
+        XCTAssertEqual(bin.x, (6000.0 + 6099.0) / 2 / 2 + (6050.0 + 6149.0) / 2 / 2, accuracy: 1e-9)
+        XCTAssertEqual(bin.sigma ?? 0, (200 * 0.01).squareRoot() / 200, accuracy: 1e-12)
+    }
+
+    /// A segment's share was at least one each, on top of its size's: one
+    /// large order and five small ones asked for 10 gave 14.
+    func testSharesNeverAddUpToMoreThanTheCap() throws {
+        let large = (0..<10_000).map { 10_000 + Double($0) }
+        let small = (0..<5).map { order in (0..<5).map { 30_000 + Double(order * 10 + $0) } }
+        let binned = try spectrum([large] + small).binned(maxPoints: 10)
+        XCTAssertFalse(binned.merged, "10 bins are enough for one in each of the 6 segments")
+        XCTAssertEqual(binned.segments.count, 6, "no segment left out")
+        XCTAssertEqual(binned.segments.reduce(0) { $0 + $1.count }, 10)
+        XCTAssertEqual(binned.segments[0].count, 5, "the large one: one, and the 4 to spare, by its size")
+        XCTAssertEqual(BinLayout(counts: [10_000, 5, 5, 5, 5, 5], maxPoints: 10), .perSegment([5, 1, 1, 1, 1, 1]))
+        XCTAssertEqual(BinLayout(counts: [0, 7, 0], maxPoints: 3), .perSegment([0, 3, 0]), "an empty segment takes none")
+        XCTAssertEqual(BinLayout(counts: [7, 7, 7], maxPoints: 2), .merged(2))
     }
 }
 

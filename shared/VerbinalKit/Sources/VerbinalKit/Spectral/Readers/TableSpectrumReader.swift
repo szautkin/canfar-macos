@@ -29,14 +29,16 @@ struct TableSpectrumReader: SpectrumReading {
         let headers = [primary, hdu.header].compactMap { $0 }
         let observation = SpectrumHeader.observation(headers)
         var assumptions: [String] = []
+        var unitGuess: String?
 
         let waves = found.segments.flatMap(\.wavelength)
         let spectralUnit: SpectralUnit
         if let named = found.wavelengthUnit.flatMap(SpectralUnit.parse) {
             spectralUnit = named
-        } else if let guess = SpectralUnitGuess.guess(values: waves, instrument: observation.instrument) {
+        } else if let guess = SpectralUnitGuess.guess(values: waves, instrument: observation.instrument, telescope: observation.telescope) {
             spectralUnit = guess.unit
             assumptions.append(guess.reason)
+            unitGuess = guess.reason
         } else {
             return nil
         }
@@ -60,7 +62,8 @@ struct TableSpectrumReader: SpectrumReading {
         guard let spectrum = Spectrum1D(spectralUnit: spectralUnit, fluxUnit: fluxUnit, fluxUnitText: fluxText,
                                         medium: SpectrumHeader.medium(headers, columnName: found.wavelengthColumn),
                                         segments: segments, observation: observation,
-                                        provenance: .init(reader: name, hdu: hdu.id, detail: detail, assumptions: assumptions))
+                                        provenance: .init(reader: name, hdu: hdu.id, detail: detail, assumptions: assumptions,
+                                                          taken: unitGuess.map { [.spectralUnit: $0] } ?? [:]))
         else { return nil }
         let title = hdu.header.text("EXTNAME") ?? "HDU \(hdu.id)"
         return [SpectrumChoice(id: "hdu\(hdu.id)", name: title, spectrum: spectrum)]

@@ -377,6 +377,15 @@ final class SpecProjectStore {
         await save(project)
     }
 
+    /// Keeps a run that failed in the open project's runs table, marked
+    /// (plan 59 2.6): no record, as nothing came back.
+    func keep(failed entry: SpecProject.Run) async {
+        guard var project = open?.project else { return }
+        project.runs.removeAll { $0.id == entry.id }
+        project.runs.append(entry)
+        await save(project)
+    }
+
     /// Takes run `id` out of the open project's runs table (plan 55
     /// 2.9.3c); its files are removed by whoever deletes it.
     func forget(run id: String) async {

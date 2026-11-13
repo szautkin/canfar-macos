@@ -69,6 +69,47 @@ final class SpecSourceKindsTests: XCTestCase {
         XCTAssertTrue(model.document.state.problem?.message.contains("not AB") == true, "\(String(describing: model.document.state.problem))")
     }
 
+    /// Plan 59 1.5 (S5): a `mag` column that does not say its system was
+    /// taken for AB. It is refused with its way out, which the person
+    /// presses — or an assistant gives — and the table opens, said by them.
+    func testMagnitudesThatDoNotSayTheirSystemOpenOnThePersonsWord() async throws {
+        let model = model()
+        let url = try file("sed.csv", "band,wavelength [um],mag,mag_err\nJ,1.235,10.0,0.02\nH,1.662,9.5,0.02\n")
+        let refused = await model.openItem(url)
+        XCTAssertNil(refused)
+        XCTAssertTrue(model.document.state.problem?.message.contains("do not say their system") == true,
+                      "\(String(describing: model.document.state.problem))")
+        let remedy = try XCTUnwrap(model.openRemedy, "the banner offers the way out")
+        XCTAssertEqual(remedy.facts, SourceFacts(magnitudes: .ab))
+
+        guard case .photometry(let table)? = await model.openItem(remedy.url, said: remedy.facts) else { return XCTFail("opens on their word") }
+        XCTAssertNil(model.openRemedy)
+        XCTAssertEqual(table.facts.magnitudes, .ab)
+        XCTAssertEqual(table.table.magnitudes, .said)
+        XCTAssertTrue(SpecItemFacts.photometry(table).rows.contains { $0.1 == "AB — you said" })
+
+        let vega = await model.openItem(try file("vega.csv", "band,wavelength [um],vega_mag\nJ,1.2,10\nH,1.6,9\n"))
+        XCTAssertNil(vega)
+        XCTAssertNil(model.openRemedy, "Vega has no such way out")
+    }
+
+    /// open_spectrum's own part (its folder rules are tested apart): told
+    /// what would open the table, then opening it with `magnitudes: "AB"`.
+    func testAnAssistantGivesTheWordWhenItOpensTheTable() async throws {
+        let state = AppState()
+        let url = try file("sed.csv", "band,wavelength [um],mag\nJ,1.235,10.0\nH,1.662,9.5\n")
+        let refusal = await state.readRefusal(url, said: SourceFacts())
+        let refused = try XCTUnwrap(refusal)
+        XCTAssertTrue("\(refused)".contains("magnitudes \"AB\""), "says how: \(refused)")
+        let said = try SourceFacts().changing(SetSpectrumFactsTool.Facts(medium: nil, spectralUnit: nil, frame: nil, magnitudes: "AB").changes)
+        let none = await state.readRefusal(url, said: said)
+        XCTAssertNil(none)
+        _ = await state.specViewer.openItem(url, said: said)
+        XCTAssertEqual(state.specViewer.photometry.first?.facts.magnitudes, .ab)
+        let again = await state.readRefusal(url, said: SourceFacts())
+        XCTAssertNil(again, "open already: nothing to refuse")
+    }
+
     func testAProjectKeepsEachKindAndOpensThemAgain() async throws {
         let model = model()
         _ = await model.openItem(try file("vega.csv", "wavelength [Angstrom],flux\n6550,1\n6560,2\n6570,1\n"))
@@ -99,11 +140,12 @@ final class SpecSourceKindsTests: XCTestCase {
         var snapshot = SpecViewSnapshot(viewer, onScreen: false)
         XCTAssertEqual(snapshot.photometry.map(\.points.count), [2])
         XCTAssertEqual(snapshot.selectedKind, "photometry")
-        let spectrum = try XCTUnwrap(AppState.anySource("vega.csv", in: viewer))
+        let spectrum = try viewer.source(named: "vega.csv")
         viewer.selectedID = spectrum.id
         snapshot = SpecViewSnapshot(viewer, onScreen: false)
         XCTAssertEqual(snapshot.selectedKind, "spectrum")
-        let table = try XCTUnwrap(AppState.anySource("sed", in: viewer), "photometry by its title")
+        let table = try viewer.source(named: "sed")
+        XCTAssertEqual(table.kind, .photometry, "photometry by its title")
         viewer.close(table.id)
         XCTAssertEqual(SpecViewSnapshot(viewer, onScreen: false).photometry.count, 0)
         for id in viewer.sources.map(\.id) { viewer.close(id) }

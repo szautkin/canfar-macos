@@ -122,14 +122,15 @@ enum ComputeEnvTools {
 
     /// One sentence of what a check found, for the person and the answer.
     static func sentence(_ report: ComputeEnvReport, descriptors: [AnalysisDescriptor]) -> String {
-        let blocked = descriptors.filter { !report.unusable($0.engine.needs).isEmpty }
-        let lacking = Set(descriptors.flatMap { report.unusable($0.engine.needs) }).sorted()
+        let blocked = report.blocked(descriptors)
         var said = "Checked on \(report.image): \(report.requirements.filter(\.isUsable).count) of \(report.requirements.count) packages usable, "
             + "known answers \(report.knownAnswersPassed) of \(report.knownAnswers.count) right."
-        if blocked.isEmpty {
+        if blocked.analyses == 0 {
             said += " Every CANFAR analysis can run."
         } else {
-            said += " \(blocked.count) of \(descriptors.count) CANFAR analyses blocked: \(lacking.joined(separator: ", ")) missing or not working."
+            let why = (blocked.packages.isEmpty ? [] : ["\(blocked.packages.joined(separator: ", ")) missing or not working"])
+                + (blocked.wrong.isEmpty ? [] : ["known answer wrong: \(blocked.wrong.joined(separator: ", "))"])
+            said += " \(blocked.analyses) of \(descriptors.count) CANFAR analyses blocked: \(why.joined(separator: "; "))."
         }
         if !report.shadowed.isEmpty {
             said += " Shadowed by ~/.local: \(report.shadowed.map(\.name).joined(separator: ", "))."

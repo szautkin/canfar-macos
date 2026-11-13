@@ -32,7 +32,7 @@ final class UIHintToolsTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 1200, height: 800),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ContentView().uiWindowPlace(.main).environment(state))
+        window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state))
         window.orderFrontRegardless()
         self.window = window
         self.state = state

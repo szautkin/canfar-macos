@@ -1,0 +1,116 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import CryptoKit
+import Foundation
+import MCPCore
+import VerbinalKit
+
+/// A run as set up, before it is sent (plan 59 0.1): which analysis, its
+/// sources as they are open, its band and the parameters set. The
+/// Inspector's form and an analysis tool's arguments each come to one;
+/// from here the request, the cautions and the arguments a tool would be
+/// called with are made alike, so the person and an assistant run the same
+/// thing by the same words.
+struct AnalysisSetup: Equatable {
+    let descriptor: AnalysisDescriptor
+    let sources: [AppState.OpenSource]
+    let band: AnalysisBand?
+    /// Only what was set; the rest are their defaults.
+    let parameters: [String: JSONValue]
+    /// The band selected in the viewer, which a run on the whole spectrum
+    /// leaves aside: said before the run (plan 59 2.8).
+    var selected: AnalysisBand?
+
+    init(descriptor: AnalysisDescriptor, sources: [AppState.OpenSource], band: AnalysisBand?,
+         parameters: [String: JSONValue], selected: AnalysisBand? = nil) {
+        self.descriptor = descriptor
+        self.sources = sources
+        self.band = band
+        self.parameters = parameters
+        self.selected = selected
+    }
+
+    /// The sources as the cautions read them: each spectrum as it would be
+    /// sent, the person's facts laid over it.
+    var cautionSources: [AnalysisCautions.Source] {
+        sources.map { AnalysisCautions.Source(identity: $0.identity, name: $0.said, spectrum: $0.spectrum) }
+    }
+
+    /// What can be known before the run, with its remedies (M2): the same
+    /// list in the form, from `check_analysis` and in a tool's answer.
+    var cautions: [AnalysisCaution] {
+        AnalysisCautions.cautions(for: descriptor, sources: cautionSources, band: band, parameters: parameters, selected: selected)
+    }
+}
+
+extension AppState {
+    /// A source open in Spec Viewer, of any kind, as a run takes it.
+    struct OpenSource: Identifiable, Equatable {
+        let id: UUID
+        let identity: String
+        let url: URL
+        let title: String
+        /// A spectrum's choice shown.
+        let choice: String?
+        /// What tells it from others of its kind: the list's line under its title.
+        let detail: String
+        /// What the person said of it (M4).
+        let facts: SourceFacts
+        /// A spectrum as it is sent — its facts laid over it; nil for an image or photometry.
+        let spectrum: Spectrum1D?
+
+        /// How the person tells it from the others: "Betelgeuse · 2012-09-26".
+        var said: String { detail.isEmpty ? title : "\(title) · \(detail)" }
+    }
+
+    /// The sources of `kind` open in Spec Viewer, in the list's order.
+    static func openSources(of kind: AnalysisDescriptor.DataKind, in viewer: SpecViewerModel) -> [OpenSource] {
+        switch kind {
+        case .spectrum: viewer.sources.map {
+            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: $0.chosen, detail: $0.listDetail,
+                       facts: $0.facts, spectrum: $0.spectrum)
+        }
+        case .image: viewer.images.map {
+            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: nil, detail: $0.listDetail,
+                       facts: SourceFacts(), spectrum: nil)
+        }
+        case .photometry: viewer.photometry.map {
+            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: nil, detail: $0.listDetail,
+                       facts: $0.facts, spectrum: nil)
+        }
+        }
+    }
+
+    // MARK: - The typed core
+
+    /// `setup` as the request a run sends — each source with its file's
+    /// checksum and the facts said of it — checked against its descriptor,
+    /// and refused when it cannot run now. The core under the Inspector's
+    /// Run and every analysis tool: it speaks neither's vocabulary, and
+    /// throws only `AnalysisFailure`, which each says its own way.
+    func analysisRequest(_ setup: AnalysisSetup) async throws(AnalysisFailure) -> AnalysisRequest {
+        var inputs: [AnalysisInput] = []
+        for source in setup.sources {
+            inputs.append(AnalysisInput(identity: source.identity, name: source.url.lastPathComponent, choice: source.choice,
+                                        checksum: await Self.checksum(of: source.url), facts: source.facts))
+        }
+        let request = AnalysisRequest(analysis: setup.descriptor.id, inputs: inputs, band: setup.band, parameters: setup.parameters)
+        let runner = analyses.runner
+        _ = try runner.call(for: request)
+        if case .blocked(let block) = await runner.availability(of: setup.descriptor) { throw .blocked(block) }
+        return request
+    }
+
+    /// The SHA-256 of a source's file, read off the main actor: what makes
+    /// an earlier run with the same data reusable.
+    static func checksum(of url: URL) async -> String? {
+        await Task.detached(priority: .utility) {
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+            return "sha256:" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        }.value
+    }
+}

@@ -306,5 +306,107 @@ class RadialVelocityTests(unittest.TestCase):
         self.assertEqual(report["cases"], [{"name": "spec_radial_velocity", "status": "ok"}])
 
 
+
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class SigmaCalibrationTests(unittest.TestCase):
+    """Plan 59 1.4 (S4): replayed in plain Python, the claimed σ ran 0.69–0.75
+    of the truth at high S/N or with narrow lines, and 1.25–1.9 at S/N 10.
+    Over seeded trials in four regimes, the claimed σ (the errors') is the
+    spread of what is measured to within 20 % — at S/N 10, where the
+    preparation's own noise matters most, to within 35 %. Drawn on the data
+    themselves, on the compute image it then ran 1.4–1.5 at S/N 20 to 50:
+    the data's own noise counted twice."""
+
+    def regime(self, snr, pixel, width, trials=80, draws=60):
+        x = numpy.arange(6500.0, 6620.0, pixel)
+        noise = numpy.full_like(x, 1.0 / snr)
+        rng = numpy.random.default_rng(int(snr * 1000 + width * 100))
+        centres = 6505.0 + numpy.cumsum(numpy.tile([3.1, 5.7, 4.3, 7.9], 5))
+        measured, claimed = [], []
+        for trial in range(trials):
+            a = lines(x, centres, width=width) + rng.normal(0, 1.0 / snr, x.size)
+            b = lines(x, centres, width=width, velocity=20.0) + rng.normal(0, 1.0 / snr, x.size)
+            found = recipe.radial_velocities([x, x], [a, b], [noise, noise], correction="none", draws=draws,
+                                             sigmaFrom="errors", seed=f"{snr}-{width}-{trial}")
+            measured.append(found["rv"][1])
+            claimed.append(found["sigma"][1])
+        actual = float(numpy.std(measured, ddof=1))
+        return float(numpy.median(claimed)) / actual
+
+    def test_at_high_snr_with_broad_lines(self):
+        self.assertAlmostEqual(self.regime(500, 0.025, 0.4), 1.0, delta=0.2)
+
+    def test_at_middling_snr_with_broad_lines(self):
+        self.assertAlmostEqual(self.regime(50, 0.025, 0.4), 1.0, delta=0.2)
+
+    def test_at_low_snr_with_broad_lines(self):
+        self.assertAlmostEqual(self.regime(10, 0.025, 0.4), 1.0, delta=0.35)
+
+    def test_with_lines_about_three_pixels_wide(self):
+        self.assertAlmostEqual(self.regime(200, 0.1, 0.13), 1.0, delta=0.2)
+
+    def test_with_narrow_lines_at_low_snr_it_errs_wide(self):
+        """Lines too narrow to smooth keep their noise in the model the errors
+        are drawn on: at S/N 20 the claimed σ runs up to 1.35 of the truth —
+        the conservative side, never under it."""
+        ratio = self.regime(20, 0.1, 0.13)
+        self.assertGreater(ratio, 0.9)
+        self.assertLess(ratio, 1.5)
+
+
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class SigmaChoiceTests(unittest.TestCase):
+    def setUp(self):
+        self.x = numpy.linspace(6500.0, 6620.0, 4801)
+
+    def test_a_sigma_that_could_come_out_zero_is_no_sigma(self):
+        """S7: a peak a σ cannot be read from gave σ 0."""
+        self.assertIsNone(recipe._shape_spread(0.5, 0.0, 100.0), "no curvature: not bracketed")
+        self.assertIsNone(recipe._shape_spread(1.0, -0.1, 100.0), "a perfect peak says nothing of its σ")
+        self.assertGreater(recipe._shape_spread(0.9, -0.1, 100.0), 0.0)
+
+    def test_each_sigma_from_gives_what_it_says(self):
+        noise = numpy.full_like(self.x, 0.001)
+        blue = self.x < 6560
+        shifted = numpy.where(blue, stellar(self.x, 5.0), stellar(self.x, 1.0))
+        rng = numpy.random.default_rng(3)
+        spectra = [stellar(self.x) + rng.normal(0, 0.001, self.x.size), shifted + rng.normal(0, 0.001, self.x.size)]
+        kwargs = dict(correction="none", draws=20, seed="s")
+        auto = recipe.radial_velocities([self.x, self.x], spectra, [noise, noise], **kwargs)
+        errors = recipe.radial_velocities([self.x, self.x], spectra, [noise, noise], sigmaFrom="errors", **kwargs)
+        scatter = recipe.radial_velocities([self.x, self.x], spectra, [noise, noise], sigmaFrom="scatter", **kwargs)
+        self.assertEqual(auto["sigma"][1], auto["sigma_stretches"][1], "well beyond the errors: the scatter")
+        self.assertEqual(errors["sigma"][1], errors["sigma_errors"][1])
+        self.assertEqual(scatter["sigma"][1], scatter["sigma_stretches"][1])
+        self.assertNotIn("scatterAcrossSpectrum", [code for code, *_ in errors["warnings"]], "asked for the errors")
+        with self.assertRaises(envelope.InvalidInput) as caught:
+            recipe.radial_velocities([self.x, self.x], spectra, [noise, noise], sigmaFrom="luck", **kwargs)
+        self.assertEqual(caught.exception.input, "sigmaFrom")
+
+    def test_a_peak_at_the_edge_offers_twice_the_reach(self):
+        widen = recipe.remedies("peakAtEdge", {"reach": 1.0}, {})
+        self.assertEqual(widen[0]["set"], {"reach": 2.0})
+        self.assertTrue(widen[0]["run"])
+        self.assertEqual(recipe.remedies("peakAtEdge", {"reach": 3000.0}, {}), [], "no wider than it takes")
+        self.assertEqual(recipe.remedies("weakPeak", {}, {"band": {"lower": 600, "upper": 620, "unit": "nm"}})[0]["band"], "whole")
+        self.assertEqual(recipe.remedies("weakPeak", {}, {}), [], "already the whole spectrum")
+
+    def test_widening_from_the_edge_reaches_the_peak(self):
+        """Seen live 2026-11-12: Betelgeuse at a reach of 1 km/s gave 3.77
+        km/s at the edge, and "Widen to 2 km/s" gave the same — under a few
+        bins the search keeps its fewest, so twice the reach searched the same
+        window. 3.69 was the velocity. The remedy widens to where the peak is."""
+        x = numpy.linspace(6500.0, 6620.0, 4801)
+        spectra = [stellar(x), stellar(x, 3.7)]
+        found = recipe.radial_velocities([x, x], spectra, [None, None], reach=1.0, correction="none", draws=0)
+        self.assertIn("peakAtEdge", [code for code, *_ in found["warnings"]])
+        widen = recipe.remedies("peakAtEdge", {"reach": 1.0}, {}, found)
+        wider = widen[0]["set"]["reach"]
+        self.assertEqual(widen[0]["text"], f"Widen to {wider:g} km/s and run again")
+        again = recipe.radial_velocities([x, x], spectra, [None, None], reach=wider, correction="none", draws=0)
+        self.assertNotIn("peakAtEdge", [code for code, *_ in again["warnings"]], f"widened to {wider}")
+        self.assertAlmostEqual(again["rv"][1], 3.7, delta=0.05)
+        self.assertLess(wider, 50.0, "to the peak, not to the far end")
+
 if __name__ == "__main__":
     unittest.main()

@@ -69,12 +69,32 @@ final class AnalysisCodeTests: XCTestCase {
         XCTAssertNil(model.code?.run, "not its run")
     }
 
+    /// Show in Storage opened the package's folder before Verbinal had put
+    /// its code there (the person, 2026-11-12). It is offered for a folder
+    /// storage has, never for one it does not have, and says why.
+    func testShowInStorageIsOfferedOnlyForAFolderThatIsThere() {
+        typealias Sheet = AnalysisCodeSheet
+        XCTAssertTrue(Sheet.showInStorage(.there, recipe: true, signedIn: true).active)
+        let recipe = Sheet.showInStorage(.notThere, recipe: true, signedIn: true)
+        XCTAssertFalse(recipe.active, "the code is not there yet")
+        XCTAssertTrue(recipe.help.contains("first CANFAR analysis"), "says when it will be: \(recipe.help)")
+        let run = Sheet.showInStorage(.notThere, recipe: false, signedIn: true)
+        XCTAssertFalse(run.active)
+        XCTAssertTrue(run.help.contains("run's folder"), run.help)
+        XCTAssertFalse(Sheet.showInStorage(.looking, recipe: true, signedIn: true).active, "not before storage answers")
+        XCTAssertTrue(Sheet.showInStorage(.unknown, recipe: true, signedIn: true).active,
+                      "storage could not be asked: the person may still look")
+        XCTAssertFalse(Sheet.showInStorage(.there, recipe: true, signedIn: false).active, "signed out")
+        XCTAssertEqual([Sheet.Found(true), Sheet.Found(false), Sheet.Found(nil)], [.there, .notThere, .unknown])
+    }
+
     func testTheToolReadsTheRecipeAFileAndARunsCodeAndRefusesByName() async throws {
         let state = AppState()
         let recipe = try await state.analysisCodeAnswer(.init(analysis: fit.id))
         XCTAssertEqual(recipe.file.path, "verbinal_analysis/recipes/spec_fit_line_profile.py")
         XCTAssertEqual(recipe.files.first, recipe.file.path)
         XCTAssertNil(recipe.run)
+        XCTAssertNil(recipe.inStorage, "signed out, storage cannot be asked: not said to be there, nor not")
         let runner = try await state.analysisCodeAnswer(.init(analysis: fit.id, file: "verbinal_analysis/runner.py"))
         XCTAssertTrue(runner.file.text.contains("def main("))
         do {

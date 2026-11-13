@@ -28,6 +28,7 @@ struct RemoteComputeView: View {
             }
             if let message = model.message { banner(message) { model.message = nil } }
             if let problem = model.snapshot?.problem { notReadyBanner(problem) }
+            if model.runner == .silent, let said = model.snapshot?.runnerSaid { noRunnerBanner(said) }
             if let drift = model.snapshot?.drift { driftBanner(drift) }
             if model.isConfigured { main } else { setup }
         }
@@ -131,20 +132,46 @@ struct RemoteComputeView: View {
         .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    private var statusLine: String {
-        let state = model.state.title
-        guard model.state == .running, let config = model.snapshot?.configuration else { return state }
+    private var statusLine: String { Self.statusLine(model.state, model.snapshot) }
+
+    /// The status: the state, the image a live session runs — always in
+    /// sight (plan 62) — and, running, its size and how long it has been up.
+    static func statusLine(_ state: ComputeState, _ snapshot: ComputeSnapshot?, now: Date = Date()) -> String {
+        var parts = [state.title]
+        if let image = snapshot?.liveImage { parts.append(ComputeImageHistory.shortName(image)) }
+        guard state == .running, let config = snapshot?.configuration else { return parts.joined(separator: " · ") }
         // What the session has, when the platform says; else what Settings asked.
-        let session = model.snapshot?.session
+        let session = snapshot?.session
         let cores = session.flatMap { ComputeDrift.cores($0.cpuAllocated) }.map(ComputeDrift.number) ?? "\(config.cores)"
         let ram = session.flatMap { PlatformMemory.gigabytes($0.memoryAllocated) }.map(ComputeDrift.number) ?? "\(config.ram)"
-        let size = String(localized: "\(cores) cores · \(ram) GB")
-        guard let up = ComputeState.uptime(startedAt: model.snapshot?.session?.startedTime) else { return "\(state) · \(size)" }
-        let minutes = Int(up / 60)
-        let uptime = minutes < 60
-            ? String(localized: "up \(minutes) min")
-            : String(localized: "up \(minutes / 60) h \(minutes % 60) min")
-        return "\(state) · \(size) · \(uptime)"
+        parts.append(String(localized: "\(cores) cores · \(ram) GB"))
+        if let up = ComputeState.uptime(startedAt: session?.startedTime, now: now) {
+            let minutes = Int(up / 60)
+            parts.append(minutes < 60
+                ? String(localized: "up \(minutes) min")
+                : String(localized: "up \(minutes / 60) h \(minutes % 60) min"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// A session on which Verbinal's runner does not answer, said with its
+    /// image, and the way out: another image in Settings, then a stop.
+    private func noRunnerBanner(_ said: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text(said)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Settings") { appState.requestSettings(.open, section: .aiCompute) }
+                .pointable("compute.noRunner.settings")
+            Button("Stop") { confirmStop = true }
+                .disabled(!model.canStop)
+                .pointable("compute.noRunner.stop")
+        }
+        .padding(10)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .pointableArea("compute.noRunner", label: said)
     }
 
     private var toolbar: some View {

@@ -38,13 +38,18 @@ public struct PhotometryTable: Sendable, Equatable {
     public var detail: String
     /// What the table did not say and was taken to be.
     public var assumptions: [String]
+    /// Whose word its magnitudes are AB on (plan 59 1.5): the table's (a
+    /// column or unit that says AB), or the person's; nil for flux densities.
+    public var magnitudes: SourceFacts.Origin?
 
-    public init(points: [Point], spectralUnit: SpectralUnit, fluxUnit: FluxUnit, detail: String, assumptions: [String]) {
+    public init(points: [Point], spectralUnit: SpectralUnit, fluxUnit: FluxUnit, detail: String, assumptions: [String],
+                magnitudes: SourceFacts.Origin? = nil) {
         self.points = points.sorted { $0.spectral < $1.spectral }
         self.spectralUnit = spectralUnit
         self.fluxUnit = fluxUnit
         self.detail = detail
         self.assumptions = assumptions
+        self.magnitudes = magnitudes
     }
 
     /// Why a table could not be read as photometry.
@@ -52,13 +57,23 @@ public struct PhotometryTable: Sendable, Equatable {
         case noColumns
         case noSpectralUnit
         case vegaMagnitudes
+        /// Magnitudes that do not say their system: refused until the person
+        /// says they are AB (plan 59 A3), as `remedy` says.
+        case magnitudeSystemUnknown
         case tooFewPoints(Int)
+
+        /// What the person can say for it to open: AB, for magnitudes that
+        /// do not say; nothing for the rest — Vega's zero points are per band.
+        public var remedy: SourceFacts? {
+            self == .magnitudeSystemUnknown ? SourceFacts(magnitudes: .ab) : nil
+        }
 
         public var english: String {
             switch self {
             case .noColumns: "It names no column for the bands' wavelength or frequency and one for their flux or magnitude."
             case .noSpectralUnit: "It names no unit for the bands' wavelength or frequency."
             case .vegaMagnitudes: "Its magnitudes are not AB: each band's zero point would have to be guessed. Give flux densities or AB magnitudes."
+            case .magnitudeSystemUnknown: "Its magnitudes do not say their system. Say they are AB (magnitudes: AB), or give flux densities: Vega magnitudes are not taken, as each band's zero point would have to be guessed."
             case .tooFewPoints(let count): "It holds \(count) point\(count == 1 ? "" : "s"); photometry needs at least 2."
             }
         }
@@ -69,6 +84,8 @@ public struct PhotometryTable: Sendable, Equatable {
                                 "freq", "frequency", "nu"]
     static let fluxNames = ["flux", "flux_density", "fnu", "f_nu", "flam", "f_lambda", "sed_flux", "fluxdensity"]
     static let magnitudeNames = ["mag", "magnitude", "abmag", "ab_mag", "mag_ab", "ab"]
+    /// Magnitude columns whose name says AB.
+    static let abNames = ["abmag", "ab_mag", "mag_ab", "ab"]
     static let vegaNames = ["vegamag", "vega_mag", "mag_vega"]
     static let errorNames = ["error", "err", "flux_err", "flux_error", "e_flux", "sigma", "uncertainty", "unc",
                              "mag_err", "e_mag", "magerr", "sed_eflux"]
@@ -81,8 +98,9 @@ public struct PhotometryTable: Sendable, Equatable {
         return names.contains { bandNames.contains($0) || magnitudeNames.contains($0) || vegaNames.contains($0) }
     }
 
-    /// The table in `text`.
-    public static func read(text: String) throws(Problem) -> PhotometryTable {
+    /// The table in `text`, with what the person said of it (`said`): its
+    /// magnitudes' system, when the table does not say it.
+    public static func read(text: String, said: SourceFacts = SourceFacts()) throws(Problem) -> PhotometryTable {
         var ecsvUnits: [String: String] = [:]
         var header: [String]?
         var rows: [[String]] = []
@@ -119,8 +137,18 @@ public struct PhotometryTable: Sendable, Equatable {
         else { throw .noSpectralUnit }
         let valueName = header[valueIndex]
         let fluxUnit: FluxUnit
+        var magnitudes: SourceFacts.Origin?
         if isMagnitude {
             if valueName.lowercased().contains("vega") { throw .vegaMagnitudes }
+            // AB by its name or its unit; else only by the person's word.
+            let unit = (ecsvUnits[valueName] ?? TextSpectrumReader.unitInName(valueName)).flatMap(PhysicalUnit.parse)
+            if unit?.magnitude == .ab || abNames.contains(TextSpectrumReader.bareName(valueName)) {
+                magnitudes = .read
+            } else if said.magnitudes == .ab {
+                magnitudes = .said
+            } else {
+                throw .magnitudeSystemUnknown
+            }
             fluxUnit = .jansky
             assumptions.append("AB magnitudes converted to Jy (3631 Jy × 10^(−0.4 m))")
         } else if let unit = (ecsvUnits[valueName] ?? TextSpectrumReader.unitInName(valueName)).flatMap(FluxUnit.parse) {
@@ -147,19 +175,17 @@ public struct PhotometryTable: Sendable, Equatable {
         let detail = "\(valueName) against \(spectralName)" + (errorIndex.map { ", σ from \(header[$0])" } ?? "")
             + (bandIndex.map { ", bands from \(header[$0])" } ?? "")
         return PhotometryTable(points: points, spectralUnit: spectralUnit, fluxUnit: fluxUnit,
-                               detail: detail, assumptions: assumptions)
+                               detail: detail, assumptions: assumptions, magnitudes: magnitudes)
     }
 
     /// As it is sent to a run: ECSV with its units and `meta`.
     public func ecsv(meta: [(String, String)] = []) -> String {
         let axis = SpectrumTable.spectralName(spectralUnit.dimension)
-        let spectralText = UnitText.machine(spectralUnit.label)
-        let fluxText = UnitText.machine(fluxUnit.label)
         var out = "# %ECSV 1.0\n# ---\n# datatype:\n"
-        out += "# - {name: band, datatype: string}\n"
-        out += "# - {name: \(axis), unit: \(SpectrumTable.yaml(spectralText)), datatype: float64}\n"
-        out += "# - {name: flux, unit: \(SpectrumTable.yaml(fluxText)), datatype: float64}\n"
-        out += "# - {name: uncertainty, unit: \(SpectrumTable.yaml(fluxText)), datatype: float64}\n"
+        out += SpectrumTable.column("band", unit: "", datatype: "string")
+        out += SpectrumTable.column(axis, unit: spectralUnit.machine)
+        out += SpectrumTable.column("flux", unit: fluxUnit.machine)
+        out += SpectrumTable.column("uncertainty", unit: fluxUnit.machine)
         if !meta.isEmpty {
             out += "# meta:\n" + meta.map { "#   \($0.0): \(SpectrumTable.yaml($0.1))\n" }.joined()
         }

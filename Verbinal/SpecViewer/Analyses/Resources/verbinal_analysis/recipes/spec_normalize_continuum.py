@@ -19,8 +19,14 @@ an error column it is that scatter alone, and the answer says so. A band,
 when one is chosen, is the stretch normalized.
 
 What it gives: the continuum and the normalized spectrum, with the
-normalized σ; the scatter of the continuum points about 1, and the S/N that
-makes; how much of the spectrum was taken as continuum.
+normalized σ; the scatter of the continuum points about 1 — robust, 1.4826 ×
+their median absolute deviation, widened for the tails the clipping cut: the
+σ of the normal whose part between the limits has the kept points' quartiles
+— and the S/N that makes; how much of the spectrum was taken as continuum.
+
+The spline is a least-squares cubic spline on fixed knots (scipy's
+``LSQUnivariateSpline``), not a smoothing spline: its knots, not a
+smoothing factor, say how closely it follows.
 """
 
 import math
@@ -30,7 +36,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_normalize_continuum"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 METHODS = ("spline", "median")
@@ -40,6 +46,8 @@ FEWEST_POINTS = 20
 FEW_CONTINUUM = 0.3
 #: The median absolute deviation per σ of a normal distribution.
 MAD_PER_SIGMA = 1.4826
+#: A normal distribution's interquartile range per σ.
+IQR_PER_SIGMA = 1.34898
 
 
 def run(request, workdir):
@@ -61,8 +69,7 @@ def run(request, workdir):
     result.add_series("flux", source.x, source.flux)
     result.add_series("continuum", source.x, found["continuum"])
     result.add_series("normalized", source.x, found["normalized"])
-    for code, text, args in found["warnings"]:
-        result.warn(code, text, args)
+    result.warn_all(found["warnings"])
 
     def write(path):
         from astropy.table import Table
@@ -165,7 +172,11 @@ def normalize_continuum(x, y, sigma, method="spline", spacing=100, low=2.0, high
                          f"Only {fraction:.0%} of the spectrum was taken as continuum: lines may fill the band, "
                          f"or the spacing may be too fine.", {"fraction": fraction}))
     used = keep & positive
-    rms = float(numpy.std(normalized[used], ddof=1)) if used.sum() > 1 else None
+    # The continuum points are what clipping kept, their tails cut: their plain spread ran some 7 % under
+    # the noise, their MAD some 4 % at the limits 2 and 3, and the S/N over either (plan 59 S8).
+    rms = None
+    if used.sum() > 1:
+        rms = _robust_sigma(normalized[used]) * _unclipped(_clip_units(y - continuum, errors, keep)[used], low, high)
     snr = 1.0 / rms if rms else None
     return {"continuum": continuum, "normalized": normalized, "normalized_sigma": normalized_sigma,
             "continuum_points": keep, "rms": rms, "snr": snr, "continuum_fraction": fraction,
@@ -174,14 +185,48 @@ def normalize_continuum(x, y, sigma, method="spline", spacing=100, low=2.0, high
 
 def _within(residual, errors, keep, low, high):
     """The points whose ``residual`` is within ``low`` σ below and ``high``
-    σ above, σ the larger of their error and the scatter of the ``keep``
-    points' residuals."""
+    σ above (``_clip_units``)."""
+    z = _clip_units(residual, errors, keep)
+    return (z > -low) & (z < high)
+
+
+def _clip_units(residual, errors, keep):
+    """Each ``residual`` in the clipping's σ: the larger of its error and
+    the scatter of the ``keep`` points' residuals."""
     import numpy
 
     floor = _robust_sigma(residual[keep])
     scale = numpy.full(len(residual), floor) if errors is None else numpy.maximum(errors, floor)
-    z = residual / scale
-    return (z > -low) & (z < high)
+    return residual / scale
+
+
+def _unclipped(z, low, high):
+    """How much wider the noise is than the robust spread of ``z`` shows —
+    the kept points' residuals in the clipping's σ, which cut them at −``low``
+    and ``high``: the σ of the normal whose part between the limits has
+    their quartiles, over their own robust σ (plan 59 S8). 1 with too few
+    points, or when no such normal is found."""
+    import numpy
+    from scipy.optimize import least_squares
+    from scipy.stats import truncnorm
+
+    z = z[(z > -low) & (z < high)]
+    naive = _robust_sigma(z) if len(z) >= FEWEST_POINTS else 0.0
+    q25, q50, q75 = numpy.percentile(z, [25, 50, 75]) if naive > 0 else (0.0, 0.0, 0.0)
+    if not q75 > q25:
+        return 1.0
+    start = math.log((q75 - q25) / IQR_PER_SIGMA)
+
+    def gap(p):
+        middle, spread = p[0], math.exp(p[1])
+        return truncnorm.ppf([0.25, 0.75], (-low - middle) / spread, (high - middle) / spread,
+                             loc=middle, scale=spread) - (q25, q75)
+
+    fit = least_squares(gap, [min(max(q50, -low / 2), high / 2), start],
+                        bounds=([-low, start - 1.0], [high, start + 2.0]))
+    if not fit.success or not numpy.all(numpy.isfinite(fit.fun)) or numpy.max(numpy.abs(fit.fun)) > 1e-3 * (q75 - q25):
+        return 1.0
+    return math.exp(fit.x[1]) / naive
 
 
 def _fit(x, y, errors, keep, method, spacing):

@@ -63,11 +63,11 @@ struct SpecMarksSection: View {
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .accessibilityLabel(Text(filter.isActive ? String(localized: "\(list.shown.count) of \(list.all.count) marks")
                                                              : String(localized: "\(list.all.count) marks")))
-                Button { step(false) } label: { Image(systemName: "chevron.left") }
+                Button { step(false) } label: { Image(systemName: "chevron.left").hitArea() }
                     .help(Text("The mark before, along the spectrum"))
                     .accessibilityLabel(Text("Previous Mark"))
                     .pointable("spec.marks.previous")
-                Button { step(true) } label: { Image(systemName: "chevron.right") }
+                Button { step(true) } label: { Image(systemName: "chevron.right").hitArea() }
                     .help(Text("The next mark along the spectrum"))
                     .accessibilityLabel(Text("Next Mark"))
                     .pointable("spec.marks.next")
@@ -110,9 +110,7 @@ struct SpecMarksSection: View {
                 Image(systemName: filter.kind != .all || filter.author != .anyone
                       ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            .iconMenu()
             .help(Text("Show only lines, bands or labels; only yours or the assistant's"))
             .accessibilityLabel(Text("Filter by kind or whose"))
             .pointable("spec.marks.filterMenu")
@@ -159,15 +157,17 @@ private struct SpecMarkRow: View {
         HStack(spacing: 6) {
             Circle().fill(SpectrumPlotLayer.ink(mark)).frame(width: 8, height: 8).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
+                // Bordered: a plain field is 15 points to hit whatever its frame,
+                // and did not look like one to type in (plan 59 3.4).
                 TextField("Label", text: $text)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.roundedBorder)
                     .font(.callout.weight(selected ? .semibold : .regular))
                     .onSubmit { rename(text) }
                     .accessibilityLabel(Text("Mark label"))
                 Text(detail).font(.caption2).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
-            Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+            Button(role: .destructive, action: remove) { Image(systemName: "trash").hitArea() }
                 .buttonStyle(.borderless)
                 .help(Text("Delete the mark (⌘Z takes it back)"))
                 .accessibilityLabel(Text("Delete the mark"))

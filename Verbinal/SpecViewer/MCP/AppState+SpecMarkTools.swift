@@ -83,7 +83,7 @@ extension AppState {
                 "flux": { "type": "number" },
                 "text": { "type": "string" },
                 "colour": { "type": "string", "description": "#rrggbb." },
-                "source": { "type": "string", "description": "A source's id, title or file name; omit for the one selected." }
+                \#(SpecViewerTools.sourceSchema)
               },
               "additionalProperties": false
             }
@@ -95,10 +95,7 @@ extension AppState {
 
     private func annotateSpectrum(_ args: SpecMarkTools.AnnotateArgs) -> Result<SpecMarkTools.Change, ToolFailureReason> {
         if let key = args.source {
-            guard let source = Self.source(key, in: specViewer) else {
-                return .failure(.unknownTarget("No source “\(key)” is open in Spec Viewer"))
-            }
-            specViewer.selectedID = source.id
+            do { specViewer.selectedID = try specViewer.spectrum(named: key).id } catch { return .failure(error) }
         }
         guard let target = specViewer.markTarget, let shown = specViewer.shownSpectralUnit else {
             return .failure(.notOpen("No spectrum is open in Spec Viewer"))
@@ -151,10 +148,7 @@ extension AppState {
 
     private func listSpectrumAnnotations(_ args: SpecMarkTools.ListArgs) throws -> SpecMarkTools.Listing {
         let model = specViewer
-        let source = try args.source.map { key in
-            guard let found = Self.source(key, in: model) else { throw ToolFailureReason.unknownTarget("No source “\(key)” is open in Spec Viewer") }
-            return found
-        } ?? model.selected
+        let source = try args.source.map { key throws(ToolFailureReason) in try model.spectrum(named: key) } ?? model.selected
         guard let source else { throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer") }
         var unit = (source.id == model.selected?.id ? model.shownSpectralUnit : source.spectrum?.spectralUnit) ?? .angstroms
         if let text = args.unit {
@@ -193,7 +187,7 @@ struct GetSpecMarksTool: JSONReadTool {
         {
           "type": "object",
           "properties": {
-            "source": { "type": "string", "description": "A source's id (or its start), title, file name, or 0-based index; omit for the one selected." },
+            \#(SpecViewerTools.sourceSchema),
             "unit": { "type": "string" },
             "query": { "type": "string" },
             "kind": { "type": "string", "enum": ["all", "lines", "bands", "labels"] },

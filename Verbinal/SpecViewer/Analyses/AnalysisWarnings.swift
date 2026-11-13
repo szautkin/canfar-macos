@@ -13,8 +13,13 @@ import VerbinalKit
 /// know, or without the numbers it needs, is said in the recipe's English,
 /// which is what tools give.
 enum AnalysisWarnings {
-    static func said(_ note: AnalysisEnvelope.Note, analysis: String) -> String {
+    /// `names`: the run's sources as the person tells them apart, in its
+    /// order; a warning about one names it (plan 59 2.2), else "Spectrum 2".
+    static func said(_ note: AnalysisEnvelope.Note, analysis: String, names: [String] = []) -> String {
         func count(_ name: String) -> Int? { note.number(name).map { Int($0.rounded()) } }
+        func source(_ index: Int) -> String {
+            names.indices.contains(index - 1) ? names[index - 1] : String(localized: "Spectrum \(index)")
+        }
         func share(_ name: String) -> String? {
             note.number(name).map { $0.formatted(.percent.precision(.fractionLength(0))) }
         }
@@ -37,6 +42,21 @@ enum AnalysisWarnings {
             if let component = count("component") {
                 return String(localized: "Component \(component)'s FWHM is under 2.5 channels: it may be unresolved.")
             }
+        case ("spec_fit_line_profile", "poorFit"):
+            if let chi2r = note.number("chi2r"), let factor = note.number("factor") {
+                let misfit = String(format: "%.3g", chi2r), widened = String(format: "%.3g", factor)
+                return String(localized: "The model does not describe this line within its errors (χ²ᵣ \(misfit)): σ is widened by \(widened).")
+            }
+        case ("spec_fit_line_profile", "poorFitErrorsKept"):
+            if let chi2r = note.number("chi2r") {
+                let misfit = String(format: "%.3g", chi2r)
+                return String(localized: "The model does not describe this line within its errors (χ²ᵣ \(misfit)): σ is the errors' alone, as asked.")
+            }
+        case ("spec_fit_line_profile", "errorsTooLarge"):
+            if let chi2r = note.number("chi2r") {
+                let misfit = String(format: "%.3g", chi2r)
+                return String(localized: "The errors look too large for this line (χ²ᵣ \(misfit)).")
+            }
         case ("spec_normalize_continuum", "tooFewContinuumPoints"):
             return String(localized: "Clipping would leave too few points to fit: the continuum is the one before it.")
         case ("spec_normalize_continuum", "noErrorColumn"):
@@ -56,8 +76,16 @@ enum AnalysisWarnings {
             }
         case ("spec_stack_epochs", "notScaled"):
             if let spectrum = count("spectrum") {
-                return String(localized: "Spectrum \(spectrum) could not be scaled to the first: it is stacked as it is.")
+                return String(localized: "\(source(spectrum)) could not be scaled to the first: it is stacked as it is.")
             }
+        case ("spec_stack_epochs", "mixedMedia"):
+            return String(localized: "These spectra are in air and in vacuum: they are put in vacuum.")
+        case ("spec_stack_epochs", "notCorrected"):
+            if let spectrum = count("spectrum") {
+                return String(localized: "\(source(spectrum)) is not in a frame and cannot be corrected: its time, position or observatory is not known. It is stacked as it is.")
+            }
+        case ("spec_stack_epochs", "mixedFrames"):
+            return String(localized: "These epochs are corrected to different frames: heliocentric and barycentric differ by up to 13 m/s.")
         case ("spec_stack_epochs", "noErrorColumn"):
             return String(localized: "A spectrum has no error column: the stack is the plain mean, with no σ.")
         case ("spec_template_redshift", "noErrorColumn"):
@@ -92,21 +120,21 @@ enum AnalysisWarnings {
             return String(localized: "The spectra are in different frames: heliocentric and barycentric differ by up to 13 m/s.")
         case ("spec_radial_velocity", "notCorrected"):
             if let spectrum = count("spectrum") {
-                return String(localized: "Spectrum \(spectrum) has no barycentric correction: its time, position or observatory is not known.")
+                return String(localized: "\(source(spectrum)) has no barycentric correction: its time, position or observatory is not known.")
             }
         case ("spec_radial_velocity", "scatterAcrossSpectrum"):
             if let spectrum = count("spectrum"), let scatter = note.number("scatter"), let errors = note.number("errors") {
                 let between = String(format: "%.3g", scatter), from = String(format: "%.3g", errors)
-                return String(localized: "Spectrum \(spectrum)'s velocity differs across the spectrum by more than its errors allow: its σ is from that scatter, \(between) km/s, not the errors' \(from).")
+                return String(localized: "The velocity of \(source(spectrum)) differs across the spectrum by more than its errors allow: its σ is from that scatter, \(between) km/s, not the errors' \(from).")
             }
         case ("spec_radial_velocity", "peakAtEdge"):
             if let spectrum = count("spectrum") {
-                return String(localized: "Spectrum \(spectrum)'s best match is at or beyond the edge of the reach: widen it.")
+                return String(localized: "The best match of \(source(spectrum)) is at or beyond the edge of the reach: widen it.")
             }
         case ("spec_radial_velocity", "weakPeak"):
             if let spectrum = count("spectrum"), let peak = note.number("peak") {
                 let height = peak.formatted(.number.precision(.fractionLength(2)))
-                return String(localized: "Spectrum \(spectrum) correlates weakly with the first (peak \(height)): its velocity may mean little.")
+                return String(localized: "\(source(spectrum)) correlates weakly with the first (peak \(height)): its velocity may mean little.")
             }
         default:
             break

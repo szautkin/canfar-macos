@@ -12,12 +12,13 @@ import VerbinalKit
 extension AppState {
     func makeSpecViewerTools() -> [any AITool] {
         [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
+         makeSetSpectrumFactsTool(),
          ExportSpectrumTool(), makeListLineListsTool(), makeGetSpecImageTool()] + makeSpecMarkTools() + makeSpecProjectTools()
             + makeComputeEnvTools() + makeAnalysisTools()
     }
 
-    private func specSnapshot() -> SpecViewSnapshot {
-        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer, marks: specMarks)
+    func specSnapshot() -> SpecViewSnapshot {
+        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer, marks: specMarks, analysesPart: analyses.inspector.part)
     }
 
     /// The marks' actions, for an assistant: no undo — the person's ⌘Z is theirs.
@@ -37,10 +38,19 @@ extension AppState {
             do { url = try await self.specFileURL(args, store: store) } catch let failure as ToolFailureReason {
                 return .failure(failure)
             } catch { return .failure(.backendError("\(error)")) }
+            let said: SourceFacts
+            do throws(SourceFacts.Problem) { said = try SourceFacts().changing(args.facts.changes) } catch {
+                return .failure(.invalidArgument(error.english))
+            }
             await MainActor.run { self.navigateTo(.specViewer) }
-            guard let item = await self.specViewer.openItem(url) else {
+            if let refused = await self.readRefusal(url, said: said) { return .failure(refused) }
+            guard let item = await self.specViewer.openItem(url, said: said, by: .assistant) else {
                 let why = await MainActor.run { self.specViewer.document.state.problem?.message }
                 return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
+            }
+            // A file open already keeps its facts until said: say them now. One said of the wrong kind is refused, it open.
+            if !args.facts.isEmpty, let problem = await MainActor.run(body: { self.sayFacts(args.facts, of: item.id) }) {
+                return .failure(problem)
             }
             guard case .spectrum(let source) = item else {
                 // An image or photometry (plan 55 2.10): listed beside the spectra.
@@ -60,6 +70,16 @@ extension AppState {
                 return .success(self.specSnapshot())
             }
         }
+    }
+
+    /// Why `url` would not open, as a tool says it — with the fact that
+    /// would open it, when there is one — or nil when it would.
+    func readRefusal(_ url: URL, said: SourceFacts) async -> ToolFailureReason? {
+        guard await MainActor.run(body: { !specViewer.sources.contains { $0.url == url } && !specViewer.photometry.contains { $0.url == url } }),
+              case .failure(let refused) = await SpecViewerModel.readItem(url, said: said) else { return nil }
+        guard refused.remedy?.magnitudes == .ab else { return nil }
+        // Its way out first: a tool's message is clipped at 200 characters.
+        return .invalidArgument("\(url.lastPathComponent)'s magnitudes do not say their system: call open_spectrum again with magnitudes \"AB\" if the person says they are AB. Vega magnitudes are not taken.")
     }
 
     /// `open_spectrum` from another viewer: the FITS Viewer's table on show,
@@ -95,7 +115,7 @@ extension AppState {
     /// or a Research record's file.
     private func specFileURL(_ args: SpecViewerTools.OpenArgs, store: ObservationStore) async throws -> URL {
         if args.file != nil, args.downloaded_observation_id == nil {
-            throw ToolFailureReason.invalidArgument("`file` names one of a Research record's files: give downloaded_observation_id with it")
+            throw ToolFailureReason.invalidArgument(Self.fileNeedsRecord)
         }
         switch (args.path, args.downloaded_observation_id) {
         case (let path?, nil):
@@ -111,8 +131,7 @@ extension AppState {
             let record = try store.recordForTool(id)
             guard let name = args.file else { return try Self.resolveAccessibleFileURL(for: record).url }
             guard let file = record.openableFiles.first(where: { $0.name == name }), let url = record.readableURL(of: file) else {
-                let names = record.openableFiles.map(\.name)
-                throw ToolFailureReason.unknownTarget("The record keeps no file “\(name)” on this Mac. It has: \(names.isEmpty ? "none" : names.joined(separator: ", ")). download_observation `file` fetches one.")
+                throw ToolFailureReason.unknownTarget(Self.noSuchFile(name, in: record))
             }
             return url
         default:
@@ -139,18 +158,28 @@ extension AppState {
         }
     }
 
-    /// Applies `args` to Spec Viewer; why not, when a value is not one it has.
+    /// Applies `args` to Spec Viewer, all or nothing (plan 59 3.6, Q8): every
+    /// argument is checked against the state it would meet — the source it
+    /// selects, that source's units — and only then does anything change, one
+    /// argument group after another. Why not, when a value is not one it has.
     private func applySpecView(_ args: SpecViewerTools.SetArgs) -> String? {
         let model = specViewer
+        var changes: [@MainActor () -> Void] = []
+
         if let text = args.tool {
             guard let tool = SpecViewerModel.PlotTool(rawValue: text) else { return "tool is move, band or line" }
-            model.plotTool = tool
+            changes.append { model.plotTool = tool }
         }
         if let text = args.panel {
             guard let panel = SpecViewerModel.DetailPane(rawValue: text) else { return "panel is spectrum or analyses" }
-            model.detailPane = panel
+            changes.append { model.detailPane = panel }
         }
-        if args.clearMarkFilter == true { model.display.markFilter = SpecMarkFilter() }
+        if let text = args.analysesPart {
+            guard let part = AnalysisInspectorModel.Part(rawValue: text) else { return "analysesPart is analysis, result or runs" }
+            let inspector = analyses.inspector
+            changes.append { inspector.part = part }
+        }
+        if args.clearMarkFilter == true { changes.append { model.display.markFilter = SpecMarkFilter() } }
         if let f = args.markFilter {
             var filter = SpecMarkFilter()
             filter.text = f.text ?? ""
@@ -158,57 +187,61 @@ extension AppState {
             guard let author = SpecMarkFilter.Author(rawValue: f.author ?? "anyone") else { return "markFilter.author is anyone, mine or assistant" }
             filter.kind = kind
             filter.author = author
-            model.display.markFilter = filter
+            changes.append { model.display.markFilter = filter }
         }
+        // The source the rest meets: the one named, else the one selected.
+        var target = model.selected
         if let key = args.source {
-            guard let found = Self.anySource(key, in: model) else {
-                return "No source “\(key)” is open: \((model.sources.map(\.title) + model.images.map(\.title) + model.photometry.map(\.title)))"
-            }
-            model.selectedID = found.id
+            let found: (id: UUID, title: String, kind: AnalysisDescriptor.DataKind)
+            do throws(ToolFailureReason) { found = try model.source(named: key) } catch { return error.message }
+            target = model.sources.first { $0.id == found.id }
+            changes.append { model.selectedID = found.id }
         }
-        guard let source = model.selected else {
-            return args.choice == nil && !hasSpecViewChange(args) ? nil : "No spectrum is open in Spec Viewer"
+        guard let source = target else {
+            guard args.choice == nil, !hasSpecViewChange(args) else { return "No spectrum is open in Spec Viewer" }
+            changes.forEach { $0() }
+            return nil
         }
         if let key = args.choice {
             guard let choice = Self.choice(key, in: source) else { return "No spectrum “\(key)”: \(source.choices.map(\.name).joined(separator: ", "))" }
-            model.choose(choice, of: source.id)
+            changes.append { model.choose(choice, of: source.id) }
         }
         if let text = args.spectralUnit {
-            if Self.isFile(text) { model.setSpectralUnit(nil) } else {
+            if Self.isFile(text) { changes.append { model.setSpectralUnit(nil) } } else {
                 guard let unit = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
                     return "“\(text)” is no spectral unit: one of \(SpectralUnit.all.map(\.label).joined(separator: ", ")), or \"file\""
                 }
-                model.setSpectralUnit(unit)
+                changes.append { model.setSpectralUnit(unit) }
             }
         }
         if let text = args.fluxUnit {
-            if Self.isFile(text) { model.setFluxUnit(nil) } else {
-                let choices = model.fluxUnitChoices
+            if Self.isFile(text) { changes.append { model.setFluxUnit(nil) } } else {
+                let choices = SpecViewerModel.fluxUnitChoices(of: source.spectrum)
                 guard let unit = choices.first(where: { $0.label == text }) ?? FluxUnit.parse(text).flatMap({ parsed in choices.first { $0 == parsed } })
                 else { return "“\(text)” is not a unit this flux converts to: \(choices.map(\.label).joined(separator: ", "))" }
-                model.setFluxUnit(unit == choices.first ? nil : unit)
+                changes.append { model.setFluxUnit(unit == choices.first ? nil : unit) }
             }
         }
-        if args.fit == true { model.fit() }
+        if args.fit == true { changes.append { model.fit() } }
         if let range = args.range {
             guard let r = Self.range(range) else { return "range is [low, high], low below high" }
-            model.show(r)
+            changes.append { model.show(r) }
         }
-        if args.autoFlux == true { model.display.yRange = nil }
+        if args.autoFlux == true { changes.append { model.display.yRange = nil } }
         if let range = args.fluxRange {
             guard let r = Self.range(range) else { return "fluxRange is [low, high], low below high" }
-            model.display.yRange = r
+            changes.append { model.display.yRange = r }
         }
-        if args.clearBand == true { model.display.band = nil }
+        if args.clearBand == true { changes.append { model.display.band = nil } }
         if let band = args.band {
             guard let r = Self.range(band) else { return "band is [low, high], low below high" }
-            model.display.band = r
+            changes.append { model.display.band = r }
         }
-        if let show = args.showUncertainty { model.display.showUncertainty = show }
+        if let show = args.showUncertainty { changes.append { model.display.showUncertainty = show } }
         switch args.zoom {
         case nil: break
-        case "in": model.zoomIn()
-        case "out": model.zoomOut()
+        case "in": changes.append { model.zoomIn() }
+        case "out": changes.append { model.zoomOut() }
         default: return "zoom is in or out"
         }
         if let lists = args.lineLists {
@@ -216,24 +249,36 @@ extension AppState {
             guard unknown.isEmpty else {
                 return "No line list \(unknown.joined(separator: ", ")): \(SpectralLineLists.all.map(\.id).joined(separator: ", "))"
             }
-            model.display.lineLists = lists
+            changes.append { model.display.lineLists = lists }
         }
         if let z = args.redshift {
             guard z.isFinite, (-0.5...15).contains(z) else { return "redshift is from -0.5 to 15" }
-            model.display.redshift = z
+            changes.append { model.display.redshift = z }
         }
         switch args.lineMedium {
         case nil: break
-        case "air": model.display.lineMedium = .air
-        case "vacuum": model.display.lineMedium = .vacuum
-        case "file": model.display.lineMedium = nil
+        case "air": changes.append { model.display.lineMedium = .air }
+        case "vacuum": changes.append { model.display.lineMedium = .vacuum }
+        case "file": changes.append { model.display.lineMedium = nil }
         default: return "lineMedium is air, vacuum or file"
         }
-        if let step = args.stepMark {
-            guard step == "next" || step == "previous" else { return "stepMark is next or previous" }
-            guard specMarks.step(forward: step == "next") != nil else {
-                return model.display.markFilter.isActive ? "No mark on \(source.title) matches the filter" : "\(source.title) has no marks"
-            }
+        if let step = args.stepMark, step != "next", step != "previous" { return "stepMark is next or previous" }
+
+        // Every argument holds: apply them, in order. A mark to step to is only
+        // known once the source and the filter are what they will be; none, and
+        // all is put back as it was.
+        let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, pane: model.detailPane,
+                      chosen: source.chosen, part: analyses.inspector.part)
+        changes.forEach { $0() }
+        if let step = args.stepMark, specMarks.step(forward: step == "next") == nil {
+            model.selectedID = before.selected
+            model.choose(before.chosen, of: source.id)
+            model.display = before.display
+            model.plotTool = before.tool
+            model.detailPane = before.pane
+            analyses.inspector.part = before.part
+            model.refreshPlot()
+            return model.display.markFilter.isActive || args.markFilter != nil ? "No mark on \(source.title) matches the filter" : "\(source.title) has no marks"
         }
         return nil
     }
@@ -255,8 +300,8 @@ extension AppState {
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             return try await MainActor.run {
                 let model = self.specViewer
-                guard let source = args.source.map({ Self.source($0, in: model) }) ?? model.selected else {
-                    throw ToolFailureReason.notOpen(args.source.map { "No source “\($0)” is open" } ?? "No spectrum is open in Spec Viewer")
+                guard let source = try args.source.map({ key throws(ToolFailureReason) in try model.spectrum(named: key) }) ?? model.selected else {
+                    throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer")
                 }
                 guard var spectrum = source.spectrum else { throw ToolFailureReason.notOpen("\(source.title) holds no spectrum") }
                 if args.units != "file", source.id == model.selected?.id, let plot = model.plot, plot.sourceID == source.id {
@@ -267,11 +312,12 @@ extension AppState {
                     return r
                 }
                 let maxPoints = min(5000, max(1, args.maxPoints ?? 500))
-                let bins = spectrum.binned(maxPoints: maxPoints, over: range)
+                let binned = spectrum.binned(maxPoints: maxPoints, over: range)
+                let bins = binned.segments
                 let points = bins.joined().reduce(0) { $0 + $1.points }
                 return .init(source: source.id.uuidString, title: source.title, spectralUnit: spectrum.spectralUnit.label,
                              fluxUnit: spectrum.fluxUnit.label, points: points, segments: bins,
-                             binned: bins.joined().contains { $0.points > 1 })
+                             binned: bins.joined().contains { $0.points > 1 }, merged: binned.merged)
             }
         }
     }
@@ -284,9 +330,16 @@ extension AppState {
                 let selected = (model.selectedImage?.id ?? model.selectedPhotometry?.id ?? model.selected?.id).map { id in
                     (id: id, title: model.selectedImage?.title ?? model.selectedPhotometry?.title ?? model.selected?.title ?? "")
                 }
-                guard let source = args.source.map({ Self.anySource($0, in: model) }) ?? selected else {
-                    return .failure(.notOpen(args.source.map { "No source “\($0)” is open" } ?? "Nothing is open in Spec Viewer"))
+                var named: (id: UUID, title: String)?
+                if let key = args.source {
+                    do throws(ToolFailureReason) {
+                        let found = try model.source(named: key)
+                        named = (found.id, found.title)
+                    } catch {
+                        return .failure(error)
+                    }
                 }
+                guard let source = named ?? selected else { return .failure(.notOpen("Nothing is open in Spec Viewer")) }
                 model.close(source.id)
                 self.logSpec("close_spectrum", "Closed \(source.title) in Spec Viewer")
                 return .success(self.specSnapshot())
@@ -295,27 +348,6 @@ extension AppState {
     }
 
     // MARK: - Naming things
-
-    static func source(_ key: String, in model: SpecViewerModel) -> SpecSource? {
-        let k = key.trimmingCharacters(in: .whitespaces)
-        if let index = Int(k), model.sources.indices.contains(index) { return model.sources[index] }
-        return model.sources.first { $0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4 }
-            ?? model.sources.first { $0.title.caseInsensitiveCompare(k) == .orderedSame }
-            ?? model.sources.first { $0.url.lastPathComponent.caseInsensitiveCompare(k) == .orderedSame }
-    }
-
-    /// A source of any kind (plan 55 2.10) by id, title or file name — a
-    /// spectrum also by its index — as `source` names spectra.
-    static func anySource(_ key: String, in model: SpecViewerModel) -> (id: UUID, title: String)? {
-        if let spectrum = source(key, in: model) { return (spectrum.id, spectrum.title) }
-        let k = key.trimmingCharacters(in: .whitespaces)
-        let others: [(id: UUID, title: String, file: String)] = model.images.map { ($0.id, $0.title, $0.url.lastPathComponent) }
-            + model.photometry.map { ($0.id, $0.title, $0.url.lastPathComponent) }
-        let found = others.first { $0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4 }
-            ?? others.first { $0.title.caseInsensitiveCompare(k) == .orderedSame }
-            ?? others.first { $0.file.caseInsensitiveCompare(k) == .orderedSame }
-        return found.map { ($0.id, $0.title) }
-    }
 
     private static func choice(_ key: String, in source: SpecSource) -> String? {
         source.choices.first { $0.id == key }?.id

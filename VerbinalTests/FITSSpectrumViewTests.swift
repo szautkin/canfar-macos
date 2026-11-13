@@ -34,7 +34,7 @@ final class FITSSpectrumViewTests: XCTestCase {
         let url = try FITSTestFixtures.writeSpectrumTable()
         defer { try? FileManager.default.removeItem(at: url) }
         let table = try AppState.table(in: url, hduIndex: nil)
-        let tool = GetFITSSpectrumTool(read: { _, _ in table })
+        let tool = GetFITSSpectrumTool(read: { _, _, _ in table })
         let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
                                 budget: ProposalBudget(limit: 9))
         let out = try await tool.handle(.init(maxPoints: 2), context: ctx)

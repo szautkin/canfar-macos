@@ -120,7 +120,7 @@ final class EveryScreenNamedTests: XCTestCase {
         for mode in AppMode.allCases {
             let state = mode.requiresAuthentication ? signedIn() : AppState()
             state.currentMode = mode
-            problems += try await read(state, place: mode.key, ContentView().uiWindowPlace(.main))
+            problems += try await read(state, place: mode.key, TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main))
         }
         for tab in SearchFormModel.SearchTab.allCases where tab != .search {
             let state = AppState()
@@ -132,7 +132,7 @@ final class EveryScreenNamedTests: XCTestCase {
                     query: "SELECT 1", maxRec: 10)
             }
             state.searchModel.selectedTab = tab
-            problems += try await read(state, place: "search.\(tab.rawValue)", ContentView().uiWindowPlace(.main))
+            problems += try await read(state, place: "search.\(tab.rawValue)", TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main))
         }
         // The launch form, a sheet of the Portal's own.
         let launching = signedIn()
@@ -140,7 +140,7 @@ final class EveryScreenNamedTests: XCTestCase {
         launching.launchFormPresented = true
         // Its Launch button shows once the form's choices are loaded, from the
         // cache it shares with the person's app or the network.
-        problems += try await read(launching, place: "portal.launchForm", ContentView().uiWindowPlace(.main))
+        problems += try await read(launching, place: "portal.launchForm", TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main))
         XCTAssertTrue(problems.isEmpty, "\n" + problems.map(\.description).joined(separator: "\n"))
     }
 
@@ -159,7 +159,7 @@ final class EveryScreenNamedTests: XCTestCase {
         for sheet in [AppState.ActiveSheet.login, .about, .export, .agentProposals, .features, .welcome, .mcpSetupWizard] {
             let state = AppState()
             state.activeSheet = sheet
-            problems += try await read(state, place: "sheet.\(sheet.rawValue)", ContentView().uiWindowPlace(.main))
+            problems += try await read(state, place: "sheet.\(sheet.rawValue)", TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main))
         }
         XCTAssertTrue(problems.isEmpty, "\n" + problems.map(\.description).joined(separator: "\n"))
     }
@@ -173,7 +173,7 @@ final class EveryScreenNamedTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1200, height: 800),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ContentView().uiWindowPlace(.main)
+        window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main)
             .environment(state))
         window.orderFrontRegardless()
         defer { window.close() }

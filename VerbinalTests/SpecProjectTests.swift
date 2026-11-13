@@ -268,6 +268,31 @@ final class SpecProjectTests: XCTestCase {
                        "the missing one stays in it")
     }
 
+    /// What the person said of a source is kept with the project and comes
+    /// back with it as theirs (plan 59 M4); a project saved before it opens.
+    func testWhatThePersonSaidOfASourceIsKeptWithTheProject() async throws {
+        let before = #"{"rev": 4, "name": "Old", "created": "2026-10-01T10:00:00Z", "sources": [{"id": "s1", "identity": "vos:a.fits", "name": "a.fits", "choice": "hdu1"}], "view": {"redshift": 0, "lineLists": []}, "runs": []}"#
+        let old = try SpecProjectFile(data: Data(before.utf8))
+        XCTAssertNil(old.project.sources.first?.facts, "a project saved before plan 59 opens, nothing said")
+
+        let a = try spectrumFile("a.csv")
+        let store = store()
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        _ = await model.open(a)
+        let id = try XCTUnwrap(model.sources.first?.id)
+        model.setFacts(SourceFacts(medium: .vacuum, frame: .heliocentric), of: id)
+        try await model.createProject(named: "Said", in: .mac)
+        XCTAssertEqual(store.open?.project.sources.first?.facts, SourceFacts(medium: .vacuum, frame: .heliocentric))
+        let text = String(decoding: try SpecProjectFile(project: try XCTUnwrap(store.open?.project), rev: 1, device: nil).data(), as: UTF8.self)
+        XCTAssertTrue(text.contains("\"medium\" : \"vacuum\""), text)
+
+        model.closeProject()
+        _ = try await model.openProject(.init(name: "Said", place: .mac)) { URL(fileURLWithPath: $0.identity) }
+        XCTAssertEqual(model.sources.first?.facts, SourceFacts(medium: .vacuum, frame: .heliocentric))
+        XCTAssertEqual(model.sources.first?.shownFacts.map(\.origin), [.said, .said], "shown as the person's")
+        XCTAssertEqual(model.sources.first?.spectrum?.medium, .vacuum, "laid over what is drawn and sent")
+    }
+
     // MARK: - For assistants
 
     private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))

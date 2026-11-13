@@ -191,27 +191,30 @@ struct AnalysisResultView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
+            AnalysisResultOf(run: run, descriptor: descriptor, names: names)
             if let madeProject {
                 Label(Analyses.said(made: madeProject), systemImage: "folder.badge.plus")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if appState.analyses.inspector.shownByAssistant, appState.analyses.inspector.shown?.id == run.id {
+            // Its author, as the run keeps it: an assistant's run says so whenever it is shown (2026-11-12).
+            if run.by == .assistant || (appState.analyses.inspector.shownByAssistant && appState.analyses.inspector.shown?.id == run.id) {
                 Label { Text("Run by an assistant") } icon: { Image.agentRobot.foregroundStyle(.tint) }
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            // What the run found doubtful comes first, with what can be done (plan 59 2.1).
+            // By place: one code can come twice (a warning per component).
+            AnalysisNotesBlock(notes: run.envelope.warnings.enumerated().map { index, warning in
+                .init(id: "\(index).\(warning.code)", text: AnalysisWarnings.said(warning, analysis: descriptor.id, names: names),
+                      remedies: warning.remedies ?? [])
+            }, analysis: descriptor.id, place: "spec.analyses.result.warning") { remedy in
+                apply(remedy)
+            }
             values
             actions
             chart
-            // By place: one code can come twice (a warning per component).
-            ForEach(Array(run.envelope.warnings.enumerated()), id: \.offset) { _, warning in
-                Label(AnalysisWarnings.said(warning, analysis: descriptor.id), systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             ForEach(run.envelope.products.sorted(by: { $0.key < $1.key }), id: \.key) { _, path in
                 product(path)
             }
@@ -225,29 +228,62 @@ struct AnalysisResultView: View {
     @State private var copied = false
     @State private var problem: String?
 
-    /// Copy Values, and the run's folder — in storage or on this Mac.
+    /// A remedy of this run's: its setup back in the form, changed — and run
+    /// again when it says so.
+    private func apply(_ remedy: AnalysisRemedy) {
+        AnalysisRunLoading.load(run, into: appState)
+        if AnalysisRemedies.apply(remedy, to: descriptor, in: appState) { AnalysisInspector.run(descriptor, in: appState) }
+    }
+
+    /// Change and Run Again, Copy Values, Export, and the run's folder — in
+    /// storage or on this Mac. One row where it fits; else Change and Run
+    /// Again on its own above the rest: in one row, a 390-point pane cut it
+    /// to "Change and R…" and "Show in Stor…" (seen live, 2026-11-12).
     private var actions: some View {
-        HStack(spacing: 8) {
-            Button(copied ? "Copied" : "Copy Values") { copied = appState.copyValues(of: run) }
-                .help("Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table")
-                .pointable("spec.analyses.result.copyValues")
-            Button("Export…") { appState.analyses.inspector.exporting = run }
-                .help("A figure of the data, the model and the residuals, or the values: into the project, or onto this Mac")
-                .pointable("spec.analyses.result.export", opens: "Export Result")
-            switch appState.place(of: run) {
-            case .storage?:
-                Button("Show in Storage") { appState.show(of: run) }
-                    .help("The run's folder: its request, its spectrum, its result and its record")
-                    .pointable("spec.analyses.result.showInStorage")
-            case .mac?:
-                Button("Show in Finder") { appState.show(of: run) }
-                    .help("The run's record, in its project on this Mac")
-                    .pointable("spec.analyses.result.showInFinder")
-            case nil:
-                EmptyView()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                changeAndRunAgain
+                otherActions
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                changeAndRunAgain
+                HStack(spacing: 8) { otherActions }
             }
         }
         .controlSize(.small)
+    }
+
+    private var changeAndRunAgain: some View {
+        Button("Change and Run Again") {
+            problem = AnalysisRunLoading.load(run, into: appState).flatMap { loaded in
+                loaded.missing.isEmpty ? nil
+                    : String(localized: "Not open, so not in the form: \(loaded.missing.joined(separator: ", ")).")
+            }
+        }
+        .help("This run's sources, band and values back in the form above, to change and run")
+        .pointable("spec.analyses.result.changeAndRunAgain")
+    }
+
+    @ViewBuilder
+    private var otherActions: some View {
+        Button(copied ? "Copied" : "Copy Values") { copied = appState.copyValues(of: run) }
+            .help("Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table")
+            .pointable("spec.analyses.result.copyValues")
+        Button("Export…") { appState.analyses.inspector.exporting = run }
+            .help("A figure of the data, the model and the residuals, or the values: into the project, or onto this Mac")
+            .pointable("spec.analyses.result.export", opens: "Export Result")
+        switch appState.place(of: run) {
+        case .storage?:
+            Button("Show in Storage") { appState.show(of: run) }
+                .help("The run's folder: its request, its spectrum, its result and its record")
+                .pointable("spec.analyses.result.showInStorage")
+        case .mac?:
+            Button("Show in Finder") { appState.show(of: run) }
+                .help("The run's record, in its project on this Mac")
+                .pointable("spec.analyses.result.showInFinder")
+        case nil:
+            EmptyView()
+        }
     }
 
     /// A product: its name, saved as a copy where the person chooses, or
@@ -280,12 +316,20 @@ struct AnalysisResultView: View {
         }
     }
 
-    private var rows: [(label: String, measured: AnalysisEnvelope.Measured, said: String)] { Self.rows(run, descriptor) }
+    /// The run's sources as the person tells them apart (plan 59 2.2).
+    private var names: [String] { AnalysisResultOf.names(run, in: appState.specViewer) }
+
+    private var rows: [(label: String, measured: AnalysisEnvelope.Measured, said: String)] {
+        Self.rows(run, descriptor, names: names)
+    }
 
     /// Each value the descriptor declares, a component's in order, as the
     /// kit's tables order them (`AnalysisResultTable.keys`), labelled as the
     /// person reads them: "Centre", or "Centre 2" beside other components.
-    static func rows(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor) -> [(label: String, measured: AnalysisEnvelope.Measured, said: String)] {
+    /// For an analysis of several sources, a value per source is labelled
+    /// by it ("Velocity · Betelgeuse · 2013-01-02"), from `names`.
+    static func rows(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor,
+                     names: [String] = []) -> [(label: String, measured: AnalysisEnvelope.Measured, said: String)] {
         let keys = AnalysisResultTable.keys(run, descriptor)
         let perComponent = descriptor.outputs.filter(\.perComponent)
         let components = Set(keys.compactMap { key in
@@ -295,24 +339,30 @@ struct AnalysisResultView: View {
             guard let measured = run.envelope.values[key] else { return nil }
             if let output = perComponent.first(where: { key.hasPrefix($0.name + "_") }) {
                 let index = String(key.dropFirst(output.name.count + 1))
-                return (components.count > 1 ? "\(Analyses.said(output.title)) \(index)" : Analyses.said(output.title), measured,
-                        said(measured, as: output.kind))
+                let title = Analyses.said(output.title)
+                let bySource = descriptor.inputs.count.upperBound > 1
+                let label: String
+                if bySource, let n = Int(index), names.indices.contains(n - 1) {
+                    label = "\(title) · \(names[n - 1])"
+                } else {
+                    label = components.count > 1 ? "\(title) \(index)" : title
+                }
+                return (label, measured, said(measured, as: output))
             }
             let output = descriptor.outputs.first { $0.name == key }
-            return (output.map { Analyses.said($0.title) } ?? key, measured, said(measured, as: output?.kind))
+            return (output.map { Analyses.said($0.title) } ?? key, measured, said(measured, as: output))
         }
     }
 
-    /// A value as the person reads it. A redshift has as many decimals as
-    /// its σ holds at two figures, never scientific notation: "-6.09125e-05
-    /// ± 0.000836302" claimed digits it did not have (seen live, 2026-11-10).
-    static func said(_ measured: AnalysisEnvelope.Measured, as kind: AnalysisDescriptor.OutputKind?) -> String {
-        guard case .value(.redshift)? = kind else {
-            return AnalysisTools.number(measured.value) + (measured.sigma.map { " ± " + AnalysisTools.number($0) } ?? "")
-        }
-        let places = measured.sigma.flatMap { $0 > 0 ? max(1 - Int(floor(log10($0))), 1) : nil } ?? 5
-        let value = String(format: "%.\(places)f", measured.value)
-        return measured.sigma.map { value + " ± " + String(format: "%.\(places)f", $0) } ?? value
+    /// A value as the person reads it (plan 59 A7): to the digits its σ
+    /// holds at two figures — "3.77166 ± 0.120801" and "-6.09125e-05 ±
+    /// 0.000836302" claimed digits they did not have — and a value that is
+    /// itself a σ at two figures too. A redshift is never in scientific
+    /// notation. Copy Values and the tools keep every digit.
+    static func said(_ measured: AnalysisEnvelope.Measured, as output: AnalysisDescriptor.Output?) -> String {
+        if output?.isUncertainty == true, measured.sigma == nil { return MeasuredText.said(uncertainty: measured.value) }
+        if case .value(.redshift)? = output?.kind { return MeasuredText.said(measured.value, sigma: measured.sigma, redshift: true) }
+        return MeasuredText.said(measured.value, sigma: measured.sigma)
     }
 
     /// The results in words, in the person's language.
@@ -331,7 +381,7 @@ struct AnalysisResultView: View {
                     Text(row.said)
                         .monospacedDigit()
                         .textSelection(.enabled)
-                    Text(row.measured.unit ?? "").foregroundStyle(.secondary)
+                    Text(MeasuredText.unit(row.measured.unit)).foregroundStyle(.secondary)
                 }
             }
             ForEach(words, id: \.label) { row in

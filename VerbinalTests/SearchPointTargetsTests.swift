@@ -16,7 +16,7 @@ final class SearchPointTargetsTests: XCTestCase {
         let state = AppState()
         state.currentMode = .search
         state.searchModel.selectedTab = .search
-        let targets = try await HostedContentView.pointTargets(state, waitingFor: "search.target")
+        let targets = try await HostedContentView.pointTargets(state, waitingFor: "search.target", in: self)
         for id in ["search.observation", "search.spatial", "search.target", "search.temporal", "search.spectral",
                    "search.dataTrain", "search.run"] {
             XCTAssertTrue(targets.contains(id), "\(id) in \(targets.sorted())")
@@ -31,7 +31,7 @@ final class SearchPointTargetsTests: XCTestCase {
                                                    rows: [["HST", "M31", "ACS/WFC"]],
                                                    query: "SELECT 1", maxRec: 10)
         state.searchModel.selectedTab = .results
-        let targets = try await HostedContentView.pointTargets(state, waitingFor: "results.filters")
+        let targets = try await HostedContentView.pointTargets(state, waitingFor: "results.filters", in: self)
         for id in ["results.export", "results.columns", "results.rowsPerPage", "results.header", "results.filters"] {
             XCTAssertTrue(targets.contains(id), "\(id) in \(targets.sorted())")
         }

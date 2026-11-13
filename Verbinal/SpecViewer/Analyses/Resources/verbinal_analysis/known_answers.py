@@ -15,25 +15,30 @@ with known truth (``CASES``, which a recipe module extends).
 
 import math
 
-#: Every case: (name, needs, compute, expected, relative tolerance).
+#: Every case: (name, needs, compute, expected, relative tolerance, what it blames).
 CASES = []
 
 
-def case(name, needs, expected, rel=1e-9):
+def case(name, needs, expected, rel=1e-9, blames=None):
     """Registers ``compute`` as a case: it returns a dict of the same keys
-    as ``expected``."""
+    as ``expected``. ``blames`` is what a wrong answer is the fault of
+    (plan 59 Q1): the package a case tests, or, by default, the case's own
+    name — a recipe's case is named for its analysis and blames the recipe,
+    never the packages it needs, which their own cases answer for."""
     def register(compute):
-        CASES.append((name, tuple(needs), compute, expected, rel))
+        CASES.append((name, tuple(needs), compute, expected, rel, blames or name))
         return compute
     return register
 
 
-def needs_of(name):
-    """The packages the case ``name`` needs; a wrong answer blames them all."""
-    for case_name, needs, _, _, _ in CASES:
+def blames_of(name):
+    """What the case ``name`` blames, as a list: the one rule the runner
+    and the app read (a wrong or failed answer carries it too; one that
+    is right or skipped blames nothing)."""
+    for case_name, *rest in CASES:
         if case_name == name:
-            return needs
-    return ()
+            return [rest[4] if len(rest) > 4 else case_name]
+    return [name]
 
 
 def _close(got, expected, rel):
@@ -47,7 +52,8 @@ def run(cases=None, missing=()):
     ``missing`` is skipped, saying which: the environment check already
     names it, and its absence is not a wrong answer."""
     results = []
-    for name, needs, compute, expected, rel in (CASES if cases is None else cases):
+    for name, needs, compute, expected, rel, *rest in (CASES if cases is None else cases):
+        blames = [rest[0] if rest else name]
         absent = [package for package in needs if package in missing]
         if absent:
             results.append({"name": name, "status": "skipped", "needs": absent})
@@ -55,12 +61,12 @@ def run(cases=None, missing=()):
         try:
             got = compute()
         except Exception as error:
-            results.append({"name": name, "status": "error", "error": f"{type(error).__name__}: {error}"})
+            results.append({"name": name, "status": "error", "error": f"{type(error).__name__}: {error}", "blames": blames})
             continue
         wrong = {key: {"expected": value, "got": got.get(key)} for key, value in expected.items()
                  if key not in got or not _close(got[key], value, rel)}
         if wrong:
-            results.append({"name": name, "status": "wrong", "wrong": wrong})
+            results.append({"name": name, "status": "wrong", "wrong": wrong, "blames": blames})
         else:
             results.append({"name": name, "status": "ok"})
     return {
@@ -73,14 +79,14 @@ def run(cases=None, missing=()):
 
 # MARK: - One known answer per package the analyses need
 
-@case("numpy.linalg.solve", ["numpy"], {"x": [2.0, 3.0]})
+@case("numpy.linalg.solve", ["numpy"], {"x": [2.0, 3.0]}, blames="numpy")
 def _numpy():
     import numpy
     solved = numpy.linalg.solve(numpy.array([[3.0, 1.0], [1.0, 2.0]]), numpy.array([9.0, 8.0]))
     return {"x": [float(v) for v in solved]}
 
 
-@case("scipy.optimize.least_squares", ["numpy", "scipy"], {"slope": 2.0, "intercept": 1.0}, rel=1e-7)
+@case("scipy.optimize.least_squares", ["numpy", "scipy"], {"slope": 2.0, "intercept": 1.0}, rel=1e-7, blames="scipy")
 def _scipy():
     import numpy
     from scipy.optimize import least_squares
@@ -92,7 +98,7 @@ def _scipy():
 
 # 1 Jy at 5500 Å is c / λ² × 10⁻²³ erg s⁻¹ cm⁻² Å⁻¹ — the value Verbinal's
 # own FluxUnit test asserts, so the two engines' units agree.
-@case("astropy.units.spectral_density", ["numpy", "astropy"], {"flam": 2.99792458e-5 / 5500.0 ** 2})
+@case("astropy.units.spectral_density", ["numpy", "astropy"], {"flam": 2.99792458e-5 / 5500.0 ** 2}, blames="astropy")
 def _astropy():
     from astropy import units
     flam = (1 * units.Jy).to(units.erg / units.s / units.cm ** 2 / units.AA,
@@ -103,7 +109,7 @@ def _astropy():
 # A Gaussian of depth 0.5 and σ 2 Å below a continuum of 1: its equivalent
 # width is 0.5 × 2 × √(2π) Å; an emission Gaussian at 6563 Å centres there.
 @case("specutils.analysis", ["numpy", "astropy", "specutils"],
-      {"equivalentWidth": 0.5 * 2.0 * math.sqrt(2.0 * math.pi), "centroid": 6563.0}, rel=1e-6)
+      {"equivalentWidth": 0.5 * 2.0 * math.sqrt(2.0 * math.pi), "centroid": 6563.0}, rel=1e-6, blames="specutils")
 def _specutils():
     import numpy
     from astropy import units
@@ -121,7 +127,7 @@ def _specutils():
 
 # A flat image of 1 inside a circle of radius 10 wholly on it: the exact
 # overlap gives π r².
-@case("photutils.aperture", ["numpy", "photutils"], {"sum": math.pi * 100.0}, rel=1e-9)
+@case("photutils.aperture", ["numpy", "photutils"], {"sum": math.pi * 100.0}, rel=1e-9, blames="photutils")
 def _photutils():
     import numpy
     from photutils.aperture import CircularAperture, aperture_photometry

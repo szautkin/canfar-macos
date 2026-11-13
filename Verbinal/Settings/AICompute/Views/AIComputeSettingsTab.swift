@@ -103,6 +103,10 @@ struct AIComputeSettingsTab: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // What the session runs now, and whether Verbinal's runner answers on it (plan 62).
+            if let said = appState.remoteComputeModel.snapshot?.runnerSaid {
+                ComputeRunnerLine(runner: appState.remoteComputeModel.runner, said: said)
+            }
         } header: {
             Text("AI Remote Compute")
         } footer: {

@@ -157,6 +157,8 @@ every later agent is told; **read** = pure data.
 | Cube Viewer ▸ spectrum probe ▸ Send to Spec Viewer | `open_spectrum` `fromViewer: "cube"` | live |
 | Cube Viewer ▸ a circle's or box's menu ▸ Send Its Spectrum to Spec Viewer (its spaxels' mean) | `open_spectrum` `fromViewer: "cube"` + `mark` | live |
 | The sources open, what was read, the display | `get_spec_view` | read |
+| The Source pane's facts — Wavelengths (in air, in vacuum, or as the file says), Axis unit (when Verbinal guessed it), Frame (as observed, heliocentric, barycentric) — each with whose it is: from the file, taken, said by you, or said over the file (plan 59 M4) | `set_spectrum_facts` (`source`, `medium`, `spectralUnit`, `frame`, `magnitudes`; `"file"` gives the file's back); `get_spec_view` `sources[].facts` (each `name`, `value`, `origin`); `open_spectrum` takes the same four | live / read |
+| Naming a source in any tool: its id or its start, a spectrum's index, its identity, its title or file name in any case — a key two sources share is refused naming both (plan 59 0.2) | every `source` and `sources` argument, by `SourceKey`'s one rule | — |
 | See the plot as shown (units, ±1σ, marks, line lists, band) | `get_spec_image` (`maxPixels`) | read |
 | Select a source; Spectrum (a file's other spectra) | `set_spec_view` `source`, `choice` | live |
 | Spectral unit and Flux unit menus | `set_spec_view` `spectralUnit`, `fluxUnit` | live |
@@ -179,8 +181,9 @@ every later agent is told; **read** = pure data.
 | Settings ▸ AI Compute ▸ Analyses: ready, blocked by what, or not checked; Packages (each one's version and where it came from; the known answers) | `get_compute_env` (`state`, `requirements`, `knownAnswers`, `analyses`) | read |
 | Settings ▸ AI Compute ▸ Analyses ▸ Verify Now | `verify_compute_env` | write (proposal, uses the allocation) |
 | Get Ready for Analyses ▸ 1 Image: the images suggested, ranked, the person's own always listed, each with what its package list lacks | `suggest_analysis_images` | read |
-| The side pane's Spectrum · Analyses | `set_spec_view` `panel` (`spectrum`, `analyses`); `get_spec_view` `display.panel` | live / read |
+| The side pane's Spectrum · Analyses; the Analyses pane's parts Analysis · Result · Runs (plan 59 3.1) | `set_spec_view` `panel` (`spectrum`, `analyses`), `analysesPart` (`analysis`, `result`, `runs`); `get_spec_view` `display.panel`, `display.analysesPart` | live / read |
 | The Inspector's Analyses list: each analysis, its engine, and whether it can run now and why not | `list_analyses` | read |
+| The Inspector ▸ an analysis ▸ the cautions above Run (no error column, air or vacuum not said…), each with its remedy buttons (plan 59 M2, M3) | `check_analysis` (`analysis` and the same arguments its tool takes: the same list in the same order, each remedy as `calls` — `set_spectrum_facts`, `set_spec_view`, then the analysis tool); an analysis tool's proposal and answer say them too | read |
 | The Inspector ▸ an analysis ▸ its form ▸ Run (the source selected, the band selected, each parameter) | the analysis's own tool, named as it is (`spec_fit_line_profile`…), generated from its descriptor: `source`, `band`, its parameters, `rerun` | write (proposal; a CANFAR one uses the allocation) |
 | The Inspector's runs table, and a run's result | `list_analysis_runs`, `get_analysis_run` (`series`) | read |
 | Show Code: the recipe, a package file, a run's record and the run as Python | `get_analysis_code` (`run`, `file`); `open_ui` "Analysis Code" shows it | read |

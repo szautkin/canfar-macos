@@ -11,9 +11,13 @@ extension Spectrum1D {
     /// cube, on the cube's spectral axis (plan 55 tier 1.5, Q6): in the
     /// axis's own unit for a frequency, wavelength or wavenumber axis; as
     /// frequencies for a velocity axis with a rest frequency — said as an
-    /// assumption. Nil when the axis is none of these.
+    /// assumption. Nil when the axis is none of these. A one-pointing cube
+    /// read from a file gives its reader, its HDU and its σ (plan 61 T4).
+    /// A frequency's, wavenumber's or velocity's wavelength is the vacuum
+    /// one: c over the frequency.
     public static func fromCube(_ values: [Float], axis: SpectralWCS, bunit: String, what: String,
-                                observation: Observation = Observation()) -> Spectrum1D? {
+                                observation: Observation = Observation(), reader: String = "Cube", hdu: Int? = nil,
+                                uncertainty: [Double]? = nil) -> Spectrum1D? {
         let channels = values.indices
         var assumptions: [String] = []
         let unit: SpectralUnit
@@ -31,10 +35,10 @@ extension Spectrum1D {
         let fluxUnit = FluxUnit.parse(bunit) ?? .relative
         if FluxUnit.parse(bunit) == nil { assumptions.append(bunit.isEmpty ? "the cube names no BUNIT: shown as relative" : "BUNIT \(bunit) is not one known here: shown as relative") }
         let ctype = axis.ctype.uppercased()
-        let medium: Medium = ctype.hasPrefix("AWAV") ? .air : ctype.hasPrefix("WAVE") ? .vacuum : .unknown
-        guard let segment = Segment.make(spectral: spectral, flux: values.map { Double($0) }) else { return nil }
+        let medium: Medium = ctype.hasPrefix("AWAV") ? .air : .vacuum
+        guard let segment = Segment.make(spectral: spectral, flux: values.map { Double($0) }, uncertainty: uncertainty) else { return nil }
         return Spectrum1D(spectralUnit: unit, fluxUnit: fluxUnit, fluxUnitText: bunit.isEmpty ? nil : bunit, medium: medium,
                           segments: [segment], observation: observation,
-                          provenance: .init(reader: "Cube", hdu: nil, detail: what, assumptions: assumptions))
+                          provenance: .init(reader: reader, hdu: hdu, detail: what, assumptions: assumptions))
     }
 }

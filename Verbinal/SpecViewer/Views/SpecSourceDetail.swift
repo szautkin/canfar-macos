@@ -17,6 +17,8 @@ struct SpecSourceDetail<Extra: View>: View {
     /// picked out on the plot or stepped to.
     var focus: String?
     let choose: (String) -> Void
+    /// What the person says of the source (plan 59 M4): the facts it keeps.
+    let say: (SourceFacts) -> Void
     /// What follows the source's facts — its marks.
     @ViewBuilder var extra: Extra
 
@@ -28,7 +30,11 @@ struct SpecSourceDetail<Extra: View>: View {
                     if source.choices.count > 1 { choicePicker }
                     if let spectrum = source.spectrum {
                         facts(spectrum)
-                        if !spectrum.provenance.assumptions.isEmpty { assumptions(spectrum.provenance.assumptions) }
+                        SpecSourceFactsSection(source: source, say: say)
+                        // What the facts above say already, they say with its why.
+                        let shownWithFacts = Set(source.asRead?.provenance.taken.values.map { $0 } ?? [])
+                        let others = spectrum.provenance.assumptions.filter { !shownWithFacts.contains($0) }
+                        if !others.isEmpty { assumptions(others) }
                     }
                     extra
                 }
@@ -68,14 +74,9 @@ struct SpecSourceDetail<Extra: View>: View {
             }
             row("Flux", spectrum.fluxUnitText.map { "\(spectrum.fluxUnit.label) (\($0))" } ?? spectrum.fluxUnit.label)
             row("Uncertainty", spectrum.hasUncertainty ? String(localized: "From the file") : String(localized: "None in the file"))
-            row("Wavelengths", Self.medium(spectrum.medium))
             if let instrument = o.instrument { row("Instrument", [o.telescope, instrument].compactMap { $0 }.joined(separator: " · ")) }
             if let date = o.dateObs { row("Observed", date) }
             if let r = o.resolvingPower { row("Resolving power", "R = \(Int(r).formatted())") }
-            if let frame = o.frameCorrection {
-                row("Already corrected",
-                    String(localized: "\(frame.frame), \((frame.velocity / 1000).formatted(.number.precision(.fractionLength(3)))) km/s"))
-            }
         }
         .font(.callout)
         .textSelection(.enabled)
@@ -98,7 +99,6 @@ struct SpecSourceDetail<Extra: View>: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    static func medium(_ medium: Spectrum1D.Medium) -> String { medium.said }
 }
 
 extension Spectrum1D.Medium {

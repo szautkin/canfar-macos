@@ -91,8 +91,7 @@ final class ComputeEnvironment {
     /// after the report went stale, checks with it.
     func availability(of descriptor: AnalysisDescriptor, on image: String, manifest: String?) -> AnalysisAvailability {
         guard case .verified(let report) = state(of: image, manifest: manifest) else { return .ready }
-        let unusable = report.unusable(descriptor.engine.needs)
-        return unusable.isEmpty ? .ready : .blocked(.needs(unusable))
+        return report.block(of: descriptor).map { .blocked($0) } ?? .ready
     }
 
     // MARK: - Changes

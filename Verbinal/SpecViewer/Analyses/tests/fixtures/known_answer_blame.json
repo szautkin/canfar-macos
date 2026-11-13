@@ -1,0 +1,13 @@
+{
+  "comment": "Plan 59 Q1: what a wrong known answer blames, judged alike by the runner (test_known_answers.py) and the app (ComputeEnvReportTests). A package's case blames that package; a recipe's case blames the recipe, never the packages it needs.",
+  "needs": ["numpy", "scipy", "astropy"],
+  "cases": [
+    {"name": "numpy.linalg.solve", "status": "ok", "blames": ["numpy"]},
+    {"name": "scipy.optimize.least_squares", "status": "wrong", "blames": ["scipy"]},
+    {"name": "astropy.units.spectral_density", "status": "ok", "blames": ["astropy"]},
+    {"name": "spec_fit_line_profile", "status": "wrong", "blames": ["spec_fit_line_profile"]},
+    {"name": "spec_stack_epochs", "status": "ok", "blames": ["spec_stack_epochs"]}
+  ],
+  "unusable": ["scipy"],
+  "recipesWrong": ["spec_fit_line_profile"]
+}

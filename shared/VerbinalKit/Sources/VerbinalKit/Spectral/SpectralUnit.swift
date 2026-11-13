@@ -94,6 +94,33 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     /// Every named unit, in menu order.
     public static let all: [SpectralUnit] = archiveUnits + [.perCentimetre, .perMetre]
 
+    /// The one text Verbinal writes for this unit (plan 59 1.1), by what it
+    /// is: astropy and this kit read it back as the same unit.
+    public var machine: String {
+        switch id {
+        case "a": "Angstrom"
+        case "um": "um"
+        case "hz": "Hz"
+        case "khz": "kHz"
+        case "mhz": "MHz"
+        case "ghz": "GHz"
+        case "ev": "eV"
+        case "kev": "keV"
+        case "mev": "MeV"
+        case "gev": "GeV"
+        case "m-1": "1 / m"
+        case "cm-1": "1 / cm"
+        default: id
+        }
+    }
+
+    /// A unit a project kept, by its id (plan 59 Q6) or, as one kept before
+    /// it, by its label — either micro sign — or as a file spells it.
+    public static func kept(_ text: String) -> SpectralUnit? {
+        let mu = text.replacingOccurrences(of: "\u{00B5}", with: "\u{03BC}")
+        return unit(withID: text) ?? all.first { $0.label == mu } ?? parse(text)
+    }
+
     public static func unit(withID id: String) -> SpectralUnit? {
         all.first { $0.id == id.lowercased() }
     }

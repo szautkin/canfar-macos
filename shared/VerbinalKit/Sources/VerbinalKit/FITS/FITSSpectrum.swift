@@ -124,27 +124,45 @@ public struct FITSSpectrum: Sendable, Equatable {
         public let error: Double?
     }
 
-    /// At most `maxPoints` points, each the mean of its stretch of the
-    /// spectrum (its error the stretch's mean error over √n), segment by
-    /// segment, in wavelength order — for a plot or an answer.
+    /// At most `maxPoints` points, always (plan 61 T5), each the mean of its
+    /// stretch of the spectrum, its error the mean's, √Σσ²/n (plan 59 S8):
+    /// segment by segment while there is a point for each, else one list
+    /// across them by place on the axis (`binsMerge`) — `BinLayout`. For a
+    /// plot or an answer.
     public func binned(maxPoints: Int) -> [[Point]] {
-        let total = max(pointCount, 1)
-        return segments.map { segment in
-            let share = max(1, Int((Double(maxPoints) * Double(segment.wavelength.count) / Double(total)).rounded(.down)))
-            let size = max(1, Int((Double(segment.wavelength.count) / Double(share)).rounded(.up)))
-            return stride(from: 0, to: segment.wavelength.count, by: size).map { start in
-                let range = start..<min(start + size, segment.wavelength.count)
-                let n = Double(range.count)
-                let error = segment.error.map { e -> Double in
-                    let finite = range.map { e[$0] }.filter(\.isFinite)
-                    guard !finite.isEmpty else { return .nan }
-                    return finite.reduce(0, +) / Double(finite.count) / Double(finite.count).squareRoot()
-                }
-                return Point(wavelength: range.reduce(0) { $0 + segment.wavelength[$1] } / n,
-                             flux: range.reduce(0) { $0 + segment.flux[$1] } / n,
-                             error: error.flatMap { $0.isFinite ? $0 : nil })
+        switch layout(maxPoints) {
+        case .perSegment(let shares):
+            return zip(segments, shares).map { segment, share in
+                BinLayout.runs(0..<segment.wavelength.count, bins: share).map { run in Self.point(run.map { (segment, $0) }) }
             }
+        case .merged(let count):
+            let points = segments.flatMap { segment in segment.wavelength.indices.map { (segment, $0) } }
+            guard let range = wavelengthRange else { return [] }
+            var stretches = Array(repeating: [(Segment, Int)](), count: count)
+            for point in points {
+                let at = BinLayout.stretch(of: point.0.wavelength[point.1], low: range.lowerBound, high: range.upperBound, bins: count)
+                stretches[at].append(point)
+            }
+            return [stretches.filter { !$0.isEmpty }.map(Self.point)]
         }
+    }
+
+    /// Whether `binned(maxPoints:)` bins across the segments: fewer points
+    /// were asked for than there are segments.
+    public func binsMerge(maxPoints: Int) -> Bool { layout(maxPoints).isMerged }
+
+    private func layout(_ maxPoints: Int) -> BinLayout {
+        BinLayout(counts: segments.map(\.wavelength.count), maxPoints: maxPoints)
+    }
+
+    /// The mean of these points, and its error from theirs.
+    private static func point(_ points: [(Segment, Int)]) -> Point {
+        let n = Double(points.count)
+        let errors = points.compactMap { segment, index in segment.error?[index] }.filter(\.isFinite)
+        let hasErrors = points.contains { $0.0.error != nil }
+        return Point(wavelength: points.reduce(0) { $0 + $1.0.wavelength[$1.1] } / n,
+                     flux: points.reduce(0) { $0 + $1.0.flux[$1.1] } / n,
+                     error: hasErrors && !errors.isEmpty ? errors.reduce(0) { $0 + $1 * $1 }.squareRoot() / Double(errors.count) : nil)
     }
 
     private static func range(_ values: [Double]) -> ClosedRange<Double>? {

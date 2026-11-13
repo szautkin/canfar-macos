@@ -1,0 +1,54 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import Foundation
+import MCPCore
+import VerbinalKit
+
+/// A Research record's file for a tool, by name, else its main file — the
+/// one rule `open_spectrum` and the FITS tools share (plan 61 T4).
+extension AppState {
+    /// Runs `body` on a Research record's file — the one named `name`, any
+    /// of its files on this Mac, else its main file — read as Verbinal may
+    /// read it. The one rule for `open_spectrum` and the FITS tools: a
+    /// record whose only files were fetched by name opened in Spec Viewer
+    /// and was `observationNotFound` to get_fits_header (QA, 2026-11-12).
+    nonisolated static func withRecordFile<T>(_ obs: DownloadedObservation, named name: String?,
+                                              _ body: (URL) throws -> T) throws -> T {
+        if let name {
+            guard let file = obs.keptFile(named: name) else { throw ToolFailureReason.unknownTarget(noSuchFile(name, in: obs)) }
+            let read = file.isMain ? try obs.withReadableFile(body) : try file.local.withReadable(body)
+            guard let read else { throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: file.localPath) }
+            return read
+        }
+        guard obs.hasMainFile else {
+            let names = obs.openableFiles.map(\.name)
+            guard !names.isEmpty else { throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: obs.localPath) }
+            throw ToolFailureReason.invalidArgument("The record keeps no main file on this Mac; its files here are \(names.joined(separator: ", ")) — name one with `file`.")
+        }
+        guard let read = try obs.withReadableFile(body) else {
+            throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: obs.localPath)
+        }
+        return read
+    }
+
+    /// No file of that name on this Mac, said with the files the record has.
+    nonisolated static func noSuchFile(_ name: String, in obs: DownloadedObservation) -> String {
+        let names = obs.openableFiles.map(\.name)
+        return "The record keeps no file “\(name)” on this Mac. It has: \(names.isEmpty ? "none" : names.joined(separator: ", ")). download_observation `file` fetches one."
+    }
+
+    nonisolated static let fileNeedsRecord = "`file` names one of a Research record's files: give downloaded_observation_id with it"
+
+    /// The FITS file at `url`, parsed, as the record's.
+    nonisolated static func parsed(_ url: URL, of obs: DownloadedObservation) throws -> ResolvedFITS {
+        do {
+            return ResolvedFITS(observationID: obs.observationID, file: try FITSParser.parse(url: url))
+        } catch {
+            throw ToolFailureReason.backendError("FITS parse: \(error.localizedDescription)")
+        }
+    }
+}

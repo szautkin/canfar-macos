@@ -80,6 +80,9 @@ final class SpecViewerModel {
     /// The latest preparation: an older one that finishes later is dropped.
     @ObservationIgnored private var plotGeneration = 0
     @ObservationIgnored let recentFiles: RecentFiles
+    /// A file a word from the person would open, and that word (plan 59
+    /// 1.5): the failure's banner shows it as a button.
+    var openRemedy: (url: URL, facts: SourceFacts)?
     /// Says which file a source is, for marks, projects and tools.
     @ObservationIgnored private let identity: @MainActor (URL) -> String
 
@@ -120,10 +123,13 @@ final class SpecViewerModel {
     }
 
     /// Reads `url` off the main actor and adds what it holds — a spectrum,
-    /// an image or photometry (plan 55 2.10); a file open already is
-    /// selected. Nil when it holds none of them (the document says why).
+    /// an image or photometry (plan 55 2.10) — with what the person says of
+    /// it (`said`, plan 59 M4); a file open already is selected. Nil when it
+    /// holds none of them: the document says why, and, when a word from the
+    /// person would open it, `openRemedy` holds that word.
     @discardableResult
-    func openItem(_ url: URL) async -> SpecItem? {
+    func openItem(_ url: URL, said: SourceFacts = SourceFacts(), by: MadeBy = .person) async -> SpecItem? {
+        openRemedy = nil
         let file = url.standardizedFileURL
         if let open = sources.first(where: { $0.url.standardizedFileURL == file }) {
             selectedID = open.id
@@ -140,12 +146,15 @@ final class SpecViewerModel {
         document.send(.begin)
         document.send(.stage(String(localized: "Reading \(url.lastPathComponent)")))
         let item: SpecItem
-        switch await Self.readItem(url) {
-        case .failure(let problem):
-            document.send(.failed(problem))
+        switch await Self.readItem(url, said: said) {
+        case .failure(let refused):
+            openRemedy = refused.remedy.map { (url, said.merging($0)) }
+            document.send(.failed(refused.problem))
             return nil
         case .success(.spectra(let choices)):
-            let source = SpecSource(url: url, identity: identity(url), choices: choices)
+            var source = SpecSource(url: url, identity: identity(url), choices: choices,
+                                    facts: SourceFacts(medium: said.medium, spectralUnit: said.spectralUnit, frame: said.frame))
+            source.factsBy = SourceFacts.authors([:], from: SourceFacts(), to: source.facts, by: by)
             sources.append(source)
             item = .spectrum(source)
         case .success(.image(let facts)):
@@ -153,7 +162,9 @@ final class SpecViewerModel {
             images.append(image)
             item = .image(image)
         case .success(.photometry(let table)):
-            let points = SpecPhotometry(url: url, identity: identity(url), table: table)
+            var points = SpecPhotometry(url: url, identity: identity(url), table: table,
+                                        facts: SourceFacts(magnitudes: table.magnitudes == .said ? said.magnitudes : nil))
+            points.factsBy = SourceFacts.authors([:], from: SourceFacts(), to: points.facts, by: by)
             photometry.append(points)
             item = .photometry(points)
         }
@@ -170,30 +181,54 @@ final class SpecViewerModel {
         case photometry(PhotometryTable)
     }
 
+    /// Why a file did not open, and what the person could say for it to.
+    struct ReadRefusal: Error {
+        let problem: Problem
+        /// A fact that would open it: "these magnitudes are AB" (plan 59 1.5).
+        var remedy: SourceFacts?
+        /// The English, as a tool says it.
+        var english: String
+    }
+
     /// What `url` holds, read where the main actor is not: a table laid out
-    /// as photometry (a band column, or magnitudes) is photometry; else the
-    /// spectra in it; else, a FITS file's image.
-    nonisolated static func readItem(_ url: URL) async -> Result<Read, Problem> {
+    /// as photometry (a band column, or magnitudes) is photometry — read with
+    /// what the person said of it; else the spectra in it; else, a FITS
+    /// file's image.
+    nonisolated static func readItem(_ url: URL, said: SourceFacts = SourceFacts()) async -> Result<Read, ReadRefusal> {
         await Task.detached(priority: .userInitiated) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-                return .failure(Problem(.other, String(localized: "Could not read \(url.lastPathComponent)")))
+                return .failure(ReadRefusal(problem: Problem(.other, String(localized: "Could not read \(url.lastPathComponent)")),
+                                            english: "Could not read \(url.lastPathComponent)"))
             }
             let isFITS = data.prefix(9) == Data("SIMPLE  =".utf8)
             if !isFITS, PhotometryTable.looksLikePhotometry(String(decoding: data.prefix(65_536), as: UTF8.self)) {
-                do {
-                    return .success(.photometry(try PhotometryTable.read(text: String(decoding: data, as: UTF8.self))))
+                do throws(PhotometryTable.Problem) {
+                    return .success(.photometry(try PhotometryTable.read(text: String(decoding: data, as: UTF8.self), said: said)))
                 } catch {
-                    return .failure(Problem(.other, String(localized: "\(url.lastPathComponent) looks like photometry, but: \((error as? PhotometryTable.Problem)?.english ?? error.localizedDescription)")))
+                    return .failure(ReadRefusal(
+                        problem: Problem(.refused, String(localized: "\(url.lastPathComponent) looks like photometry, but: \(error.said)"), retry: false),
+                        remedy: error.remedy, english: "\(url.lastPathComponent) looks like photometry, but: \(error.english)"))
                 }
             }
             let choices = SpectrumFile.read(data: data, url: url)
             if !choices.isEmpty { return .success(.spectra(choices)) }
+            // A spectrum in a shape no reader takes yet is said, not opened as an image that says nothing of it (plan 61 T4).
+            if let shape = SpectrumFile.shapeNotRead(data: data, url: url) {
+                return .failure(ReadRefusal(problem: Problem(.refused, String(localized: "\(url.lastPathComponent): \(shape.said)"), retry: false),
+                                            english: "\(url.lastPathComponent): \(shape.english)"))
+            }
             if isFITS, let file = try? FITSParser.parse(from: data, url: url), let facts = FITSImageFacts(file) {
                 return .success(.image(facts))
             }
-            return .failure(Problem(.other, String(localized: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read")))
+            if let why = SpectrumFile.whyNot(data: data, url: url) {
+                return .failure(ReadRefusal(problem: Problem(.refused, String(localized: "\(url.lastPathComponent) holds no spectrum Spec Viewer can read: \(why.said)"), retry: false),
+                                            english: "\(url.lastPathComponent) holds no spectrum Spec Viewer can read: \(why.english)"))
+            }
+            return .failure(ReadRefusal(
+                problem: Problem(.other, String(localized: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read")),
+                english: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
         }.value
     }
 
@@ -261,6 +296,38 @@ final class SpecViewerModel {
         if sourceID == selected?.id { refreshPlot() }
     }
 
+    /// Replaces what is said of the source `id` (plan 59 M4), said `by` the
+    /// person or an assistant: a fact that changes is its sayer's. A spectral
+    /// unit said or unsaid moves the numbers to another place on the axis:
+    /// what was in view and the band selected are let go, and the plot is
+    /// made again.
+    func setFacts(_ facts: SourceFacts, of id: UUID, by: MadeBy = .person) {
+        if let index = sources.firstIndex(where: { $0.id == id }) {
+            setFacts(facts, of: id, authors: SourceFacts.authors(sources[index].factsBy, from: sources[index].facts, to: facts, by: by))
+        } else if let index = photometry.firstIndex(where: { $0.id == id }) {
+            setFacts(facts, of: id, authors: SourceFacts.authors(photometry[index].factsBy, from: photometry[index].facts, to: facts, by: by))
+        }
+    }
+
+    /// The facts of the source `id`, and who said each, as they are kept.
+    func setFacts(_ facts: SourceFacts, of id: UUID, authors: [SourceFacts.Name: MadeBy]) {
+        if let index = sources.firstIndex(where: { $0.id == id }) {
+            sources[index].factsBy = authors
+            guard sources[index].facts != facts else { return }
+            let unitChanged = sources[index].facts.spectralUnit != facts.spectralUnit
+            sources[index].facts = facts
+            guard id == selected?.id else { return }
+            if unitChanged {
+                display.xRange = nil
+                display.band = nil
+            }
+            replot()
+        } else if let index = photometry.firstIndex(where: { $0.id == id }) {
+            photometry[index].facts = facts
+            photometry[index].factsBy = authors
+        }
+    }
+
     /// Closes a source of any kind.
     func close(_ sourceID: SpecSource.ID) {
         sources.removeAll { $0.id == sourceID }
@@ -304,6 +371,12 @@ final class SpecViewerModel {
         return .make(lists: display.lineLists, redshift: display.redshift, medium: medium, unit: unit)
     }
 
+    /// The band selected, in the unit shown, as a run takes it.
+    var selectedBand: AnalysisBand? {
+        guard let band = display.band, let unit = shownSpectralUnit else { return nil }
+        return AnalysisBand(lower: band.lowerBound, upper: band.upperBound, unit: unit.machine)
+    }
+
     /// The units the selected spectrum is shown in.
     var shownSpectralUnit: SpectralUnit? { display.spectralUnit ?? selected?.spectrum?.spectralUnit }
     /// The flux unit chosen, when the selected spectrum converts to it, else
@@ -326,8 +399,11 @@ final class SpecViewerModel {
 
     /// Flux units the selected spectrum can be shown in: its own, and the
     /// ones it converts to.
-    var fluxUnitChoices: [FluxUnit] {
-        guard let own = selected?.spectrum?.fluxUnit else { return [] }
+    var fluxUnitChoices: [FluxUnit] { Self.fluxUnitChoices(of: selected?.spectrum) }
+
+    /// Flux units `spectrum` can be shown in: its own, and the ones it converts to.
+    static func fluxUnitChoices(of spectrum: Spectrum1D?) -> [FluxUnit] {
+        guard let own = spectrum?.fluxUnit else { return [] }
         return [own] + FluxUnit.displayUnits.filter { $0 != own && own.converts(to: $0) }
     }
 
@@ -340,6 +416,13 @@ final class SpecViewerModel {
         guard let unit = shownSpectralUnit, let x = unit.value(fromMetres: metres), let range = display.xRange else { return }
         let half = (range.upperBound - range.lowerBound) / 2
         show((x - half)...(x + half))
+    }
+
+    /// Prepares the selected spectrum again even in the same units: what it
+    /// is has changed — a fact said of it (plan 59 M4).
+    func replot() {
+        plotState = .none
+        refreshPlot()
     }
 
     /// Prepares the selected spectrum in the display's units, off the main actor.

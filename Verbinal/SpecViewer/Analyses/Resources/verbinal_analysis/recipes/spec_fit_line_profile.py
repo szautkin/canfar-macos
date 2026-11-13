@@ -26,15 +26,17 @@ import hashlib
 import math
 
 from .. import inputs
-from ..envelope import Failure, InvalidInput, Result
+from ..envelope import Failure, InvalidInput, Result, remedy
 from ..known_answers import case
 
 ANALYSIS = "spec_fit_line_profile"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 #: Gaussian FWHM per σ.
 FWHM_PER_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
+#: Where σ comes from (plan 59 A1).
+SIGMA_FROM = ("auto", "errors", "scaled")
 #: How many parameters each component and continuum has.
 COMPONENT_PARAMETERS = {"gaussian": 3, "voigt": 4}
 CONTINUUM_PARAMETERS = {"none": 0, "constant": 1, "linear": 2}
@@ -50,14 +52,14 @@ def run(request, workdir):
                         continuum=parameters.get("continuum", "linear"),
                         centres=list(parameters.get("centres") or []),
                         draws=int(parameters.get("draws", 200)),
+                        sigmaFrom=parameters.get("sigmaFrom", "auto"),
                         seed=request.get("runID", ANALYSIS))
     result = Result()
     for name, (value, sigma, unit) in measured(found, source).items():
         result.value(name, value, sigma, unit)
     result.add_series("model", source.x, found["model"])
     result.add_series("residuals", source.x, source.flux - found["model"])
-    for code, text, args in found["warnings"]:
-        result.warn(code, text, args)
+    result.warn_all(found["warnings"], lambda code: remedies(code, found, parameters, source))
 
     def write(path):
         from astropy.table import Table
@@ -80,6 +82,8 @@ def run(request, workdir):
         table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
                            "source": source.name, "medium": source.medium, "chi2r": found["chi2r"],
                            "parameters": dict(parameters)})
+        if source.flux_unit_text:
+            table.meta["flux_unit_text"] = source.flux_unit_text
         table.write(path, format="ascii.ecsv", overwrite=True)
 
     result.product("profile", inputs.write_product(workdir, request.get("runID", "run"), "profile", "ecsv", write))
@@ -90,28 +94,69 @@ def measured(found, source):
     """What ``fit_profile`` found, by name, as ``(value, σ, unit)``: each
     component's centre, FWHM, peak and line flux, numbered, and χ²ᵣ — the
     values a run answers, and its code as Python prints."""
-    x_unit = _unit_text(source.x_unit, "")
-    flux_unit = _unit_text(source.flux_unit, "relative")
-    line_unit = _line_flux_unit(source.flux_unit, source.x_unit)
+    x_unit = source.x_said
+    flux_unit = source.flux_said
+    line_unit = source.line_flux_said
     values = {}
     for index, component in enumerate(found["components"], start=1):
         values[f"centre_{index}"] = (component["centre"], component["centre_sigma"], x_unit)
         values[f"fwhm_{index}"] = (component["fwhm"], component["fwhm_sigma"], x_unit)
         values[f"amplitude_{index}"] = (component["amplitude"], component["amplitude_sigma"], flux_unit)
         values[f"flux_{index}"] = (component["flux"], component["flux_sigma"], line_unit)
+        if found["sigma_scale"] != 1.0:
+            # The errors' own σ, beside the σ widened by the misfit (plan 59 A1).
+            for key, unit in (("centre", x_unit), ("fwhm", x_unit), ("amplitude", flux_unit), ("flux", line_unit)):
+                if component.get(f"{key}_errors_sigma") is not None:
+                    values[f"{key}ErrorSigma_{index}"] = (component[f"{key}_errors_sigma"], None, unit)
     values["chi2r"] = (found["chi2r"], None, None)
+    values["sigmaScale"] = (found["sigma_scale"], None, None)
     return values
+
+
+# MARK: - What the person can do about a warning (plan 59 M3)
+
+def remedies(code, found, parameters, source):
+    """The changes that answer the warning ``code`` of this run, as the
+    app's buttons and an assistant's calls apply them."""
+    components = int(parameters.get("components", 1))
+    profile = parameters.get("profile", "gaussian")
+    out = []
+    if code in ("poorFit", "poorFitErrorsKept"):
+        if components < 3:
+            out.append(remedy("moreComponents", f"Fit {components + 1} components and run again",
+                              args={"components": components + 1}, set={"components": components + 1}, run=True))
+        if profile == "gaussian":
+            out.append(remedy("voigt", "Fit a Voigt profile and run again", set={"profile": "voigt"}, run=True))
+        narrower = found.get("narrower")
+        if narrower is not None and source.x_said:
+            out.append(remedy("narrowBand", "Narrow the band to the line", band=(narrower[0], narrower[1], source.x_said)))
+        if code == "poorFit":
+            out.append(remedy("errorsAlone", "Use the errors' σ as it is", set={"sigmaFrom": "errors"}, run=True))
+        else:
+            out.append(remedy("widenSigma", "Widen σ by the misfit and run again", set={"sigmaFrom": "scaled"}, run=True))
+    elif code == "errorsTooLarge":
+        out.append(remedy("scatterSigma", "Use σ from the scatter", set={"sigmaFrom": "scaled"}, run=True))
+    return out
 
 
 # MARK: - The fit, on arrays
 
-def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear", centres=(), draws=200, seed=""):
+def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear", centres=(), draws=200, sigmaFrom="auto", seed=""):
     """The fit of ``components`` ``profile`` components and a ``continuum``
     to ``y`` over ``x``: each component's centre, FWHM, peak and flux with
     their σ, the reduced χ², the model, the continuum and each component's
-    curve, and warnings as ``(code, text)``."""
+    curve, and warnings as ``(code, text, args)``.
+
+    χ²ᵣ is judged against its degrees of freedom (plan 59 1.2, A1): well
+    above 1 — beyond three times its spread, √(2/dof) — the model does not
+    describe the line within its errors. ``sigmaFrom`` says what σ is then:
+    ``auto``, the errors' σ widened by √χ²ᵣ when the fit is poor; ``errors``,
+    the errors' σ always; ``scaled``, widened (or narrowed) by √χ²ᵣ always.
+    A widened σ keeps the errors' own beside it."""
     import numpy
 
+    if sigmaFrom not in SIGMA_FROM:
+        raise InvalidInput("sigmaFrom", f"σ comes from auto, errors or scaled, not {sigmaFrom}.")
     if profile not in COMPONENT_PARAMETERS:
         raise InvalidInput("profile", f"The profile is gaussian or voigt, not {profile}.")
     if continuum not in CONTINUUM_PARAMETERS:
@@ -164,17 +209,48 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
     if failed:
         warnings.append(("monteCarloFailures", f"{failed} of {draws} Monte Carlo refits did not converge; "
                                                f"each σ comes from the rest.", {"failed": failed, "draws": draws}))
+    scale = 1.0
+    narrower = None
+    if sigma is not None:
+        dof = max(len(t) - free, 1)
+        spread = math.sqrt(2.0 / dof)
+        poor, loose = chi2r > 1.0 + 3.0 * spread, chi2r < 1.0 - 3.0 * spread
+        if sigmaFrom == "scaled" or (sigmaFrom == "auto" and poor):
+            scale = math.sqrt(chi2r)
+        args = {"chi2r": chi2r, "factor": scale}
+        if poor and scale != 1.0:
+            warnings.append(("poorFit", f"The model does not describe this line within its errors (χ²ᵣ {chi2r:.3g}): "
+                                        f"σ is widened by {scale:.3g}.", args))
+        elif poor:
+            warnings.append(("poorFitErrorsKept", f"The model does not describe this line within its errors "
+                                                  f"(χ²ᵣ {chi2r:.3g}): σ is the errors' alone, as asked.", args))
+        elif loose and sigmaFrom != "scaled":
+            warnings.append(("errorsTooLarge", f"The errors look too large for this line (χ²ᵣ {chi2r:.3g}).", args))
+        if poor:
+            narrower = _narrower(values, float(x.min()), float(x.max()))
     for index, component in enumerate(values):
         for key in ("centre", "fwhm", "amplitude", "flux"):
-            component[f"{key}_sigma"] = spreads[index][key]
+            own = spreads[index][key]
+            component[f"{key}_errors_sigma"] = own
+            component[f"{key}_sigma"] = None if own is None else own * scale
         if component["fwhm"] < 2.5 * float(numpy.median(numpy.diff(x))):
             warnings.append(("narrowerThanSampling",
                              f"Component {index + 1}'s FWHM is under 2.5 channels: it may be unresolved.",
                              {"component": index + 1}))
     curves = [_component(best, i, continuum)(t) * ys for i in range(components)]
     continuum_curve = (_continuum(best, continuum)(t) * ys) if continuum != "none" else numpy.zeros_like(y)
-    return {"components": values, "chi2r": chi2r, "model": best(t) * ys, "continuum": continuum_curve,
-            "curves": curves, "warnings": warnings}
+    return {"components": values, "chi2r": chi2r, "sigma_scale": scale, "narrower": narrower,
+            "model": best(t) * ys, "continuum": continuum_curve, "curves": curves, "warnings": warnings}
+
+
+def _narrower(values, lower, upper):
+    """The band around the components, three FWHM either side, when that
+    is narrower than ``lower``–``upper``; else None."""
+    low = max(lower, min(c["centre"] - 3.0 * c["fwhm"] for c in values))
+    high = min(upper, max(c["centre"] + 3.0 * c["fwhm"] for c in values))
+    if not low < high or (high - low) > 0.9 * (upper - lower):
+        return None
+    return low, high
 
 
 def _initial_model(t, f, components, profile, continuum, starts):
@@ -301,23 +377,6 @@ def _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, contin
             spread[key] = float(numpy.std(drawn, ddof=1)) if len(drawn) > 1 else None
         spreads.append(spread)
     return spreads, failed
-
-
-# MARK: - Units
-
-def _unit_text(unit, fallback):
-    if unit is None:
-        return fallback
-    text = unit.to_string()
-    return text or fallback
-
-
-def _line_flux_unit(flux_unit, x_unit):
-    if flux_unit is None or flux_unit.to_string() == "":
-        return _unit_text(x_unit, "relative")
-    if x_unit is None:
-        return _unit_text(flux_unit, "relative")
-    return (flux_unit * x_unit).to_string()
 
 
 # MARK: - Its known answer

@@ -4,7 +4,8 @@ Spec Viewer is where spectra are opened, looked at and measured: an HST or JWST 
 an ESPaDOnS product, a one-dimensional image, or a table you wrote yourself. It works without signing
 in. Open it from its Home tile, or **Go ▸ Spec Viewer** (⌘9).
 
-This chapter grows with Verbinal 1.4.3: measurements and analyses come next.
+What is measured from spectra — a line's profile, the continuum, epochs stacked, radial velocities, a
+redshift — runs on CANFAR, on your own compute session: see [Analyses](#analyses).
 
 ## Opening a spectrum
 
@@ -22,7 +23,12 @@ This chapter grows with Verbinal 1.4.3: measurements and analyses come next.
 - It reads:
   - FITS tables, such as an HST `_x1d`, a JWST `x1d` or an SDSS spectrum;
   - images whose rows are a spectrum, such as CFHT ESPaDOnS products;
+  - separate flux, wavelength and blaze images, a row an order, such as CFHT SPIRou `e` files;
   - one-dimensional images with a wavelength axis;
+  - cubes of one pointing along a spectral axis, such as JCMT ACSIS reduced spectra: the axis as the file
+    writes it (a frequency stays a frequency), σ from the variance beside it, and the intensity in K on
+    the temperature scale the file names (TA*, the corrected antenna temperature, for JCMT) — never turned
+    into a flux, which would need the telescope's efficiencies;
   - CSV and ECSV tables.
 
 A file that holds no spectrum says so, and nothing else changes.
@@ -33,7 +39,10 @@ Each file opened is a source in the list on the left; the one selected is shown.
 source's menu, closes it.
 
 Some files hold more than one spectrum. An ESPaDOnS product holds four: normalized or not, each with
-or without the automatic wavelength correction. **Spectrum** chooses which one is shown.
+or without the automatic wavelength correction. A SPIRou `e` file holds two for each fibre — divided by
+its blaze, the flat view it opens on, and as extracted — the science fibre, AB, first. Its wavelengths
+are taken as vacuum, as SPIRou's pipeline documents, and it is as observed: its BERV is not applied,
+and **Source** says so. **Spectrum** chooses which one is shown.
 
 ## Projects
 
@@ -151,7 +160,8 @@ FITS and Cube viewers do:
 - A **Figure** is the plot as you see it — its units, ±1σ band and marks — on the plate every viewer's
   figure has: the object, the instrument, the file and when the figure was made at the top; under it, a
   legend of what of the spectrum it is (the region and its range), the flux unit, the number of points,
-  the date observed, the resolving power, air or vacuum, and the marks; where the spectrum came from
+  the date observed, the resolving power, air or vacuum, and the marks; and, for an echelle spectrum, how
+  many orders it shows, which alternate in colour; where the spectrum came from
   (CADC's observation, your storage or this Mac, and its program); and "Exported from Verbinal". An ECSV says
   where it came from in its header too. Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a
   transparent background the preview shows a checkerboard where the page will show through: Journal
@@ -162,3 +172,87 @@ FITS and Cube viewers do:
   Spec Viewer opens what it writes.
 
 When you keep your results in CANFAR storage, exports go there too (Settings ▸ Storage).
+
+## Analyses
+
+An analysis measures something from the spectra open, and says how far to trust it. Each runs on
+CANFAR: Verbinal's analysis code, on the compute image you choose, in your compute session and on your
+allocation. None of it runs on this Mac, and each run is kept, with everything it ran with, so it can be
+read again, changed and run again. **Source · Analyses**, over the side pane, shows them.
+
+### Getting ready
+
+The chip at the top of **Analyses** says whether CANFAR analyses can run. **Get Ready…** chooses the
+compute image (it is also in **Settings ▸ AI Compute**) and checks it: Verbinal puts its analysis code in
+your storage, in `.verbinal/analysis/<version>/`; checks the image's Python and the packages each
+analysis needs; and works out one known answer for each package and each analysis. A wrong answer blocks
+only what it is about: a package's, the analyses that need that package; an analysis's, that analysis.
+The chip says which, and **Get Ready…** what to do.
+
+The chip also names the image analyses run on: the running session's, or else the one chosen. On a
+session where Verbinal's runner does not answer, it says **no runner**. Analyses are then blocked until
+you choose an image with the runner and stop the session (see [Remote Compute](10-remote-compute.md)).
+
+### Setting one up
+
+**Analyses** has three parts: **Analysis**, **Result** and **Runs**.
+
+- **Analysis** lists the analyses. Choose one and the list folds to it, with its form: the spectra to
+  run on (tick them when it takes more than one), the **Band** — **The whole spectrum** or the band
+  selected on the plot — and its values, each with what it does and its default.
+- **Before you run**, what Verbinal can see of the spectra and the form is said over **Run**: a spectrum
+  with no error column, one that does not say air or vacuum, spectra in air and in vacuum, in different
+  frames or some corrected and some not, a band left selected that the analysis would not use. Each says
+  what it changes in the result, and has its buttons: one changes the form, one changes it and runs, one
+  says what the file does not (below). An assistant is given the same list, with the same buttons.
+- **Run** stays in sight at the bottom of the pane. While a run goes, it says each step and how long it
+  has taken: putting Verbinal's analysis code in your storage, checking the compute image, sending the
+  spectra, starting your compute session when it is not up, running, and reading the result. A run that
+  fails says why and what to do; **Details** gives the rest.
+
+### Reading a result
+
+- **Result** says first what may be wrong with it — each warning with its buttons, such as "Widen to
+  400 km/s and run again" — then each value with its σ and unit, written to the figures its σ allows,
+  then what it ran on: the spectra, the band, every value and what you said of the spectra.
+- While **Analyses** is showing, in any of its parts, the plot shows the result over the spectrum it ran on:
+  the model fitted, the continuum, the stack, and the band. Its key is there while some of the result is
+  in view. With **Source** chosen, the plot is the source's alone.
+- **Change and Run Again** puts the run's spectra, band and values back in the form, to change and run.
+- **Show Code** shows the code that ran, and a Python script that gives this run's numbers again from
+  its own spectrum, values and seed. **Open in Remote Compute** puts that script in
+  [Remote Compute](10-remote-compute.md)'s editor, to change and run yourself.
+- **Copy Values** and **Export…** take the values, the series and the figure.
+
+### Runs
+
+Each run is kept in the project, in `runs/<id>/`: its request, the spectra it ran on, its result and
+`run.json`, its record. **Runs** lists them, a failed one too, each with what it found, such as a
+line's centre. Choose one to read it in **Result**; **Delete Run…** deletes it and its products;
+**Export All Runs…** writes every run of an analysis as one table, a row each. **Run** always runs:
+an earlier run of the same spectra and values stays in **Runs**, beside the new one.
+
+### What the file does not say
+
+The **Source** pane says, for each spectrum, what an analysis takes from its file, and you can say what
+the file does not, or says wrongly: **Wavelengths** (air or vacuum), **Axis unit** (when Verbinal took
+it), **Frame** (as observed, heliocentric or barycentric) and, for photometry, **Magnitudes** (AB).
+Each says where it comes from: from the file, taken (Verbinal's assumption), **You said**, or **You said;
+the file says otherwise**. What you say is kept with the spectrum in the project and never changes the
+file; a run says it used it, and a run with another fact is a new run.
+
+A photometry table whose magnitudes do not say their system is not opened: its message has **These
+Magnitudes Are AB**, which opens it with that said by you. Vega magnitudes are not taken, as each band's
+zero point would have to be guessed.
+
+### The analyses
+
+<!-- analyses: generated from AnalysisCatalog; edit the descriptors, not this table -->
+| Analysis | Where it runs | What it does | How | Tool |
+|---|---|---|---|---|
+| **Fit line profile** | On CANFAR | Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ. | astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors, widened by √χ²ᵣ when χ²ᵣ is beyond three times its spread above 1, unless asked otherwise | `spec_fit_line_profile` |
+| **Normalize continuum** | On CANFAR | Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it. | scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut | `spec_normalize_continuum` |
+| **Stack epochs** | On CANFAR | Puts several spectra of one source on one grid and combines them. | Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median | `spec_stack_epochs` |
+| **Radial velocity** | On CANFAR | Measures each spectrum's velocity against the first, to see whether a star's velocity changes. | Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors on each spectrum's own pixels, lightly smoothed, each draw prepared and measured as the data, or from the scatter between stretches of the spectrum when that is well beyond them | `spec_radial_velocity` |
+| **Template redshift** | On CANFAR | Finds a spectrum's redshift from the quasar, galaxy or star in CADC's archive that it looks most like. | The spectrum and a small library of real spectra from CADC on one logarithmic grid, continua taken off and strong lines softened; each template's best amplitude fitted at every redshift, weighted by the spectrum's σ; σ from the fit's curvature, or from the scatter between stretches of the spectrum when that is well beyond it, with the library's own 250 km/s added | `spec_template_redshift` |
+<!-- analyses: end -->

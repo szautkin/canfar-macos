@@ -27,12 +27,37 @@ struct SpecProject: Codable, Equatable, Sendable {
         /// What it is: nil for a spectrum, as every project before images
         /// and photometry (plan 55 2.10) has it.
         var kind: AnalysisDescriptor.DataKind?
+        /// What the person said of it that its file does not say (plan 59
+        /// M4); nil when nothing, as every project before it has it.
+        var facts: SourceFacts?
+        /// Who said each fact (`SourceFacts.Name` → author): an assistant's
+        /// is its own (2026-11-12); nil before it was kept, all the person's.
+        var factsBy: [String: MadeBy]?
+
+        init(id: String, identity: String, name: String, choice: String, kind: AnalysisDescriptor.DataKind? = nil,
+             facts: SourceFacts? = nil, factsBy: [SourceFacts.Name: MadeBy] = [:]) {
+            self.id = id
+            self.identity = identity
+            self.name = name
+            self.choice = choice
+            self.kind = kind
+            self.facts = facts?.isEmpty == true ? nil : facts
+            self.factsBy = factsBy.isEmpty ? nil : Dictionary(uniqueKeysWithValues: factsBy.map { ($0.key.rawValue, $0.value) })
+        }
+
+        /// Who said each fact, by name.
+        var authors: [SourceFacts.Name: MadeBy] {
+            Dictionary(uniqueKeysWithValues: (factsBy ?? [:]).compactMap { key, value in SourceFacts.Name(rawValue: key).map { ($0, value) } })
+        }
     }
 
     /// How the spectra are shown — what the viewer's display keeps that is
     /// worth keeping.
     struct View: Codable, Equatable, Sendable {
+        /// The spectral unit's id (`SpectralUnit.id`); a project kept before
+        /// plan 59 has its label, still read.
         var spectralUnit: String?
+        /// The flux unit's machine text (`FluxUnit.machine`); before, its label.
         var fluxUnit: String?
         var selected: String?
         var redshift: Double = 0
@@ -52,6 +77,53 @@ struct SpecProject: Codable, Equatable, Sendable {
         let cacheKey: String?
         /// Its sources, by identity.
         let sources: [String]
+        /// Its sources' file names, and the value that tells it from other
+        /// runs (plan 59 2.9); nil in a run kept before.
+        var names: [String]?
+        var telling: Telling?
+
+        /// A run's telling value: which, and what it was.
+        struct Telling: Codable, Equatable, Sendable {
+            let key: String
+            let measured: AnalysisEnvelope.Measured
+        }
+
+        /// Why a run gave no result (plan 59 2.6): kept in the list, marked,
+        /// with what it asked, so it can be changed and run again. It has no
+        /// record folder: nothing came back.
+        var failure: Failure?
+        /// A failed run's request: its band, its values, each source's choice.
+        var request: Request?
+        /// Who ran it — the person or an assistant, its author; nil in a run
+        /// kept before it was said (2026-11-12).
+        var by: MadeBy?
+
+        struct Failure: Codable, Equatable, Sendable {
+            let code: String
+            let text: String
+        }
+
+        struct Request: Codable, Equatable, Sendable {
+            let band: AnalysisBand?
+            let parameters: [String: JSONValue]
+            let choices: [String?]
+        }
+
+        /// A run that failed: `request` as asked, `failure` as it came back.
+        init(failed request: AnalysisRequest, version: String, engine: AnalysisDescriptor.Kind, failure: AnalysisFailure,
+             id: String, at date: Date) {
+            self.id = id
+            analysis = request.analysis
+            self.version = version
+            self.engine = engine.rawValue
+            finishedAt = date
+            cacheKey = nil
+            sources = request.inputs.map(\.identity)
+            names = request.inputs.map(\.name)
+            self.failure = Failure(code: failure.code, text: failure.english)
+            self.request = Request(band: request.band, parameters: request.parameters, choices: request.inputs.map(\.choice))
+            by = request.by
+        }
 
         init(_ run: AnalysisRun) {
             id = run.id
@@ -61,6 +133,11 @@ struct SpecProject: Codable, Equatable, Sendable {
             finishedAt = run.finishedAt
             cacheKey = run.cacheKey
             sources = run.inputs.map(\.identity)
+            names = run.inputs.map(\.name)
+            telling = AnalysisCatalog.standard[run.analysis]?.telling.flatMap { key in
+                run.envelope.values[key].map { Telling(key: key, measured: $0) }
+            }
+            by = run.by
         }
 
         /// Its record, in the project's folder.

@@ -126,6 +126,17 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertEqual(width.schemaProperty.objectValue?["description"], .string("W. In km/s."))
     }
 
+    /// An output that is itself a σ says so, and is said at two figures
+    /// (seen live 2026-11-12: "2.41264e-05"); its name keeps the recipes'
+    /// rule, `…Sigma`, so a new one cannot be missed.
+    func testEveryOutputThatIsASigmaSaysSo() {
+        for descriptor in AnalysisCatalog.standard.all {
+            for output in descriptor.outputs {
+                XCTAssertEqual(output.isUncertainty, output.name.hasSuffix("Sigma"), "\(descriptor.id).\(output.name)")
+            }
+        }
+    }
+
     // MARK: - The manual
 
     func testTheManualTableIsTheCatalogueInThePersonsWords() throws {
@@ -211,18 +222,44 @@ final class AnalysisCatalogTests: XCTestCase {
     /// which the string extraction cannot see: this is what keeps a new
     /// analysis from reaching a French Mac in English.
     func testEveryTextThePersonReadsHasItsFrench() throws {
-        let catalogue = Self.repository.appendingPathComponent("Verbinal/Resources/Localizable.xcstrings")
+        let french = try Self.french()
+        let untranslated = AnalysisSchema.texts(of: .standard).filter { (french[$0] ?? "").isEmpty }
+        XCTAssertEqual(untranslated, [], "add their French to Localizable.xcstrings")
+    }
+
+    /// The manual's chapter 17 holds the catalogue's table, in English and in
+    /// French, as the app says it (plan 59): a descriptor changed and its
+    /// chapter not is a failure. `VERBINAL_WRITE_MANUAL=1` writes the tables.
+    func testTheManualChaptersHoldTheCataloguesTable() throws {
+        let french = try Self.french()
+        let languages: [(String, (String) -> String)] = [("en", { $0 }), ("fr", { french[$0] ?? $0 })]
+        for (language, localize) in languages {
+            let url = Self.repository.appendingPathComponent("docs/manual/\(language)/17-spec-viewer.md")
+            let chapter = try String(contentsOf: url, encoding: .utf8)
+            let table = AnalysisSchema.manualTable(.standard, localize: localize)
+            let expected = try XCTUnwrap(AnalysisSchema.replacingManualTable(in: chapter, with: table),
+                                         "\(language): the chapter has no table markers")
+            if ProcessInfo.processInfo.environment["VERBINAL_WRITE_MANUAL"] == "1", expected != chapter {
+                try expected.write(to: url, atomically: true, encoding: .utf8)
+                continue
+            }
+            XCTAssertEqual(chapter, expected, "\(language): the chapter's table is not the catalogue's — run the kit's tests with VERBINAL_WRITE_MANUAL=1")
+        }
+    }
+
+    /// Every key of the app's string catalogue with its French, as the app
+    /// looks a descriptor's texts up; skipped without the app beside the kit.
+    private static func french() throws -> [String: String] {
+        let catalogue = repository.appendingPathComponent("Verbinal/Resources/Localizable.xcstrings")
         guard FileManager.default.fileExists(atPath: catalogue.path) else {
             throw XCTSkip("the app's string catalogue is not beside this checkout of the kit")
         }
         let strings = try XCTUnwrap(
             (try JSONSerialization.jsonObject(with: Data(contentsOf: catalogue)) as? [String: Any])?["strings"] as? [String: Any])
-        let untranslated = AnalysisSchema.texts(of: .standard).filter { text in
-            let entry = strings[text] as? [String: Any]
-            let french = ((entry?["localizations"] as? [String: Any])?["fr"] as? [String: Any])?["stringUnit"] as? [String: Any]
-            return (french?["value"] as? String ?? "").isEmpty
+        return strings.compactMapValues { entry in
+            let unit = (((entry as? [String: Any])?["localizations"] as? [String: Any])?["fr"] as? [String: Any])?["stringUnit"] as? [String: Any]
+            return unit?["value"] as? String
         }
-        XCTAssertEqual(untranslated, [], "add their French to Localizable.xcstrings")
     }
 }
 

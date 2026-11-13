@@ -113,6 +113,11 @@ def run(request, checked=None):
         if unusable:
             return envelope.envelope(analysis, version, "failed", problem=envelope.problem(
                 "needsPackages", f"The compute image needs {', '.join(unusable)}.", input=",".join(unusable)))
+        if analysis in recipes_wrong(checked):
+            # Its own known answer came out wrong here: what it would give cannot be trusted.
+            return envelope.envelope(analysis, version, "failed", problem=envelope.problem(
+                "knownAnswerWrong", f"{analysis}'s own known answer came out wrong on this compute image: "
+                                    f"its results here cannot be trusted. Verify the environment again, or choose another image."))
     workdir = request.get("workdir") or os.getcwd()
     started = time.monotonic()
     env = versions(getattr(recipe, "NEEDS", ()))
@@ -136,13 +141,25 @@ def run(request, checked=None):
     return envelope.envelope(analysis, version, "ok", result=result, env=env, seconds=time.monotonic() - started)
 
 
+def _blamed(checked):
+    """What the check's wrong answers blame, by each case's own word (plan 59 Q1)."""
+    return {blamed for case in checked["knownAnswers"]["cases"] if case["status"] in ("wrong", "error")
+            for blamed in case.get("blames") or known_answers.blames_of(case["name"])}
+
+
 def unusable_needs(checked, needs):
     """The packages of ``needs`` the check found missing, too old or broken,
-    or whose known answer was wrong."""
+    or that a wrong known answer blames."""
     statuses = {p["name"]: p["status"] for p in checked["environment"]["packages"]}
-    wrong = {need for case in checked["knownAnswers"]["cases"] if case["status"] in ("wrong", "error")
-             for need in known_answers.needs_of(case["name"])}
+    wrong = _blamed(checked)
     return [name for name in needs if statuses.get(name) in ("missing", "tooOld", "broken") or name in wrong]
+
+
+def recipes_wrong(checked):
+    """The recipes whose own known answer the check found wrong, in its order."""
+    wrong = _blamed(checked)
+    return [case["name"] for case in checked["knownAnswers"]["cases"]
+            if case["name"] in wrong and recipes.find(case["name"]) is not None]
 
 
 def _check_beside(request, report):

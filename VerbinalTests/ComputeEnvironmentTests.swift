@@ -39,6 +39,23 @@ final class ComputeEnvironmentTests: XCTestCase {
         return text
     }
 
+    /// What a wrong known answer blames (plan 59 Q1), judged as the runner
+    /// judges it, from the fixture both suites read: the case's own word —
+    /// a recipe's wrong answer blames the recipe, never numpy, scipy or astropy.
+    func testAWrongKnownAnswerBlamesWhatItsCaseSaysAsTheRunnerJudgesIt() throws {
+        struct Fixture: Decodable { let needs: [String]; let cases: [JSONValue]; let unusable: [String]; let recipesWrong: [String] }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Verbinal/SpecViewer/Analyses/tests/fixtures/known_answer_blame.json")
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
+        guard case .object(var check) = try JSONDecoder().decode(JSONValue.self, from: Data(Self.liveCheck.utf8)) else {
+            return XCTFail("the live check is an object")
+        }
+        check["knownAnswers"] = .object(["cases": .array(fixture.cases), "passed": .int(0), "failed": .int(0), "skipped": .int(0)])
+        let report = try ComputeEnvReport(check: try JSONEncoder().encode(JSONValue.object(check)), image: image)
+        XCTAssertEqual(report.unusable(fixture.needs), fixture.unusable)
+        XCTAssertEqual(report.recipesWrong, fixture.recipesWrong)
+    }
+
     func testTheLiveAnswerReadsAsItsReport() throws {
         let report = try ComputeEnvReport(check: Data(Self.liveCheck.utf8), image: image)
         XCTAssertEqual(report.source, .session)
@@ -67,6 +84,32 @@ final class ComputeEnvironmentTests: XCTestCase {
         let shadowed = try ComputeEnvReport(check: Data(Self.check("astropy", "shadowed").utf8), image: image)
         XCTAssertEqual(shadowed.unusable(["astropy"]), [], "a shadowed package works, and is said")
         XCTAssertEqual(shadowed.shadowed.map(\.name), ["astropy"])
+    }
+
+    /// Plan 59 Q1: a recipe's wrong known answer blames the recipe, "which
+    /// then says its known answer was wrong" — the runner refused it on the
+    /// session, but the app showed it ready and said nothing before Run.
+    /// Blocked by the one rule every place reads, that analysis alone.
+    func testAnAnalysisWhoseOwnKnownAnswerIsWrongIsBlockedAndSaid() throws {
+        let fit = SpectrumAnalyses.fitLineProfile
+        let stack = try XCTUnwrap(AnalysisCatalog.standard["spec_stack_epochs"])
+        let text = Self.liveCheck.replacingOccurrences(
+            of: #"{"name":"photutils.aperture","status":"ok"}]"#,
+            with: #"{"name":"photutils.aperture","status":"ok"},{"name":"spec_fit_line_profile","status":"wrong","blames":["spec_fit_line_profile"]}]"#)
+        let report = try ComputeEnvReport(check: Data(text.utf8), image: image)
+        XCTAssertEqual(report.block(of: fit), .knownAnswerWrong)
+        XCTAssertNil(report.block(of: stack), "never the analyses beside it, nor their packages")
+
+        let environment = ComputeEnvironment(persistence: nil)
+        environment.record(report)
+        XCTAssertEqual(environment.availability(of: fit, on: image, manifest: manifest), .blocked(.knownAnswerWrong))
+        XCTAssertEqual(environment.availability(of: stack, on: image, manifest: manifest), .ready)
+        XCTAssertFalse(GetReadySheet.readyAnalyses(.verified(report), catalog: .standard).contains { $0.id == fit.id })
+        XCTAssertEqual(report.blocked(AnalysisCatalog.standard.analyses(.canfar)), .init(analyses: 1, packages: [], wrong: [fit.title]))
+        XCTAssertTrue(ComputeEnvTools.sentence(report, descriptors: [fit, stack])
+            .hasSuffix("1 of 2 CANFAR analyses blocked: known answer wrong: \(fit.title)."))
+        XCTAssertEqual(AnalysisBlock.knownAnswerWrong.code, "knownAnswerWrong", "the runner's own code for it")
+        XCTAssertTrue(AnalysisInspector.said(.knownAnswerWrong).contains("known answer"))
     }
 
     /// The chip says nothing of an image until the session is read: at

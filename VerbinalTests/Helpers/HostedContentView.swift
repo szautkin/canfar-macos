@@ -6,6 +6,7 @@
 
 import AppKit
 import SwiftUI
+import XCTest
 @testable import Verbinal
 
 /// The app's window content, shown for real, to see what it offers.
@@ -13,13 +14,13 @@ import SwiftUI
 enum HostedContentView {
     /// The hand-tagged ids `ContentView` shows for `state`, read as an
     /// assistant reads them — once `id` is among them, or after five seconds
-    /// without it.
-    static func pointTargets(_ state: AppState, waitingFor id: String) async throws -> Set<String> {
+    /// without it. The Terms stand accepted, for `test`.
+    static func pointTargets(_ state: AppState, waitingFor id: String, in test: XCTestCase) async throws -> Set<String> {
         try await AXReadable.require()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ContentView().uiWindowPlace(.main).environment(state))
+        window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state))
         window.orderFrontRegardless()
         defer { window.close() }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })

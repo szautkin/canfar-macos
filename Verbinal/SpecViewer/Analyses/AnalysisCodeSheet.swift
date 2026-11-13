@@ -27,6 +27,8 @@ struct AnalysisCodeSheet: View {
     @State private var tab: Tab = .recipe
     @State private var file = ""
     @State private var copied = false
+    /// What storage answered for each folder Show in Storage would open.
+    @State private var found: [String: Found] = [:]
 
     enum Tab: String, CaseIterable, Identifiable {
         case recipe, run, python
@@ -65,7 +67,23 @@ struct AnalysisCodeSheet: View {
             tab = code?.run == nil ? .recipe : request.tab
             file = code?.recipe?.path ?? ""
         }
+        .task(id: currentFolder) {
+            // Only an answer is kept: a check cut short — the sheet's task
+            // cancelled as it settles — is asked again, never left "could
+            // not look" (seen live, 2026-11-12, on a folder that was there).
+            guard let folder = currentFolder, found[folder] != .there, found[folder] != .notThere else { return }
+            found[folder] = .looking
+            let exists = await appState.storageFolderExists(folder)
+            guard !Task.isCancelled else {
+                found[folder] = nil
+                return
+            }
+            found[folder] = Found(exists)
+        }
     }
+
+    /// The folder Show in Storage would open for the page on show.
+    private var currentFolder: String? { code.flatMap(storageFolder) }
 
     private func header(_ code: AnalysisCode) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -117,6 +135,12 @@ struct AnalysisCodeSheet: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                    if let folder = currentFolder, found[folder] == .notThere {
+                        Text(Self.showInStorage(.notThere, recipe: true, signedIn: true).help)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     CodeText(text: shown.text)
                 }
                 if code.run == nil {
@@ -136,11 +160,13 @@ struct AnalysisCodeSheet: View {
             .disabled(shownText(code).isEmpty)
             .pointable("analysisCode.copy")
             if let folder = storageFolder(code) {
+                let show = Self.showInStorage(found[folder] ?? .looking, recipe: tab == .recipe, signedIn: !appState.username.isEmpty)
                 Button("Show in Storage") {
                     appState.showStorageFolder(folder)
                     close()
                 }
-                .disabled(appState.username.isEmpty)
+                .disabled(!show.active)
+                .help(show.help)
                 .pointable("analysisCode.showInStorage")
             }
             if tab == .python, let python = code.run?.python {
@@ -167,6 +193,33 @@ struct AnalysisCodeSheet: View {
         case .recipe: code.files.first { $0.path == file }?.text ?? ""
         case .run: code.run?.record ?? ""
         case .python: code.run?.python ?? ""
+        }
+    }
+
+    /// What storage answered for a folder, as last asked.
+    enum Found: Equatable {
+        case looking, there, notThere
+        /// It could not be asked.
+        case unknown
+
+        init(_ exists: Bool?) {
+            self = switch exists { case true?: .there; case false?: .notThere; case nil: .unknown }
+        }
+    }
+
+    /// Show in Storage: active for a folder storage has, or one it could
+    /// not be asked about; never for one it does not have — the recipe's
+    /// before Verbinal first puts its code there (2026-11-12) — and why.
+    static func showInStorage(_ found: Found, recipe: Bool, signedIn: Bool) -> (active: Bool, help: String) {
+        guard signedIn else { return (false, String(localized: "Sign in to read your CANFAR storage")) }
+        switch found {
+        case .looking: return (false, String(localized: "Looking in your storage…"))
+        case .there: return (true, String(localized: "Opens this folder in Storage"))
+        case .unknown: return (true, String(localized: "Could not look in your storage: it may not be there."))
+        case .notThere:
+            return (false, recipe
+                ? String(localized: "Not in your storage yet: Verbinal puts its analysis code there at the first CANFAR analysis, or with Get Ready for Analyses.")
+                : String(localized: "This run's folder is not in your storage."))
         }
     }
 

@@ -82,6 +82,23 @@ struct ComputeSnapshot: Sendable {
     let configuration: RemoteComputeService.Configuration
     /// Why it is not ready, when it is not.
     var problem: String? = nil
+    /// Whether Verbinal's runner answers on the live session (plan 62).
+    var runner: ComputeRunner = .unknown
+
+    /// The image the live session runs; nil with none live.
+    var liveImage: String? {
+        guard let session, RunCodeContract.isLive(session.status) else { return nil }
+        let image = session.containerImage.trimmingCharacters(in: .whitespaces)
+        return image.isEmpty ? nil : image
+    }
+
+    /// The live session's image and its runner, in a sentence; nil when
+    /// nothing is known of the runner.
+    var runnerSaid: String? {
+        guard let image = liveImage else { return nil }
+        let said = runner.said(image: image)
+        return said.isEmpty ? nil : said
+    }
 }
 
 /// How remote compute moves (plan 38): the platform's look is what it is;

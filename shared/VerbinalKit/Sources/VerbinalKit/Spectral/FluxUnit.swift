@@ -51,11 +51,11 @@ public struct FluxUnit: Sendable, Hashable {
 
     // Named units, in menu order.
     public static let fLambdaCGS = FluxUnit(kind: .perWavelength, scale: 1e7, label: "erg s⁻¹ cm⁻² Å⁻¹")
-    public static let fLambdaSIMicron = FluxUnit(kind: .perWavelength, scale: 1e6, label: "W m⁻² µm⁻¹")
+    public static let fLambdaSIMicron = FluxUnit(kind: .perWavelength, scale: 1e6, label: "W m⁻² μm⁻¹")
     public static let fNuCGS = FluxUnit(kind: .perFrequency, scale: 1e-3, label: "erg s⁻¹ cm⁻² Hz⁻¹")
     public static let jansky = FluxUnit(kind: .perFrequency, scale: 1e-26, label: "Jy")
     public static let milliJansky = FluxUnit(kind: .perFrequency, scale: 1e-29, label: "mJy")
-    public static let microJansky = FluxUnit(kind: .perFrequency, scale: 1e-32, label: "µJy")
+    public static let microJansky = FluxUnit(kind: .perFrequency, scale: 1e-32, label: "μJy")
     public static let nuFnuCGS = FluxUnit(kind: .integrated, scale: 1e-3, label: "erg s⁻¹ cm⁻²")
     public static let nuFnuSI = FluxUnit(kind: .integrated, scale: 1, label: "W m⁻²")
     public static let photonsCGS = FluxUnit(kind: .photonsPerWavelength, scale: 1e14, label: "photons s⁻¹ cm⁻² Å⁻¹")
@@ -72,6 +72,11 @@ public struct FluxUnit: Sendable, Hashable {
     public static let abZeroPoint = 3631e-26
 
     public var isPhysical: Bool { kind != .relative && kind != .other }
+
+    /// A brightness or antenna temperature (K, mK): a radio spectrum's
+    /// intensity, kept as written — no flux without the telescope's beam and
+    /// efficiencies (plan 61).
+    public var isTemperature: Bool { kind == .other && otherDimensions == .temperature }
 
     // MARK: - Reading
 
@@ -108,7 +113,65 @@ public struct FluxUnit: Sendable, Hashable {
            let named = displayUnits.first(where: { $0.kind == kind && abs($0.scale / unit.scale - 1) < 1e-9 }) {
             return named
         }
-        return FluxUnit(kind: kind, scale: unit.scale, perSolidAngle: perSolidAngle, label: label, otherDimensions: nil)
+        return FluxUnit(kind: kind, scale: Self.canonical(unit.scale), perSolidAngle: perSolidAngle, label: label, otherDimensions: nil)
+    }
+
+    /// A size to 12 figures: one unit spelt two ways ("1E-17 erg/cm^2/s/Ang",
+    /// "1e-17 erg / (s cm2 Angstrom)") is multiplied out in two orders, and is
+    /// still one unit.
+    static func canonical(_ scale: Double) -> Double {
+        Double(String(format: "%.12g", scale)) ?? scale
+    }
+
+    // MARK: - Writing
+
+    /// The one text Verbinal writes for this unit (plan 59 1.1) — in a table,
+    /// a run's request, a project — made from what it is, its kind and size,
+    /// never from its label: astropy and this kit read it back as the same
+    /// unit (`unit_texts.json` holds both to it). A relative flux, and one of
+    /// kind `other`, is no unit: a table keeps the file's own text beside it.
+    public var machine: String {
+        switch kind {
+        case .relative, .other: return ""
+        case .abMagnitude: return "mag(AB)"
+        case .perWavelength, .perFrequency, .integrated, .photonsPerWavelength: break
+        }
+        if !perSolidAngle, let named = Self.machineNames.first(where: { $0.unit == self }) { return named.text }
+        guard let base = Self.machineBases[kind] else { return "" }
+        return Self.factor(scale / base.scale) + base.text + (perSolidAngle ? " / sr" : "")
+    }
+
+    /// The units a menu offers, as astropy writes them.
+    static let machineNames: [(unit: FluxUnit, text: String)] = [
+        (.fLambdaCGS, "erg / (s cm2 Angstrom)"), (.fLambdaSIMicron, "W / (m2 um)"), (.fNuCGS, "erg / (s cm2 Hz)"),
+        (.jansky, "Jy"), (.milliJansky, "mJy"), (.microJansky, "uJy"), (.nuFnuCGS, "erg / (s cm2)"), (.nuFnuSI, "W / m2"),
+        (.photonsCGS, "ph / (s cm2 Angstrom)"),
+        // SI by its own name, not as a multiple of a CGS or radio unit.
+        (FluxUnit(kind: .perFrequency, scale: 1, label: "W m⁻² Hz⁻¹"), "W / (m2 Hz)"),
+        (FluxUnit(kind: .perWavelength, scale: 1, label: "W m⁻³"), "W / m3"),
+    ]
+
+    /// Of each kind, the unit any other is written as a multiple of.
+    static let machineBases: [Kind: (text: String, scale: Double)] = [
+        .perWavelength: ("erg / (s cm2 Angstrom)", FluxUnit.fLambdaCGS.scale),
+        .perFrequency: ("Jy", FluxUnit.jansky.scale),
+        .integrated: ("erg / (s cm2)", FluxUnit.nuFnuCGS.scale),
+        .photonsPerWavelength: ("ph / (s cm2 Angstrom)", FluxUnit.photonsCGS.scale),
+    ]
+
+    /// "1e-17 ", "2.5 ", or nothing for 1.
+    static func factor(_ value: Double) -> String {
+        guard value.isFinite, value > 0, abs(value - 1) > 1e-12 else { return "" }
+        let exponent = log10(value)
+        if abs(exponent - exponent.rounded()) < 1e-9 { return "1e\(Int(exponent.rounded())) " }
+        return String(format: "%.12g ", value)
+    }
+
+    /// A unit a project kept, by its machine text (plan 59 Q6) or, as one
+    /// kept before it, by its label — either micro sign.
+    public static func kept(_ text: String) -> FluxUnit? {
+        let mu = text.replacingOccurrences(of: "\u{00B5}", with: "\u{03BC}")
+        return displayUnits.first { $0.machine == text } ?? displayUnits.first { $0.label == mu } ?? parse(text)
     }
 
     // MARK: - Converting

@@ -176,13 +176,14 @@ public struct AnalysisRunner: Sendable {
             }
         }
         return AnalysisCall(runID: runID, descriptor: descriptor, inputs: request.inputs, band: request.band,
-                            parameters: parameters)
+                            parameters: parameters, by: request.by)
     }
 
     // MARK: - The cache key
 
     /// A hash of the analysis, its version, the code that runs it, the
-    /// parameters, the band and each input's identity, choice and checksum;
+    /// parameters, the band and each input's identity, choice, checksum and
+    /// the facts the person said of it;
     /// nil when an input has no checksum, as its data may have changed under
     /// the same name.
     public static func cacheKey(of call: AnalysisCall, code: String? = nil) -> String? {
@@ -196,7 +197,9 @@ public struct AnalysisRunner: Sendable {
             let parameters: [String: JSONValue]
         }
         let keyed = Keyed(analysis: call.descriptor.id, version: call.descriptor.version, code: code,
-                          inputs: call.inputs.map { AnalysisInput(identity: $0.identity, name: "", choice: $0.choice, checksum: $0.checksum) },
+                          inputs: call.inputs.map {
+                              AnalysisInput(identity: $0.identity, name: "", choice: $0.choice, checksum: $0.checksum, facts: $0.facts)
+                          },
                           band: call.band, parameters: call.parameters)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

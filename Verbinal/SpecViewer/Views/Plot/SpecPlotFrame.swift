@@ -60,7 +60,16 @@ struct SpecPlotFrame {
                                     low: display.showUncertainty ? segment.low?.rendering(over: overlap, columns: columns) : nil,
                                     high: display.showUncertainty ? segment.high?.rendering(over: overlap, columns: columns) : nil))
         }
-        let yRange = display.yRange ?? PlotRange.robust(lows: lows, highs: highs) ?? 0...1
+        // Where the spectrum has signal in view, by each order's S/N from its σ: its noisy orders do not set it (plan 59 3.3, U10).
+        let inView = data.spectrum.segments.map { segment in
+            segment.spectral.indices.filter { xRange.contains(segment.spectral[$0]) }
+        }
+        let flux = zip(data.spectrum.segments, inView).map { segment, indices in indices.map { segment.flux[$0] } }
+        let sigma = zip(data.spectrum.segments, inView).map { segment, indices in
+            segment.uncertainty.map { values in indices.map { values[$0] } } ?? []
+        }
+        let yRange = display.yRange ?? PlotRange.signal(segments: flux, uncertainties: sigma)
+            ?? PlotRange.robust(lows: lows, highs: highs) ?? 0...1
         self.size = size
         self.plot = plot
         self.xRange = xRange
@@ -72,8 +81,7 @@ struct SpecPlotFrame {
         spectralUnit = spectrum.spectralUnit
         fluxUnit = spectrum.fluxUnit
         xTitle = xAxis.title(Self.spectralName(spectrum.spectralUnit), unit: spectrum.spectralUnit.label)
-        let fluxName = spectrum.fluxUnit.kind == .relative ? String(localized: "Relative flux") : String(localized: "Flux")
-        yTitle = yAxis.title(fluxName, unit: spectrum.fluxUnit.kind == .relative ? nil : spectrum.fluxUnit.label)
+        yTitle = yAxis.title(Self.fluxName(spectrum), unit: spectrum.fluxUnit.kind == .relative ? nil : spectrum.fluxUnit.label)
     }
 
     private static func collect(_ rendering: SeriesEnvelope.Rendering, into lows: inout [Double], _ highs: inout [Double]) {
@@ -82,6 +90,24 @@ struct SpecPlotFrame {
             for p in points where p.y.isFinite { lows.append(p.y); highs.append(p.y) }
         case .columns(let columns):
             for c in columns.compactMap({ $0 }) { lows.append(c.low); highs.append(c.high) }
+        }
+    }
+
+    /// What the y axis is: a flux, a relative one, or — for a radio
+    /// spectrum in K — the temperature the file says it is on (plan 61).
+    static func fluxName(_ spectrum: Spectrum1D) -> String {
+        if spectrum.fluxUnit.isTemperature { return temperatureName(spectrum.observation.temperatureScale) }
+        return spectrum.fluxUnit.kind == .relative ? String(localized: "Relative flux") : String(localized: "Flux")
+    }
+
+    /// A temperature scale (`TEMPSCAL`) as a radio astronomer names it;
+    /// "Temperature" when the file does not say which — never guessed.
+    static func temperatureName(_ scale: String?) -> String {
+        switch scale?.uppercased().replacingOccurrences(of: " ", with: "") {
+        case "TA*", "TA": String(localized: "Antenna temperature TA*")
+        case "TMB", "TMB*": String(localized: "Main-beam temperature Tmb")
+        case "TR*", "TR": String(localized: "Radiation temperature TR*")
+        default: String(localized: "Temperature")
         }
     }
 

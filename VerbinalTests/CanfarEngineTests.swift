@@ -169,7 +169,7 @@ final class CanfarEngineTests: XCTestCase {
         arc.answer = { request, _ in
             attempts += 1
             return attempts == 1
-                ? .printing(#"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"packageChanged","problem":{"code":"packageChanged","text":"numpy.py is not Verbinal's."}}"#)
+                ? .printing(#"{"analysis":"spec_fit_line_profile","version":"\#(SpectrumAnalyses.fitLineProfile.version)","status":"packageChanged","problem":{"code":"packageChanged","text":"numpy.py is not Verbinal's."}}"#)
                 : .printing(FakeArc.envelope(for: request))
         }
         let outcome = try await runner(engine()).run(request())
@@ -180,7 +180,7 @@ final class CanfarEngineTests: XCTestCase {
 
     func testAFailedRecipeSaysItsSentenceWithItsLogBehindDetails() async {
         arc.answer = { _, _ in
-            .init(status: "ok", stdout: #"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"failed","problem":{"code":"recipeFailed","text":"The analysis stopped: ValueError."}}"#,
+            .init(status: "ok", stdout: #"{"analysis":"spec_fit_line_profile","version":"\#(SpectrumAnalyses.fitLineProfile.version)","status":"failed","problem":{"code":"recipeFailed","text":"The analysis stopped: ValueError."}}"#,
                   stderr: "Traceback (most recent call last):\n  ValueError: bad\n")
         }
         do {
@@ -275,7 +275,7 @@ final class CanfarEngineTests: XCTestCase {
 
     func testWhatTheSessionLacksBlocksTheRunAndAFailedImportMakesTheReportStale() async throws {
         arc.answer = { _, _ in
-            .printing(#"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"failed","problem":{"code":"needsPackages","input":"specutils","text":"The compute image needs specutils."}}"#)
+            .printing(#"{"analysis":"spec_fit_line_profile","version":"\#(SpectrumAnalyses.fitLineProfile.version)","status":"failed","problem":{"code":"needsPackages","input":"specutils","text":"The compute image needs specutils."}}"#)
         }
         do {
             _ = try await runner(engine()).run(request())
@@ -288,7 +288,7 @@ final class CanfarEngineTests: XCTestCase {
         report.packageManifest = package.manifestHash
         environment.record(report)
         arc.answer = { _, _ in
-            .init(stdout: #"{"analysis":"spec_fit_line_profile","version":"1.0.0","status":"failed","problem":{"code":"recipeFailed","text":"The analysis stopped: ImportError: undefined symbol."}}"# + "\n")
+            .init(stdout: #"{"analysis":"spec_fit_line_profile","version":"\#(SpectrumAnalyses.fitLineProfile.version)","status":"failed","problem":{"code":"recipeFailed","text":"The analysis stopped: ImportError: undefined symbol."}}"# + "\n")
         }
         _ = try? await runner(engine()).run(request(), rerun: true)
         XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .stale(report, .importFailed))
@@ -375,6 +375,21 @@ final class CanfarEngineTests: XCTestCase {
         user = ""
         XCTAssertEqual(engine().availability(of: fit), .blocked(.signedOut))
         XCTAssertEqual(engine(package: .some(nil)).availability(of: fit), .blocked(.noEngine(.canfar)))
+    }
+
+    /// A session on which Verbinal's runner does not answer runs nothing: an
+    /// analysis says so, by the image, and is not sent (plan 62; seen live,
+    /// 2026-11-13: a fit waited on openscience:latest).
+    func testASessionWithNoRunnerBlocksItByItsImage() async throws {
+        let fit = SpectrumAnalyses.fitLineProfile
+        let silent = CanfarEngine(compute: compute, files: arc, deployer: AnalysisDeployer(files: arc, package: package!, changes: ChangeLog()),
+                                  environment: environment, username: { [unowned self] in user },
+                                  workplace: { [unowned self] in workplace }, sources: { _, _ in .spectrum(Self.spectrum) },
+                                  products: { _, _ in }, imageNow: { "images.canfar.net/astroai/openscience:latest" },
+                                  runnerSilent: { true }, waitStep: .milliseconds(5))
+        XCTAssertEqual(silent.availability(of: fit), .blocked(.noRunner(image: "openscience:latest")))
+        XCTAssertEqual(AnalysisBlock.noRunner(image: "openscience:latest").code, "noRunner")
+        XCTAssertTrue(AnalysisInspector.said(.noRunner(image: "openscience:latest")).contains("openscience:latest"))
     }
 
     // MARK: - In the app
@@ -479,12 +494,22 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertTrue(arc.uploadOrder.contains("Verbinal-Analysis/HD 1/runs/20261110-100000-0001/inputs/0.fits"))
     }
 
+    /// Plan 59 Q7: the cache key held the package's code and not the Swift
+    /// readers', so a file read differently since — a reader fixed — reused
+    /// the run made on what was read before.
+    func testTheCodeARunIsReusedForHoldsHowItsSpectrumWasRead() async throws {
+        let found = await engine().codeIdentity()
+        let identity = try XCTUnwrap(found)
+        XCTAssertTrue(identity.contains(package.manifestHash), "the recipes' code")
+        XCTAssertTrue(identity.contains("readers \(SpectrumFile.readerVersion)"), "and the readers': \(identity)")
+    }
+
     // MARK: - The package
 
     func testThePackageIsTheBundlesFilesWithTheirManifest() throws {
         // A recipe or a template added is a new version (1.3.0 adds spec_template_redshift, 1.4.0 its F, K and
-        // red-galaxy templates); a released version's files never change.
-        XCTAssertEqual(package.version, "1.4.0")
+        // red-galaxy templates, 1.5.0 plan 59's recipes at 1.1.0); a released version's files never change.
+        XCTAssertEqual(package.version, "1.5.0")
         XCTAssertNotNil(package.files["verbinal_analysis/runner.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/spec_normalize_continuum.py"])
         XCTAssertNotNil(package.files["verbinal_analysis/recipes/__init__.py"])

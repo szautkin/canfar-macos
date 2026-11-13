@@ -14,6 +14,8 @@ import UserNotifications
 // `VerbinalApp.main()` for the normal GUI launch path.
 struct VerbinalApp: App {
     @State private var appState = AppState()
+    /// The Terms of Use acceptance, one for every window.
+    @State private var legal = LegalAgreementService()
 
     #if os(iOS)
     init() {
@@ -25,7 +27,7 @@ struct VerbinalApp: App {
     var body: some Scene {
         #if os(macOS)
         WindowGroup(id: AppWindows.mainID) {
-            ContentView()
+            ContentView(legal: legal)
                 .uiWindowPlace(.main)
                 .environment(appState)
                 .environment(\.locale, appState.locale)
@@ -192,7 +194,7 @@ struct VerbinalApp: App {
         // that iOS would show, and the request came over the Terms gate. It
         // is asked when the person turns reminders on (plan 47 1.4).
         WindowGroup {
-            ContentView()
+            ContentView(legal: legal)
                 .environment(appState)
                 // A FITS file another app sent: the shell opens it in FITS.
                 .onOpenURL { url in appState.pendingFITSURL = url }

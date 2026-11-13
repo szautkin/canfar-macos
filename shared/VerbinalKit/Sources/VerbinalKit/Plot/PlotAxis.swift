@@ -79,6 +79,78 @@ public struct PlotAxis: Sendable, Equatable {
 /// columns' extremes between low and high percentiles, with a margin — a
 /// cosmic ray or a dead pixel does not flatten the spectrum (plan 55).
 public enum PlotRange {
+    /// The flux range where a spectrum has signal (plan 59 3.3, U10): a
+    /// segment — an echelle order — whose signal-to-noise is under 10, or
+    /// under a third of the typical segment's when all are faint, is left
+    /// out; then the robust range of what is left. A segment's S/N is its
+    /// median |flux| / σ where `uncertainties` give σ, else its flux over
+    /// its scatter from one point to the next — not its spread about its
+    /// median: Betelgeuse's deep bands widen an order's spread as much as
+    /// noise does, and its bluest orders, all noise, set the range to
+    /// −0.6…1.7 (seen live, 2026-11-12). A floor of 10, not a share of the
+    /// typical, so that a bright blue end never hides a faint red one. At most
+    /// `sample` points in all enter the range, evenly taken, so a drag stays
+    /// quick. Nil when nothing is finite.
+    public static func signal(segments: [[Double]], uncertainties: [[Double]]? = nil, sample: Int = 24_000,
+                              percentiles: ClosedRange<Double> = 0.5...99.5, margin: Double = 0.06) -> ClosedRange<Double>? {
+        let total = segments.reduce(0) { $0 + $1.count }
+        guard total > 0 else { return nil }
+        let stride = max(1, total / sample)
+        var kept = Array(segments.indices)
+        if segments.filter({ !$0.isEmpty }).count >= 3 {
+            let ratios = segments.indices.map { index in
+                signalToNoise(segments[index], uncertainties.flatMap { index < $0.count ? $0[index] : nil }, stride: stride)
+            }
+            let known = ratios.compactMap { $0 }
+            if !known.isEmpty {
+                let floor = Swift.min(fewestSignalToNoise, median(known) / 3)
+                kept = segments.indices.filter { (ratios[$0] ?? .infinity) >= floor }
+            }
+        }
+        let values = kept.flatMap { index in
+            Swift.stride(from: 0, to: segments[index].count, by: stride).map { segments[index][$0] }.filter(\.isFinite)
+        }
+        guard !values.isEmpty else { return nil }
+        return robust(lows: values, highs: values, percentiles: percentiles, margin: margin)
+    }
+
+    /// The S/N under which a segment is noise, not signal, for the range.
+    static let fewestSignalToNoise = 10.0
+
+    /// A segment's signal-to-noise: the median |flux| / σ over every
+    /// `stride`-th point that has a σ; without one, |median flux| over its
+    /// point-to-point scatter, 1.4826 × median |Δflux| / √2, from at most
+    /// eight runs of 256 points along it — its ends as well as its middle,
+    /// where an order's noise is. Nil with too few points to tell.
+    static func signalToNoise(_ flux: [Double], _ sigma: [Double]?, stride: Int) -> Double? {
+        if let sigma, sigma.count == flux.count {
+            let ratios = Swift.stride(from: 0, to: flux.count, by: stride).compactMap { index -> Double? in
+                let value = flux[index], error = sigma[index]
+                return value.isFinite && error.isFinite && error > 0 ? abs(value) / error : nil
+            }
+            if ratios.count >= 8 { return median(ratios) }
+        }
+        let runs = flux.count <= 8 * 256 ? [flux[...]]
+            : (0..<8).map { run -> ArraySlice<Double> in
+                let start = run * (flux.count - 256) / 7
+                return flux[start..<(start + 256)]
+            }
+        var steps: [Double] = [], values: [Double] = []
+        for run in runs {
+            let finite = run.filter(\.isFinite)
+            values += finite
+            steps += zip(finite.dropFirst(), finite).map { abs($0 - $1) }
+        }
+        guard steps.count >= 8 else { return nil }
+        let noise = 1.4826 * median(steps) / 2.0.squareRoot()
+        return noise > 0 ? abs(median(values)) / noise : .infinity
+    }
+
+    private static func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        return sorted[sorted.count / 2]
+    }
+
     public static func robust(lows: [Double], highs: [Double], percentiles: ClosedRange<Double> = 0.5...99.5,
                               margin: Double = 0.06) -> ClosedRange<Double>? {
         let lo = lows.filter(\.isFinite).sorted(), hi = highs.filter(\.isFinite).sorted()

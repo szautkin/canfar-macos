@@ -19,6 +19,8 @@ final class Analyses {
     let inspector = AnalysisInspectorModel()
     /// The project a run is kept in when none is open (D18); nil: none made.
     var projectForRun: (@MainActor (AnalysisDescriptor, AnalysisRequest) async throws -> SpecProjectStore.Entry?)?
+    /// Keeps a run that failed in the open project, marked (plan 59 2.6).
+    var keepFailed: (@MainActor (SpecProject.Run) async -> Void)?
 
     /// A run, and the project made to keep it when none was open.
     struct Ran: Equatable, Sendable {
@@ -48,7 +50,26 @@ final class Analyses {
         if let descriptor = runner.catalog[request.analysis], descriptor.engine.kind == .canfar {
             made = try await projectForRun?(descriptor, request)
         }
-        return Ran(outcome: try await runner.run(request, rerun: rerun), madeProject: made)
+        do throws(AnalysisFailure) {
+            return Ran(outcome: try await runner.run(request, rerun: rerun), madeProject: made)
+        } catch {
+            let failure = error
+            // A run that was sent and gave no result is kept in sight, with its request (plan 59 2.6); one stopped
+            // waiting for, or never sent, is not a run.
+            if Self.isKept(failure), let descriptor = runner.catalog[request.analysis] {
+                await keepFailed?(SpecProject.Run(failed: request, version: descriptor.version, engine: descriptor.engine.kind,
+                                                  failure: failure, id: AnalysisRunner.runID(), at: Date()))
+            }
+            throw failure
+        }
+    }
+
+    /// Whether a failure is of a run that was sent: kept in the runs list.
+    nonisolated static func isKept(_ failure: AnalysisFailure) -> Bool {
+        switch failure {
+        case .failed, .badResult, .invalidInput: true
+        case .cancelled, .blocked, .unknownAnalysis: false
+        }
     }
 
     /// A made project, as a run's answer says it.
@@ -99,9 +120,13 @@ extension AppState {
                 try await self.specViewer.projects.writeFile(data, path)
             },
             dataURL: { [weak self] in await self?.checkDataURL() }, userSite: files,
-            imageNow: { [weak self] in self?.analysisImageNow ?? "" })
+            imageNow: { [weak self] in self?.analysisImageNow ?? "" },
+            sessionUp: { [weak self] in self?.remoteComputeModel.liveImage != nil },
+            runnerSilent: { [weak self] in self?.remoteComputeModel.runner == .silent })
         let runner = AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
         let analyses = Analyses(runner: runner, canfar: canfar, environment: environment)
+        analyses.inspector.tasks = tasks
+        analyses.keepFailed = { [weak self] entry in await self?.specViewer.projects.keep(failed: entry) }
         analyses.projectForRun = { [weak self] _, request in
             guard let self else { return nil }
             let viewer = self.specViewer
@@ -156,12 +181,14 @@ extension AppState {
     }
 
     /// The spectrum the viewer reads for `input`: its source by identity,
-    /// and the spectrum chosen of the ones it offers.
+    /// the spectrum chosen of the ones it offers, and what the request says
+    /// the person said of it (plan 59 M4) — what its cache key holds, even
+    /// when the person has said otherwise since.
     func analysisSpectrum(_ input: AnalysisInput) -> Spectrum1D? {
         let matches = specViewer.sources.filter { $0.identity == input.identity }
         let source = matches.first { input.choice == nil || $0.chosen == input.choice } ?? matches.first
         guard let source else { return nil }
-        if let choice = input.choice { return source.choices.first { $0.id == choice }?.spectrum ?? source.spectrum }
-        return source.spectrum
+        let asRead = input.choice.flatMap { choice in source.choices.first { $0.id == choice }?.spectrum } ?? source.asRead
+        return asRead?.saying(input.facts ?? SourceFacts())
     }
 }

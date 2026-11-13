@@ -24,6 +24,10 @@ struct GetAnalysisCodeTool: JSONReadTool {
         let version: String
         let package: String
         let packageFolder: String
+        /// Whether `packageFolder` is in the person's storage now; nil when
+        /// storage could not be asked. It is put there at the first CANFAR
+        /// analysis, or by verify_compute_env.
+        let inStorage: Bool?
         let manifestSHA256: String
         /// The file asked for, else the recipe.
         let file: File
@@ -50,7 +54,7 @@ struct GetAnalysisCodeTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_analysis_code",
-        description: "The code of a CANFAR analysis, as Show Code shows it in Spec Viewer. Without `run`: its recipe, the file of Verbinal's package that runs (`~/.verbinal/analysis/<version>/verbinal_analysis/recipes/<id>.py`), with its SHA-256 and the list of the package's other files (`file` reads one). With `run` (an id from list_analysis_runs, in the open project): where its record is, the code sent to the session that started it, the versions it ran with, and `python` — a script calling the recipe's function on the run's own spectrum with its values and seed, which gives the run's numbers. The recipe is read-only: an edited copy in the person's home is deployed again at the next run; the Python is a copy to change, which set_compute_snippet can put in Remote Compute's editor. open_ui \"Analysis Code\" shows the sheet to the person. Read-only.",
+        description: "The code of a CANFAR analysis, as Show Code shows it in Spec Viewer. Without `run`: its recipe, the file of Verbinal's package that runs (`~/.verbinal/analysis/<version>/verbinal_analysis/recipes/<id>.py`), with its SHA-256 and the list of the package's other files (`file` reads one); `inStorage` says whether the package is in the person's storage yet. With `run` (an id from list_analysis_runs, in the open project): where its record is, the code sent to the session that started it, the versions it ran with, and `python` — a script calling the recipe's function on the run's own spectrum with its values and seed, which gives the run's numbers. The recipe is read-only: an edited copy in the person's home is deployed again at the next run; the Python is a copy to change, which set_compute_snippet can put in Remote Compute's editor. open_ui \"Analysis Code\" shows the sheet to the person. Read-only.",
         schema: #"""
         {
           "type": "object",
@@ -94,12 +98,16 @@ extension AppState {
             GetAnalysisCodeTool.Output.Run(id: $0.id, recordAt: $0.recordAt, folder: $0.folder, started: $0.started,
                                            python: $0.python, environment: $0.environment)
         }
+        let inStorage = await storageFolderExists(code.packageFolder)
         return .init(analysis: code.analysis, title: code.title, version: code.version, package: code.package,
-                     packageFolder: code.packageFolder, manifestSHA256: code.manifest,
+                     packageFolder: code.packageFolder, inStorage: inStorage, manifestSHA256: code.manifest,
                      file: .init(path: file.path, sha256: file.sha256, text: file.text),
                      files: code.files.map(\.path), run: run,
-                     note: run == nil
+                     note: (run == nil
                          ? "The recipe as it runs. With `run`, the run's request and its code as Python."
                          : "`python` gives the run's numbers; it reads the run's own input when the project is in storage.")
+                         + (inStorage == false
+                             ? " The package is not in the person's storage yet: it is put there at the first CANFAR analysis, or by verify_compute_env; until then show_storage_folder has nothing to show."
+                             : ""))
     }
 }

@@ -18,17 +18,21 @@ public struct AnalysisInput: Codable, Sendable, Equatable {
     /// The content's checksum. Without one a run is never reused: the same
     /// identity may hold other data by now.
     public var checksum: String?
+    /// What the person said of it (plan 59 M4): sent with it, and part of the
+    /// cache key — a run on what they said is not one on what the file said.
+    public var facts: SourceFacts?
 
-    public init(identity: String, name: String, choice: String? = nil, checksum: String? = nil) {
+    public init(identity: String, name: String, choice: String? = nil, checksum: String? = nil, facts: SourceFacts? = nil) {
         self.identity = identity
         self.name = name
         self.choice = choice
         self.checksum = checksum
+        self.facts = facts?.isEmpty == true ? nil : facts
     }
 }
 
 /// A spectral band, `[lower, upper]`, in `unit` (a FITS/VO unit string).
-public struct AnalysisBand: Codable, Sendable, Equatable {
+public struct AnalysisBand: Codable, Sendable, Hashable {
     public var lower: Double
     public var upper: Double
     public var unit: String
@@ -47,13 +51,16 @@ public struct AnalysisRequest: Sendable, Equatable {
     public var inputs: [AnalysisInput]
     public var band: AnalysisBand?
     public var parameters: [String: JSONValue]
+    /// Who asked for it: kept with the run, never part of its cache key.
+    public var by: MadeBy
 
     public init(analysis: String, inputs: [AnalysisInput], band: AnalysisBand? = nil,
-                parameters: [String: JSONValue] = [:]) {
+                parameters: [String: JSONValue] = [:], by: MadeBy = .person) {
         self.analysis = analysis
         self.inputs = inputs
         self.band = band
         self.parameters = parameters
+        self.by = by
     }
 }
 
@@ -66,6 +73,8 @@ public struct AnalysisCall: Sendable, Equatable {
     public let inputs: [AnalysisInput]
     public let band: AnalysisBand?
     public let parameters: [String: JSONValue]
+    /// Who asked for it.
+    public var by: MadeBy = .person
 }
 
 /// Why an analysis cannot run now, said without language: the person's
@@ -77,6 +86,12 @@ public enum AnalysisBlock: Sendable, Equatable {
     case noComputeImage
     /// The chosen image lacks these, or has them too old.
     case needs([String])
+    /// Its own known answer came out wrong on the chosen image: what it
+    /// would give there cannot be trusted (plan 59 Q1).
+    case knownAnswerWrong
+    /// The compute session runs this image, on which Verbinal's runner does
+    /// not answer: nothing sent to it would run (plan 62).
+    case noRunner(image: String)
     /// No engine of its kind is set up in this build.
     case noEngine(AnalysisDescriptor.Kind)
 
@@ -85,6 +100,8 @@ public enum AnalysisBlock: Sendable, Equatable {
         case .signedOut: "signedOut"
         case .noComputeImage: "noComputeImage"
         case .needs: "needsPackages"
+        case .knownAnswerWrong: "knownAnswerWrong"
+        case .noRunner: "noRunner"
         case .noEngine: "noEngine"
         }
     }
@@ -94,6 +111,8 @@ public enum AnalysisBlock: Sendable, Equatable {
         case .signedOut: "It runs on CANFAR: sign in first."
         case .noComputeImage: "It runs on CANFAR: choose a compute image in Settings ▸ AI Compute first."
         case .needs(let packages): "The compute image needs \(packages.joined(separator: ", ")): Get Ready for Analyses."
+        case .knownAnswerWrong: "Its own known answer came out wrong on this compute image: its results there cannot be trusted. Get Ready for Analyses to check again, or choose another image."
+        case .noRunner(let image): "The compute session runs \(image), and Verbinal's runner does not answer on it: nothing sent there runs. Choose an image with the runner in Settings ▸ AI Compute, then stop the session."
         case .noEngine(let kind): "This build of Verbinal cannot run \(kind.rawValue) analyses."
         }
     }
@@ -163,6 +182,9 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
     public let startedAt: Date
     public let finishedAt: Date
     public let envelope: AnalysisEnvelope
+    /// Who asked for it — the person or an assistant, its author; nil in a
+    /// run kept before it was said (2026-11-12).
+    public let by: MadeBy?
 
     /// As a project keeps it, `runs/<id>/run.json`: dates as ISO 8601 to the
     /// millisecond, keys sorted, for a person or a script to read.
@@ -209,5 +231,6 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
         self.startedAt = startedAt
         self.finishedAt = finishedAt
         self.envelope = envelope
+        by = call.by
     }
 }

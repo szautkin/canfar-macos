@@ -49,41 +49,100 @@ struct AnalysisInspector: View {
         .background(Color.accentColor.opacity(0.12))
     }
 
+    /// The pane in three parts (plan 59 3.1, U6): it was one scroll of some
+    /// 2000 pt in 700, and Run was below the fold.
     private func inspector(_ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
-        ScrollViewReader { reader in
-            form(of: analyses, model)
-                // A result lands below the form, out of sight: the run seemed to
-                // have come back to where it began (the person, 2026-11-10).
-                .onChange(of: model.shown?.id) { _, shown in
-                    guard shown != nil else { return }
-                    Task { @MainActor in
-                        withAppAnimation(AppMotion.quick, reduceMotion: reduceMotion) {
-                            reader.scrollTo(Self.resultPlace, anchor: .top)
-                        }
-                    }
-                }
+        VStack(spacing: 0) {
+            Picker("Part", selection: Bindable(model).part) {
+                Text("Analysis").tag(AnalysisInspectorModel.Part.analysis)
+                Text("Result").tag(AnalysisInspectorModel.Part.result)
+                Text("Runs").tag(AnalysisInspectorModel.Part.runs)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .pointable("spec.analyses.part")
+            Divider()
+            switch model.part {
+            case .analysis: analysisPart(analyses, model)
+            case .result: resultPart(analyses, model)
+            case .runs: runsPart(analyses, model)
+            }
         }
     }
 
-    private func form(of analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+    /// The analyses, or the chosen one's row; its form; Run at the foot.
+    @ViewBuilder
+    private func analysisPart(_ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+        let descriptor = model.chosen.flatMap { analyses.runner.catalog[$0] }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                list(analyses, model)
-                if let id = model.chosen, let descriptor = analyses.runner.catalog[id] {
+                if let descriptor, !model.listOpen {
+                    chosenRow(descriptor, model)
+                } else {
+                    list(analyses, model)
+                }
+                if let descriptor {
                     Divider()
                     form(descriptor, analyses, model)
                 }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if let descriptor {
+            Divider()
+            footer(descriptor, analyses, model)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.bar)
+        }
+    }
+
+    /// The chosen analysis, folded to one row that opens the list again.
+    private func chosenRow(_ descriptor: AnalysisDescriptor, _ model: AnalysisInspectorModel) -> some View {
+        Button { model.listOpen = true } label: {
+            HStack(spacing: 8) {
+                ChoiceMark(chosen: true)
+                Text(Analyses.said(descriptor.title)).fontWeight(.semibold)
+                Spacer()
+                Text("Other Analyses…").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(ChoiceRowStyle(chosen: true))
+        .help("Choose another analysis")
+        .pointable("spec.analyses.chosen")
+    }
+
+    @ViewBuilder
+    private func resultPart(_ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+        ScrollView {
+            Group {
                 if let run = model.shown, let descriptor = analyses.runner.catalog[run.analysis] {
-                    Divider()
-                    AnalysisResultView(run: run, descriptor: descriptor,
-                                       madeProject: model.shownMadeProject)
+                    AnalysisResultView(run: run, descriptor: descriptor, madeProject: model.shownMadeProject)
                         .id(Self.resultPlace)
+                } else {
+                    Text("No result yet: run an analysis, or pick one of the project's runs.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                // Signed out with nothing to run here, the one line above is all (D15).
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func runsPart(_ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+        ScrollView {
+            Group {
+                // Signed out with nothing to run here, the one line in the list is all (D15).
                 if !appState.username.isEmpty || !analyses.runner.catalog.analyses(.native).isEmpty
                     || appState.specViewer.projects.open?.project.runs.isEmpty == false {
-                    Divider()
                     AnalysisRunsSection(model: model)
+                } else {
+                    Text("Runs are kept in a project, once you sign in to run analyses on CANFAR.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
             .padding(14)
@@ -160,6 +219,8 @@ struct AnalysisInspector: View {
         case .signedOut: String(localized: "Sign in to run it.")
         case .noComputeImage: String(localized: "Choose a compute image first: Get Ready for Analyses.")
         case .needs(let packages): String(localized: "The compute image needs \(packages.joined(separator: ", ")).")
+        case .knownAnswerWrong: String(localized: "Its own known answer came out wrong on this compute image: Get Ready to check again, or choose another image.")
+        case .noRunner(let image): String(localized: "Your compute session runs \(image), on which Verbinal's runner does not answer: choose an image with it in Settings ▸ AI Compute, then stop the session.")
         case .noEngine: String(localized: "This build cannot run it.")
         }
     }
@@ -169,7 +230,6 @@ struct AnalysisInspector: View {
     @ViewBuilder
     private func form(_ descriptor: AnalysisDescriptor, _ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
         let viewer = appState.specViewer
-        let availability = analyses.availabilityNow(of: descriptor)
         let problems = model.problems(of: descriptor)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -198,26 +258,72 @@ struct AnalysisInspector: View {
                                        suggested: model.isSuggested(parameter, in: descriptor.id),
                                        revision: model.suggestionRevision)
             }
+        }
+        // A band selected, or the count changed: the suggestion follows.
+        .task(id: Self.suggestionKey(descriptor, viewer, model)) { Self.suggest(descriptor, viewer, model) }
+    }
+
+    /// The form's foot, always in sight: Run, what it lacks, where a run is,
+    /// and the last failure (plan 59 3.1).
+    @ViewBuilder
+    private func footer(_ descriptor: AnalysisDescriptor, _ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
+        let viewer = appState.specViewer
+        let availability = analyses.availabilityNow(of: descriptor)
+        let problems = model.problems(of: descriptor)
+        let cautions = model.cautions(of: Self.setup(descriptor, appState))
+        VStack(alignment: .leading, spacing: 8) {
+            // What can be known before the run, with what can be done about it, in sight with Run (plan 59 M2).
+            if !cautions.isEmpty {
+                ScrollView {
+                    AnalysisNotesBlock(notes: cautions.enumerated().map { index, caution in
+                        .init(id: "\(index).\(caution.code).\(caution.source ?? "")", text: Analyses.said(caution, analysis: descriptor.id),
+                              remedies: caution.remedies)
+                    }, analysis: descriptor.id, place: "spec.analyses.caution") { remedy in
+                        if AnalysisRemedies.apply(remedy, to: descriptor, in: appState) { run(descriptor) }
+                    }
+                }
+                .frame(maxHeight: cautions.count > 2 ? 200 : nil)
+                .fixedSize(horizontal: false, vertical: cautions.count <= 2)
+            }
             runRow(descriptor, availability: availability, ready: Self.missing(descriptor, viewer, model, problems) == nil, model)
             if let missing = Self.missing(descriptor, viewer, model, problems) {
                 Text(missing).font(.caption).foregroundStyle(.secondary)
             }
             switch model.running {
             case .working:
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text(descriptor.engine.kind == .canfar ? String(localized: "Running on your compute session…")
-                                                            : String(localized: "Running…"))
+                // Where it is, and for how long (plan 59 2.5, U7).
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(model.step.map(AnalysisInspectorModel.said) ?? String(localized: "Running…"))
+                        if let since = model.runSince {
+                            Text(Self.elapsed(since, context.date)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .font(.callout)
-            case .failed(let problem, _) where problem.kind != .cancelled:
-                InlineErrorLabel(message: problem.message, retry: problem.retry ? { run(descriptor) } : nil)
+                .pointable("spec.analyses.progress")
             default:
                 EmptyView()
             }
+            // The last failure stays in sight until it runs again (plan 59 2.6, U7).
+            if let failure = model.lastFailure, failure.analysis == descriptor.id, !model.running.isWorking {
+                VStack(alignment: .leading, spacing: 4) {
+                    InlineErrorLabel(message: failure.problem.message, retry: failure.problem.retry ? { run(descriptor) } : nil)
+                    if let details = failure.details, !details.isEmpty {
+                        DisclosureGroup("Details") {
+                            ScrollView {
+                                Text(details).font(.caption.monospaced()).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxHeight: 160)
+                        }
+                        .font(.caption)
+                        .pointable("spec.analyses.failure.details")
+                    }
+                }
+            }
         }
-        // A band selected, or the count changed: the suggestion follows.
-        .task(id: Self.suggestionKey(descriptor, viewer, model)) { Self.suggest(descriptor, viewer, model) }
     }
 
     /// What it runs on (plan 55 2.10): the spectrum selected, for an
@@ -288,18 +394,45 @@ struct AnalysisInspector: View {
         }
     }
 
+    /// The band row decides (plan 59 2.8, U5, A9): an analysis that needs a
+    /// band runs on the one selected; one that may take one runs on the whole
+    /// spectrum until the person chooses "This band" — a band left selected
+    /// does not narrow it without a word (the caution above Run says it).
+    @ViewBuilder
     private func bandRow(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel) -> some View {
-        LabeledContent("Band") {
-            if let band = viewer.display.band, let unit = viewer.shownSpectralUnit {
-                Text("\(AnalysisTools.number(band.lowerBound))–\(AnalysisTools.number(band.upperBound)) \(unit.label)")
-            } else {
-                HStack(spacing: 6) {
-                    Text(descriptor.inputs.band == .required ? String(localized: "Needed") : String(localized: "The whole spectrum"))
-                        .foregroundStyle(.secondary)
-                    Button("Select Band") { viewer.plotTool = .band }
-                        .controlSize(.small)
-                        .help("Drag over the plot to select the band, or ⌘-drag with any tool")
-                        .pointable("spec.analyses.selectBand")
+        let model = appState.analyses.inspector
+        let selected = viewer.display.band.flatMap { band in viewer.shownSpectralUnit.map { (band, $0) } }
+        let selectButton = Button("Select Band") { viewer.plotTool = .band }
+            .controlSize(.small)
+            .help("Drag over the plot to select the band, or ⌘-drag with any tool")
+            .pointable("spec.analyses.selectBand")
+        if descriptor.inputs.band == .required {
+            LabeledContent("Band") {
+                if let (band, unit) = selected {
+                    Text("\(AnalysisTools.number(band.lowerBound))–\(AnalysisTools.number(band.upperBound)) \(unit.label)")
+                } else {
+                    HStack(spacing: 6) {
+                        Text("Needed").foregroundStyle(.secondary)
+                        selectButton
+                    }
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Band", selection: Binding(get: { model.usesBand(descriptor) && selected != nil },
+                                                  set: { model.setUsesBand($0, in: descriptor.id) })) {
+                    Text("The whole spectrum").tag(false)
+                    Text("This band").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .disabled(selected == nil && !model.usesBand(descriptor))
+                .help(selected == nil ? String(localized: "Select a band on the plot to run on it alone") : "")
+                .pointable("spec.analyses.bandChoice")
+                if let (band, unit) = selected {
+                    Text("Selected: \(AnalysisTools.number(band.lowerBound))–\(AnalysisTools.number(band.upperBound)) \(unit.label)")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    selectButton
                 }
             }
         }
@@ -338,6 +471,12 @@ struct AnalysisInspector: View {
                     .pointable("spec.analyses.getReady", opens: "Get Ready for Analyses")
             }
         }
+    }
+
+    /// "0:42", "1:05": the time a run has taken so far.
+    static func elapsed(_ since: Date, _ now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(since)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     /// What the form still lacks, said; nil when it can run.
@@ -400,7 +539,7 @@ struct AnalysisInspector: View {
     static func peaks(_ viewer: SpecViewerModel, count: Int) -> [Double]? {
         guard let spectrum = viewer.selected?.spectrum, let band = viewer.display.band, let shown = viewer.shownSpectralUnit,
               let range = try? CanfarEngine.range(of: AnalysisBand(lower: band.lowerBound, upper: band.upperBound,
-                                                                   unit: UnitText.machine(shown.label)),
+                                                                   unit: shown.machine),
                                                   in: spectrum.spectralUnit) else { return nil }
         let found = spectrum.strongestDepartures(in: range, count: count).compactMap {
             SpectralUnit.convert($0, from: spectrum.spectralUnit, to: shown)
@@ -410,31 +549,48 @@ struct AnalysisInspector: View {
 
     // MARK: - Run
 
-    /// Runs the chosen analysis as its tool would: the same request, the
-    /// same runner. `again` runs it even when the same run is kept.
-    /// What Run sends. Pressed, it always runs (the person, 2026-11-10: it
-    /// showed an earlier result instead, and looked as if nothing happened);
-    /// earlier runs are in the runs table. An assistant's call may reuse one.
-    static func runArguments(_ descriptor: AnalysisDescriptor, _ state: AppState) -> [String: JSONValue] {
+    /// What the form sets up (plan 59 0.1): the spectrum selected, or the
+    /// sources ticked; the band selected; the values set — typed, never as a
+    /// tool's arguments.
+    static func setup(_ descriptor: AnalysisDescriptor, _ state: AppState) -> AnalysisSetup {
+        let viewer = state.specViewer
         let model = state.analyses.inspector
-        var parameters = model.parameters(of: descriptor.id)
-        parameters["rerun"] = .bool(true)
         let inputs = descriptor.inputs
-        if inputs.data != .spectrum || inputs.count.upperBound > 1 {
-            let ids = AppState.openSources(of: inputs.data, in: state.specViewer).map(\.id)
-            parameters["sources"] = .array(model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound)
-                .map { .string($0.uuidString) })
+        let open = AppState.openSources(of: inputs.data, in: viewer)
+        let sources: [AppState.OpenSource]
+        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
+            sources = open.filter { $0.id == viewer.selected?.id }
+        } else {
+            sources = model.sources(of: descriptor.id, among: open.map(\.id), upTo: inputs.count.upperBound)
+                .compactMap { id in open.first { $0.id == id } }
         }
-        return parameters
+        return AnalysisSetup(descriptor: descriptor, sources: sources,
+                             band: model.usesBand(descriptor) ? viewer.selectedBand : nil,
+                             parameters: model.parameters(of: descriptor.id), selected: viewer.selectedBand)
     }
 
-    private func run(_ descriptor: AnalysisDescriptor) {
-        let state = appState
+    /// Pressed, Run always runs (the person, 2026-11-10: it showed an earlier
+    /// result instead, and looked as if nothing happened); earlier runs are
+    /// in the runs table. An assistant's call may reuse one.
+    static let runsAgain = true
+
+    /// What Run sends, or why it cannot, said as the form says it: what the
+    /// form lacks, else the core's refusal.
+    static func request(_ descriptor: AnalysisDescriptor, _ state: AppState) async throws -> AnalysisRequest {
         let model = state.analyses.inspector
-        let parameters = Self.runArguments(descriptor, state)
-        model.start {
-            let request = try await state.prepareAnalysis(descriptor, parameters)
-            return try await state.analyses.run(request.request, rerun: request.rerun)
+        if let missing = missing(descriptor, state.specViewer, model, model.problems(of: descriptor)) {
+            throw Problem(.refused, missing, retry: false)
+        }
+        return try await state.analysisRequest(setup(descriptor, state))
+    }
+
+    private func run(_ descriptor: AnalysisDescriptor) { Self.run(descriptor, in: appState) }
+
+    /// Run, as pressed: the form's request, run again even when kept.
+    static func run(_ descriptor: AnalysisDescriptor, in state: AppState) {
+        state.analyses.inspector.start {
+            let request = try await Self.request(descriptor, state)
+            return try await state.analyses.run(request, rerun: Self.runsAgain)
         }
     }
 }

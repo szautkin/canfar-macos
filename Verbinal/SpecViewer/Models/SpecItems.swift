@@ -38,12 +38,17 @@ struct SpecPhotometry: Identifiable, Equatable {
     let url: URL
     let identity: String
     let table: PhotometryTable
+    /// What the person said of it (plan 59 M4): its magnitudes' system.
+    var facts: SourceFacts
+    /// Who said it: the person, or an assistant, its author (2026-11-12).
+    var factsBy: [SourceFacts.Name: MadeBy] = [:]
 
-    init(url: URL, identity: String, table: PhotometryTable, id: UUID = UUID()) {
+    init(url: URL, identity: String, table: PhotometryTable, facts: SourceFacts = SourceFacts(), id: UUID = UUID()) {
         self.id = id
         self.url = url
         self.identity = identity
         self.table = table
+        self.facts = facts
     }
 
     var title: String { url.deletingPathExtension().lastPathComponent }

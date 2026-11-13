@@ -109,7 +109,8 @@ struct SpecViewerRootView: View {
             switch model.plotState {
             case .ready(let plot) where plot.sourceID == model.selected?.id:
                 SpectrumPlotView(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected,
-                                 markLine: { actions.markLine(at: $0, text: $1) }, removeMark: { actions.remove($0) })
+                                 markLine: { actions.markLine(at: $0, text: $1) }, removeMark: { actions.remove($0) },
+                                 result: appState.resultOverlay)
                     .padding(.trailing, 4)
                 Divider()
                 SpectrumOverview(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected)
@@ -151,7 +152,8 @@ struct SpecViewerRootView: View {
                 SpecItemFacts.photometry(photometry)
             } else if let source = model.selected {
                 let actions = marks
-                SpecSourceDetail(source: source, focus: actions.selected, choose: { model.choose($0, of: source.id) }) {
+                SpecSourceDetail(source: source, focus: actions.selected, choose: { model.choose($0, of: source.id) },
+                                 say: { model.setFacts($0, of: source.id) }) {
                     SpecMarksSection(filter: Bindable(model).display.markFilter, list: actions.list,
                                      unit: model.shownSpectralUnit ?? source.spectrum?.spectralUnit ?? .angstroms,
                                      selected: actions.selected, elsewhere: actions.elsewhere(),
@@ -232,9 +234,16 @@ struct SpecViewerRootView: View {
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     .accessibilityHidden(true)
-                Text(problem.message).font(.callout).lineLimit(2)
+                Text(problem.message).font(.callout).lineLimit(3)
                 Spacer()
-                Button("Dismiss") { model.document.send(.close) }
+                if let remedy = model.openRemedy {
+                    // What the file does not say, the person can (plan 59 1.5).
+                    Button("These Magnitudes Are AB") { Task { await model.openItem(remedy.url, said: remedy.facts) } }
+                        .buttonStyle(.bordered)
+                        .help("Opens it, its magnitudes taken as AB on your word: shown as said by you")
+                        .pointable("spec.open.magnitudesAB")
+                }
+                Button("Dismiss") { model.openRemedy = nil; model.document.send(.close) }
                     .buttonStyle(.borderless)
             }
             .padding(12)
@@ -257,24 +266,30 @@ private struct SpecSourcesList: View {
             Divider()
             List(selection: $model.selectedID) {
                 if !model.sources.isEmpty {
-                    Section(model.images.isEmpty && model.photometry.isEmpty ? "Sources" : "Spectra") {
+                    Section {
                         ForEach(model.sources) { source in
                             row(source.id, title: source.title, detail: source.listDetail, file: source.url)
                         }
+                    } header: {
+                        Self.header(model.images.isEmpty && model.photometry.isEmpty ? "Sources" : "Spectra")
                     }
                 }
                 if !model.images.isEmpty {
-                    Section("Images") {
+                    Section {
                         ForEach(model.images) { image in
                             row(image.id, title: image.title, detail: image.listDetail, file: image.url)
                         }
+                    } header: {
+                        Self.header("Images")
                     }
                 }
                 if !model.photometry.isEmpty {
-                    Section("Photometry") {
+                    Section {
                         ForEach(model.photometry) { table in
                             row(table.id, title: table.title, detail: table.listDetail, file: table.url)
                         }
+                    } header: {
+                        Self.header("Photometry")
                     }
                 }
             }
@@ -282,7 +297,7 @@ private struct SpecSourcesList: View {
             Divider()
             HStack {
                 Button { Task { await model.openWithPicker() } } label: {
-                    Label("Open…", systemImage: "plus")
+                    Label("Open…", systemImage: "plus").hitArea()
                 }
                 .buttonStyle(.borderless)
                 .help("A spectrum, an image or photometry: a FITS file, or a CSV or ECSV table")
@@ -291,6 +306,12 @@ private struct SpecSourcesList: View {
             }
             .padding(8)
         }
+    }
+
+    /// A kind's heading in the list, as tall as any target there (plan 59
+    /// 3.4): read as a row by the accessibility tree, it was 19 pt.
+    private static func header(_ title: LocalizedStringKey) -> some View {
+        Text(title).frame(minHeight: 20)
     }
 
     /// One source of any kind: selected by its id, closed from its menu, its

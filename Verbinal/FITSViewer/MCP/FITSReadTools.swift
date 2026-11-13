@@ -17,6 +17,8 @@ struct GetFITSHeaderTool: JSONReadTool {
         let downloaded_observation_id: String
         var hduIndex: Int?
         var keywords: [String]?
+        /// One of the record's files on this Mac, by name; left out, its main file (plan 61 T4).
+        var file: String?
     }
 
     struct Output: Encodable, Sendable {
@@ -34,7 +36,7 @@ struct GetFITSHeaderTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_fits_header",
-        description: "Return FITS header cards for one HDU of a previously-downloaded observation. Argument is the `downloaded_observation_id` (UUID from `list_downloaded_observations`), NOT a `publisher_id` — the file must already be on disk. Call `download_observation` first if you don't have a local copy. Defaults to the first image HDU. `keywords` returns only the cards whose keyword starts with one of them (`[\"NAXIS\", \"CRVAL\", \"DATE-OBS\"]`); blank cards are never returned.",
+        description: "Return FITS header cards for one HDU of a previously-downloaded observation. Argument is the `downloaded_observation_id` (UUID from `list_downloaded_observations`), NOT a `publisher_id` — the file must already be on disk. Call `download_observation` first if you don't have a local copy. `file` names one of the record's files on this Mac — one fetched by name, as open_spectrum's `file` does; left out, its main file, and a record that keeps none says which it has. Defaults to the first image HDU. `keywords` returns only the cards whose keyword starts with one of them (`[\"NAXIS\", \"CRVAL\", \"DATE-OBS\"]`); blank cards are never returned.",
         schema: #"""
         {
           "type": "object",
@@ -42,7 +44,8 @@ struct GetFITSHeaderTool: JSONReadTool {
           "properties": {
             "downloaded_observation_id": { "type": "string" },
             "hduIndex": { "type": "integer", "minimum": 0 },
-            "keywords": { "type": "array", "items": { "type": "string" }, "description": "Keywords or their prefixes, any case" }
+            "keywords": { "type": "array", "items": { "type": "string" }, "description": "Keywords or their prefixes, any case" },
+            "file": { "type": "string", "description": "One of the record's files on this Mac, by name (list_downloaded_observations lists them); left out, its main file." }
           },
           "additionalProperties": false
         }
@@ -60,10 +63,10 @@ struct GetFITSHeaderTool: JSONReadTool {
 
     /// Closure resolves the observation id (full UUID or unique hex
     /// prefix) to a *security-scoped* FITSFile snapshot.
-    let resolve: @Sendable (_ id: String) async throws -> ResolvedFITS?
+    let resolve: @Sendable (_ id: String, _ file: String?) async throws -> ResolvedFITS?
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        guard let resolved = try await resolve(args.downloaded_observation_id) else {
+        guard let resolved = try await resolve(args.downloaded_observation_id, args.file) else {
             throw ToolFailureReason.observationNotFound(id: args.downloaded_observation_id, localPath: nil)
         }
         let hduIndex: Int
@@ -102,6 +105,8 @@ struct GetFITSSpectrumTool: JSONReadTool {
         var downloaded_observation_id: String?
         var hduIndex: Int?
         var maxPoints: Int?
+        /// One of the record's files on this Mac, by name; left out, its main file (plan 61 T4).
+        var file: String?
     }
 
     /// Which table of which file, and what it holds.
@@ -131,18 +136,22 @@ struct GetFITSSpectrumTool: JSONReadTool {
         let fluxRange: [Double]?
         /// Per segment, each point the mean of its stretch: [wavelength, flux] or [wavelength, flux, error].
         let segments: [[[Double]]]?
+        /// Fewer points were asked for than there are segments: one list
+        /// across them, by place on the axis (plan 61 T5).
+        var merged: Bool?
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_fits_spectrum",
-        description: "Read the spectrum a FITS table holds — an HST `_x1d`, a JWST `x1d`, an SDSS coadd — as the FITS viewer plots it: its wavelength, flux and error columns with their units, ranges, and the points binned to `maxPoints` (default 200), one list per segment (a table of arrays has a segment per row, an echelle order each). Pass `downloaded_observation_id` for a file in Research, or nothing for the file in the active FITS tab. A table with no spectrum answers `isSpectrum: false` and its columns. Read-only.",
+        description: "Read the spectrum a FITS table holds — an HST `_x1d`, a JWST `x1d`, an SDSS coadd — as the FITS viewer plots it: its wavelength, flux and error columns with their units, ranges, and the points binned to at most `maxPoints` (default 200), never more: one list per segment (a table of arrays has a segment per row, an echelle order each) while `maxPoints` is at least the number of segments, else one list across them by place on the axis (`merged: true`); each point's error is the mean's. Pass `downloaded_observation_id` for a file in Research — with `file` for one of its files by name, else its main file — or nothing for the file in the active FITS tab. A table with no spectrum answers `isSpectrum: false` and its columns. Read-only.",
         schema: #"""
         {
           "type": "object",
           "properties": {
             "downloaded_observation_id": { "type": "string", "description": "A Research record's id; left out, the active FITS tab." },
             "hduIndex": { "type": "integer", "minimum": 0, "description": "The table HDU; left out, the first table with a spectrum." },
-            "maxPoints": { "type": "integer", "minimum": 2, "maximum": 4000 }
+            "maxPoints": { "type": "integer", "minimum": 2, "maximum": 4000 },
+            "file": { "type": "string", "description": "One of the record's files on this Mac, by name (list_downloaded_observations lists them); left out, its main file." }
           },
           "additionalProperties": false
         }
@@ -153,17 +162,18 @@ struct GetFITSSpectrumTool: JSONReadTool {
     static let tableShown = "The active FITS tab shows a table, not an image — get_fits_spectrum reads it"
 
     /// The table asked for, from a Research record or the active tab.
-    let read: @Sendable (_ observationID: String?, _ hduIndex: Int?) async throws -> Table
+    let read: @Sendable (_ observationID: String?, _ file: String?, _ hduIndex: Int?) async throws -> Table
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        let table = try await read(args.downloaded_observation_id, args.hduIndex)
+        let table = try await read(args.downloaded_observation_id, args.file, args.hduIndex)
         guard let spectrum = table.content.spectrum else {
             guard case .columns(let columns) = table.content else { throw ToolFailureReason.backendError("no table") }
             return Output(file: table.file, hduIndex: table.hduIndex, isSpectrum: false, columns: columns,
                           wavelengthColumn: nil, wavelengthUnit: nil, fluxColumn: nil, fluxUnit: nil, errorColumn: nil,
                           segmentCount: nil, pointCount: nil, wavelengthRange: nil, fluxRange: nil, segments: nil)
         }
-        let points = spectrum.binned(maxPoints: min(max(args.maxPoints ?? 200, 2), 4000))
+        let maxPoints = min(max(args.maxPoints ?? 200, 2), 4000)
+        let points = spectrum.binned(maxPoints: maxPoints)
         return Output(
             file: table.file, hduIndex: table.hduIndex, isSpectrum: true, columns: nil,
             wavelengthColumn: spectrum.wavelengthColumn, wavelengthUnit: spectrum.wavelengthUnit,
@@ -172,7 +182,8 @@ struct GetFITSSpectrumTool: JSONReadTool {
             segmentCount: spectrum.segments.count, pointCount: spectrum.pointCount,
             wavelengthRange: spectrum.wavelengthRange.map { [$0.lowerBound, $0.upperBound] },
             fluxRange: spectrum.fluxRange.map { [$0.lowerBound, $0.upperBound] },
-            segments: points.map { $0.map { p in [p.wavelength, p.flux] + (p.error.map { [$0] } ?? []) } })
+            segments: points.map { $0.map { p in [p.wavelength, p.flux] + (p.error.map { [$0] } ?? []) } },
+            merged: spectrum.binsMerge(maxPoints: maxPoints))
     }
 }
 
@@ -183,6 +194,8 @@ struct GetFITSWCSTool: JSONReadTool {
     struct Args: Decodable, Sendable {
         let downloaded_observation_id: String
         var hduIndex: Int?
+        /// One of the record's files on this Mac, by name; left out, its main file (plan 61 T4).
+        var file: String?
     }
 
     struct Output: Encodable, Sendable {
@@ -206,21 +219,22 @@ struct GetFITSWCSTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_fits_wcs",
-        description: "Return parsed WCS (CRPIX/CRVAL, projection, pixel scale, north angle, parity flip) for one HDU of a previously-downloaded observation. Argument is the `downloaded_observation_id` UUID, not a `publisher_id` — file must already be on disk. Without `hduIndex` it reads the HDU on screen when the file is open in the FITS Viewer, otherwise the first HDU with a WCS (an HST file's primary HDU has none); `hduChosenBy` says which.",
+        description: "Return parsed WCS (CRPIX/CRVAL, projection, pixel scale, north angle, parity flip) for one HDU of a previously-downloaded observation. Argument is the `downloaded_observation_id` UUID, not a `publisher_id` — file must already be on disk; `file` names one of the record's files on this Mac, else its main file is read. Without `hduIndex` it reads the HDU on screen when the file is open in the FITS Viewer, otherwise the first HDU with a WCS (an HST file's primary HDU has none); `hduChosenBy` says which.",
         schema: #"""
         {
           "type": "object",
           "required": ["downloaded_observation_id"],
           "properties": {
             "downloaded_observation_id": { "type": "string" },
-            "hduIndex": { "type": "integer", "minimum": 0 }
+            "hduIndex": { "type": "integer", "minimum": 0 },
+            "file": { "type": "string", "description": "One of the record's files on this Mac, by name (list_downloaded_observations lists them); left out, its main file." }
           },
           "additionalProperties": false
         }
         """#
     )
 
-    let resolve: @Sendable (_ id: String) async throws -> ResolvedFITS?
+    let resolve: @Sendable (_ id: String, _ file: String?) async throws -> ResolvedFITS?
     /// The HDU the FITS Viewer shows for this file, when it is open.
     var onScreenHDU: @Sendable (_ file: URL) async -> Int? = { _ in nil }
 
@@ -237,7 +251,7 @@ struct GetFITSWCSTool: JSONReadTool {
     }
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        guard let resolved = try await resolve(args.downloaded_observation_id) else {
+        guard let resolved = try await resolve(args.downloaded_observation_id, args.file) else {
             throw ToolFailureReason.observationNotFound(id: args.downloaded_observation_id, localPath: nil)
         }
         let hdu: FITSHDUnit

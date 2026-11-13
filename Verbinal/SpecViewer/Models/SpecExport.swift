@@ -87,7 +87,7 @@ enum SpecExport {
         let safe = stem.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
         guard let range else { return String(safe) }
         let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)).grouping(.never)
-        return "\(String(safe))_\(range.lowerBound.formatted(f))-\(range.upperBound.formatted(f))\(UnitText.machine(unit.label))"
+        return "\(String(safe))_\(range.lowerBound.formatted(f))-\(range.upperBound.formatted(f))\(unit.machine)"
     }
 
     /// What an ECSV says of where its spectrum came from.
@@ -106,10 +106,10 @@ enum SpecExport {
         meta.append(("spectrum", source.choice?.name ?? ""))
         meta.append(("wavelengths", spectrum.medium.rawValue))
         if let frame = o.frameCorrection {
-            meta.append(("already_corrected", "\(frame.frame) \((frame.velocity / 1000).formatted(.number.precision(.fractionLength(3)))) km/s"))
+            meta.append(("already_corrected", frame.said()))
         }
         if let range {
-            meta.append(("stretch", "\(range.lowerBound)-\(range.upperBound) \(UnitText.machine(spectrum.spectralUnit.label))"))
+            meta.append(("stretch", "\(range.lowerBound)-\(range.upperBound) \(spectrum.spectralUnit.machine)"))
         }
         if !spectrum.provenance.assumptions.isEmpty { meta.append(("assumptions", spectrum.provenance.assumptions.joined(separator: "; "))) }
         meta.append(("written_by", "Verbinal Spec Viewer"))

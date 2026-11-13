@@ -74,3 +74,25 @@ class EnvelopeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RemedyTests(unittest.TestCase):
+    """A warning's remedies (plan 59 M3), as the app's AnalysisRemedy reads them."""
+
+    def test_a_remedy_is_written_as_the_app_reads_it(self):
+        made = envelope.remedy("moreComponents", "Fit 2 components and run again", args={"components": 2},
+                               set={"components": 2}, run=True)
+        self.assertEqual(made, {"code": "moreComponents", "text": "Fit 2 components and run again", "run": True,
+                                "args": {"components": 2}, "set": {"components": 2}})
+        self.assertEqual(envelope.remedy("w", "Use the whole spectrum", band="whole")["band"], "whole")
+        self.assertEqual(envelope.remedy("n", "Narrow", band=(6560, 6566.5, "Angstrom"))["band"],
+                         {"lower": 6560.0, "upper": 6566.5, "unit": "Angstrom"})
+
+    def test_warnings_carry_their_remedies_and_only_theirs(self):
+        result = envelope.Result()
+        result.warn_all([("poorFit", "…", {"chi2r": 9.0}), ("noErrorColumn", "…", {})],
+                        lambda code: [envelope.remedy("x", "X", set={"a": 1})] if code == "poorFit" else [])
+        self.assertEqual(result.warnings[0]["remedies"][0]["code"], "x")
+        self.assertNotIn("remedies", result.warnings[1], "a warning that only informs has none")
+        self.assertEqual(json.loads(envelope.dumps(envelope.envelope("a", "1", result=result)))["warnings"][0]["remedies"][0]["set"],
+                         {"a": 1})

@@ -71,7 +71,10 @@ final class SpecExportTests: XCTestCase {
 
         let own = try SpecExport.table(.band, model: model, marks: [], format: .csv, asFile: true)
         XCTAssertEqual(own.points, 3)
-        XCTAssertTrue(own.text.hasPrefix("wavelength [Angstrom],flux [W m-2 Hz-1],uncertainty [W m-2 Hz-1]\n"), own.text)
+        // The file's unit, written from what it is (plan 59 1.1), and read back as it.
+        XCTAssertTrue(own.text.hasPrefix("wavelength [Angstrom],flux [W / (m2 Hz)],uncertainty [W / (m2 Hz)]\n"), own.text)
+        let back = try XCTUnwrap(SpectrumFile.read(data: Data(own.text.utf8), url: URL(fileURLWithPath: "/tmp/x.csv")).first?.spectrum)
+        XCTAssertEqual(back.fluxUnit, FluxUnit.parse("W m-2 Hz-1"))
         XCTAssertEqual(own.name, "HD_12345_6560-6561Angstrom")
         model.display.band = 1...2
         XCTAssertThrowsError(try SpecExport.table(.band, model: model, marks: [], format: .csv, asFile: false), "nothing there")
@@ -104,6 +107,77 @@ final class SpecExportTests: XCTestCase {
         XCTAssertEqual(CGFloat(image.width), SpecFigure.plotSize.width)
         style.marks = false
         XCTAssertTrue(try SpecFigure.make(model: model, region: .whole, marks: [line], style: style).marks.isEmpty)
+    }
+
+    /// Plan 61 T3 and T2: `get_spec_image` said its picture had the band
+    /// selected, and its caption gave it, but the figure cleared it. The
+    /// viewer's picture keeps it; an export, where a selection is working
+    /// state, does not. A result drawn over the figure is named in its legend.
+    func testTheViewersPictureKeepsTheBandAndNamesTheResult() async throws {
+        let model = try model()
+        try await ready(model)
+        model.display.band = 6560...6565
+        let style = FigureStyle()
+        let export = try SpecFigure.make(model: model, region: .whole, marks: [], style: style)
+        XCTAssertNil(export.display.band, "an export: the selection is working state")
+        XCTAssertNil(Dictionary(uniqueKeysWithValues: export.legend)["Result"], "no result, no word of one")
+        let picture = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, keepsBand: true)
+        XCTAssertEqual(picture.display.band, 6560...6565, "the viewer's picture: what the screen shows")
+
+        let overlay = SpecResultOverlay(label: "Fit line profile: Model", x: [6550, 6560, 6570], y: [1, 2, 1], band: 6550...6570,
+                                        said: "Fit line profile · hd12345.fits · run 20261113-010523-c95a")
+        let shown = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, result: overlay, keepsBand: true)
+        XCTAssertEqual(shown.result, overlay)
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: shown.legend)["Result"], overlay.said, "every trace on the plate is named")
+    }
+
+    /// Plan 61 T1: an exported echelle figure showed two colours and no word
+    /// of them — two spectra, a reader might think. It says they are orders,
+    /// and how many are in it; a stretch of one order says nothing.
+    func testAnEchelleFigureSaysWhatItsColoursAre() async throws {
+        let orders = try [6500.0, 6540, 6580].map { start -> Spectrum1D.Segment in
+            let x = Array(stride(from: start, through: start + 50, by: 0.5))
+            return try XCTUnwrap(Spectrum1D.Segment.make(spectral: x, flux: x.map { _ in 1 }, uncertainty: nil))
+        }
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: .jansky, segments: orders,
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+        let model = SpecViewerModel(identity: { $0.lastPathComponent })
+        model.add(spectrum, id: "e", name: "e", from: URL(fileURLWithPath: "/tmp/echelle.fits"))
+        try await ready(model)
+        let style = FigureStyle()
+        let whole = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .whole, marks: [], style: style).legend)
+        XCTAssertEqual(whole["Orders"], "3, in alternating colours")
+        let two = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .range(6545...6560), marks: [], style: style).legend)
+        XCTAssertEqual(two["Orders"], "2, in alternating colours", "the orders in the stretch shown")
+        let one = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .range(6500...6530), marks: [], style: style).legend)
+        XCTAssertNil(one["Orders"], "one order: one colour, nothing to explain")
+    }
+
+    /// A radio spectrum's axis said "Relative flux" for its K (plan 61, the
+    /// person: "what would a scientist want?"). The axis and the legend name
+    /// the temperature the file is on, and its unit.
+    func testARadioSpectrumIsOnItsTemperatureScale() async throws {
+        let x = Array(stride(from: 230.53, through: 230.55, by: 0.001))
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: x, flux: x.map { _ in 1 }))
+        var observation = Spectrum1D.Observation()
+        observation.object = "16293-2422"
+        observation.temperatureScale = "TA*"
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .gigahertz, fluxUnit: try XCTUnwrap(FluxUnit.parse("K")), fluxUnitText: "K",
+                                                medium: .vacuum, segments: [segment], observation: observation,
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+        let model = SpecViewerModel(identity: { $0.lastPathComponent })
+        model.add(spectrum, id: "r", name: "r", from: URL(fileURLWithPath: "/tmp/co21.fits"))
+        try await ready(model)
+        let frame = try XCTUnwrap(SpecPlotFrame(data: try XCTUnwrap(model.plot), display: model.display, size: CGSize(width: 600, height: 400)))
+        XCTAssertEqual(frame.yTitle, "Antenna temperature TA* (K)")
+
+        let legend = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .whole, marks: [], style: FigureStyle()).legend)
+        XCTAssertEqual(legend["Antenna temperature TA*"], "K")
+        XCTAssertNil(legend["Flux"], "a temperature is no flux")
+
+        XCTAssertEqual(SpecPlotFrame.temperatureName("TMB"), "Main-beam temperature Tmb")
+        XCTAssertEqual(SpecPlotFrame.temperatureName("TR*"), "Radiation temperature TR*")
+        XCTAssertEqual(SpecPlotFrame.temperatureName(nil), "Temperature", "a scale the file does not say is not guessed")
     }
 
     func testAnAssistantsExportWaitsAndWritesWhatItSays() async throws {

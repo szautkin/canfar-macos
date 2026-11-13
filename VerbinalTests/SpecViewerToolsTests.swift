@@ -43,6 +43,25 @@ final class SpecViewerToolsTests: XCTestCase {
         return state
     }
 
+    /// Plan 59 3.6 (Q8): live, a valid `panel` with a bad `fluxUnit` failed,
+    /// and the panel had changed. Every argument is checked, then all apply.
+    func testSetSpecViewAppliesAllOrNothing() async throws {
+        let state = try await opened()
+        let viewer = state.specViewer
+        XCTAssertEqual(viewer.detailPane, .spectrum)
+        let refused = try await call(state, "set_spec_view", #"{"panel":"analyses","fluxUnit":"furlongs","range":[5100,5200],"tool":"band"}"#)
+        XCTAssertFalse(refused.ok)
+        XCTAssertTrue(refused.text.contains("furlongs"), refused.text)
+        XCTAssertEqual(viewer.detailPane, .spectrum, "nothing changed")
+        XCTAssertNil(viewer.display.xRange)
+        XCTAssertEqual(viewer.plotTool, .move)
+        let applied = try await call(state, "set_spec_view", #"{"panel":"analyses","fluxUnit":"mJy","range":[5100,5200],"tool":"band"}"#)
+        XCTAssertTrue(applied.ok, applied.text)
+        XCTAssertEqual(viewer.detailPane, .analyses)
+        XCTAssertEqual(viewer.plotTool, .band)
+        XCTAssertNotNil(viewer.display.xRange)
+    }
+
     func testEveryToolIsThereAndInItsArea() {
         let names = Set(AppState().makeAgentTools().map(\.definition.name))
         for name in ["open_spectrum", "get_spec_view", "set_spec_view", "get_spectrum", "close_spectrum"] {

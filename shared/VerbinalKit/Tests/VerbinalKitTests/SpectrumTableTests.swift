@@ -18,17 +18,18 @@ final class SpectrumTableTests: XCTestCase {
                           observation: .init(), provenance: .init(reader: "test", hdu: nil, detail: ""))!
     }
 
-    func testEveryUnitIsWrittenAsItIsReadBack() {
+    func testEveryUnitIsWrittenAsItIsReadBack() throws {
         for unit in SpectralUnit.all {
-            XCTAssertEqual(SpectralUnit.parse(UnitText.machine(unit.label)), unit, unit.label)
+            XCTAssertEqual(SpectralUnit.parse(unit.machine), unit, unit.label)
         }
         for unit in FluxUnit.displayUnits where unit.kind != .relative {
-            XCTAssertEqual(FluxUnit.parse(UnitText.machine(unit.label)), unit, unit.label)
+            XCTAssertEqual(FluxUnit.parse(unit.machine), unit, unit.label)
         }
-        XCTAssertEqual(UnitText.machine("erg s⁻¹ cm⁻² Å⁻¹"), "erg s-1 cm-2 Angstrom-1")
-        XCTAssertEqual(UnitText.machine("μm"), "um")
-        XCTAssertEqual(UnitText.machine("AB mag"), "mag(AB)")
-        XCTAssertEqual(UnitText.machine("erg/s/cm**2/Angstrom"), "erg/s/cm**2/Angstrom", "the file's own spelling kept")
+        XCTAssertEqual(FluxUnit.fLambdaCGS.machine, "erg / (s cm2 Angstrom)")
+        XCTAssertEqual(SpectralUnit.micrometres.machine, "um")
+        XCTAssertEqual(FluxUnit.abMagnitude.machine, "mag(AB)")
+        // Plan 59 1.1 (S3): written from what it is, not as the file spelt it — astropy cannot read SDSS's spelling.
+        XCTAssertEqual(try XCTUnwrap(FluxUnit.parse("1E-17 erg/cm^2/s/Ang")).machine, "1e-17 erg / (s cm2 Angstrom)")
     }
 
     func testAStretchIsWrittenAndReadBack() throws {

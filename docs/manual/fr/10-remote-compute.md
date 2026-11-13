@@ -34,9 +34,17 @@ Tant qu’aucune image n’est définie, l’écran indique **Non configuré** e
 
 ## La session
 
-L’état en haut à droite dit où en est la session : **Arrêtée**, **Démarrage**, **En cours** (avec ses
-cœurs, sa mémoire et depuis quand elle tourne), **Arrêt en cours**, **Échec**, ou **Pas prêt** : la
-session existe mais son image ne peut pas être tirée, avec la raison et un moyen de l’arrêter.
+L’état en haut à droite dit où en est la session : **Arrêtée**, **Démarrage**, **En cours** (avec
+l’image qu’elle exécute, ses cœurs, sa mémoire et depuis quand elle tourne), **Arrêt en cours**,
+**Échec**, ou **Pas prêt** : la session existe mais son image ne peut pas être tirée, avec la raison et
+un moyen de l’arrêter.
+
+Le code ne s’exécute que sur une image qui a l’exécuteur de Verbinal, qui le prend dans la boîte de
+réception : `verbinal-execution` en a un. L’exécuteur écrit un signal de vie pendant qu’il tourne, et
+Verbinal le lit. Quand la session tourne depuis trois minutes sans qu’aucun exécuteur n’y réponde, une
+bannière orange nomme son image et le dit. Le code et les analyses ne lui sont pas envoyés, car ils ne
+s’exécuteraient jamais. Choisissez une image qui a l’exécuteur dans **Réglages ▸ Calcul IA**, puis
+arrêtez la session : la suivante démarre sur cette image.
 
 - **Arrêter la session** demande confirmation : l’arrêt supprime la session et tout ce qui s’y exécute.
   Le code envoyé mais pas encore exécuté reste dans la boîte de réception et s’exécute au prochain

@@ -17,18 +17,22 @@ extension SpecViewerModel {
     /// What the open project keeps of the viewer now: its sources — those
     /// this Mac could not open too — and how they are shown.
     func projectSnapshot(name: String, created: Date) -> SpecProject {
-        func keep(_ sourceID: UUID, _ url: URL, _ identity: String, choice: String,
-                  kind: AnalysisDescriptor.DataKind?) -> SpecProject.Source {
+        func keep(_ sourceID: UUID, _ url: URL, _ identity: String, choice: String, kind: AnalysisDescriptor.DataKind?,
+                  facts: SourceFacts = SourceFacts(), by: [SourceFacts.Name: MadeBy] = [:]) -> SpecProject.Source {
             let id = projectSourceIDs[sourceID] ?? UUID().uuidString
             projectSourceIDs[sourceID] = id
             projects.remember(url, as: identity)
-            return SpecProject.Source(id: id, identity: identity, name: url.lastPathComponent, choice: choice, kind: kind)
+            return SpecProject.Source(id: id, identity: identity, name: url.lastPathComponent, choice: choice, kind: kind,
+                                      facts: facts, factsBy: by)
         }
-        var kept: [SpecProject.Source] = sources.map { keep($0.id, $0.url, $0.identity, choice: $0.chosen, kind: nil) }
+        var kept: [SpecProject.Source] = sources.map {
+            keep($0.id, $0.url, $0.identity, choice: $0.chosen, kind: nil, facts: $0.facts, by: $0.factsBy)
+        }
         kept += images.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .image) }
-        kept += photometry.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .photometry) }
+        kept += photometry.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .photometry, facts: $0.facts, by: $0.factsBy) }
         kept += projectMissing
-        let view = SpecProject.View(spectralUnit: display.spectralUnit?.label, fluxUnit: display.fluxUnit?.label,
+        // Units by what they are, never by their label (plan 59 Q6).
+        let view = SpecProject.View(spectralUnit: display.spectralUnit?.id, fluxUnit: display.fluxUnit?.machine,
                                     selected: selectedID.flatMap { projectSourceIDs[$0] }, redshift: display.redshift,
                                     lineLists: display.lineLists, lineMedium: display.lineMedium)
         // Its runs are the store's, kept as each finishes: the viewer only carries them.
@@ -107,11 +111,16 @@ extension SpecViewerModel {
             if case .spectrum(let spectrum) = opened, spectrum.choices.contains(where: { $0.id == source.choice }) {
                 choose(source.choice, of: spectrum.id)
             }
+            // What was said of it comes back with it, and who said each (plan 59 M4; 2026-11-12):
+            // a fact kept before its author was is the person's.
+            if let facts = source.facts {
+                setFacts(facts, of: opened.id, authors: SourceFacts.authors(source.authors, from: facts, to: facts, by: .person))
+            }
         }
         projectMissing = missing
         var shown = display
-        shown.spectralUnit = project.view.spectralUnit.flatMap { label in SpectralUnit.all.first { $0.label == label } ?? SpectralUnit.parse(label) }
-        shown.fluxUnit = project.view.fluxUnit.flatMap { label in FluxUnit.displayUnits.first { $0.label == label } ?? FluxUnit.parse(label) }
+        shown.spectralUnit = project.view.spectralUnit.flatMap(SpectralUnit.kept)
+        shown.fluxUnit = project.view.fluxUnit.flatMap(FluxUnit.kept)
         shown.redshift = project.view.redshift
         shown.lineLists = project.view.lineLists
         shown.lineMedium = project.view.lineMedium

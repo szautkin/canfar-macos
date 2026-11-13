@@ -37,6 +37,13 @@ def gaussian(x, peak, centre, sigma):
     return peak * numpy.exp(-0.5 * ((x - centre) / sigma) ** 2)
 
 
+class _source:
+    """What a remedy needs of a source: the unit its axis is said in."""
+
+    def __init__(self, unit):
+        self.x_said = unit
+
+
 @unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
 class FitLineProfileTests(unittest.TestCase):
     def setUp(self):
@@ -111,6 +118,89 @@ class FitLineProfileTests(unittest.TestCase):
         self.assertGreaterEqual(inside, 13, f"{inside} of {trials} within 1σ")
         self.assertLessEqual(inside, 27, f"{inside} of {trials} within 1σ")
 
+    # MARK: - A σ that says how far to trust it (plan 59 1.2, S1)
+
+    def _blend(self, seed, noise=0.02):
+        """Two lines 3 Å apart, fitted with one Gaussian: the model cannot
+        describe them, as live with Betelgeuse's Hα (χ²ᵣ 666.7)."""
+        rng = numpy.random.default_rng(seed)
+        truth = 1.0 + gaussian(self.x, 1.0, 6561.5, 1.2) + gaussian(self.x, 1.0, 6564.5, 1.2)
+        return truth + rng.normal(0, noise, self.x.size)
+
+    def test_a_blend_fitted_with_one_line_widens_sigma_and_says_what_to_do(self):
+        found = recipe.fit_profile(self.x, self._blend(1), numpy.full_like(self.x, 0.02), draws=40, seed="b")
+        codes = [code for code, *_ in found["warnings"]]
+        self.assertIn("poorFit", codes)
+        self.assertGreater(found["sigma_scale"], 3.0, "σ widened by √χ²ᵣ")
+        component = found["components"][0]
+        self.assertAlmostEqual(component["centre_sigma"], component["centre_errors_sigma"] * found["sigma_scale"])
+        remedies = [r["code"] for r in recipe.remedies("poorFit", found, {"components": 1, "profile": "gaussian"},
+                                                      _source("Angstrom"))]
+        self.assertEqual(remedies, ["moreComponents", "voigt", "narrowBand", "errorsAlone"])
+        two = recipe.remedies("poorFit", found, {"components": 1}, _source("Angstrom"))[0]
+        self.assertEqual(two["set"], {"components": 2})
+        self.assertTrue(two["run"])
+        self.assertEqual(recipe.remedies("poorFit", found, {"components": 3, "profile": "voigt"}, _source("Angstrom"))[-1]["code"],
+                         "errorsAlone", "no more components than 3, no Voigt for a Voigt")
+
+    def test_a_widened_sigma_holds_the_truth_about_as_often_as_it_should(self):
+        # Over noisy blends fitted with one line, the centre of light is within the widened σ near 68 % of the time;
+        # the errors' own σ, far less often.
+        widened, own, trials = 0, 0, 30
+        for trial in range(trials):
+            found = recipe.fit_profile(self.x, self._blend(200 + trial), numpy.full_like(self.x, 0.02), draws=30,
+                                       seed=str(trial))
+            component = found["components"][0]
+            miss = abs(component["centre"] - 6563.0)
+            widened += miss <= component["centre_sigma"]
+            own += miss <= component["centre_errors_sigma"]
+        self.assertGreaterEqual(widened, 13, f"{widened} of {trials} within the widened σ")
+        self.assertLess(own, widened)
+
+    def test_a_good_fit_says_nothing_and_keeps_its_sigma(self):
+        rng = numpy.random.default_rng(5)
+        y = 1.0 + gaussian(self.x, 1.0, 6563.0, 1.5) + rng.normal(0, 0.02, self.x.size)
+        found = recipe.fit_profile(self.x, y, numpy.full_like(self.x, 0.02), draws=30, seed="g")
+        self.assertEqual([code for code, *_ in found["warnings"]], [])
+        self.assertEqual(found["sigma_scale"], 1.0)
+        component = found["components"][0]
+        self.assertEqual(component["centre_sigma"], component["centre_errors_sigma"])
+
+    def test_errors_ten_times_too_large_are_said(self):
+        rng = numpy.random.default_rng(6)
+        y = 1.0 + gaussian(self.x, 1.0, 6563.0, 1.5) + rng.normal(0, 0.02, self.x.size)
+        found = recipe.fit_profile(self.x, y, numpy.full_like(self.x, 0.2), draws=20, seed="t")
+        self.assertIn("errorsTooLarge", [code for code, *_ in found["warnings"]])
+        self.assertEqual(found["sigma_scale"], 1.0, "automatic widens, never narrows")
+        self.assertEqual([r["set"] for r in recipe.remedies("errorsTooLarge", found, {}, _source("Angstrom"))],
+                         [{"sigmaFrom": "scaled"}])
+
+    def test_each_sigma_from_gives_what_it_says(self):
+        y = self._blend(7)
+        errors = numpy.full_like(self.x, 0.02)
+        kept = recipe.fit_profile(self.x, y, errors, draws=20, seed="e", sigmaFrom="errors")
+        self.assertEqual(kept["sigma_scale"], 1.0)
+        self.assertIn("poorFitErrorsKept", [code for code, *_ in kept["warnings"]])
+        self.assertEqual([r["code"] for r in recipe.remedies("poorFitErrorsKept", kept, {"components": 3, "profile": "voigt"},
+                                                            _source("Angstrom"))][-1], "widenSigma")
+        scaled = recipe.fit_profile(self.x, y, errors, draws=20, seed="e", sigmaFrom="scaled")
+        self.assertAlmostEqual(scaled["sigma_scale"], math.sqrt(scaled["chi2r"]))
+        rng = numpy.random.default_rng(8)
+        good = 1.0 + gaussian(self.x, 1.0, 6563.0, 1.5) + rng.normal(0, 0.02, self.x.size)
+        narrowed = recipe.fit_profile(self.x, good, numpy.full_like(self.x, 0.2), draws=20, seed="n", sigmaFrom="scaled")
+        self.assertLess(narrowed["sigma_scale"], 1.0, "scaled follows the misfit either way")
+        with self.assertRaises(envelope.InvalidInput) as caught:
+            recipe.fit_profile(self.x, y, errors, sigmaFrom="hope")
+        self.assertEqual(caught.exception.input, "sigmaFrom")
+
+    def test_a_run_answers_the_errors_own_sigma_and_the_remedies_beside_its_warning(self):
+        result = self._run_with_flux_unit("unit: Jy, ", values=self._blend(9), draws=20)
+        self.assertGreater(result.values["sigmaScale"]["value"], 1.0)
+        self.assertIn("centreErrorSigma_1", result.values)
+        warning = next(w for w in result.warnings if w["code"] == "poorFit")
+        self.assertEqual(warning["remedies"][0]["code"], "moreComponents")
+        self.assertEqual(warning["remedies"][2]["band"]["unit"], "Angstrom")
+
     def test_what_it_cannot_fit_it_refuses_naming_the_input(self):
         with self.assertRaises(envelope.InvalidInput) as caught:
             recipe.fit_profile(self.x[:6], self.x[:6], None, components=2)
@@ -151,6 +241,51 @@ class FitLineProfileTests(unittest.TestCase):
             self.assertEqual(json.loads(json.dumps(table.meta["parameters"]))["draws"], 40)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
+
+    def _run_with_flux_unit(self, unit_line, meta="", values=None, draws=0):
+        """A run on the app's table whose flux column says ``unit_line``."""
+        workdir = tempfile.mkdtemp(prefix="verbinal-fit-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            y = 1.0 + gaussian(self.x, 2.0, 6563.0, 1.5) if values is None else values
+            lines = ["# %ECSV 1.0", "# ---", "# datatype:",
+                     "# - {name: wavelength, unit: Angstrom, datatype: float64}",
+                     f"# - {{name: flux, {unit_line}datatype: float64}}",
+                     f"# - {{name: uncertainty, {unit_line}datatype: float64}}"]
+            if meta:
+                lines += ["# meta:", f"#   {meta}"]
+            lines += ["# schema: astropy-2.0", "wavelength flux uncertainty"]
+            lines += [f"{float(a)!r} {float(b)!r} {0.01 if values is None else 0.02}" for a, b in zip(self.x, y)]
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write("\n".join(lines) + "\n")
+            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "spec-0520.fits"}],
+                       "parameters": {"draws": draws}}
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # astropy's own words on a unit it cannot read
+                return recipe.run(request, workdir)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def test_a_flux_unit_astropy_cannot_read_is_a_label_never_a_traceback(self):
+        """Plan 59 1.1 (S3): SDSS's `1E-17 erg/cm^2/s/Ang`, as it came before
+        the app wrote units from what they are, failed with astropy's
+        ValueError; now the values come, in the file's own unit."""
+        result = self._run_with_flux_unit("unit: 1E-17 erg/cm^2/s/Ang, ")
+        self.assertAlmostEqual(result.values["centre_1"]["value"], 6563.0, places=3)
+        self.assertEqual(result.values["amplitude_1"]["unit"], "1E-17 erg/cm^2/s/Ang")
+        self.assertEqual(result.values["flux_1"]["unit"], "1E-17 erg/cm^2/s/Ang Angstrom")
+
+    def test_a_unit_verbinal_does_not_know_comes_as_none_and_is_said_as_the_file_says(self):
+        result = self._run_with_flux_unit("", meta="flux_unit_text: Counts/s")
+        self.assertEqual(result.values["amplitude_1"]["unit"], "Counts/s")
+        self.assertEqual(result.values["flux_1"]["unit"], "Counts/s Angstrom")
+
+    def test_sdss_s_unit_as_the_app_writes_it_is_a_physical_line_flux(self):
+        result = self._run_with_flux_unit("unit: 1e-17 erg / (s cm2 Angstrom), ")
+        import astropy.units as u
+        self.assertTrue(u.Unit(result.values["flux_1"]["unit"]).is_equivalent(u.erg / u.s / u.cm ** 2),
+                        result.values["flux_1"]["unit"])
 
     def test_its_code_as_python_gives_the_runs_own_values(self):
         """Show Code's As Python (plan 55 2.9.2): the input read as the script

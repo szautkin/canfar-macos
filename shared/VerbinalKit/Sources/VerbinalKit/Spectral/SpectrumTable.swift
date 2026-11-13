@@ -19,8 +19,10 @@ public enum SpectrumTable {
     public static func text(_ spectrum: Spectrum1D, over range: ClosedRange<Double>? = nil, format: Format,
                             meta: [(String, String)] = []) -> String {
         let axis = spectralName(spectrum.spectralUnit.dimension)
-        let spectral = UnitText.machine(spectrum.spectralUnit.label)
-        let flux = spectrum.fluxUnit.kind == .relative ? "" : UnitText.machine(spectrum.fluxUnit.label)
+        let spectral = spectrum.spectralUnit.machine
+        let flux = spectrum.fluxUnit.machine
+        // A unit Verbinal does not know is none here; the file's text goes beside it.
+        let meta = meta + (spectrum.fluxUnit.kind == .other ? [("flux_unit_text", spectrum.fluxUnitText ?? spectrum.fluxUnit.label)] : [])
         let sigma = spectrum.hasUncertainty
         let orders = spectrum.segments.count > 1
         var out = ""
@@ -32,10 +34,10 @@ public enum SpectrumTable {
             out = names.joined(separator: ",") + "\n"
         case .ecsv:
             out = "# %ECSV 1.0\n# ---\n# datatype:\n"
-            out += "# - {name: \(axis), unit: \(spectral), datatype: float64}\n"
-            out += flux.isEmpty ? "# - {name: flux, datatype: float64}\n" : "# - {name: flux, unit: \(flux), datatype: float64}\n"
-            if sigma { out += flux.isEmpty ? "# - {name: uncertainty, datatype: float64}\n" : "# - {name: uncertainty, unit: \(flux), datatype: float64}\n" }
-            if orders { out += "# - {name: segment, datatype: int64}\n" }
+            out += column(axis, unit: spectral)
+            out += column("flux", unit: flux)
+            if sigma { out += column("uncertainty", unit: flux) }
+            if orders { out += column("segment", unit: "", datatype: "int64") }
             if !meta.isEmpty {
                 out += "# meta:\n"
                 for (key, value) in meta { out += "#   \(key): \(yaml(value))\n" }
@@ -53,6 +55,13 @@ public enum SpectrumTable {
             }
         }
         return out
+    }
+
+    /// One column of an ECSV header, its unit as both writers write it:
+    /// none when it has none, quoted when YAML needs it.
+    static func column(_ name: String, unit: String, datatype: String = "float64") -> String {
+        unit.isEmpty ? "# - {name: \(name), datatype: \(datatype)}\n"
+            : "# - {name: \(name), unit: \(yaml(unit)), datatype: \(datatype)}\n"
     }
 
     /// How many points `text` would write.
@@ -79,38 +88,5 @@ public enum SpectrumTable {
             && !value.isEmpty && !value.hasPrefix(" ") && !value.hasSuffix(" ")
         if plain { return value }
         return "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
-    }
-}
-
-/// Units as people read them, and as files and astropy do.
-public enum UnitText {
-    /// "Å" → "Angstrom", "μm" → "um", "erg s⁻¹ cm⁻² Å⁻¹" → "erg s-1 cm-2
-    /// Angstrom-1", "AB mag" → "mag(AB)", "photons" → "ph". A label that is
-    /// already plain is kept.
-    public static func machine(_ label: String) -> String {
-        switch label {
-        case "AB mag": return "mag(AB)"
-        default: break
-        }
-        var out = ""
-        for c in label {
-            switch c {
-            case "Å": out += "Angstrom"
-            case "μ", "µ": out += "u"
-            case "⁻": out += "-"
-            case "⁰": out += "0"
-            case "¹": out += "1"
-            case "²": out += "2"
-            case "³": out += "3"
-            case "⁴": out += "4"
-            case "⁵": out += "5"
-            case "⁶": out += "6"
-            case "⁷": out += "7"
-            case "⁸": out += "8"
-            case "⁹": out += "9"
-            default: out.append(c)
-            }
-        }
-        return out.replacingOccurrences(of: "photons", with: "ph")
     }
 }

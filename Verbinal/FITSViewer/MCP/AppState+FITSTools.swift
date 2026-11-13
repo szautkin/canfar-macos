@@ -15,14 +15,14 @@ extension AppState {
     // MARK: - FITS domain
 
     func makeGetFITSHeaderTool(store: ObservationStore) -> GetFITSHeaderTool {
-        GetFITSHeaderTool(resolve: { id in
-            try await Self.resolveFITS(id: id, store: store)
+        GetFITSHeaderTool(resolve: { id, file in
+            try await Self.resolveFITS(id: id, file: file, store: store)
         })
     }
 
     func makeGetFITSWCSTool(store: ObservationStore) -> GetFITSWCSTool {
-        var tool = GetFITSWCSTool(resolve: { id in
-            try await Self.resolveFITS(id: id, store: store)
+        var tool = GetFITSWCSTool(resolve: { id, file in
+            try await Self.resolveFITS(id: id, file: file, store: store)
         })
         tool.onScreenHDU = { [weak self] url in
             guard let self else { return nil }
@@ -34,14 +34,12 @@ extension AppState {
     }
 
     func makeGetFITSSpectrumTool(store: ObservationStore) -> GetFITSSpectrumTool {
-        GetFITSSpectrumTool(read: { [weak self] id, hduIndex in
+        GetFITSSpectrumTool(read: { [weak self] id, file, hduIndex in
             if let id {
                 let obs = try await MainActor.run { try store.recordForTool(id) }
-                guard let table = try obs.withReadableFile({ try Self.table(in: $0, hduIndex: hduIndex) }) else {
-                    throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: obs.localPath)
-                }
-                return table
+                return try Self.withRecordFile(obs, named: file) { try Self.table(in: $0, hduIndex: hduIndex) }
             }
+            if file != nil { throw ToolFailureReason.invalidArgument(Self.fileNeedsRecord) }
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
             let tab = await MainActor.run { () -> (url: URL?, index: Int, table: FITSTableContent?) in
                 let tab = self.fitsTabHost.activeTab
@@ -80,18 +78,15 @@ extension AppState {
     /// and return the snapshot. Tries the security-scoped bookmark
     /// *before* `fileExists` on the stored path — a sandbox miss on the
     /// user-facing Downloads string is not "file gone" (2026-08-28 re-test).
-    nonisolated private static func resolveFITS(id: String, store: ObservationStore) async throws -> ResolvedFITS? {
+    nonisolated private static func resolveFITS(id: String, file name: String?, store: ObservationStore) async throws -> ResolvedFITS? {
         let obs = try await MainActor.run { try store.recordForTool(id) }
-        let access = try resolveAccessibleFileURL(for: obs)
-        defer {
-            if access.didStart { access.url.stopAccessingSecurityScopedResource() }
+        if name == nil, obs.hasMainFile {
+            // The main file, by its bookmark or its sandbox path candidates, as before.
+            let access = try resolveAccessibleFileURL(for: obs)
+            defer { if access.didStart { access.url.stopAccessingSecurityScopedResource() } }
+            return try parsed(access.url, of: obs)
         }
-        do {
-            let file = try FITSParser.parse(url: access.url)
-            return ResolvedFITS(observationID: obs.observationID, file: file)
-        } catch {
-            throw ToolFailureReason.backendError("FITS parse: \(error.localizedDescription)")
-        }
+        return try withRecordFile(obs, named: name) { try parsed($0, of: obs) }
     }
 
     /// Bookmark first, then sandbox-mapped path candidates. Never require

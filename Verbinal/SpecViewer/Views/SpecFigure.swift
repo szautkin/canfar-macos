@@ -19,6 +19,8 @@ struct SpecFigure: View {
     let marks: [Mark]
     /// The listed lines drawn over it (plan 55 tier 1.2).
     var listedLines: [SpecLineOverlay.Placed] = []
+    /// The result on show, over it, as the screen draws it (plan 59 2.7).
+    var result: SpecResultOverlay?
     let title: String
     let lines: [String]
     let file: String
@@ -45,7 +47,7 @@ struct SpecFigure: View {
         let size = CGSize(width: Self.plotSize.width / scale, height: Self.plotSize.height / scale)
         if let frame = SpecPlotFrame(data: data, display: display, size: size) {
             SpectrumPlotLayer(frame: frame, token: data.token, display: display, marks: marks, ownFluxUnit: data.ownFluxUnit,
-                              lines: listedLines, look: .figure(style))
+                              lines: listedLines, result: result, look: .figure(style))
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: Self.plotSize.width, height: Self.plotSize.height, alignment: .topLeading)
@@ -53,15 +55,20 @@ struct SpecFigure: View {
     }
 
     /// The figure of `region` of what the viewer shows — or why there is none.
+    /// An export leaves the band selected out: a selection is working state,
+    /// not content. The viewer's own picture (`get_spec_image`) keeps it, as
+    /// the screen draws it (`keepsBand`, plan 61 T3), and the result on show
+    /// over it, named in the legend (plan 61 T2).
     @MainActor
-    static func make(model: SpecViewerModel, region: SpecExportRegion, marks: [Mark], style: FigureStyle)
+    static func make(model: SpecViewerModel, region: SpecExportRegion, marks: [Mark], style: FigureStyle,
+                     result: SpecResultOverlay? = nil, keepsBand: Bool = false)
         throws(SpecExportProblem) -> SpecFigure {
         guard let source = model.selected, let data = model.plot, data.sourceID == source.id else {
             throw SpecExportProblem(message: String(localized: "The plot is not ready yet"))
         }
         let range = try SpecExport.range(region, model: model, marks: marks)
         var display = model.display
-        display.band = nil
+        if !keepsBand { display.band = nil }
         if range != model.display.xRange { display.yRange = nil }
         display.xRange = range
         let spectrum = data.spectrum
@@ -71,15 +78,18 @@ struct SpecFigure: View {
         var legend: [(String, String)] = [
             (String(localized: "Region"), SpecExport.said(region, marks: marks)),
             (String(localized: "Range"), "\(shown.lowerBound.formatted(f))–\(shown.upperBound.formatted(f)) \(spectrum.spectralUnit.label)"),
-            (String(localized: "Flux"), spectrum.fluxUnit.label),
+            (spectrum.fluxUnit.isTemperature ? SpecPlotFrame.fluxName(spectrum) : String(localized: "Flux"), spectrum.fluxUnit.label),
             (String(localized: "Points"), SpectrumTable.count(spectrum, over: range).formatted()),
         ]
+        // An echelle's orders alternate in colour, as on screen: said, or a reader sees two spectra (plan 61 T1).
+        let orders = data.segments.filter { $0.range.map { $0.overlaps(shown) } ?? false }.count
+        if orders > 1 { legend.append((String(localized: "Orders"), String(localized: "\(orders), in alternating colours"))) }
         if let choice = source.choice, source.choices.count > 1 { legend.append((String(localized: "Spectrum"), choice.name)) }
         if let date = o.dateObs { legend.append((String(localized: "Observed"), date)) }
         if let r = o.resolvingPower { legend.append((String(localized: "Resolving power"), "R = \(Int(r).formatted())")) }
         legend.append((String(localized: "Wavelengths"), spectrum.medium.said))
         if let frame = o.frameCorrection {
-            legend.append((String(localized: "Already corrected"), "\(frame.frame), \((frame.velocity / 1000).formatted(.number.precision(.fractionLength(3)))) km/s"))
+            legend.append((String(localized: "Already corrected"), frame.said(", ")))
         }
         let shownMarks = style.marks ? marks : []
         if !shownMarks.isEmpty { legend.append((String(localized: "Marks"), "\(shownMarks.count)")) }
@@ -89,9 +99,10 @@ struct SpecFigure: View {
             legend.append((String(localized: "Lines"), titles.joined(separator: ", ")))
             legend.append((String(localized: "Redshift"), "z = \(display.redshift.formatted(.number.precision(.fractionLength(0...6))))"))
         }
+        if let result { legend.append((String(localized: "Result"), result.said)) }
         let instrument = [o.telescope, o.instrument].compactMap { $0 }.joined(separator: " · ")
-        return SpecFigure(data: data, display: display, marks: shownMarks, listedLines: overlay.lines, title: source.title,
-                          lines: instrument.isEmpty ? [] : [instrument], file: source.url.lastPathComponent,
+        return SpecFigure(data: data, display: display, marks: shownMarks, listedLines: overlay.lines, result: result,
+                          title: source.title, lines: instrument.isEmpty ? [] : [instrument], file: source.url.lastPathComponent,
                           made: FigureAttribution.made(), legend: legend,
                           source: ObservationSource.of(source.url, program: o.program)?.line, style: style)
     }

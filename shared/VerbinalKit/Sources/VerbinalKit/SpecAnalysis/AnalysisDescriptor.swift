@@ -35,10 +35,21 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
     /// What one run usually takes once it has started, in seconds; for a
     /// CANFAR analysis, on a session already up.
     public let usualSeconds: ClosedRange<Int>
+    /// What it checks of its sources before a run, said with its remedies
+    /// above Run and by `check_analysis` (plan 59 M2).
+    public let cautions: [AnalysisCautions.Check]
+    /// The value that tells one run from another in a list — a line's
+    /// centre, a stack's S/N — by its envelope key (plan 59 2.9).
+    public let telling: String?
+    /// The series drawn over the spectrum while its result is on show — on
+    /// the data's own axis and flux (plan 59 2.7, A8): a fit's model, a
+    /// continuum; nil for one that is not (a correlation).
+    public let overlay: String?
 
     public init(id: String, version: String, title: String, summary: String, method: String,
                 area: Area, engine: Engine, inputs: Inputs, parameters: [AnalysisParameter] = [],
-                outputs: [Output], usualSeconds: ClosedRange<Int>) {
+                outputs: [Output], usualSeconds: ClosedRange<Int>, cautions: [AnalysisCautions.Check] = [],
+                telling: String? = nil, overlay: String? = nil) {
         self.id = id
         self.version = version
         self.title = title
@@ -50,6 +61,15 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         self.parameters = parameters
         self.outputs = outputs
         self.usualSeconds = usualSeconds
+        self.cautions = cautions
+        self.telling = telling
+        self.overlay = overlay
+    }
+
+    /// The output its telling value is of.
+    public var tellingOutput: Output? {
+        guard let telling else { return nil }
+        return outputs.first { $0.keys.first == telling || $0.name == telling }
     }
 
     /// The parameter named `name`.
@@ -132,17 +152,32 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         /// Whether its function takes the axis in Å and the medium, as a
         /// redshift does; otherwise the spectrum's own unit will do.
         public let absoluteAxis: Bool
+        /// Which of its choices puts spectra not yet in a frame in one, and
+        /// by which option (plan 59 1.3): what the frame cautions read.
+        public let correctsFrames: FrameChoice?
 
         public init(_ data: DataKind, count: ClosedRange<Int> = 1...1, band: Need = .none, observations: Bool = false,
-                    absoluteAxis: Bool = false) {
+                    absoluteAxis: Bool = false, correctsFrames: FrameChoice? = nil) {
             self.data = data
             self.count = count
             self.band = band
             self.observations = observations
             self.absoluteAxis = absoluteAxis
+            self.correctsFrames = correctsFrames
         }
 
         public static let oneSpectrum = Inputs(.spectrum)
+    }
+
+    /// The parameter, and its option, by which an analysis corrects each
+    /// spectrum not in a frame; its other options leave them as observed.
+    public struct FrameChoice: Sendable, Equatable {
+        public let parameter: String
+        public let corrects: String
+        public init(parameter: String, corrects: String) {
+            self.parameter = parameter
+            self.corrects = corrects
+        }
     }
 
     /// What a source is (plan 55 2.10): Spec Viewer's three kinds.
@@ -180,14 +215,18 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         public let perComponent: Bool
         /// Given only in some runs (e.g. when the spectrum has errors).
         public let optional: Bool
+        /// It is itself a σ — the errors' own, the scatter between stretches —
+        /// and is said as a σ is: at two figures.
+        public let isUncertainty: Bool
 
         public init(_ name: String, _ title: String, _ kind: OutputKind,
-                    perComponent: Bool = false, optional: Bool = false) {
+                    perComponent: Bool = false, optional: Bool = false, uncertainty: Bool = false) {
             self.name = name
             self.title = title
             self.kind = kind
             self.perComponent = perComponent
             self.optional = optional
+            self.isUncertainty = uncertainty
         }
 
         /// The envelope keys it may be given under.

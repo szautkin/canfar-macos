@@ -39,9 +39,7 @@ struct SpecProjectBar: View {
                 }
                 Spacer(minLength: 4)
                 SpecProjectMenu(model: model, actions: actions) { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
+                    .iconMenu()
                     .accessibilityLabel(Text("Project"))
                     .pointable("spec.projectMenu")
             }
@@ -66,7 +64,7 @@ struct SpecProjectBar: View {
             if store.open?.entry.place == .mac, !store.device.saidKeptHere, let why = store.storageUnavailable {
                 HStack(alignment: .top, spacing: 6) {
                     Text(why).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button("OK") { store.keptHereSaid() }.buttonStyle(.borderless).font(.caption2)
+                    Button { store.keptHereSaid() } label: { Text("OK").hitArea() }.buttonStyle(.borderless).font(.caption2)
                 }
             }
             if store.macCopyOfOpen != nil {

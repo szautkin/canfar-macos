@@ -65,21 +65,90 @@ struct AnalysisRunsSection: View {
         .sheet(isPresented: $exportingAll) { AnalysisRunsExportView { exportingAll = false } }
     }
 
+    /// The robot beside an assistant's run: it is the run's author, even when
+    /// it follows the person's guides (the person, 2026-11-12).
+    @ViewBuilder
+    static func author(_ entry: SpecProject.Run) -> some View {
+        if entry.by == .assistant {
+            Image.agentRobot
+                .foregroundStyle(.tint)
+                .help(Text("Run by an assistant"))
+                .accessibilityLabel(Text("Run by an assistant"))
+        }
+    }
+
+    @ViewBuilder
     private func row(_ entry: SpecProject.Run) -> some View {
+        if entry.failure != nil { failedRow(entry) } else { finishedRow(entry) }
+    }
+
+    /// A run that gave no result, marked, its request a press away from the
+    /// form (plan 59 2.6, U7).
+    private func failedRow(_ entry: SpecProject.Run) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                problem = Self.loaded(AnalysisRunLoading.load(entry, into: appState))
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Label(AnalysisCatalog.standard[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis,
+                              systemImage: "exclamationmark.octagon")
+                            .foregroundStyle(.orange)
+                        Self.author(entry)
+                        Spacer()
+                        Text(entry.finishedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                    }
+                    .font(.callout)
+                    Text(Self.told(entry, in: appState.specViewer)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(ChoiceRowStyle(chosen: false))
+            .help("It failed: press to put its request in the form, to change and run again")
+            .pointableItem(entry.id, whole: true) { problem = Self.loaded(AnalysisRunLoading.load(entry, into: appState)) }
+            Menu {
+                Button("Change and Run Again") { problem = Self.loaded(AnalysisRunLoading.load(entry, into: appState)) }
+                Divider()
+                Button("Remove from the List") { Task { await appState.specViewer.projects.forget(run: entry.id) } }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .iconMenu()
+            .accessibilityLabel(Text("Actions of this run"))
+            .pointable("spec.analyses.runs.actions.\(entry.id)")
+        }
+    }
+
+    /// What loading said, for the list: the sources it could not put back.
+    static func loaded(_ loaded: AnalysisRunLoading.Loaded?) -> String? {
+        guard let loaded, !loaded.missing.isEmpty else { return nil }
+        return String(localized: "Not open, so not in the form: \(loaded.missing.joined(separator: ", ")).")
+    }
+
+    private func finishedRow(_ entry: SpecProject.Run) -> some View {
         let projects = appState.specViewer.projects
         return HStack(spacing: 6) {
             Button {
                 Task { if let run = await projects.run(id: entry.id) { model.show(run) } }
             } label: {
-                HStack {
-                    Text(AnalysisCatalog.standard[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis)
-                    Spacer()
-                    Text(entry.finishedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(AnalysisCatalog.standard[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis)
+                            .fontWeight(model.shown?.id == entry.id ? .semibold : .regular)
+                        Self.author(entry)
+                        Spacer()
+                        Text(entry.finishedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                    }
+                    .font(.callout)
+                    // What tells it from the others: its sources and one value (plan 59 2.9, U9).
+                    let told = Self.told(entry, in: appState.specViewer)
+                    if !told.isEmpty {
+                        Text(told).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
                 }
-                .font(.callout)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChoiceRowStyle(chosen: model.shown?.id == entry.id))
             .accessibilityAddTraits(model.shown?.id == entry.id ? .isSelected : [])
             .pointableItem(entry.id, whole: true) {
                 Task { if let run = await projects.run(id: entry.id) { model.show(run) } }
@@ -101,13 +170,33 @@ struct AnalysisRunsSection: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            .iconMenu()
             .help("This run: its result, its code, its values, Export…, its folder, Delete Run…")
             .accessibilityLabel(Text("Actions of this run"))
             .pointable("spec.analyses.runs.actions.\(entry.id)")
         }
+    }
+
+    /// A run as its row tells it: "Betelgeuse · 2012-09-26 — Centre 656.32512 ± 0.00002 nm",
+    /// its sources by their open titles, else their files; a run kept before
+    /// plan 59 by its sources alone.
+    @MainActor
+    static func told(_ entry: SpecProject.Run, in viewer: SpecViewerModel) -> String {
+        let open = AnalysisDescriptor.DataKind.allCases.flatMap { AppState.openSources(of: $0, in: viewer) }
+        let names = entry.sources.enumerated().map { index, identity in
+            open.first { $0.identity == identity }?.said ?? entry.names?[safe: index] ?? (identity as NSString).lastPathComponent
+        }
+        var told = names.joined(separator: "; ")
+        if let failure = entry.failure {
+            return told + " — " + String(localized: "failed: \(failure.text)")
+        }
+        if let telling = entry.telling, let descriptor = AnalysisCatalog.standard[entry.analysis],
+           let output = descriptor.tellingOutput {
+            let unit = MeasuredText.unit(telling.measured.unit)
+            told += " — \(Analyses.said(output.title)) \(MeasuredText.said(telling.measured.value, sigma: telling.measured.sigma, redshift: output.kind == .value(.redshift)))"
+                + (unit.isEmpty ? "" : " \(unit)")
+        }
+        return told
     }
 
     private func withRun(_ entry: SpecProject.Run, _ act: @escaping @MainActor (AnalysisRun) -> Void) {
@@ -234,4 +323,8 @@ struct AnalysisRunsExportView: View {
             }
         }
     }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

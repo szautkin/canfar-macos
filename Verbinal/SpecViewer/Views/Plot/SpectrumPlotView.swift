@@ -38,6 +38,8 @@ struct SpectrumPlotView: View {
     /// menu, and a listed line accepted ("Hα").
     var markLine: ((Double, String) -> Void)?
     var removeMark: ((String) -> Void)?
+    /// The result on show, drawn over its spectrum (plan 59 2.7).
+    var result: SpecResultOverlay?
     @State private var pointer = SpecPlotPointer()
 
     var body: some View {
@@ -47,7 +49,7 @@ struct SpectrumPlotView: View {
                 ZStack(alignment: .topLeading) {
                     SpectrumPlotLayer(frame: frame, token: data.token, display: model.display, marks: marks,
                                       dimmed: dimmed, selectedMark: selectedMark, ownFluxUnit: data.ownFluxUnit,
-                                      lines: lines.lines)
+                                      lines: lines.lines, result: result)
                         .equatable()
                         .accessibilityChartDescriptor(SpectrumChartDescriptor(frame: frame, title: title))
                     capture(frame, lines: lines)
@@ -151,6 +153,8 @@ struct SpectrumPlotLayer: View, Equatable {
     var ownFluxUnit: FluxUnit = .relative
     /// The lines of the lists shown (plan 55 tier 1.2).
     var lines: [SpecLineOverlay.Placed] = []
+    /// The result on show, over its spectrum (plan 59 2.7).
+    var result: SpecResultOverlay?
     var look = Look.screen
 
     /// Okabe–Ito reddish purple: a listed line is a reference, apart from
@@ -183,7 +187,11 @@ struct SpectrumPlotLayer: View, Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.token == b.token && a.display == b.display && a.frame.size == b.frame.size
             && a.marks == b.marks && a.dimmed == b.dimmed && a.selectedMark == b.selectedMark && a.look == b.look && a.lines == b.lines
+            && a.result == b.result
     }
+
+    /// The result's ink: Okabe–Ito's sky blue, the one the plot does not use yet.
+    static let resultInk = Color(red: 0.337, green: 0.706, blue: 0.914)
 
     /// On a white plot the image marks' pale inks vanish: a spectrum's own
     /// marks are Okabe–Ito vermillion, an assistant's bluish green; a mark
@@ -202,6 +210,7 @@ struct SpectrumPlotLayer: View, Equatable {
             var clipped = context
             clipped.clip(to: Path(frame.plot))
             if let band = display.band { drawBand(band, in: clipped) }
+            if let band = result?.band { drawResultBand(band, in: clipped) }
             for (index, drawing) in frame.drawings.enumerated() {
                 let colour = Self.segmentColours[index % Self.segmentColours.count]
                 if let low = drawing.low, let high = drawing.high {
@@ -209,10 +218,51 @@ struct SpectrumPlotLayer: View, Equatable {
                 }
                 clipped.stroke(line(drawing.flux, start: drawing.startColumn), with: .color(colour), lineWidth: 1)
             }
+            if let result { drawResult(result, in: clipped) }
             drawLines(in: clipped)
             drawMarks(in: clipped)
             drawAxes(context)
+            // Its key only while some of it is in sight (plan 61 T2).
+            if let result, result.isInView(frame.xRange) { drawResultKey(result, in: context) }
         }
+    }
+
+    /// The result's band: tinted, its edges dashed.
+    private func drawResultBand(_ band: ClosedRange<Double>, in context: GraphicsContext) {
+        let a = frame.px(band.lowerBound), b = frame.px(band.upperBound)
+        context.fill(Path(CGRect(x: a, y: frame.plot.minY, width: max(1, b - a), height: frame.plot.height)),
+                     with: .color(Self.resultInk.opacity(0.10)))
+        for edge in [a, b] {
+            var line = Path()
+            line.move(to: CGPoint(x: edge, y: frame.plot.minY))
+            line.addLine(to: CGPoint(x: edge, y: frame.plot.maxY))
+            context.stroke(line, with: .color(Self.resultInk.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
+    }
+
+    /// The result's model over the data, a point per value, in order along the axis.
+    private func drawResult(_ result: SpecResultOverlay, in context: GraphicsContext) {
+        guard result.x.count > 1 else { return }
+        var path = Path()
+        for (index, (x, y)) in zip(result.x, result.y).enumerated() {
+            let point = CGPoint(x: frame.px(x), y: frame.py(y))
+            if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        context.stroke(path, with: .color(Self.resultInk), lineWidth: 1.6)
+    }
+
+    /// The key: what the blue line and the tint are.
+    private func drawResultKey(_ result: SpecResultOverlay, in context: GraphicsContext) {
+        let origin = CGPoint(x: frame.plot.minX + 8, y: frame.plot.minY + 8)
+        var sample = Path()
+        sample.move(to: CGPoint(x: origin.x, y: origin.y + 6))
+        sample.addLine(to: CGPoint(x: origin.x + 18, y: origin.y + 6))
+        if result.x.count > 1 { context.stroke(sample, with: .color(Self.resultInk), lineWidth: 1.6) } else {
+            context.fill(Path(CGRect(x: origin.x, y: origin.y, width: 18, height: 12)), with: .color(Self.resultInk.opacity(0.25)))
+        }
+        context.draw(Text(result.band == nil ? result.label : String(localized: "\(result.label), its band tinted"))
+                        .font(look.mark).foregroundColor(look.text),
+                     at: CGPoint(x: origin.x + 24, y: origin.y + 6), anchor: .leading)
     }
 
     /// Bands shaded full height, lines dashed, with their labels in rows at

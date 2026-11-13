@@ -26,6 +26,15 @@ final class AnalysisWarningsTests: XCTestCase {
                                            ["failed": .int(3), "draws": .int(200)])),
             ("spec_fit_line_profile", note("narrowerThanSampling", "Component 2's FWHM is under 2.5 channels: it may be unresolved.",
                                            ["component": .int(2)])),
+            ("spec_fit_line_profile", note("poorFit", "The model does not describe this line within its errors (χ²ᵣ 667): σ is widened by 25.8.",
+                                           ["chi2r": .double(666.7), "factor": .double(25.82)])),
+            ("spec_fit_line_profile", note("poorFitErrorsKept", "The model does not describe this line within its errors (χ²ᵣ 667): σ is the errors' alone, as asked.",
+                                           ["chi2r": .double(666.7), "factor": .double(1)])),
+            ("spec_fit_line_profile", note("errorsTooLarge", "The errors look too large for this line (χ²ᵣ 0.0102).", ["chi2r": .double(0.0102)])),
+            ("spec_stack_epochs", note("mixedMedia", "These spectra are in air and in vacuum: they are put in vacuum.")),
+            ("spec_stack_epochs", note("notCorrected", "Spectrum 2 is not in a frame and cannot be corrected: its time, position or observatory is not known. It is stacked as it is.",
+                                       ["spectrum": .int(2)])),
+            ("spec_stack_epochs", note("mixedFrames", "These epochs are corrected to different frames: heliocentric and barycentric differ by up to 13 m/s.")),
             ("spec_normalize_continuum", note("tooFewContinuumPoints", "Clipping would leave too few points to fit: the continuum is the one before it.")),
             ("spec_normalize_continuum", note("noErrorColumn", "The spectrum has no error column: the clipping σ is the scatter of the continuum points.")),
             ("spec_normalize_continuum", note("continuumNotPositive", "The continuum is zero or negative at 12 points: the normalized spectrum is left out there.",
@@ -41,9 +50,9 @@ final class AnalysisWarningsTests: XCTestCase {
             ("spec_radial_velocity", note("mediumUnknown", "Some spectra do not say whether they are in air or vacuum, and others do: their velocities may be off by 83 km/s.")),
             ("spec_radial_velocity", note("mixedFrames", "The spectra are in different frames: heliocentric and barycentric differ by up to 13 m/s.")),
             ("spec_radial_velocity", note("notCorrected", "Spectrum 2 has no barycentric correction: its time, position or observatory is not known.", ["spectrum": .int(2)])),
-            ("spec_radial_velocity", note("scatterAcrossSpectrum", "Spectrum 2's velocity differs across the spectrum by more than its errors allow: its σ is from that scatter, 0.163 km/s, not the errors' 0.000712.",
+            ("spec_radial_velocity", note("scatterAcrossSpectrum", "The velocity of Spectrum 2 differs across the spectrum by more than its errors allow: its σ is from that scatter, 0.163 km/s, not the errors' 0.000712.",
                                           ["spectrum": .int(2), "scatter": .double(0.163), "errors": .double(0.000712)])),
-            ("spec_radial_velocity", note("peakAtEdge", "Spectrum 2's best match is at or beyond the edge of the reach: widen it.", ["spectrum": .int(2)])),
+            ("spec_radial_velocity", note("peakAtEdge", "The best match of Spectrum 2 is at or beyond the edge of the reach: widen it.", ["spectrum": .int(2)])),
             ("spec_radial_velocity", note("weakPeak", "Spectrum 2 correlates weakly with the first (peak 0.12): its velocity may mean little.",
                                           ["spectrum": .int(2), "peak": .double(0.12)])),
             ("spec_template_redshift", note("noErrorColumn", "The spectrum has no error column: every channel counts the same.")),
@@ -58,6 +67,15 @@ final class AnalysisWarningsTests: XCTestCase {
         for (analysis, warning) in recipes {
             XCTAssertEqual(AnalysisWarnings.said(warning, analysis: analysis), warning.text, "\(analysis) \(warning.code)")
         }
+    }
+
+    /// Plan 59 2.2 (U3): a warning about one spectrum names it, as the person tells it apart.
+    func testAWarningAboutOneSourceNamesIt() {
+        let names = ["Betelgeuse · 2012-09-26", "Betelgeuse · 2013-01-02"]
+        XCTAssertEqual(AnalysisWarnings.said(note("peakAtEdge", "x", ["spectrum": .int(2)]), analysis: "spec_radial_velocity", names: names),
+                       "The best match of Betelgeuse · 2013-01-02 is at or beyond the edge of the reach: widen it.")
+        XCTAssertEqual(AnalysisWarnings.said(note("peakAtEdge", "x", ["spectrum": .int(3)]), analysis: "spec_radial_velocity", names: names),
+                       "The best match of Spectrum 3 is at or beyond the edge of the reach: widen it.", "not one of them: its number")
     }
 
     func testOneCodeIsSaidAsItsAnalysisMeansIt() {

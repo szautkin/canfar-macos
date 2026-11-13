@@ -16,20 +16,20 @@ import Foundation
 public struct PhysicalUnit: Sendable, Equatable {
     /// Powers of kg, m, s; radians (a steradian is rad²); photons; counts.
     public struct Dimensions: Sendable, Hashable {
-        public var kg = 0, m = 0, s = 0, rad = 0, photon = 0, count = 0
+        public var kg = 0, m = 0, s = 0, rad = 0, photon = 0, count = 0, kelvin = 0
 
-        public init(kg: Int = 0, m: Int = 0, s: Int = 0, rad: Int = 0, photon: Int = 0, count: Int = 0) {
-            self.kg = kg; self.m = m; self.s = s; self.rad = rad; self.photon = photon; self.count = count
+        public init(kg: Int = 0, m: Int = 0, s: Int = 0, rad: Int = 0, photon: Int = 0, count: Int = 0, kelvin: Int = 0) {
+            self.kg = kg; self.m = m; self.s = s; self.rad = rad; self.photon = photon; self.count = count; self.kelvin = kelvin
         }
 
         static func + (a: Dimensions, b: Dimensions) -> Dimensions {
             Dimensions(kg: a.kg + b.kg, m: a.m + b.m, s: a.s + b.s, rad: a.rad + b.rad,
-                       photon: a.photon + b.photon, count: a.count + b.count)
+                       photon: a.photon + b.photon, count: a.count + b.count, kelvin: a.kelvin + b.kelvin)
         }
 
         static func * (a: Dimensions, power: Int) -> Dimensions {
             Dimensions(kg: a.kg * power, m: a.m * power, s: a.s * power, rad: a.rad * power,
-                       photon: a.photon * power, count: a.count * power)
+                       photon: a.photon * power, count: a.count * power, kelvin: a.kelvin * power)
         }
 
         public static let none = Dimensions()
@@ -38,6 +38,8 @@ public struct PhysicalUnit: Sendable, Equatable {
         public static let energy = Dimensions(kg: 1, m: 2, s: -2)
         public static let wavenumber = Dimensions(m: -1)
         public static let velocity = Dimensions(m: 1, s: -1)
+        /// A brightness or antenna temperature, K: a radio spectrum's intensity (plan 61).
+        public static let temperature = Dimensions(kelvin: 1)
         /// W m⁻² Hz⁻¹ — Fν.
         public static let fluxPerFrequency = Dimensions(kg: 1, s: -2)
         /// W m⁻² m⁻¹ — Fλ.
@@ -125,6 +127,7 @@ public struct PhysicalUnit: Sendable, Equatable {
         "W": Base(scale: 1, dimensions: Dimensions(kg: 1, m: 2, s: -3), prefixable: true),
         "eV": Base(scale: electronVolt, dimensions: .energy, prefixable: true),
         "Jy": Base(scale: 1e-26, dimensions: .fluxPerFrequency, prefixable: true),
+        "K": Base(scale: 1, dimensions: .temperature, prefixable: true),
         "sr": Base(scale: 1, dimensions: Dimensions(rad: 2), prefixable: false),
         "rad": Base(scale: 1, dimensions: Dimensions(rad: 1), prefixable: false),
         "deg": Base(scale: Double.pi / 180, dimensions: Dimensions(rad: 1), prefixable: false),

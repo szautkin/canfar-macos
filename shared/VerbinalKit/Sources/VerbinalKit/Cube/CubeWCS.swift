@@ -92,13 +92,14 @@ public struct SpectralWCS: Sendable {
         return spectralUnit?.metres(v)
     }
 
-    /// The spectral axis (3) of a header, without a lookup table.
-    public static func fromHeader(_ h: FITSHeader) -> SpectralWCS {
+    /// The spectral axis of a header — a cube's third, unless `axis` names
+    /// another (a one-pointing cube's, plan 61 T4) — without a lookup table.
+    public static func fromHeader(_ h: FITSHeader, axis n: Int = 3) -> SpectralWCS {
         let restfrq: Double? = h.contains("RESTFRQ") ? h.double("RESTFRQ") : (h.contains("RESTFREQ") ? h.double("RESTFREQ") : nil)
-        return SpectralWCS(ctype: (h.string("CTYPE3") ?? "").trimmingCharacters(in: .whitespaces),
-                           cunit: (h.string("CUNIT3") ?? "").trimmingCharacters(in: .whitespaces),
-                           restfrq: restfrq, table: nil, crval: h.double("CRVAL3"), crpix: h.double("CRPIX3", fallback: 1),
-                           cdelt: h.contains("CDELT3") ? h.double("CDELT3") : h.double("CD3_3", fallback: 1))
+        return SpectralWCS(ctype: (h.string("CTYPE\(n)") ?? "").trimmingCharacters(in: .whitespaces),
+                           cunit: (h.string("CUNIT\(n)") ?? "").trimmingCharacters(in: .whitespaces),
+                           restfrq: restfrq, table: nil, crval: h.double("CRVAL\(n)"), crpix: h.double("CRPIX\(n)", fallback: 1),
+                           cdelt: h.contains("CDELT\(n)") ? h.double("CDELT\(n)") : h.double("CD\(n)_\(n)", fallback: 1))
     }
 
     public func format(channel: Int) -> Readout {

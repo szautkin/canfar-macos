@@ -84,6 +84,35 @@ public struct AnalysisCatalog: Sendable, Equatable {
         }
         problems += parameterProblems(descriptor.parameters)
         problems += outputProblems(descriptor.outputs)
+        // A caution it cannot say would reach the person as a code (plan 59 M2).
+        for check in descriptor.cautions {
+            if AnalysisWording.cautions["\(id).\(check.code)"] ?? AnalysisWording.cautions[check.code] == nil {
+                problems.append("caution \(check.rawValue) has no wording")
+            }
+            if [.mediumUnknown, .mediumUnknownAmongKnown].contains(check), descriptor.inputs.data != .spectrum {
+                problems.append("caution \(check.rawValue) is of spectra: it takes \(descriptor.inputs.data.said.several)")
+            }
+            if check.comparesSpectra, descriptor.inputs.count.upperBound < 2 || !descriptor.inputs.observations {
+                problems.append("caution \(check.rawValue) compares spectra and their observations: it takes neither")
+            }
+            if [.notInFrame, .mixedCorrections].contains(check), descriptor.inputs.correctsFrames == nil {
+                problems.append("caution \(check.rawValue) needs to know which choice corrects frames (correctsFrames)")
+            }
+        }
+        if Set(descriptor.cautions).count != descriptor.cautions.count { problems.append("a caution is listed twice") }
+        if let telling = descriptor.telling, descriptor.tellingOutput.map({ if case .value = $0.kind { true } else { false } }) != true {
+            problems.append("its telling value \(telling) is not one of its values")
+        }
+        if let overlay = descriptor.overlay, !descriptor.outputs.contains(where: { $0.name == overlay && $0.kind == .series }) {
+            problems.append("its overlay \(overlay) is not one of its series")
+        }
+        if let choice = descriptor.inputs.correctsFrames {
+            guard case .choice(let options, _)? = descriptor.parameter(choice.parameter)?.kind,
+                  options.contains(where: { $0.id == choice.corrects }) else {
+                problems.append("it corrects frames by \(choice.parameter) \(choice.corrects), which is not one of its choices")
+                return problems
+            }
+        }
         return problems
     }
 

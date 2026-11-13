@@ -128,6 +128,72 @@ final class RemoteComputeServiceTests: XCTestCase {
         XCTAssertNil(none)
     }
 
+    // MARK: - The runner (plan 62)
+
+    private func heartbeat(_ date: Date, user: String = "me") -> String {
+        #"{"ready": true, "watcher_version": "1.1.0", "resolved_user": "\#(user)", "heartbeat_at": "\#(SharedFormatters.iso8601.string(from: date))"}"#
+    }
+
+    /// The image a session runs and whether Verbinal's runner answers on it
+    /// are read together, so every place that says one says the other.
+    func testTheSnapshotSaysWhetherTheSessionsRunnerAnswers() async throws {
+        let hourAgo = SharedFormatters.iso8601.string(from: Date().addingTimeInterval(-3600))
+        sessions = FakeComputeSessions([.compute(id: "s", status: "Running", startedTime: hourAgo, image: "images.canfar.net/astroai/openscience:latest")])
+        files.put(ComputeRunner.statusPath, heartbeat(Date().addingTimeInterval(-86_400)))
+        let silent = try await service().snapshot()
+        XCTAssertEqual(silent.runner, .silent)
+        let answer = GetComputeStateTool.Output(silent)
+        XCTAssertEqual(answer.runner, "silent")
+        XCTAssertTrue(answer.runnerSaid?.contains("openscience:latest") == true, answer.runnerSaid ?? "")
+
+        files.put(ComputeRunner.statusPath, heartbeat(Date()))
+        let answering = try await service().snapshot()
+        XCTAssertEqual(answering.runner, .answering(version: "1.1.0"))
+        XCTAssertEqual(GetComputeStateTool.Output(answering).runner, "answering")
+
+        files.failReads = true
+        let unread = try await service().snapshot()
+        XCTAssertEqual(unread.runner, .unknown, "a read that failed says nothing either way")
+        XCTAssertEqual(unread.state, .running)
+    }
+
+    /// Code sent to a session with no runner waited in its inbox for good,
+    /// and its run waited with it (seen live, 2026-11-13): it is not sent.
+    func testCodeIsNotSentToASessionWithNoRunner() async throws {
+        let hourAgo = SharedFormatters.iso8601.string(from: Date().addingTimeInterval(-3600))
+        sessions = FakeComputeSessions([.compute(id: "s", status: "Running", startedTime: hourAgo, image: "images.canfar.net/astroai/openscience:latest")])
+        files.put(ComputeRunner.statusPath, heartbeat(Date().addingTimeInterval(-86_400)))
+        let compute = service()
+        do {
+            try await compute.submit(request(), by: .agent)
+            XCTFail("sent to a session that has no runner")
+        } catch let error as RemoteComputeError {
+            guard case .noRunner(let said) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(said.contains("openscience:latest"), said)
+        }
+        XCTAssertTrue(files.uploads.isEmpty, "nothing left in the inbox")
+        XCTAssertEqual(compute.runs.find("r1")?.state, ComputeRun.notSent)
+
+        // A session still within its grace may yet answer: the code goes.
+        let now = SharedFormatters.iso8601.string(from: Date())
+        sessions = FakeComputeSessions([.compute(id: "n", status: "Running", startedTime: now, image: "images.canfar.net/astroai/openscience:latest")])
+        try await service(poll: .seconds(60)).submit(request("r2"), by: .agent)
+        XCTAssertNotNil(files.uploads[RunCodeContract.inboxPath(id: "r2")])
+    }
+
+    /// The Remote Compute screen's status names the image the session runs.
+    func testTheStatusLineNamesTheImage() {
+        let now = SharedFormatters.isoDate("2026-11-13T01:10:00Z")!
+        let session = Session.compute(id: "s", status: "Running", startedTime: "2026-11-13T01:05:00Z",
+                                      image: "images.canfar.net/astroai/openscience:latest", ram: "8G", cores: "4")
+        let snapshot = ComputeSnapshot(state: .running, session: session, configuration: .init(image: image, cores: 4, ram: 8))
+        XCTAssertEqual(RemoteComputeView.statusLine(.running, snapshot, now: now), "Running · openscience:latest · 4 cores · 8 GB · up 5 min")
+        let starting = ComputeSnapshot(state: .starting, session: .compute(id: "p", status: "Pending", image: "images.canfar.net/astroai/openscience:latest"),
+                                       configuration: .init(image: image, cores: 4, ram: 8))
+        XCTAssertEqual(RemoteComputeView.statusLine(.starting, starting, now: now), "Starting · openscience:latest")
+        XCTAssertEqual(RemoteComputeView.statusLine(.stopped, nil, now: now), "Stopped")
+    }
+
     /// Plan 36 2.8: a run keeps the image it ran on — the session's it went
     /// to, or the Settings' for a session it launched.
     func testARunKeepsTheImageItRanOn() async throws {

@@ -23,8 +23,11 @@ What it gives: each epoch's velocity against the first, in km/s; the height
 of each correlation's peak; the span between the extremes. Velocities are
 relative: the first is 0 by definition.
 
-Each σ comes from Monte Carlo draws of the per-channel errors — from the
-shape of the correlation when there are none, and it says so — unless the
+Each σ comes from Monte Carlo draws of the per-channel errors, made on
+each spectrum's own pixels lightly smoothed (a fraction of its lines' σ, so
+that the data's own noise is not counted twice) and measured as the data
+are — from the shape of the correlation when there are none, and it says
+so — unless the
 velocity differs between stretches of the spectrum by well more than those
 explain; then it is that scatter, and it says so (the person's rule: report
 which, and prefer the conservative one). Photon noise alone says ±0.7 m/s
@@ -37,18 +40,23 @@ import hashlib
 import math
 
 from .. import inputs
-from ..envelope import InvalidInput, Result
+from ..envelope import InvalidInput, Result, remedy
 from ..known_answers import case
-from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, air_to_vacuum as _air_to_vacuum, aligned as _aligned,
+from .. import frames
+# Its tests' names for what moved to frames (plan 59 1.3: its test file passes unchanged).
+from ..frames import air_to_vacuum as _air_to_vacuum, observation_time as _time  # noqa: F401
+from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, aligned as _aligned,
                            clear_of_telluric as _clear_of_telluric, correlation as _correlation, pixel_of as _pixel,
                            prepared as _prepared, stretch_spread as _stretch_spread, vertex as _vertex)
 from .spec_stack_epochs import same_units as in_first_units
 
 ANALYSIS = "spec_radial_velocity"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 CORRECTIONS = ("auto", "none")
+#: Where each σ comes from (plan 59 1.4).
+SIGMA_FROM = ("auto", "errors", "scatter")
 # Grid bins per pixel of the coarsest spectrum: the peak is found between bins.
 OVERSAMPLE = 2
 # How far past the reach a poor match looks for a better one, at the least.
@@ -58,6 +66,11 @@ BETTER_BEYOND = 1.5
 # The scatter this many times the errors' σ is more than they explain: it
 # becomes the σ, and is said.
 MORE_THAN_ERRORS = 3.0
+#: The widest reach the descriptor takes, km/s.
+REACH_MOST = 3000.0
+#: The errors are drawn on each spectrum smoothed by a Gaussian of its lines'
+#: σ over this (plan 59 S4): it barely widens them, and takes most noise out.
+MODEL_SMOOTHING = 4.0
 
 
 def run(request, workdir):
@@ -70,7 +83,8 @@ def run(request, workdir):
     found = radial_velocities(xs, ys, sigmas, reach=float(parameters.get("reach", 200.0)),
                               correction=parameters.get("correction", "auto"),
                               telluric=bool(parameters.get("telluric", True)),
-                              draws=int(parameters.get("draws", 100)), seed=request.get("runID", ANALYSIS),
+                              draws=int(parameters.get("draws", 100)), sigmaFrom=parameters.get("sigmaFrom", "auto"),
+                              seed=request.get("runID", ANALYSIS),
                               observations=[source.observation for source in sources])
     result = Result()
     for name, (value, sigma, unit) in measured(found, sources[0]).items():
@@ -79,8 +93,7 @@ def run(request, workdir):
     order = sorted(range(found["count"]), key=lambda index: found["times"][index])
     result.add_series("velocities", [found["times"][i] for i in order], [found["rv"][i] for i in order])
     result.add_series("ccf", found["velocity"], found["ccfs"][-1])
-    for code, text, args in found["warnings"]:
-        result.warn(code, text, args)
+    result.warn_all(found["warnings"], lambda code: remedies(code, parameters, request, found))
 
     def meta():
         return {"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
@@ -143,7 +156,9 @@ def measured(found, source):
 
 def same_units(sources):
     """Each source's axis in Å and in one medium, ascending; its flux and σ
-    in the first one's units. Air is put in vacuum when both are there."""
+    in the first one's units. Air is put in vacuum when both are there, by
+    the stack's step, once: done here again as well, an air spectrum among
+    vacuum ones was moved twice, 83 km/s too far (plan 59 1.3)."""
     import astropy.units as u
     import numpy
 
@@ -151,13 +166,9 @@ def same_units(sources):
     if first.x_unit is None:
         raise InvalidInput("sources", f"{first.name} has no spectral unit: a velocity needs one.")
     xs, ys, sigmas = in_first_units(sources)
-    media = {source.medium for source in sources}
-    both = "air" in media and "vacuum" in media
     out_x, out_y, out_sigma = [], [], []
-    for source, x, y, sigma in zip(sources, xs, ys, sigmas):
+    for x, y, sigma in zip(xs, ys, sigmas):
         angstrom = (numpy.asarray(x) * first.x_unit).to_value(u.AA, equivalencies=u.spectral())
-        if both and source.medium == "air":
-            angstrom = _air_to_vacuum(angstrom)
         order = numpy.argsort(angstrom, kind="stable")
         out_x.append(angstrom[order])
         out_y.append(y[order])
@@ -165,13 +176,35 @@ def same_units(sources):
     return out_x, out_y, out_sigma
 
 
+# MARK: - What the person can do about a warning (plan 59 M3)
+
+def remedies(code, parameters, request, found=None):
+    """The changes that answer the warning ``code`` of this run. A peak at
+    the edge widens the reach to take the best match in (``reach_needed``),
+    else to twice the reach."""
+    reach = float(parameters.get("reach", 200.0))
+    if code == "peakAtEdge" and reach < REACH_MOST:
+        needed = (found or {}).get("reach_needed")
+        wider = min(needed if needed and needed > reach else 2.0 * reach, REACH_MOST)
+        return [remedy("widenReach", f"Widen to {wider:g} km/s and run again", args={"reach": wider},
+                       set={"reach": wider}, run=True)]
+    if code == "weakPeak" and request.get("band"):
+        return [remedy("useWholeSpectrum", "Use the whole spectrum", band="whole")]
+    return []
+
+
 # MARK: - The velocities, on arrays
 
-def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=True, draws=100, seed="", observations=None):
+def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=True, draws=100, sigmaFrom="auto", seed="", observations=None):
     """Each spectrum's velocity against the first, ``xs`` in Å, by weighted
-    cross-correlation on a logarithmic grid; see the module's words."""
+    cross-correlation on a logarithmic grid; see the module's words.
+    ``sigmaFrom``: ``auto``, the scatter between stretches when it is well
+    beyond the errors', else the errors'; ``errors``; ``scatter``, between
+    stretches whenever there are enough (plan 59 1.4)."""
     import numpy
 
+    if sigmaFrom not in SIGMA_FROM:
+        raise InvalidInput("sigmaFrom", f"σ comes from auto, errors or scatter, not {sigmaFrom}.")
     count = len(xs)
     if count < 2:
         raise InvalidInput("sources", "A radial velocity takes 2 spectra or more: each is measured against the first.")
@@ -210,22 +243,23 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
                                           "correlation.", {}))
     rng = numpy.random.default_rng(int(hashlib.sha256(str(seed).encode()).hexdigest()[:16], 16))
 
-    corrections, frames, missing = [], [], []
+    corrections, frames_in, missing = [], [], []
     for index, observation in enumerate(observations):
-        value, frame = _correction(observation, correction)
+        value, frame = frames.correction(observation, correction)
         if value is None:
             missing.append(index + 1)
-            value, frame = 0.0, "as observed"
+            value, frame = 0.0, frames.OBSERVED
         corrections.append(value)
-        frames.append(frame)
+        frames_in.append(frame)
     for index in missing:
         warnings.append(("notCorrected", f"Spectrum {index} has no barycentric correction: its time, position or "
                                          f"observatory is not known.", {"spectrum": index}))
-    if len({frame for frame in frames if frame != "as observed"}) > 1:
+    if len({frame for frame in frames_in if frame != frames.OBSERVED}) > 1:
         warnings.append(("mixedFrames", "The spectra are in different frames: heliocentric and barycentric differ by "
                                         "up to 13 m/s.", {}))
 
     rv, sigma_rv, peaks, ccfs = [0.0], [None], [1.0], []
+    reach_needed = 0.0
     sigma_errors, sigma_stretches = [None], [None]
     reference = prepared[0]
     for index in range(1, count):
@@ -238,8 +272,10 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
         peak = float(curve[top])
         at_edge = top < VERTEX or top > len(lags) - 1 - VERTEX
         if at_edge or (peak < WEAK_PEAK and _better_beyond(reference, target, span, peak, reach, step)):
-            warnings.append(("peakAtEdge", f"Spectrum {index + 1}'s best match is at or beyond the edge of the reach: "
-                                           f"widen it.", {"spectrum": index + 1}))
+            needed = _reach_needed(reference, target, span, reach, step)
+            reach_needed = max(reach_needed, needed)
+            warnings.append(("peakAtEdge", f"The best match of Spectrum {index + 1} is at or beyond the edge of the reach: "
+                                           f"widen it.", {"spectrum": index + 1, "reach": needed}))
         top = min(max(top, VERTEX), len(lags) - 1 - VERTEX)
         if peak < WEAK_PEAK:
             warnings.append(("weakPeak", f"Spectrum {index + 1} correlates weakly with the first (peak {peak:.2f}): "
@@ -248,19 +284,32 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
         lag, curvature = _vertex(lags[window], curve[window])
         measured_kms = C_KMS * math.expm1(lag * step)
         if with_errors and draws > 0:
-            spread = _drawn_spread(reference, target, int(lags[top]), draws, rng)
+            # The peak's own width, in bins: a Gaussian peak of s bins is that of lines √2 narrower.
+            width = math.sqrt(-peak / curvature) if curvature < 0 and peak > 0 else 0.0
+            models = {i: _model(ys[i], width * step / math.sqrt(2) / pixels[i] / MODEL_SMOOTHING) for i in (0, index)}
+
+            def again(i):
+                # A draw of the errors on the spectrum's own pixels, made ready as the data were (plan 59 S4).
+                y = models[i]
+                return _prepared(xs[i], y + rng.standard_normal(len(y)) * sigmas[i], sigmas[i], grid, step, pixels[i], keep)
+            spread = _drawn_spread(lambda: again(0), lambda: again(index), int(lags[top]),
+                                   max(VERTEX + 1, int(math.ceil(width))), draws)
         else:
             spread = _shape_spread(peak, curvature, _shared(reference[1], target[1], int(lags[top])) / OVERSAMPLE)
-        errors_kms = spread * step * C_KMS
+        errors_kms = None if spread is None else spread * step * C_KMS
         scatter = _stretch_spread(reference, target, int(lags[top]), step)
         stretches_kms = None if scatter is None else scatter * step * C_KMS
-        beyond_errors = stretches_kms is not None and stretches_kms > MORE_THAN_ERRORS * errors_kms
-        sigma_kms = stretches_kms if beyond_errors else errors_kms
-        if beyond_errors:
+        beyond_errors = stretches_kms is not None and (errors_kms is None or stretches_kms > MORE_THAN_ERRORS * errors_kms)
+        use_scatter = stretches_kms is not None and (sigmaFrom == "scatter" or (sigmaFrom == "auto" and beyond_errors))
+        sigma_kms = stretches_kms if use_scatter else errors_kms
+        if use_scatter and sigmaFrom == "auto":
             warnings.append(("scatterAcrossSpectrum",
-                             f"Spectrum {index + 1}'s velocity differs across the spectrum by more than its errors allow: "
-                             f"its σ is from that scatter, {stretches_kms:.3g} km/s, not the errors' {errors_kms:.3g}.",
-                             {"spectrum": index + 1, "scatter": stretches_kms, "errors": errors_kms}))
+                             f"The velocity of Spectrum {index + 1} differs across the spectrum by more than its errors allow: "
+                             f"its σ is from that scatter, {stretches_kms:.3g} km/s, not the errors' {errors_kms or 0:.3g}.",
+                             {"spectrum": index + 1, "scatter": stretches_kms, "errors": errors_kms or 0.0}))
+        if sigma_kms is None:
+            warnings.append(("noSigma", f"rv_{index + 1} has no usable σ: its correlation's peak is not one a σ can be "
+                                        f"read from.", {"name": f"rv_{index + 1}"}))
         sigma_errors.append(errors_kms)
         sigma_stretches.append(stretches_kms)
         # Velocities add to first order: v + c + v c / speed of light.
@@ -274,9 +323,10 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
     timed = all(time is not None for time in times)
     return {"count": count, "rv": rv, "sigma": sigma_rv, "sigma_errors": sigma_errors, "sigma_stretches": sigma_stretches,
             "peak": peaks, "span": float(rv[highest] - rv[lowest]),
-            "span_sigma": span_sigma, "correction": corrections, "frame": frames,
+            "span_sigma": span_sigma, "correction": corrections, "frame": frames_in,
             "times": times if timed else [float(i) for i in range(1, count + 1)], "timed": timed,
-            "velocity": velocity, "ccfs": ccfs, "lower": lower, "upper": upper, "warnings": warnings}
+            "velocity": velocity, "ccfs": ccfs, "lower": lower, "upper": upper, "warnings": warnings,
+            "reach_needed": reach_needed or None}
 
 
 def _better_beyond(reference, target, span, peak, reach, step):
@@ -295,88 +345,89 @@ def _better_beyond(reference, target, span, peak, reach, step):
     return float(numpy.nanmax(curve)) > max(WEAK_PEAK, BETTER_BEYOND * peak)
 
 
+def _reach_needed(reference, target, span, reach, step):
+    """The reach that takes in the best match past the edge, in whole km/s:
+    1.5 times its velocity, and at least twice the window searched — under a
+    few bins the search keeps its fewest, wider than the reach asked, so
+    twice the reach searched the same window again (seen live, 2026-11-12) —
+    at most ``REACH_MOST``."""
+    import numpy
+
+    n = len(reference[0])
+    searched = C_KMS * math.expm1(span * step)
+    farthest = min(int(math.ceil(math.log1p(max(BEYOND_KMS, 3 * reach) / C_KMS) / step)), n // 2 - 1)
+    lags = numpy.arange(-farthest, farthest + 1)
+    curve = _correlation(reference[0], reference[1], target[0], target[1], lags)
+    best = abs(C_KMS * math.expm1(float(lags[int(numpy.nanargmax(curve))]) * step)) if numpy.isfinite(curve).any() else 0.0
+    return float(min(REACH_MOST, math.ceil(max(2.0 * searched, 1.5 * best))))
+
+
 def _shared(wa, wb, lag):
     """How many channels two spectra share at ``lag``."""
     left, right = _aligned(len(wa), lag)
     return int(((wa[left] > 0) & (wb[right] > 0)).sum())
 
 
-def _drawn_spread(reference, target, top, draws, rng):
+def _drawn_spread(draw_reference, draw_target, top, search, draws):
     """The spread, in bins, of the peak over draws of both spectra's
     per-channel errors: what the errors allow (the person's rule: σ comes
-    from the error array)."""
+    from the error array). Plan 59 S4, three faults found against the truth:
+    each draw is made on each spectrum's own pixels, and made ready as the
+    data were (``draw_reference``, ``draw_target``) — drawn bin by bin on the
+    oversampled grid, the noise was too little, and the claimed σ ran 0.7 of
+    the truth at high S/N; each draw finds its own peak within ``search``
+    bins of ``top``, as the measurement does in its reach — held to the
+    data's five bins, a draw's peak at S/N 10 fell outside them; and the
+    draws are made on a model (``_model``), not on the data. None when no
+    draw could be made."""
     import numpy
 
-    a, wa, sa = reference
-    b, wb, sb = target
-    n = len(a)
-    window = numpy.arange(top - VERTEX, top + VERTEX + 1)
-    aligned = [_aligned(n, int(lag)) for lag in window]
+    near = numpy.arange(top - search, top + search + 1)
     found = []
     for _ in range(draws):
-        da = (a + rng.standard_normal(n) * sa) * wa
-        db = (b + rng.standard_normal(n) * sb) * wb
-        values = numpy.array([float(numpy.dot(da[left], db[right])) for left, right in aligned])
-        found.append(_vertex(window, values)[0])
-    return float(numpy.std(found, ddof=1))
+        try:
+            a, wa, _ = draw_reference()
+            b, wb, _ = draw_target()
+        except InvalidInput:
+            continue
+        values = _correlation(a, wa, b, wb, near)
+        if not numpy.isfinite(values).any():
+            continue
+        best = min(max(int(numpy.nanargmax(values)), VERTEX), len(near) - 1 - VERTEX)
+        window = slice(best - VERTEX, best + VERTEX + 1)
+        if numpy.isfinite(values[window]).all():
+            found.append(_vertex(near[window], values[window])[0])
+    return float(numpy.std(found, ddof=1)) if len(found) > 1 else None
+
+
+def _model(y, width):
+    """The spectrum ``y`` with most of its noise taken out, for the errors to
+    be drawn on (plan 59 S4): drawn on the data themselves, the noise is in
+    twice, the data's and the draw's, and the part of the correlation that
+    is noise against noise came in three times where a measurement has it
+    once — the claimed σ ran 1.5 times the truth at S/N 20 to 50. Smoothed by
+    a Gaussian of ``width`` pixels, a fraction of its lines' σ: the lines
+    barely widen, and what noise is left hardly correlates. A gap stays a
+    gap."""
+    import numpy
+    from scipy.ndimage import gaussian_filter1d
+
+    y = numpy.asarray(y, dtype=float)
+    finite = numpy.isfinite(y)
+    if not width > 0 or finite.sum() < 2:
+        return y
+    index = numpy.arange(len(y))
+    filled = numpy.where(finite, y, numpy.interp(index, index[finite], y[finite]))
+    return numpy.where(finite, gaussian_filter1d(filled, width, mode="nearest"), numpy.nan)
 
 
 def _shape_spread(peak, curvature, bins):
     """The peak's σ, in bins, from the correlation's own shape, for spectra
-    without errors (Zucker 2003): σ² = −[N (C″/C) C²/(1 − C²)]⁻¹."""
+    without errors (Zucker 2003): σ² = −[N (C″/C) C²/(1 − C²)]⁻¹. None when
+    the peak is not one a σ can be read from — never 0 (plan 59 S7)."""
     if not 0 < peak < 1 or curvature >= 0 or bins <= 0:
-        return 0.0
-    return math.sqrt(-1.0 / (bins * (curvature / peak) * (peak ** 2 / (1 - peak ** 2))))
-
-
-def _correction(observation, correction):
-    """A spectrum's velocity correction to add, in km/s, and the frame it
-    is then in: 0 for one already in a frame; None when it needs one that
-    cannot be computed."""
-    frame = observation.get("frame")
-    if frame:
-        return 0.0, str(frame)
-    if correction == "none":
-        return 0.0, "as observed"
-    value = _barycentric(observation)
-    return (None, None) if value is None else (value, "barycentric")
-
-
-def _barycentric(observation):
-    """astropy's barycentric correction at the exposure's middle, in km/s;
-    None without its time, position and observatory. IERS's own bundled
-    table: a session need not reach out, and it changes this by far less
-    than a m/s."""
-    time = _time(observation)
-    needed = [observation.get(key) for key in ("ra", "dec", "latitude", "longitude")]
-    if time is None or any(value is None for value in needed):
         return None
-    import astropy.units as u
-    from astropy.coordinates import EarthLocation, SkyCoord
-    from astropy.time import Time
-    from astropy.utils import iers
-
-    ra, dec, latitude, longitude = needed
-    middle = time + float(observation.get("exposure") or 0.0) / 2 / 86400
-    place = EarthLocation.from_geodetic(longitude * u.deg, latitude * u.deg, float(observation.get("elevation") or 0.0) * u.m)
-    with iers.conf.set_temp("auto_download", False), iers.conf.set_temp("auto_max_age", None), \
-            iers.conf.set_temp("iers_degraded_accuracy", "ignore"):
-        sky = SkyCoord(ra * u.deg, dec * u.deg, frame="icrs")
-        value = sky.radial_velocity_correction(kind="barycentric", obstime=Time(middle, format="mjd", scale="utc"), location=place)
-    return float(value.to_value(u.km / u.s))
-
-
-def _time(observation):
-    """When it was observed, as an MJD; None when only a day is known: the
-    Earth's speed along a line of sight changes by 0.5 km/s in a day."""
-    mjd = observation.get("mjd")
-    if mjd is not None:
-        return float(mjd)
-    date = observation.get("date_obs")
-    if date and "T" in str(date):
-        from astropy.time import Time
-        return float(Time(str(date), scale="utc").mjd)
-    return None
+    return math.sqrt(-1.0 / (bins * (curvature / peak) * (peak ** 2 / (1 - peak ** 2))))
 
 
 # MARK: - Its known answer

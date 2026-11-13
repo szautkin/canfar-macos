@@ -21,36 +21,31 @@ struct SpecPlotToolbar: View {
     var export: (() -> Void)?
     @State private var showingHelp = false
 
-    /// On one line where it fits; else the controls wrap, the view's on a
-    /// line of their own at the right — none is cut off or hidden.
+    /// Two rows, by purpose (plan 59 3.5, U13): what is shown — the units,
+    /// ±1σ, the orders, the line lists at z — beside the view's zoom and Fit;
+    /// then what a drag does and the band it made, beside Export and help.
+    /// A row wraps where its pane is narrow: none is cut off or hidden.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                leading(long: true)
-                Spacer(minLength: 10)
-                trailing
-            }
-            HStack(spacing: 10) {
-                leading(long: false)
-                Spacer(minLength: 10)
-                trailing
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                FlowLayout(spacing: 10) { leading(long: false) }
-                HStack(spacing: 10) {
-                    Spacer(minLength: 0)
-                    trailing
-                }
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            row { shown } trailing: { view }
+            row { work } trailing: { files }
         }
         .controlSize(.small)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
     }
 
-    /// What is shown and what a drag does; the tools' long names when `long`.
+    private func row<Leading: View, Trailing: View>(@ViewBuilder _ leading: () -> Leading,
+                                                    @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            FlowLayout(spacing: 10) { leading() }
+            HStack(spacing: 6) { trailing() }.fixedSize()
+        }
+    }
+
+    /// What is shown: the units, ±1σ, the orders' colours, the line lists at z.
     @ViewBuilder
-    private func leading(long: Bool) -> some View {
+    private var shown: some View {
         spectralMenu
         fluxMenu
         Toggle(isOn: $model.display.showUncertainty) { Text("±1σ") }
@@ -58,13 +53,16 @@ struct SpecPlotToolbar: View {
             .disabled(!(model.selected?.spectrum?.hasUncertainty ?? false))
             .help(Text("Show the ±1σ band from the file's uncertainty"))
             .pointable("spec.uncertainty")
-        separator
+        if (model.selected?.spectrum?.segments.count ?? 0) > 1 { ordersKey }
         linesMenu
         redshiftField
-        separator
-        toolPicker(long: long)
+    }
+
+    /// What a drag does, and the band it selected.
+    @ViewBuilder
+    private var work: some View {
+        toolPicker(long: true)
         if let band = model.display.band, let unit = model.shownSpectralUnit {
-            separator
             // Seen narrow on screen (2026-11-04): the band's numbers wrapped
             // over five lines. They give way to the word when room is short.
             ViewThatFits(in: .horizontal) {
@@ -76,41 +74,35 @@ struct SpecPlotToolbar: View {
             .lineLimit(1)
             if let markBand {
                 Button("Mark Band", action: markBand)
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
                     .fixedSize()
                     .help(Text("Keep this band as a mark on the spectrum"))
                     .pointable("spec.markBand")
             }
             Button("Clear Band") { model.display.band = nil }
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
                 .fixedSize()
+                .help(Text("Let the band go: nothing is selected"))
                 .pointable("spec.clearBand")
         }
     }
 
-    /// The view: its flux range, export, zoom, Fit and how to work it.
+    /// The view: its flux range, the zoom and Fit.
     @ViewBuilder
-    private var trailing: some View {
+    private var view: some View {
         if model.display.yRange != nil {
             Button("Auto Flux") { model.display.yRange = nil }
                 .fixedSize()
                 .help(Text("The flux range chosen from what is in view (⌥-scroll zooms the flux)"))
                 .pointable("spec.autoFlux")
         }
-        if let export {
-            Button(action: export) { Label("Export…", systemImage: "square.and.arrow.up") }
-                .labelStyle(.iconOnly)
-                .help(Text("Export a figure or the data — all of the spectrum, the view, the band selected or around a mark"))
-                .accessibilityLabel(Text("Export…"))
-                .pointable("spec.export", opens: "Export Spectrum")
-        }
         HStack(spacing: 2) {
-            Button { model.zoomOut() } label: { Image(systemName: "minus.magnifyingglass") }
+            Button { model.zoomOut() } label: { Image(systemName: "minus.magnifyingglass").hitArea() }
                 .disabled(!model.canZoomOut)
                 .help(Text("Zoom out (⌘−)"))
                 .accessibilityLabel(Text("Zoom Out"))
                 .pointable("spec.zoomOut")
-            Button { model.zoomIn() } label: { Image(systemName: "plus.magnifyingglass") }
+            Button { model.zoomIn() } label: { Image(systemName: "plus.magnifyingglass").hitArea() }
                 .help(Text("Zoom in (⌘+)"))
                 .accessibilityLabel(Text("Zoom In"))
                 .pointable("spec.zoomIn")
@@ -120,7 +112,19 @@ struct SpecPlotToolbar: View {
             .disabled(!model.canZoomOut && model.display.yRange == nil)
             .help(Text("Show the whole spectrum (⌥⌘0, or double-click the plot)"))
             .pointable("spec.fit")
-        Button { showingHelp.toggle() } label: { Image(systemName: "questionmark.circle") }
+    }
+
+    /// Export and how to work the plot.
+    @ViewBuilder
+    private var files: some View {
+        if let export {
+            Button(action: export) { Label("Export…", systemImage: "square.and.arrow.up") }
+                .labelStyle(.iconOnly)
+                .help(Text("Export a figure or the data — all of the spectrum, the view, the band selected or around a mark"))
+                .accessibilityLabel(Text("Export…"))
+                .pointable("spec.export", opens: "Export Spectrum")
+        }
+        Button { showingHelp.toggle() } label: { Image(systemName: "questionmark.circle").hitArea() }
             .buttonStyle(.borderless)
             .help(Text("How to work the plot"))
             .accessibilityLabel(Text("How to Work the Plot"))
@@ -175,17 +179,33 @@ struct SpecPlotToolbar: View {
                 .accessibilityLabel(Text("Redshift, a step at a time"))
         }
         .disabled(model.display.lineLists.isEmpty)
-        .help(Text("The redshift the line lists are drawn at: cz = \((model.display.redshift * 299_792.458).formatted(.number.precision(.fractionLength(0)))) km/s"))
         .pointable("spec.redshift")
+        .padding(1)
+        .contentShape(Rectangle())
+        .help(model.display.lineLists.isEmpty
+              ? Text("z is the redshift line lists are drawn at: choose a list in Lines first")
+              : Text("The redshift the line lists are drawn at: cz = \((model.display.redshift * 299_792.458).formatted(.number.precision(.fractionLength(0)))) km/s"))
     }
 
-    private var separator: some View {
-        Rectangle().fill(.separator).frame(width: 1, height: 16).accessibilityHidden(true)
+    /// What the plot's two colours are: echelle orders, alternating (plan 59 3.2, U8).
+    private var ordersKey: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(SpectrumPlotLayer.segmentColours.enumerated()), id: \.offset) { _, colour in
+                RoundedRectangle(cornerRadius: 2).fill(colour).frame(width: 10, height: 10)
+            }
+            Text("Orders").font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Orders alternate in blue and orange"))
+        .help(Text("The spectrum's echelle orders, drawn in turn in blue and orange where they overlap"))
     }
 
     /// What a drag on the plot does.
     private func toolPicker(long: Bool) -> some View {
-        picker(long: long)
+        ViewThatFits(in: .horizontal) {
+            picker(long: long)
+            picker(long: false)
+        }
         .help(Text("What a drag on the plot does: move along the spectrum, select a band, or mark a line with a click (Esc goes back to Move)"))
         .pointable("spec.tool")
     }
@@ -236,8 +256,13 @@ struct SpecPlotToolbar: View {
         .fixedSize()
         .disabled(model.fluxUnitChoices.count < 2)
         .accessibilityLabel(Text("Flux unit"))
-        .help(Text("The flux axis's unit"))
         .pointable("spec.fluxUnit")
+        // A disabled menu says why and what to do (plan 59 3.2, U8): on the container, as a disabled control says nothing.
+        .padding(1)
+        .contentShape(Rectangle())
+        .help(model.fluxUnitChoices.count < 2
+              ? Text("This flux is \(model.shownFluxUnit?.label ?? "relative"): it has no physical unit to be shown in another. A calibrated spectrum can be.")
+              : Text("The flux axis's unit"))
     }
 
     @ViewBuilder

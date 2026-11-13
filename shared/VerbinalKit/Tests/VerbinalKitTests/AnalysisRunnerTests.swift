@@ -56,7 +56,7 @@ final class AnalysisRunnerTests: XCTestCase {
             (request(inputs: []), .invalidInput(input: "sources", why: "It takes 1 spectrum, not 0.")),
             (request(["components": .int(5)]), .invalidInput(input: "components", why: "components must be from 1 to 3.")),
             (request(["shape": .string("voigt")]),
-             .invalidInput(input: "shape", why: "shape is not one of its parameters (components, profile, continuum, centres, draws).")),
+             .invalidInput(input: "shape", why: "shape is not one of its parameters (components, profile, continuum, centres, draws, sigmaFrom).")),
             (AnalysisRequest(analysis: "spec_nothing", inputs: [source]), .unknownAnalysis("spec_nothing")),
         ]
         for (request, expected) in cases {
@@ -101,11 +101,11 @@ final class AnalysisRunnerTests: XCTestCase {
         let run = outcome.run
         XCTAssertEqual(run.id, "20261109-104233-0001")
         XCTAssertEqual(run.analysis, fit.id)
-        XCTAssertEqual(run.version, "1.0.0")
+        XCTAssertEqual(run.version, fit.version)
         XCTAssertEqual(run.engine, .canfar)
         XCTAssertEqual(run.method, fit.method)
         XCTAssertEqual(run.parameters, ["components": .int(1), "profile": .string("voigt"), "continuum": .string("linear"),
-                                        "centres": .array([]), "draws": .int(200)])
+                                        "centres": .array([]), "draws": .int(200), "sigmaFrom": .string("auto")])
         XCTAssertEqual(run.inputs, [source])
         XCTAssertEqual(run.band, band)
         XCTAssertNotNil(run.cacheKey)
@@ -175,6 +175,27 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertNotEqual(try key(AnalysisInput(identity: source.identity, name: source.name, checksum: "md5:9999")), base)
         XCTAssertNotEqual(try key(AnalysisInput(identity: source.identity, name: source.name, choice: "COL3", checksum: source.checksum)), base)
         XCTAssertNotEqual(try key(source, ["continuum": .string("constant")]), base)
+        // Who asked for a run is its provenance, never its identity (2026-11-12).
+        var asked = request(inputs: [source])
+        asked.by = .assistant
+        let call = try AnalysisRunner.call(for: asked, of: fit, runID: "a")
+        XCTAssertEqual(call.by, .assistant)
+        XCTAssertEqual(AnalysisRunner.cacheKey(of: call), base)
+    }
+
+    /// A run keeps who asked for it, in its record; one kept before says no one.
+    func testARunKeepsWhoAskedForIt() throws {
+        var asked = request()
+        asked.by = .assistant
+        let call = try AnalysisRunner.call(for: asked, of: fit, runID: "20261112-150000-0001")
+        let run = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(timeIntervalSince1970: 0),
+                              finishedAt: Date(timeIntervalSince1970: 1), envelope: FixtureEngine.holding(call))
+        XCTAssertEqual(run.by, .assistant)
+        let again = try AnalysisRun.decoded(from: run.data())
+        XCTAssertEqual(again.by, .assistant)
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: run.data()) as? [String: Any])
+        old["by"] = nil
+        XCTAssertNil(try AnalysisRun.decoded(from: JSONSerialization.data(withJSONObject: old)).by, "kept before: no one said")
     }
 
     // MARK: - What comes back
@@ -236,7 +257,7 @@ final class AnalysisRunnerTests: XCTestCase {
 
     func testTheEnvelopeReadsWhatARecipePrints() throws {
         let json = #"""
-        { "analysis": "spec_fit_line_profile", "version": "1.0.0", "status": "ok",
+        { "analysis": "spec_fit_line_profile", "version": "1.1.0", "status": "ok",
           "values": { "flux_1": { "value": 3.1e-15, "sigma": 0.2e-15, "unit": "erg / (s cm2)" },
                       "chi2r": { "value": 1.04 } },
           "series": { "model": { "x": [6560, 6563], "y": [1.0, 2.5] } },
@@ -259,7 +280,7 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertEqual(envelope.timing?.seconds, 1.8)
 
         let failed = try JSONDecoder().decode(AnalysisEnvelope.self, from: Data(#"""
-        { "analysis": "spec_fit_line_profile", "version": "1.0.0", "status": "packageChanged",
+        { "analysis": "spec_fit_line_profile", "version": "1.1.0", "status": "packageChanged",
           "problem": { "code": "packageChanged", "text": "recipes/fit.py is not what the manifest says." } }
         """#.utf8))
         XCTAssertEqual(failed.values, [:])
@@ -274,7 +295,7 @@ final class AnalysisRunnerTests: XCTestCase {
         envelope.series["model"] = .init(x: [1, 2], y: [1])
         XCTAssertEqual(envelope.problems(for: fit), [
             "it answers for spec_other, not spec_fit_line_profile",
-            "it was made by version 0.9.0, not 1.0.0",
+            "it was made by version 0.9.0, not \(fit.version)",
             "it says failed without saying why",
             "chi2r is not a finite number",
             "fwhm_1's σ is not a finite number ≥ 0",

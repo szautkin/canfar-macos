@@ -53,7 +53,7 @@ struct RowsImageSpectrumReader: SpectrumReading {
         var choices: [SpectrumChoice] = []
         for group in Self.groups(names.map { ($0.value.trimmingCharacters(in: .whitespaces), $0.comment) }) {
             let wave = row(group.wavelength)
-            guard let guess = SpectralUnitGuess.guess(values: wave, instrument: observation.instrument) else { continue }
+            guard let guess = SpectralUnitGuess.guess(values: wave, instrument: observation.instrument, telescope: observation.telescope) else { continue }
             let flux = group.flux.map(row) ?? Array(repeating: .nan, count: width)
             let sigma = group.error.map(row)
             let extra = Dictionary(uniqueKeysWithValues: group.extra.map { ($0.name, row($0.row)) })
@@ -64,11 +64,13 @@ struct RowsImageSpectrumReader: SpectrumReading {
             let normalized = group.name.lowercased().hasPrefix("normali")
             let fluxUnit = FluxUnit(kind: .relative, scale: 1, label: normalized ? "normalized" : "relative")
             let detail = "rows \(group.rows.map { String($0 + 1) }.joined(separator: ", ")) (\(group.name))"
-            let mediumTaken = SpectrumHeader.measuredMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
+            let mediumTaken = SpectrumHeader.takenMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
             guard let spectrum = Spectrum1D(spectralUnit: guess.unit, fluxUnit: fluxUnit, medium: medium, segments: segments,
                                             observation: observation,
                                             provenance: .init(reader: name, hdu: hdu.id, detail: detail,
-                                                              assumptions: [guess.reason] + [mediumTaken].compactMap { $0 }))
+                                                              assumptions: [guess.reason] + [mediumTaken].compactMap { $0 },
+                                                              taken: [.spectralUnit: guess.reason].merging(
+                                                                  mediumTaken.map { [.medium: $0] } ?? [:]) { first, _ in first }))
             else { continue }
             choices.append(SpectrumChoice(id: "hdu\(hdu.id)/\(choices.count)", name: group.name, spectrum: spectrum))
         }

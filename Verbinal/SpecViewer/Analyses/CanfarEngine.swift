@@ -67,14 +67,23 @@ final class CanfarEngine: AnalysisEngine {
     let userSite: (any ComputeFolderChanges)?
     /// How often the run's state, kept here, is looked at while waiting.
     let waitStep: Duration
+    /// Whether the compute session is up, as last read: a run says it starts
+    /// one when it is not (plan 59 2.5).
+    private let sessionUp: @MainActor () -> Bool
+    /// Whether Verbinal's runner does not answer on the live session, as last
+    /// read: then nothing sent to it would run (plan 62).
+    private let runnerSilent: @MainActor () -> Bool
 
     init(compute: RemoteComputeService, files: any ComputeFiles, deployer: AnalysisDeployer?,
          environment: ComputeEnvironment, username: @escaping @MainActor () -> String,
          workplace: @escaping @MainActor () -> Workplace, sources: @escaping Sources, products: @escaping Products,
          dataURL: @escaping @MainActor () async -> String? = { nil }, userSite: (any ComputeFolderChanges)? = nil,
-         imageNow: (@MainActor () -> String)? = nil,
+         imageNow: (@MainActor () -> String)? = nil, sessionUp: @escaping @MainActor () -> Bool = { false },
+         runnerSilent: @escaping @MainActor () -> Bool = { false },
          waitStep: Duration = .milliseconds(250)) {
         self.imageNow = imageNow ?? { compute.current.image }
+        self.sessionUp = sessionUp
+        self.runnerSilent = runnerSilent
         self.compute = compute
         self.files = files
         self.deployer = deployer
@@ -88,8 +97,12 @@ final class CanfarEngine: AnalysisEngine {
         self.waitStep = waitStep
     }
 
-    /// The package's manifest: any file of it changed is other code.
-    func codeIdentity() async -> String? { deployer?.manifestHash }
+    /// The package's manifest — any file of it changed is other code — and
+    /// the readers' version: a spectrum read otherwise is other data from
+    /// the same file (plan 59 Q7).
+    func codeIdentity() async -> String? {
+        deployer.map { "\($0.manifestHash) readers \(SpectrumFile.readerVersion)" }
+    }
 
     /// Ready once the person is signed in with a compute image chosen —
     /// unless a report that holds finds what it needs unusable. Unchecked,
@@ -98,6 +111,7 @@ final class CanfarEngine: AnalysisEngine {
         guard let deployer else { return .blocked(.noEngine(.canfar)) }
         guard compute.isSignedIn else { return .blocked(.signedOut) }
         guard compute.current.isConfigured else { return .blocked(.noComputeImage) }
+        guard !runnerSilent() else { return .blocked(.noRunner(image: ComputeImageHistory.shortName(imageNow()))) }
         return environment.availability(of: descriptor, on: imageNow(), manifest: deployer.manifestHash)
     }
 
@@ -111,6 +125,7 @@ final class CanfarEngine: AnalysisEngine {
         case .storage(let project): folder = AnalysisRunFolder(workdir: project, runID: call.runID)
         case .mac: folder = AnalysisRunFolder(workdir: "\(AnalysisRunFolder.scratch)/\(call.runID)", runID: call.runID)
         }
+        await AnalysisProgress.say(.deploying)
         try await deployer.ensureDeployed(user)
         // Not yet checked, or no longer: the check rides with this run — of
         // the image it runs on, the session's when one is up.
@@ -121,13 +136,16 @@ final class CanfarEngine: AnalysisEngine {
         defer { if withCheck { environment.end(image) } }
         var envelope: AnalysisEnvelope
         do {
+            await AnalysisProgress.say(.sending)
             let inputs = try await send(call, to: folder, as: user)
             let request = AnalysisRunRequest(
                 call: call, folder: folder, inputs: inputs,
                 parameters: Self.inDataUnit(call, unit: inputs.first?.spectralUnit.flatMap(SpectralUnit.parse)),
                 check: withCheck, dataURL: withCheck ? await dataURL() : nil)
             try await upload(try request.data(), to: folder.home(folder.request), as: user)
+            await AnalysisProgress.say(withCheck ? .checking : (sessionUp() ? .running : .starting))
             envelope = try await submit(call, folder, attempt: 1)
+            await AnalysisProgress.say(.reading)
             if envelope.status == .packageChanged {
                 // A file in the person's home was not as deployed: deploy again, once.
                 try await deployer.redeploy(user)
@@ -204,16 +222,17 @@ final class CanfarEngine: AnalysisEngine {
                 let meta = [("identity", input.identity), ("name", input.name), ("medium", spectrum.medium.rawValue)]
                     + (input.choice.map { [("choice", $0)] } ?? [])
                     + (call.descriptor.inputs.observations ? spectrum.observation.meta : [])
+                    + Self.said(input.facts)
                 let text = SpectrumTable.text(spectrum, over: range, format: .ecsv, meta: meta)
                 try await upload(Data(text.utf8), to: folder.home(folder.input(index)), as: user)
-                sent.append(.spectrum(input, table: folder.input(index), spectralUnit: UnitText.machine(spectrum.spectralUnit.label),
-                                      fluxUnit: UnitText.machine(spectrum.fluxUnit.label), medium: spectrum.medium.rawValue,
+                sent.append(.spectrum(input, table: folder.input(index), spectralUnit: spectrum.spectralUnit.machine,
+                                      fluxUnit: spectrum.fluxUnit.machine, medium: spectrum.medium.rawValue,
                                       points: points))
             case .photometry(let table):
                 let text = table.ecsv(meta: [("identity", input.identity), ("name", input.name)])
                 try await upload(Data(text.utf8), to: folder.home(folder.input(index)), as: user)
-                sent.append(.photometry(input, table: folder.input(index), spectralUnit: UnitText.machine(table.spectralUnit.label),
-                                        fluxUnit: UnitText.machine(table.fluxUnit.label), points: table.points.count))
+                sent.append(.photometry(input, table: folder.input(index), spectralUnit: table.spectralUnit.machine,
+                                        fluxUnit: table.fluxUnit.machine, points: table.points.count))
             case .image(let file, let storagePath, let archiveURL):
                 if let storagePath {
                     sent.append(.image(input, file: "~/\(storagePath)", url: nil))
@@ -265,17 +284,21 @@ final class CanfarEngine: AnalysisEngine {
         return parameters
     }
 
-    /// `band` in `unit`, lower to higher (a band in Å becomes one in GHz),
-    /// a hair wider than converted: 655 nm is 6550.000000000001 Å, and the
-    /// point at its edge stays in.
+    /// `band` in `unit` (`AnalysisBand.range(in:)`), or why not.
     static func range(of band: AnalysisBand, in unit: SpectralUnit) throws -> ClosedRange<Double> {
-        guard let from = SpectralUnit.parse(band.unit) ?? SpectralUnit.unit(withID: band.unit),
-              let a = SpectralUnit.convert(band.lower, from: from, to: unit),
-              let b = SpectralUnit.convert(band.upper, from: from, to: unit) else {
+        guard let range = band.range(in: unit) else {
             throw AnalysisFailure.invalidInput(input: "band", why: "The band's unit, \(band.unit), is not one a spectrum is in.")
         }
-        let hair = max(abs(a), abs(b)) * 1e-12
-        return (min(a, b) - hair)...(max(a, b) + hair)
+        return range
+    }
+
+    /// What the person said of a source, in its table's meta (plan 59 M4):
+    /// the run's record says which of its facts were theirs.
+    static func said(_ facts: SourceFacts?) -> [(String, String)] {
+        guard let facts, !facts.isEmpty else { return [] }
+        let names = [facts.medium.map { _ in "medium" }, facts.spectralUnit.map { _ in "spectral_unit" },
+                     facts.frame.map { _ in "frame" }, facts.magnitudes.map { _ in "magnitudes" }].compactMap { $0 }
+        return [("said_by_person", names.joined(separator: ","))]
     }
 
 }

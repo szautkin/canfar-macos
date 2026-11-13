@@ -91,7 +91,8 @@ final class AnalysisExportTests: XCTestCase {
         XCTAssertEqual(legend["Run ID"], "r1")
         XCTAssertEqual(legend["Band"], "6550–6575 Å")
         XCTAssertEqual(legend["Profile"], "Gaussian", "a choice by its title")
-        XCTAssertEqual(legend["Centre"], "6563.02 ± 0.03 Å", "the result's own label, the unit as people write it")
+        // The result's own label and value — to the digits its σ holds at two figures (plan 59 A7) — the unit as people write it.
+        XCTAssertEqual(legend["Centre"], "6563.020 ± 0.030 Å", "the result's own label, the unit as people write it")
         XCTAssertEqual(AnalysisFigure.axisTitle("Angstrom"), "Wavelength (Å)")
         XCTAssertEqual(AnalysisFigure.axisTitle("GHz"), "Frequency (GHz)")
         XCTAssertEqual(AnalysisFigure.unit(of: .spectral, run, fit), "Angstrom", "the axis's title")

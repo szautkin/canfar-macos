@@ -46,11 +46,9 @@ final class RemoteComputeModel {
     private(set) var hasRead = false
     /// The image a live session runs, as last read: what analyses and checks
     /// run on while it runs, whatever Settings names.
-    var liveImage: String? {
-        guard let session = snapshot?.session, RunCodeContract.isLive(session.status) else { return nil }
-        let image = session.containerImage.trimmingCharacters(in: .whitespaces)
-        return image.isEmpty ? nil : image
-    }
+    var liveImage: String? { snapshot?.liveImage }
+    /// Whether Verbinal's runner answers on the live session (plan 62).
+    var runner: ComputeRunner { snapshot?.runner ?? .unknown }
     var tab: Tab = .run
     var selectedRunID: String?
     private(set) var output: Output = .none

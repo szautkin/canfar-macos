@@ -93,12 +93,39 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertNil(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]))
     }
 
-    /// Pressed, Run runs: it showed an earlier result instead, and looked as
-    /// if nothing had happened (the person, 2026-11-10).
-    func testPressingRunAlwaysRuns() {
+    /// Plan 59 2.8 (U5, A9): a band left selected silently narrowed the next
+    /// analysis that may take one. It runs on the whole spectrum until the
+    /// band row says "This band"; the band left selected is said before Run.
+    func testABandLeftSelectedNarrowsNothingUntilChosenAndIsSaid() async throws {
         let state = AppState()
-        XCTAssertEqual(AnalysisInspector.runArguments(fit, state)["rerun"], .bool(true))
-        XCTAssertEqual(AnalysisInspector.runArguments(SpectrumAnalyses.stackEpochs, state)["rerun"], .bool(true), "several spectra too")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("whole-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux,err\n6500,1,0.1\n6600,2,0.1\n6700,1,0.1\n".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        _ = await state.specViewer.open(url)
+        state.specViewer.display.band = 6550...6650
+        let normalize = SpectrumAnalyses.normalizeContinuum
+        let model = state.analyses.inspector
+
+        let byDefault = AnalysisInspector.setup(normalize, state)
+        XCTAssertNil(byDefault.band, "the whole spectrum")
+        XCTAssertEqual(model.cautions(of: byDefault).map(\.code), ["bandLeftSelected"])
+        let remedy = try XCTUnwrap(model.cautions(of: byDefault).first?.remedies.first)
+        XCTAssertEqual(remedy.code, "useSelectedBand")
+        let byTool = try state.analysisSetup(normalize, [:])
+        XCTAssertNil(byTool.band, "a tool without `band`, alike")
+
+        AnalysisRemedies.apply(remedy, to: normalize, in: state)
+        XCTAssertTrue(model.usesBand(normalize))
+        XCTAssertEqual(AnalysisInspector.setup(normalize, state).band?.lower ?? 0, 6550, accuracy: 1e-6)
+        XCTAssertEqual(model.cautions(of: AnalysisInspector.setup(normalize, state)), [], "chosen: nothing left to say")
+        XCTAssertNotNil(AnalysisInspector.setup(fit, state).band, "an analysis that needs a band takes the one selected")
+    }
+
+    /// Pressed, Run runs: it showed an earlier result instead, and looked as
+    /// if nothing had happened (the person, 2026-11-10). Its request is the
+    /// typed core's, never a tool's arguments (plan 59 Q2).
+    func testPressingRunAlwaysRuns() {
+        XCTAssertTrue(AnalysisInspector.runsAgain, "for one spectrum and several alike: one press, one way")
     }
 
     func testARunsOutcomeIsTheResultShownAndCancelStopsWaiting() async throws {
@@ -122,6 +149,39 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(model.shown?.id, "r1", "a run stopped waiting for shows nothing new")
     }
 
+    /// Plan 59 2.5 (U7): a run said one line for up to two minutes. Each step
+    /// the engine says is shown, once, in order, with the time passed, and is
+    /// the stage of its task on the activity bar.
+    func testARunUnderWaySaysEachStepOnceAndInOrder() async throws {
+        let model = AnalysisInspectorModel()
+        let tasks = TaskRegistry()
+        model.tasks = tasks
+        model.chosen = fit.id
+        let gate = AsyncStream<Void>.makeStream()
+        let engine = FixtureEngine(kind: .canfar, answer: { call in
+            for step in [AnalysisStep.deploying, .sending, .sending, .starting, .running] { await AnalysisProgress.say(step) }
+            for await _ in gate.stream { break }
+            await AnalysisProgress.say(.reading)
+            return FixtureEngine.holding(call)
+        })
+        let runner = AnalysisRunner(catalog: .standard, engines: [engine], newRunID: { "s1" })
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
+                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
+        model.start { Analyses.Ran(outcome: try await runner.run(request)) }
+        for _ in 0..<200 where model.step != .running { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.steps, [.deploying, .sending, .starting, .running], "once each, in order")
+        XCTAssertNotNil(model.runSince)
+        let task = try XCTUnwrap(tasks.tasks.last)
+        XCTAssertEqual(task.label, "Fit line profile")
+        XCTAssertEqual(task.stage, AnalysisInspectorModel.said(.running))
+        gate.continuation.yield()
+        for _ in 0..<200 where model.shown == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.steps.last, .reading)
+        XCTAssertNil(model.step, "done: no step")
+        XCTAssertTrue(tasks.tasks.last?.isFinished == true)
+        XCTAssertEqual(AnalysisInspector.elapsed(Date(timeIntervalSince1970: 0), Date(timeIntervalSince1970: 65)), "1:05")
+    }
+
     /// A run started by a tool showed nothing in the panel (the person,
     /// 2026-11-10): it is chosen, said to be an assistant's while it goes,
     /// and its result is the one shown, marked as theirs.
@@ -138,7 +198,8 @@ final class AnalysisInspectorTests: XCTestCase {
         let answer = Task { try await model.run(forAssistant: fit.id) { Analyses.Ran(outcome: try await runner.run(request)) } }
         for _ in 0..<100 where model.assistantRunning == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(model.assistantRunning, fit.id)
-        XCTAssertEqual(model.chosen, fit.id, "its form is the one in sight")
+        // Plan 59 A10 (U11): the person's chosen analysis and form stay theirs.
+        XCTAssertNil(model.chosen, "an assistant's run leaves the person's choice alone")
         gate.continuation.yield()
         let ran = try await answer.value
         XCTAssertEqual(ran.outcome.run.id, "a1", "the tool has its answer")
@@ -193,12 +254,17 @@ final class AnalysisInspectorTests: XCTestCase {
 
     /// A redshift says only the digits its σ holds.
     func testARedshiftIsSaidToTheDigitsItsSigmaHolds() {
-        let redshift = AnalysisDescriptor.OutputKind.value(.redshift)
+        let redshift = AnalysisDescriptor.Output("z", "Redshift", .value(.redshift))
         XCTAssertEqual(AnalysisResultView.said(.init(value: -6.09125e-05, sigma: 0.000836302, unit: nil), as: redshift), "-0.00006 ± 0.00084")
         XCTAssertEqual(AnalysisResultView.said(.init(value: 0.36921, sigma: 0.012, unit: nil), as: redshift), "0.369 ± 0.012")
         XCTAssertEqual(AnalysisResultView.said(.init(value: 6.38672e-05, sigma: nil, unit: nil), as: redshift), "0.00006")
-        XCTAssertEqual(AnalysisResultView.said(.init(value: 2.93655, sigma: 0.122352, unit: "km / s"), as: .value(.velocity)),
-                       "2.93655 ± 0.122352", "other values as they were")
+        // Plan 59 A7: every value to the digits its σ holds — this one said "2.93655 ± 0.122352" before.
+        let velocity = AnalysisDescriptor.Output("rv", "Velocity", .value(.velocity))
+        XCTAssertEqual(AnalysisResultView.said(.init(value: 2.93655, sigma: 0.122352, unit: "km / s"), as: velocity),
+                       "2.94 ± 0.12")
+        // A σ itself, at two figures: it read "2.41264e-05" (seen live, 2026-11-12).
+        let sigma = AnalysisDescriptor.Output("centreErrorSigma", "Centre's σ from the errors alone", .value(.spectral), uncertainty: true)
+        XCTAssertEqual(AnalysisResultView.said(.init(value: 2.412642e-05, sigma: nil, unit: "nm"), as: sigma), "2.4 × 10⁻⁵")
     }
 
     /// The template's line stops where bands were left out.
@@ -209,12 +275,49 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(AnalysisFitChart.pieces([]), [])
     }
 
+    /// The person's Run went through the assistant tools' vocabulary (plan
+    /// 59 Q2): what it said named tools, recovered by splitting an error's
+    /// description at its colon. Each refusal Run can meet reads as a
+    /// sentence for the person, and names no tool.
+    func testEachRefusalOfRunIsASentenceNamingNoTool() async throws {
+        let state = AppState()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("refusal-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var said: [String] = []
+        for descriptor in [fit, SpectrumAnalyses.stackEpochs] {
+            said.append(await Self.refusal(of: descriptor, state))
+        }
+        _ = await state.specViewer.open(url)
+        state.specViewer.display.band = 6550...6650
+        for descriptor in [fit, SpectrumAnalyses.stackEpochs, SpectrumAnalyses.normalizeContinuum] {
+            said.append(await Self.refusal(of: descriptor, state))
+        }
+        for sentence in said {
+            XCTAssertFalse(sentence.isEmpty)
+            XCTAssertNil(sentence.range(of: #"\b[a-z]+_[a-z_]+\b"#, options: .regularExpression), "names a tool: \(sentence)")
+            XCTAssertTrue(sentence.hasSuffix("."), "a sentence: \(sentence)")
+            XCTAssertFalse(sentence.hasPrefix("invalidArgument") || sentence.hasPrefix("notOpen"), "a code: \(sentence)")
+        }
+        XCTAssertTrue(said.contains("Sign in to run CANFAR analyses."), "\(said)")
+    }
+
+    /// What the Inspector's Run says when it cannot run `descriptor` now.
+    private static func refusal(of descriptor: AnalysisDescriptor, _ state: AppState) async -> String {
+        do {
+            let request = try await AnalysisInspector.request(descriptor, state)
+            return "ran \(request.analysis)"
+        } catch {
+            return AnalysisInspectorModel.problem(error).message
+        }
+    }
+
     func testAFailureIsSaidAsItsSentenceNeverItsCode() {
         XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.blocked(.signedOut)).kind, .signInRequired)
         XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.invalidInput(input: "band", why: "The band holds 3 points.")).message,
                        "The band holds 3 points.")
-        XCTAssertEqual(AnalysisInspectorModel.problem(ToolFailureReason.invalidArgument("band is [from, to].")).message,
-                       "band is [from, to].")
+        XCTAssertEqual(AnalysisInspectorModel.problem(Problem(.refused, "Open a spectrum to run it on.", retry: false)).message,
+                       "Open a spectrum to run it on.", "the form's own sentence, as it is")
         XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.failed(code: "fitDiverged", text: "The fit did not converge.", details: nil)).retry, true)
     }
 }

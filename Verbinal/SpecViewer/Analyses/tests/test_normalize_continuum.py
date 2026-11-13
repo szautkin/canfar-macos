@@ -78,6 +78,17 @@ class NormalizeContinuumTests(unittest.TestCase):
         self.assertAlmostEqual(found["snr"], snr, delta=0.1 * snr)
         self.assertAlmostEqual(float(numpy.nanmedian(found["normalized"][found["continuum_points"]])), 1.0, places=2)
 
+    def test_on_pure_noise_the_snr_is_the_noises_at_every_clip(self):
+        """Plan 59 1.6 (S8): the S/N of the continuum points' plain spread ran
+        about 7 % high, clipping having cut their tails. Over pure noise of
+        S/N 50, at several clip limits, it is the noise's to within 3 %."""
+        x = numpy.linspace(5000.0, 6000.0, 20001)
+        rng = numpy.random.default_rng(11)
+        y = 1.0 + rng.normal(0, 0.02, x.size)
+        for low, high in ((2.0, 3.0), (2.5, 2.5), (3.0, 3.0), (2.0, 4.0)):
+            found = recipe.normalize_continuum(x, y, numpy.full_like(x, 0.02), low=low, high=high, spacing=500)
+            self.assertAlmostEqual(found["snr"] / 50.0, 1.0, delta=0.03, msg=f"clipped at {low}, {high}: {found['snr']:.1f}")
+
     def test_the_running_median_follows_the_continuum_as_well(self):
         y = self.continuum * (1.0 - self.lines)
         found = recipe.normalize_continuum(self.x, y, numpy.full_like(self.x, 0.001), method="median", spacing=60)

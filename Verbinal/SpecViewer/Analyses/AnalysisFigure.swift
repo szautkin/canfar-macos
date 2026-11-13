@@ -266,9 +266,7 @@ struct AnalysisFigure: View {
 
     /// A unit as people write it — "Å", "erg s⁻¹ cm⁻² Å⁻¹" — when Verbinal
     /// knows it; as the run wrote it otherwise.
-    static func said(unit: String) -> String {
-        SpectralUnit.parse(unit)?.label ?? FluxUnit.parse(unit)?.label ?? unit
-    }
+    static func said(unit: String) -> String { MeasuredText.unit(unit) }
 
     /// "Wavelength (Å)", "Frequency (GHz)": the axis by what its unit measures.
     static func axisTitle(_ unit: String) -> String {
@@ -303,7 +301,7 @@ struct AnalysisFigure: View {
         ]
         if let band = run.band {
             legend.append((String(localized: "Band"),
-                           "\(AnalysisTools.number(band.lower))–\(AnalysisTools.number(band.upper)) \(said(unit: band.unit))"))
+                           AnalysisResultOf.band(band)))
         }
         for parameter in descriptor.parameters {
             guard let value = run.parameters[parameter.name], value != .array([]) else { continue }

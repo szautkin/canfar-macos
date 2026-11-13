@@ -25,7 +25,7 @@ final class AnalysisPythonTests: XCTestCase {
         let made = try run(parameters: ["components": .int(2), "centres": .array([.double(656.3), .double(656.5)])])
         let script = try XCTUnwrap(AnalysisPython.script(fit, run: made, package: ".verbinal/analysis/1.0.0",
                                                          input: .kept(project: "Verbinal-Analysis/HD 1")))
-        XCTAssertTrue(script.hasPrefix("# Fit line profile 1.0.0, run 20261109-104233-0001, from Verbinal.\n"))
+        XCTAssertTrue(script.hasPrefix("# Fit line profile \(fit.version), run 20261109-104233-0001, from Verbinal.\n"))
         XCTAssertTrue(script.contains(#"sys.path.insert(0, os.path.expanduser("~/.verbinal/analysis/1.0.0"))"#))
         XCTAssertTrue(script.contains("from verbinal_analysis.recipes import spec_fit_line_profile as recipe"))
         XCTAssertTrue(script.contains(#"folder = os.path.expanduser("~/Verbinal-Analysis/HD 1")"#))
@@ -87,11 +87,13 @@ final class AnalysisPythonTests: XCTestCase {
         XCTAssertTrue(script.contains("# The spectra the run used, as Spec Viewer read them"), "not any one analysis's word")
         XCTAssertTrue(script.contains("# The recipe's own function on the spectra the run used,"), "several, said as several")
 
-        let stack = SpectrumAnalyses.stackEpochs
-        let stackCall = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0002" })
-            .call(for: AnalysisRequest(analysis: stack.id, inputs: [.init(identity: "a", name: "a.fits"), .init(identity: "b", name: "b.fits")]))
-        let stacked = AnalysisRun(call: stackCall, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(stackCall))
-        let other = try XCTUnwrap(AnalysisPython.script(stack, run: stacked, package: ".verbinal/analysis/1.2.0", input: .notKept))
+        // Stack epochs asks for them too since plan 59 1.3; one that does not ask is not handed them.
+        let normalize = SpectrumAnalyses.normalizeContinuum
+        let normalizeCall = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0002" })
+            .call(for: AnalysisRequest(analysis: normalize.id, inputs: [.init(identity: "a", name: "a.fits")]))
+        let normalized = AnalysisRun(call: normalizeCall, cacheKey: nil, startedAt: Date(), finishedAt: Date(),
+                                     envelope: FixtureEngine.holding(normalizeCall))
+        let other = try XCTUnwrap(AnalysisPython.script(normalize, run: normalized, package: ".verbinal/analysis/1.2.0", input: .notKept))
         XCTAssertFalse(other.contains("observations="), "only one that asks")
     }
 

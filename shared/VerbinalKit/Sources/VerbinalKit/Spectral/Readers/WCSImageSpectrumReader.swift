@@ -26,6 +26,22 @@ struct WCSImageSpectrumReader: SpectrumReading {
         h.naxis == 1 || h.int("NAXIS2", fallback: 1) == 1 ? h.naxis1 : 0
     }
 
+    /// The algorithm of a CTYPE1 (FITS Paper III), "" for a linear axis: the
+    /// letters after its fourth and a dash ("WAVE-LOG" is LOG); nil for one
+    /// this reader does not read.
+    static func algorithm(_ ctype: String) -> String? {
+        let parts = ctype.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: true)
+        let code = parts.count > 1 ? parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "- ")) : ""
+        return ["", "LOG"].contains(code) ? code : nil
+    }
+
+    func refusal(_ hdu: FITSHDUnit) -> SpectrumRefusal? {
+        let ctype = (hdu.header.text("CTYPE1") ?? "").uppercased()
+        guard recognises(hdu), Self.algorithm(ctype) == nil else { return nil }
+        let code = ctype.split(separator: "-", maxSplits: 1).last.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "- ")) } ?? ""
+        return .axisAlgorithm(ctype: ctype, code: code)
+    }
+
     func recognises(_ hdu: FITSHDUnit) -> Bool {
         let h = hdu.header
         guard !hdu.isTable, !hdu.isCompressed, h.naxis >= 1, h.naxis <= 2 else { return false }
@@ -49,7 +65,8 @@ struct WCSImageSpectrumReader: SpectrumReading {
         let crval = h.double("CRVAL1"), crpix = h.double("CRPIX1", fallback: 1)
         let cdelt = h.contains("CDELT1") ? h.double("CDELT1") : h.double("CD1_1")
         let logarithmic = h.int("DC-FLAG") == 1
-        let waveLog = ctype.hasPrefix("WAVE-LOG")
+        guard let algorithm = Self.algorithm(ctype) else { return nil }
+        let waveLog = algorithm == "LOG"
         let axis: [Double] = (0..<length).map { i in
             let offset = Double(i + 1) - crpix
             if waveLog { return crval * exp(cdelt * offset / crval) }
@@ -61,15 +78,17 @@ struct WCSImageSpectrumReader: SpectrumReading {
         let headers = primary + [h]
         let observation = SpectrumHeader.observation(headers)
         var assumptions: [String] = []
+        var unitGuess: String?
         let named = h.text("CUNIT1").flatMap(SpectralUnit.parse) ?? Self.irafUnit(h).flatMap(SpectralUnit.parse)
         let spectralUnit: SpectralUnit
         if let named {
             spectralUnit = named
         } else if base == "FREQ" {
             spectralUnit = .hertz
-        } else if let guess = SpectralUnitGuess.guess(values: axis, instrument: observation.instrument) {
+        } else if let guess = SpectralUnitGuess.guess(values: axis, instrument: observation.instrument, telescope: observation.telescope) {
             spectralUnit = guess.unit
             assumptions.append(guess.reason)
+            unitGuess = guess.reason
         } else {
             return nil
         }
@@ -83,7 +102,7 @@ struct WCSImageSpectrumReader: SpectrumReading {
                                         observation: observation,
                                         provenance: .init(reader: name, hdu: hdu.id,
                                                           detail: "\(length) pixels, \(logarithmic || waveLog ? "log-" : "")linear axis",
-                                                          assumptions: assumptions))
+                                                          assumptions: assumptions, taken: unitGuess.map { [.spectralUnit: $0] } ?? [:]))
         else { return nil }
         return [SpectrumChoice(id: "hdu\(hdu.id)", name: h.text("EXTNAME") ?? "HDU \(hdu.id)", spectrum: spectrum)]
     }

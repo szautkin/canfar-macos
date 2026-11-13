@@ -78,12 +78,15 @@ enum RemoteComputeError: LocalizedError, Equatable {
     case notSetUp
     /// The session cannot start, and why.
     case notReady(String)
+    /// The session runs an image on which Verbinal's runner does not answer:
+    /// what is sent waits in the inbox for good (plan 62). Said with its image.
+    case noRunner(String)
 
     var errorDescription: String? {
         switch self {
         case .signedOut: return String(localized: "Sign in to CANFAR to use remote compute.")
         case .notSetUp: return String(localized: "No compute image is set — choose one in Settings ▸ AI Compute.")
-        case .notReady(let why): return why
+        case .notReady(let why), .noRunner(let why): return why
         }
     }
 }
@@ -179,7 +182,20 @@ final class RemoteComputeService {
         if state == .starting, let session, let why = await notReady(session) {
             return ComputeSnapshot(state: .notReady, session: session, configuration: config, problem: why)
         }
-        return ComputeSnapshot(state: state, session: session, configuration: config)
+        return ComputeSnapshot(state: state, session: session, configuration: config, runner: await runner(on: session))
+    }
+
+    /// Whether Verbinal's runner answers on `session`, from its heartbeat;
+    /// unknown with no live session, or when the heartbeat cannot be read.
+    func runner(on session: Session?) async -> ComputeRunner {
+        guard let session, RunCodeContract.isLive(session.status), isSignedIn else { return .unknown }
+        let user = username()
+        do {
+            let data = try await files.readFile(username: user, path: ComputeRunner.statusPath, maxBytes: 64 * 1024)
+            return ComputeRunner(session: session, status: data.flatMap(ComputeRunner.Status.read), user: user)
+        } catch {
+            return .unknown
+        }
     }
 
     /// Why a starting session cannot start, from its platform events; nil
@@ -225,6 +241,9 @@ final class RemoteComputeService {
             if ComputeState(configured: true, sessionStatus: live.status) == .starting, let why = await notReady(live) {
                 throw RemoteComputeError.notReady(why)
             }
+            // Nor in one on which no runner answers: it would wait there for good (plan 62).
+            let runner = await runner(on: live)
+            if runner == .silent { throw RemoteComputeError.noRunner(runner.said(image: live.containerImage)) }
             return live
         }
         let credentials = registryAuth()

@@ -5,7 +5,9 @@ de HST ou de JWST, un produit ESPaDOnS, une image à une dimension, ou une table
 vous-même. Elle fonctionne sans connexion. Ouvrez-la depuis sa tuile de l’accueil, ou par
 **Aller ▸ Visionneuse Spec** (⌘9).
 
-Ce chapitre grandit avec Verbinal 1.4.3 : les mesures et les analyses viennent ensuite.
+Ce que l’on mesure sur les spectres — le profil d’une raie, le continu, des époques empilées, des vitesses
+radiales, un décalage vers le rouge — s’exécute sur CANFAR, dans votre propre session de calcul : voir
+[Analyses](#analyses).
 
 ## Ouvrir un spectre
 
@@ -28,7 +30,13 @@ Ce chapitre grandit avec Verbinal 1.4.3 : les mesures et les analyses viennent e
 - Elle lit :
   - les tables FITS, comme un `_x1d` de HST, un `x1d` de JWST ou un spectre SDSS ;
   - les images dont les rangées sont un spectre, comme les produits ESPaDOnS du CFHT ;
+  - les images séparées de flux, de longueurs d’onde et de blaze, une rangée par ordre, comme les
+    fichiers `e` de SPIRou au CFHT ;
   - les images à une dimension avec un axe de longueur d’onde ;
+  - les cubes d’un seul pointage le long d’un axe spectral, comme les spectres réduits ACSIS du JCMT :
+    l’axe tel que le fichier l’écrit (une fréquence reste une fréquence), σ de la variance à côté, et
+    l’intensité en K sur l’échelle de température que nomme le fichier (TA*, la température d’antenne
+    corrigée, pour le JCMT) — jamais changée en flux, ce qui demanderait les rendements du télescope ;
   - les tables CSV et ECSV.
 
 Un fichier qui ne contient aucun spectre le dit, et rien d’autre ne change.
@@ -39,8 +47,11 @@ Chaque fichier ouvert est une source dans la liste de gauche ; celle qui est sé
 affichée. **Fermer**, dans le menu d’une source, la ferme.
 
 Certains fichiers contiennent plus d’un spectre. Un produit ESPaDOnS en contient quatre : normalisé
-ou non, chacun avec ou sans la correction automatique des longueurs d’onde. **Spectre** choisit celui
-qui est affiché.
+ou non, chacun avec ou sans la correction automatique des longueurs d’onde. Un fichier `e` de SPIRou en
+contient deux par fibre — divisé par son blaze, la vue plate sur laquelle il s’ouvre, et tel qu’extrait —,
+la fibre scientifique, AB, en premier. Ses longueurs d’onde sont prises dans le vide, comme le documente
+le pipeline de SPIRou, et il est tel qu’observé : sa BERV n’est pas appliquée, et **Source** le dit.
+**Spectre** choisit celui qui est affiché.
 
 ## Les projets
 
@@ -174,7 +185,8 @@ partie, comme le font les visionneuses FITS et de cubes :
   planche qu’a la figure de chaque visionneuse : l’objet, l’instrument, le fichier et quand la figure a été
   faite en haut ; en dessous, une légende de ce qu’elle montre du spectre (la région et son intervalle),
   l’unité de flux, le nombre de points, la date d’observation, le pouvoir de résolution, l’air ou le vide,
-  et les marques ; d’où vient le spectre (l’observation de CADC, votre stockage ou ce Mac, et son
+  et les marques ; et, pour un spectre échelle, combien d’ordres elle montre, qui alternent de couleur ;
+  d’où vient le spectre (l’observation de CADC, votre stockage ou ce Mac, et son
   programme) ; et « Exporté depuis Verbinal ». Un ECSV dit aussi d’où il vient dans son en-tête. Choisissez son thème, sa police, la couleur et l’échelle du texte ; la
   Visionneuse Spec garde vos choix. Avec un fond transparent, l’aperçu montre un damier là où la page
   transparaîtra : l’encre foncée de Journal clair est pour une page claire, l’encre claire de Cockpit
@@ -184,3 +196,97 @@ partie, comme le font les visionneuses FITS et de cubes :
   dans celles du fichier. La Visionneuse Spec ouvre ce qu’elle écrit.
 
 Quand vous gardez vos résultats dans le stockage CANFAR, les exports y vont aussi (Réglages ▸ Stockage).
+
+## Analyses
+
+Une analyse mesure quelque chose sur les spectres ouverts, et dit à quel point s’y fier. Chacune
+s’exécute sur CANFAR : le code d’analyse de Verbinal, sur l’image de calcul que vous choisissez, dans
+votre session de calcul et sur votre allocation. Rien ne s’en exécute sur ce Mac, et chaque exécution est
+gardée, avec tout ce avec quoi elle a tourné, pour être relue, modifiée et relancée. **Source · Analyses**,
+au-dessus du panneau latéral, les affiche.
+
+### Se préparer
+
+La pastille en haut d’**Analyses** dit si les analyses CANFAR peuvent s’exécuter. **Préparer…** choisit
+l’image de calcul (elle est aussi dans **Réglages ▸ Calcul IA**) et la vérifie : Verbinal met son code
+d’analyse dans votre stockage, dans `.verbinal/analysis/<version>/` ; vérifie le Python de l’image et les
+paquets dont chaque analyse a besoin ; et calcule une réponse connue pour chaque paquet et chaque
+analyse. Une réponse fausse ne bloque que ce qu’elle concerne : celle d’un paquet, les analyses qui en ont
+besoin ; celle d’une analyse, cette analyse. La pastille dit lesquelles, et **Préparer…** quoi faire.
+
+La pastille nomme aussi l’image sur laquelle les analyses s’exécutent : celle de la session en cours, ou
+sinon celle choisie. Sur une session où l’exécuteur de Verbinal ne répond pas, elle dit **pas
+d’exécuteur**. Les analyses y sont alors bloquées jusqu’à ce que vous choisissiez une image qui l’a et
+arrêtiez la session (voir [Calcul à distance](10-remote-compute.md)).
+
+### En préparer une
+
+**Analyses** a trois parties : **Analyse**, **Résultat** et **Exécutions**.
+
+- **Analyse** liste les analyses. Choisissez-en une et la liste se replie sur elle, avec son formulaire :
+  les spectres sur lesquels l’exécuter (cochez-les quand elle en prend plusieurs), la **Bande** — **Le
+  spectre entier** ou la bande sélectionnée sur le graphique — et ses valeurs, chacune avec ce qu’elle
+  fait et sa valeur par défaut.
+- **Avant d’exécuter**, ce que Verbinal peut voir des spectres et du formulaire est dit au-dessus
+  d’**Exécuter** : un spectre sans colonne d’erreur, un qui ne dit pas air ou vide, des spectres dans l’air
+  et dans le vide, dans des référentiels différents ou les uns corrigés et pas les autres, une bande
+  restée sélectionnée que l’analyse n’utiliserait pas. Chacun dit ce qu’il change au résultat, et a ses
+  boutons : l’un change le formulaire, l’un le change et relance, l’un dit ce que le fichier ne dit pas
+  (plus bas). Un assistant reçoit la même liste, avec les mêmes boutons.
+- **Exécuter** reste en vue au bas du panneau. Pendant une exécution, il dit chaque étape et depuis
+  combien de temps : mettre le code d’analyse de Verbinal dans votre stockage, vérifier l’image de calcul,
+  envoyer les spectres, démarrer votre session de calcul quand elle n’est pas lancée, exécuter, et lire le
+  résultat. Une exécution qui échoue dit pourquoi et quoi faire ; **Détails** donne le reste.
+
+### Lire un résultat
+
+- **Résultat** dit d’abord ce qui peut ne pas aller — chaque avertissement avec ses boutons, comme
+  « Élargir à 400 km/s et relancer » — puis chaque valeur avec son σ et son unité, écrite avec les
+  chiffres que son σ permet, puis ce sur quoi elle a tourné : les spectres, la bande, chaque valeur et ce
+  que vous avez dit des spectres.
+- Tant qu’**Analyses** est affiché, dans n’importe laquelle de ses parties, le graphique montre le résultat sur
+  le spectre : le modèle ajusté, le continu, l’empilement, et la bande. Sa légende y est tant qu’une part du
+  résultat est en vue. Avec **Source** choisi, le graphique est celui de la source seule.
+- **Modifier et relancer** remet les spectres, la bande et les valeurs de l’exécution dans le
+  formulaire, pour les modifier et relancer.
+- **Afficher le code** montre le code qui a tourné, et un script Python qui redonne les nombres de cette
+  exécution à partir de son propre spectre, de ses valeurs et de sa graine. **Ouvrir dans Calcul à
+  distance** met ce script dans l’éditeur du [Calcul à distance](10-remote-compute.md), pour le modifier
+  et l’exécuter vous-même.
+- **Copier les valeurs** et **Exporter…** emportent les valeurs, les séries et la figure.
+
+### Exécutions
+
+Chaque exécution est gardée dans le projet, dans `runs/<id>/` : sa demande, les spectres sur lesquels
+elle a tourné, son résultat et `run.json`, son relevé. **Exécutions** les liste, une qui a échoué aussi,
+chacune avec ce qu’elle a trouvé, comme le centre d’une raie. Choisissez-en une pour la lire dans
+**Résultat** ; **Supprimer l’exécution…** la supprime avec ses produits ; **Exporter toutes les
+exécutions…** écrit toutes les exécutions d’une analyse en un tableau, une ligne chacune. **Exécuter**
+exécute toujours : une exécution antérieure des mêmes spectres et valeurs reste dans **Exécutions**, à
+côté de la nouvelle.
+
+### Ce que le fichier ne dit pas
+
+Le panneau **Source** dit, pour chaque spectre, ce qu’une analyse prend de son fichier, et vous pouvez
+dire ce que le fichier ne dit pas, ou dit à tort : **Longueurs d’onde** (air ou vide), **Unité de l’axe**
+(quand Verbinal l’a supposée), **Référentiel** (tel qu’observé, héliocentrique ou barycentrique) et, pour
+la photométrie, **Magnitudes** (AB). Chacun dit d’où il vient : du fichier, supposé (une hypothèse de
+Verbinal), **Vous l’avez dit**, ou **Vous l’avez dit ; le fichier dit autre chose**. Ce que vous dites est
+gardé avec le spectre dans le projet et ne change jamais le fichier ; une exécution dit qu’elle l’a
+utilisé, et une exécution avec un autre fait est une nouvelle exécution.
+
+Une table de photométrie dont les magnitudes ne disent pas leur système n’est pas ouverte : son message
+a **Ces magnitudes sont AB**, qui l’ouvre avec cela dit par vous. Les magnitudes Vega ne sont pas prises,
+car le point zéro de chaque bande devrait être deviné.
+
+### Les analyses
+
+<!-- analyses: generated from AnalysisCatalog; edit the descriptors, not this table -->
+| Analyse | Où elle s'exécute | Ce qu'elle fait | Méthode | Outil |
+|---|---|---|---|---|
+| **Ajuster le profil de raie** | Sur CANFAR | Ajuste à une raie, dans une bande, une à trois composantes gaussiennes ou de Voigt et leur continuum, chaque valeur avec son σ. | Composantes Gaussian1D ou Voigt1D d'astropy.modeling sur un continuum constant ou linéaire, ajustées par moindres carrés à région de confiance sur des données mises à l'échelle ; chaque σ vient de nouveaux ajustements sur des tirages Monte-Carlo des erreurs par canal, élargi de √χ²ᵣ quand χ²ᵣ dépasse 1 de plus de trois fois sa dispersion, sauf demande contraire | `spec_fit_line_profile` |
+| **Normaliser le continuum** | Sur CANFAR | Ajuste le continuum sous un spectre, en laissant ses raies de côté, et divise le spectre par lui. | spline cubique aux moindres carrés sur nœuds fixes de scipy (LSQUnivariateSpline) ou médiane glissante passant par les points du continuum, trouvés par rapport à une médiane glissante puis par écrêtage σ asymétrique itératif ; σ le plus grand de l’erreur de chaque point et de la dispersion des points du continuum ; le S/B tiré de la mesure robuste de cette dispersion, 1,4826 × l’écart absolu médian, élargie pour les queues que l’écrêtage a coupées | `spec_normalize_continuum` |
+| **Empiler des époques** | Sur CANFAR | Place plusieurs spectres d’une même source sur une même grille et les combine. | Spectres mis dans les unités du premier (astropy), l’air ramené au vide quand les deux sont présents, chacun qui n’est pas encore dans un référentiel mis dans le barycentrique (astropy) sauf demande contraire, rééchantillonnés en conservant le flux sur les points du plus grossier, sur l’intervalle commun à tous, éventuellement mis à l’échelle du premier par le rapport médian, puis combinés par la moyenne pondérée par l’inverse de la variance ou par la médiane | `spec_stack_epochs` |
+| **Vitesse radiale** | Sur CANFAR | Mesure la vitesse de chaque spectre par rapport au premier, pour voir si la vitesse d’une étoile change. | Spectres sur une même grille logarithmique, bandes telluriques exclues et continu retiré, corrélés avec le premier, chaque canal pondéré par son σ ; correction barycentrique d’astropy pour ceux qui ne sont pas déjà dans un référentiel ; chaque σ tiré de réalisations Monte-Carlo des erreurs par canal sur les pixels propres à chaque spectre, légèrement lissés, chaque réalisation préparée et mesurée comme les données, ou de la dispersion entre tronçons du spectre quand elle les dépasse nettement | `spec_radial_velocity` |
+| **Décalage vers le rouge par gabarit** | Sur CANFAR | Trouve le décalage vers le rouge d'un spectre d'après le quasar, la galaxie ou l'étoile des archives du CADC auquel il ressemble le plus. | Le spectre et une petite bibliothèque de spectres réels du CADC sur une même grille logarithmique, continus retirés et raies fortes adoucies ; l'amplitude optimale de chaque gabarit ajustée à chaque décalage, pondérée par le σ du spectre ; σ d'après la courbure de l'ajustement, ou d'après la dispersion entre tronçons du spectre lorsqu'elle la dépasse nettement, à quoi s'ajoutent les 250 km/s propres à la bibliothèque | `spec_template_redshift` |
+<!-- analyses: end -->

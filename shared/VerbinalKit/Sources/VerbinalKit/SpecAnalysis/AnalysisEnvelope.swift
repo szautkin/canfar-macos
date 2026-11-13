@@ -61,10 +61,13 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         public var code: String
         public var text: String
         public var args: [String: JSONValue]?
-        public init(code: String, text: String, args: [String: JSONValue]? = nil) {
+        /// What the person can do about it (plan 59 M3), beside its args.
+        public var remedies: [AnalysisRemedy]?
+        public init(code: String, text: String, args: [String: JSONValue]? = nil, remedies: [AnalysisRemedy]? = nil) {
             self.code = code
             self.text = text
             self.args = args
+            self.remedies = remedies
         }
 
         /// A number among its args, whether written as an integer or not.
@@ -179,6 +182,12 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         }
         for (name, path) in products.sorted(by: { $0.key < $1.key }) where !Self.isProductPath(path) {
             problems.append("product \(name) is not inside products/: \(path)")
+        }
+        // A remedy names only what the descriptor has: a button that cannot apply is worse than none.
+        for note in warnings {
+            for remedy in note.remedies ?? [] {
+                problems += remedy.problems(for: descriptor).map { "warning \(note.code): \($0)" }
+            }
         }
         return problems
     }

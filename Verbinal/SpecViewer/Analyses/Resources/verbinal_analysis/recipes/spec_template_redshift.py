@@ -40,11 +40,12 @@ import os
 from .. import inputs
 from ..envelope import InvalidInput, Result
 from ..known_answers import case
-from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, air_to_vacuum, clear_of_telluric, pixel_of, prepared,
+from ..frames import air_to_vacuum
+from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, clear_of_telluric, pixel_of, prepared,
                            stretch_spread, vertex)
 
 ANALYSIS = "spec_template_redshift"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 KINDS = ("all", "galaxy", "quasar", "star")
@@ -91,8 +92,7 @@ def run(request, workdir):
     result.add_series("score", found["score_z"], found["score"])
     result.add_series("spectrum", found["rest"], found["values"])
     result.add_series("match", found["rest"], found["model"])
-    for code, text, args in found["warnings"]:
-        result.warn(code, text, args)
+    result.warn_all(found["warnings"])
 
     def meta():
         return {"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""), "source": source.name,

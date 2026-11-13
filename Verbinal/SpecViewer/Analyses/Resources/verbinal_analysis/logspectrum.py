@@ -13,6 +13,7 @@ stretches of the spectrum.
 import math
 
 from .envelope import InvalidInput
+from .frames import air_to_vacuum  # noqa: F401  (one formula: the kit's, plan 59 Q4)
 
 C_KMS = 299792.458
 # The moving mean taken off as the continuum, wider than any line.
@@ -64,13 +65,6 @@ def clear_of_telluric(angstrom):
     for low, high in TELLURIC:
         clear &= (angstrom < low * (1 - margin)) | (angstrom > high * (1 + margin))
     return clear
-
-
-def air_to_vacuum(angstrom):
-    """Air wavelengths in vacuum (Morton 2000; its index at the air
-    wavelength, within 1e-9 of the vacuum one's)."""
-    s2 = (1e4 / angstrom) ** 2
-    return angstrom * (1 + 8.34254e-5 + 2.406147e-2 / (130 - s2) + 1.5998e-4 / (38.9 - s2))
 
 
 def prepared(x, y, sigma, grid, step, pixel, keep, continuum_kms=CONTINUUM_KMS, spike=SPIKE):

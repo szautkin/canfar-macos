@@ -18,9 +18,13 @@ struct AnalysisToolRequest: Codable, Sendable, Equatable {
     let band: AnalysisBand?
     let parameters: [String: JSONValue]
     let rerun: Bool
+    /// What was said before the run (plan 59 M2): the person reads it with
+    /// the proposal, and the answer carries it. Nil in a proposal made before.
+    var cautions: [AnalysisCaution]?
 
+    /// An analysis tool's call is always an assistant's: it is the run's author.
     var request: AnalysisRequest {
-        AnalysisRequest(analysis: analysis, inputs: inputs, band: band, parameters: parameters)
+        AnalysisRequest(analysis: analysis, inputs: inputs, band: band, parameters: parameters, by: .assistant)
     }
 }
 
@@ -88,7 +92,8 @@ struct AnalysisTool: JSONWriteTool {
         let request = try await prepare(descriptor, args)
         let sources = request.inputs.map(\.name).joined(separator: ", ")
         let band = request.band.map { " over \(AnalysisTools.number($0.lower))–\(AnalysisTools.number($0.upper)) \($0.unit)" } ?? ""
-        return try ProposalPlan.encoding(kind: Self.proposalKind, summary: "Run \(descriptor.title) on \(sources)\(band)",
+        return try ProposalPlan.encoding(kind: Self.proposalKind,
+                                         summary: "Run \(descriptor.title) on \(sources)\(band).\(AnalysisTools.said(request.cautions ?? []))",
                                          payload: request)
     }
 }
@@ -163,13 +168,27 @@ enum AnalysisTools {
         let series: [String: AnalysisEnvelope.Series]?
         let seriesPoints: [String: Int]
         let products: [String: String]
-        let warnings: [AnalysisEnvelope.Note]
+        /// Each warning, with what can be done about it as the calls that do it (plan 59 M3).
+        let warnings: [Warning]
         let env: [String: String]
         let record: String?
+        /// Who ran it — `person` or `assistant`, its author; absent for a run kept before it was said.
+        let by: String?
+        /// The analysis tool's call that makes this run again: change it, and call it (plan 59 2.4).
+        let call: AnalysisToolCall?
 
-        init(_ run: AnalysisRun, withSeries: Bool, record: String?) {
+        struct Warning: Encodable, Sendable {
+            let code: String
+            let text: String
+            let args: [String: JSONValue]?
+            let remedies: [CheckAnalysisTool.Remedy]
+        }
+
+        init(_ run: AnalysisRun, withSeries: Bool, record: String?, call: AnalysisToolCall? = nil,
+             remedies: (AnalysisRemedy) -> [AnalysisToolCall] = { _ in [] }) {
             let iso = ISO8601DateFormatter()
             id = run.id
+            by = run.by?.rawValue
             analysis = run.analysis
             version = run.version
             engine = run.engine.rawValue
@@ -184,9 +203,15 @@ enum AnalysisTools {
             series = withSeries ? run.envelope.series : nil
             seriesPoints = run.envelope.series.mapValues(\.x.count)
             products = run.envelope.products
-            warnings = run.envelope.warnings
+            warnings = run.envelope.warnings.map { note in
+                Warning(code: note.code, text: note.text, args: note.args, remedies: (note.remedies ?? []).map { remedy in
+                    CheckAnalysisTool.Remedy(code: remedy.code, text: remedy.saying(analysis: run.analysis)?.english ?? remedy.text,
+                                             kinds: remedy.kinds.map(\.rawValue).sorted(), runsAgain: remedy.run, calls: remedies(remedy))
+                })
+            }
             env = run.envelope.env
             self.record = record
+            self.call = call
         }
     }
 
@@ -197,12 +222,18 @@ enum AnalysisTools {
         let values = run.envelope.values.sorted { $0.key < $1.key }.map { name, measured in
             let sigma = measured.sigma.map { " ± \(number($0))" } ?? ""
             let unit = measured.unit.map { " \($0)" } ?? ""
-            return "\(name) = \(number(measured.value))\(sigma)\(unit)"
+            // Every digit, and as the person reads it: to the digits its σ holds (plan 59 A7).
+            let shown = measured.sigma == nil ? "" : " (\(MeasuredText.said(measured.value, sigma: measured.sigma))"
+                + (MeasuredText.unit(measured.unit).isEmpty ? "" : " \(MeasuredText.unit(measured.unit))") + ")"
+            return "\(name) = \(number(measured.value))\(sigma)\(unit)\(shown)"
         } + run.envelope.texts.sorted { $0.key < $1.key }.map { "\($0.key) = \($0.value)" }
         var said = "\(run.analysis) run \(run.id)\(outcome.reused ? " (an earlier run with the same data and parameters, answered again)" : ""): "
             + values.joined(separator: "; ") + "."
         if !run.envelope.warnings.isEmpty {
             said += " Warnings: " + run.envelope.warnings.map(\.text).joined(separator: " ")
+            if run.envelope.warnings.contains(where: { !($0.remedies ?? []).isEmpty }) {
+                said += " get_analysis_run gives what can be done about them, as the calls that do it."
+            }
         }
         if !run.envelope.products.isEmpty {
             said += " Products: " + run.envelope.products.values.sorted().joined(separator: ", ") + "."
@@ -247,11 +278,19 @@ struct ListAnalysisRunsTool: JSONReadTool {
         let sources: [String]
         let reusable: Bool
         let record: String
+        /// What tells it from the others, as its row says it: its sources and one value (plan 59 2.9).
+        let summary: String
+        /// Why it gave no result, for a run that failed (plan 59 2.6); it has no record.
+        var failed: String?
+        /// For a run that failed: the analysis tool's call that asks it again, to change and call.
+        var call: AnalysisToolCall?
+        /// Who ran it — `person` or `assistant`, its author; absent for a run kept before it was said.
+        var by: String?
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_analysis_runs",
-        description: "The open Spec Viewer project's analysis runs, oldest first: each run's id, analysis, version, engine, when it finished, its sources, whether it can be reused (its sources had checksums), and its record's path in the project. get_analysis_run reads one whole. Read-only.",
+        description: "The open Spec Viewer project's analysis runs, oldest first: each run's id, analysis, version, engine, when it finished, its sources, whether it can be reused (its sources had checksums), its record's path in the project, and `summary`, what tells it from the others as its row in the runs list says it — its sources and one telling value. A run that failed is listed too, with `failed` (why) and `call` (the analysis tool's call that asks it again, to change and call); it has no record. get_analysis_run reads one whole. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }
@@ -266,7 +305,7 @@ struct GetAnalysisRunTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_analysis_run",
-        description: "One analysis run of the open Spec Viewer project, by its id (list_analysis_runs, or an analysis tool's answer): its provenance — analysis, version, engine, method, sources with their checksums, band, every parameter — and what it gave: values with σ and unit, warnings, products (paths in the project), and the versions it ran with. Its series (the model, the residuals…) come as point counts unless `series` is true. Read-only.",
+        description: "One analysis run of the open Spec Viewer project, by its id (list_analysis_runs, or an analysis tool's answer): its provenance — analysis, version, engine, method, sources with their checksums, band, every parameter — and what it gave: values with σ and unit, warnings — each with its remedies as the calls that apply them, as the result's buttons do — products (paths in the project), and the versions it ran with; `call`, the analysis tool's call that makes it again, to change and call (the result's Change and Run Again). Its series (the model, the residuals…) come as point counts unless `series` is true. Read-only.",
         schema: #"""
         {
           "type": "object",
@@ -280,4 +319,101 @@ struct GetAnalysisRunTool: JSONReadTool {
         """#)
     let read: @Sendable (Args) async throws -> AnalysisTools.Run
     func handle(_ args: Args, context: AIToolContext) async throws -> AnalysisTools.Run { try await read(args) }
+}
+
+// MARK: - Before the run (plan 59 M2)
+
+/// `check_analysis`: for the arguments an analysis tool takes, what would
+/// be sent and what can be known before the run — the cautions the
+/// Inspector shows above Run, in the same order, each remedy as the calls
+/// that apply it.
+struct CheckAnalysisTool: JSONReadTool {
+    typealias Args = [String: JSONValue]
+    static let name = "check_analysis"
+
+    struct Source: Encodable, Sendable {
+        let id: String
+        let title: String
+        let identity: String
+        /// What the person said of it.
+        let facts: SourceFacts
+    }
+
+    struct Remedy: Encodable, Sendable {
+        let code: String
+        let text: String
+        /// parameter, band, fact, leaveOut, runAgain.
+        let kinds: [String]
+        /// Whether the person's button runs it again at once.
+        let runsAgain: Bool
+        /// The calls that apply it, in order; the last runs the analysis.
+        let calls: [AnalysisToolCall]
+    }
+
+    struct Caution: Encodable, Sendable {
+        let code: String
+        let text: String
+        /// The source it is about, by id.
+        let source: String?
+        let args: [String: JSONValue]
+        let remedies: [Remedy]
+    }
+
+    struct Output: Encodable, Sendable {
+        let analysis: String
+        let sources: [Source]
+        let band: AnalysisBand?
+        /// ready, or blocked with why.
+        let availability: String
+        let blockedBy: String?
+        let why: String?
+        /// What its descriptor refuses of these arguments; empty when nothing.
+        let problems: [String]
+        let cautions: [Caution]
+        /// The analysis tool's call for these arguments, as they resolve.
+        let call: AnalysisToolCall
+    }
+
+    let definition = AIToolDefinition.withStaticSchema(
+        name: name,
+        description: "Before running an analysis: for `analysis` (an analysis tool's name, list_analyses) and the same arguments its tool takes — `source` or `sources`, `band`, its parameters — the sources and band they resolve to, whether it can run now, what its descriptor refuses, and `cautions`: what can be known before the run from the sources as they are open (no error column, air or vacuum not said…), each with its remedies — `calls`, the exact calls that apply one (set_spectrum_facts, set_spec_view, then the analysis tool with its arguments changed). The Inspector shows the same list above Run, in the same order. Read-only.",
+        schema: #"""
+        {
+          "type": "object",
+          "required": ["analysis"],
+          "properties": {
+            "analysis": { "type": "string", "description": "The analysis, by its tool's name (e.g. spec_fit_line_profile)." },
+            "source": { "type": "string" },
+            "sources": { "type": "array", "items": { "type": "string" } },
+            "band": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+            "rerun": { "type": "boolean" }
+          },
+          "additionalProperties": true
+        }
+        """#)
+    let read: @Sendable (Args) async throws -> Output
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await read(args) }
+}
+
+extension AnalysisTools {
+    /// `setup`'s cautions as a tool answer gives them: each remedy with its calls.
+    @MainActor
+    static func cautions(_ setup: AnalysisSetup, in viewer: SpecViewerModel) -> [CheckAnalysisTool.Caution] {
+        setup.cautions.map { caution in
+            CheckAnalysisTool.Caution(
+                code: caution.code, text: caution.text,
+                source: caution.source.flatMap(viewer.sourceID(identity:))?.uuidString, args: caution.args,
+                remedies: caution.remedies.map { remedy in
+                    CheckAnalysisTool.Remedy(
+                        code: remedy.code, text: remedy.saying(analysis: setup.descriptor.id)?.english ?? remedy.text,
+                        kinds: remedy.kinds.map(\.rawValue).sorted(), runsAgain: remedy.run,
+                        calls: AnalysisRemedies.calls(remedy, for: setup, in: viewer))
+                })
+        }
+    }
+
+    /// What is said before the run, in a sentence: an analysis tool's answer carries it.
+    static func said(_ cautions: [AnalysisCaution]) -> String {
+        cautions.isEmpty ? "" : " Before the run: " + cautions.map(\.text).joined(separator: " ")
+    }
 }

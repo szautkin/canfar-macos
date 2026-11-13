@@ -40,7 +40,7 @@ public enum AnalysisSchema {
         switch need {
         case .none: return nil
         case .required: without = "Needed: without it, the band selected in the viewer, and none selected is refused."
-        case .optional: without = "Without it, the band selected in the viewer, else the whole spectrum."
+        case .optional: without = "Without it, the whole spectrum — even with a band selected in the viewer (check_analysis says so)."
         }
         return .object([
             "type": .string("array"),
@@ -136,6 +136,8 @@ public enum AnalysisSchema {
             }
             texts += descriptor.outputs.map(\.title)
         }
+        // What is said before and after a run, and what can be done about it (plan 59).
+        texts += AnalysisWording.texts
         var seen: Set<String> = []
         return texts.filter { seen.insert($0).inserted }
     }

@@ -55,6 +55,68 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertFalse(alone.ok, "a file of which record?")
     }
 
+    /// Plan 61 T4: the SPIRou and JCMT records keep no main file, only
+    /// files fetched by name. open_spectrum opened them with `file`;
+    /// get_fits_header answered observationNotFound. The FITS tools take
+    /// `file` by the same rule, and without it say the record has no main
+    /// file and which files it has.
+    func testTheFITSToolsReachARecordsFileByNameAsOpenSpectrumDoes() async throws {
+        let state = AppState()
+        let spectrum = try FITSTestFixtures.writeSpectrumTable(), image = try FITSTestFixtures.writeImage()
+        defer { for url in [spectrum, image] { try? FileManager.default.removeItem(at: url) } }
+        var record = DownloadedObservation(publisherID: "ivo://cadc.nrc.ca/JCMT?acsis_00030/raw-\(UUID().uuidString.prefix(6))",
+                                           collection: "JCMT", observationID: "acsis_00030", targetName: "16293-2422",
+                                           instrument: "ACSIS", filter: "", ra: "", dec: "", startDate: "", calLevel: "2",
+                                           localPath: "")
+        record.files = [KeptFile(name: image.lastPathComponent, localPath: image.path, bookmarkData: nil, size: nil, downloadedAt: Date()),
+                        KeptFile(name: spectrum.lastPathComponent, localPath: spectrum.path, bookmarkData: nil, size: nil, downloadedAt: Date())]
+        let kept = state.researchModel.observationStore.save(record)
+        defer { state.researchModel.observationStore.remove(kept) }
+        let id = kept.publisherID
+
+        let header = try await call(state, "get_fits_header", #"{"downloaded_observation_id":"\#(id)","file":"\#(image.lastPathComponent)","keywords":["TELESCOP"]}"#)
+        XCTAssertTrue(header.ok, header.text)
+        XCTAssertEqual((header.body["cards"] as? [[String: Any]])?.first?["value"] as? String, "HST", "the named file's own header")
+        let wcs = try await call(state, "get_fits_wcs", #"{"downloaded_observation_id":"\#(id)","file":"\#(image.lastPathComponent)"}"#)
+        XCTAssertTrue(wcs.ok, wcs.text)
+        XCTAssertEqual(wcs.body["ctype1"] as? String, "RA---TAN")
+        let table = try await call(state, "get_fits_spectrum", #"{"downloaded_observation_id":"\#(id)","file":"\#(spectrum.lastPathComponent)"}"#)
+        XCTAssertTrue(table.ok, table.text)
+        XCTAssertEqual(table.body["isSpectrum"] as? Bool, true)
+        XCTAssertEqual(table.body["pointCount"] as? Int, 4)
+
+        let bare = try await call(state, "get_fits_header", #"{"downloaded_observation_id":"\#(id)"}"#)
+        XCTAssertFalse(bare.ok)
+        XCTAssertTrue(bare.text.contains("no main file") && bare.text.contains(image.lastPathComponent), "what it has, named: \(bare.text)")
+        let wrong = try await call(state, "get_fits_wcs", #"{"downloaded_observation_id":"\#(id)","file":"nothing.fits"}"#)
+        XCTAssertFalse(wrong.ok)
+        XCTAssertTrue(wrong.text.contains(spectrum.lastPathComponent), wrong.text)
+        let alone = try await call(state, "get_fits_spectrum", #"{"file":"x.fits"}"#)
+        XCTAssertFalse(alone.ok, "a file of which record?")
+    }
+
+    /// Plan 61 T4: a JCMT one-pointing cube opened as a 1 × 1 image, which
+    /// says nothing true of it; with its reader (the person: "we want
+    /// readers"), it opens as its spectrum, along its frequency axis.
+    func testAOnePointingCubeOpensAsItsSpectrum() async throws {
+        let cube = try FITSTestFixtures.writeCube(nx: 1, ny: 1, nz: 16)
+        defer { try? FileManager.default.removeItem(at: cube) }
+        guard case .success(.spectra(let choices)) = await SpecViewerModel.readItem(cube) else {
+            return XCTFail("not opened as a spectrum")
+        }
+        let spectrum = try XCTUnwrap(choices.first?.spectrum)
+        XCTAssertEqual(spectrum.segments.first?.count, 16, "its 16 channels")
+        XCTAssertEqual(spectrum.segments.first?.spectral.first ?? 0, 1e9, accuracy: 1e-3, "CRVAL3 at channel 1, in Hz")
+        XCTAssertEqual(spectrum.segments.first?.flux.last ?? 0, 1500, "z·100 at the last channel")
+        XCTAssertEqual(spectrum.provenance.reader, "Cube of one pointing")
+
+        let wide = try FITSTestFixtures.writeCube()
+        defer { try? FileManager.default.removeItem(at: wide) }
+        if case .success(.spectra) = await SpecViewerModel.readItem(wide) {
+            XCTFail("a cube of many pointings is the Cube Viewer's, not one spectrum")
+        }
+    }
+
     func testStorageOpensAFileInTheViewerChosenOrTheOneItIsFor() async throws {
         MockURLProtocol.requestHandler = { request in
             let url = request.url ?? URL(string: "https://ws-uv.canfar.net/")!
@@ -215,6 +277,9 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertNotNil(facts["spectralUnit"] as? String)
         let picture = try XCTUnwrap(facts["picture"] as? [String: Any])
         XCTAssertLessThanOrEqual(picture["width"] as? Int ?? .max, 800)
-        try data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("spec-look/get-spec-image.\(mime.hasSuffix("png") ? "png" : "jpg")"))
+        // The look folder is made here too: run alone, no other test has made it.
+        let look = FileManager.default.temporaryDirectory.appendingPathComponent("spec-look")
+        try FileManager.default.createDirectory(at: look, withIntermediateDirectories: true)
+        try data.write(to: look.appendingPathComponent("get-spec-image.\(mime.hasSuffix("png") ? "png" : "jpg")"))
     }
 }

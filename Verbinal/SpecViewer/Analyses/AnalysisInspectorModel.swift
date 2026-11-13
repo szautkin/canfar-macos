@@ -16,8 +16,18 @@ import VerbinalKit
 @Observable
 @MainActor
 final class AnalysisInspectorModel {
-    /// The analysis chosen, by id.
-    var chosen: String?
+    /// The analysis chosen, by id. Choosing one folds the list to its row.
+    var chosen: String? {
+        didSet { if chosen != oldValue, chosen != nil { listOpen = false } }
+    }
+
+    /// The pane's parts (plan 59 3.1, U6): the analysis — its form, Run at its
+    /// foot — its result, and the project's runs.
+    enum Part: String, CaseIterable, Sendable { case analysis, result, runs }
+    var part = Part.analysis
+    /// Whether the list of analyses is open: folded to the chosen one's row
+    /// until the person opens it again.
+    var listOpen = true
     /// What the person set, per analysis; a parameter not set is its default.
     private(set) var values: [String: [String: JSONValue]] = [:]
     /// The run under way or last finished from here.
@@ -28,12 +38,54 @@ final class AnalysisInspectorModel {
     private(set) var shownMadeProject: SpecProjectStore.Entry?
     /// Whether an assistant ran the run shown; the result says so.
     private(set) var shownByAssistant = false
+    /// The last failure, of which analysis, with the log behind its Details:
+    /// kept under Run until that analysis runs again (plan 59 2.6, U7).
+    struct LastFailure: Equatable {
+        let analysis: String
+        let problem: Problem
+        let details: String?
+    }
+
+    private(set) var lastFailure: LastFailure?
+
     /// Show Code, open on an analysis and the run shown with it (2.9.2).
     var code: AnalysisCodeRequest?
     /// Export, open on a run (2.9.3b).
     var exporting: AnalysisRun?
     @ObservationIgnored private var task: Task<Analyses.Ran, any Error>?
     private var runningForAssistant: String?
+
+    // MARK: - Where a run under way is (plan 59 2.5, U7)
+
+    /// The step the run under way is at, since when, and since when it runs.
+    private(set) var step: AnalysisStep?
+    private(set) var stepSince: Date?
+    private(set) var runSince: Date?
+    /// Every step the run under way said, once each, in order.
+    private(set) var steps: [AnalysisStep] = []
+    /// The activity bar's tasks: the run under way is one, its step its stage.
+    @ObservationIgnored var tasks: TaskRegistry?
+    @ObservationIgnored private var activity: TaskHandle?
+
+    private func note(_ step: AnalysisStep) {
+        guard running.isWorking, steps.last != step else { return }
+        steps.append(step)
+        self.step = step
+        stepSince = Date()
+        activity?.stage(Self.said(step))
+    }
+
+    /// A step as the person reads it.
+    static func said(_ step: AnalysisStep) -> String {
+        switch step {
+        case .deploying: String(localized: "Putting Verbinal's analysis code in your storage")
+        case .checking: String(localized: "Checking the compute image, with the run")
+        case .sending: String(localized: "Sending the spectra")
+        case .starting: String(localized: "Starting your compute session")
+        case .running: String(localized: "Running on your compute session")
+        case .reading: String(localized: "Reading the result")
+        }
+    }
 
     /// The analysis an assistant has under way here, by id: the panel says
     /// so, as a run started by a tool would otherwise show nothing at all
@@ -95,6 +147,35 @@ final class AnalysisInspectorModel {
         ticked[analysis] = open.filter(now.contains)
     }
 
+    /// Which analyses with an optional band run on the band selected, by the
+    /// person's choice in the band row (plan 59 2.8, A9); the rest on the whole.
+    private(set) var bandChosen: [String: Bool] = [:]
+
+    /// Whether `descriptor` runs on the band selected: always when it needs
+    /// one, never when it takes none, else as the person chose — the whole
+    /// spectrum until they choose the band.
+    func usesBand(_ descriptor: AnalysisDescriptor) -> Bool {
+        switch descriptor.inputs.band {
+        case .required: true
+        case .none: false
+        case .optional: bandChosen[descriptor.id] ?? false
+        }
+    }
+
+    func setUsesBand(_ on: Bool, in analysis: String) { bandChosen[analysis] = on }
+
+    /// `analysis`'s form as a run had it (plan 59 2.4): these values, these
+    /// sources ticked; the rest at their defaults, as they were.
+    func load(_ parameters: [String: JSONValue], ticking sources: [UUID]?, band: Bool? = nil, in analysis: String) {
+        part = .analysis
+        values[analysis] = parameters
+        if let band { bandChosen[analysis] = band }
+        suggested[analysis] = nil
+        suggestionRevision += 1
+        if let sources { ticked[analysis] = sources }
+        chosen = analysis
+    }
+
     /// What is wrong with `analysis`'s form, by parameter: the field says it.
     func problems(of descriptor: AnalysisDescriptor) -> [String: AnalysisParameter.Problem] {
         var problems: [String: AnalysisParameter.Problem] = [:]
@@ -106,6 +187,33 @@ final class AnalysisInspectorModel {
         return problems
     }
 
+    // MARK: - Before the run (plan 59 M2)
+
+    /// What the cautions of a setup depend on: the analysis, each source as
+    /// it would be sent, and the band.
+    private struct CautionKey: Equatable {
+        let analysis: String
+        let sources: [String]
+        let facts: [SourceFacts]
+        let band: AnalysisBand?
+        let selected: AnalysisBand?
+        let parameters: [String: JSONValue]
+    }
+
+    @ObservationIgnored private var cautionMemo: (key: CautionKey, cautions: [AnalysisCaution])?
+
+    /// `setup`'s cautions, made again only when what they depend on changes:
+    /// the form is drawn at every keystroke, and a check reads every point.
+    func cautions(of setup: AnalysisSetup) -> [AnalysisCaution] {
+        let key = CautionKey(analysis: setup.descriptor.id, sources: setup.sources.map { "\($0.id)|\($0.choice ?? "")" },
+                             facts: setup.sources.map(\.facts), band: setup.band, selected: setup.selected,
+                             parameters: setup.parameters)
+        if let memo = cautionMemo, memo.key == key { return memo.cautions }
+        let cautions = setup.cautions
+        cautionMemo = (key, cautions)
+        return cautions
+    }
+
     // MARK: - A run
 
     /// Runs `work`; its outcome becomes the run shown. One at a time.
@@ -114,13 +222,13 @@ final class AnalysisInspectorModel {
         Task { [weak self] in _ = await self?.finish(job) }
     }
 
-    /// An assistant's run of `analysis`, shown here as the person's is:
-    /// chosen, under way, then the result; its answer goes back to the tool.
-    /// With one already going, that one stays on show and this runs beside it.
+    /// An assistant's run of `analysis`, shown here: under way, then the
+    /// result; its answer goes back to the tool. The analysis the person
+    /// chose and their form stay as they were (plan 59 A10, U11). With one
+    /// already going, that one stays on show and this runs beside it.
     func run(forAssistant analysis: String,
              _ work: @escaping @MainActor () async throws -> Analyses.Ran) async throws -> Analyses.Ran {
         guard !running.isWorking else { return try await work() }
-        chosen = analysis
         return try await finish(begin(work, forAssistant: analysis)).get()
     }
 
@@ -128,9 +236,19 @@ final class AnalysisInspectorModel {
 
     private func begin(_ work: @escaping @MainActor () async throws -> Analyses.Ran, forAssistant analysis: String?) -> Job {
         task?.cancel()
+        if lastFailure?.analysis == (analysis ?? chosen) { lastFailure = nil }
         runningForAssistant = analysis
         let attempt = running.begin()
-        let job = Task { try await work() }
+        steps = []
+        step = nil
+        stepSince = nil
+        runSince = Date()
+        activity?.abandon()
+        let title = (analysis ?? chosen).flatMap { AnalysisCatalog.standard[$0] }.map { Analyses.said($0.title) } ?? String(localized: "Analysis")
+        activity = tasks?.begin(.compute, title, by: analysis == nil ? .person : .assistant)
+        let heard: @MainActor @Sendable (AnalysisStep) -> Void = { [weak self] step in self?.note(step) }
+        let report: AnalysisProgress.Report = { step in await heard(step) }
+        let job = Task { try await AnalysisProgress.$report.withValue(report) { try await work() } }
         task = job
         return (attempt, job)
     }
@@ -138,10 +256,26 @@ final class AnalysisInspectorModel {
     private func finish(_ job: Job) async -> Result<Analyses.Ran, any Error> {
         let result = await job.task.result
         let said = result.mapError { Self.problem($0) as any Error }
-        if running.finish(job.attempt, with: said.map(\.outcome)), case .success(let ran) = result {
-            shown = ran.outcome.run
-            shownMadeProject = ran.madeProject
-            shownByAssistant = runningForAssistant != nil
+        let analysis = runningForAssistant ?? chosen
+        if running.finish(job.attempt, with: said.map(\.outcome)) {
+            step = nil
+            switch result {
+            case .success(let ran):
+                activity?.succeed()
+                // The result is its own part: a finished run shows it.
+                if runningForAssistant == nil || part != .analysis || chosen == nil { part = .result }
+                shown = ran.outcome.run
+                shownMadeProject = ran.madeProject
+                shownByAssistant = runningForAssistant != nil
+            case .failure(let error):
+                let problem = Self.problem(error)
+                if problem.kind == .cancelled { activity?.abandon() } else { activity?.fail(problem.message) }
+                if problem.kind != .cancelled, let analysis {
+                    var details: String?
+                    if case .failed(_, _, let log)? = error as? AnalysisFailure { details = log }
+                    lastFailure = LastFailure(analysis: analysis, problem: problem, details: details)
+                }
+            }
         }
         return result
     }
@@ -151,6 +285,9 @@ final class AnalysisInspectorModel {
     func cancel() {
         task?.cancel()
         task = nil
+        step = nil
+        activity?.abandon()
+        activity = nil
         running.fail(Problem(.cancelled, String(localized: "Stopped waiting for the run."), retry: true))
     }
 
@@ -169,33 +306,22 @@ final class AnalysisInspectorModel {
 
     /// Shows an earlier run, from the runs table.
     func show(_ run: AnalysisRun) {
+        part = .result
         shown = run
         shownMadeProject = nil
         shownByAssistant = false
     }
 
-    /// An analysis's failure as the person reads it: what it said, never a traceback.
+    /// An analysis's failure as the person reads it: what the form or the
+    /// run said, never a traceback, a code or a tool's name (plan 59 Q2).
     static func problem(_ error: any Error) -> Problem {
-        switch error {
-        case let failure as AnalysisFailure:
-            switch failure {
-            case .cancelled: return Problem(.cancelled, String(localized: "Stopped waiting for the run."))
-            case .blocked(.signedOut): return Problem(.signInRequired, failure.english, retry: false)
-            case .invalidInput, .unknownAnalysis, .blocked: return Problem(.refused, failure.english, retry: false)
-            default: return Problem(.other, failure.english)
-            }
-        case let reason as ToolFailureReason:
-            if case .authRequired = reason { return Problem(.signInRequired, String(localized: "Sign in to run CANFAR analyses."), retry: false) }
-            return Problem(.refused, Self.sentence(reason), retry: false)
-        default:
-            return Problem(error)
+        guard let failure = error as? AnalysisFailure else { return Problem(error) }
+        switch failure {
+        case .cancelled: return Problem(.cancelled, String(localized: "Stopped waiting for the run."))
+        case .blocked(.signedOut): return Problem(.signInRequired, String(localized: "Sign in to run CANFAR analyses."), retry: false)
+        case .blocked(let block): return Problem(.refused, AnalysisInspector.said(block), retry: false)
+        case .invalidInput, .unknownAnalysis: return Problem(.refused, failure.english, retry: false)
+        default: return Problem(.other, failure.english)
         }
-    }
-
-    /// A tool's refusal as a sentence, without its code.
-    static func sentence(_ reason: ToolFailureReason) -> String {
-        let text = "\(reason)"
-        guard let colon = text.firstIndex(of: ":") else { return text }
-        return text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
     }
 }

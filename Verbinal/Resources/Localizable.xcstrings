@@ -37,12 +37,142 @@
         }
       }
     },
+    "%@ (from the file)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (du fichier)"
+          }
+        }
+      }
+    },
+    "%@ (taken)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (supposé)"
+          }
+        }
+      }
+    },
     "%@ are removed from your CANFAR storage. This Verbinal does not use them." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ sont supprimés de votre stockage CANFAR. Cette version de Verbinal ne les utilise pas."
+          }
+        }
+      }
+    },
+    "%@ correlates weakly with the first (peak %@): its velocity may mean little." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est peu corrélé au premier (pic %@) : sa vitesse a peut-être peu de sens."
+          }
+        }
+      }
+    },
+    "%@ could not be scaled to the first: it is stacked as it is." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas pu être mis à l’échelle du premier : il est empilé tel quel."
+          }
+        }
+      }
+    },
+    "%@ does not say whether it is in air or vacuum, and the others do: it is stacked as it is." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne dit pas s’il est dans l’air ou le vide, les autres si : il est empilé tel quel."
+          }
+        }
+      }
+    },
+    "%@ does not say whether it is in air or vacuum, and the others do: its velocity may be off by 83 km/s." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne dit pas s’il est dans l’air ou le vide, les autres si : sa vitesse peut être fausse de 83 km/s."
+          }
+        }
+      }
+    },
+    "%@ does not say whether it is in air or vacuum: its redshift may be off by 0.0003." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne dit pas s’il est dans l’air ou le vide : son décalage peut être faux de 0,0003."
+          }
+        }
+      }
+    },
+    "%@ has no barycentric correction: its time, position or observatory is not known." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de correction barycentrique : sa date, sa position ou son observatoire est inconnu."
+          }
+        }
+      }
+    },
+    "%@ has no error column: each σ comes from the scatter around the fit, and χ²ᵣ is 1 by construction." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de colonne d’erreur : chaque σ vient de la dispersion autour de l’ajustement, et χ²ᵣ vaut 1 par construction."
+          }
+        }
+      }
+    },
+    "%@ has no error column: every channel counts the same." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de colonne d’erreur : tous les canaux comptent autant."
+          }
+        }
+      }
+    },
+    "%@ has no error column: its σ comes from the shape of its correlation." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de colonne d’erreur : son σ vient de la forme de sa corrélation."
+          }
+        }
+      }
+    },
+    "%@ has no error column: the clipping σ is the scatter of the continuum points." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de colonne d’erreur : le σ du rejet est la dispersion des points du continu."
+          }
+        }
+      }
+    },
+    "%@ has no error column: the stack is the plain mean, with no σ." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de colonne d’erreur : l’empilement est la moyenne simple, sans σ."
           }
         }
       }
@@ -67,12 +197,62 @@
         }
       }
     },
+    "%@ is as observed, and others are already corrected: their velocities cannot be compared as they are." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est tel qu’observé, et d’autres sont déjà corrigés : leurs vitesses ne se comparent pas en l’état."
+          }
+        }
+      }
+    },
+    "%@ is not in a frame and cannot be corrected: its time, position or observatory is not known. It is stacked as it is." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est dans aucun référentiel et ne peut être corrigé : son heure, sa position ou son observatoire n’est pas connu. Il est empilé tel quel."
+          }
+        }
+      }
+    },
+    "%@ is not in a frame and cannot be corrected: its time, position or observatory is not known." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est dans aucun référentiel et ne peut être corrigé : son heure, sa position ou son observatoire n’est pas connu."
+          }
+        }
+      }
+    },
     "%@ looks like photometry, but: %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ ressemble à de la photométrie, mais : %2$@"
+          }
+        }
+      }
+    },
+    "%@ missing or not working" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ manquant ou ne fonctionnant pas"
+          }
+        }
+      }
+    },
+    "%@, its band tinted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, sa bande teintée"
           }
         }
       }
@@ -117,6 +297,16 @@
         }
       }
     },
+    "%lld, in alternating colours" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld, en couleurs alternées"
+          }
+        }
+      }
+    },
     "-" : {
       "shouldTranslate" : false
     },
@@ -146,6 +336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : " ; pas de réponse pour %lld, redemandé à la prochaine connexion"
+          }
+        }
+      }
+    },
+    "A band is selected, %@, and this runs on the whole spectrum." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une bande est sélectionnée, %@, et ceci s’exécute sur tout le spectre."
           }
         }
       }
@@ -270,6 +470,36 @@
         }
       }
     },
+    "AB magnitudes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magnitudes AB"
+          }
+        }
+      }
+    },
+    "AB — the table says" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AB — la table le dit"
+          }
+        }
+      }
+    },
+    "AB — you said" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AB — vous l’avez dit"
+          }
+        }
+      }
+    },
     "About %@, the image your compute session runs now." : {
       "localizations" : {
         "fr" : {
@@ -316,6 +546,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un assistant exécute %@…"
+          }
+        }
+      }
+    },
+    "An assistant said" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un assistant l’a dit"
+          }
+        }
+      }
+    },
+    "An assistant said; the file says otherwise" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un assistant l’a dit ; le fichier dit autre chose"
           }
         }
       }
@@ -370,6 +620,26 @@
         }
       }
     },
+    "Antenna temperature TA*" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température d’antenne TA*"
+          }
+        }
+      }
+    },
+    "As observed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tel qu’observé"
+          }
+        }
+      }
+    },
     "As Python" : {
       "localizations" : {
         "fr" : {
@@ -410,12 +680,52 @@
         }
       }
     },
+    "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors, widened by √χ²ᵣ when χ²ᵣ is beyond three times its spread above 1, unless asked otherwise" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Composantes Gaussian1D ou Voigt1D d'astropy.modeling sur un continuum constant ou linéaire, ajustées par moindres carrés à région de confiance sur des données mises à l'échelle ; chaque σ vient de nouveaux ajustements sur des tirages Monte-Carlo des erreurs par canal, élargi de √χ²ᵣ quand χ²ᵣ dépasse 1 de plus de trois fois sa dispersion, sauf demande contraire"
+          }
+        }
+      }
+    },
     "At most this many rounds of clipping and fitting again." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Au plus ce nombre de tours d’écrêtage et de nouvel ajustement."
+          }
+        }
+      }
+    },
+    "Automatic: the errors, widened when the model does not fit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique : les erreurs, élargies quand le modèle ne convient pas"
+          }
+        }
+      }
+    },
+    "Automatic: the scatter between stretches when well beyond the errors'" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique : la dispersion entre tronçons quand elle dépasse nettement celle des erreurs"
+          }
+        }
+      }
+    },
+    "Axis unit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unité de l’axe"
           }
         }
       }
@@ -430,12 +740,32 @@
         }
       }
     },
+    "Barycentric" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barycentrique"
+          }
+        }
+      }
+    },
     "Barycentric, unless already corrected" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Barycentrique, sauf si déjà corrigé"
+          }
+        }
+      }
+    },
+    "Blocked here: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquées ici : %@."
           }
         }
       }
@@ -456,6 +786,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le CADC ne conserve pas %@ : les fichiers de sa collection sont dans leur propre archive, et DataLink ne donne aucune adresse pour celui-ci."
+          }
+        }
+      }
+    },
+    "CANFAR analyses blocked: %lld of %lld · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyses CANFAR bloquées : %lld sur %lld · %@"
           }
         }
       }
@@ -500,12 +840,62 @@
         }
       }
     },
+    "Centre's σ from the errors alone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ du centre d’après les erreurs seules"
+          }
+        }
+      }
+    },
+    "Change and Run Again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier et relancer"
+          }
+        }
+      }
+    },
+    "Changes it and runs again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le change et relance"
+          }
+        }
+      }
+    },
+    "Changes it in the form" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le change dans le formulaire"
+          }
+        }
+      }
+    },
     "Check Now" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérifier maintenant"
+          }
+        }
+      }
+    },
+    "Checking the compute image, with the run" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification de l’image de calcul, avec l’exécution"
           }
         }
       }
@@ -546,6 +936,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez une analyse pour la régler et l'exécuter."
+          }
+        }
+      }
+    },
+    "Choose another analysis" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir une autre analyse"
           }
         }
       }
@@ -640,6 +1040,26 @@
         }
       }
     },
+    "Correct the others" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corriger les autres"
+          }
+        }
+      }
+    },
+    "Correct what can be corrected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corriger ce qui peut l’être"
+          }
+        }
+      }
+    },
     "Correction" : {
       "localizations" : {
         "fr" : {
@@ -676,6 +1096,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Corrélation"
+          }
+        }
+      }
+    },
+    "Could not look in your storage: it may not be there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de regarder dans votre stockage : il n’y est peut-être pas."
+          }
+        }
+      }
+    },
+    "Cubic spline on fixed knots" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spline cubique sur nœuds fixes"
           }
         }
       }
@@ -840,6 +1280,16 @@
         }
       }
     },
+    "Epochs months apart are tens of km/s apart until each is in one frame: a spectrum not in a frame gets its barycentric correction from its time, position and observatory; one already in a frame is never corrected again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des époques à des mois d’écart sont décalées de dizaines de km/s tant que chacune n’est pas dans un même référentiel : un spectre qui n’est dans aucun reçoit sa correction barycentrique d’après son heure, sa position et son observatoire ; un spectre déjà dans un référentiel n’est jamais corrigé de nouveau."
+          }
+        }
+      }
+    },
     "Every run of an analysis side by side, one row each: to compare lines or epochs" : {
       "localizations" : {
         "fr" : {
@@ -880,12 +1330,42 @@
         }
       }
     },
+    "failed: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "échec : %@"
+          }
+        }
+      }
+    },
     "Finds a spectrum's redshift from the quasar, galaxy or star in CADC's archive that it looks most like." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trouve le décalage vers le rouge d'un spectre d'après le quasar, la galaxie ou l'étoile des archives du CADC auquel il ressemble le plus."
+          }
+        }
+      }
+    },
+    "Fit %@ components and run again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuster %@ composantes et relancer"
+          }
+        }
+      }
+    },
+    "Fit a Voigt profile and run again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuster un profil de Voigt et relancer"
           }
         }
       }
@@ -930,6 +1410,26 @@
         }
       }
     },
+    "Frame" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Référentiel"
+          }
+        }
+      }
+    },
+    "Frames" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Référentiels"
+          }
+        }
+      }
+    },
     "Frequency (%@)" : {
       "localizations" : {
         "fr" : {
@@ -946,6 +1446,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De"
+          }
+        }
+      }
+    },
+    "FWHM's σ from the errors alone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ de la FWHM d’après les erreurs seules"
           }
         }
       }
@@ -1000,12 +1510,22 @@
         }
       }
     },
-    "How far either way to look for the best match." : {
+    "Heliocentric" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jusqu’où chercher la meilleure correspondance, de part et d’autre."
+            "value" : "Héliocentrique"
+          }
+        }
+      }
+    },
+    "How far either way to look for the best match: the span of velocities the correlation is searched over, its velocity search window." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’où chercher de part et d’autre la meilleure correspondance : l’étendue des vitesses sur laquelle la corrélation est cherchée, sa fenêtre de recherche en vitesse."
           }
         }
       }
@@ -1080,6 +1600,76 @@
         }
       }
     },
+    "It failed: press to put its request in the form, to change and run again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle a échoué : cliquez pour remettre sa demande dans le formulaire, la modifier et relancer"
+          }
+        }
+      }
+    },
+    "It holds %lld points; photometry needs at least 2." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle contient %lld points ; la photométrie en demande au moins 2."
+          }
+        }
+      }
+    },
+    "It holds a spectrum as a cube of one pointing, %lld channels along %@ on axis %lld: Spec Viewer does not read that shape yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il contient un spectre sous forme de cube d’un seul pointage, %lld canaux le long de %@ sur l’axe %lld : la Visionneuse Spec ne lit pas encore cette forme."
+          }
+        }
+      }
+    },
+    "It holds a spectrum as separate images, its flux in %@ and its wavelengths in %@, %lld orders each: Spec Viewer does not read that shape yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il contient un spectre en images séparées, son flux dans %@ et ses longueurs d’onde dans %@, %lld ordres chacune : la Visionneuse Spec ne lit pas encore cette forme."
+          }
+        }
+      }
+    },
+    "It is already %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est déjà %@"
+          }
+        }
+      }
+    },
+    "It is in air" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est dans l’air"
+          }
+        }
+      }
+    },
+    "It is in vacuum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est dans le vide"
+          }
+        }
+      }
+    },
     "It is removed from this Mac's list. You can add it again." : {
       "localizations" : {
         "fr" : {
@@ -1106,6 +1696,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "elle portait peut-être sur une autre image"
+          }
+        }
+      }
+    },
+    "It names no column for the bands' wavelength or frequency and one for their flux or magnitude." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle ne nomme pas de colonne pour la longueur d’onde ou la fréquence des bandes et une pour leur flux ou leur magnitude."
+          }
+        }
+      }
+    },
+    "It names no unit for the bands' wavelength or frequency." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle ne nomme pas d’unité pour la longueur d’onde ou la fréquence des bandes."
           }
         }
       }
@@ -1146,6 +1756,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "son dossier (sa requête, son spectre, son résultat et son enregistrement)"
+          }
+        }
+      }
+    },
+    "Its magnitudes are not AB: each band's zero point would have to be guessed. Give flux densities or AB magnitudes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses magnitudes ne sont pas AB : le point zéro de chaque bande devrait être deviné. Donnez des densités de flux ou des magnitudes AB."
+          }
+        }
+      }
+    },
+    "Its magnitudes do not say their system. If they are AB, say so; Vega magnitudes are not taken, as each band's zero point would have to be guessed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses magnitudes ne disent pas leur système. Si elles sont AB, dites-le ; les magnitudes Vega ne sont pas prises, car le point zéro de chaque bande devrait être deviné."
+          }
+        }
+      }
+    },
+    "Its own known answer came out wrong on this compute image: Get Ready to check again, or choose another image." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa propre réponse connue est fausse sur cette image de calcul : Préparer pour vérifier de nouveau, ou choisissez une autre image."
           }
         }
       }
@@ -1200,6 +1840,26 @@
         }
       }
     },
+    "known answer wrong" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "réponse connue fausse"
+          }
+        }
+      }
+    },
+    "known answer wrong: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "réponse connue fausse : %@"
+          }
+        }
+      }
+    },
     "Largest redshift" : {
       "localizations" : {
         "fr" : {
@@ -1210,12 +1870,42 @@
         }
       }
     },
+    "Leave it out" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’écarter"
+          }
+        }
+      }
+    },
     "Leave out telluric bands" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exclure les bandes telluriques"
+          }
+        }
+      }
+    },
+    "Let the band go: nothing is selected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisser la bande : rien n’est sélectionné"
+          }
+        }
+      }
+    },
+    "Line flux's σ from the errors alone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ du flux de raie d’après les erreurs seules"
           }
         }
       }
@@ -1270,6 +1960,26 @@
         }
       }
     },
+    "Magnitudes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magnitudes"
+          }
+        }
+      }
+    },
+    "Main-beam temperature Tmb" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température de lobe principal Tmb"
+          }
+        }
+      }
+    },
     "Measures each spectrum's velocity against the first, to see whether a star's velocity changes." : {
       "localizations" : {
         "fr" : {
@@ -1300,6 +2010,16 @@
         }
       }
     },
+    "Narrow the band to the line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resserrer la bande sur la raie"
+          }
+        }
+      }
+    },
     "Narrow-line AGN (Mrk 3)" : {
       "localizations" : {
         "fr" : {
@@ -1326,6 +2046,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ensuite : lancez %@ depuis Analyses, sur tout le spectre ou sur une bande."
+          }
+        }
+      }
+    },
+    "No result yet: run an analysis, or pick one of the project's runs." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun résultat pour l’instant : lancez une analyse, ou choisissez une des exécutions du projet."
+          }
+        }
+      }
+    },
+    "no runner" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pas d’exécuteur"
           }
         }
       }
@@ -1420,6 +2160,16 @@
         }
       }
     },
+    "Not in your storage yet: Verbinal puts its analysis code there at the first CANFAR analysis, or with Get Ready for Analyses." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore dans votre stockage : Verbinal y met son code d’analyse à la première analyse CANFAR, ou avec Préparer les analyses."
+          }
+        }
+      }
+    },
     "Not kept: no project was open" : {
       "localizations" : {
         "fr" : {
@@ -1430,12 +2180,42 @@
         }
       }
     },
+    "Not open, so not in the form: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ouvert, donc absent du formulaire : %@."
+          }
+        }
+      }
+    },
+    "Not said" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non dit"
+          }
+        }
+      }
+    },
     "O star (10 Lac)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Étoile O (10 Lac)"
+          }
+        }
+      }
+    },
+    "Of" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De"
           }
         }
       }
@@ -1550,6 +2330,66 @@
         }
       }
     },
+    "Opens it, its magnitudes taken as AB on your word: shown as said by you" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’ouvre, ses magnitudes prises pour AB sur votre parole : montrées comme dites par vous"
+          }
+        }
+      }
+    },
+    "Opens this folder in Storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre ce dossier dans Stockage"
+          }
+        }
+      }
+    },
+    "Orders alternate in blue and orange" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les ordres alternent en bleu et orange"
+          }
+        }
+      }
+    },
+    "Other Analyses…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres analyses…"
+          }
+        }
+      }
+    },
+    "Part" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partie"
+          }
+        }
+      }
+    },
+    "Peak's σ from the errors alone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ du pic d’après les erreurs seules"
+          }
+        }
+      }
+    },
     "Photometry" : {
       "localizations" : {
         "fr" : {
@@ -1620,6 +2460,16 @@
         }
       }
     },
+    "Putting Verbinal's analysis code in your storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise en place du code d’analyse de Verbinal dans votre stockage"
+          }
+        }
+      }
+    },
     "Quasar (3C 273)" : {
       "localizations" : {
         "fr" : {
@@ -1646,6 +2496,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vitesse radiale"
+          }
+        }
+      }
+    },
+    "Radiation temperature TR*" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température de rayonnement TR*"
           }
         }
       }
@@ -1680,12 +2540,32 @@
         }
       }
     },
+    "Reading the result" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture du résultat"
+          }
+        }
+      }
+    },
     "Recipe" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recette"
+          }
+        }
+      }
+    },
+    "Remove from the List" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer de la liste"
           }
         }
       }
@@ -1790,6 +2670,26 @@
         }
       }
     },
+    "Running on your compute session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécution sur votre session de calcul"
+          }
+        }
+      }
+    },
+    "Runs are kept in a project, once you sign in to run analyses on CANFAR." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les exécutions sont gardées dans un projet, une fois connecté pour lancer des analyses sur CANFAR."
+          }
+        }
+      }
+    },
     "Runs are kept in a project. With none open, a run on CANFAR makes one, named after the spectrum's target." : {
       "localizations" : {
         "fr" : {
@@ -1870,12 +2770,52 @@
         }
       }
     },
+    "scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spline cubique aux moindres carrés sur nœuds fixes de scipy (LSQUnivariateSpline) ou médiane glissante passant par les points du continuum, trouvés par rapport à une médiane glissante puis par écrêtage σ asymétrique itératif ; σ le plus grand de l’erreur de chaque point et de la dispersion des points du continuum ; le S/B tiré de la mesure robuste de cette dispersion, 1,4826 × l’écart absolu médian, élargie pour les queues que l’écrêtage a coupées"
+          }
+        }
+      }
+    },
     "SED" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SED"
+          }
+        }
+      }
+    },
+    "Select a band on the plot to run on it alone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnez une bande sur le tracé pour n’exécuter que sur elle"
+          }
+        }
+      }
+    },
+    "Selected: %@–%@ %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnée : %@–%@ %@"
+          }
+        }
+      }
+    },
+    "Sending the spectra" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoi des spectres"
           }
         }
       }
@@ -1890,22 +2830,22 @@
         }
       }
     },
+    "Set" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglé"
+          }
+        }
+      }
+    },
     "Share taken as continuum" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Part prise comme continuum"
-          }
-        }
-      }
-    },
-    "scipy cubic smoothing spline (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "spline cubique de lissage de scipy (LSQUnivariateSpline) ou médiane glissante passant par les points du continuum, trouvés par rapport à une médiane glissante puis par écrêtage σ asymétrique itératif ; σ le plus grand de l’erreur de chaque point et de la dispersion des points du continuum"
           }
         }
       }
@@ -1970,12 +2910,12 @@
         }
       }
     },
-    "Smoothing spline" : {
+    "Some CANFAR analyses are blocked: %@. Get Ready for Analyses" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spline de lissage"
+            "value" : "Des analyses CANFAR sont bloquées : %@. Préparer les analyses"
           }
         }
       }
@@ -2010,22 +2950,22 @@
         }
       }
     },
-    "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors, or from the scatter between stretches of the spectrum when that is well beyond them" : {
+    "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors on each spectrum's own pixels, lightly smoothed, each draw prepared and measured as the data, or from the scatter between stretches of the spectrum when that is well beyond them" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spectres sur une même grille logarithmique, bandes telluriques exclues et continu retiré, corrélés avec le premier, chaque canal pondéré par son σ ; correction barycentrique d’astropy pour ceux qui ne sont pas déjà dans un référentiel ; chaque σ tiré de réalisations Monte-Carlo des erreurs par canal, ou de la dispersion entre tronçons du spectre quand elle les dépasse nettement"
+            "value" : "Spectres sur une même grille logarithmique, bandes telluriques exclues et continu retiré, corrélés avec le premier, chaque canal pondéré par son σ ; correction barycentrique d’astropy pour ceux qui ne sont pas déjà dans un référentiel ; chaque σ tiré de réalisations Monte-Carlo des erreurs par canal sur les pixels propres à chaque spectre, légèrement lissés, chaque réalisation préparée et mesurée comme les données, ou de la dispersion entre tronçons du spectre quand elle les dépasse nettement"
           }
         }
       }
     },
-    "Spectra put in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median" : {
+    "Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spectres mis dans les unités du premier (astropy), rééchantillonnés en conservant le flux sur les points du plus grossier, sur l’intervalle commun à tous, éventuellement mis à l’échelle du premier par le rapport médian, puis combinés par la moyenne pondérée par l’inverse de la variance ou par la médiane"
+            "value" : "Spectres mis dans les unités du premier (astropy), l’air ramené au vide quand les deux sont présents, chacun qui n’est pas encore dans un référentiel mis dans le barycentrique (astropy) sauf demande contraire, rééchantillonnés en conservant le flux sur les points du plus grossier, sur l’intervalle commun à tous, éventuellement mis à l’échelle du premier par le rapport médian, puis combinés par la moyenne pondérée par l’inverse de la variance ou par la médiane"
           }
         }
       }
@@ -2040,52 +2980,12 @@
         }
       }
     },
-    "Spectrum %lld correlates weakly with the first (peak %@): its velocity may mean little." : {
+    "Spectrum %lld" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le spectre %lld est peu corrélé au premier (pic %@) : sa vitesse a peut-être peu de sens."
-          }
-        }
-      }
-    },
-    "Spectrum %lld could not be scaled to the first: it is stacked as it is." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le spectre %lld n’a pas pu être mis à l’échelle du premier : il est empilé tel quel."
-          }
-        }
-      }
-    },
-    "Spectrum %lld has no barycentric correction: its time, position or observatory is not known." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le spectre %lld n’a pas de correction barycentrique : sa date, sa position ou son observatoire est inconnu."
-          }
-        }
-      }
-    },
-    "Spectrum %lld's best match is at or beyond the edge of the reach: widen it." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La meilleure correspondance du spectre %lld est au bord de la portée ou au-delà : élargissez-la."
-          }
-        }
-      }
-    },
-    "Spectrum %lld's velocity differs across the spectrum by more than its errors allow: its σ is from that scatter, %@ km/s, not the errors' %@." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La vitesse du spectre %lld varie le long du spectre plus que ses erreurs ne le permettent : son σ vient de cette dispersion, %@ km/s, et non des erreurs, %@."
+            "value" : "Spectre %lld"
           }
         }
       }
@@ -2106,6 +3006,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empilement"
+          }
+        }
+      }
+    },
+    "Stack them as they are" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les empiler tels quels"
           }
         }
       }
@@ -2160,6 +3070,26 @@
         }
       }
     },
+    "Starting your compute session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage de votre session de calcul"
+          }
+        }
+      }
+    },
+    "Still blocked: %@. Choose another image, above." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toujours bloquées : %@. Choisissez une autre image, ci-dessus."
+          }
+        }
+      }
+    },
     "Strasbourg, France" : {
       "localizations" : {
         "fr" : {
@@ -2196,6 +3126,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "TAP"
+          }
+        }
+      }
+    },
+    "Temperature" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Température"
           }
         }
       }
@@ -2270,6 +3210,16 @@
         }
       }
     },
+    "The best match of %@ is at or beyond the edge of the reach: widen it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La meilleure correspondance de %@ est au bord de la portée ou au-delà : élargissez-la."
+          }
+        }
+      }
+    },
     "The best redshifts and their templates" : {
       "localizations" : {
         "fr" : {
@@ -2310,6 +3260,46 @@
         }
       }
     },
+    "The compute session is starting on %@; Verbinal's runner has not answered on it yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La session de calcul démarre sur %@ ; l’exécuteur de Verbinal n’y a pas encore répondu."
+          }
+        }
+      }
+    },
+    "The compute session runs %@, and Verbinal's runner %@ answers on it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La session de calcul exécute %@, et l’exécuteur de Verbinal %@ y répond."
+          }
+        }
+      }
+    },
+    "The compute session runs %@, and Verbinal's runner answers on it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La session de calcul exécute %@, et l’exécuteur de Verbinal y répond."
+          }
+        }
+      }
+    },
+    "The compute session runs %@, and Verbinal's runner does not answer on it: code and analyses sent to it are not run. Choose an image with the runner, such as verbinal-execution, in Settings ▸ AI Compute, then stop the session so the next one starts on it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La session de calcul exécute %@, et l’exécuteur de Verbinal n’y répond pas : le code et les analyses qui lui sont envoyés ne sont pas exécutés. Choisissez une image qui a l’exécuteur, comme verbinal-execution, dans Réglages ▸ Calcul IA, puis arrêtez la session pour que la suivante démarre sur elle."
+          }
+        }
+      }
+    },
     "The continuum is zero or negative at %lld points: the normalized spectrum is left out there." : {
       "localizations" : {
         "fr" : {
@@ -2340,12 +3330,72 @@
         }
       }
     },
+    "The errors alone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les erreurs seules"
+          }
+        }
+      }
+    },
+    "The errors look too large for this line (χ²ᵣ %@)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les erreurs semblent trop grandes pour cette raie (χ²ᵣ %@)."
+          }
+        }
+      }
+    },
+    "The errors say what photon noise allows; the scatter between stretches of the spectrum — segments of it, each measured alone — also holds what they cannot: lines formed at different depths, a drifting wavelength scale." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les erreurs disent ce que permet le bruit de photons ; la dispersion entre tronçons du spectre — des segments de celui-ci, mesurés chacun à part — contient aussi ce qu’elles ne peuvent dire : des raies formées à des profondeurs différentes, une échelle de longueurs d’onde qui dérive."
+          }
+        }
+      }
+    },
+    "The errors, scaled by the fit's misfit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les erreurs, mises à l’échelle de l’écart de l’ajustement"
+          }
+        }
+      }
+    },
     "The first spectrum's" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Celle du premier spectre"
+          }
+        }
+      }
+    },
+    "The model does not describe this line within its errors (χ²ᵣ %@): σ is the errors' alone, as asked." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle ne décrit pas cette raie dans ses erreurs (χ²ᵣ %@) : σ est celui des erreurs seules, comme demandé."
+          }
+        }
+      }
+    },
+    "The model does not describe this line within its errors (χ²ᵣ %@): σ is widened by %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle ne décrit pas cette raie dans ses erreurs (χ²ᵣ %@) : σ est élargi d’un facteur %@."
           }
         }
       }
@@ -2490,6 +3540,16 @@
         }
       }
     },
+    "The scatter between stretches" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dispersion entre tronçons"
+          }
+        }
+      }
+    },
     "The SED: %lld bands" : {
       "localizations" : {
         "fr" : {
@@ -2600,6 +3660,16 @@
         }
       }
     },
+    "The spectrum's echelle orders, drawn in turn in blue and orange where they overlap" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les ordres échelle du spectre, tracés tour à tour en bleu et orange là où ils se recouvrent"
+          }
+        }
+      }
+    },
     "The stacked spectrum" : {
       "localizations" : {
         "fr" : {
@@ -2616,6 +3686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le gabarit à ce décalage"
+          }
+        }
+      }
+    },
+    "The velocity of %@ differs across the spectrum by more than its errors allow: its σ is from that scatter, %@ km/s, not the errors' %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vitesse de %@ varie le long du spectre plus que ses erreurs ne le permettent : son σ vient de cette dispersion, %@ km/s, et non des erreurs, %@."
           }
         }
       }
@@ -2640,6 +3720,56 @@
         }
       }
     },
+    "These Magnitudes Are AB" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces magnitudes sont AB"
+          }
+        }
+      }
+    },
+    "These epochs are corrected to different frames: heliocentric and barycentric differ by up to 13 m/s." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces époques sont corrigées dans des référentiels différents : héliocentrique et barycentrique diffèrent de 13 m/s au plus."
+          }
+        }
+      }
+    },
+    "These spectra are in air and in vacuum: they are put in vacuum." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces spectres sont dans l’air et dans le vide : ils sont ramenés au vide."
+          }
+        }
+      }
+    },
+    "This band" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette bande"
+          }
+        }
+      }
+    },
+    "This flux is %@: it has no physical unit to be shown in another. A calibrated spectrum can be." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce flux est %@ : il n’a pas d’unité physique à montrer dans une autre. Un spectre étalonné le peut."
+          }
+        }
+      }
+    },
     "This Run" : {
       "localizations" : {
         "fr" : {
@@ -2656,6 +3786,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette exécution en Python, sa requête et son enregistrement"
+          }
+        }
+      }
+    },
+    "This run's folder is not in your storage." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le dossier de cette exécution n’est pas dans votre stockage."
+          }
+        }
+      }
+    },
+    "This run's sources, band and values back in the form above, to change and run" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les sources, la bande et les valeurs de cette exécution remises dans le formulaire ci-dessus, pour les modifier et relancer"
           }
         }
       }
@@ -2696,6 +3846,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tokyo, Japon"
+          }
+        }
+      }
+    },
+    "Use the errors' σ as it is" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder le σ des erreurs tel quel"
+          }
+        }
+      }
+    },
+    "Use the whole spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre tout le spectre"
+          }
+        }
+      }
+    },
+    "Use them as they are" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les prendre tels quels"
+          }
+        }
+      }
+    },
+    "Use this band" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre cette bande"
+          }
+        }
+      }
+    },
+    "Use σ from the scatter" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre σ de la dispersion"
           }
         }
       }
@@ -2830,6 +4030,16 @@
         }
       }
     },
+    "When χ²ᵣ is well above 1 the model does not describe the line within its errors, and the errors' σ claims too much: widened by √χ²ᵣ, the errors' own σ is kept beside it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand χ²ᵣ dépasse nettement 1, le modèle ne décrit pas la raie dans ses erreurs, et le σ des erreurs promet trop : élargi de √χ²ᵣ, le σ des erreurs seules est gardé à côté."
+          }
+        }
+      }
+    },
     "Where catalogue searches go: the VizieR and Sesame mirrors, their order, and which are on." : {
       "localizations" : {
         "fr" : {
@@ -2846,6 +4056,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sur les points de quel spectre se trouve l’empilement : ceux du plus grossier ne rendent rien plus fin qu’il n’a été mesuré."
+          }
+        }
+      }
+    },
+    "Widen to %@ km/s and run again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Élargir à %@ km/s et relancer"
+          }
+        }
+      }
+    },
+    "Widen σ by the misfit and run again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Élargir σ selon l’écart du modèle et relancer"
+          }
+        }
+      }
+    },
+    "You said" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous l’avez dit"
+          }
+        }
+      }
+    },
+    "You said; the file says otherwise" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous l’avez dit ; le fichier dit autre chose"
           }
         }
       }
@@ -2880,6 +4130,26 @@
         }
       }
     },
+    "Your compute session runs %@, on which Verbinal's runner does not answer: choose an image with it in Settings ▸ AI Compute, then stop the session." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre session de calcul exécute %@, sur laquelle l’exécuteur de Verbinal ne répond pas : choisissez une image qui l’a dans Réglages ▸ Calcul IA, puis arrêtez la session."
+          }
+        }
+      }
+    },
+    "z is the redshift line lists are drawn at: choose a list in Lines first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z est le décalage auquel les listes de raies sont tracées : choisissez d’abord une liste dans Raies"
+          }
+        }
+      }
+    },
     "~/%@ is removed from your CANFAR storage. The next analysis puts it back, in a few seconds." : {
       "localizations" : {
         "fr" : {
@@ -2900,6 +4170,16 @@
         }
       }
     },
+    "σ from" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ d’après"
+          }
+        }
+      }
+    },
     "σ from the errors" : {
       "localizations" : {
         "fr" : {
@@ -2916,6 +4196,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "σ d'après l'ajustement"
+          }
+        }
+      }
+    },
+    "σ widened by" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σ élargi d’un facteur"
           }
         }
       }
@@ -4009,17 +5299,6 @@
         }
       }
     },
-    "%@, %@ km/s" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, %@ km/s"
-          }
-        }
-      }
-    },
     "%@, %lld items, %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4108,6 +5387,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@: %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@"
           }
         }
       }
@@ -6492,17 +7777,6 @@
         }
       }
     },
-    "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Composantes Gaussian1D ou Voigt1D d'astropy.modeling sur un continuum constant ou linéaire, ajustées par moindres carrés à région de confiance sur des données mises à l'échelle ; chaque σ vient de nouveaux ajustements sur des tirages Monte-Carlo des erreurs par canal"
-          }
-        }
-      }
-    },
     "At most %lld." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7294,17 +8568,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CANFAR a accepté la suppression de %@, mais elle est toujours %@. Réessayez, ou terminez-la sur le Science Portal."
-          }
-        }
-      }
-    },
-    "CANFAR analyses blocked: %lld of %lld · %@ missing or not working" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Analyses CANFAR bloquées : %lld sur %lld · %@ manquant ou ne fonctionnant pas"
           }
         }
       }
@@ -24620,17 +25883,6 @@
         }
       }
     },
-    "Running on your compute session…" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exécution sur votre session de calcul…"
-          }
-        }
-      }
-    },
     "Running self-test…" : {
       "localizations" : {
         "fr" : {
@@ -26942,17 +28194,6 @@
         }
       }
     },
-    "Some CANFAR analyses are blocked: the image needs %@. Get Ready for Analyses" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Des analyses CANFAR sont bloquées : l'image requiert %@. Préparer les analyses"
-          }
-        }
-      }
-    },
     "Some values are not ones it takes: see above." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27467,17 +28708,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parcourez les canaux, lisez un spectre, voyez une carte de moment."
-          }
-        }
-      }
-    },
-    "Still missing: %@. Choose an image that has them, above." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manquent encore : %@. Choisissez ci-dessus une image qui les a."
           }
         }
       }

@@ -31,9 +31,15 @@ Until an image is set, the screen says **Not set up** and shows these steps, wit
 
 ## The session
 
-The status at the top right says where the session is: **Stopped**, **Starting**, **Running** (with its
-cores, memory and how long it has been up), **Stopping**, **Failed**, or **Not ready**: the session
-exists but its image cannot be pulled, with the reason and a way to stop it.
+The status at the top right says where the session is: **Stopped**, **Starting**, **Running** (with the
+image it runs, its cores, memory and how long it has been up), **Stopping**, **Failed**, or **Not
+ready**: the session exists but its image cannot be pulled, with the reason and a way to stop it.
+
+Code runs only on an image with Verbinal's runner, which takes it from the inbox: `verbinal-execution`
+has one. The runner writes a heartbeat while it runs, and Verbinal reads it. When the session has been up
+three minutes and no runner answers on it, an orange banner names its image and says so. Code and
+analyses are not sent to it, as they would never run. Choose an image with the runner in **Settings ▸ AI
+Compute**, then stop the session: the next one starts on that image.
 
 - **Stop Session** asks first: stopping deletes the session and anything running in it. Code sent but
   not yet run stays in the inbox and runs when the session starts again.

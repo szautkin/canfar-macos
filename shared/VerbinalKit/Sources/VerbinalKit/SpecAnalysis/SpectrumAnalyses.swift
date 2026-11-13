@@ -14,10 +14,10 @@ public enum SpectrumAnalyses {
     /// native one-Gaussian fit, which is another analysis with another name.
     public static let fitLineProfile = AnalysisDescriptor(
         id: "spec_fit_line_profile",
-        version: "1.0.0",
+        version: "1.1.0",
         title: "Fit line profile",
         summary: "Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ.",
-        method: "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors",
+        method: "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors, widened by √χ²ᵣ when χ²ᵣ is beyond three times its spread above 1, unless asked otherwise",
         area: .spectrum,
         engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "fit_profile"),
         inputs: .init(.spectrum, band: .required),
@@ -36,33 +36,44 @@ public enum SpectrumAnalyses {
                   suggested: .bandPeaks(countFrom: "components")),
             .init("draws", "Monte Carlo draws", .integer(range: 0...2000, default: 200),
                   help: "How many draws of the errors give each σ; 0 gives the fit's covariance σ only."),
+            .init("sigmaFrom", "σ from",
+                  .choice([.init("auto", "Automatic: the errors, widened when the model does not fit"),
+                           .init("errors", "The errors alone"),
+                           .init("scaled", "The errors, scaled by the fit's misfit")], default: "auto"),
+                  help: "When χ²ᵣ is well above 1 the model does not describe the line within its errors, and the errors' σ claims too much: widened by √χ²ᵣ, the errors' own σ is kept beside it."),
         ],
         outputs: [
             .init("centre", "Centre", .value(.spectral), perComponent: true),
             .init("fwhm", "FWHM", .value(.spectral), perComponent: true),
             .init("amplitude", "Peak above the continuum", .value(.flux), perComponent: true),
             .init("flux", "Line flux", .value(.lineFlux), perComponent: true),
+            .init("centreErrorSigma", "Centre's σ from the errors alone", .value(.spectral), perComponent: true, optional: true, uncertainty: true),
+            .init("fwhmErrorSigma", "FWHM's σ from the errors alone", .value(.spectral), perComponent: true, optional: true, uncertainty: true),
+            .init("amplitudeErrorSigma", "Peak's σ from the errors alone", .value(.flux), perComponent: true, optional: true, uncertainty: true),
+            .init("fluxErrorSigma", "Line flux's σ from the errors alone", .value(.lineFlux), perComponent: true, optional: true, uncertainty: true),
             .init("chi2r", "Reduced χ²", .value(.none)),
+            .init("sigmaScale", "σ widened by", .value(.none)),
             .init("model", "Model", .series),
             .init("residuals", "Residuals", .series),
             .init("profile", "Data, model, components and residuals", .product(fileExtension: "ecsv")),
         ],
-        usualSeconds: 5...20)
+        usualSeconds: 5...20,
+        cautions: [.noErrorColumn], telling: "centre_1", overlay: "model")
 
     /// `spec_normalize_continuum`: the continuum under a spectrum, the lines
     /// left out, and the spectrum divided by it, on CANFAR.
     public static let normalizeContinuum = AnalysisDescriptor(
         id: "spec_normalize_continuum",
-        version: "1.0.0",
+        version: "1.1.0",
         title: "Normalize continuum",
         summary: "Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it.",
-        method: "scipy cubic smoothing spline (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter",
+        method: "scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut",
         area: .spectrum,
         engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "normalize_continuum"),
         inputs: .init(.spectrum, band: .optional),
         parameters: [
             .init("method", "Continuum",
-                  .choice([.init("spline", "Smoothing spline"), .init("median", "Running median")], default: "spline"),
+                  .choice([.init("spline", "Cubic spline on fixed knots"), .init("median", "Running median")], default: "spline"),
                   help: "How the continuum is drawn through its points."),
             .init("spacing", "Knot spacing", .integer(range: 5...5000, default: 100),
                   help: "Points between the spline's knots, or in the median's window: wider follows the continuum less closely, and lines less."),
@@ -81,19 +92,21 @@ public enum SpectrumAnalyses {
             .init("normalized", "Normalized spectrum", .series),
             .init("table", "Normalized spectrum, continuum and continuum points", .product(fileExtension: "ecsv")),
         ],
-        usualSeconds: 3...15)
+        usualSeconds: 3...15,
+        cautions: [.noErrorColumn], telling: "snr", overlay: "continuum")
 
     /// `spec_stack_epochs`: several spectra of one source on one grid,
     /// combined, on CANFAR.
     public static let stackEpochs = AnalysisDescriptor(
         id: "spec_stack_epochs",
-        version: "1.0.0",
+        version: "1.1.0",
         title: "Stack epochs",
         summary: "Puts several spectra of one source on one grid and combines them.",
-        method: "Spectra put in the first's units (astropy), resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median",
+        method: "Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median",
         area: .spectrum,
         engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "stack_epochs"),
-        inputs: .init(.spectrum, count: 2...50, band: .optional),
+        inputs: .init(.spectrum, count: 2...50, band: .optional, observations: true,
+                      correctsFrames: .init(parameter: "frames", corrects: "correct")),
         parameters: [
             .init("combine", "Combine",
                   .choice([.init("mean", "Weighted mean"), .init("median", "Median")], default: "mean"),
@@ -103,6 +116,10 @@ public enum SpectrumAnalyses {
                   help: "Whose points the stack is on: the coarsest one's makes nothing finer than it was measured."),
             .init("scale", "Scale to the first", .flag(default: true),
                   help: "Each spectrum scaled to the first by their median ratio where they overlap: for epochs of different brightness or calibration."),
+            .init("frames", "Frames",
+                  .choice([.init("correct", "Correct what can be corrected"), .init("asTheyAre", "Stack them as they are")],
+                          default: "correct"),
+                  help: "Epochs months apart are tens of km/s apart until each is in one frame: a spectrum not in a frame gets its barycentric correction from its time, position and observatory; one already in a frame is never corrected again."),
         ],
         outputs: [
             .init("epochs", "Epochs", .value(.none)),
@@ -112,22 +129,25 @@ public enum SpectrumAnalyses {
             .init("stack", "Stack", .series),
             .init("table", "Stack, its σ and each epoch resampled", .product(fileExtension: "ecsv")),
         ],
-        usualSeconds: 3...30)
+        usualSeconds: 3...30,
+        cautions: [.noErrorColumn, .mixedMedia, .mediumUnknownAmongKnown, .notInFrame, .mixedFrames], telling: "snr",
+        overlay: "stack")
 
     /// `spec_radial_velocity`: each spectrum's velocity against the first,
     /// by cross-correlation, on CANFAR.
     public static let radialVelocity = AnalysisDescriptor(
         id: "spec_radial_velocity",
-        version: "1.0.0",
+        version: "1.1.0",
         title: "Radial velocity",
         summary: "Measures each spectrum's velocity against the first, to see whether a star's velocity changes.",
-        method: "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors, or from the scatter between stretches of the spectrum when that is well beyond them",
+        method: "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors on each spectrum's own pixels, lightly smoothed, each draw prepared and measured as the data, or from the scatter between stretches of the spectrum when that is well beyond them",
         area: .spectrum,
         engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "radial_velocities"),
-        inputs: .init(.spectrum, count: 2...50, band: .optional, observations: true),
+        inputs: .init(.spectrum, count: 2...50, band: .optional, observations: true,
+                      correctsFrames: .init(parameter: "correction", corrects: "auto")),
         parameters: [
             .init("reach", "Reach", .number(unit: .fixed("km/s"), range: 1...3000, default: 200),
-                  help: "How far either way to look for the best match."),
+                  help: "How far either way to look for the best match: the span of velocities the correlation is searched over, its velocity search window."),
             .init("correction", "Correction",
                   .choice([.init("auto", "Barycentric, unless already corrected"), .init("none", "None: as observed")], default: "auto"),
                   help: "A spectrum its file says is corrected is never corrected again; the others need their time, position and observatory."),
@@ -135,24 +155,31 @@ public enum SpectrumAnalyses {
                   help: "The atmosphere's lines stay at rest at the observatory: left in, they pull the velocity towards the difference of the corrections."),
             .init("draws", "Monte Carlo draws", .integer(range: 0...1000, default: 100),
                   help: "How many draws of the errors give each σ; 0 gives the σ from the correlation's shape."),
+            .init("sigmaFrom", "σ from",
+                  .choice([.init("auto", "Automatic: the scatter between stretches when well beyond the errors'"),
+                           .init("errors", "The errors alone"),
+                           .init("scatter", "The scatter between stretches")], default: "auto"),
+                  help: "The errors say what photon noise allows; the scatter between stretches of the spectrum — segments of it, each measured alone — also holds what they cannot: lines formed at different depths, a drifting wavelength scale."),
         ],
         outputs: [
             .init("epochs", "Epochs", .value(.none)),
             .init("rv", "Velocity", .value(.velocity), perComponent: true),
             .init("peak", "Correlation peak", .value(.none), perComponent: true),
-            .init("errorSigma", "σ from the errors", .value(.velocity), perComponent: true, optional: true),
-            .init("stretchSigma", "σ between stretches", .value(.velocity), perComponent: true, optional: true),
+            .init("errorSigma", "σ from the errors", .value(.velocity), perComponent: true, optional: true, uncertainty: true),
+            .init("stretchSigma", "σ between stretches", .value(.velocity), perComponent: true, optional: true, uncertainty: true),
             .init("span", "Span", .value(.velocity)),
             .init("velocities", "Velocity against time", .series),
             .init("ccf", "Correlation of the last spectrum", .series),
             .init("table", "Each epoch's velocity, σ, correction and frame", .product(fileExtension: "ecsv")),
             .init("ccfs", "Each correlation", .product(fileExtension: "ecsv")),
         ],
-        usualSeconds: 5...60)
+        usualSeconds: 5...60,
+        cautions: [.noErrorColumn, .mixedMedia, .mediumUnknownAmongKnown, .notInFrame, .mixedFrames, .mixedCorrections],
+        telling: "span")
 
     public static let templateRedshift = AnalysisDescriptor(
         id: "spec_template_redshift",
-        version: "1.0.0",
+        version: "1.1.0",
         title: "Template redshift",
         summary: "Finds a spectrum's redshift from the quasar, galaxy or star in CADC's archive that it looks most like.",
         method: "The spectrum and a small library of real spectra from CADC on one logarithmic grid, continua taken off and strong lines softened; each template's best amplitude fitted at every redshift, weighted by the spectrum's σ; σ from the fit's curvature, or from the scatter between stretches of the spectrum when that is well beyond it, with the library's own 250 km/s added",
@@ -173,8 +200,8 @@ public enum SpectrumAnalyses {
             .init("z", "Redshift", .value(.redshift)),
             .init("template", "Closest template", .text),
             .init("peak", "Correlation peak", .value(.none)),
-            .init("fitSigma", "σ from the fit", .value(.redshift), optional: true),
-            .init("stretchSigma", "σ between stretches", .value(.redshift), optional: true),
+            .init("fitSigma", "σ from the fit", .value(.redshift), optional: true, uncertainty: true),
+            .init("stretchSigma", "σ between stretches", .value(.redshift), optional: true, uncertainty: true),
             .init("alternatives", "Next-best redshifts", .text, optional: true),
             .init("score", "How well each redshift fits", .series),
             .init("spectrum", "The spectrum at rest", .series),
@@ -182,5 +209,6 @@ public enum SpectrumAnalyses {
             .init("candidates", "The best redshifts and their templates", .product(fileExtension: "ecsv")),
             .init("comparison", "The spectrum and the template at rest", .product(fileExtension: "ecsv")),
         ],
-        usualSeconds: 5...60)
+        usualSeconds: 5...60,
+        cautions: [.noErrorColumn, .mediumUnknown], telling: "z")
 }

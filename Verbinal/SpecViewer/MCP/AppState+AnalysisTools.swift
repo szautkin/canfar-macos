@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import CryptoKit
 import Foundation
 import MCPCore
 import VerbinalKit
@@ -22,6 +21,10 @@ extension AppState {
             ListAnalysesTool { [weak self] in
                 guard let self else { return AnalysisTools.Listing(analyses: [], runsKept: "") }
                 return await self.analysisListing()
+            },
+            CheckAnalysisTool { [weak self] args in
+                guard let self else { throw ToolFailureReason.backendError("app state gone") }
+                return try await self.checkAnalysis(args)
             },
             ListAnalysisRunsTool { [weak self] in
                 guard let self else { return .init(project: nil, runs: [], note: "") }
@@ -92,7 +95,8 @@ extension AppState {
                 do {
                     let ran = try await self.runForAssistant(request)
                     let made = ran.madeProject.map { " " + Analyses.said(made: $0) } ?? ""
-                    return AutoAppliedAck.Extra(id: ran.outcome.run.id, note: AnalysisTools.sentence(ran.outcome) + made)
+                    return AutoAppliedAck.Extra(id: ran.outcome.run.id,
+                                                note: AnalysisTools.sentence(ran.outcome) + AnalysisTools.said(request.cautions ?? []) + made)
                 } catch let failure as AnalysisFailure {
                     throw ProposalApplyError.backendError(failure.english)
                 } catch let problem as Problem {
@@ -111,13 +115,30 @@ extension AppState {
         }
     }
 
-    // MARK: - A call, resolved
+    // MARK: - A call, resolved (the tool adapter)
 
-    /// `args` as a request of `descriptor`: its source (`source`, else the
-    /// one selected) with its file's checksum, its band (`band` in the unit
-    /// shown, else the band selected), its parameters — checked against the
-    /// descriptor, and refused when the analysis cannot run now.
+    /// What an analysis tool takes besides the descriptor's own parameters.
+    static let toolArguments: Set<String> = ["source", "sources", "band", "rerun"]
+
+    /// `args` as a request of `descriptor` (plan 59 0.1): resolved to a setup
+    /// by the tools' vocabulary, then the typed core — whose refusal is said
+    /// here, at the edge, as a tool says it.
     func prepareAnalysis(_ descriptor: AnalysisDescriptor, _ args: [String: JSONValue]) async throws -> AnalysisToolRequest {
+        let setup = try analysisSetup(descriptor, args)
+        let request: AnalysisRequest
+        do {
+            request = try await analysisRequest(setup)
+        } catch {
+            throw error == .blocked(.signedOut) ? ToolFailureReason.authRequired : ToolFailureReason.invalidArgument(error.english)
+        }
+        return AnalysisToolRequest(analysis: request.analysis, inputs: request.inputs, band: request.band,
+                                   parameters: request.parameters, rerun: args["rerun"] == .bool(true), cautions: setup.cautions)
+    }
+
+    /// `args` as a setup: its sources (`sources`, `source`, else as
+    /// `analysisSources` says), its band (`band` in the unit shown, else the
+    /// band selected), and its parameters — the tool's own arguments left out.
+    func analysisSetup(_ descriptor: AnalysisDescriptor, _ args: [String: JSONValue]) throws(ToolFailureReason) -> AnalysisSetup {
         let viewer = specViewer
         let chosen = try analysisSources(descriptor, args)
         let unit = viewer.shownSpectralUnit
@@ -125,64 +146,22 @@ extension AppState {
         if let given = args["band"] {
             guard case .array(let edges) = given, edges.count == 2, let a = Self.number(edges[0]), let b = Self.number(edges[1]),
                   let unit else {
-                throw ToolFailureReason.invalidArgument("band is [from, to] in the spectral unit Spec Viewer shows.")
+                throw .invalidArgument("band is [from, to] in the spectral unit Spec Viewer shows.")
             }
-            band = AnalysisBand(lower: min(a, b), upper: max(a, b), unit: UnitText.machine(unit.label))
-        } else if descriptor.inputs.band != .none, let selected = viewer.display.band, let unit {
-            band = AnalysisBand(lower: selected.lowerBound, upper: selected.upperBound, unit: UnitText.machine(unit.label))
+            band = AnalysisBand(lower: min(a, b), upper: max(a, b), unit: unit.machine)
+        } else if descriptor.inputs.band == .required {
+            // An optional band is the whole spectrum unless given (plan 59 A9), as the person's form defaults to it.
+            band = viewer.selectedBand
         }
-        var parameters = args
-        for name in ["source", "sources", "band", "rerun"] { parameters[name] = nil }
-        var inputs: [AnalysisInput] = []
-        for source in chosen {
-            inputs.append(AnalysisInput(identity: source.identity, name: source.url.lastPathComponent, choice: source.choice,
-                                        checksum: await Self.checksum(of: source.url)))
-        }
-        let request = AnalysisToolRequest(analysis: descriptor.id, inputs: inputs, band: band, parameters: parameters,
-                                          rerun: args["rerun"] == .bool(true))
-        let runner = analyses.runner
-        do {
-            _ = try runner.call(for: request.request)
-        } catch {
-            throw ToolFailureReason.invalidArgument(error.english)
-        }
-        if case .blocked(let block) = await runner.availability(of: descriptor) {
-            throw block == .signedOut ? ToolFailureReason.authRequired : ToolFailureReason.invalidArgument(block.english)
-        }
-        return request
-    }
-
-    /// A source open in Spec Viewer, of any kind, as a run takes it.
-    struct OpenSource: Identifiable, Equatable {
-        let id: UUID
-        let identity: String
-        let url: URL
-        let title: String
-        /// A spectrum's choice shown.
-        let choice: String?
-        /// What tells it from others of its kind: the list's line under its title.
-        let detail: String
-    }
-
-    /// The sources of `kind` open in Spec Viewer, in the list's order.
-    static func openSources(of kind: AnalysisDescriptor.DataKind, in viewer: SpecViewerModel) -> [OpenSource] {
-        switch kind {
-        case .spectrum: viewer.sources.map {
-            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: $0.chosen, detail: $0.listDetail)
-        }
-        case .image: viewer.images.map {
-            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: nil, detail: $0.listDetail)
-        }
-        case .photometry: viewer.photometry.map {
-            OpenSource(id: $0.id, identity: $0.identity, url: $0.url, title: $0.title, choice: nil, detail: $0.listDetail)
-        }
-        }
+        return AnalysisSetup(descriptor: descriptor, sources: chosen, band: band,
+                             parameters: args.filter { !Self.toolArguments.contains($0.key) }, selected: viewer.selectedBand)
     }
 
     /// The sources a run takes (plan 55 2.10): those `sources` names (or
-    /// `source`), else the one spectrum selected for an analysis of one,
-    /// else those open of its kind, as many as it takes.
-    func analysisSources(_ descriptor: AnalysisDescriptor, _ args: [String: JSONValue]) throws -> [OpenSource] {
+    /// `source`), by the one key rule (plan 59 0.2); else the one spectrum
+    /// selected for an analysis of one; else those open of its kind, as many
+    /// as it takes.
+    func analysisSources(_ descriptor: AnalysisDescriptor, _ args: [String: JSONValue]) throws(ToolFailureReason) -> [OpenSource] {
         let inputs = descriptor.inputs
         let kind = inputs.data
         let open = Self.openSources(of: kind, in: specViewer)
@@ -192,20 +171,18 @@ extension AppState {
         } else if case .string(let key)? = args["source"] {
             named = [key]
         }
-        let chosen: [OpenSource]
+        var chosen: [OpenSource] = []
         if !named.isEmpty {
-            chosen = try named.map { key in
-                let k = key.trimmingCharacters(in: .whitespaces)
-                guard let found = open.first(where: { $0.id.uuidString == k || ($0.id.uuidString.lowercased().hasPrefix(k.lowercased()) && k.count >= 4) })
-                    ?? open.first(where: { $0.identity == k })
-                    ?? open.first(where: { $0.title.caseInsensitiveCompare(k) == .orderedSame || $0.url.lastPathComponent == k }) else {
-                    throw ToolFailureReason.invalidArgument("No \(kind.said.one) “\(key)” is open in Spec Viewer: get_spec_view lists them.")
+            for key in named {
+                let found = try specViewer.source(named: key, of: [kind])
+                guard let source = open.first(where: { $0.id == found.id }) else {
+                    throw .unknownTarget("No \(kind.said.one) “\(key)” is open in Spec Viewer: get_spec_view lists them.")
                 }
-                return found
+                chosen.append(source)
             }
         } else if kind == .spectrum, inputs.count.upperBound == 1 {
             guard let selected = specViewer.selected, let shown = open.first(where: { $0.id == selected.id }) else {
-                throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer: open_spectrum opens one.")
+                throw .notOpen("No spectrum is open in Spec Viewer: open_spectrum opens one.")
             }
             chosen = [shown]
         } else {
@@ -215,7 +192,7 @@ extension AppState {
             let count = inputs.count
             let needed = count.lowerBound == count.upperBound ? "\(count.lowerBound)" : "from \(count.lowerBound) to \(count.upperBound)"
             let said = count.upperBound == 1 ? kind.said.one : kind.said.several
-            throw ToolFailureReason.invalidArgument("\(descriptor.title) takes \(needed) \(said); \(chosen.count) \(named.isEmpty ? "open in Spec Viewer" : "named"). open_spectrum opens more.")
+            throw .invalidArgument("\(descriptor.title) takes \(needed) \(said); \(chosen.count) \(named.isEmpty ? "open in Spec Viewer" : "named"). open_spectrum opens more.")
         }
         return chosen
     }
@@ -228,16 +205,36 @@ extension AppState {
         }
     }
 
-    /// The SHA-256 of a source's file, read off the main actor: what makes
-    /// an earlier run with the same data reusable.
-    static func checksum(of url: URL) async -> String? {
-        await Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
-            return "sha256:" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        }.value
-    }
-
     // MARK: - The read tools
+
+    /// `check_analysis`: the setup `args` resolve to, as an analysis tool
+    /// would take them, and what can be known of it before the run.
+    func checkAnalysis(_ args: [String: JSONValue]) async throws -> CheckAnalysisTool.Output {
+        let catalog = analyses.runner.catalog
+        guard case .string(let id)? = args["analysis"], let descriptor = catalog[id] else {
+            throw ToolFailureReason.invalidArgument("analysis is one of \(catalog.all.map(\.id).joined(separator: ", ")): list_analyses says each")
+        }
+        var given = args
+        given["analysis"] = nil
+        let setup = try analysisSetup(descriptor, given)
+        let viewer = specViewer
+        var problems: [String] = []
+        do {
+            _ = try analyses.runner.call(for: AnalysisRequest(
+                analysis: id, inputs: setup.sources.map { AnalysisInput(identity: $0.identity, name: $0.url.lastPathComponent) },
+                band: setup.band, parameters: setup.parameters))
+        } catch {
+            problems.append(error.english)
+        }
+        var blocked: AnalysisBlock?
+        if case .blocked(let block) = await analyses.runner.availability(of: descriptor) { blocked = block }
+        return CheckAnalysisTool.Output(
+            analysis: id,
+            sources: setup.sources.map { .init(id: $0.id.uuidString, title: $0.said, identity: $0.identity, facts: $0.facts) },
+            band: setup.band, availability: blocked == nil ? "ready" : "blocked", blockedBy: blocked?.code, why: blocked?.english,
+            problems: problems, cautions: AnalysisTools.cautions(setup, in: viewer),
+            call: AnalysisToolCall(tool: id, arguments: setup.toolArguments(in: viewer)))
+    }
 
     func analysisListing() async -> AnalysisTools.Listing {
         let runner = analyses.runner
@@ -259,13 +256,28 @@ extension AppState {
             return .init(project: nil, runs: [], note: "No project is open: runs are kept in one (open_spec_project, create_spec_project).")
         }
         let iso = ISO8601DateFormatter()
-        let runs = open.project.runs.map {
-            ListAnalysisRunsTool.Entry(id: $0.id, analysis: $0.analysis, version: $0.version, engine: $0.engine,
-                                       finishedAt: iso.string(from: $0.finishedAt), sources: $0.sources,
-                                       reusable: $0.cacheKey != nil, record: $0.record)
+        let runs = open.project.runs.map { entry in
+            ListAnalysisRunsTool.Entry(id: entry.id, analysis: entry.analysis, version: entry.version, engine: entry.engine,
+                                       finishedAt: iso.string(from: entry.finishedAt), sources: entry.sources,
+                                       reusable: entry.cacheKey != nil, record: entry.failure == nil ? entry.record : "",
+                                       summary: AnalysisRunsSection.told(entry, in: specViewer),
+                                       failed: entry.failure?.text, call: failedCall(entry), by: entry.by?.rawValue)
         }
         return .init(project: open.entry.name, runs: runs,
                      note: runs.isEmpty ? "No run yet in this project." : "\(runs.count) run(s), oldest first.")
+    }
+
+    /// A failed run's request as the analysis tool would be called to ask it again.
+    func failedCall(_ entry: SpecProject.Run) -> AnalysisToolCall? {
+        guard let request = entry.request, let descriptor = analyses.runner.catalog[entry.analysis] else { return nil }
+        var arguments = AnalysisRunLoading.changed(request.parameters, of: descriptor)
+        if descriptor.inputs.data == .spectrum, descriptor.inputs.count.upperBound == 1 {
+            if let source = entry.sources.first { arguments["source"] = .string(source) }
+        } else {
+            arguments["sources"] = .array(entry.sources.map { .string($0) })
+        }
+        if let band = request.band { arguments["band"] = AnalysisSetup.toolBand(band, in: specViewer) }
+        return AnalysisToolCall(tool: entry.analysis, arguments: arguments)
     }
 
     func analysisRun(_ args: GetAnalysisRunTool.Args) async throws -> AnalysisTools.Run {
@@ -277,6 +289,13 @@ extension AppState {
             throw ToolFailureReason.invalidArgument("No run \(args.id) in the open project: list_analysis_runs lists them.")
         }
         let record = store.open?.project.runs.first { $0.id == args.id }?.record
-        return AnalysisTools.Run(run, withSeries: args.series == true, record: record)
+        guard let descriptor = analyses.runner.catalog[run.analysis] else {
+            return AnalysisTools.Run(run, withSeries: args.series == true, record: record)
+        }
+        let viewer = specViewer
+        let setup = AnalysisRunLoading.setup(run, of: descriptor, in: viewer)
+        return AnalysisTools.Run(run, withSeries: args.series == true, record: record,
+                                 call: AnalysisRunLoading.toolCall(run, of: descriptor, in: viewer),
+                                 remedies: { AnalysisRemedies.calls($0, for: setup, in: viewer) })
     }
 }

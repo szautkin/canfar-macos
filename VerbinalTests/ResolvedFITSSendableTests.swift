@@ -78,7 +78,7 @@ final class ResolvedFITSSendableTests: XCTestCase {
         let resolved = makeResolved(observationID: "obs-roundtrip")
         let id = UUID()
 
-        let tool = GetFITSHeaderTool(resolve: { @Sendable requested in
+        let tool = GetFITSHeaderTool(resolve: { @Sendable requested, _ in
             XCTAssertEqual(requested, id.uuidString)
             return resolved
         })
@@ -108,7 +108,7 @@ final class ResolvedFITSSendableTests: XCTestCase {
         }
         let hdu = FITSHDUnit(id: 0, header: header, dataOffset: 0, dataLength: 0, wcs: nil)
         let resolved = ResolvedFITS(observationID: "o", file: FITSFile(url: URL(fileURLWithPath: "/tmp/k.fits"), hdus: [hdu]))
-        let tool = GetFITSHeaderTool(resolve: { @Sendable _ in resolved })
+        let tool = GetFITSHeaderTool(resolve: { @Sendable _, _ in resolved })
 
         let chosen = try await tool.handle(.init(downloaded_observation_id: "o", hduIndex: 0, keywords: ["naxis", "DATE-OBS"]),
                                            context: ctx())

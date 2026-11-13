@@ -34,6 +34,36 @@ public protocol SpectrumReading: Sendable {
     /// opens a file in the viewer for it without reading its data (plan 56).
     func recognises(_ hdu: FITSHDUnit) -> Bool
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]?
+    /// Why an HDU of this reader's shape is not read; nil when it is, or is
+    /// not of its shape.
+    func refusal(_ hdu: FITSHDUnit) -> SpectrumRefusal?
+}
+
+public extension SpectrumReading {
+    func refusal(_ hdu: FITSHDUnit) -> SpectrumRefusal? { nil }
+}
+
+/// Why a file of a reader's shape holds no spectrum it reads, said without
+/// language: the app says it in the person's, tools in English.
+public enum SpectrumRefusal: Sendable, Equatable {
+    /// A WCS axis whose algorithm (FITS Paper III) is not linear or LOG.
+    case axisAlgorithm(ctype: String, code: String)
+    /// Flux and wavelengths in separate images of one size, a row an order —
+    /// CFHT SPIRou's `e` files (plan 61 T4): no reader pairs them yet.
+    case separateImages(flux: String, wavelength: String, orders: Int)
+    /// A cube of one pointing, its spectrum along a spectral axis past the
+    /// first — JCMT ACSIS's reduced files (plan 61 T4): no reader takes it yet.
+    case onePointingCube(ctype: String, axis: Int, channels: Int)
+
+    public var english: String {
+        switch self {
+        case .axisAlgorithm(let ctype, let code): "Its axis is \(ctype): Verbinal does not read the \(code) algorithm, only linear and LOG axes."
+        case .separateImages(let flux, let wavelength, let orders):
+            "It holds a spectrum as separate images, its flux in \(flux) and its wavelengths in \(wavelength), \(orders) orders each: Spec Viewer does not read that shape yet."
+        case .onePointingCube(let ctype, let axis, let channels):
+            "It holds a spectrum as a cube of one pointing, \(channels) channels along \(ctype) on axis \(axis): Spec Viewer does not read that shape yet."
+        }
+    }
 }
 
 /// The spectra in a file, by the readers that know its shapes. A new shape
@@ -45,10 +75,19 @@ public enum SpectrumFile {
     /// the router's one list (plan 55 1.5).
     public static let fileExtensions = ["fits", "fit", "fts"] + textExtensions
 
+    /// Moves on whenever a reader reads the same file otherwise: a run's
+    /// reuse key holds it with the recipes' code (plan 59 Q7). 2: every
+    /// `-LOG` axis, a refused algorithm, the far-ultraviolet guess (plan 59 1.6).
+    /// 3: a frequency or velocity cube's wavelengths are vacuum, no longer
+    /// "not said"; SPIRou's separate images and one-pointing cubes read (plan 61 T4).
+    public static let readerVersion = 3
+
     public static let readers: [any SpectrumReading] = [
         RowsImageSpectrumReader(),
         TableSpectrumReader(),
         WCSImageSpectrumReader(),
+        SeparateImagesSpectrumReader(),
+        OnePointingCubeSpectrumReader(),
     ]
 
     /// Every spectrum the file holds, HDU by HDU; FITS or text (CSV, ECSV,
@@ -62,6 +101,57 @@ public enum SpectrumFile {
         }
         guard let text = String(data: data.prefix(TextSpectrumReader.maxBytes), encoding: .utf8) else { return [] }
         return TextSpectrumReader().read(text: text).map { [$0] } ?? []
+    }
+
+    /// Why a file of a reader's shape holds no spectrum it reads — an axis
+    /// algorithm it does not know — or nil.
+    public static func whyNot(data: Data, url: URL? = nil) -> SpectrumRefusal? {
+        guard isFITS(data), let file = try? FITSParser.parse(from: data, url: url) else { return nil }
+        return file.hdus.lazy.compactMap { hdu in readers.lazy.compactMap { $0.refusal(hdu) }.first }.first
+    }
+
+    /// A spectrum held in a shape its reader could not read, said, so the
+    /// file is not opened as an image that says nothing true of it — an
+    /// image of SPIRou's `FluxAB`, a 1 × 1 picture of a JCMT cube (plan 61
+    /// T4): wavelengths that are none, an axis that cannot be made. Nil for
+    /// a file a reader reads, and for any other.
+    public static func shapeNotRead(data: Data, url: URL? = nil) -> SpectrumRefusal? {
+        guard isFITS(data), let file = try? FITSParser.parse(from: data, url: url),
+              let refusal = separateImages(in: file) ?? onePointingCube(in: file) else { return nil }
+        return read(data: data, url: url).isEmpty ? refusal : nil
+    }
+
+    /// The first image named `Flux…` with an image `Wave…` of the same name
+    /// after it and of its size, a row an order.
+    static func separateImages(in file: FITSFile) -> SpectrumRefusal? {
+        let images = file.hdus.filter { !$0.isTable && $0.header.naxis == 2 }
+        for flux in images {
+            guard let name = flux.header.text("EXTNAME"), name.lowercased().hasPrefix("flux") else { continue }
+            let wanted = "wave" + name.dropFirst(4).lowercased()
+            let shape = (flux.header.naxis1, flux.header.int("NAXIS2"))
+            guard let wave = images.first(where: { ($0.header.text("EXTNAME") ?? "").lowercased() == wanted }),
+                  (wave.header.naxis1, wave.header.int("NAXIS2")) == shape, shape.0 > 1 else { continue }
+            return .separateImages(flux: name, wavelength: wave.header.text("EXTNAME") ?? wanted, orders: shape.1)
+        }
+        return nil
+    }
+
+    /// Spectral CTYPEs of a cube's axis (FITS Paper III), by their first four letters.
+    static let cubeSpectralTypes = ["WAVE", "AWAV", "FREQ", "WAVN", "VRAD", "VOPT", "VELO", "ZOPT", "ENER", "BETA", "FELO"]
+
+    /// An image of three or more axes, every one but one of length 1, that
+    /// one spectral.
+    static func onePointingCube(in file: FITSFile) -> SpectrumRefusal? {
+        for hdu in file.hdus where !hdu.isTable && hdu.header.naxis >= 3 {
+            let h = hdu.header
+            let lengths = (1...h.naxis).map { h.int("NAXIS\($0)") }
+            let long = lengths.indices.filter { lengths[$0] > 1 }
+            guard long.count == 1, let index = long.first else { continue }
+            let ctype = (h.text("CTYPE\(index + 1)") ?? "").uppercased()
+            guard cubeSpectralTypes.contains(String(ctype.prefix(4))) else { continue }
+            return .onePointingCube(ctype: ctype, axis: index + 1, channels: lengths[index])
+        }
+        return nil
     }
 
     static func isFITS(_ data: Data) -> Bool {
@@ -119,6 +209,7 @@ enum SpectrumHeader {
         o.program = FITSHeader.program(in: headers)
         o.mjd = number("MJD-OBS", "MJD_OBS", "EXPSTART")
         o.exposure = number("EXPTIME", "EXPOSURE")
+        o.temperatureScale = first("TEMPSCAL")
         // Only keywords east-positive by definition or by their header's word:
         // SITELONG is west-positive at some observatories.
         o.siteLatitude = number("LATITUDE", "OBSGEO-B")
@@ -155,8 +246,24 @@ enum SpectrumHeader {
         let space = ["HST", "JWST", "SPITZER", "IUE", "FUSE", "GALEX", "EUCLID", "ROMAN", "GAIA"]
         if let telescope = headers.lazy.compactMap({ $0.text("TELESCOP")?.uppercased() }).first,
            space.contains(where: { telescope.hasPrefix($0) }) { return .vacuum }
-        if let measured = measuredMedium(headers) { return measured.medium }
+        if let taken = takenMedium(headers) { return taken.medium }
         return .unknown
+    }
+
+    /// Instruments whose pipeline writes no medium in the file but says in
+    /// its documentation which it writes: SPIRou's APERO writes vacuum
+    /// wavelengths, in nm (plan 61 T4). Not measured here, as ESPaDOnS's was,
+    /// and said so.
+    static let documentedMedia: [String: (medium: Spectrum1D.Medium, pipeline: String)] = ["SPIROU": (.vacuum, "APERO")]
+
+    /// The medium taken for a file that says none: measured on the
+    /// instrument's products, else as its pipeline documents — with the
+    /// words that say it was taken, not read.
+    static func takenMedium(_ headers: [FITSHeader]) -> (medium: Spectrum1D.Medium, reason: String)? {
+        if let measured = measuredMedium(headers) { return measured }
+        guard let instrument = headers.lazy.compactMap({ $0.text("INSTRUME") }).first,
+              let documented = documentedMedia[instrument.uppercased()] else { return nil }
+        return (documented.medium, "\(documented.medium.rawValue) — what \(instrument)'s pipeline, \(documented.pipeline), writes by its documentation")
     }
 
     /// Instruments whose pipeline writes no medium, measured on their own
@@ -196,9 +303,15 @@ enum SpectralUnitGuess {
         "STIS": .angstroms, "COS": .angstroms, "FOS": .angstroms, "GHRS": .angstroms,
     ]
 
-    static func guess(values: [Double], instrument: String?) -> (unit: SpectralUnit, reason: String)? {
+    /// Telescopes of the far ultraviolet: their Å near 950 are never nm (plan 59 S8).
+    static let farUltraviolet: Set<String> = ["FUSE", "HUT", "IUE", "GALEX", "EUVE", "ORFEUS"]
+
+    static func guess(values: [Double], instrument: String?, telescope: String? = nil) -> (unit: SpectralUnit, reason: String)? {
         if let instrument, let unit = instrumentUnits[instrument.uppercased()] {
             return (unit, "\(unit.label) — what \(instrument) products are written in")
+        }
+        if let telescope, farUltraviolet.contains(telescope.uppercased()) {
+            return (.angstroms, "Å — \(telescope) observes the far ultraviolet, written in Å")
         }
         let finite = values.filter { $0.isFinite && $0 > 0 }.sorted()
         guard !finite.isEmpty else { return nil }

@@ -16,7 +16,7 @@ final class PendingChangesToolbarTests: XCTestCase {
     private func targets(in mode: AppMode) async throws -> Set<String> {
         let state = AppState()
         state.currentMode = mode
-        return try await HostedContentView.pointTargets(state, waitingFor: "agent.pending")
+        return try await HostedContentView.pointTargets(state, waitingFor: "agent.pending", in: self)
     }
 
     func testTheRobotIsOnLandingAndPortal() async throws {

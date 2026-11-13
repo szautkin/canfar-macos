@@ -40,6 +40,44 @@ final class PhotometryTableTests: XCTestCase {
         XCTAssertEqual(table.assumptions.count, 1)
     }
 
+    /// Plan 59 1.5 (S5): a `mag` column that does not say its system was
+    /// taken for AB. It is refused, with the way out: the person says "AB".
+    func testMagnitudesThatDoNotSayTheirSystemWaitForThePersonsWord() throws {
+        let bare = "band,wavelength [um],mag,mag_err\nJ,1.235,10.0,0.02\nH,1.662,9.5,0.02\n"
+        XCTAssertThrowsError(try PhotometryTable.read(text: bare)) { error in
+            XCTAssertEqual(error as? PhotometryTable.Problem, .magnitudeSystemUnknown)
+            XCTAssertEqual((error as? PhotometryTable.Problem)?.remedy, SourceFacts(magnitudes: .ab), "its way out: say AB")
+        }
+        let said = try PhotometryTable.read(text: bare, said: SourceFacts(magnitudes: .ab))
+        XCTAssertEqual(said.fluxUnit, .jansky)
+        XCTAssertEqual(said.points[0].flux, 3631 * pow(10, -0.4 * 10.0), accuracy: 1e-12)
+        XCTAssertEqual(said.magnitudes, .said, "AB because the person said so, and shown so")
+
+        let named = try PhotometryTable.read(text: "band,wavelength [um],abmag\nJ,1.235,10.0\nH,1.662,9.5\n")
+        XCTAssertEqual(named.magnitudes, .read)
+        let ecsv = """
+        # %ECSV 1.0
+        # ---
+        # datatype:
+        # - {name: band, datatype: string}
+        # - {name: wavelength, unit: um, datatype: float64}
+        # - {name: mag, unit: mag(AB), datatype: float64}
+        # schema: astropy-2.0
+        band wavelength mag
+        J 1.235 10.0
+        H 1.662 9.5
+        """
+        XCTAssertEqual(try PhotometryTable.read(text: ecsv).magnitudes, .read, "by its unit")
+        XCTAssertNil(try PhotometryTable.read(text: "band,wavelength [um],flux [mJy]\nJ,1.2,1\nH,1.6,2\n").magnitudes,
+                     "flux densities have no magnitudes to say")
+
+        XCTAssertThrowsError(try PhotometryTable.read(text: "band,wavelength [um],vegamag\nJ,1.2,10\nH,1.6,9\n",
+                                                      said: SourceFacts(magnitudes: .ab))) { error in
+            XCTAssertEqual(error as? PhotometryTable.Problem, .vegaMagnitudes, "Vega stays refused, whatever is said")
+            XCTAssertNil((error as? PhotometryTable.Problem)?.remedy)
+        }
+    }
+
     func testWhatIsNotPhotometryIsRefusedSayingWhy() {
         XCTAssertThrowsError(try PhotometryTable.read(text: "band,wavelength [um],vega_mag\nJ,1.2,10\nH,1.6,9\n")) { error in
             XCTAssertEqual(error as? PhotometryTable.Problem, .vegaMagnitudes)

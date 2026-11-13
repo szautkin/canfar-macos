@@ -104,6 +104,10 @@ struct GetReadySheet: View {
             if let current, let drift = ComputeImageHistory.drift(running: appState.remoteComputeModel.liveImage, chosen: current) {
                 Text(drift).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            // What the session runs now, and whether Verbinal's runner answers on it (plan 62).
+            if let said = appState.remoteComputeModel.snapshot?.runnerSaid {
+                ComputeRunnerLine(runner: appState.remoteComputeModel.runner, said: said)
+            }
             if !groups.usedBefore.isEmpty {
                 Text("Used before").font(.caption).foregroundStyle(.secondary)
                 ForEach(groups.usedBefore, id: \.image) { suggestion in
@@ -315,6 +319,7 @@ struct GetReadySheet: View {
     private func standing(_ state: ComputeEnvironment.State, ready: [AnalysisDescriptor]) -> some View {
         switch state {
         case .verified(let report), .stale(let report, _):
+            let blocked = report.blocked(appState.analyses.runner.catalog.analyses(.canfar))
             VStack(alignment: .leading, spacing: 4) {
                 Label(String(localized: "Checked \(report.requirements.filter(\.isUsable).count) of \(report.requirements.count) packages"), systemImage: "checkmark.circle")
                 Label(String(localized: "Tested \(report.knownAnswersPassed) of \(report.knownAnswers.count) known answers"),
@@ -323,11 +328,14 @@ struct GetReadySheet: View {
                     Text(String(localized: "Checked \(ComputeAnalysesSection.when(report.verifiedAt)), but \(ComputeAnalysesSection.said(why)): Check Again, or the next analysis checks it."))
                         .foregroundStyle(.orange)
                 } else if ready.isEmpty {
-                    let lacking = Set(appState.analyses.runner.catalog.analyses(.canfar).flatMap { report.unusable($0.engine.needs) }).sorted()
-                    Text(String(localized: "Still missing: \(lacking.joined(separator: ", ")). Choose an image that has them, above."))
+                    Text(String(localized: "Still blocked: \(ComputeAnalysesSection.blockedSaid(blocked)). Choose another image, above."))
                         .foregroundStyle(.orange)
                 } else {
                     Text(String(localized: "Ready — verified \(ComputeAnalysesSection.when(report.verifiedAt))")).fontWeight(.semibold)
+                    if blocked.analyses > 0 {
+                        Text(String(localized: "Blocked here: \(ComputeAnalysesSection.blockedSaid(blocked))."))
+                            .foregroundStyle(.orange)
+                    }
                     Text(Self.next(Self.nextStep(appState.specViewer, ready: ready)))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -349,7 +357,7 @@ struct GetReadySheet: View {
     /// The CANFAR analyses a report that holds lets run.
     static func readyAnalyses(_ state: ComputeEnvironment.State, catalog: AnalysisCatalog) -> [AnalysisDescriptor] {
         guard case .verified(let report) = state else { return [] }
-        return catalog.analyses(.canfar).filter { report.unusable($0.engine.needs).isEmpty }
+        return catalog.analyses(.canfar).filter { report.block(of: $0) == nil }
     }
 
     /// What the person does next, once the image is ready.

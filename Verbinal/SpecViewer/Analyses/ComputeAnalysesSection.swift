@@ -100,13 +100,13 @@ struct ComputeAnalysesSection: View {
                 }
             case .verified(let report):
                 let catalog = appState.analyses.runner.catalog
-                let blocked = Self.blocked(report, in: catalog)
+                let blocked = report.blocked(catalog.analyses(.canfar))
                 if blocked.analyses == 0 {
                     Label(String(localized: "Ready for Spec Viewer analyses — verified \(Self.when(report.verifiedAt))"),
                           systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {
-                    Label(String(localized: "CANFAR analyses blocked: \(blocked.analyses) of \(catalog.analyses(.canfar).count) · \(blocked.packages.joined(separator: ", ")) missing or not working"),
+                    Label(String(localized: "CANFAR analyses blocked: \(blocked.analyses) of \(catalog.analyses(.canfar).count) · \(Self.blockedSaid(blocked))"),
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }
@@ -183,10 +183,17 @@ struct ComputeAnalysesSection: View {
         }
     }
 
-    /// How many CANFAR analyses the report blocks, and by which packages.
-    static func blocked(_ report: ComputeEnvReport, in catalog: AnalysisCatalog) -> (analyses: Int, packages: [String]) {
-        let lacking = catalog.analyses(.canfar).map { report.unusable($0.engine.needs) }
-        return (lacking.filter { !$0.isEmpty }.count, Set(lacking.flatMap { $0 }).sorted())
+    /// What blocks the CANFAR analyses, said: the packages missing or not
+    /// working, and the analyses whose known answer came out wrong.
+    static func blockedSaid(_ blocked: ComputeEnvReport.Blocked) -> String {
+        var parts: [String] = []
+        if !blocked.packages.isEmpty {
+            parts.append(String(localized: "\(blocked.packages.joined(separator: ", ")) missing or not working"))
+        }
+        if !blocked.wrong.isEmpty {
+            parts.append(String(localized: "known answer wrong: \(blocked.wrong.map(Analyses.said).joined(separator: ", "))"))
+        }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - Verify Now

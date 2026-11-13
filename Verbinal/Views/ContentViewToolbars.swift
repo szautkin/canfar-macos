@@ -57,7 +57,7 @@ extension ContentView {
             Button {
                 showAbout.wrappedValue = true
             } label: {
-                Image(systemName: "info.circle")
+                Image(systemName: "info.circle").hitArea()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("About Verbinal")
@@ -79,7 +79,7 @@ extension ContentView {
     /// module. `SettingsLink` (macOS 14+) opens the Settings scene.
     private var settingsToolbarItem: some View {
         SettingsLink {
-            Image(systemName: "gearshape")
+            Image(systemName: "gearshape").hitArea()
         }
         .buttonStyle(.borderless)
         .help("Open Settings (⌘,)")
@@ -95,7 +95,7 @@ extension ContentView {
         Button {
             appState.fileBrowserShown.toggle()
         } label: {
-            Image(systemName: "sidebar.left")
+            Image(systemName: "sidebar.left").hitArea()
         }
         .buttonStyle(.borderless)
         .keyboardShortcut("b", modifiers: [.command])
@@ -150,7 +150,7 @@ extension ContentView {
             Button {
                 appState.navigateBack()
             } label: {
-                Image(systemName: "chevron.left")
+                Image(systemName: "chevron.left").hitArea()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Go back")
@@ -183,7 +183,7 @@ extension ContentView {
             Button {
                 showAbout.wrappedValue = true
             } label: {
-                Image(systemName: "info.circle")
+                Image(systemName: "info.circle").hitArea()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("About Verbinal")
@@ -252,7 +252,7 @@ extension ContentView {
             Button {
                 appState.navigateBack()
             } label: {
-                Image(systemName: "chevron.left")
+                Image(systemName: "chevron.left").hitArea()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Go back")
@@ -288,7 +288,7 @@ extension ContentView {
             Button {
                 showAbout.wrappedValue = true
             } label: {
-                Image(systemName: "info.circle")
+                Image(systemName: "info.circle").hitArea()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("About Verbinal")

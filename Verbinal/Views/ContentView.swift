@@ -19,7 +19,15 @@ struct ContentView: View {
     #endif
     @State var showAbout = false
     /// First-launch Terms-of-Use acceptance gate; blocks the app until accepted.
-    @State private var legal = LegalAgreementService()
+    /// Given, never made here: the app's one (`VerbinalApp`), shared by its
+    /// windows, or a test's own — made here, it read this Mac's defaults, and
+    /// every test that hosts this view saw the app only because this Mac had
+    /// accepted.
+    let legal: LegalAgreementService
+
+    init(legal: LegalAgreementService) {
+        self.legal = legal
+    }
     /// One-shot first-run Welcome card (B2; on iOS too, plan 50). Mirrors the
     /// legal one-shot (`LegalAgreementService.acceptedVersion`): the stored
     /// value is the Welcome version last seen; the card shows once when it
@@ -80,6 +88,7 @@ struct ContentView: View {
 
                 mainContent
             }
+            .modifier(UnderTheGate(gated: !legal.hasAcceptedCurrent))
 
             // Global agent-activity snackbar — floats above every mode
             // (hosted here, not on `modeBody`, so it survives mode
@@ -88,6 +97,7 @@ struct ContentView: View {
             #if os(macOS)
             AgentActivitySnackbar(live: appState.agentsService.liveActivity)
                 .zIndex(0.5)
+                .modifier(UnderTheGate(gated: !legal.hasAcceptedCurrent))
             #endif
 
             // Block all app interaction behind the Terms gate until accepted.

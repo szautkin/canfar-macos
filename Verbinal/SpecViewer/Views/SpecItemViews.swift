@@ -250,6 +250,11 @@ struct SpecItemFacts: View {
         ]
         let bands = table.points.compactMap(\.band)
         if !bands.isEmpty { rows.append((String(localized: "Bands"), bands.joined(separator: ", "))) }
+        switch table.magnitudes {
+        case .said?, .overridden?: rows.append((String(localized: "Magnitudes"), String(localized: "AB — you said")))
+        case .read?, .taken?: rows.append((String(localized: "Magnitudes"), String(localized: "AB — the table says")))
+        case nil: break
+        }
         for assumption in table.assumptions { rows.append((String(localized: "Assumed"), assumption)) }
         return SpecItemFacts(rows: rows, title: photometry.title, file: photometry.url.lastPathComponent)
     }

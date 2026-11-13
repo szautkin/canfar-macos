@@ -170,5 +170,72 @@ class StackEpochsTests(unittest.TestCase):
         self.assertEqual(report["cases"], [{"name": "spec_stack_epochs", "status": "ok"}])
 
 
+
+def _width(x, flux):
+    """A line's second moment above its continuum of 1, in x's unit."""
+    above = numpy.clip(numpy.nan_to_num(flux - 1.0), 0, None)
+    centre = float(numpy.sum(x * above) / numpy.sum(above))
+    return math.sqrt(float(numpy.sum((x - centre) ** 2 * above) / numpy.sum(above)))
+
+
+#: CFHT on Maunakea, and Betelgeuse: two nights half a year apart.
+SITE = {"latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0, "ra": 88.7929, "dec": 7.4071}
+
+
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class OneMediumOneFrameTests(unittest.TestCase):
+    """Plan 59 1.3 (S2): epochs in air and in vacuum, or in different frames,
+    were stacked side by side — one line came out as two."""
+
+    def setUp(self):
+        self.x = numpy.linspace(6540.0, 6590.0, 2001)
+        self.sigma = numpy.full_like(self.x, 0.01)
+
+    def test_one_line_in_air_and_in_vacuum_stacks_to_one_line_of_its_own_width(self):
+        from verbinal_analysis import frames
+        vacuum = frames.air_to_vacuum(6563.0)
+        sources = [inputs.Spectrum(self.x, line(self.x, 6563.0), self.sigma, None, None, "air", "a"),
+                   inputs.Spectrum(self.x, line(self.x, vacuum), self.sigma, None, None, "vacuum", "b")]
+        import astropy.units as u
+        for source in sources:
+            source.x_unit = u.AA
+        xs, ys, sigmas = recipe.same_units(sources)
+        found = recipe.stack_epochs(xs, ys, sigmas, scale=False, observations=[s.observation for s in sources])
+        self.assertIn("mixedMedia", [code for code, *_ in found["warnings"]])
+        self.assertAlmostEqual(_width(found["x"], found["flux"]), 1.5, delta=0.05, msg="one line, not two")
+
+    def test_epochs_half_a_year_apart_stack_to_one_line_once_corrected(self):
+        from verbinal_analysis import frames
+        nights = [dict(SITE, mjd=56000.5, medium="vacuum", axis="wavelength"),
+                  dict(SITE, mjd=56180.5, medium="vacuum", axis="wavelength")]
+        corrections = [frames.barycentric(night) for night in nights]
+        self.assertGreater(abs(corrections[0] - corrections[1]), 40.0, "the two nights' corrections differ by tens of km/s")
+        # What each night saw of a line at rest at 6563 Å in the barycentre: moved back by its correction.
+        seen = [line(self.x, 6563.0 / (1 + v / frames.C_KMS)) for v in corrections]
+        found = recipe.stack_epochs([self.x, self.x], seen, [self.sigma, self.sigma], scale=False, observations=nights)
+        self.assertEqual(found["frames"], ["barycentric", "barycentric"])
+        self.assertAlmostEqual(_width(found["x"], found["flux"]), 1.5, delta=0.05, msg="one line, not two")
+        apart = recipe.stack_epochs([self.x, self.x], seen, [self.sigma, self.sigma], scale=False, frames="asTheyAre",
+                                    observations=nights)
+        self.assertGreater(_width(apart["x"], apart["flux"]), 1.6, "as they are, the two stay apart")
+
+    def test_an_epoch_that_cannot_be_corrected_is_stacked_as_it_is_and_named(self):
+        nights = [dict(SITE, mjd=56000.5, medium="vacuum"), {"medium": "vacuum", "date_obs": "2012-03-14"}]
+        found = recipe.stack_epochs([self.x, self.x], [line(self.x), line(self.x)], [self.sigma, self.sigma],
+                                    scale=False, observations=nights)
+        warning = next(w for w in found["warnings"] if w[0] == "notCorrected")
+        self.assertEqual(warning[2], {"spectrum": 2})
+        self.assertEqual(found["frames"], ["barycentric", "as observed"])
+
+    def test_an_epoch_already_in_a_frame_is_not_corrected_again(self):
+        nights = [dict(SITE, mjd=56000.5, frame="heliocentric"), dict(SITE, mjd=56180.5, frame="heliocentric")]
+        found = recipe.stack_epochs([self.x, self.x], [line(self.x), line(self.x)], [self.sigma, self.sigma],
+                                    scale=False, observations=nights)
+        self.assertEqual(found["corrections"], [0.0, 0.0])
+        self.assertEqual([code for code, *_ in found["warnings"]], [])
+        mixed = recipe.stack_epochs([self.x, self.x], [line(self.x), line(self.x)], [self.sigma, self.sigma], scale=False,
+                                    observations=[nights[0], dict(nights[1], frame="barycentric")])
+        self.assertIn("mixedFrames", [code for code, *_ in mixed["warnings"]])
+
 if __name__ == "__main__":
     unittest.main()

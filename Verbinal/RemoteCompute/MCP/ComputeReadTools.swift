@@ -38,6 +38,11 @@ struct GetComputeStateTool: JSONReadTool {
         /// How the live session differs from the settings above, and what
         /// takes the settings; nil when it matches.
         let drift: String?
+        /// Whether Verbinal's runner answers on the live session (plan 62):
+        /// starting, answering or silent; nil with none live, or unread.
+        let runner: String?
+        /// The live session's image and its runner, in a sentence.
+        let runnerSaid: String?
         /// Whether Spec Viewer's CANFAR analyses can run on the image (plan
         /// 55): ready, blocked with what each needs, unverified with why, or
         /// checking; nil where there are none (not set up, or iOS).
@@ -65,6 +70,8 @@ struct GetComputeStateTool: JSONReadTool {
             sessionCores = given(session?.cpuAllocated)
             sessionRam = given(session?.memoryAllocated)
             drift = snapshot.drift.map { "\($0.sentence) run_code goes to it as it is; stop_compute (the person approves), then run_code or start_compute, starts one with the settings." }
+            runner = snapshot.runnerSaid == nil ? nil : snapshot.runner.wireName
+            runnerSaid = snapshot.runnerSaid
         }
 
         private static func note(configured: Bool, hasSession: Bool) -> String? {
@@ -80,7 +87,7 @@ struct GetComputeStateTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_compute_state",
-        description: "Whether remote compute (run_code) is set up, and the state of its session on the user's CANFAR account: notSetUp, stopped, starting, notReady (the session cannot start — `problem` says why, such as an image CANFAR cannot pull; stop_compute it), running, stopping or failed — with the image and size it launches at (image, cores, ram) and, while there is a session, what it actually runs and has (sessionImage, sessionCores, sessionRam, as list_sessions reports them; the platform can grant less than asked) and how long it has been up. `drift` says how a live session differs from the settings — an older image, fewer cores or less RAM — since a session keeps what it started with and run_code reuses it. `analyses` says whether Spec Viewer's CANFAR analyses can run on the image: ready; blocked: what each needs; unverified, and why (the first analysis checks it in its own request; get_compute_env has the report, verify_compute_env checks now); or checking. The same status the Remote Compute screen shows.",
+        description: "Whether remote compute (run_code) is set up, and the state of its session on the user's CANFAR account: notSetUp, stopped, starting, notReady (the session cannot start — `problem` says why, such as an image CANFAR cannot pull; stop_compute it), running, stopping or failed — with the image and size it launches at (image, cores, ram) and, while there is a session, what it actually runs and has (sessionImage, sessionCores, sessionRam, as list_sessions reports them; the platform can grant less than asked) and how long it has been up. `drift` says how a live session differs from the settings — an older image, fewer cores or less RAM — since a session keeps what it started with and run_code reuses it. `runner` says whether Verbinal's runner — what takes code and analyses from the inbox — answers on the live session: starting, answering, or silent (its image has none, or it stopped: nothing sent there runs, and run_code and the analyses are refused until the person chooses another image in Settings ▸ AI Compute and the session is stopped); `runnerSaid` says it with the image, as the person reads it. `analyses` says whether Spec Viewer's CANFAR analyses can run on the image: ready; blocked: what each needs; unverified, and why (the first analysis checks it in its own request; get_compute_env has the report, verify_compute_env checks now); or checking. The same status the Remote Compute screen shows.",
         schema: #"""
         { "type": "object", "properties": {}, "additionalProperties": false }
         """#

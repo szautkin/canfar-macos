@@ -16,20 +16,28 @@ carried through. Each may be scaled to the first by the median ratio where
 they overlap. They are combined by their inverse-variance weighted mean
 (their plain mean without σ), or their median.
 
+Before any of that they are put in one medium and one frame (plan 59 1.3,
+A2): air in vacuum when both are there, and each epoch not yet in a frame
+in the barycentric one, as Radial velocity puts them (``frames``) — unless
+asked to stack them as they are. One that cannot be corrected (its time,
+position or observatory is not known) is stacked as it is, and named.
+
 What it gives: the stack and its σ, the number of epochs, the stretch, the
 median S/N; each epoch as resampled beside the stack in the product.
 """
 
 from .. import inputs
 from ..envelope import InvalidInput, Result
+from ..frames import OBSERVED, air_to_vacuum, correction, media, shifted
 from ..known_answers import case
 
 ANALYSIS = "spec_stack_epochs"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 COMBINES = ("mean", "median")
 GRIDS = ("coarsest", "first")
+FRAMES = ("correct", "asTheyAre")
 # The share of a spectrum the stack may leave out before it is said.
 LEFT_OUT = 0.01
 
@@ -42,15 +50,15 @@ def run(request, workdir):
     xs, ys, sigmas = same_units(sources)
     found = stack_epochs(xs, ys, sigmas, combine=parameters.get("combine", "mean"),
                          grid=parameters.get("grid", "coarsest"), scale=bool(parameters.get("scale", True)),
-                         seed=request.get("runID", ANALYSIS))
+                         frames=parameters.get("frames", "correct"), seed=request.get("runID", ANALYSIS),
+                         observations=[source.observation for source in sources])
     first = sources[0]
     result = Result()
     for name, (value, sigma, unit) in measured(found, first).items():
         if value is not None:
             result.value(name, value, sigma, unit)
     result.add_series("stack", found["x"], found["flux"])
-    for code, text, args in found["warnings"]:
-        result.warn(code, text, args)
+    result.warn_all(found["warnings"])
 
     def write(path):
         from astropy.table import Table
@@ -69,7 +77,10 @@ def run(request, workdir):
                 table[name].unit = first.flux_unit
         table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
                            "sources": [source.name for source in sources], "scales": found["scales"],
+                           "corrections_kms": found["corrections"], "frames": found["frames"],
                            "parameters": dict(parameters)})
+        if first.flux_unit_text:
+            table.meta["flux_unit_text"] = first.flux_unit_text
         table.write(path, format="ascii.ecsv", overwrite=True)
 
     result.product("table", inputs.write_product(workdir, request.get("runID", "run"), "stack", "ecsv", write))
@@ -80,7 +91,7 @@ def measured(found, source):
     """What ``stack_epochs`` found, by name, as ``(value, σ, unit)``: how
     many epochs, the stretch stacked, the median S/N — the values a run
     answers, and its code as Python prints."""
-    unit = _unit_text(source.x_unit, "")
+    unit = source.x_said
     return {
         "epochs": (float(found["count"]), None, None),
         "lower": (found["lower"], None, unit),
@@ -90,20 +101,28 @@ def measured(found, source):
 
 
 def same_units(sources):
-    """Each source's axis, flux and σ in the first one's units; a flux
-    that does not convert is refused, naming its source."""
+    """Each source's axis, flux and σ in the first one's units, and in one
+    medium: air put in vacuum when both are there; a flux that does not
+    convert is refused, naming its source."""
     import astropy.units as u
     import numpy
 
     first = sources[0]
+    _, both = media([source.observation for source in sources])
     xs, ys, sigmas = [], [], []
     for source in sources:
         x, flux, sigma = source.x, source.flux, source.sigma
+        if both and source.medium == "air" and source.x_unit is not None and source.x_unit.physical_type == "length":
+            x = (air_to_vacuum((numpy.asarray(x) * source.x_unit).to_value(u.AA)) * u.AA).to_value(source.x_unit)
         if source.x_unit is not None and first.x_unit is not None and source.x_unit != first.x_unit:
             try:
                 x = (x * source.x_unit).to_value(first.x_unit, equivalencies=u.spectral())
             except u.UnitConversionError:
                 raise InvalidInput("sources", f"{source.name}'s axis ({source.x_unit}) is not {first.x_unit}'s kind.")
+        # A unit astropy cannot do arithmetic with is only its words: alike, or refused.
+        if (source.flux_unit_text or first.flux_unit_text) and source.flux_unit_text != first.flux_unit_text:
+            raise InvalidInput("sources", f"{source.name}'s flux ({source.flux_said}) is not {first.flux_said}: "
+                                          f"stack spectra of one kind of flux.")
         if source.flux_unit is not None and first.flux_unit is not None and source.flux_unit != first.flux_unit:
             try:
                 where = x * first.x_unit if first.x_unit is not None else None
@@ -122,27 +141,33 @@ def same_units(sources):
 
 # MARK: - The stack, on arrays
 
-def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, seed=""):
+def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, frames="correct", seed="", observations=None):
     """``xs``, ``ys`` and ``sigmas`` (lists, one per spectrum, ``sigmas``'
-    items None without σ), on one grid over the stretch all cover, scaled to
-    the first when ``scale``, combined by ``combine``: the grid, the stack
-    and its σ, how many epochs each point has, each epoch resampled, the
-    scales, the stretch, the median S/N, and warnings as ``(code, text)``.
-    It draws nothing at random: ``seed`` is taken, as every recipe's is."""
+    items None without σ), each put in the barycentric frame unless already
+    in one or ``frames`` is ``asTheyAre``, on one grid over the stretch all
+    cover, scaled to the first when ``scale``, combined by ``combine``: the
+    grid, the stack and its σ, how many epochs each point has, each epoch
+    resampled, the scales, each one's correction and frame, the stretch, the
+    median S/N, and warnings as ``(code, text, args)``. It draws nothing at
+    random: ``seed`` is taken, as every recipe's is."""
     import numpy
 
     if combine not in COMBINES:
         raise InvalidInput("combine", f"It combines by mean or median, not {combine}.")
     if grid not in GRIDS:
         raise InvalidInput("grid", f"The grid is the coarsest spectrum's or the first's, not {grid}.")
+    if frames not in FRAMES:
+        raise InvalidInput("frames", f"Frames are corrected or kept as they are, not {frames}.")
     count = len(xs)
     if count < 2:
         raise InvalidInput("sources", "Stacking takes 2 spectra or more.")
+    observations = list(observations) if observations else [{} for _ in xs]
+    warnings = []
+    xs, corrections, frames_in = _in_one_frame(xs, observations, frames, warnings)
     lower = max(float(numpy.min(x)) for x in xs)
     upper = min(float(numpy.max(x)) for x in xs)
     if not lower < upper:
         raise InvalidInput("sources", "The spectra share no stretch of the axis: there is nothing to stack.")
-    warnings = []
     # Said only when a spectrum loses more than a little of itself: ends a few
     # pixels apart are every pair of epochs (seen live: 0.3 nm in 678 nm).
     spans = [(float(numpy.min(x)), float(numpy.max(x))) for x in xs]
@@ -209,7 +234,34 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, se
         ratio = ratio[numpy.isfinite(ratio)]
         snr = float(numpy.median(ratio)) if len(ratio) else None
     return {"x": centres, "flux": flux, "sigma": sigma, "used": used, "epochs": epochs, "scales": scales,
+            "corrections": corrections, "frames": frames_in,
             "count": count, "lower": float(edges[0]), "upper": float(edges[-1]), "snr": snr, "warnings": warnings}
+
+
+def _in_one_frame(xs, observations, frames, warnings):
+    """Each epoch's axis in the barycentric frame (``frames`` ``correct``),
+    unless already in one: the axes, each one's correction (km/s) and the
+    frame it is then in. What cannot be put in one, or is in another, is
+    said; so is air put in vacuum."""
+    found, both = media(observations)
+    if both:
+        warnings.append(("mixedMedia", "These spectra are in air and in vacuum: they are put in vacuum.", {}))
+    axis = (observations[0] or {}).get("axis", "wavelength")
+    out, corrections, frames_in = [], [], []
+    for index, (x, observation) in enumerate(zip(xs, observations), start=1):
+        value, frame = correction(observation, "auto" if frames == "correct" else "none")
+        if value is None:
+            warnings.append(("notCorrected", f"Spectrum {index} is not in a frame and cannot be corrected: its time, "
+                                             f"position or observatory is not known. It is stacked as it is.",
+                             {"spectrum": index}))
+            value, frame = 0.0, OBSERVED
+        out.append(shifted(x, value, axis) if value else x)
+        corrections.append(value)
+        frames_in.append(frame)
+    if len({frame for frame in frames_in if frame != OBSERVED}) > 1:
+        warnings.append(("mixedFrames", "These epochs are corrected to different frames: heliocentric and barycentric "
+                                        "differ by up to 13 m/s.", {}))
+    return out, corrections, frames_in
 
 
 def _edges(centres):
@@ -250,12 +302,6 @@ def resample(x, y, sigma, edges):
     if sigma is not None:
         variance = numpy.where(covered > 0.999, weights.multiply(weights) @ (sigma ** 2), numpy.nan)
     return flux, variance
-
-
-def _unit_text(unit, fallback):
-    if unit is None:
-        return fallback
-    return unit.to_string() or fallback
 
 
 # MARK: - Its known answer

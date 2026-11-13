@@ -81,14 +81,39 @@ class Result:
         self.products[name] = path
         return self
 
-    def warn(self, code, text, args=None):
-        """A warning: its code, its English for tools, and the numbers in it
-        by name, so the app says it in the person's language."""
+    def warn(self, code, text, args=None, remedies=None):
+        """A warning: its code, its English for tools, the numbers in it by
+        name, so the app says it in the person's language, and what the
+        person can do about it (:func:`remedy`)."""
         entry = {"code": code, "text": text}
         if args:
             entry["args"] = dict(args)
+        if remedies:
+            entry["remedies"] = list(remedies)
         self.warnings.append(entry)
         return self
+
+    def warn_all(self, warnings, remedies=None):
+        """Each of a recipe's warnings, ``(code, text, args)``, with what
+        ``remedies(code)`` gives for it, when it gives any."""
+        for code, text, args in warnings:
+            self.warn(code, text, args, remedies(code) if remedies else None)
+        return self
+
+
+def remedy(code, text, args=None, set=None, band=None, run=False):
+    """A change that answers a warning (plan 59 M3), as the app reads it:
+    parameters to ``set`` by name, a ``band`` (``"whole"`` or ``(lower,
+    upper, unit)``), and whether it runs (``run``) again at once. The app's
+    contract refuses one that names a parameter the analysis does not have."""
+    entry = {"code": code, "text": text, "run": bool(run)}
+    if args:
+        entry["args"] = dict(args)
+    if set:
+        entry["set"] = dict(set)
+    if band is not None:
+        entry["band"] = band if band == "whole" else {"lower": float(band[0]), "upper": float(band[1]), "unit": str(band[2])}
+    return entry
 
 
 def binned(x, y, points=SERIES_POINTS):

@@ -38,6 +38,9 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let alreadyCorrected: String?
         /// What the file did not say, and what was taken.
         let assumptions: [String]
+        /// Each fact and whose it is — read, taken, said or overridden (plan
+        /// 59 M4); set_spectrum_facts says one.
+        let facts: [SourceFacts.Shown]
     }
 
     struct Choice: Encodable, Sendable { let id: String; let name: String }
@@ -55,6 +58,8 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let tool: String
         /// What the side pane shows: "spectrum" (the source, its marks) or "analyses" (the Inspector).
         let panel: String
+        /// The Analyses pane's part: "analysis", "result" or "runs" (plan 59 3.1).
+        let analysesPart: String?
         let markFilter: MarkFilter
         /// The line lists drawn, by id; the z they are drawn at; air or vacuum.
         let lineLists: [String]
@@ -98,13 +103,18 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let fluxUnit: String
         let detail: String
         let assumptions: [String]
+        /// What was said of it: its magnitudes' system.
+        let facts: SourceFacts
+        /// Who said each fact: `person` or `assistant`.
+        let factsBy: [String: String]
         let points: [Point]
     }
     let display: Display
     let marks: Marks?
 
     @MainActor
-    init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil) {
+    init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil,
+         analysesPart: AnalysisInspectorModel.Part? = nil) {
         self.onScreen = onScreen
         sources = model.sources.map(Self.source)
         images = model.images.map {
@@ -113,7 +123,8 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         photometry = model.photometry.map { table in
             Photometry(id: table.id.uuidString, file: table.url.path, identity: table.identity,
                        spectralUnit: table.table.spectralUnit.label, fluxUnit: table.table.fluxUnit.label,
-                       detail: table.table.detail, assumptions: table.table.assumptions,
+                       detail: table.table.detail, assumptions: table.table.assumptions, facts: table.facts,
+                       factsBy: Dictionary(uniqueKeysWithValues: table.factsBy.map { ($0.key.rawValue, $0.value.rawValue) }),
                        points: table.table.points.map { Photometry.Point(band: $0.band, spectral: $0.spectral, flux: $0.flux, sigma: $0.sigma) })
         }
         if let image = model.selectedImage {
@@ -128,7 +139,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
                           range: d.xRange.map { [$0.lowerBound, $0.upperBound] },
                           fluxRange: d.yRange.map { [$0.lowerBound, $0.upperBound] },
                           band: d.band.map { [$0.lowerBound, $0.upperBound] }, showUncertainty: d.showUncertainty,
-                          tool: model.plotTool.rawValue, panel: model.detailPane.rawValue,
+                          tool: model.plotTool.rawValue, panel: model.detailPane.rawValue, analysesPart: analysesPart?.rawValue,
                           markFilter: MarkFilter(text: d.markFilter.text, kind: d.markFilter.kind.rawValue,
                                                  author: d.markFilter.author.rawValue, active: d.markFilter.isActive),
                           lineLists: d.lineLists, redshift: d.redshift,
@@ -155,7 +166,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
             hasUncertainty: spectrum?.hasUncertainty ?? false,
             wavelengths: spectrum?.medium.rawValue ?? "unknown",
             object: o?.object, instrument: o?.instrument, dateObs: o?.dateObs, resolvingPower: o?.resolvingPower,
-            alreadyCorrected: o?.frameCorrection.map { "\($0.frame) \(($0.velocity / 1000).formatted(.number.precision(.fractionLength(3)))) km/s" },
-            assumptions: spectrum?.provenance.assumptions ?? [])
+            alreadyCorrected: o?.frameCorrection?.said(),
+            assumptions: spectrum?.provenance.assumptions ?? [], facts: s.shownFacts)
     }
 }

@@ -57,6 +57,7 @@ struct TextSpectrumReader {
         let column = { (i: Int) in rows.map { $0[i] } }
 
         var assumptions: [String] = []
+        var unitGuess: String?
         var axis = column(axisIndex)
         let axisName = names?[axisIndex]
         if axisName.map(Self.bareName) == "loglam" { axis = axis.map { pow(10, $0) } }
@@ -68,6 +69,7 @@ struct TextSpectrumReader {
         } else if let guess = SpectralUnitGuess.guess(values: axis, instrument: nil) {
             spectralUnit = guess.unit
             assumptions.append(guess.reason)
+            unitGuess = guess.reason
         } else {
             return nil
         }
@@ -88,7 +90,7 @@ struct TextSpectrumReader {
         guard let spectrum = Spectrum1D(spectralUnit: spectralUnit, fluxUnit: fluxUnit, fluxUnitText: fluxText,
                                         segments: [segment],
                                         provenance: .init(reader: isECSV ? "ECSV" : name, hdu: nil, detail: detail,
-                                                          assumptions: assumptions))
+                                                          assumptions: assumptions, taken: unitGuess.map { [.spectralUnit: $0] } ?? [:]))
         else { return nil }
         return SpectrumChoice(id: "text", name: isECSV ? "ECSV table" : "Text table", spectrum: spectrum)
     }

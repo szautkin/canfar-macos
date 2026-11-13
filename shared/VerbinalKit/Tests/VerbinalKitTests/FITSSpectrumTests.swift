@@ -113,6 +113,26 @@ final class FITSSpectrumTests: XCTestCase {
         XCTAssertEqual(spectrum.binned(maxPoints: 1000)[0].count, 20, "never more points than there are")
     }
 
+    /// Plan 61 T5, the FITS table's twin: at most `maxPoints`, always —
+    /// three orders asked for two are binned across them — and a bin's error
+    /// the mean's, √Σσ²/n, as plan 59 S8 made Spec Viewer's.
+    func testTheCapHoldsAcrossOrdersAndAnErrorIsTheMeans() throws {
+        let order = { (start: Double) in FITSSpectrum.Segment(wavelength: (0..<4).map { start + Double($0) },
+                                                               flux: [1, 1, 1, 1], error: [1, 3, 1, 3]) }
+        let spectrum = FITSSpectrum(wavelengthColumn: "WAVELENGTH", wavelengthUnit: "Angstrom", fluxColumn: "FLUX",
+                                    fluxUnit: nil, errorColumn: "ERROR", segments: [order(100), order(200), order(300)])
+        XCTAssertTrue(spectrum.binsMerge(maxPoints: 2))
+        let binned = spectrum.binned(maxPoints: 2)
+        XCTAssertEqual(binned.count, 1, "one list along the axis")
+        XCTAssertEqual(binned[0].count, 2)
+        let first: Double = 100 + 101 + 102 + 103 + 200 + 201, second: Double = 202 + 203 + 300 + 301 + 302 + 303
+        XCTAssertEqual(binned[0].map(\.wavelength), [first / 6, second / 6], "by place on the axis: 100–201.5 and 201.5–303")
+        XCTAssertFalse(spectrum.binsMerge(maxPoints: 6))
+        let each = spectrum.binned(maxPoints: 6)
+        XCTAssertEqual(each.map(\.count), [2, 2, 2])
+        XCTAssertEqual(each[0][0].error ?? 0, (1.0 + 9.0).squareRoot() / 2, accuracy: 1e-12, "σ 1 and 3: √10/2, not their mean over √2")
+    }
+
     func testATFormSaysHowManyOfWhat() {
         XCTAssertEqual(FITSBinaryTable.parse(tform: "1024E")?.count, 1024)
         XCTAssertEqual(FITSBinaryTable.parse(tform: "D")?.type, "D")

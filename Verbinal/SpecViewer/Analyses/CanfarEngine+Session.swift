@@ -26,8 +26,13 @@ extension CanfarEngine {
     /// its answer, read from the output or from `result`.
     func ask(id: String, request: String, result: String, purpose: ComputeRun.Purpose, timeout: Int) async throws -> Answer {
         let code = AnalysisRunRequest.stub(package: packageFolder, request: request)
-        try await compute.submit(.init(id: id, language: "python", code: code, timeout_seconds: timeout),
-                                 by: Initiator.current == .assistant ? .agent : .user, purpose: purpose, waitedOn: true)
+        do {
+            try await compute.submit(.init(id: id, language: "python", code: code, timeout_seconds: timeout),
+                                     by: Initiator.current == .assistant ? .agent : .user, purpose: purpose, waitedOn: true)
+        } catch RemoteComputeError.noRunner {
+            // Not sent: the session's runner went quiet since it was last looked at (plan 62).
+            throw AnalysisFailure.blocked(.noRunner(image: ComputeImageHistory.shortName(await compute.imageForNextRun())))
+        }
         let run = try await finished(id)
         let file: RunCodeContract.ResultFile?
         if case .done(let done) = try await compute.fetchOut(id) { file = done } else { file = nil }

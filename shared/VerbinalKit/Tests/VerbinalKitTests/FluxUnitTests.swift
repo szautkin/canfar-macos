@@ -52,6 +52,24 @@ final class FluxUnitTests: XCTestCase {
         XCTAssertEqual(FluxUnit.parse("mag")?.kind, .other, "a magnitude of no named system is not taken for AB")
     }
 
+    /// A radio spectrum's intensity is a temperature (plan 61, the person:
+    /// "what would a scientist want?"): K was "not one known here: shown as
+    /// relative". It is kept as the file writes it, converts within its kind
+    /// (mK ↔ K), and never to a flux: that would need the telescope's
+    /// efficiencies, which a file seldom gives.
+    func testATemperatureIsKeptAsOneAndNeverTakenForAFlux() throws {
+        let kelvin = try XCTUnwrap(FluxUnit.parse("K"))
+        XCTAssertTrue(kelvin.isTemperature)
+        XCTAssertEqual(kelvin.label, "K")
+        XCTAssertFalse(kelvin.isPhysical, "not a flux")
+        let milli = try XCTUnwrap(FluxUnit.parse("mK"))
+        XCTAssertTrue(milli.isTemperature)
+        XCTAssertEqual(try XCTUnwrap(FluxUnit.convert(250, from: milli, to: kelvin, atWavelength: 1.3e-3)), 0.25, accuracy: 1e-12)
+        XCTAssertNil(FluxUnit.convert(1, from: kelvin, to: .jansky, atWavelength: 1.3e-3), "K to Jy needs the beam and the efficiencies")
+        XCTAssertFalse(try XCTUnwrap(FluxUnit.parse("Counts/s")).isTemperature)
+        XCTAssertFalse(FluxUnit.relative.isTemperature)
+    }
+
     func testWhatIsNoUnitIsNil() {
         XCTAssertNil(FluxUnit.parse("parsecs per fortnight"))
         XCTAssertNil(FluxUnit.parse("erg/s/cm**2/"))

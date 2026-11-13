@@ -104,6 +104,34 @@ final class SpectrumReaderTests: XCTestCase {
         XCTAssertEqual(spectrum.fluxUnit.kind, .relative)
     }
 
+    /// Plan 59 1.6 (S8): only WAVE-LOG was read as logarithmic; FREQ-LOG and
+    /// the others read as linear. And an algorithm code it does not know —
+    /// a tabulated axis, a frequency drawn from a wavelength grid — was read
+    /// as linear too: it is refused, saying why.
+    func testEveryLogAxisIsLogarithmicAndAnAlgorithmItDoesNotKnowIsRefused() throws {
+        for ctype in ["'WAVE-LOG'", "'FREQ-LOG'", "'AWAV-LOG'"] {
+            let data = FITSBytes.image([c("CTYPE1", ctype), c("CUNIT1", ctype.contains("FREQ") ? "'Hz'" : "'Angstrom'"),
+                                        c("CRVAL1", "4000.0"), c("CDELT1", "2.0"), c("CRPIX1", "1.0")],
+                                       rows: [[1, 2, 3, 4, 5]], bitpix: -64)
+            let axis = try XCTUnwrap(SpectrumFile.read(data: data).first?.spectrum.segments.first?.spectral, ctype)
+            XCTAssertEqual(axis[4], 4000 * exp(2.0 * 4 / 4000), accuracy: 1e-9, "\(ctype): CRVAL·exp(CDELT·(p−CRPIX)/CRVAL)")
+        }
+        let tabulated = FITSBytes.image([c("CTYPE1", "'WAVE-TAB'"), c("CUNIT1", "'Angstrom'"), c("CRVAL1", "4000.0"),
+                                         c("CDELT1", "2.0"), c("CRPIX1", "1.0")], rows: [[1, 2, 3, 4, 5]], bitpix: -64)
+        XCTAssertTrue(SpectrumFile.read(data: tabulated).isEmpty, "not read as a linear axis")
+        XCTAssertEqual(SpectrumFile.whyNot(data: tabulated), .axisAlgorithm(ctype: "WAVE-TAB", code: "TAB"))
+        XCTAssertEqual(SpectrumFile.whyNot(data: tabulated)?.english,
+                       "Its axis is WAVE-TAB: Verbinal does not read the TAB algorithm, only linear and LOG axes.")
+    }
+
+    /// Plan 59 1.6 (S8): far-ultraviolet Å near 950 read as nm.
+    func testAFarUltravioletTelescopesValuesAreNotTakenForNanometres() throws {
+        let guess = try XCTUnwrap(SpectralUnitGuess.guess(values: [905, 950, 990], instrument: nil, telescope: "FUSE"))
+        XCTAssertEqual(guess.unit, .angstroms)
+        XCTAssertEqual(SpectralUnitGuess.guess(values: [905, 950, 990], instrument: nil, telescope: "CFHT")?.unit, .nanometres,
+                       "values alone still read as nm")
+    }
+
     func testAnImageThatIsNoSpectrumIsNotOne() {
         let picture = FITSBytes.image([c("CTYPE1", "'RA---TAN'"), c("CRVAL1", "10.0"), c("CDELT1", "0.001")],
                                       rows: [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
@@ -250,7 +278,7 @@ final class SpectrumReaderConformanceTests: XCTestCase {
                 let range = s.spectralRange.map { String(format: "%.4g–%.4g", $0.lowerBound, $0.upperBound) } ?? "?"
                 return "\(c.name) [\(s.provenance.reader)] \(s.pointCount) pts in \(s.segments.count) segs, \(range) \(s.spectralUnit.label), "
                     + "flux \(s.fluxUnit.label) (\(s.fluxUnit.kind.rawValue)), \(s.medium.rawValue)"
-                    + (s.observation.frameCorrection.map { ", \($0.frame) \($0.velocity / 1000) km/s applied" } ?? "")
+                    + (s.observation.frameCorrection.map { ", \($0.frame) \(($0.velocity ?? .nan) / 1000) km/s applied" } ?? "")
                     + (s.provenance.assumptions.isEmpty ? "" : "; assumed: " + s.provenance.assumptions.joined(separator: "; "))
             }.joined(separator: " | ")))
         }

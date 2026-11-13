@@ -18,17 +18,29 @@ struct SpecSource: Identifiable, Equatable {
     let choices: [SpectrumChoice]
     /// The id of the choice shown.
     var chosen: String
+    /// What the person said of it that its file does not say, or says
+    /// otherwise (plan 59 M4): kept with the project, laid over every choice.
+    var facts: SourceFacts
+    /// Who said each fact: the person, or an assistant, its author (2026-11-12).
+    var factsBy: [SourceFacts.Name: MadeBy] = [:]
 
-    init(url: URL, identity: String, choices: [SpectrumChoice], id: UUID = UUID()) {
+    init(url: URL, identity: String, choices: [SpectrumChoice], facts: SourceFacts = SourceFacts(), id: UUID = UUID()) {
         self.id = id
         self.url = url
         self.identity = identity
         self.choices = choices
+        self.facts = facts
         chosen = choices.first?.id ?? ""
     }
 
     var choice: SpectrumChoice? { choices.first { $0.id == chosen } ?? choices.first }
-    var spectrum: Spectrum1D? { choice?.spectrum }
+    /// The spectrum shown, as the file reads.
+    var asRead: Spectrum1D? { choice?.spectrum }
+    /// The spectrum shown, what the person said laid over it: what the plot
+    /// draws and a run sends.
+    var spectrum: Spectrum1D? { asRead?.saying(facts) }
+    /// Each of its facts and whose it is: read, taken, said or overridden.
+    var shownFacts: [SourceFacts.Shown] { asRead.map { SourceFacts.shown($0, said: facts, by: factsBy) } ?? [] }
 
     /// What the person reads: the object when the header names it, else the file.
     var title: String { spectrum?.observation.object ?? url.lastPathComponent }

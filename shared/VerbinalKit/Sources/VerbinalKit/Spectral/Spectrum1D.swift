@@ -56,9 +56,15 @@ public struct Spectrum1D: Sendable, Equatable {
     /// must not be corrected again.
     public struct FrameCorrection: Sendable, Equatable {
         public let frame: String
-        /// m/s.
-        public let velocity: Double
-        public init(frame: String, velocity: Double) { self.frame = frame; self.velocity = velocity }
+        /// m/s; nil when not known — a frame the person said, with no number.
+        public let velocity: Double?
+        public init(frame: String, velocity: Double?) { self.frame = frame; self.velocity = velocity }
+
+        /// "heliocentric -24.324 km/s"; the frame alone when its velocity is not known.
+        public func said(_ separator: String = " ") -> String {
+            guard let velocity else { return frame }
+            return "\(frame)\(separator)\((velocity / 1000).formatted(.number.precision(.fractionLength(3)))) km/s"
+        }
     }
 
     /// What is known of the observation, from its header.
@@ -74,6 +80,10 @@ public struct Spectrum1D: Sendable, Equatable {
         public var telescope: String?
         public var resolvingPower: Double?
         public var exposure: Double?
+        /// The temperature scale a radio spectrum's K are on — "TA*", the
+        /// corrected antenna temperature; "TMB", the main-beam one — as
+        /// `TEMPSCAL` says (plan 61).
+        public var temperatureScale: String?
         public var frameCorrection: FrameCorrection?
         /// Where it was observed: geodetic degrees, east positive, and
         /// metres, when the header says.
@@ -81,6 +91,15 @@ public struct Spectrum1D: Sendable, Equatable {
         public var siteLongitude: Double?
         public var siteElevation: Double?
         public init() {}
+
+        /// Whether a barycentric correction can be had for it: already in a
+        /// frame, or its time (to the second, not only the day), position and
+        /// observatory are known — as the recipes' `frames` asks.
+        public var canBeInAFrame: Bool {
+            if frameCorrection != nil { return true }
+            let timed = mjd != nil || (dateObs?.contains("T") ?? false)
+            return timed && rightAscension != nil && declination != nil && siteLatitude != nil && siteLongitude != nil
+        }
 
         /// What an analysis is told of it, as a table's meta: when, where,
         /// and the frame its axis is already in. Only what is known.
@@ -113,12 +132,20 @@ public struct Spectrum1D: Sendable, Equatable {
         public let detail: String
         /// What was not in the file and was taken: "nm — ESPaDOnS (Upena) writes nm".
         public let assumptions: [String]
-        public init(reader: String, hdu: Int?, detail: String, assumptions: [String] = []) {
+        /// The facts the file did not say and the reader took, each with why —
+        /// each also among the assumptions (plan 59 M4): what the person may say otherwise.
+        public let taken: [SourceFacts.Name: String]
+        public init(reader: String, hdu: Int?, detail: String, assumptions: [String] = [],
+                    taken: [SourceFacts.Name: String] = [:]) {
             self.reader = reader
             self.hdu = hdu
             self.detail = detail
             self.assumptions = assumptions
+            self.taken = taken
         }
+
+        /// The file named no spectral unit: the one it is in was guessed.
+        public var guessedSpectralUnit: Bool { taken[.spectralUnit] != nil }
     }
 
     public let spectralUnit: SpectralUnit
