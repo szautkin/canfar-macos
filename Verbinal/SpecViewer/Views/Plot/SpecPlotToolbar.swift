@@ -233,12 +233,22 @@ struct SpecPlotToolbar: View {
             ForEach(SpecDisplay.spectralUnits, id: \.id) { unit in
                 Button { model.setSpectralUnit(unit) } label: { check(model.display.spectralUnit != nil && model.shownSpectralUnit == unit, unit.label) }
             }
+            // From the rest the file names, in its convention and frames (plan 64).
+            let velocities = model.velocityChoices
+            if !velocities.isEmpty {
+                Divider()
+                Section("Velocity") {
+                    ForEach(velocities, id: \.id) { unit in
+                        Button { model.setSpectralUnit(unit) } label: { check(model.display.spectralUnit == unit, SpecAxisNames.menuLabel(unit)) }
+                    }
+                }
+            }
         } label: {
             Text(model.shownSpectralUnit?.label ?? "—")
         }
         .fixedSize()
         .accessibilityLabel(Text("Spectral unit"))
-        .help(Text("The spectral axis's unit"))
+        .help(Text(model.shownSpectralUnit.map(SpecAxisNames.title) ?? String(localized: "The spectral axis's unit")))
         .pointable("spec.spectralUnit")
     }
 
@@ -260,9 +270,17 @@ struct SpecPlotToolbar: View {
         // A disabled menu says why and what to do (plan 59 3.2, U8): on the container, as a disabled control says nothing.
         .padding(1)
         .contentShape(Rectangle())
-        .help(model.fluxUnitChoices.count < 2
-              ? Text("This flux is \(model.shownFluxUnit?.label ?? "relative"): it has no physical unit to be shown in another. A calibrated spectrum can be.")
-              : Text("The flux axis's unit"))
+        .help(Text(Self.fluxHelp(model.shownFluxUnit, convertible: model.fluxUnitChoices.count >= 2)))
+    }
+
+    /// What the flux menu says: its unit, or why it offers no other — a
+    /// relative flux has no physical unit; a temperature is no flux (plan 64).
+    static func fluxHelp(_ unit: FluxUnit?, convertible: Bool) -> String {
+        if convertible { return String(localized: "The flux axis's unit") }
+        if let unit, unit.isTemperature {
+            return String(localized: "A temperature in \(unit.label): it is not shown as a flux, which would need the telescope's beam and efficiencies.")
+        }
+        return String(localized: "This flux is \(unit?.label ?? "relative"): it has no physical unit to be shown in another. A calibrated spectrum can be.")
     }
 
     @ViewBuilder

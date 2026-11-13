@@ -41,6 +41,8 @@ public enum SpectralDimension: String, Sendable, Codable, CaseIterable {
     case energy
     /// Base: per metre.
     case wavenumber
+    /// Base: metres per second, from a rest (plan 64): a `SpectralUnit.Velocity`.
+    case velocity
 }
 
 /// A unit of a spectral axis.
@@ -52,12 +54,57 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     public let dimension: SpectralDimension
     /// One of this unit in its dimension's base: `nm` is 1e-9 (metres).
     public let factorFromBase: Double
+    /// For a velocity: what it is a velocity from, how, and in which frame.
+    public let velocity: Velocity?
 
     public init(id: String, label: String, dimension: SpectralDimension, factorFromBase: Double) {
         self.id = id
         self.label = label
         self.dimension = dimension
         self.factorFromBase = factorFromBase
+        self.velocity = nil
+    }
+
+    /// A velocity axis's reference (plan 64): a line's rest wavelength (in
+    /// vacuum, metres), the convention its velocities are in, and the frame —
+    /// the file's own (offset 0) or another, `offset` m/s added to the file
+    /// frame's velocity (LSRK: `RestFrames.lsrkCorrection`).
+    public struct Velocity: Sendable, Hashable, Codable {
+        public let rest: Double
+        public let convention: VelocityConvention
+        public let offset: Double
+        public let frame: String
+
+        public init(rest: Double, convention: VelocityConvention, offset: Double, frame: String) {
+            self.rest = rest
+            self.convention = convention
+            self.offset = offset
+            self.frame = frame
+        }
+    }
+
+    /// km/s from `velocity`'s rest, in its convention and frame. Its id holds
+    /// all of it, so a unit kept by its id reads back as the same unit.
+    public static func velocity(_ velocity: Velocity) -> SpectralUnit {
+        let id = ["kms", velocity.convention.rawValue, velocity.frame, String(velocity.rest), String(velocity.offset)]
+            .joined(separator: "|")
+        return SpectralUnit(id: id, label: "km/s", velocity: velocity)
+    }
+
+    private init(id: String, label: String, velocity: Velocity) {
+        self.id = id
+        self.label = label
+        self.dimension = .velocity
+        self.factorFromBase = 1000
+        self.velocity = velocity
+    }
+
+    /// A velocity unit from its id; nil for any other text.
+    static func velocity(id: String) -> SpectralUnit? {
+        let parts = id.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 5, parts[0] == "kms", let convention = VelocityConvention(rawValue: parts[1]), !parts[2].isEmpty,
+              let rest = Double(parts[3]), rest > 0, rest.isFinite, let offset = Double(parts[4]), offset.isFinite else { return nil }
+        return .velocity(.init(rest: rest, convention: convention, offset: offset, frame: parts[2]))
     }
 
     // Wavelength (base: metres)
@@ -97,7 +144,8 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     /// The one text Verbinal writes for this unit (plan 59 1.1), by what it
     /// is: astropy and this kit read it back as the same unit.
     public var machine: String {
-        switch id {
+        if velocity != nil { return "km / s" }
+        return switch id {
         case "a": "Angstrom"
         case "um": "um"
         case "hz": "Hz"
@@ -122,7 +170,7 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     }
 
     public static func unit(withID id: String) -> SpectralUnit? {
-        all.first { $0.id == id.lowercased() }
+        velocity(id: id) ?? all.first { $0.id == id.lowercased() }
     }
 
     /// The unit a FITS or VO file names ("Angstroms", "um", "GHz", "cm-1",
@@ -162,6 +210,12 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     /// `value` of this unit as a wavelength in metres; nil when it is no
     /// place on the spectrum (zero, negative, not finite).
     public func metres(_ value: Double, constants: PhysicalConstants = .codata2018) -> Double? {
+        if let velocity {
+            // Any velocity is a place on the axis, below zero too.
+            guard value.isFinite else { return nil }
+            return Doppler.wavelength(velocity: value * factorFromBase - velocity.offset, rest: velocity.rest,
+                                      convention: velocity.convention, constants: constants)
+        }
         guard value.isFinite, value > 0 else { return nil }
         let base = value * factorFromBase
         switch dimension {
@@ -169,6 +223,7 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
         case .frequency: return constants.speedOfLight / base
         case .energy: return constants.planck * constants.speedOfLight / (base * constants.electronVolt)
         case .wavenumber: return 1 / base
+        case .velocity: return nil
         }
     }
 
@@ -181,6 +236,10 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
         case .frequency: base = constants.speedOfLight / metres
         case .energy: base = constants.planck * constants.speedOfLight / (constants.electronVolt * metres)
         case .wavenumber: base = 1 / metres
+        case .velocity:
+            guard let velocity, let v = Doppler.velocity(observed: metres, rest: velocity.rest, convention: velocity.convention,
+                                                         constants: constants) else { return nil }
+            base = v + velocity.offset
         }
         return base / factorFromBase
     }
@@ -189,7 +248,7 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     public static func convert(_ value: Double, from: SpectralUnit, to: SpectralUnit,
                                constants: PhysicalConstants = .codata2018) -> Double? {
         if from == to { return value.isFinite ? value : nil }
-        if from.dimension == to.dimension {
+        if from.dimension == to.dimension, from.velocity == nil, to.velocity == nil {
             guard value.isFinite else { return nil }
             return value * from.factorFromBase / to.factorFromBase
         }

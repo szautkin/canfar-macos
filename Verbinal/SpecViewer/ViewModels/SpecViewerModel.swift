@@ -32,7 +32,12 @@ final class SpecViewerModel {
     }
     var selectedID: SpecSource.ID? {
         didSet {
-            if selectedID != oldValue { display.xRange = nil; display.yRange = nil; display.band = nil; refreshPlot() }
+            if selectedID != oldValue {
+                display.xRange = nil; display.yRange = nil; display.band = nil
+                // A velocity is of one spectrum's rest: not shown on another it is not of (plan 64).
+                if let unit = display.spectralUnit, unit.dimension == .velocity, !velocityChoices.contains(unit) { display.spectralUnit = nil }
+                refreshPlot()
+            }
             projectMayHaveChanged()
         }
     }
@@ -371,10 +376,32 @@ final class SpecViewerModel {
         return .make(lists: display.lineLists, redshift: display.redshift, medium: medium, unit: unit)
     }
 
-    /// The band selected, in the unit shown, as a run takes it.
+    /// The band selected, as a run takes it: in the unit runs are set up in.
     var selectedBand: AnalysisBand? {
-        guard let band = display.band, let unit = shownSpectralUnit else { return nil }
-        return AnalysisBand(lower: band.lowerBound, upper: band.upperBound, unit: unit.machine)
+        guard let band = display.band, let range = inRunUnit(band), let unit = runSpectralUnit else { return nil }
+        return AnalysisBand(lower: range.lowerBound, upper: range.upperBound, unit: unit.machine)
+    }
+
+    /// The unit a run is set up in — its band, its spectral parameters, the
+    /// form's fields: the unit shown, but on a velocity axis the spectrum's
+    /// own, as a velocity is of one rest and a run keeps no rest (plan 64 D6).
+    var runSpectralUnit: SpectralUnit? {
+        guard let shown = shownSpectralUnit else { return nil }
+        return shown.dimension == .velocity ? selected?.spectrum?.spectralUnit : shown
+    }
+
+    /// `range` of the axis shown, in the unit runs are set up in.
+    func inRunUnit(_ range: ClosedRange<Double>) -> ClosedRange<Double>? {
+        guard let shown = shownSpectralUnit, let unit = runSpectralUnit else { return nil }
+        guard let a = SpectralUnit.convert(range.lowerBound, from: shown, to: unit),
+              let b = SpectralUnit.convert(range.upperBound, from: shown, to: unit) else { return nil }
+        return min(a, b)...max(a, b)
+    }
+
+    /// The velocity axes the selected spectrum can be shown on (plan 64):
+    /// from the rest its file names, in its convention and frames.
+    var velocityChoices: [SpectralUnit] {
+        selected?.spectrum.map(SpectralUnit.velocityChoices(for:)) ?? []
     }
 
     /// The units the selected spectrum is shown in.

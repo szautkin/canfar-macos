@@ -163,14 +163,7 @@ struct SpecPhotometryPlot: View {
         return below
     }
 
-    static func axisTitle(_ unit: SpectralUnit) -> String {
-        switch unit.dimension {
-        case .wavelength: String(localized: "Wavelength (\(unit.label))")
-        case .frequency: String(localized: "Frequency (\(unit.label))")
-        case .energy: String(localized: "Energy (\(unit.label))")
-        case .wavenumber: String(localized: "Wavenumber (\(unit.label))")
-        }
-    }
+    static func axisTitle(_ unit: SpectralUnit) -> String { SpecAxisNames.title(unit) }
 }
 
 /// An image, until photometry mode's image pane draws it (5.1): what it is,

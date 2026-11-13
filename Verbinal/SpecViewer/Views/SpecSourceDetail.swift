@@ -72,7 +72,11 @@ struct SpecSourceDetail<Extra: View>: View {
             if let range = spectrum.spectralRange {
                 row("Range", "\(range.lowerBound.formatted(.number.precision(.significantDigits(6))))–\(range.upperBound.formatted(.number.precision(.significantDigits(6)))) \(spectrum.spectralUnit.label)")
             }
-            row("Flux", spectrum.fluxUnitText.map { "\(spectrum.fluxUnit.label) (\($0))" } ?? spectrum.fluxUnit.label)
+            row("Flux", spectrum.fluxUnitText.flatMap { $0 == spectrum.fluxUnit.label ? nil : "\(spectrum.fluxUnit.label) (\($0))" }
+                ?? spectrum.fluxUnit.label)
+            // A radio line, and the rest a velocity axis is from (plan 64).
+            if let line = o.line { row("Line", line) }
+            if let rest = Self.rest(o) { row("Rest", rest) }
             row("Uncertainty", spectrum.hasUncertainty ? String(localized: "From the file") : String(localized: "None in the file"))
             if let instrument = o.instrument { row("Instrument", [o.telescope, instrument].compactMap { $0 }.joined(separator: " · ")) }
             if let date = o.dateObs { row("Observed", date) }
@@ -80,6 +84,13 @@ struct SpecSourceDetail<Extra: View>: View {
         }
         .font(.callout)
         .textSelection(.enabled)
+    }
+
+    /// The rest the file names: "230.538 GHz", "656.461 nm".
+    static func rest(_ o: Spectrum1D.Observation) -> String? {
+        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...9)).grouping(.never)
+        if let hz = o.restFrequency { return "\((hz / 1e9).formatted(f)) GHz" }
+        return o.restWavelength.map { "\(($0 * 1e9).formatted(f)) nm" }
     }
 
     private func row(_ label: LocalizedStringKey, _ value: String) -> some View {

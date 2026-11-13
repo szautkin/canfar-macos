@@ -178,6 +178,9 @@ final class SpecExportTests: XCTestCase {
         XCTAssertEqual(SpecPlotFrame.temperatureName("TMB"), "Main-beam temperature Tmb")
         XCTAssertEqual(SpecPlotFrame.temperatureName("TR*"), "Radiation temperature TR*")
         XCTAssertEqual(SpecPlotFrame.temperatureName(nil), "Temperature", "a scale the file does not say is not guessed")
+        // Its flux menu said it had "no physical unit": K is one, and no flux (seen on screen, 2026-11-13).
+        let help = SpecPlotToolbar.fluxHelp(try XCTUnwrap(FluxUnit.parse("K")), convertible: false)
+        XCTAssertTrue(help.hasPrefix("A temperature in K") && !help.contains("no physical unit"), help)
     }
 
     func testAnAssistantsExportWaitsAndWritesWhatItSays() async throws {

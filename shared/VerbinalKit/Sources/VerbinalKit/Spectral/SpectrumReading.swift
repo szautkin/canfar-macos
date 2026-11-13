@@ -210,15 +210,21 @@ enum SpectrumHeader {
         o.mjd = number("MJD-OBS", "MJD_OBS", "EXPSTART")
         o.exposure = number("EXPTIME", "EXPOSURE")
         o.temperatureScale = first("TEMPSCAL")
+        o.restFrequency = number("RESTFRQ", "RESTFREQ").flatMap { $0 > 0 ? $0 : nil }
+        o.restWavelength = number("RESTWAV", "RESTWAVE").flatMap { $0 > 0 ? $0 : nil }
+        o.velocityConvention = first("DOPPLER", "VELDEF").flatMap(VelocityConvention.init(doppler:))
+        o.sourceFrame = first("SSYSSRC")
+        let line = [first("MOLECULE"), first("TRANSITI")].compactMap { $0 }.joined(separator: " ")
+        o.line = line.isEmpty ? nil : line
         // Only keywords east-positive by definition or by their header's word:
         // SITELONG is west-positive at some observatories.
         o.siteLatitude = number("LATITUDE", "OBSGEO-B")
         o.siteLongitude = number("LONGITUD", "LONGITUDE", "OBSGEO-L")
         o.siteElevation = number("ALTITUDE", "OBSGEO-H")
-        if let ra = first("RA_TARG", "RA", "OBJRA") {
+        if let ra = first("RA_TARG", "RA", "OBJRA", "OBSRA") {
             o.rightAscension = Double(ra) ?? Sexagesimal.rightAscension(ra)
         }
-        if let dec = first("DEC_TARG", "DEC", "OBJDEC") {
+        if let dec = first("DEC_TARG", "DEC", "OBJDEC", "OBSDEC") {
             o.declination = Double(dec) ?? Sexagesimal.declination(dec)
         }
         o.resolvingPower = number("SPECRES", "RESOLUTN") ?? first("INSTMODE").flatMap(resolvingPower(in:))

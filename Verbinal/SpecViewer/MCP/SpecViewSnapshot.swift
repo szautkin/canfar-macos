@@ -65,6 +65,34 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let lineLists: [String]
         let redshift: Double
         let lineMedium: String
+        /// The velocity axis shown (plan 64): its convention, frame, rest and,
+        /// for a frame other than the file's, what was added to the file's velocities.
+        var velocityAxis: VelocityAxis?
+        /// The velocity axes the selected spectrum can be shown on, by the
+        /// words set_spec_view's `spectralUnit` takes: "km/s radio LSRK".
+        var velocityAxes: [String] = []
+    }
+
+    struct VelocityAxis: Encodable, Sendable, Equatable {
+        let convention: String
+        let frame: String
+        let rest: String
+        let offsetKms: Double
+
+        init?(_ unit: SpectralUnit?) {
+            guard let v = unit?.velocity else { return nil }
+            let c = PhysicalConstants.codata2018.speedOfLight
+            convention = v.convention.rawValue
+            frame = v.frame
+            rest = v.convention == .radio ? "\(c / v.rest / 1e9) GHz" : "\(v.rest * 1e9) nm"
+            offsetKms = v.offset / 1000
+        }
+    }
+
+    /// A velocity axis by the words a tool names it with: "km/s radio LSRK".
+    static func velocityName(_ unit: SpectralUnit) -> String {
+        guard let v = unit.velocity else { return unit.label }
+        return "km/s \(v.convention.rawValue) \(v.frame)"
     }
 
     struct MarkFilter: Encodable, Sendable { let text: String; let kind: String; let author: String; let active: Bool }
@@ -109,7 +137,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let factsBy: [String: String]
         let points: [Point]
     }
-    let display: Display
+    var display: Display
     let marks: Marks?
 
     @MainActor
@@ -144,6 +172,8 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
                                                  author: d.markFilter.author.rawValue, active: d.markFilter.isActive),
                           lineLists: d.lineLists, redshift: d.redshift,
                           lineMedium: SpecLineOverlay.medium(chosen: d.lineMedium, file: model.selected?.spectrum?.medium).rawValue)
+        display.velocityAxis = VelocityAxis(model.shownSpectralUnit)
+        display.velocityAxes = model.velocityChoices.map(Self.velocityName)
         marks = actions.map { a in
             let list = a.list
             return Marks(total: list.all.count, shown: list.shown.count, selected: a.selected)

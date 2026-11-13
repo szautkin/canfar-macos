@@ -207,9 +207,17 @@ extension AppState {
             changes.append { model.choose(choice, of: source.id) }
         }
         if let text = args.spectralUnit {
-            if Self.isFile(text) { changes.append { model.setSpectralUnit(nil) } } else {
+            if Self.isFile(text) { changes.append { model.setSpectralUnit(nil) } } else if let velocity = Self.velocityWords(text) {
+                // A velocity axis, by its words (plan 64): of those the spectrum offers.
+                let offered = source.spectrum.map(SpectralUnit.velocityChoices(for:)) ?? []
+                guard let unit = offered.first(where: { velocity.matches($0) }) else {
+                    return offered.isEmpty ? "\(source.title) offers no velocity axis: its file names no rest, or its wavelengths are in air"
+                        : "No velocity axis “\(text)”: \(offered.map(SpecViewSnapshot.velocityName).joined(separator: ", "))"
+                }
+                changes.append { model.setSpectralUnit(unit) }
+            } else {
                 guard let unit = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
-                    return "“\(text)” is no spectral unit: one of \(SpectralUnit.all.map(\.label).joined(separator: ", ")), or \"file\""
+                    return "“\(text)” is no spectral unit: one of \(SpectralUnit.all.map(\.label).joined(separator: ", ")), a velocity axis (get_spec_view's velocityAxes), or \"file\""
                 }
                 changes.append { model.setSpectralUnit(unit) }
             }
@@ -288,6 +296,29 @@ extension AppState {
             let state = self
             return await MainActor.run { state?.specViewer.display.lineLists ?? [] }
         }
+    }
+
+    /// A velocity axis named by its words — "km/s radio LSRK", or a velocity
+    /// unit's id — what each word asks of it; nil for any other unit.
+    struct VelocityWords {
+        let id: String?
+        let words: Set<String>
+
+        func matches(_ unit: SpectralUnit) -> Bool {
+            guard let v = unit.velocity else { return false }
+            if let id { return unit.id == id }
+            let known: Set<String> = [v.convention.rawValue, v.frame.lowercased()]
+            return words.isSubset(of: known)
+        }
+    }
+
+    static func velocityWords(_ text: String) -> VelocityWords? {
+        if SpectralUnit.unit(withID: text)?.velocity != nil { return VelocityWords(id: text, words: []) }
+        let lower = text.lowercased()
+        guard lower.contains("km/s") || lower.contains("velocity") else { return nil }
+        let words = lower.split(whereSeparator: { " ,;·—-".contains($0) }).map(String.init)
+            .filter { !["km/s", "velocity", "in", "the"].contains($0) }
+        return VelocityWords(id: nil, words: Set(words))
     }
 
     private func hasSpecViewChange(_ a: SpecViewerTools.SetArgs) -> Bool {

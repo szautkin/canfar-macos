@@ -132,7 +132,7 @@ enum SpecViewerTools {
               "properties": {
                 \#(sourceSchema),
                 "choice": { "type": "string" },
-                "spectralUnit": { "type": "string" },
+                "spectralUnit": { "type": "string", "description": "A unit's label (nm, Å, GHz…), \"file\", or a velocity axis by its words — \"km/s radio LSRK\" — of those get_spec_view's velocityAxes offers: from the rest the file names, in a convention and a frame. A run's band and a mark keep the spectrum's own unit." },
                 "fluxUnit": { "type": "string" },
                 "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
                 "fit": { "type": "boolean" },

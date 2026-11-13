@@ -32,13 +32,14 @@ public struct Spectrum1D: Sendable, Equatable {
 
         /// The points with a place on the spectrum, in ascending order; nil
         /// when none has. Flux and the rest must be as long as `spectral`.
+        /// `anyValue`: a velocity axis's (plan 64), where a place below zero is a place.
         public static func make(spectral: [Double], flux: [Double], uncertainty: [Double]? = nil,
-                                extra: [String: [Double]] = [:], label: String? = nil) -> Segment? {
+                                extra: [String: [Double]] = [:], label: String? = nil, anyValue: Bool = false) -> Segment? {
             let n = spectral.count
             guard n > 0, flux.count == n, uncertainty?.count ?? n == n, extra.values.allSatisfy({ $0.count == n }) else {
                 return nil
             }
-            let kept = spectral.indices.filter { spectral[$0].isFinite && spectral[$0] > 0 }
+            let kept = spectral.indices.filter { spectral[$0].isFinite && (anyValue || spectral[$0] > 0) }
             guard !kept.isEmpty else { return nil }
             let ascending = zip(kept, kept.dropFirst()).allSatisfy { spectral[$0] < spectral[$1] }
             let order = ascending ? kept : kept.sorted { spectral[$0] < spectral[$1] }
@@ -84,6 +85,16 @@ public struct Spectrum1D: Sendable, Equatable {
         /// corrected antenna temperature; "TMB", the main-beam one — as
         /// `TEMPSCAL` says (plan 61).
         public var temperatureScale: String?
+        /// A velocity axis's reference, as the file says it (plan 64): the
+        /// line's rest frequency (Hz, `RESTFRQ`) or rest wavelength (m,
+        /// `RESTWAV`), the convention its observatory used (`DOPPLER`, or a
+        /// velocity axis's own), the frame the source's velocity is quoted in
+        /// (`SSYSSRC`), and the line (`MOLECULE` and `TRANSITI`).
+        public var restFrequency: Double?
+        public var restWavelength: Double?
+        public var velocityConvention: VelocityConvention?
+        public var sourceFrame: String?
+        public var line: String?
         public var frameCorrection: FrameCorrection?
         /// Where it was observed: geodetic degrees, east positive, and
         /// metres, when the header says.
@@ -219,7 +230,7 @@ public struct Spectrum1D: Sendable, Equatable {
                 }
             }
             guard let made = Segment.make(spectral: spectral, flux: flux, uncertainty: sigma, extra: segment.extra,
-                                          label: segment.label) else { return nil }
+                                          label: segment.label, anyValue: newSpectral.dimension == .velocity) else { return nil }
             converted.append(made)
         }
         return Spectrum1D(spectralUnit: newSpectral, fluxUnit: newFlux, fluxUnitText: nil, medium: medium,

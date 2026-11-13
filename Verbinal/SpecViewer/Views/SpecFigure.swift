@@ -88,6 +88,9 @@ struct SpecFigure: View {
         if let date = o.dateObs { legend.append((String(localized: "Observed"), date)) }
         if let r = o.resolvingPower { legend.append((String(localized: "Resolving power"), "R = \(Int(r).formatted())")) }
         legend.append((String(localized: "Wavelengths"), spectrum.medium.said))
+        // A velocity axis says what it is from; a radio line, which it is (plan 64).
+        if let reference = SpecAxisNames.reference(spectrum.spectralUnit) { legend.append((String(localized: "Velocity"), reference)) }
+        if let line = o.line { legend.append((String(localized: "Line"), line)) }
         if let frame = o.frameCorrection {
             legend.append((String(localized: "Already corrected"), frame.said(", ")))
         }

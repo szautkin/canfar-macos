@@ -24,6 +24,15 @@ public enum VelocityConvention: String, Sendable, Codable, CaseIterable {
             self = .relativistic
         } else { return nil }
     }
+
+    /// The convention a header's `DOPPLER` (or `VELDEF`) names: "radio",
+    /// "optical", "relativistic", or their FITS spellings; nil for another.
+    public init?(doppler: String) {
+        let t = doppler.trimmingCharacters(in: .whitespaces).uppercased()
+        if t.hasPrefix("RADI") || t.hasPrefix("VRAD") { self = .radio } else if t.hasPrefix("OPTI") || t.hasPrefix("VOPT") || t == "Z" {
+            self = .optical
+        } else if t.hasPrefix("RELA") || t.hasPrefix("VELO") { self = .relativistic } else { return nil }
+    }
 }
 
 /// Velocities and redshifts from wavelengths, and back. Wavelengths in

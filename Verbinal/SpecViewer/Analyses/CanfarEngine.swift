@@ -260,6 +260,16 @@ final class CanfarEngine: AnalysisEngine {
               let from = SpectralUnit.parse(band.unit) ?? SpectralUnit.unit(withID: band.unit), from != unit else {
             return call.parameters
         }
+        return spectralParameters(call.parameters, of: call.descriptor, from: from, to: unit)
+    }
+
+    /// `parameters` with those `descriptor` gives on the spectral axis (a
+    /// line's starting centres) converted from `from` to `unit`; the others
+    /// as they are. The one rule for a run's data unit and a velocity axis's
+    /// (plan 64).
+    static func spectralParameters(_ given: [String: JSONValue], of descriptor: AnalysisDescriptor,
+                                   from: SpectralUnit, to unit: SpectralUnit) -> [String: JSONValue] {
+        guard from != unit else { return given }
         func converted(_ value: JSONValue) -> JSONValue {
             let number: Double
             switch value {
@@ -269,8 +279,8 @@ final class CanfarEngine: AnalysisEngine {
             }
             return SpectralUnit.convert(number, from: from, to: unit).map { .double($0) } ?? value
         }
-        var parameters = call.parameters
-        for parameter in call.descriptor.parameters {
+        var parameters = given
+        for parameter in descriptor.parameters {
             guard let value = parameters[parameter.name] else { continue }
             switch parameter.kind {
             case .number(.spectral, _, _):

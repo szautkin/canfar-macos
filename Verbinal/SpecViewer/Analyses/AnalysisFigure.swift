@@ -270,13 +270,10 @@ struct AnalysisFigure: View {
 
     /// "Wavelength (Å)", "Frequency (GHz)": the axis by what its unit measures.
     static func axisTitle(_ unit: String) -> String {
-        guard let parsed = SpectralUnit.parse(unit) else { return String(localized: "Spectral axis (\(unit))") }
-        switch parsed.dimension {
-        case .wavelength: return String(localized: "Wavelength (\(parsed.label))")
-        case .frequency: return String(localized: "Frequency (\(parsed.label))")
-        case .energy: return String(localized: "Energy (\(parsed.label))")
-        case .wavenumber: return String(localized: "Wavenumber (\(parsed.label))")
+        guard let parsed = SpectralUnit.parse(unit) ?? SpectralUnit.unit(withID: unit) else {
+            return String(localized: "Spectral axis (\(unit))")
         }
+        return SpecAxisNames.title(parsed)
     }
 
     static func title(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor) -> String {

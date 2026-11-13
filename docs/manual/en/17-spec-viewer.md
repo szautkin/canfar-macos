@@ -109,6 +109,19 @@ Over the plot, the **Spectral unit** menu shows the axis in Å, nm, µm, cm⁻¹
 unit only changes what you see: measurements are made on the data in its own units. **±1σ** shows or
 hides the band of the file's uncertainty.
 
+When the file names a line's rest (a radio spectrum's `RESTFRQ`, or a `RESTWAV`), the menu's
+**Velocity** section shows the axis in km/s from it, as a radio astronomer reads a line:
+
+- in the radio or the optical convention, the one the observatory used (`DOPPLER`) first;
+- in the frame the file's axis is in, and in LSRK when that frame is barycentric or heliocentric and
+  the file gives the direction. LSRK is the Sun's 20 km/s toward 18h +30° (B1900), as astropy defines it.
+  The source's frame comes first when the file names it (`SSYSSRC`).
+
+The axis is named with its convention and frame, such as "Velocity, radio, LSRK (km/s)". A figure's
+legend gives the rest and the line (`MOLECULE`, `TRANSITI`). Wavelengths in air are not offered a
+velocity: against a vacuum rest they would be 82 km/s off. A band chosen, or a centre typed, on a
+velocity axis goes to a run in the spectrum's own unit, and a mark stays on its feature in any unit.
+
 ## Lines and redshift
 
 **Lines** over the plot lays known lines over the spectrum, from lists kept in Verbinal with their sources

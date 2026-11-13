@@ -76,6 +76,7 @@ public enum SpectrumTable {
         case .frequency: "frequency"
         case .energy: "energy"
         case .wavenumber: "wavenumber"
+        case .velocity: "velocity"
         }
     }
 

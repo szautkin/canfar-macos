@@ -126,6 +126,21 @@ et le menu **Unité de flux** affiche le flux dans toute unité vers laquelle il
 ou les magnitudes AB. Le choix d’une unité ne change que ce que vous voyez : les mesures se font sur les
 données dans leurs propres unités. **±1σ** affiche ou masque la bande de l’incertitude du fichier.
 
+Quand le fichier nomme le repos d’une raie (le `RESTFRQ` d’un spectre radio, ou un `RESTWAV`), la
+section **Vitesse** du menu affiche l’axe en km/s à partir de lui, comme un radioastronome lit une raie :
+
+- dans la convention radio ou optique, celle qu’a utilisée l’observatoire (`DOPPLER`) en premier ;
+- dans le référentiel de l’axe du fichier, et en LSRK quand ce référentiel est barycentrique ou
+  héliocentrique et que le fichier donne la direction. Le LSRK est le mouvement du Soleil de 20 km/s
+  vers 18 h +30° (B1900), comme le définit astropy. Le référentiel de la source vient en premier quand
+  le fichier le nomme (`SSYSSRC`).
+
+L’axe est nommé avec sa convention et son référentiel, par exemple « Vitesse, radio, LSRK (km/s) ». La
+légende d’une figure donne le repos et la raie (`MOLECULE`, `TRANSITI`). Des longueurs d’onde dans l’air
+ne reçoivent pas de vitesse : par rapport à un repos dans le vide, elles seraient décalées de 82 km/s.
+Une bande choisie, ou un centre saisi, sur un axe de vitesse va à une exécution dans l’unité propre du
+spectre, et une marque reste sur sa raie dans toute unité.
+
 ## Raies et décalage vers le rouge
 
 **Raies** au-dessus du graphique superpose au spectre des raies connues, tirées de listes gardées dans

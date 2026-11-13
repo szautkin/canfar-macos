@@ -247,6 +247,26 @@
         }
       }
     },
+    "%@ — %@, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ — %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "%@, %@, from %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@, depuis %3$@"
+          }
+        }
+      }
+    },
     "%@, its band tinted" : {
       "localizations" : {
         "fr" : {
@@ -470,6 +490,16 @@
         }
       }
     },
+    "A temperature in %@: it is not shown as a flux, which would need the telescope's beam and efficiencies." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une température en %@ : elle n’est pas affichée en flux, ce qui demanderait le lobe et les rendements du télescope."
+          }
+        }
+      }
+    },
     "AB magnitudes" : {
       "localizations" : {
         "fr" : {
@@ -640,6 +670,16 @@
         }
       }
     },
+    "as observed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tel qu’observé"
+          }
+        }
+      }
+    },
     "As Python" : {
       "localizations" : {
         "fr" : {
@@ -746,6 +786,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Barycentrique"
+          }
+        }
+      }
+    },
+    "barycentric" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "barycentrique"
           }
         }
       }
@@ -1516,6 +1566,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Héliocentrique"
+          }
+        }
+      }
+    },
+    "heliocentric" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "héliocentrique"
           }
         }
       }
@@ -2350,6 +2410,16 @@
         }
       }
     },
+    "optical" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "optique"
+          }
+        }
+      }
+    },
     "Orders alternate in blue and orange" : {
       "localizations" : {
         "fr" : {
@@ -2510,6 +2580,16 @@
         }
       }
     },
+    "radio" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "radio"
+          }
+        }
+      }
+    },
     "Ran with" : {
       "localizations" : {
         "fr" : {
@@ -2556,6 +2636,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recette"
+          }
+        }
+      }
+    },
+    "relativistic" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "relativiste"
           }
         }
       }
@@ -2616,6 +2706,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer…"
+          }
+        }
+      }
+    },
+    "Rest" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repos"
           }
         }
       }
@@ -3956,6 +4056,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vitesse"
+          }
+        }
+      }
+    },
+    "Velocity, %@, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse, %1$@, %2$@"
           }
         }
       }

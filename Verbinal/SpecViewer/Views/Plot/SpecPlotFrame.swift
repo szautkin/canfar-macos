@@ -111,14 +111,7 @@ struct SpecPlotFrame {
         }
     }
 
-    static func spectralName(_ unit: SpectralUnit) -> String {
-        switch unit.dimension {
-        case .wavelength: String(localized: "Wavelength")
-        case .frequency: String(localized: "Frequency")
-        case .energy: String(localized: "Energy")
-        case .wavenumber: String(localized: "Wavenumber")
-        }
-    }
+    static func spectralName(_ unit: SpectralUnit) -> String { SpecAxisNames.name(unit) }
 
     // MARK: - Data and pixels
 

@@ -251,7 +251,7 @@ struct AnalysisInspector: View {
             sourcesRow(descriptor, viewer, model)
             if descriptor.inputs.band != .none { bandRow(descriptor, viewer) }
             ForEach(descriptor.parameters, id: \.name) { parameter in
-                AnalysisParameterField(parameter: parameter, unit: viewer.shownSpectralUnit,
+                AnalysisParameterField(parameter: parameter, unit: viewer.runSpectralUnit,
                                        value: Binding(get: { model.value(of: parameter, in: descriptor.id) },
                                                       set: { model.set($0, for: parameter, in: descriptor.id) }),
                                        problem: problems[parameter.name],
@@ -534,15 +534,14 @@ struct AnalysisInspector: View {
         }
     }
 
-    /// The band's strongest departures, in the unit shown; nil without a
-    /// spectrum and a band.
+    /// The band's strongest departures, in the unit runs are set up in; nil
+    /// without a spectrum and a band.
     static func peaks(_ viewer: SpecViewerModel, count: Int) -> [Double]? {
-        guard let spectrum = viewer.selected?.spectrum, let band = viewer.display.band, let shown = viewer.shownSpectralUnit,
-              let range = try? CanfarEngine.range(of: AnalysisBand(lower: band.lowerBound, upper: band.upperBound,
-                                                                   unit: shown.machine),
-                                                  in: spectrum.spectralUnit) else { return nil }
+        // In the unit runs are set up in: the band's, which a velocity axis leaves to the spectrum's own (plan 64).
+        guard let spectrum = viewer.selected?.spectrum, let band = viewer.selectedBand, let unit = viewer.runSpectralUnit,
+              let range = try? CanfarEngine.range(of: band, in: spectrum.spectralUnit) else { return nil }
         let found = spectrum.strongestDepartures(in: range, count: count).compactMap {
-            SpectralUnit.convert($0, from: spectrum.spectralUnit, to: shown)
+            SpectralUnit.convert($0, from: spectrum.spectralUnit, to: unit)
         }
         return found.isEmpty ? nil : found
     }
