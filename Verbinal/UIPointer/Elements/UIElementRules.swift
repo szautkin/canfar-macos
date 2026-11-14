@@ -26,6 +26,8 @@ struct UIRawNode: Sendable, Equatable {
     var frame: CGRect = .zero
     var enabled: Bool = true
     var expanded: Bool? = nil
+    /// A menu's item ticked ✓: the one chosen.
+    var checked = false
     var handle: Int = -1
     var children: [UIRawNode] = []
 }
@@ -154,7 +156,7 @@ enum UIElementRules {
                 id: id, stable: draft.stableID != nil, kind: draft.kind, name: draft.name,
                 help: draft.help == draft.name ? nil : draft.help, enabled: draft.enabled, closed: draft.closed,
                 screen: window.screen, area: draft.area, item: draft.kind.holds ? nil : draft.item,
-                presents: draft.presents,
+                presents: draft.presents, checked: draft.checked,
                 frame: draft.frame.offsetBy(dx: -origin.x, dy: -origin.y),
                 visible: draft.inSight ? draft.visible.offsetBy(dx: -origin.x, dy: -origin.y) : .null,
                 window: window.index, handle: draft.handle, clips: draft.clips)
@@ -175,6 +177,7 @@ enum UIElementRules {
         var help: String?
         var enabled: Bool
         var closed: Bool
+        var checked = false
         var presents: String?
         var area: String?
         var item: String?
@@ -233,7 +236,8 @@ enum UIElementRules {
                 : presents.map { !shown.contains($0.lowercased()) } ?? (kind.opens && !open)
             let lent = node.role == "AXTextArea" ? holderName : nil
             drafts.append(Draft(kind: kind, stableID: tagged?.id, name: name ?? rowWords(node, kind: kind) ?? lent,
-                                help: clean(node.help), enabled: node.enabled, closed: closed, presents: presents,
+                                help: clean(node.help), enabled: node.enabled, closed: closed, checked: node.checked,
+                                presents: presents,
                                 area: area, item: item, frame: node.frame, visible: shows ? visible : .null, handle: node.handle,
                                 clips: clips, inSight: shows))
         }

@@ -329,6 +329,23 @@ final class UIElementRulesTests: XCTestCase {
         XCTAssertFalse(result.elements.contains { $0.kind == .menuItem && $0.name == "Normalized" })
     }
 
+    /// A menu's item says when it is the one chosen — its ✓ — so an
+    /// assistant reads which unit or smoothing is on, as the person sees it.
+    func testAMenuItemSaysWhenItIsChosen() {
+        var chosen = node("AXMenuItem", rect(270, 105, 150, 24), label: "km/s — radio, LSRK")
+        chosen.checked = true
+        let result = elements([
+            node("AXMenuButton", rect(270, 80, 20, 16), label: "Spectral unit",
+                 children: [node("AXMenu", rect(270, 105, 150, 50), children: [
+                    chosen, node("AXMenuItem", rect(270, 129, 150, 24), label: "GHz"),
+                 ])]),
+        ])
+        let items = result.elements.filter { $0.kind == .menuItem }
+        XCTAssertEqual(items.map(\.checked), [true, false])
+        XCTAssertEqual(UITargetView(items[0]).checked, true)
+        XCTAssertNil(UITargetView(items[1]).checked, "said only when chosen")
+    }
+
     /// A sheet is its own window: not walked as part of its parent's.
     func testASheetIsNotPartOfItsParent() {
         let result = elements([

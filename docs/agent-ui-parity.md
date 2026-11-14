@@ -25,6 +25,7 @@ every later agent is told; **read** = pure data.
 | One tool's description and full schema | `man` | read |
 | Copy text, or an observation's details | `copy_to_clipboard` | live |
 | Everything on screen — every control, list entry, text; what is scrolled away | `list_ui_targets` (`kind`, `includeScrolled`, `contains`, `window`) | read |
+| The ✓ on an open menu's chosen item (a unit, a smoothing, a line list) | `list_ui_targets` / `open_ui` `inside`: `checked: true` | read |
 | Point at a control, with a message (scrolled into view first) | `point_at_ui` | live |
 | Several hints at once: rings, bubbles, a numbered tour, the window dimmed | `show_ui_hints` | live |
 | Close a hint, or press Esc to close them all | `clear_ui_hints`; `hintsDismissed` in `list_events` | live |
@@ -166,6 +167,7 @@ every later agent is told; **read** = pure data.
 | The toolbar's Zoom Out / Zoom In, View ▸ Zoom In ⌘+ / Zoom Out ⌘− / Zoom to Fit ⌥⌘0 | `set_spec_view` `zoom` (in, out), `fit` | live |
 | ⌥-scroll the flux, Auto Flux | `set_spec_view` `fluxRange`, `autoFlux` | live |
 | The drag tool: Move · Select Band · Mark Line | `set_spec_view` `tool` (move, band, line) | live |
+| Smooth ▾ (None, Hanning, Boxcar 3/5/9, Gaussian FWHM 2/3/5/10 channels; plan 66 P3) | `set_spec_view` `smooth` (none, hanning, boxcar3…, gaussian2…); `get_spec_view` `display.smoothing`, `smoothed`; `get_spectrum` is as read | live |
 | Lines ▾ (the lists, Wavelengths air or vacuum, Hide Lines) and the z field | `list_line_lists`; `set_spec_view` `lineLists`, `redshift`, `lineMedium` | read / live |
 | Right-click a listed line ▸ Mark Hα Here | `annotate_spectrum` at its place (list_line_lists gives it), with its name | live |
 | ⌘-drag a band (or Select Band), Clear Band | `set_spec_view` `band`, `clearBand` | live |

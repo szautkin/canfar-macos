@@ -83,6 +83,8 @@ struct UIElement: Equatable, Sendable, Identifiable {
     /// The sheet or popover it opens, by that presentation's name
     /// (`opens`): `open_ui` presses it once, as the person's click would.
     var presents: String? = nil
+    /// A menu's item ticked ✓: the one chosen, as the person sees it.
+    var checked = false
     /// The whole element, and the part not clipped by a scroll area — both
     /// in its window's points, top-left origin. `visible` is null for an
     /// element scrolled out of sight.

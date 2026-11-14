@@ -180,12 +180,16 @@ extension AppState {
     func makeSetSpecViewTool() -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
         SpecViewerTools.set { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            return await MainActor.run {
-                if let problem = self.applySpecView(args) { return .failure(.invalidArgument(problem)) }
+            let problem: String? = await MainActor.run {
+                if let problem = self.applySpecView(args) { return problem }
                 if args.reveal == true { self.navigateTo(.specViewer) }
                 self.logSpec("set_spec_view", "Changed Spec Viewer's view")
-                return .success(self.specSnapshot())
+                return nil
             }
+            if let problem { return .failure(.invalidArgument(problem)) }
+            // Answered once what it changed is drawn: a picture taken straight after shows it (live, 2026-11-14).
+            await self.specViewer.plotDrawn()
+            return await MainActor.run { .success(self.specSnapshot()) }
         }
     }
 
@@ -296,6 +300,12 @@ extension AppState {
             changes.append { model.display.band = r }
         }
         if let show = args.showUncertainty { changes.append { model.display.showUncertainty = show } }
+        if let id = args.smooth {
+            guard let smoothing = SpectrumSmoothing(id: id) else {
+                return "smooth is one of \(SpectrumSmoothing.offered.map(\.id).joined(separator: ", "))"
+            }
+            changes.append { model.setSmoothing(smoothing) }
+        }
         switch args.zoom {
         case nil: break
         case "in": changes.append { model.zoomIn() }
@@ -379,7 +389,7 @@ extension AppState {
     }
 
     private func hasSpecViewChange(_ a: SpecViewerTools.SetArgs) -> Bool {
-        [a.spectralUnit, a.fluxUnit, a.zoom, a.stepMark, a.velocityFrom].contains { $0 != nil } || [a.range, a.fluxRange, a.band].contains { $0 != nil }
+        [a.spectralUnit, a.fluxUnit, a.zoom, a.stepMark, a.velocityFrom, a.smooth].contains { $0 != nil } || [a.range, a.fluxRange, a.band].contains { $0 != nil }
             || [a.fit, a.autoFlux, a.clearBand, a.showUncertainty].contains { $0 != nil }
     }
 

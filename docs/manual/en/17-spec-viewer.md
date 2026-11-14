@@ -147,6 +147,13 @@ Over the plot, the **Spectral unit** menu shows the axis in Å, nm, µm, cm⁻¹
 unit only changes what you see: measurements are made on the data in its own units. **±1σ** shows or
 hides the band of the file's uncertainty.
 
+**Smooth** draws the spectrum smoothed, to see a weak line through the noise: **Hanning** (¼ ½ ¼, the
+radio astronomer's three channels), a **Boxcar** of 3, 5 or 9 channels, or a **Gaussian** of FWHM 2, 3,
+5 or 10 channels. Each order of an echelle spectrum is smoothed on its own; a gap stays a gap, and at an
+edge the channels there are used. The ±1σ band and the cursor's σ and S/N are the smoothed spectrum's.
+The menu says the smoothing chosen, and a figure's legend says it ("Hanning-smoothed"). It is for the
+eye only: analyses, Export's data and the assistants' `get_spectrum` take the spectrum as read.
+
 When the file names a line's rest (a radio spectrum's `RESTFRQ`, or a `RESTWAV`), the menu's
 **Velocity** section shows the axis in km/s from it, as a radio astronomer reads a line:
 
@@ -227,7 +234,7 @@ FITS and Cube viewers do:
   figure has: the object, the instrument, the file and when the figure was made at the top; under it, a
   legend of what of the spectrum it is (the region and its range), the flux unit, the number of points,
   the date observed, the resolving power, air or vacuum, and the marks; and, for an echelle spectrum, how
-  many orders it shows, which alternate in colour; where the spectrum came from
+  many orders it shows, which alternate in colour; its smoothing, when it is smoothed; where the spectrum came from
   (CADC's observation, your storage or this Mac, and its program); and "Exported from Verbinal". An ECSV says
   where it came from in its header too. Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a
   transparent background the preview shows a checkerboard where the page will show through: Journal

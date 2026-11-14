@@ -492,13 +492,16 @@ final class SpecViewerModel {
             plotState = .none
             return
         }
-        if let plot, plot.sourceID == source.id, plot.choiceID == source.chosen,
-           plot.spectrum.spectralUnit == spectral, plot.spectrum.fluxUnit == flux { return }
-        let (sourceID, choiceID) = (source.id, source.chosen)
-        plotState = .preparing
+        let same = plot.map { $0.sourceID == source.id && $0.choiceID == source.chosen
+            && $0.spectrum.spectralUnit == spectral && $0.spectrum.fluxUnit == flux } ?? false
+        if same, plot?.smoothing == display.smoothing { return }
+        let (sourceID, choiceID, smoothing) = (source.id, source.chosen, display.smoothing)
+        // Smoothed otherwise, the plot on show stays until the new one is drawn: compared, never blanked.
+        if !same { plotState = .preparing }
         Task {
             let made = await Task.detached(priority: .userInitiated) {
-                SpecPlotData.make(spectrum, sourceID: sourceID, choiceID: choiceID, spectral: spectral, flux: flux)
+                SpecPlotData.make(spectrum, sourceID: sourceID, choiceID: choiceID, spectral: spectral, flux: flux,
+                                  smoothing: smoothing)
             }.value
             guard generation == plotGeneration else { return }
             plotState = made.map(PlotState.ready)
@@ -519,6 +522,14 @@ final class SpecViewerModel {
         display.xRange = convert(display.xRange)
         display.band = convert(display.band)
         display.spectralUnit = unit
+        refreshPlot()
+    }
+
+    /// Smooths what the plot draws (plan 66 P3), off the main actor: the
+    /// last choice wins. The spectrum, runs and exports stay as read.
+    func setSmoothing(_ smoothing: SpectrumSmoothing) {
+        guard smoothing != display.smoothing else { return }
+        display.smoothing = smoothing
         refreshPlot()
     }
 

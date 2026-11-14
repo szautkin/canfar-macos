@@ -53,6 +53,7 @@ struct SpecPlotToolbar: View {
             .disabled(!(model.selected?.spectrum?.hasUncertainty ?? false))
             .help(Text("Show the ±1σ band from the file's uncertainty"))
             .pointable("spec.uncertainty")
+        smoothMenu
         if (model.selected?.spectrum?.segments.count ?? 0) > 1 { ordersKey }
         linesMenu
         redshiftField
@@ -133,16 +134,43 @@ struct SpecPlotToolbar: View {
             .pointable("spec.help", opens: "How to Work the Plot")
     }
 
+    /// Smoothing for the eye (plan 66 P3): a weak line seen through the
+    /// noise. What is drawn only; the label says it is on.
+    private var smoothMenu: some View {
+        let on = model.display.smoothing
+        return Menu {
+            ForEach(SpectrumSmoothing.offered.prefix(2), id: \.id) { choice in
+                MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
+            }
+            Section("Boxcar") {
+                ForEach(SpectrumSmoothing.offered.filter { if case .boxcar = $0 { true } else { false } }, id: \.id) { choice in
+                    MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
+                }
+            }
+            Section("Gaussian") {
+                ForEach(SpectrumSmoothing.offered.filter { if case .gaussian = $0 { true } else { false } }, id: \.id) { choice in
+                    MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
+                }
+            }
+        } label: {
+            Text(on.short)
+        }
+        .fixedSize()
+        .accessibilityLabel(Text("Smoothing"))
+        .help(Text("Smooth what the plot draws, to see a weak line through the noise; σ is the smoothed one's. Runs and the data exported take the spectrum as read."))
+        .pointable("spec.smooth")
+    }
+
     /// The line lists laid over the spectrum, and air or vacuum (plan 55 tier 1.2).
     private var linesMenu: some View {
         let shown = model.display.lineLists
         let fileMedium = model.selected?.spectrum?.medium
         return Menu {
             ForEach(SpectralLineLists.all) { list in
-                Button {
+                MenuChoice(list.localizedTitle, on: shown.contains(list.id)) {
                     if shown.contains(list.id) { model.display.lineLists.removeAll { $0 == list.id } }
                     else { model.display.lineLists.append(list.id) }
-                } label: { check(shown.contains(list.id), list.localizedTitle) }
+                }
                 .help(Text(list.summary))
             }
             Divider()
@@ -227,11 +255,11 @@ struct SpecPlotToolbar: View {
     private var spectralMenu: some View {
         Menu {
             if let own = model.selected?.spectrum?.spectralUnit {
-                Button { model.setSpectralUnit(nil) } label: { check(model.shownSpectralUnit == own, String(localized: "\(own.label) — as the file")) }
+                MenuChoice(String(localized: "\(own.label) — as the file"), on: model.shownSpectralUnit == own) { model.setSpectralUnit(nil) }
             }
             Divider()
             ForEach(SpecDisplay.spectralUnits, id: \.id) { unit in
-                Button { model.setSpectralUnit(unit) } label: { check(model.display.spectralUnit != nil && model.shownSpectralUnit == unit, unit.label) }
+                MenuChoice(unit.label, on: model.display.spectralUnit != nil && model.shownSpectralUnit == unit) { model.setSpectralUnit(unit) }
             }
             // From the rest the file names, in its convention and frames (plan 64).
             let velocities = model.velocityChoices
@@ -239,7 +267,7 @@ struct SpecPlotToolbar: View {
                 Divider()
                 Section("Velocity") {
                     ForEach(velocities, id: \.id) { unit in
-                        Button { model.setSpectralUnit(unit) } label: { check(model.display.spectralUnit == unit, SpecAxisNames.menuLabel(unit)) }
+                        MenuChoice(SpecAxisNames.menuLabel(unit), on: model.display.spectralUnit == unit) { model.setSpectralUnit(unit) }
                     }
                 }
             }
@@ -255,10 +283,8 @@ struct SpecPlotToolbar: View {
     private var fluxMenu: some View {
         Menu {
             ForEach(Array(model.fluxUnitChoices.enumerated()), id: \.offset) { index, unit in
-                Button { model.setFluxUnit(index == 0 ? nil : unit) } label: {
-                    check(model.shownFluxUnit == unit,
-                          index == 0 ? String(localized: "\(unit.label) — as the file") : unit.label)
-                }
+                MenuChoice(index == 0 ? String(localized: "\(unit.label) — as the file") : unit.label,
+                           on: model.shownFluxUnit == unit) { model.setFluxUnit(index == 0 ? nil : unit) }
             }
         } label: {
             Text(model.shownFluxUnit?.label ?? "—")
@@ -281,11 +307,6 @@ struct SpecPlotToolbar: View {
             return String(localized: "A temperature in \(unit.label): it is not shown as a flux, which would need the telescope's beam and efficiencies.")
         }
         return String(localized: "This flux is \(unit?.label ?? "relative"): it has no physical unit to be shown in another. A calibrated spectrum can be.")
-    }
-
-    @ViewBuilder
-    private func check(_ on: Bool, _ title: String) -> some View {
-        if on { Label(title, systemImage: "checkmark") } else { Text(title) }
     }
 
     private func bandText(_ band: ClosedRange<Double>, _ unit: SpectralUnit) -> String {

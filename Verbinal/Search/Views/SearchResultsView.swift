@@ -351,14 +351,8 @@ struct SearchResultsView: View {
             let current = resultsModel.selectedUnit(for: col.id)
             Menu {
                 ForEach(choices, id: \.unitID) { choice in
-                    Button {
+                    MenuChoice(choice.label, on: choice.unitID == current) {
                         resultsModel.setUnit(columnID: col.id, unitID: choice.unitID)
-                    } label: {
-                        if choice.unitID == current {
-                            Label(choice.label, systemImage: "checkmark")
-                        } else {
-                            Text(choice.label)
-                        }
                     }
                 }
             } label: {

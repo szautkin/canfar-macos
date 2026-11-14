@@ -174,6 +174,14 @@ et le menu **Unité de flux** affiche le flux dans toute unité vers laquelle il
 ou les magnitudes AB. Le choix d’une unité ne change que ce que vous voyez : les mesures se font sur les
 données dans leurs propres unités. **±1σ** affiche ou masque la bande de l’incertitude du fichier.
 
+**Lisser** dessine le spectre lissé, pour voir une raie faible à travers le bruit : **Hanning** (¼ ½ ¼,
+les trois canaux du radioastronome), un **Boxcar** de 3, 5 ou 9 canaux, ou une **Gaussienne** de FWHM 2,
+3, 5 ou 10 canaux. Chaque ordre d’un spectre échelle est lissé à part ; une lacune reste une lacune, et
+au bord, les canaux qui s’y trouvent sont utilisés. La bande ±1σ, ainsi que le σ et le S/B du curseur,
+sont ceux du spectre lissé. Le menu indique le lissage choisi, et la légende d’une figure le dit
+(« Lissé par Hanning »). C’est pour l’œil seulement : les analyses, les données d’Exporter et le
+`get_spectrum` des assistants prennent le spectre tel qu’il a été lu.
+
 Quand le fichier nomme le repos d’une raie (le `RESTFRQ` d’un spectre radio, ou un `RESTWAV`), la
 section **Vitesse** du menu affiche l’axe en km/s à partir de lui, comme un radioastronome lit une raie :
 
@@ -264,6 +272,7 @@ partie, comme le font les visionneuses FITS et de cubes :
   faite en haut ; en dessous, une légende de ce qu’elle montre du spectre (la région et son intervalle),
   l’unité de flux, le nombre de points, la date d’observation, le pouvoir de résolution, l’air ou le vide,
   et les marques ; et, pour un spectre échelle, combien d’ordres elle montre, qui alternent de couleur ;
+  son lissage, quand il est lissé ;
   d’où vient le spectre (l’observation de CADC, votre stockage ou ce Mac, et son
   programme) ; et « Exporté depuis Verbinal ». Un ECSV dit aussi d’où il vient dans son en-tête. Choisissez son thème, sa police, la couleur et l’échelle du texte ; la
   Visionneuse Spec garde vos choix. Avec un fond transparent, l’aperçu montre un damier là où la page

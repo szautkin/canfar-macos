@@ -404,6 +404,10 @@ final class AXElementSource: UIElementSource {
         }
         // A sheet is read as its own window.
         if depth > 0, UIElementRules.ownWindowRoles.contains(node.role) { return node }
+        if node.role == "AXMenuItem" {
+            // Its ✓: which unit, which smoothing is the one chosen — a control's state, not anything typed.
+            node.checked = !((Self.value(element, kAXMenuItemMarkCharAttribute) as? String) ?? "").isEmpty
+        }
         if node.role == "AXStaticText" {
             // The one value read: the words a static text shows.
             node.text = Self.value(element, kAXValueAttribute) as? String

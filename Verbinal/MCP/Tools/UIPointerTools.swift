@@ -25,6 +25,8 @@ struct UITargetView: Encodable, Sendable, Equatable {
     var closed: Bool?
     /// The sheet or popover it opens, by name (plan 30 T2).
     var opens: String?
+    /// A menu's item ticked ✓: the one chosen.
+    var checked: Bool?
     /// False when it is scrolled out of sight: a hint brings it into view.
     var inSight: Bool?
     /// x, y, width, height in its window's points — where it lies, for one
@@ -43,6 +45,7 @@ struct UITargetView: Encodable, Sendable, Equatable {
         enabled = element.enabled
         closed = element.closed ? true : nil
         opens = element.presents
+        checked = element.checked ? true : nil
         inSight = element.inSight ? nil : false
         let v = element.inSight ? element.visible : element.frame
         at = [v.minX, v.minY, v.width, v.height].map { Int($0.rounded()) }
@@ -173,7 +176,7 @@ struct ListUITargetsTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_ui_targets",
-        description: "Everything on screen you can point at or hint — every control the person can see, by what it is (`kind`) and what it says (`name`), with its `id`, `screen` and position (`at`: x, y, width, height in its window's points). `stable: true` ids are hand tags that hold across runs and languages; the others hold while the screen stays as listed. By default it lists the controls (`kind: interactive`) in the window in front — a sheet or Settings when one is open; `kind: all` adds text, images and areas, `window: all` every window. A folded section or a menu is listed with `closed: true` and nothing behind it, and a hidden panel in `hiddenPanels`: open_ui opens one on purpose. A tab not showing is not listed: navigate there first. What is in sight is listed; `includeScrolled` adds what is scrolled out of sight inside a list or a form (`inSight: false`) — a hint on it scrolls it into view. 200 at a time: pass `next` back as `cursor`. These are the app's interface — not the marks on a FITS or cube image (list_fits_annotations, list_cube_annotations).",
+        description: "Everything on screen you can point at or hint — every control the person can see, by what it is (`kind`) and what it says (`name`), with its `id`, `screen` and position (`at`: x, y, width, height in its window's points). `stable: true` ids are hand tags that hold across runs and languages; the others hold while the screen stays as listed. By default it lists the controls (`kind: interactive`) in the window in front — a sheet or Settings when one is open; `kind: all` adds text, images and areas, `window: all` every window. A folded section or a menu is listed with `closed: true` and nothing behind it; an open menu's item that is the one chosen, ticked ✓, with `checked: true`, and a hidden panel in `hiddenPanels`: open_ui opens one on purpose. A tab not showing is not listed: navigate there first. What is in sight is listed; `includeScrolled` adds what is scrolled out of sight inside a list or a form (`inSight: false`) — a hint on it scrolls it into view. 200 at a time: pass `next` back as `cursor`. These are the app's interface — not the marks on a FITS or cube image (list_fits_annotations, list_cube_annotations).",
         schema: #"""
         {
           "type": "object",

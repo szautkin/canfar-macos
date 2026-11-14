@@ -144,6 +144,10 @@ struct SpecExportView: View {
             Text("As the file, \(unitsText(shown: false))").tag(true)
         }
         .pointable("spec.export.units")
+        if model.display.smoothing != .none {
+            Text("The data are written as read, not smoothed as the plot is.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
         ScrollView([.vertical, .horizontal]) {
             Text(tablePreview.isEmpty ? " " : tablePreview)
                 .font(.caption.monospaced())

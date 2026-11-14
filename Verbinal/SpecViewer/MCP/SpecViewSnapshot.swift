@@ -54,6 +54,10 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let fluxRange: [Double]?
         let band: [Double]?
         let showUncertainty: Bool
+        /// What the plot draws smoothed, by set_spec_view's `smooth` (plan 66 P3); and
+        /// said, "Hanning-smoothed", when it is.
+        var smoothing = "none"
+        var smoothed: String?
         /// What a drag on the plot does: "move", "band" or "line".
         let tool: String
         /// What the side pane shows: "spectrum" (the source, its marks) or "analyses" (the Inspector).
@@ -173,6 +177,8 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
                           lineLists: d.lineLists, redshift: d.redshift,
                           lineMedium: SpecLineOverlay.medium(chosen: d.lineMedium, file: model.selected?.spectrum?.medium).rawValue)
         display.velocityAxis = VelocityAxis(model.shownSpectralUnit)
+        display.smoothing = d.smoothing.id
+        display.smoothed = d.smoothing.said
         display.velocityAxes = model.velocityChoices.map(Self.velocityName)
         marks = actions.map { a in
             let list = a.list

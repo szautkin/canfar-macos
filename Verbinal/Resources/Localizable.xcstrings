@@ -950,6 +950,46 @@
         }
       }
     },
+    "Boxcar" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boxcar"
+          }
+        }
+      }
+    },
+    "Boxcar %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boxcar %lld"
+          }
+        }
+      }
+    },
+    "Boxcar, %lld channels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boxcar, %lld canaux"
+          }
+        }
+      }
+    },
+    "Boxcar-smoothed, %lld channels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lissé par boxcar, %lld canaux"
+          }
+        }
+      }
+    },
     "Broad-line AGN (Mrk 817)" : {
       "localizations" : {
         "fr" : {
@@ -1860,12 +1900,72 @@
         }
       }
     },
+    "Gaussian %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gaussienne %@"
+          }
+        }
+      }
+    },
+    "Gaussian, FWHM %@ channels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gaussienne, FWHM %@ canaux"
+          }
+        }
+      }
+    },
+    "Gaussian-smoothed, FWHM %@ channels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lissé par une gaussienne, FWHM %@ canaux"
+          }
+        }
+      }
+    },
     "Grid" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Grille"
+          }
+        }
+      }
+    },
+    "Hanning" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanning"
+          }
+        }
+      }
+    },
+    "Hanning, ¼ ½ ¼" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanning, ¼ ½ ¼"
+          }
+        }
+      }
+    },
+    "Hanning-smoothed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lissé par Hanning"
           }
         }
       }
@@ -3690,6 +3790,36 @@
         }
       }
     },
+    "Smooth" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lisser"
+          }
+        }
+      }
+    },
+    "Smooth what the plot draws, to see a weak line through the noise; σ is the smoothed one's. Runs and the data exported take the spectrum as read." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lisser ce que le graphique dessine, pour voir une raie faible à travers le bruit ; le σ est celui du lissé. Les exécutions et les données exportées prennent le spectre tel qu’il a été lu."
+          }
+        }
+      }
+    },
+    "Smoothing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lissage"
+          }
+        }
+      }
+    },
     "Some CANFAR analyses are blocked: %@. Get Ready for Analyses" : {
       "localizations" : {
         "fr" : {
@@ -4136,6 +4266,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les données et leur continuum"
+          }
+        }
+      }
+    },
+    "The data are written as read, not smoothed as the plot is." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les données sont écrites telles qu’elles ont été lues, sans le lissage du graphique."
           }
         }
       }

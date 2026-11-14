@@ -103,7 +103,43 @@ line seen by smoothing or resampling (P3).
 
 ## Status
 
-- **P1, built and tested (2026-11-13), uncommitted:**
+- **P3's display smoothing, built and tested (2026-11-14), uncommitted:**
+  - **The math, in the kit** (`Spectrum1D.smoothed`, `SpectrumSmoothing`): Hanning ¼ ½ ¼ (the channels
+    kept, not halved), Boxcar 3/5/9, Gaussian of FWHM 2/3/5/10 channels out to 3σ. Each segment on its
+    own; σ √Σw²σ²; at an edge or beside a gap the weights left are used, summing to 1 again, and a gap
+    stays a gap.
+  - **The viewer:** a Smooth menu beside ±1σ, its label the choice. What is drawn, the ±1σ band, the
+    cursor's value, σ and S/N are smoothed; `SpecPlotData.spectrum` stays as read. A figure's legend
+    says it ("Hanning-smoothed"); Export's data says it writes the data as read.
+  - **Off the main actor, the last choice winning,** and the plot on show stays until the smoothed one
+    is drawn: never blanked to "Preparing the plot…". A menu is a choice, not a slider: no debounce
+    beyond that.
+  - **Assistants:** `set_spec_view` `smooth`; `get_spec_view` `display.smoothing`, `smoothed`;
+    `get_spectrum` says it is never smoothed.
+  - **Tests, against answers known without the code:** the kit's 8 (a kernel's response to one
+    channel; σ said against the scatter measured on seeded noise, 1/√n and √(3/8); FWHM 8 and 6 making
+    10, the area kept; a flat spectrum flat to its ends; gaps; unequal σ; orders apart; the names),
+    each rule shown failing undone (5); the app's 4, each piece shown failing undone.
+  - **On the person's rebuild (2026-11-14):** the Smooth menu beside ±1σ, its items in sections, on
+    JCMT's C¹⁸O 2–1 of 16293-2422 (`acsis_00018_20070712T061512`, 7,742 channels of 0.04 km/s: a line
+    of 3 K in 1 K of noise per channel). Search's ADQL results now show their columns (plan 67's fix).
+  - **Found there and fixed, tests first:** no menu of Spec Viewer ticked its choice — units, flux,
+    Lines, Smooth — nor Search's column units: a checkmark drawn as the item's image is not shown in a
+    Mac menu (macOS 27), while Wavelengths' picker showed its ✓. `MenuChoice`, a toggle, ticks it as
+    the system does; and an open menu's chosen item is read `checked: true` by `list_ui_targets` and
+    `open_ui`, so an assistant sees it too. A window test opens the toolbar's menus as `open_ui` does
+    and reads the ✓; each piece shown failing undone (4).
+  - **On the next rebuild (2026-11-14), seen:** `set_spec_view smooth` Hanning, then Gaussian 5 on the
+    C¹⁸O line: about ±2 K of noise per channel down to about ±0.5 K, the line clear at 3.2 K; the
+    menu's label "Gaussian 5" and its ✓ (`checked: true` read by `open_ui`); Export's data sheet saying
+    the data are written as read; `get_spec_image`'s legend "Smoothing: Gaussian-smoothed, FWHM 5
+    channels".
+  - **Found there and fixed, test first:** `set_spec_view` answered before the plot was drawn: a
+    picture taken straight after showed the plot before (and a unit changed, "Preparing the plot…").
+    It now answers once what it changed is drawn, three seconds at most; each part shown failing
+    undone.
+- **P1, built and tested (2026-11-13), committed 732ad72e.** The question it left — a run with no
+  project making "16293-2422_2" — was settled by plan 67's D3: a run needs a project open.
   - **What was built:**
     - the descriptor, with `errorsParameter`;
     - an `optional` number parameter (`rms`). Found by the first app test: a number with no
@@ -146,7 +182,8 @@ line seen by smoothing or resampling (P3).
   - **Left:**
     - See this round's three fixes on screen after the next rebuild.
     - A question for the person: a run with no project open made "16293-2422_2" beside the
-      existing "16293-2422". Should it open the target's existing project instead?
+      existing "16293-2422". Should it open the target's existing project instead? Settled by plan
+      67's D3: Run needs a project open.
 
 Each piece:
 - tests first, with known answers from outside the code under test;

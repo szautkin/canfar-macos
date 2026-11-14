@@ -85,6 +85,8 @@ struct SpecFigure: View {
         let orders = data.segments.filter { $0.range.map { $0.overlaps(shown) } ?? false }.count
         if orders > 1 { legend.append((String(localized: "Orders"), String(localized: "\(orders), in alternating colours"))) }
         if let choice = source.choice, source.choices.count > 1 { legend.append((String(localized: "Spectrum"), choice.name)) }
+        // Drawn smoothed: said, as it is not the data as read (plan 66 P3).
+        if let smoothed = data.smoothing.said { legend.append((String(localized: "Smoothing"), smoothed)) }
         if let date = o.dateObs { legend.append((String(localized: "Observed"), date)) }
         if let r = o.resolvingPower { legend.append((String(localized: "Resolving power"), "R = \(Int(r).formatted())")) }
         legend.append((String(localized: "Wavelengths"), spectrum.medium.said))
