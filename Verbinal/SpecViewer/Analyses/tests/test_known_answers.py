@@ -24,6 +24,22 @@ class KnownAnswerTests(unittest.TestCase):
         self.assertEqual(report["cases"][2]["error"], "ZeroDivisionError: division by zero")
         self.assertEqual((report["passed"], report["failed"], report["skipped"]), (1, 2, 1))
 
+    def test_every_recipes_own_known_answer_is_right_here(self):
+        """Where the science is — the compute image — every recipe's own known
+        answer holds: a wrong one blocks its analysis there (plan 66 P2, live:
+        Baseline's was wrong, its line's wings reaching past its window, and no
+        test ran the recipes' own cases)."""
+        import importlib
+        import importlib.util
+        import pkgutil
+        from verbinal_analysis import recipes
+        for module in pkgutil.iter_modules(recipes.__path__):
+            importlib.import_module(f"{recipes.__name__}.{module.name}")
+        missing = [name for name in ("numpy", "scipy", "astropy", "specutils", "photutils")
+                   if importlib.util.find_spec(name) is None]
+        report = known_answers.run(missing=missing)
+        self.assertEqual([case for case in report["cases"] if case["status"] in ("wrong", "error")], [])
+
     def test_every_package_the_analyses_need_has_a_known_answer(self):
         names = [c[0] for c in known_answers.CASES]
         self.assertEqual(len(names), len(set(names)))

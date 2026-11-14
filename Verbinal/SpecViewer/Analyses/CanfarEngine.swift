@@ -292,6 +292,16 @@ final class CanfarEngine: AnalysisEngine {
                 parameters[parameter.name] = converted(value)
             case .numbers(.spectral, _):
                 if case .array(let items) = value { parameters[parameter.name] = .array(items.map { converted($0) }) }
+            case .ranges(.spectral, _):
+                // Each end in the spectrum's unit, low first again: a frequency axis runs the other way.
+                if case .array(let items) = value {
+                    parameters[parameter.name] = .array(items.map { item in
+                        guard case .array(let ends) = item, ends.count == 2 else { return item }
+                        let both = ends.map { converted($0) }
+                        guard case .double(let a) = both[0], case .double(let b) = both[1] else { return .array(both) }
+                        return .array([.double(min(a, b)), .double(max(a, b))])
+                    })
+                }
             default:
                 break
             }

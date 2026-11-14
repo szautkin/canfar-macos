@@ -103,7 +103,38 @@ line seen by smoothing or resampling (P3).
 
 ## Status
 
-- **Piece 0, the recipes' part, built and tested (2026-11-14), committed:** a product carries what its sources
+- **P2, Baseline, built and tested (2026-11-14), committed:** all 159 recipe tests pass on CANFAR.
+  - **A new parameter kind, `.ranges(unit:, max:)`:** [from, to] pairs, none by default, a pair given
+    high first taken low first, an empty one refused; its schema a list of pairs. Typed in the form as
+    the person writes them — "6555–6570, 6580-6590", "-12 – -4", "20 to 30" — and shown back so; sent
+    in the spectrum's own unit, low first again (a band in GHz on a spectrum in Å).
+  - **`spec_baseline` 1.0.0:** a polynomial of order 0–7 (`numpy.polynomial.Polynomial.fit`) through the
+    channels outside `exclude`, or those iterative 3 × robust-rms clipping keeps; weighted by 1/σ; the
+    residuals' rms and the channels fitted; the polynomial in words; the baseline and the subtracted
+    spectrum as series; the product — Subtracted (σ each channel's, else the rms), Spectrum,
+    Baseline — carrying its source's description, a radio line's rest with it.
+  - **Tests:** the kind (kit), the field's parse (app), the conversion (app, each piece shown failing
+    undone); the recipe's against a known polynomial under a line, numpy's `polyfit` on the same
+    channels and weighted, the line found by clipping, too few channels refused, and the product.
+  - **Found by the person's first run (2026-11-14), on 16293-2422's CO 2–1:** the image check blocked
+    Baseline — "its own known answer came out wrong". Its line's wings (σ 0.002 GHz) reached past its
+    window at 2e-5 K, where an exact answer is held to 1e-9; and no test ran the recipes' own known
+    answers, only the checker's mechanics. The line is now ±10σ inside its window, and a test runs
+    every recipe's own known answer where the science is — shown failing with the old line.
+    The form's **Leave out** is in GHz on a km/s axis, as plan 64 D6 sets a run up in the
+    spectrum's own unit: the manual said "the unit the plot shows", corrected.
+  - **Seen on the person's rebuild (2026-11-14), on CADC's JCMT 16293-2422 CO 2–1** (run
+    20261114-184828-0fe6, order 1, the line and its outflow wing left out, 230.508–230.557 GHz): 6137
+    channels fitted, rms 0.0716 K, −0.0024 + 0.0111 (x − 230.5429) K — a reduced product, near flat —
+    the baseline drawn over the spectrum; the product opened from storage as Subtracted, Spectrum,
+    Baseline, on km/s axes from its carried 230.538 GHz rest, Made by said.
+  - **The known answer on the person's data (CANFAR):** a polynomial of order 2, −0.38 to +0.56 K across
+    the band, added to that spectrum, recovered to 7e-16 K — the noise allows 0.0009 K — and the same
+    to 1e-15 K as numpy's weighted `polyfit` on the same channels; the rms unchanged, 0.07157 K.
+  - **Found there and fixed, test first:** only barycentric velocity axes were offered on the product,
+    as LSRK needs where the source is on the sky: the description carries RA and Dec now.
+  - **Left:** the form suggesting the source's band marks for **Leave out**.
+- **Piece 0, the recipes' part, built and tested (2026-11-14), committed c41ffbbe:** a product carries what its sources
   are, so it opens as they did.
   - **The kit:** `Observation.described` — object, telescope, instrument, program, date_obs,
     resolving_power, temperature_scale, rest_frequency or rest_wavelength, velocity_convention,
@@ -119,6 +150,11 @@ line seen by smoothing or resampling (P3).
     pass there, and each change undone fails its test (4). The first bundle carried macOS's `._`
     attribute files, which the package's stray-file test caught: bundles are made with
     `COPYFILE_DISABLE=1` and `--no-xattrs`.
+  - **Seen on the person's data (2026-11-14):** Stack epochs again on Betelgeuse's two ESPaDOnS
+    epochs (run 20261114-181708-da8d): the product says Betelgeuse, CFHT 3.6m, ESPaDOnS, R 65000,
+    heliocentric, air, normalized — corrections 0 km/s, both already heliocentric — and opens titled
+    Betelgeuse, In air and Heliocentric "from the file", beside the stack of 10 November, which still
+    says Not said and As observed.
 - **Piece 0, the app's part, built and tested (2026-11-14), committed 4b2c206f:**
   - **The kit:** a product names the spectra its table holds (`Output.spectra`): Normalize continuum's
     `table` — Normalized (`normalized` ± `normalized_uncertainty`, "normalized"), Spectrum, Continuum;

@@ -141,6 +141,21 @@ final class CanfarEngineTests: XCTestCase {
         }
     }
 
+    /// Plan 66 P2: a baseline's line windows go in the spectrum's own unit, as its band does —
+    /// given in GHz on a spectrum kept in Å, each low end first again.
+    func testRangesGoInTheSpectrumsUnitLowFirst() async throws {
+        arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
+        let ghz = { (angstrom: Double) in 2.99792458e18 / angstrom / 1e9 }
+        let runner = runner(engine())
+        _ = try await runner.run(AnalysisRequest(analysis: SpectrumAnalyses.baseline.id, inputs: [source],
+                                                 band: .init(lower: ghz(6619), upper: ghz(6501), unit: "GHz"),
+                                                 parameters: ["exclude": .array([.array([.double(ghz(6560)), .double(ghz(6545))])])]))
+        let sent = try XCTUnwrap(arc.json("Verbinal-Analysis/HD 1/runs/20261109-104233-0001/request.json"))
+        let window = try XCTUnwrap(((sent["parameters"] as? [String: Any])?["exclude"] as? [[Double]])?.first)
+        XCTAssertEqual(window[0], 6545, accuracy: 1e-6, "low first, in Å")
+        XCTAssertEqual(window[1], 6560, accuracy: 1e-6)
+    }
+
     func testARunDeploysOnceSendsTheBandAndReadsTheEnvelope() async throws {
         arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
         let runner = runner(engine())

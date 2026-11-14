@@ -19,10 +19,11 @@ final class GetReadyNextTests: XCTestCase {
         let ready = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.liveCheck.utf8), image: image)
         let lacking = try ComputeEnvReport(check: Data(ComputeEnvironmentTests.check("scipy", "missing").utf8), image: image)
         XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(ready), catalog: .standard).map(\.id),
-                       ["spec_fit_line_profile", "spec_line_moments", "spec_normalize_continuum", "spec_stack_epochs",
-                        "spec_radial_velocity", "spec_template_redshift"])
+                       ["spec_fit_line_profile", "spec_line_moments", "spec_normalize_continuum", "spec_baseline",
+                        "spec_stack_epochs", "spec_radial_velocity", "spec_template_redshift"])
         // Each by its own needs: line moments (plan 66) needs numpy and astropy, not scipy.
-        XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(lacking), catalog: .standard).map(\.id), ["spec_line_moments"])
+        // Baseline (plan 66 P2) needs numpy and astropy only, as moments do: ready without scipy too.
+        XCTAssertEqual(GetReadySheet.readyAnalyses(.verified(lacking), catalog: .standard).map(\.id), ["spec_line_moments", "spec_baseline"])
         XCTAssertEqual(GetReadySheet.readyAnalyses(.stale(ready, .packageUpdated), catalog: .standard), [], "stale: check again first")
         XCTAssertEqual(GetReadySheet.readyAnalyses(.unverified, catalog: .standard), [])
     }

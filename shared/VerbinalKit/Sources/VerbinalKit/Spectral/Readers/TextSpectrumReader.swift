@@ -265,6 +265,8 @@ struct TextSpectrumReader {
         o.program = meta["program"]
         o.resolvingPower = meta["resolving_power"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         // A source's description as a run's input and its product carry it (plan 66 piece 0).
+        o.rightAscension = meta["ra"].flatMap(Double.init)
+        o.declination = meta["dec"].flatMap(Double.init)
         o.temperatureScale = meta["temperature_scale"]
         o.restFrequency = meta["rest_frequency"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         o.restWavelength = meta["rest_wavelength"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }

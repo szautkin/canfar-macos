@@ -122,6 +122,9 @@ public struct Spectrum1D: Sendable, Equatable {
             func add(_ key: String, _ value: String?) { if let value, !value.isEmpty { pairs.append((key, value)) } }
             func add(_ key: String, number value: Double?) { if let value { pairs.append((key, "\(value)")) } }
             add("object", object)
+            // Where it is on the sky: what an LSRK axis needs.
+            add("ra", number: rightAscension)
+            add("dec", number: declination)
             add("telescope", telescope)
             add("instrument", instrument)
             add("program", program)

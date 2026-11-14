@@ -49,6 +49,9 @@ public struct AnalysisParameter: Sendable, Equatable {
         case flag(default: Bool)
         /// Up to `max` numbers, in `unit`; none given means none.
         case numbers(unit: Unit, max: Int)
+        /// Up to `max` ranges of the axis, [from, to] in `unit` — a baseline's
+        /// line windows (plan 66 P2); none given means none.
+        case ranges(unit: Unit, max: Int)
     }
 
     public struct Option: Sendable, Equatable {
@@ -82,7 +85,7 @@ public struct AnalysisParameter: Sendable, Equatable {
         return switch kind {
         case .number(_, _, let value): value == nil
         case .integer(_, let value): value == nil
-        case .choice, .flag, .numbers: false
+        case .choice, .flag, .numbers, .ranges: false
         }
     }
 
@@ -93,7 +96,7 @@ public struct AnalysisParameter: Sendable, Equatable {
         case .integer(_, let value): value.map { .int($0) }
         case .choice(_, let value): .string(value)
         case .flag(let value): .bool(value)
-        case .numbers: .array([])
+        case .numbers, .ranges: .array([])
         }
     }
 
@@ -163,6 +166,17 @@ public struct AnalysisParameter: Sendable, Equatable {
             }
             guard numbers.count <= max else { return .failure(.tooMany(max: max)) }
             return .success(.array(numbers))
+        case .ranges(_, let max):
+            let notRanges = Problem.notA("a list of [from, to] ranges")
+            guard case .array(let items) = given else { return .failure(notRanges) }
+            var ranges: [JSONValue] = []
+            for item in items {
+                guard case .array(let ends) = item, ends.count == 2, let a = ends[0].number, let b = ends[1].number,
+                      a.isFinite, b.isFinite, a != b else { return .failure(notRanges) }
+                ranges.append(.array([.double(Swift.min(a, b)), .double(Swift.max(a, b))]))
+            }
+            guard ranges.count <= max else { return .failure(.tooMany(max: max)) }
+            return .success(.array(ranges))
         }
     }
 
@@ -196,6 +210,12 @@ public struct AnalysisParameter: Sendable, Equatable {
         case .numbers(let unit, let max):
             property["type"] = .string("array")
             property["items"] = .object(["type": .string("number")])
+            property["maxItems"] = .int(max)
+            if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+        case .ranges(let unit, let max):
+            property["type"] = .string("array")
+            property["items"] = .object(["type": .string("array"), "items": .object(["type": .string("number")]),
+                                         "minItems": .int(2), "maxItems": .int(2)])
             property["maxItems"] = .int(max)
             if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
         }

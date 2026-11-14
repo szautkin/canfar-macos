@@ -23,6 +23,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
         SpectrumAnalyses.fitLineProfile,
         SpectrumAnalyses.lineMoments,
         SpectrumAnalyses.normalizeContinuum,
+        SpectrumAnalyses.baseline,
         SpectrumAnalyses.stackEpochs,
         SpectrumAnalyses.radialVelocity,
         SpectrumAnalyses.templateRedshift,
@@ -142,6 +143,8 @@ public struct AnalysisCatalog: Sendable, Equatable {
                 if case .bandPeaks(let countFrom?)? = parameter.suggested, !parameters.contains(where: { $0.name == countFrom }) {
                     problems.append("parameter \(name)'s suggestion counts by \(countFrom), which it does not take")
                 }
+            case .ranges(_, let max):
+                if max < 1 { problems.append("parameter \(name) takes no ranges") }
             case .flag:
                 break
             }

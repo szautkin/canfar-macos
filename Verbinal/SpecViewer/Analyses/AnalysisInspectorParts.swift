@@ -93,6 +93,15 @@ struct AnalysisParameterField: View {
                     Text(Self.unitText(numbersUnit, unit)).foregroundStyle(.secondary).fixedSize()
                 }
             }
+        case .ranges(let rangesUnit, _):
+            LabeledContent(title) {
+                HStack(spacing: 4) {
+                    TextField(String(localized: "none"), text: $text)
+                        .frame(minWidth: 100, maxWidth: 180)
+                        .onChange(of: text) { _, new in typed(new, Self.ranges) }
+                    Text(Self.unitText(rangesUnit, unit)).foregroundStyle(.secondary).fixedSize()
+                }
+            }
         }
     }
 
@@ -150,16 +159,46 @@ struct AnalysisParameterField: View {
         return .array(found)
     }
 
+    /// Ranges of the axis (plan 66 P2), as the person writes them: "6555–6570, 6580-6590",
+    /// "-12 – -4", "20 to 30"; nothing typed is none. A hyphen after a number is the range's,
+    /// any other a minus.
+    static func ranges(_ typed: String) -> JSONValue? {
+        let parts = typed.split(whereSeparator: { $0 == "," || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if parts.isEmpty { return nil }
+        var found: [JSONValue] = []
+        for part in parts {
+            var marked = ""
+            var previous: Character?
+            for character in part {
+                let between = character == "–" || character == "—"
+                    || (character == "-" && (previous.map { $0.isNumber || $0 == "." } ?? false))
+                marked.append(between ? "~" : character)
+                if !character.isWhitespace { previous = character }
+            }
+            let ends = marked.replacingOccurrences(of: " to ", with: "~").split(separator: "~")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            guard ends.count == 2, let a = Double(ends[0]), let b = Double(ends[1]) else { return .string(typed) }
+            found.append(.array([.double(a), .double(b)]))
+        }
+        return .array(found)
+    }
+
     static func text(_ value: JSONValue?) -> String {
-        switch value {
-        case .double(let number)?: AnalysisTools.number(number)
-        case .int(let number)?: "\(number)"
-        case .array(let items)?: items.compactMap { item -> String? in
+        func number(_ item: JSONValue) -> String? {
             if case .double(let number) = item { return AnalysisTools.number(number) }
             if case .int(let number) = item { return "\(number)" }
             return nil
+        }
+        switch value {
+        case .double(let number)?: return AnalysisTools.number(number)
+        case .int(let number)?: return "\(number)"
+        case .array(let items)?: return items.compactMap { item -> String? in
+            // A range: its two ends.
+            if case .array(let ends) = item, ends.count == 2, let a = number(ends[0]), let b = number(ends[1]) { return "\(a) – \(b)" }
+            return number(item)
         }.joined(separator: ", ")
-        default: ""
+        default: return ""
         }
     }
 }

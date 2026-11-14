@@ -130,7 +130,7 @@ def spectrum(request, workdir, index=0):
 
 # What a source is, as the app sends it in its table's meta (``Observation.described``): what a run's
 # product carries of its sources, so it opens in Spec Viewer as they did (plan 66 piece 0).
-DESCRIBED = ("object", "telescope", "instrument", "program", "date_obs", "resolving_power", "temperature_scale",
+DESCRIBED = ("object", "ra", "dec", "telescope", "instrument", "program", "date_obs", "resolving_power", "temperature_scale",
              "rest_frequency", "rest_wavelength", "velocity_convention", "source_frame", "line", "frame",
              "frame_velocity", "medium", "flux_unit_text")
 

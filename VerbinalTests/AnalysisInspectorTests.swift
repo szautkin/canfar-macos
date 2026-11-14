@@ -78,6 +78,20 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(AnalysisParameterField.text(.array([.double(6563), .int(2)])), "6563, 2")
     }
 
+    /// Plan 66 P2: ranges typed as the person writes them — "6555–6570, 6580–6590", a
+    /// hyphen too, a velocity's minus kept — and shown back so; anything else said to be wrong.
+    func testTypedRangesAreRangesAndShownAsTyped() {
+        XCTAssertEqual(AnalysisParameterField.ranges("6555–6570, 6580-6590"),
+                       .array([.array([.double(6555), .double(6570)]), .array([.double(6580), .double(6590)])]))
+        XCTAssertEqual(AnalysisParameterField.ranges("-12 – -4; 20 to 30.5"),
+                       .array([.array([.double(-12), .double(-4)]), .array([.double(20), .double(30.5)])]))
+        XCTAssertEqual(AnalysisParameterField.ranges("-12--4"), .array([.array([.double(-12), .double(-4)])]))
+        XCTAssertNil(AnalysisParameterField.ranges("  "), "nothing typed: none")
+        XCTAssertEqual(AnalysisParameterField.ranges("6555"), .string("6555"), "one end is no range")
+        XCTAssertEqual(AnalysisParameterField.text(.array([.array([.double(-12), .double(-4)]), .array([.double(20), .double(30.5)])])),
+                       "-12 – -4, 20 – 30.5")
+    }
+
     func testRunWaitsForASpectrumAndABandSayingWhichItLacks() async throws {
         let state = AppState()
         XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]), "Open a spectrum to run it on.")

@@ -131,6 +131,10 @@ final class ProductSpectrumTests: XCTestCase {
         o.sourceFrame = "LSRK"
         o.line = "C-18-O 2 - 1"
         o.frameCorrection = .init(frame: "barycentric", velocity: 18457.0)
+        // Where it is on the sky: what an LSRK axis needs (live, 2026-11-14: a baseline's product
+        // offered barycentric axes only).
+        o.rightAscension = 248.0942
+        o.declination = -24.4775
         let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [219.45, 219.46, 219.47], flux: [0.1, 3.0, 0.2]))
         let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .gigahertz, fluxUnit: .relative, medium: .vacuum,
                                                 segments: [segment], observation: o,
@@ -149,6 +153,8 @@ final class ProductSpectrumTests: XCTestCase {
         XCTAssertEqual(back.sourceFrame, o.sourceFrame)
         XCTAssertEqual(back.line, o.line)
         XCTAssertEqual(back.frameCorrection, o.frameCorrection)
+        XCTAssertEqual(back.rightAscension, o.rightAscension)
+        XCTAssertEqual(back.declination, o.declination)
     }
 
     /// A table no run made is read as before: one spectrum, no run; the

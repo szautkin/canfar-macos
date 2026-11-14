@@ -46,7 +46,7 @@ final class AnalysisCatalogTests: XCTestCase {
                     XCTAssertEqual(property["default"], value.map { .double($0) })
                 case .flag(let value):
                     XCTAssertEqual(property["default"], .bool(value))
-                case .numbers(_, let max):
+                case .numbers(_, let max), .ranges(_, let max):
                     XCTAssertEqual(property["maxItems"], .int(max))
                 }
             }
@@ -124,6 +124,25 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertEqual(width.checked(nil), .failure(.missing))
         XCTAssertEqual(width.checked(.int(20)), .success(.double(20)))
         XCTAssertEqual(width.schemaProperty.objectValue?["description"], .string("W. In km/s."))
+
+        // Plan 66 P2: ranges of the axis, a baseline's line windows — [from, to] pairs, none by
+        // default; a pair given high first is taken low first; an empty one is no range.
+        let exclude = AnalysisParameter("exclude", "Leave out", .ranges(unit: .spectral, max: 2), help: "The lines.")
+        XCTAssertFalse(exclude.isRequired)
+        XCTAssertEqual(exclude.checked(nil), .success(.array([])))
+        XCTAssertEqual(exclude.checked(.array([.array([.int(6555), .double(6570.5)])])),
+                       .success(.array([.array([.double(6555), .double(6570.5)])])))
+        XCTAssertEqual(exclude.checked(.array([.array([.int(6570), .int(6555)])])),
+                       .success(.array([.array([.double(6555), .double(6570)])])), "low first")
+        XCTAssertEqual(exclude.checked(.array([.array([.int(6555), .int(6555)])])), .failure(.notA("a list of [from, to] ranges")))
+        XCTAssertEqual(exclude.checked(.array([.int(6555), .int(6570)])), .failure(.notA("a list of [from, to] ranges")))
+        XCTAssertEqual(exclude.checked(.array(Array(repeating: .array([.int(1), .int(2)]), count: 3))), .failure(.tooMany(max: 2)))
+        let property = exclude.schemaProperty.objectValue
+        XCTAssertEqual(property?["type"], .string("array"))
+        XCTAssertEqual(property?["maxItems"], .int(2))
+        XCTAssertEqual(property?["items"]?.objectValue?["minItems"], .int(2))
+        XCTAssertEqual(property?["items"]?.objectValue?["maxItems"], .int(2))
+        XCTAssertEqual(property?["description"], .string("The lines. In the band's spectral unit."))
 
         // Plan 66 P1: an optional number, moments' rms, is neither required nor defaulted:
         // given nothing, nothing — as found by the first moments test, which was refused without it.

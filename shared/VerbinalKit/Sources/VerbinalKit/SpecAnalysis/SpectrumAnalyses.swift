@@ -133,6 +133,37 @@ public enum SpectrumAnalyses {
         usualSeconds: 3...15,
         cautions: [.noErrorColumn], telling: "snr", overlay: "continuum")
 
+    /// `spec_baseline`: a polynomial through a spectrum's line-free channels,
+    /// taken off (plan 66 P2), on CANFAR.
+    public static let baseline = AnalysisDescriptor(
+        id: "spec_baseline",
+        version: "1.0.0",
+        title: "Baseline",
+        summary: "Fits a polynomial to a spectrum's line-free channels and takes it off, saying the rms of what is left.",
+        method: "numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping at 3 × the residuals' robust rms (1.4826 × the median absolute deviation) keeps — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms",
+        area: .spectrum,
+        engine: .canfar(needs: ["numpy", "astropy"], runs: .session, calls: "fit_baseline"),
+        inputs: .init(.spectrum, band: .optional),
+        parameters: [
+            .init("order", "Order", .integer(range: 0...7, default: 1),
+                  help: "The polynomial's order: 0 a constant, 1 a slope, higher for a curved baseline."),
+            .init("exclude", "Leave out", .ranges(unit: .spectral, max: 8),
+                  help: "The line windows, left out of the fit; without any, the line is found and left out by clipping at 3σ."),
+        ],
+        outputs: [
+            .init("rms", "Residual rms", .value(.flux)),
+            .init("channels", "Channels fitted", .value(.none)),
+            .init("polynomial", "Polynomial", .text),
+            .init("baseline", "Baseline", .series),
+            .init("subtracted", "Subtracted spectrum", .series),
+            .init("table", "Subtracted spectrum, its baseline and the channels fitted", .product(fileExtension: "ecsv"),
+                  spectra: [.init("Subtracted", column: "subtracted", uncertainty: "subtracted_uncertainty"),
+                            .init("Spectrum", column: "flux", uncertainty: "uncertainty"),
+                            .init("Baseline", column: "baseline")]),
+        ],
+        usualSeconds: 2...10,
+        cautions: [.noErrorColumn], telling: "rms", overlay: "baseline")
+
     /// `spec_stack_epochs`: several spectra of one source on one grid,
     /// combined, on CANFAR.
     public static let stackEpochs = AnalysisDescriptor(

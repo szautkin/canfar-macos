@@ -167,6 +167,16 @@
         }
       }
     },
+    "%@ has no error column: every channel weighs the same, and the subtracted spectrum's σ is the rms." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de colonne d’erreur : chaque canal pèse autant, et le σ du spectre soustrait est le rms."
+          }
+        }
+      }
+    },
     "%@ has no error column: give the channel rms, or the moments come without σ." : {
       "localizations" : {
         "fr" : {
@@ -980,6 +990,16 @@
         }
       }
     },
+    "Baseline" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligne de base"
+          }
+        }
+      }
+    },
     "Blocked here: %@." : {
       "localizations" : {
         "fr" : {
@@ -1166,6 +1186,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Canaux"
+          }
+        }
+      }
+    },
+    "Channels fitted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canaux ajustés"
           }
         }
       }
@@ -1786,6 +1816,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajuster un profil de Voigt et relancer"
+          }
+        }
+      }
+    },
+    "Fits a polynomial to a spectrum's line-free channels and takes it off, saying the rms of what is left." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuste un polynôme aux canaux sans raie d’un spectre et le retranche, en donnant le rms de ce qui reste."
           }
         }
       }
@@ -2500,6 +2540,16 @@
         }
       }
     },
+    "Leave out" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisser de côté"
+          }
+        }
+      }
+    },
     "Leave out telluric bands" : {
       "localizations" : {
         "fr" : {
@@ -2960,6 +3010,16 @@
         }
       }
     },
+    "numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping at 3 × the residuals' robust rms (1.4826 × the median absolute deviation) keeps — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "numpy.polynomial.Polynomial.fit de l’ordre choisi, par moindres carrés, sur les canaux hors des fenêtres de raie — ou, sans fenêtres, sur ceux que garde un écrêtage itératif à 3 × le rms robuste des résidus (1,4826 × l’écart absolu médian) — chacun pondéré par 1/σ quand le fichier a des erreurs ; le spectre soustrait garde le σ de chaque canal, sinon le rms"
+          }
+        }
+      }
+    },
     "O star (10 Lac)" : {
       "localizations" : {
         "fr" : {
@@ -3170,6 +3230,16 @@
         }
       }
     },
+    "Order" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordre"
+          }
+        }
+      }
+    },
     "Orders alternate in blue and orange" : {
       "localizations" : {
         "fr" : {
@@ -3276,6 +3346,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les points à ce nombre de σ sous le continuum en sont écartés : absorption."
+          }
+        }
+      }
+    },
+    "Polynomial" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Polynôme"
           }
         }
       }
@@ -3526,6 +3606,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recherche le garde : il y est supprimé, selon les règles de Recherche — jamais sa dernière copie sans demander."
+          }
+        }
+      }
+    },
+    "Residual rms" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rms des résidus"
           }
         }
       }
@@ -4090,6 +4180,26 @@
         }
       }
     },
+    "Subtracted spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectre soustrait"
+          }
+        }
+      }
+    },
+    "Subtracted spectrum, its baseline and the channels fitted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectre soustrait, sa ligne de base et les canaux ajustés"
+          }
+        }
+      }
+    },
     "Takes %lld to %lld" : {
       "localizations" : {
         "fr" : {
@@ -4400,6 +4510,16 @@
         }
       }
     },
+    "The line windows, left out of the fit; without any, the line is found and left out by clipping at 3σ." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fenêtres des raies, laissées hors de l’ajustement ; sans elles, la raie est trouvée et laissée de côté par écrêtage à 3σ."
+          }
+        }
+      }
+    },
     "the marked line" : {
       "localizations" : {
         "fr" : {
@@ -4446,6 +4566,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "les paquets de votre ~/.local ont changé depuis"
+          }
+        }
+      }
+    },
+    "The polynomial's order: 0 a constant, 1 a slope, higher for a curved baseline." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’ordre du polynôme : 0 une constante, 1 une pente, plus haut pour une ligne de base courbe."
           }
         }
       }

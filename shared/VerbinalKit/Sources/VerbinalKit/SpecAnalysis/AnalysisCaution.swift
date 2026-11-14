@@ -297,6 +297,8 @@ public enum AnalysisWording {
             "%@ has no error column: every channel counts the same.", ["name"]),
         "spec_line_moments.noErrorColumn": .init(
             "%@ has no error column: give the channel rms, or the moments come without σ.", ["name"]),
+        "spec_baseline.noErrorColumn": .init(
+            "%@ has no error column: every channel weighs the same, and the subtracted spectrum's σ is the rms.", ["name"]),
         "spec_radial_velocity.mediumUnknown": .init(
             "%@ does not say whether it is in air or vacuum, and the others do: its velocity may be off by 83 km/s.", ["name"]),
         "spec_template_redshift.mediumUnknown": .init(
