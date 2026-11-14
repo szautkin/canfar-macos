@@ -113,10 +113,10 @@ public struct Spectrum1D: Sendable, Equatable {
         }
 
         /// What it is, as a table's meta: the object, where and by what it
-        /// was observed, the frame its axis is already in, a radio line's
-        /// rest — what a run's input carries, so its product carries it too
-        /// (plan 66 piece 0), and what the text reader reads back. Only what
-        /// is known.
+        /// was observed, when and from where — what puts it in a frame (plan
+        /// 68 T6) — the frame its axis is already in, a radio line's rest:
+        /// what a run's input carries, so its product carries it too (plan 66
+        /// piece 0), and what the text reader reads back. Only what is known.
         public var described: [(String, String)] {
             var pairs: [(String, String)] = []
             func add(_ key: String, _ value: String?) { if let value, !value.isEmpty { pairs.append((key, value)) } }
@@ -129,6 +129,11 @@ public struct Spectrum1D: Sendable, Equatable {
             add("instrument", instrument)
             add("program", program)
             add("date_obs", dateObs)
+            add("mjd", number: mjd)
+            add("exposure", number: exposure)
+            add("latitude", number: siteLatitude)
+            add("longitude", number: siteLongitude)
+            add("elevation", number: siteElevation)
             add("resolving_power", number: resolvingPower)
             add("temperature_scale", temperatureScale)
             add("rest_frequency", number: restFrequency)

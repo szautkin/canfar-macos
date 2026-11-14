@@ -108,8 +108,74 @@ class LineMomentsTests(unittest.TestCase):
         # Show Code writes every recipe's call with the run's parameters and its seed (as Verbinal's
         # AnalysisPython does); a recipe that draws nothing takes the seed all the same.
         found = recipe.line_moments(self.x, self.truth, numpy.full_like(self.x, 0.05),
-                                    clip=0.0, rms=None, seed="20261113-143356-49a9")
+                                    clip=0.0, rms=None, baselineChannels=None, seed="20261113-143356-49a9")
         self.assertAlmostEqual(found["m1"], 230.54, delta=1e-9)
+
+    # MARK: - A line on a zero baseline, or not (plan 68 T2)
+
+    def test_a_line_over_a_continuum_is_said_to_be_off_zero_and_not_cut(self):
+        # Emission on a continuum of 1, and absorption in a normalized spectrum: moment 0 would be the
+        # continuum's, and the ends of the window, both at 1, would say the line is cut.
+        for y in (1.0 + self.truth, 1.0 - 0.4 * self.truth):
+            found = recipe.line_moments(self.x, y, numpy.full_like(self.x, 0.05))
+            codes = [w[0] for w in found["warnings"]]
+            self.assertIn("notOnZero", codes)
+            self.assertNotIn("lineCut", codes, "the same fact: said once, as the one that helps")
+            said = [w for w in found["warnings"] if w[0] == "notOnZero"][0]
+            self.assertAlmostEqual(said[2]["level"], 1.0, delta=0.01)
+
+    def test_a_line_on_zero_is_said_to_be_neither_off_zero_nor_cut(self):
+        y = self.truth + numpy.random.default_rng(68).normal(0.0, 0.05, self.x.size)
+        codes = [w[0] for w in recipe.line_moments(self.x, y, numpy.full_like(self.x, 0.05))["warnings"]]
+        self.assertNotIn("notOnZero", codes)
+        self.assertNotIn("lineCut", codes)
+
+    def test_a_window_that_cuts_a_line_on_zero_is_cut_not_off_zero(self):
+        # One end in the line, the other on zero: the ends are not both off zero.
+        inside = self.x < 230.5405
+        codes = [w[0] for w in recipe.line_moments(self.x[inside], self.truth[inside],
+                                                   numpy.full(int(inside.sum()), 0.05))["warnings"]]
+        self.assertEqual(codes, ["lineCut"])
+
+    def test_without_sigma_nothing_is_said_of_zero(self):
+        # Off zero by how much? Without σ there is nothing to measure it against: the rms is asked for.
+        codes = [w[0] for w in recipe.line_moments(self.x, 1.0 + self.truth, None)["warnings"]]
+        self.assertEqual(codes, ["noErrorColumn"])
+
+    # MARK: - What σ(moment 0) covers (plan 68 T3)
+
+    def test_the_baselines_own_error_widens_sigma_of_moment_0_when_its_channels_are_given(self):
+        # Each draw, the mean of N_base line-free channels of noise is taken off the window, as a
+        # baseline of order 0 fitted on them is: its error moves every channel alike, and moment 0 by
+        # it times the window's width. With N_base = N, σ(m0) is √2 the channels' noise alone.
+        window = numpy.abs(self.x - 230.54) <= 0.005 + 1e-9
+        x, truth, noise = self.x[window], self.truth[window], 0.02
+        n = x.size
+        rng = numpy.random.default_rng(68)
+        draws = []
+        for _ in range(3000):
+            base = float(numpy.mean(rng.normal(0.0, noise, n)))
+            y = truth + rng.normal(0.0, noise, n) - base
+            draws.append(recipe.line_moments(x, y, numpy.full_like(x, noise), baselineChannels=n)["m0"])
+        spread = float(numpy.std(draws))
+        widened = recipe.line_moments(x, truth, numpy.full_like(x, noise), baselineChannels=n)
+        plain = recipe.line_moments(x, truth, numpy.full_like(x, noise))
+        self.assertAlmostEqual(widened["m0_sigma"] / spread, 1.0, delta=0.10)
+        self.assertGreater(abs(plain["m0_sigma"] / spread - 1.0), 0.10, "the channels' noise alone claims too much")
+        self.assertAlmostEqual(widened["m0_sigma"] / plain["m0_sigma"], math.sqrt(2.0), delta=1e-12)
+        # Moments 1 and 2 are not widened: a constant offset moves them at second order only here.
+        self.assertEqual(widened["m1_sigma"], plain["m1_sigma"])
+        self.assertEqual(widened["m2_sigma"], plain["m2_sigma"])
+
+    def test_what_sigma_covers_is_said(self):
+        sigma = numpy.full_like(self.x, 0.05)
+        self.assertEqual(recipe.line_moments(self.x, self.truth, sigma, baselineChannels=6137)["sigma_covers"],
+                         "the channels' noise and the baseline's")
+        self.assertEqual(recipe.line_moments(self.x, self.truth, sigma)["sigma_covers"], "the channels' noise alone")
+        self.assertIsNone(recipe.line_moments(self.x, self.truth, None)["sigma_covers"], "no σ: nothing to say of it")
+        with self.assertRaises(envelope.InvalidInput) as raised:
+            recipe.line_moments(self.x, self.truth, sigma, baselineChannels=1)
+        self.assertEqual(raised.exception.input, "baselineChannels")
 
     def test_a_window_of_too_few_channels_is_refused(self):
         with self.assertRaises(envelope.InvalidInput):

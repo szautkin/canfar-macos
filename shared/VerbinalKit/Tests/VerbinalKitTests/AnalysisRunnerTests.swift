@@ -183,6 +183,58 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertEqual(AnalysisRunner.cacheKey(of: call), base)
     }
 
+    /// Plan 68 T1: a run with no band says the unit its spectral parameters
+    /// are in — 654.5 nm is not 654.5 Å — and that unit is part of what it
+    /// is; with a band, or with no such value given, there is none to say.
+    func testWithoutABandTheUnitOfItsSpectralValuesIsPartOfTheRun() throws {
+        let baseline = SpectrumAnalyses.baseline
+        let windows: [String: JSONValue] = ["exclude": .array([.array([.double(654.5), .double(656)])])]
+        func call(_ parameters: [String: JSONValue], unit: String?, band: AnalysisBand? = nil) throws -> AnalysisCall {
+            try AnalysisRunner.call(for: AnalysisRequest(analysis: baseline.id, inputs: [source], band: band,
+                                                         parameters: parameters, parametersUnit: unit),
+                                    of: baseline, runID: "a")
+        }
+        let inNanometres = try call(windows, unit: "nm")
+        XCTAssertEqual(inNanometres.parametersUnit, "nm")
+        XCTAssertEqual(inNanometres.spectralParametersUnit, "nm")
+        let key = try XCTUnwrap(AnalysisRunner.cacheKey(of: inNanometres))
+        XCTAssertNotEqual(AnalysisRunner.cacheKey(of: try call(windows, unit: "Angstrom")), key)
+        XCTAssertNotEqual(AnalysisRunner.cacheKey(of: try call(windows, unit: nil)), key)
+
+        XCTAssertNil(try call([:], unit: "nm").parametersUnit, "no window given: nothing to say the unit of")
+        let banded = try call(windows, unit: "nm", band: AnalysisBand(lower: 6500, upper: 6600, unit: "Angstrom"))
+        XCTAssertNil(banded.parametersUnit, "with a band, its unit says it")
+        XCTAssertEqual(banded.spectralParametersUnit, "Angstrom")
+    }
+
+    /// A run kept before plan 68 is found again: without the unit, the key is
+    /// the one the code made before it could say one.
+    func testAKeyWithoutTheUnitIsTheOneMadeBefore() throws {
+        // Made by the code at 07b99806 for this call.
+        let before = "077e4920a445d1e509234fed6b266bad9eb00cc91c15380f07703143d8badd8b"
+        let call = try AnalysisRunner.call(for: request(["centres": .array([.double(6563)])]), of: fit, runID: "a")
+        XCTAssertNil(call.parametersUnit)
+        XCTAssertEqual(AnalysisRunner.cacheKey(of: call), before)
+    }
+
+    /// The unit is kept in the run's record; a record kept before reads, with none.
+    func testARunKeepsTheUnitOfItsSpectralValuesAndOneKeptBeforeReads() throws {
+        let baseline = SpectrumAnalyses.baseline
+        let call = try AnalysisRunner.call(for: AnalysisRequest(analysis: baseline.id, inputs: [source],
+                                                                parameters: ["exclude": .array([.array([.double(654.5), .double(656)])])],
+                                                                parametersUnit: "nm"),
+                                           of: baseline, runID: "20261114-184828-0fe6")
+        let run = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(timeIntervalSince1970: 0),
+                              finishedAt: Date(timeIntervalSince1970: 1), envelope: FixtureEngine.holding(call))
+        XCTAssertEqual(try AnalysisRun.decoded(from: run.data()).parametersUnit, "nm")
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: run.data()) as? [String: Any])
+        XCTAssertNotNil(old["parametersUnit"])
+        old["parametersUnit"] = nil
+        let kept = try AnalysisRun.decoded(from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(kept.parametersUnit, "kept before: no unit said")
+        XCTAssertNil(kept.spectralParametersUnit)
+    }
+
     /// A run keeps who asked for it, in its record; one kept before says no one.
     func testARunKeepsWhoAskedForIt() throws {
         var asked = request()

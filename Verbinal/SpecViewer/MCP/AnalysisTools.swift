@@ -17,6 +17,8 @@ struct AnalysisToolRequest: Codable, Sendable, Equatable {
     let inputs: [AnalysisInput]
     let band: AnalysisBand?
     let parameters: [String: JSONValue]
+    /// The unit its spectral parameters are in without a band (plan 68 T1); nil in a proposal made before.
+    var parametersUnit: String?
     let rerun: Bool
     /// What was said before the run (plan 59 M2): the person reads it with
     /// the proposal, and the answer carries it. Nil in a proposal made before.
@@ -24,7 +26,7 @@ struct AnalysisToolRequest: Codable, Sendable, Equatable {
 
     /// An analysis tool's call is always an assistant's: it is the run's author.
     var request: AnalysisRequest {
-        AnalysisRequest(analysis: analysis, inputs: inputs, band: band, parameters: parameters, by: .assistant)
+        AnalysisRequest(analysis: analysis, inputs: inputs, band: band, parameters: parameters, parametersUnit: parametersUnit, by: .assistant)
     }
 }
 
@@ -161,6 +163,8 @@ enum AnalysisTools {
         let sources: [AnalysisInput]
         let band: AnalysisBand?
         let parameters: [String: JSONValue]
+        /// The unit its spectral parameters are in when it has no band (plan 68 T1); with one, the band's.
+        let parametersUnit: String?
         let startedAt: String
         let finishedAt: String
         let values: [String: AnalysisEnvelope.Measured]
@@ -196,6 +200,7 @@ enum AnalysisTools {
             sources = run.inputs
             band = run.band
             parameters = run.parameters
+            parametersUnit = run.parametersUnit
             startedAt = iso.string(from: run.startedAt)
             finishedAt = iso.string(from: run.finishedAt)
             values = run.envelope.values
@@ -372,6 +377,17 @@ struct CheckAnalysisTool: JSONReadTool {
         let cautions: [Caution]
         /// The analysis tool's call for these arguments, as they resolve.
         let call: AnalysisToolCall
+        /// Values not given that an earlier run of the source gives, as the
+        /// form suggests them (plan 68 T5): Baseline's rms and channels for
+        /// Line moments, each with the run it is from. Absent when none.
+        var fromRuns: [FromRun]? = nil
+
+        struct FromRun: Encodable, Sendable {
+            let parameter: String
+            let value: JSONValue
+            /// The run it is from: get_analysis_run reads it.
+            let run: String
+        }
     }
 
     let definition = AIToolDefinition.withStaticSchema(

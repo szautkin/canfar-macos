@@ -88,6 +88,106 @@ class BaselineTests(unittest.TestCase):
         numpy.testing.assert_allclose(found["baseline"], weighted, rtol=0, atol=1e-9)
         numpy.testing.assert_array_equal(found["subtracted_sigma"], sigma, "each channel's own σ kept")
 
+    # MARK: - Windows that hold nothing (plan 68 T1)
+
+    def test_a_window_off_the_spectrum_is_said_and_the_others_still_left_out(self):
+        # 654.5–656 is Hα in nm, typed on a spectrum in GHz: it holds none of its channels.
+        found = recipe.fit_baseline(self.x, self.y, None, order=2, exclude=self.window + [[654.5, 656.0]])
+        outside = (self.x < 230.528) | (self.x > 230.548)
+        self.assertEqual(found["channels"], int(outside.sum()), "the window on the spectrum is still left out")
+        empty = [w for w in found["warnings"] if w[0] == "emptyWindow"]
+        self.assertEqual(len(empty), 1, found["warnings"])
+        self.assertEqual(empty[0][2], {"lower": 654.5, "upper": 656.0})
+        self.assertIn("654.5–656", empty[0][1])
+
+    def test_windows_that_all_hold_none_of_the_spectrum_are_refused(self):
+        # Fitted through the line, as the windows were typed in another unit: no answer at all.
+        with self.assertRaises(envelope.InvalidInput) as raised:
+            recipe.fit_baseline(self.x, self.y, None, order=2, exclude=[[654.5, 656.0], [486.0, 486.3]])
+        self.assertEqual(raised.exception.input, "exclude")
+
+    # MARK: - Clipping, as it can and cannot find a line (plan 68 T4)
+
+    def test_a_lines_wings_below_the_clip_are_left_out_with_it(self):
+        # A line of peak 1 and σ 1.67 channels on the known polynomial, noise 0.01, no windows, over
+        # 101 channels. At 4 channels from the centre (0.057) the line is clipped; at 5 (0.011) it is
+        # under 3σ and kept, and the baseline at the line rises by about 2.25 × the wing's flux / N
+        # (order 2, the line in the middle: 6e-4). Grown by a channel, the wing left in is a seventh
+        # of it (1e-4). The bias is the mean over draws of the noise, whose own scatter (1.6e-3 a
+        # draw) averages to 5e-5 over 1000.
+        x = 230.50 + 0.0001 * numpy.arange(101)
+        centre = 50
+        line = numpy.exp(-0.5 * ((x - x[centre]) / 0.000167) ** 2)
+        rng = numpy.random.default_rng(68)
+        errors = []
+        for _ in range(1000):
+            y = truth(x) + line + rng.normal(0.0, 0.01, x.size)
+            found = recipe.fit_baseline(x, y, None, order=2)
+            errors.append(found["baseline"][centre] - truth(x)[centre])
+        bias = float(numpy.mean(errors))
+        print(f"\nwings: the baseline's bias at the line {bias:.3g} ± {float(numpy.std(errors)) / numpy.sqrt(len(errors)):.2g}")
+        self.assertLess(bias, 3e-4)
+
+    def test_each_channel_is_clipped_against_its_own_sigma(self):
+        # No line: σ 0.02 on one half and 0.2 on the other, each channel drawn with its own. At 3σ of
+        # its own, about 0.27 % of each half is clipped, three channels each once grown: 99.2 % fitted.
+        # Clipped against one spread for all, the noisy half would be clipped as if it were lines.
+        x = numpy.linspace(230.50, 230.56, 6001)
+        sigma = numpy.where(x < 230.53, 0.02, 0.2)
+        y = truth(x) + numpy.random.default_rng(68).normal(0.0, sigma)
+        found = recipe.fit_baseline(x, y, sigma, order=1)
+        for half in (x < 230.53, x >= 230.53):
+            share = float(found["fitted"][half].mean())
+            self.assertGreater(share, 0.98, f"σ {sigma[half][0]}: {share:.1%} fitted")
+
+    def test_a_curved_baseline_without_windows_is_said(self):
+        found = recipe.fit_baseline(self.x, self.y, None, order=3)
+        self.assertIn("curvedWithoutWindows", [w[0] for w in found["warnings"]])
+        self.assertEqual([w[2] for w in found["warnings"] if w[0] == "curvedWithoutWindows"], [{"order": 3}])
+        windowed = recipe.fit_baseline(self.x, self.y, None, order=3, exclude=self.window)
+        self.assertNotIn("curvedWithoutWindows", [w[0] for w in windowed["warnings"]], "the line's windows given")
+        self.assertNotIn("curvedWithoutWindows", [w[0] for w in recipe.fit_baseline(self.x, self.y, None, order=2)["warnings"]])
+
+    def test_clipping_that_does_not_settle_is_said(self):
+        # One round cannot settle on a line: the first clip changes what is fitted.
+        found = recipe.fit_baseline(self.x, self.y, None, order=2, iterations=1)
+        unsettled = [w for w in found["warnings"] if w[0] == "notSettled"]
+        self.assertEqual([w[2] for w in unsettled], [{"rounds": 1}], found["warnings"])
+        self.assertNotIn("notSettled", [w[0] for w in recipe.fit_baseline(self.x, self.y, None, order=2)["warnings"]])
+
+    def test_the_polynomial_is_said_with_its_signs(self):
+        said = recipe.said({"coefficients": [0.3, 0.8, -2.0], "centre": 230.53}, "GHz")
+        self.assertEqual(said, "0.3 + 0.8 (x − 230.53) − 2 (x − 230.53)², x in GHz")
+        self.assertEqual(recipe.said({"coefficients": [-0.3, -0.05], "centre": -5.0}, "km / s"),
+                         "−0.3 − 0.05 (x + 5), x in km / s")
+
+    def test_few_channels_fitted_say_how_many(self):
+        found = recipe.fit_baseline(self.x, self.y, None, order=1, exclude=[[230.50, 230.555]])
+        few = [w for w in found["warnings"] if w[0] == "fewFitted"]
+        self.assertEqual(len(few), 1, found["warnings"])
+        self.assertEqual(few[0][2], {"count": found["channels"], "of": self.x.size})
+
+    # MARK: - What the product carries (plan 68 T6)
+
+    def test_the_product_carries_when_and_where_it_was_observed(self):
+        # A source not yet in a frame: its product can be put in one only with its time and site.
+        workdir = tempfile.mkdtemp(prefix="verbinal-baseline-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            said = {"object": "16293-2422", "ra": 248.0942, "dec": -24.4775, "telescope": "JCMT",
+                    "mjd": 54293.26056, "exposure": 1800.0,
+                    "latitude": 19.8228, "longitude": -155.4770, "elevation": 4092.0}
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write(table_text(self.x, self.y, meta=said))
+            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "co.fits"}],
+                       "parameters": {"order": 2, "exclude": self.window}}
+            from astropy.table import Table
+            table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            for key, value in said.items():
+                self.assertEqual(table.meta[key], value, key)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
     def test_too_few_channels_are_refused(self):
         with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.fit_baseline(self.x, self.y, None, order=3, exclude=[[230.50, 230.5599]])

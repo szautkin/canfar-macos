@@ -152,6 +152,35 @@ enum AnalysisWarnings {
             return String(localized: "Too few channels are above the clip for a centroid.")
         case ("spec_line_moments", "noDispersion"):
             return String(localized: "The weighted spread is not positive: the noise in the window's wings outweighs the line. Narrow the band, or set a clip.")
+        case ("spec_line_moments", "notOnZero"):
+            // Plan 68 T2: a continuum under the window.
+            if let level = note.number("level") {
+                let shown = String(format: "%.3g", level)
+                var unit = ""
+                if case .string(let text)? = note.args?["unit"] { unit = MeasuredText.unit(text) }
+                let at = unit.isEmpty ? shown : "\(shown) \(unit)"
+                return String(localized: "The window's ends are at about \(at), not at zero: the moments are of a line on a zero baseline. Take the baseline or the continuum off first (Baseline; then run on its Subtracted spectrum).")
+            }
+        // Baseline (plan 66 P2, plan 68 T1, T4, T8).
+        case ("spec_baseline", "fewFitted"):
+            if let fitted = count("count"), let of = count("of") {
+                // As the recipe writes them: 1201, not 1,201.
+                let some = String(fitted), all = String(of)
+                return String(localized: "Only \(some) of \(all) channels are fitted: the baseline is drawn from little of the spectrum.")
+            }
+        case ("spec_baseline", "emptyWindow"):
+            if let lower = note.number("lower"), let upper = note.number("upper") {
+                let from = AnalysisTools.number(lower), to = AnalysisTools.number(upper)
+                return String(localized: "The window \(from)–\(to) holds none of the spectrum's channels: nothing is left out for it.")
+            }
+        case ("spec_baseline", "curvedWithoutWindows"):
+            if let order = count("order") {
+                return String(localized: "An order of \(order) with no line windows can follow a broad line: give the windows, or lower the order.")
+            }
+        case ("spec_baseline", "notSettled"):
+            if let rounds = count("rounds") {
+                return String(localized: "The clipping did not settle in \(rounds) rounds: give the line windows.")
+            }
         default:
             break
         }

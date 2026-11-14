@@ -124,6 +124,12 @@ final class CanfarEngineTests: XCTestCase {
         o.dateObs = "2012-02-14T05:00:00"
         o.restWavelength = 6.5628e-7
         o.frameCorrection = .init(frame: "heliocentric", velocity: -24324)
+        // When and from where (plan 68 T6): in what it is, and in what an analysis of observations asks.
+        o.mjd = 55971.2083
+        o.exposure = 1.2
+        o.siteLatitude = 19.8253
+        o.siteLongitude = -155.4689
+        o.siteElevation = 4204
         let described = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: .fLambdaCGS, medium: .air,
                                                  segments: Self.spectrum.segments, observation: o,
                                                  provenance: .init(reader: "test", hdu: 1, detail: "synthetic")))
@@ -136,9 +142,10 @@ final class CanfarEngineTests: XCTestCase {
                      "#   frame: heliocentric", "#   medium: air"] {
             XCTAssertTrue(table.contains(line), "\(line) in\n\(table.prefix(1200))")
         }
-        for key in ["date_obs", "frame", "frame_velocity"] {
+        for key in ["date_obs", "frame", "frame_velocity", "mjd", "exposure", "latitude", "longitude", "elevation"] {
             XCTAssertEqual(table.components(separatedBy: "#   \(key): ").count - 1, 1, "\(key) once")
         }
+        XCTAssertTrue(table.contains("#   latitude: 19.8253"), String(table.prefix(1200)))
     }
 
     /// Plan 66 P2: a baseline's line windows go in the spectrum's own unit, as its band does —
@@ -153,6 +160,22 @@ final class CanfarEngineTests: XCTestCase {
         let sent = try XCTUnwrap(arc.json("Verbinal-Analysis/HD 1/runs/20261109-104233-0001/request.json"))
         let window = try XCTUnwrap(((sent["parameters"] as? [String: Any])?["exclude"] as? [[Double]])?.first)
         XCTAssertEqual(window[0], 6545, accuracy: 1e-6, "low first, in Å")
+        XCTAssertEqual(window[1], 6560, accuracy: 1e-6)
+    }
+
+    /// Plan 68 T1: with no band — a baseline on the whole spectrum — the windows still go in the
+    /// spectrum's own unit, from the unit the run was set up in. As typed, in nm on a spectrum
+    /// kept in Å, they held none of its channels, and the line was fitted through.
+    func testRangesGoInTheSpectrumsUnitWithoutABand() async throws {
+        arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
+        let runner = runner(engine())
+        _ = try await runner.run(AnalysisRequest(analysis: SpectrumAnalyses.baseline.id, inputs: [source],
+                                                 parameters: ["exclude": .array([.array([.double(654.5), .double(656.0)])])],
+                                                 parametersUnit: "nm"))
+        let sent = try XCTUnwrap(arc.json("Verbinal-Analysis/HD 1/runs/20261109-104233-0001/request.json"))
+        XCTAssertNil(sent["band"], "the whole spectrum")
+        let window = try XCTUnwrap(((sent["parameters"] as? [String: Any])?["exclude"] as? [[Double]])?.first)
+        XCTAssertEqual(window[0], 6545, accuracy: 1e-6, "in Å, not nm")
         XCTAssertEqual(window[1], 6560, accuracy: 1e-6)
     }
 
@@ -490,9 +513,11 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertTrue(arc.text("Verbinal-Analysis/HD 1/runs/20261110-100000-0001/inputs/0.ecsv")?.contains("\"W1\" 3.4 12.5") == true)
     }
 
-    /// Time, place and frame go only with an analysis that asks: the others'
-    /// tables stay as they were.
-    func testASpectrumsObservationGoesOnlyWhereAsked() async throws {
+    /// Time, place and frame go with every source, as what it is (plan 68 T6:
+    /// before, only with an analysis that asked, and a Baseline or Normalize
+    /// product of a spectrum as observed could not be put in a frame); an
+    /// analysis that asks is given each key once.
+    func testASpectrumsTimePlaceAndFrameGoWithItEachKeyOnce() async throws {
         var observation = Spectrum1D.Observation()
         observation.mjd = 55971.44
         observation.frameCorrection = .init(frame: "heliocentric", velocity: -24324)
@@ -510,8 +535,11 @@ final class CanfarEngineTests: XCTestCase {
         let asked = try XCTUnwrap(arc.text(table))
         XCTAssertTrue(asked.contains("#   mjd: 55971.44\n"), asked)
         XCTAssertTrue(asked.contains("#   frame: heliocentric\n"))
+        XCTAssertEqual(asked.components(separatedBy: "#   mjd: ").count - 1, 1, "once")
         _ = try await sent(descriptor(false)) { _, _ in .spectrum(spectrum) }
-        XCTAssertFalse(try XCTUnwrap(arc.text(table)).contains("mjd:"))
+        let unasked = try XCTUnwrap(arc.text(table))
+        XCTAssertTrue(unasked.contains("#   mjd: 55971.44\n"), "what it is: its product can still be put in a frame")
+        XCTAssertTrue(unasked.contains("#   frame: heliocentric\n"))
     }
 
     func testAnImageIsReadWhereItIsSentOnlyWhenOnlyOnThisMac() async throws {

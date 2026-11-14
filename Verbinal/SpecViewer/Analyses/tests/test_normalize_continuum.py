@@ -163,6 +163,26 @@ class NormalizeContinuumTests(unittest.TestCase):
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
+    def test_the_normalized_spectrum_carries_when_and_where_it_was_observed(self):
+        """Plan 68 T6: a source not yet in a frame — its product is put in one
+        only with its time, position and site, as the source would be."""
+        workdir = tempfile.mkdtemp(prefix="verbinal-normalize-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            y = 1e-15 * self.continuum * (1.0 - self.lines)
+            said = {"object": "Betelgeuse", "ra": 88.7929, "dec": 7.4071, "telescope": "CFHT",
+                    "mjd": 55971.32019, "exposure": 1.2,
+                    "latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0}
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write(table_text(self.x, y, numpy.full_like(self.x, 1e-18), meta=said))
+            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "i.fits"}], "parameters": {}}
+            from astropy.table import Table
+            table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            for key, value in said.items():
+                self.assertEqual(table.meta[key], value, key)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
     def test_its_code_as_python_gives_the_runs_own_values(self):
         """Show Code's As Python: the input read as the script reads it, the
         function called with the values written out — the run's numbers."""

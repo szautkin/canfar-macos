@@ -50,6 +50,30 @@ final class AnalysisCautionTests: XCTestCase {
         XCTAssertEqual(moments.inputs.errorsParameter, "rms")
     }
 
+    /// Plan 68 T2: a normalized spectrum's continuum is at 1, and Line moments
+    /// measures a line on a zero baseline: said before the run. A spectrum in
+    /// K, or "relative" — which says nothing of where its continuum is — is not.
+    func testMomentsOfANormalizedSpectrumAreSaidBeforeTheRun() throws {
+        func spectrum(_ unit: FluxUnit) throws -> AnalysisCautions.Source {
+            let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [6560, 6561, 6562, 6563], flux: [1, 0.4, 0.5, 1],
+                                                                uncertainty: [0.01, 0.01, 0.01, 0.01]))
+            let made = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: unit, medium: .air, segments: [segment],
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+            return .init(identity: "vos:betelgeuse.fits", name: "Betelgeuse", spectrum: made)
+        }
+        let moments = SpectrumAnalyses.lineMoments
+        let normalized = try XCTUnwrap(FluxUnit.parse("normalized"))
+        let said = AnalysisCautions.cautions(for: moments, sources: [try spectrum(normalized)], band: nil)
+        XCTAssertEqual(said.map(\.code), ["normalizedFlux"])
+        XCTAssertEqual(said.first?.text, "Betelgeuse is normalized: its continuum is at 1, and Line moments measures a line on a zero baseline.")
+        XCTAssertEqual(said.first?.source, "vos:betelgeuse.fits")
+        let kelvin = try XCTUnwrap(FluxUnit.parse("K"))
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [try spectrum(kelvin)], band: nil), [])
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [try spectrum(.relative)], band: nil), [], "relative says nothing of 1")
+        XCTAssertEqual(AnalysisCautions.cautions(for: SpectrumAnalyses.fitLineProfile, sources: [try spectrum(normalized)], band: nil), [],
+                       "a fit takes its continuum with the line")
+    }
+
     func testAnUnknownMediumComesWithTheWayToSayWhich() throws {
         let unknown = source("Altair", medium: .unknown)
         let redshift = AnalysisCautions.cautions(for: SpectrumAnalyses.templateRedshift, sources: [unknown], band: nil)

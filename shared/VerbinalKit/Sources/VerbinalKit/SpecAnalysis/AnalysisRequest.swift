@@ -51,15 +51,20 @@ public struct AnalysisRequest: Sendable, Equatable {
     public var inputs: [AnalysisInput]
     public var band: AnalysisBand?
     public var parameters: [String: JSONValue]
+    /// The unit the parameters on the spectral axis are given in, when the
+    /// run has no band to say it (plan 68 T1): a baseline's line windows on
+    /// the whole spectrum. With a band, the band's unit; nil besides.
+    public var parametersUnit: String?
     /// Who asked for it: kept with the run, never part of its cache key.
     public var by: MadeBy
 
     public init(analysis: String, inputs: [AnalysisInput], band: AnalysisBand? = nil,
-                parameters: [String: JSONValue] = [:], by: MadeBy = .person) {
+                parameters: [String: JSONValue] = [:], parametersUnit: String? = nil, by: MadeBy = .person) {
         self.analysis = analysis
         self.inputs = inputs
         self.band = band
         self.parameters = parameters
+        self.parametersUnit = parametersUnit
         self.by = by
     }
 }
@@ -73,8 +78,13 @@ public struct AnalysisCall: Sendable, Equatable {
     public let inputs: [AnalysisInput]
     public let band: AnalysisBand?
     public let parameters: [String: JSONValue]
+    /// The unit its spectral parameters are in without a band (`AnalysisRequest.parametersUnit`).
+    public var parametersUnit: String?
     /// Who asked for it.
     public var by: MadeBy = .person
+
+    /// The unit the parameters on the spectral axis are in: the band's, else the one said.
+    public var spectralParametersUnit: String? { band?.unit ?? parametersUnit }
 }
 
 /// Why an analysis cannot run now, said without language: the person's
@@ -177,6 +187,9 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
     public let band: AnalysisBand?
     /// Every parameter, given or by default.
     public let parameters: [String: JSONValue]
+    /// The unit its spectral parameters are in, for a run with no band; nil
+    /// with a band, without such a parameter, or in a run kept before plan 68.
+    public let parametersUnit: String?
     /// Nil when an input had no checksum, so it is never reused.
     public let cacheKey: String?
     public let startedAt: Date
@@ -185,6 +198,10 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
     /// Who asked for it — the person or an assistant, its author; nil in a
     /// run kept before it was said (2026-11-12).
     public let by: MadeBy?
+
+    /// The unit its spectral parameters are in: its band's, else the one it
+    /// says (plan 68 T1); nil when neither says one.
+    public var spectralParametersUnit: String? { band?.unit ?? parametersUnit }
 
     /// As a project keeps it, `runs/<id>/run.json`: dates as ISO 8601 to the
     /// millisecond, keys sorted, for a person or a script to read.
@@ -227,6 +244,7 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
         inputs = call.inputs
         band = call.band
         parameters = call.parameters
+        parametersUnit = call.parametersUnit
         self.cacheKey = cacheKey
         self.startedAt = startedAt
         self.finishedAt = finishedAt

@@ -80,7 +80,8 @@ public enum SpectrumFile {
     /// `-LOG` axis, a refused algorithm, the far-ultraviolet guess (plan 59 1.6).
     /// 3: a frequency or velocity cube's wavelengths are vacuum, no longer
     /// "not said"; SPIRou's separate images and one-pointing cubes read (plan 61 T4).
-    public static let readerVersion = 3
+    /// 4: a run's product reads back its source's time and site (plan 68 T6).
+    public static let readerVersion = 4
 
     public static let readers: [any SpectrumReading] = [
         RowsImageSpectrumReader(),

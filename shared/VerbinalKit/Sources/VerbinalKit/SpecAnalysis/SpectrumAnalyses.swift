@@ -60,15 +60,16 @@ public enum SpectrumAnalyses {
         usualSeconds: 5...20,
         cautions: [.noErrorColumn], telling: "centre_1", overlay: "model")
 
-    /// `spec_line_moments`: a line's integrated intensity, centroid and
-    /// dispersion over the band, without a model, on CANFAR (plan 66 P1) —
-    /// what a radio astronomer reports, said in K km/s on a velocity axis.
+    /// `spec_line_moments`: an emission line's integrated intensity, centroid
+    /// and dispersion over the band, on a zero baseline, without a model, on
+    /// CANFAR (plan 66 P1, plan 68 T2–T3) — what a radio astronomer reports,
+    /// said in K km/s on a velocity axis.
     public static let lineMoments = AnalysisDescriptor(
         id: "spec_line_moments",
-        version: "1.0.0",
+        version: "1.1.0",
         title: "Line moments",
-        summary: "Measures a line's integrated intensity, centroid and dispersion over a window, without assuming its shape.",
-        method: "Over the band's channels, each as wide as half the distance between its neighbours: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors, or from the rms given",
+        summary: "Measures an emission line's integrated intensity, centroid and dispersion over a window, on a zero baseline, without assuming its shape.",
+        method: "Over the band's channels, each as wide as half the distance between its neighbours, of a line on a zero baseline: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors or the rms given, the channels' noise taken as independent — not the baseline's uncertainty unless the baseline's channels are given, never the calibration's",
         area: .spectrum,
         engine: .canfar(needs: ["numpy", "astropy"], runs: .session, calls: "line_moments"),
         inputs: .init(.spectrum, band: .required, errorsParameter: "rms"),
@@ -76,8 +77,11 @@ public enum SpectrumAnalyses {
             .init("clip", "Clip", .number(unit: .none, range: 0...10, default: 0),
                   help: "Moments 1 and 2 take only the channels above this many σ; 0 takes them all. Moment 0 always takes them all."),
             .init("rms", "Channel rms", .number(unit: .none, range: nil, default: nil),
-                  help: "Each channel's σ, in the spectrum's own flux unit, when its file has no errors: the scatter of the line-free channels.",
-                  optional: true),
+                  help: "Each channel's σ, in the spectrum's own flux unit, when its file has no errors: the scatter of the line-free channels, which Baseline gives.",
+                  suggested: .fromRun(analysis: "spec_baseline", value: "rms"), optional: true),
+            .init("baselineChannels", "Baseline's channels", .integer(range: 2...100_000_000, default: nil),
+                  help: "How many channels the baseline taken off was fitted on, which Baseline gives: σ of the integrated intensity then holds the baseline's own error as well as the channels'.",
+                  suggested: .fromRun(analysis: "spec_baseline", value: "channels"), optional: true),
         ],
         outputs: [
             .init("m0", "Integrated intensity", .value(.lineFlux)),
@@ -89,17 +93,18 @@ public enum SpectrumAnalyses {
             .init("snr", "S/N of the integrated intensity", .value(.none), optional: true),
             .init("channels", "Channels", .value(.none)),
             .init("channelsUsed", "Channels in moments 1 and 2", .value(.none)),
+            .init("sigmaCovers", "What σ covers", .text, optional: true),
             .init("flux", "Flux", .series),
             .init("used", "Channels used", .series),
         ],
         usualSeconds: 3...15,
-        cautions: [.noErrorColumn], telling: "m0")
+        cautions: [.noErrorColumn, .normalizedFlux], telling: "m0")
 
     /// `spec_normalize_continuum`: the continuum under a spectrum, the lines
     /// left out, and the spectrum divided by it, on CANFAR.
     public static let normalizeContinuum = AnalysisDescriptor(
         id: "spec_normalize_continuum",
-        version: "1.2.0",
+        version: "1.3.0",
         title: "Normalize continuum",
         summary: "Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it.",
         method: "scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut",
@@ -137,10 +142,10 @@ public enum SpectrumAnalyses {
     /// taken off (plan 66 P2), on CANFAR.
     public static let baseline = AnalysisDescriptor(
         id: "spec_baseline",
-        version: "1.0.0",
+        version: "1.1.0",
         title: "Baseline",
         summary: "Fits a polynomial to a spectrum's line-free channels and takes it off, saying the rms of what is left.",
-        method: "numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping at 3 × the residuals' robust rms (1.4826 × the median absolute deviation) keeps — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms",
+        method: "numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping keeps: a channel whose residual, over its σ when the file has errors, is more than 3 × their robust rms (1.4826 × the median absolute deviation) from their median is left out with one channel each side — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms",
         area: .spectrum,
         engine: .canfar(needs: ["numpy", "astropy"], runs: .session, calls: "fit_baseline"),
         inputs: .init(.spectrum, band: .optional),
@@ -148,7 +153,8 @@ public enum SpectrumAnalyses {
             .init("order", "Order", .integer(range: 0...7, default: 1),
                   help: "The polynomial's order: 0 a constant, 1 a slope, higher for a curved baseline."),
             .init("exclude", "Leave out", .ranges(unit: .spectral, max: 8),
-                  help: "The line windows, left out of the fit; without any, the line is found and left out by clipping at 3σ."),
+                  help: "The line windows, left out of the fit; without any, the line is found and left out by clipping at 3σ.",
+                  suggested: .bandMarks),
         ],
         outputs: [
             .init("rms", "Residual rms", .value(.flux)),
@@ -168,7 +174,7 @@ public enum SpectrumAnalyses {
     /// combined, on CANFAR.
     public static let stackEpochs = AnalysisDescriptor(
         id: "spec_stack_epochs",
-        version: "1.2.0",
+        version: "1.3.0",
         title: "Stack epochs",
         summary: "Puts several spectra of one source on one grid and combines them.",
         method: "Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median",

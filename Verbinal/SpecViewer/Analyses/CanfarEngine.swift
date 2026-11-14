@@ -257,56 +257,18 @@ final class CanfarEngine: AnalysisEngine {
     }
 
     /// The call's parameters as the recipe compares them with the data:
-    /// those a descriptor gives in the band's spectral unit (a line's
-    /// starting centres) converted to `unit`, the data's. The run's record
-    /// keeps them as given, with the band's unit.
+    /// those a descriptor gives on the spectral axis (a line's starting
+    /// centres, a baseline's line windows) converted to `unit`, the data's,
+    /// from the unit the call says they are in — its band's, or without a
+    /// band the unit the run was set up in (`parametersUnit`, plan 68 T1).
+    /// With neither, as given. The run's record keeps them as given, with
+    /// that unit.
     static func inDataUnit(_ call: AnalysisCall, unit: SpectralUnit?) -> [String: JSONValue] {
-        guard let band = call.band, let unit,
-              let from = SpectralUnit.parse(band.unit) ?? SpectralUnit.unit(withID: band.unit), from != unit else {
+        guard let said = call.spectralParametersUnit, let unit,
+              let from = SpectralUnit.parse(said) ?? SpectralUnit.unit(withID: said), from != unit else {
             return call.parameters
         }
-        return spectralParameters(call.parameters, of: call.descriptor, from: from, to: unit)
-    }
-
-    /// `parameters` with those `descriptor` gives on the spectral axis (a
-    /// line's starting centres) converted from `from` to `unit`; the others
-    /// as they are. The one rule for a run's data unit and a velocity axis's
-    /// (plan 64).
-    static func spectralParameters(_ given: [String: JSONValue], of descriptor: AnalysisDescriptor,
-                                   from: SpectralUnit, to unit: SpectralUnit) -> [String: JSONValue] {
-        guard from != unit else { return given }
-        func converted(_ value: JSONValue) -> JSONValue {
-            let number: Double
-            switch value {
-            case .double(let given): number = given
-            case .int(let given): number = Double(given)
-            default: return value
-            }
-            return SpectralUnit.convert(number, from: from, to: unit).map { .double($0) } ?? value
-        }
-        var parameters = given
-        for parameter in descriptor.parameters {
-            guard let value = parameters[parameter.name] else { continue }
-            switch parameter.kind {
-            case .number(.spectral, _, _):
-                parameters[parameter.name] = converted(value)
-            case .numbers(.spectral, _):
-                if case .array(let items) = value { parameters[parameter.name] = .array(items.map { converted($0) }) }
-            case .ranges(.spectral, _):
-                // Each end in the spectrum's unit, low first again: a frequency axis runs the other way.
-                if case .array(let items) = value {
-                    parameters[parameter.name] = .array(items.map { item in
-                        guard case .array(let ends) = item, ends.count == 2 else { return item }
-                        let both = ends.map { converted($0) }
-                        guard case .double(let a) = both[0], case .double(let b) = both[1] else { return .array(both) }
-                        return .array([.double(min(a, b)), .double(max(a, b))])
-                    })
-                }
-            default:
-                break
-            }
-        }
-        return parameters
+        return call.descriptor.spectralValues(call.parameters, from: from, to: unit)
     }
 
     /// `band` in `unit` (`AnalysisBand.range(in:)`), or why not.

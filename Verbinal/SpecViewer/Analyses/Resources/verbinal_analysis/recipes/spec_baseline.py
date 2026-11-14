@@ -10,10 +10,19 @@
 The polynomial, of ``order`` 0 to 7, is fitted by least squares
 (``numpy.polynomial.Polynomial.fit``) to the channels outside the line
 windows ``exclude`` — or, given none, to those iterative clipping keeps: a
-channel more than ``clip`` × the residuals' robust rms (1.4826 × their median
-absolute deviation) from the fit is left out, and it is fitted again, until
-none change. Each channel is weighted by 1/σ when the file has errors. A
-band, when one is chosen, is the stretch fitted.
+channel whose residual, over its own σ when the file has errors, is more than
+``clip`` × the robust rms of those (1.4826 × their median absolute deviation)
+from their median is left out, with one channel each side of every run left
+out, and it is fitted again, until none change. Each channel is weighted by
+1/σ when the file has errors. A band, when one is chosen, is the stretch
+fitted.
+
+What clipping cannot do, it says (plan 68 T4): a line's wings below the clip
+stay in the fit beyond the channel it grows by; an order of 3 or more with no
+windows can follow a broad line; clipping that has not settled in its rounds
+has not found the line. A window that holds none of the spectrum's channels
+leaves nothing out, and is said; windows that all hold none are refused —
+fitting through the line is not a baseline (plan 68 T1).
 
 What it gives: the residuals' rms in the fitted channels, how many there
 were, the polynomial, the baseline and the subtracted spectrum; and, as a
@@ -27,7 +36,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_baseline"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NEEDS = ["numpy", "astropy"]
 
 ORDERS = range(0, 8)
@@ -86,10 +95,11 @@ def measured(found, source):
 def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20):
     """The baseline of ``y`` against ``x``: a polynomial of ``order`` through
     the channels outside ``exclude`` ([from, to] pairs in ``x``'s unit) — or,
-    with none, those clipping at ``clip`` × the robust rms keeps — weighted by
-    1/``sigma`` when given. Answers the baseline, the subtracted spectrum and
-    its σ, which channels were fitted, their rms and count, the polynomial
-    about the fitted channels' middle, and what to warn of."""
+    with none, those clipping at ``clip`` × the robust rms keeps, each run of
+    channels clipped grown by one each side — weighted by 1/``sigma`` when
+    given. Answers the baseline, the subtracted spectrum and its σ, which
+    channels were fitted, their rms and count, the polynomial about the fitted
+    channels' middle, and what to warn of."""
     import numpy
 
     x = numpy.asarray(x, dtype=float)
@@ -102,10 +112,23 @@ def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20):
         sigma = numpy.asarray(sigma, dtype=float)
         usable &= numpy.isfinite(sigma) & (sigma > 0)
         weights = numpy.where(usable, 1.0 / numpy.where(sigma > 0, sigma, 1.0), 0.0)
+    warnings = []
     fitted = usable.copy()
-    for window in exclude:
-        low, high = sorted(float(end) for end in window)
-        fitted &= ~((x >= low) & (x <= high))
+    windows = [sorted(float(end) for end in window) for window in exclude]
+    empty = []
+    for low, high in windows:
+        inside = (x >= low) & (x <= high)
+        if not (usable & inside).any():
+            empty.append((low, high))
+        fitted &= ~inside
+    if windows and len(empty) == len(windows) and usable.any():
+        said_windows = ", ".join(f"{low:g}–{high:g}" for low, high in windows)
+        raise InvalidInput("exclude", f"None of the windows ({said_windows}) holds any of the spectrum's channels, "
+                                      f"which run from {float(numpy.min(x[usable])):g} to {float(numpy.max(x[usable])):g}: "
+                                      "fitted through the line, it would be no baseline. Give the windows over its lines.")
+    for low, high in empty:
+        warnings.append(("emptyWindow", f"The window {low:g}–{high:g} holds none of the spectrum's channels: "
+                                        "nothing is left out for it.", {"lower": low, "upper": high}))
     centre = float(numpy.mean(x[usable])) if usable.any() else 0.0
 
     def fit(keep):
@@ -115,42 +138,80 @@ def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20):
         return numpy.polynomial.Polynomial.fit(x[keep] - centre, y[keep], order,
                                                w=None if weights is None else weights[keep])
 
-    warnings = []
     polynomial = fit(fitted)
-    if not exclude:
+    if not windows:
+        if order >= 3:
+            warnings.append(("curvedWithoutWindows", f"An order of {order} with no line windows can follow a broad line: "
+                                                     "give the windows, or lower the order.", {"order": order}))
+        # Neighbours along the axis: each channel's place in x's order.
+        along = numpy.argsort(x, kind="stable")
+        settled = False
         for _ in range(iterations):
             residuals = y - polynomial(x - centre)
-            spread = 1.4826 * float(numpy.median(numpy.abs(residuals[fitted] - numpy.median(residuals[fitted]))))
+            # Each channel against its own σ when the file has errors: the fit weighs them so.
+            scaled = numpy.where(usable, residuals / numpy.where(usable, sigma, 1.0), numpy.nan) \
+                if sigma is not None else numpy.where(usable, residuals, numpy.nan)
+            middle = float(numpy.median(scaled[fitted]))
+            spread = 1.4826 * float(numpy.median(numpy.abs(scaled[fitted] - middle)))
             if spread <= 0:
+                settled = True
                 break
-            kept = usable & (numpy.abs(residuals) <= clip * spread)
+            kept = usable & (numpy.abs(scaled - middle) <= clip * spread)
+            kept = _grown(kept, usable, along)
             if numpy.array_equal(kept, fitted):
+                settled = True
                 break
             fitted = kept
             polynomial = fit(fitted)
+        if not settled:
+            warnings.append(("notSettled", f"The clipping did not settle in {iterations} rounds: give the line windows.",
+                             {"rounds": iterations}))
     baseline = polynomial(x - centre)
     subtracted = y - baseline
     left = subtracted[fitted]
     rms = float(numpy.sqrt(numpy.sum(left ** 2) / max(1, left.size - (order + 1))))
     if fitted.sum() < 0.2 * usable.sum():
         warnings.append(("fewFitted", f"Only {int(fitted.sum())} of {int(usable.sum())} channels are fitted: "
-                                      "the baseline is drawn from little of the spectrum.", {}))
+                                      "the baseline is drawn from little of the spectrum.",
+                         {"count": int(fitted.sum()), "of": int(usable.sum())}))
     subtracted_sigma = sigma if sigma is not None else numpy.full_like(y, rms)
     return {"baseline": baseline, "subtracted": subtracted, "subtracted_sigma": subtracted_sigma,
             "fitted": fitted, "rms": rms, "channels": int(fitted.sum()), "order": order,
             "coefficients": [float(c) for c in polynomial.convert().coef], "centre": centre, "warnings": warnings}
 
 
+def _grown(kept, usable, along):
+    """``kept`` with every run of usable channels it leaves out widened by
+    one channel each side, along the axis (``along``, x's order): a line's
+    wing just under the clip goes with it. The spectrum's ends are not grown
+    past."""
+    import numpy
+
+    out = (usable & ~kept)[along]
+    grown = out.copy()
+    grown[1:] |= out[:-1]
+    grown[:-1] |= out[1:]
+    left_out = numpy.empty_like(grown)
+    left_out[along] = grown
+    return usable & ~left_out
+
+
 def said(found, unit):
-    """The polynomial as a person reads it: "0.12 + 0.034 (x − 230.538) + …, x in GHz"."""
-    terms = []
+    """The polynomial as a person reads it: "0.12 + 0.034 (x − 230.538) − 2 (x − 230.538)², x in GHz"."""
+    def number(value):
+        return f"{value:.6g}"
+
+    centre = found["centre"]
+    # The centre to every figure it is fitted about: the polynomial is of x less it.
+    about = f"x − {abs(centre):.9g}" if centre >= 0 else f"x + {abs(centre):.9g}"
+    text = ""
     for power, coefficient in enumerate(found["coefficients"]):
-        value = f"{coefficient:.6g}"
+        term = number(abs(coefficient)) + ("" if power == 0 else f" ({about})" + ("" if power == 1 else _superscript(power)))
         if power == 0:
-            terms.append(value)
+            text = ("−" if coefficient < 0 else "") + term
         else:
-            terms.append(f"{value} (x − {found['centre']:.9g})" + ("" if power == 1 else _superscript(power)))
-    return " + ".join(terms) + (f", x in {unit}" if unit else "")
+            text += (" − " if coefficient < 0 else " + ") + term
+    return text + (f", x in {unit}" if unit else "")
 
 
 def _superscript(power):

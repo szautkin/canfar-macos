@@ -55,12 +55,16 @@ struct AnalysisResultOf: View {
         return "\(MeasuredText.said(band.lower, sigma: nil))–\(MeasuredText.said(band.upper, sigma: nil)) \(MeasuredText.unit(band.unit))"
     }
 
-    /// The values set that differ from their defaults: "Components 2 · Profile Voigt".
+    /// The values set that differ from their defaults: "Components 2 · Profile Voigt"; one on the
+    /// spectral axis with the unit the run was set up in — "Leave out 6545 – 6560 Å" — as a run with
+    /// no band says it nowhere else (plan 68 T1).
     static func set(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor) -> String {
         let changed = AnalysisRunLoading.changed(run.parameters, of: descriptor)
+        let unit = MeasuredText.unit(run.spectralParametersUnit)
         return descriptor.parameters.compactMap { parameter -> String? in
             guard let value = changed[parameter.name] else { return nil }
-            return "\(Analyses.said(parameter.title)) \(Self.value(value, of: parameter))"
+            let said = "\(Analyses.said(parameter.title)) \(Self.value(value, of: parameter))"
+            return parameter.isSpectral && !unit.isEmpty ? "\(said) \(unit)" : said
         }.joined(separator: " · ")
     }
 

@@ -73,6 +73,13 @@ public struct FluxUnit: Sendable, Hashable {
 
     public var isPhysical: Bool { kind != .relative && kind != .other }
 
+    /// A relative flux its file or product calls normalized ("normalized",
+    /// "normalised", "norm"): its continuum at 1 (plan 68 T2). "Relative"
+    /// alone says nothing of where the continuum is.
+    public var saysNormalized: Bool {
+        kind == .relative && ["normalized", "normalised", "norm", "normalized flux"].contains(label.lowercased())
+    }
+
     /// A brightness or antenna temperature (K, mK): a radio spectrum's
     /// intensity, kept as written — no flux without the telescope's beam and
     /// efficiencies (plan 61).

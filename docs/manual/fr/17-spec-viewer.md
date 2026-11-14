@@ -313,10 +313,18 @@ arrêtiez la session (voir [Calcul à distance](10-remote-compute.md)).
 - **Analyse** liste les analyses. Choisissez-en une et la liste se replie sur elle, avec son formulaire :
   les spectres sur lesquels l’exécuter (cochez-les quand elle en prend plusieurs), la **Bande** — **Le
   spectre entier** ou la bande sélectionnée sur le graphique — et ses valeurs, chacune avec ce qu’elle
-  fait et sa valeur par défaut. Les intervalles de l’axe, comme **Laisser de côté** de **Ligne de base**,
-  s’écrivent comme vous les écririez — `6555–6570, 6580–6590`, avec un trait d’union ou `to` aussi —
-  dans l’unité indiquée à côté du champ : celle du graphique, ou sur un axe de vitesse celle du
-  spectre (le GHz pour un spectre radio), car une exécution ne garde pas de repos.
+  fait et sa valeur par défaut. Les valeurs sur l’axe, et ses intervalles comme **Laisser de côté** de
+  **Ligne de base**, se saisissent dans l’unité qu’affiche le graphique, km/s compris — un intervalle comme
+  vous l’écririez, `6555–6570, 6580–6590`, avec un trait d’union ou `to` aussi. Changez d’unité, et ce que
+  vous avez saisi la suit. Sur un axe de vitesse, une exécution est préparée dans l’unité propre du spectre
+  (le GHz pour un spectre radio), car elle ne garde pas de repos, et son relevé dit l’unité. Certaines
+  valeurs sont remplies pour vous, ce que dit le texte sous le champ, jusqu’à ce que vous saisissiez les
+  vôtres : les **Centres de départ** d’une raie d’après les pics les plus forts de la bande ; **Laisser de
+  côté** d’après les marques de bande du spectre, celles dans la bande quand l’exécution porte sur elle ; et
+  le **rms par canal** et les **Canaux de la ligne de base** de **Moments de raie** d’après l’exécution de
+  **Ligne de base** du spectre — « D’après Ligne de base, exécution … ». Le rms n’est rempli que pour un
+  spectre sans erreurs, et les canaux que sur le **Spectre soustrait** de Ligne de base, celui dont sa ligne
+  de base a été retirée.
 - **Avant d’exécuter**, ce que Verbinal peut voir des spectres et du formulaire est dit au-dessus
   d’**Exécuter** : un spectre sans colonne d’erreur, un qui ne dit pas air ou vide, des spectres dans l’air
   et dans le vide, dans des référentiels différents ou les uns corrigés et pas les autres, une bande
@@ -390,10 +398,22 @@ car le point zéro de chaque bande devrait être deviné.
 | Analyse | Où elle s'exécute | Ce qu'elle fait | Méthode | Outil |
 |---|---|---|---|---|
 | **Ajuster le profil de raie** | Sur CANFAR | Ajuste à une raie, dans une bande, une à trois composantes gaussiennes ou de Voigt et leur continuum, chaque valeur avec son σ. | Composantes Gaussian1D ou Voigt1D d'astropy.modeling sur un continuum constant ou linéaire, ajustées par moindres carrés à région de confiance sur des données mises à l'échelle ; chaque σ vient de nouveaux ajustements sur des tirages Monte-Carlo des erreurs par canal, élargi de √χ²ᵣ quand χ²ᵣ dépasse 1 de plus de trois fois sa dispersion, sauf demande contraire | `spec_fit_line_profile` |
-| **Moments de raie** | Sur CANFAR | Mesure l'intensité intégrée, le centroïde et la dispersion d'une raie sur une fenêtre, sans présumer de sa forme. | Sur les canaux de la bande, chacun large de la moitié de la distance entre ses voisins : le moment 0 la somme du flux fois la largeur, le moment 1 le centroïde pondéré par le flux et le moment 2 la dispersion pondérée par le flux, ces deux-là éventuellement sur les canaux au-dessus d'un seuil en σ ; chaque σ propagé au premier ordre depuis les erreurs des canaux, ou depuis le rms donné | `spec_line_moments` |
+| **Moments de raie** | Sur CANFAR | Mesure l'intensité intégrée, le centroïde et la dispersion d'une raie d'émission sur une fenêtre, sur une ligne de base nulle, sans présumer de sa forme. | Sur les canaux de la bande, chacun large de la moitié de la distance entre ses voisins, d'une raie sur une ligne de base nulle : le moment 0 la somme du flux fois la largeur, le moment 1 le centroïde pondéré par le flux et le moment 2 la dispersion pondérée par le flux, ces deux-là éventuellement sur les canaux au-dessus d'un seuil en σ ; chaque σ propagé au premier ordre depuis les erreurs des canaux ou le rms donné, le bruit des canaux pris comme indépendant — sans l'incertitude de la ligne de base sauf si ses canaux sont donnés, jamais celle de l'étalonnage | `spec_line_moments` |
 | **Normaliser le continuum** | Sur CANFAR | Ajuste le continuum sous un spectre, en laissant ses raies de côté, et divise le spectre par lui. | spline cubique aux moindres carrés sur nœuds fixes de scipy (LSQUnivariateSpline) ou médiane glissante passant par les points du continuum, trouvés par rapport à une médiane glissante puis par écrêtage σ asymétrique itératif ; σ le plus grand de l’erreur de chaque point et de la dispersion des points du continuum ; le S/B tiré de la mesure robuste de cette dispersion, 1,4826 × l’écart absolu médian, élargie pour les queues que l’écrêtage a coupées | `spec_normalize_continuum` |
-| **Ligne de base** | Sur CANFAR | Ajuste un polynôme aux canaux sans raie d’un spectre et le retranche, en donnant le rms de ce qui reste. | numpy.polynomial.Polynomial.fit de l’ordre choisi, par moindres carrés, sur les canaux hors des fenêtres de raie — ou, sans fenêtres, sur ceux que garde un écrêtage itératif à 3 × le rms robuste des résidus (1,4826 × l’écart absolu médian) — chacun pondéré par 1/σ quand le fichier a des erreurs ; le spectre soustrait garde le σ de chaque canal, sinon le rms | `spec_baseline` |
+| **Ligne de base** | Sur CANFAR | Ajuste un polynôme aux canaux sans raie d’un spectre et le retranche, en donnant le rms de ce qui reste. | numpy.polynomial.Polynomial.fit de l’ordre choisi, par moindres carrés, sur les canaux hors des fenêtres de raie — ou, sans fenêtres, sur ceux que garde un écrêtage itératif : un canal dont le résidu, rapporté à son σ quand le fichier a des erreurs, s’écarte de leur médiane de plus de 3 × leur rms robuste (1,4826 × l’écart absolu médian) est laissé de côté avec un canal de chaque côté — chacun pondéré par 1/σ quand le fichier a des erreurs ; le spectre soustrait garde le σ de chaque canal, sinon le rms | `spec_baseline` |
 | **Empiler des époques** | Sur CANFAR | Place plusieurs spectres d’une même source sur une même grille et les combine. | Spectres mis dans les unités du premier (astropy), l’air ramené au vide quand les deux sont présents, chacun qui n’est pas encore dans un référentiel mis dans le barycentrique (astropy) sauf demande contraire, rééchantillonnés en conservant le flux sur les points du plus grossier, sur l’intervalle commun à tous, éventuellement mis à l’échelle du premier par le rapport médian, puis combinés par la moyenne pondérée par l’inverse de la variance ou par la médiane | `spec_stack_epochs` |
 | **Vitesse radiale** | Sur CANFAR | Mesure la vitesse de chaque spectre par rapport au premier, pour voir si la vitesse d’une étoile change. | Spectres sur une même grille logarithmique, bandes telluriques exclues et continu retiré, corrélés avec le premier, chaque canal pondéré par son σ ; correction barycentrique d’astropy pour ceux qui ne sont pas déjà dans un référentiel ; chaque σ tiré de réalisations Monte-Carlo des erreurs par canal sur les pixels propres à chaque spectre, légèrement lissés, chaque réalisation préparée et mesurée comme les données, ou de la dispersion entre tronçons du spectre quand elle les dépasse nettement | `spec_radial_velocity` |
 | **Décalage vers le rouge par gabarit** | Sur CANFAR | Trouve le décalage vers le rouge d'un spectre d'après le quasar, la galaxie ou l'étoile des archives du CADC auquel il ressemble le plus. | Le spectre et une petite bibliothèque de spectres réels du CADC sur une même grille logarithmique, continus retirés et raies fortes adoucies ; l'amplitude optimale de chaque gabarit ajustée à chaque décalage, pondérée par le σ du spectre ; σ d'après la courbure de l'ajustement, ou d'après la dispersion entre tronçons du spectre lorsqu'elle la dépasse nettement, à quoi s'ajoutent les 250 km/s propres à la bibliothèque | `spec_template_redshift` |
 <!-- analyses: end -->
+
+**Moments de raie** mesure une raie d’émission sur une ligne de base nulle : sur une raie au-dessus d’un
+continu, ou un spectre normalisé, le moment 0 serait celui du continu. Lancez d’abord **Ligne de base**,
+puis **Moments de raie** sur son **Spectre soustrait** ; le résultat dit quand les bords de la fenêtre ne
+sont pas à zéro, et un spectre normalisé est signalé avant l’exécution. Son σ vient du bruit des canaux,
+pris comme indépendant ; avec les **Canaux de la ligne de base**, le σ de l’intensité intégrée tient aussi
+compte de l’erreur propre de la ligne de base — **Ce que couvre σ** dans le résultat dit lequel. Aucun ne
+tient compte de l’étalonnage, souvent 10 % ou plus, ni de la corrélation entre les canaux d’un spectre
+lissé ou rééchantillonné. **Ligne de base** sans fenêtres trouve la raie par écrêtage, et dit ce que
+l’écrêtage ne peut pas faire : une ligne de base courbe (ordre 3 ou plus) qui peut suivre une raie large, et
+un écrêtage qui ne s’est pas stabilisé. Une fenêtre qui ne contient aucun des canaux du spectre est
+signalée, et des fenêtres qui n’en contiennent aucune sont refusées.

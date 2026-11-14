@@ -87,6 +87,32 @@ final class AnalysisWarningsTests: XCTestCase {
         }
     }
 
+    /// Plan 68 T1, T2, T4, T8: Baseline's warnings and Line moments' off
+    /// zero are the app's own words — the recipe's English, number for
+    /// number, as the recipe writes them — so they can be put in French; an
+    /// older run's, without its numbers, is the recipe's English.
+    func testBaselineAndOffZeroWarningsAreTheAppsOwnWords() {
+        let expected: [(String, AnalysisEnvelope.Note, String)] = [
+            ("spec_baseline", note("fewFitted", "x", ["count": .int(100), "of": .int(1201)]),
+             "Only 100 of 1201 channels are fitted: the baseline is drawn from little of the spectrum."),
+            ("spec_baseline", note("emptyWindow", "x", ["lower": .double(654.5), "upper": .double(656)]),
+             "The window 654.5–656 holds none of the spectrum's channels: nothing is left out for it."),
+            ("spec_baseline", note("curvedWithoutWindows", "x", ["order": .int(3)]),
+             "An order of 3 with no line windows can follow a broad line: give the windows, or lower the order."),
+            ("spec_baseline", note("notSettled", "x", ["rounds": .int(20)]),
+             "The clipping did not settle in 20 rounds: give the line windows."),
+            ("spec_line_moments", note("notOnZero", "x", ["level": .double(1.00213), "unit": .string("K")]),
+             "The window's ends are at about 1 K, not at zero: the moments are of a line on a zero baseline. Take the baseline or the continuum off first (Baseline; then run on its Subtracted spectrum)."),
+            ("spec_line_moments", note("notOnZero", "x", ["level": .double(0.998), "unit": .string("")]),
+             "The window's ends are at about 0.998, not at zero: the moments are of a line on a zero baseline. Take the baseline or the continuum off first (Baseline; then run on its Subtracted spectrum)."),
+        ]
+        for (analysis, warning, english) in expected {
+            XCTAssertEqual(AnalysisWarnings.said(warning, analysis: analysis), english, "\(analysis) \(warning.code)")
+        }
+        XCTAssertEqual(AnalysisWarnings.said(note("fewFitted", "Only 3 of 9 channels are fitted: …", [:]), analysis: "spec_baseline"),
+                       "Only 3 of 9 channels are fitted: …", "kept before its numbers were given: the recipe's English")
+    }
+
     /// Plan 59 2.2 (U3): a warning about one spectrum names it, as the person tells it apart.
     func testAWarningAboutOneSourceNamesIt() {
         let names = ["Betelgeuse · 2012-09-26", "Betelgeuse · 2013-01-02"]

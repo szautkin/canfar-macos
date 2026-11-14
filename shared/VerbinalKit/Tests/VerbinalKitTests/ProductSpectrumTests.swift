@@ -157,6 +157,43 @@ final class ProductSpectrumTests: XCTestCase {
         XCTAssertEqual(back.declination, o.declination)
     }
 
+    /// Plan 68 T6: a product of a spectrum not yet in a frame reads back its
+    /// time and site with the rest, so it can be put in one as its source
+    /// could — a Baseline product of a topocentric spectrum kept its
+    /// barycentric and LSRK axes only so; without the site it cannot.
+    func testAProductOfASpectrumAsObservedCanStillBePutInAFrame() throws {
+        var o = Spectrum1D.Observation()
+        o.object = "16293-2422"
+        o.rightAscension = 248.0942
+        o.declination = -24.4775
+        o.mjd = 54293.26056
+        o.exposure = 1800
+        o.siteLatitude = 19.8228
+        o.siteLongitude = -155.477
+        o.siteElevation = 4092
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [219.45, 219.46, 219.47], flux: [0.1, 3.0, 0.2]))
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .gigahertz, fluxUnit: .relative, medium: .vacuum,
+                                                segments: [segment], observation: o,
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+        XCTAssertTrue(o.canBeInAFrame, "the source can")
+        let back = try XCTUnwrap(read(SpectrumTable.text(spectrum, over: nil, format: .ecsv, meta: o.described)).first?.spectrum.observation)
+        XCTAssertEqual(back.mjd, o.mjd)
+        XCTAssertEqual(back.exposure, o.exposure)
+        XCTAssertEqual(back.siteLatitude, o.siteLatitude)
+        XCTAssertEqual(back.siteLongitude, o.siteLongitude)
+        XCTAssertEqual(back.siteElevation, o.siteElevation)
+        XCTAssertNil(back.frameCorrection, "as observed")
+        XCTAssertTrue(back.canBeInAFrame, "its product can, as it could")
+
+        var siteless = o
+        siteless.siteLatitude = nil
+        siteless.siteLongitude = nil
+        let lost = try XCTUnwrap(read(SpectrumTable.text(spectrum, over: nil, format: .ecsv, meta: siteless.described)).first?.spectrum.observation)
+        XCTAssertFalse(lost.canBeInAFrame, "no observatory, no correction")
+        XCTAssertEqual(o.described.map(\.0).filter { ["mjd", "exposure", "latitude", "longitude", "elevation"].contains($0) },
+                       ["mjd", "exposure", "latitude", "longitude", "elevation"], "after date_obs, once each")
+    }
+
     /// A table no run made is read as before: one spectrum, no run; the
     /// columns' descriptions in the header are never taken for its meta.
     func testATableNoRunMadeIsReadAsBefore() throws {

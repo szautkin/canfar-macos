@@ -67,6 +67,9 @@ public enum AnalysisCautions {
         /// one runs on the whole spectrum (plan 59 2.8, U5): every analysis
         /// with an optional band checks it.
         case bandLeftSelected
+        /// A spectrum's flux is normalized — its continuum at 1 — and the
+        /// analysis measures a line on a zero baseline (plan 68 T2).
+        case normalizedFlux
 
         /// The code its cautions carry.
         public var code: String {
@@ -78,7 +81,7 @@ public enum AnalysisCautions {
 
         /// Whether it is of several spectra compared, which only an analysis
         /// of several, with their observations, can make.
-        var comparesSpectra: Bool { ![.noErrorColumn, .mediumUnknown, .bandLeftSelected].contains(self) }
+        var comparesSpectra: Bool { ![.noErrorColumn, .mediumUnknown, .bandLeftSelected, .normalizedFlux].contains(self) }
     }
 
     /// A source as a run would take it.
@@ -139,6 +142,8 @@ public enum AnalysisCautions {
                       spectrum.extent(over: range) != nil, !spectrum.hasUsableErrors(over: range) else { return nil }
                 return caution(check, analysis: analysis, source: source)
             }
+        case .normalizedFlux:
+            return spectra.filter { $0.spectrum?.fluxUnit.saysNormalized == true }.map { caution(check, analysis: analysis, source: $0) }
         case .mediumUnknown:
             return spectra.filter { $0.spectrum?.medium == .unknown }.map {
                 caution(check, analysis: analysis, source: $0, remedies: sayMedium(of: $0))
@@ -299,6 +304,8 @@ public enum AnalysisWording {
             "%@ has no error column: give the channel rms, or the moments come without σ.", ["name"]),
         "spec_baseline.noErrorColumn": .init(
             "%@ has no error column: every channel weighs the same, and the subtracted spectrum's σ is the rms.", ["name"]),
+        "spec_line_moments.normalizedFlux": .init(
+            "%@ is normalized: its continuum is at 1, and Line moments measures a line on a zero baseline.", ["name"]),
         "spec_radial_velocity.mediumUnknown": .init(
             "%@ does not say whether it is in air or vacuum, and the others do: its velocity may be off by 83 km/s.", ["name"]),
         "spec_template_redshift.mediumUnknown": .init(

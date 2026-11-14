@@ -28,12 +28,15 @@ final class AnalysisParityGuardrailTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
 
-    /// Spectra with errors (a, b, c) and one without (bare), 6550–6580 Å, none saying air or vacuum.
+    /// Spectra with errors (a, b, c), one without (bare), and one normalized without (norm), 6550–6580 Å,
+    /// none saying air or vacuum.
     private func opened(_ names: [String] = ["a", "b", "c", "bare"]) async throws -> AppState {
         let state = AppState()
         for name in names {
-            var text = name == "bare" ? "wavelength [Angstrom],flux [Jy]\n" : "wavelength [Angstrom],flux [Jy],err\n"
-            for step in 0...30 { text += "\(6550 + step),\(1 + (step == 15 ? 1 : 0))" + (name == "bare" ? "\n" : ",0.1\n") }
+            let bare = name == "bare" || name == "norm"
+            var text = name == "norm" ? "wavelength [Angstrom],flux [normalized]\n"
+                : bare ? "wavelength [Angstrom],flux [Jy]\n" : "wavelength [Angstrom],flux [Jy],err\n"
+            for step in 0...30 { text += "\(6550 + step),\(1 + (step == 15 ? 1 : 0))" + (bare ? "\n" : ",0.1\n") }
             let url = folder.appendingPathComponent("\(name).csv")
             try Data(text.utf8).write(to: url)
             _ = await state.specViewer.openItem(url)
@@ -72,7 +75,8 @@ final class AnalysisParityGuardrailTests: XCTestCase {
     // MARK: - Cautions (M2)
 
     func testTheFormAndCheckAnalysisSayTheSameCautionsInTheSameOrder() async throws {
-        let state = try await opened()
+        // The last, selected for an analysis of one, is normalized and has no errors (plan 68 T2).
+        let state = try await opened(["a", "b", "c", "bare", "norm"])
         let viewer = state.specViewer
         // a in vacuum and heliocentric, b in air and barycentric, the rest saying nothing: every check meets its case —
         // media mixed and unknown among known, frames mixed, some not to be put in one, and (correction off) corrections mixed.

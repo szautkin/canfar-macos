@@ -267,6 +267,12 @@ struct TextSpectrumReader {
         // A source's description as a run's input and its product carry it (plan 66 piece 0).
         o.rightAscension = meta["ra"].flatMap(Double.init)
         o.declination = meta["dec"].flatMap(Double.init)
+        // When and from where (plan 68 T6): what puts a product of a spectrum not yet in a frame in one.
+        o.mjd = meta["mjd"].flatMap(Double.init)
+        o.exposure = meta["exposure"].flatMap(Double.init)
+        o.siteLatitude = meta["latitude"].flatMap(Double.init)
+        o.siteLongitude = meta["longitude"].flatMap(Double.init)
+        o.siteElevation = meta["elevation"].flatMap(Double.init)
         o.temperatureScale = meta["temperature_scale"]
         o.restFrequency = meta["rest_frequency"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         o.restWavelength = meta["rest_wavelength"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }

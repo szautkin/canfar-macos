@@ -75,7 +75,9 @@ public enum AnalysisResultTable {
         let valueKeys = keys(Set(ordered.flatMap { $0.envelope.values.keys }), descriptor)
         let parameters = descriptor.parameters.map(\.name)
         let fixed = ["run", "finished", "sources", "band_lower", "band_upper", "band_unit"]
-        let columns = fixed + parameters + valueKeys.flatMap { [$0, "\($0)_sigma", "\($0)_unit"] }
+        // The unit its spectral parameters are in, after them: a band's, or a run's with none (plan 68 T1).
+        let spectral = descriptor.parameters.contains(where: \.isSpectral) ? ["parameters_unit"] : []
+        let columns = fixed + parameters + spectral + valueKeys.flatMap { [$0, "\($0)_sigma", "\($0)_unit"] }
         var out = ""
         switch format {
         case .tsv, .csv:
@@ -96,6 +98,7 @@ public enum AnalysisResultTable {
                          run.band.map { number($0.lower) } ?? missing, run.band.map { number($0.upper) } ?? missing,
                          run.band?.unit ?? ""]
             cells += parameters.map { run.parameters[$0].map(text) ?? "" }
+            if !spectral.isEmpty { cells.append(run.spectralParametersUnit ?? "") }
             for key in valueKeys {
                 let measured = run.envelope.values[key]
                 cells += [measured.map { number($0.value) } ?? missing, measured?.sigma.map(number) ?? missing, measured?.unit ?? ""]
@@ -118,6 +121,8 @@ public enum AnalysisResultTable {
         for name in descriptor.parameters.map(\.name) {
             if let value = run.parameters[name] { pairs.append(("parameter_\(name)", text(value))) }
         }
+        // A run with no band says the unit its spectral parameters are in (plan 68 T1).
+        if let unit = run.parametersUnit { pairs.append(("parameters_unit", unit)) }
         for (name, version) in run.envelope.env.sorted(by: { $0.key < $1.key }) { pairs.append(("env_\(name)", version)) }
         return "# meta:\n" + pairs.map { "#   \($0.0): \(SpectrumTable.yaml($0.1))\n" }.joined()
     }

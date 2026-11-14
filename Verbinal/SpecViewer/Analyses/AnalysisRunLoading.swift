@@ -23,7 +23,7 @@ enum AnalysisRunLoading {
     /// selected or ticked, its band selected — in the unit shown.
     @discardableResult
     static func load(_ run: AnalysisRun, into state: AppState) -> Loaded? {
-        load(run.analysis, inputs: run.inputs, band: run.band, parameters: run.parameters, into: state)
+        load(run.analysis, inputs: run.inputs, band: run.band, parameters: run.parameters, unit: run.spectralParametersUnit, into: state)
     }
 
     /// A failed run's request, back in the form (plan 59 2.6).
@@ -34,11 +34,15 @@ enum AnalysisRunLoading {
             AnalysisInput(identity: identity, name: entry.names?[safe: index] ?? identity,
                           choice: request.choices.indices.contains(index) ? request.choices[index] : nil)
         }
-        return load(entry.analysis, inputs: inputs, band: request.band, parameters: request.parameters, into: state)
+        return load(entry.analysis, inputs: inputs, band: request.band, parameters: request.parameters,
+                    unit: request.band?.unit ?? request.parametersUnit, into: state)
     }
 
+    /// `unit`: the unit the run's spectral values are in — its band's, else
+    /// the one its record says; they go in the form in the unit shown (plan
+    /// 68 T7). A run kept before plan 68 without a band says none: as kept.
     private static func load(_ analysis: String, inputs: [AnalysisInput], band: AnalysisBand?, parameters: [String: JSONValue],
-                             into state: AppState) -> Loaded? {
+                             unit: String?, into state: AppState) -> Loaded? {
         guard let descriptor = state.analyses.runner.catalog[analysis] else { return nil }
         let viewer = state.specViewer
         let open = AppState.openSources(of: descriptor.inputs.data, in: viewer)
@@ -56,8 +60,11 @@ enum AnalysisRunLoading {
         if descriptor.inputs.band != .none {
             viewer.display.band = band.flatMap { band in viewer.shownSpectralUnit.flatMap { band.range(in: $0) } }
         }
-        state.analyses.inspector.load(changed(parameters, of: descriptor), ticking: single ? nil : found.map(\.id),
-                                      band: descriptor.inputs.band == .optional ? band != nil : nil, in: descriptor.id)
+        let kept = unit.flatMap { SpectralUnit.parse($0) ?? SpectralUnit.unit(withID: $0) }
+        let shown = AnalysisSetup.inShownUnit(changed(parameters, of: descriptor), of: descriptor, from: kept, viewer: viewer)
+        state.analyses.inspector.load(shown, ticking: single ? nil : found.map(\.id),
+                                      band: descriptor.inputs.band == .optional ? band != nil : nil, in: descriptor.id,
+                                      unit: viewer.shownSpectralUnit)
         return Loaded(missing: missing)
     }
 
@@ -67,7 +74,7 @@ enum AnalysisRunLoading {
         let open = AppState.openSources(of: descriptor.inputs.data, in: viewer)
         let sources = run.inputs.compactMap { input in open.first { $0.identity == input.identity } }
         return AnalysisSetup(descriptor: descriptor, sources: sources, band: run.band,
-                             parameters: changed(run.parameters, of: descriptor))
+                             parameters: changed(run.parameters, of: descriptor), parametersUnit: run.parametersUnit)
     }
 
     /// The values that differ from their defaults: what the person had set.
@@ -80,7 +87,9 @@ enum AnalysisRunLoading {
     /// sources by identity (the one key rule takes them), its band, the
     /// values that differ from their defaults.
     static func toolCall(_ run: AnalysisRun, of descriptor: AnalysisDescriptor, in viewer: SpecViewerModel) -> AnalysisToolCall {
-        var arguments = changed(run.parameters, of: descriptor)
+        // In the unit shown, as a tool takes them (plan 68 D2).
+        let kept = run.spectralParametersUnit.flatMap { SpectralUnit.parse($0) ?? SpectralUnit.unit(withID: $0) }
+        var arguments = AnalysisSetup.inShownUnit(changed(run.parameters, of: descriptor), of: descriptor, from: kept, viewer: viewer)
         if descriptor.inputs.data == .spectrum, descriptor.inputs.count.upperBound == 1 {
             if let source = run.inputs.first { arguments["source"] = .string(source.identity) }
         } else {

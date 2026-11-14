@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import MCPCore
 
 /// One analysis, as one value (plan 55 "Analyses: one catalogue, two
 /// engines"). The Inspector's form, the MCP tool's name, schema and
@@ -75,6 +76,57 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
     /// The parameter named `name`.
     public func parameter(_ name: String) -> AnalysisParameter? {
         parameters.first { $0.name == name }
+    }
+
+    /// Whether `values` gives one of its parameters on the spectral axis — a
+    /// line's starting centres, a baseline's line windows — something, not
+    /// nothing (`null`, an empty list): what needs its unit said (plan 68 T1).
+    public func givesSpectralValues(_ values: [String: JSONValue]) -> Bool {
+        parameters.contains { parameter in
+            guard parameter.isSpectral, let value = values[parameter.name], value != .null, value != .array([]) else { return false }
+            return true
+        }
+    }
+
+    /// `values` with those of its parameters on the spectral axis — a line's
+    /// starting centres, a baseline's line windows — converted from `from`
+    /// to `unit`, each window low first again (a frequency axis runs the other
+    /// way); the others as they are. The one rule the form, the tools and the
+    /// engine convert by: the unit shown to the unit runs are set up in, and
+    /// that to the data's (plan 64, plan 68 T7).
+    public func spectralValues(_ values: [String: JSONValue], from: SpectralUnit, to unit: SpectralUnit) -> [String: JSONValue] {
+        guard from != unit else { return values }
+        func converted(_ value: JSONValue) -> JSONValue {
+            let number: Double
+            switch value {
+            case .double(let given): number = given
+            case .int(let given): number = Double(given)
+            default: return value
+            }
+            return SpectralUnit.convert(number, from: from, to: unit).map { .double($0) } ?? value
+        }
+        var converting = values
+        for parameter in parameters {
+            guard let value = converting[parameter.name] else { continue }
+            switch parameter.kind {
+            case .number(.spectral, _, _):
+                converting[parameter.name] = converted(value)
+            case .numbers(.spectral, _):
+                if case .array(let items) = value { converting[parameter.name] = .array(items.map { converted($0) }) }
+            case .ranges(.spectral, _):
+                if case .array(let items) = value {
+                    converting[parameter.name] = .array(items.map { item in
+                        guard case .array(let ends) = item, ends.count == 2 else { return item }
+                        let both = ends.map { converted($0) }
+                        guard case .double(let a) = both[0], case .double(let b) = both[1] else { return .array(both) }
+                        return .array([.double(Swift.min(a, b)), .double(Swift.max(a, b))])
+                    })
+                }
+            default:
+                break
+            }
+        }
+        return converting
     }
 
     // MARK: - Area

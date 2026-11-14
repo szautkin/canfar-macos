@@ -21,17 +21,21 @@ struct AnalysisSetup: Equatable {
     let band: AnalysisBand?
     /// Only what was set; the rest are their defaults.
     let parameters: [String: JSONValue]
+    /// The unit the spectral parameters are given in: the unit runs are set up in (plan 68 T1).
+    /// A run with no band carries it, so its line windows reach the recipe in the data's unit.
+    var parametersUnit: String?
     /// The band selected in the viewer, which a run on the whole spectrum
     /// leaves aside: said before the run (plan 59 2.8).
     var selected: AnalysisBand?
 
     init(descriptor: AnalysisDescriptor, sources: [AppState.OpenSource], band: AnalysisBand?,
-         parameters: [String: JSONValue], selected: AnalysisBand? = nil) {
+         parameters: [String: JSONValue], selected: AnalysisBand? = nil, parametersUnit: String? = nil) {
         self.descriptor = descriptor
         self.sources = sources
         self.band = band
         self.parameters = parameters
         self.selected = selected
+        self.parametersUnit = parametersUnit
     }
 
     /// The sources as the cautions read them: each spectrum as it would be
@@ -50,6 +54,37 @@ struct AnalysisSetup: Equatable {
     /// none of a source's points, a spectrum its library cannot reach.
     var refusals: [AnalysisCaution] {
         AnalysisCautions.refusals(for: descriptor, sources: cautionSources, band: band, parameters: parameters)
+    }
+
+    /// The parameters' unit a run with no band carries: only when a parameter on the spectral axis is
+    /// given (the runner keeps it on the same rule).
+    var spectralParametersUnit: String? {
+        band == nil && descriptor.givesSpectralValues(parameters) ? parametersUnit : nil
+    }
+
+    /// The unit its spectral parameters are in: its band's, else the one it says.
+    var parametersSpectralUnit: SpectralUnit? {
+        (band?.unit ?? parametersUnit).flatMap { SpectralUnit.parse($0) ?? SpectralUnit.unit(withID: $0) }
+    }
+
+    /// `given`, typed in the unit shown — the form's and the tools' (plan 68
+    /// D2), km/s too — with its values on the spectral axis in the unit runs
+    /// are set up in: the spectrum's own on a velocity axis (plan 64 D6).
+    @MainActor
+    static func inRunUnit(_ given: [String: JSONValue], of descriptor: AnalysisDescriptor,
+                          viewer: SpecViewerModel) -> [String: JSONValue] {
+        guard let shown = viewer.shownSpectralUnit, let unit = viewer.runSpectralUnit else { return given }
+        return descriptor.spectralValues(given, from: shown, to: unit)
+    }
+
+    /// `values` of a run or a setup, on the spectral axis in the unit runs
+    /// are set up in (`unit`), in the unit shown: what the form shows and a
+    /// tool takes. As they are when either unit is not known.
+    @MainActor
+    static func inShownUnit(_ values: [String: JSONValue], of descriptor: AnalysisDescriptor, from unit: SpectralUnit?,
+                            viewer: SpecViewerModel) -> [String: JSONValue] {
+        guard let unit, let shown = viewer.shownSpectralUnit else { return values }
+        return descriptor.spectralValues(values, from: unit, to: shown)
     }
 }
 
@@ -104,7 +139,8 @@ extension AppState {
             inputs.append(AnalysisInput(identity: source.identity, name: source.url.lastPathComponent, choice: source.choice,
                                         checksum: await Self.checksum(of: source.url), facts: source.facts))
         }
-        let request = AnalysisRequest(analysis: setup.descriptor.id, inputs: inputs, band: setup.band, parameters: setup.parameters)
+        let request = AnalysisRequest(analysis: setup.descriptor.id, inputs: inputs, band: setup.band, parameters: setup.parameters,
+                                      parametersUnit: setup.spectralParametersUnit)
         let runner = analyses.runner
         _ = try runner.call(for: request)
         // What can find nothing is said before signing in or a session is asked for.

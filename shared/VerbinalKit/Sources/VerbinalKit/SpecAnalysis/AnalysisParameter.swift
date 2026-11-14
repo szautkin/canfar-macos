@@ -39,6 +39,15 @@ public struct AnalysisParameter: Sendable, Equatable {
         /// (`Spectrum1D.strongestDepartures`), as many as the parameter
         /// `countFrom` says, else one.
         case bandPeaks(countFrom: String?)
+        /// The value `value` that the latest run of `analysis` on the same
+        /// source answered — or the run that made the source, when it is
+        /// that analysis's product (plan 68 T5): Baseline's rms and channels
+        /// for Line moments. Never another source's.
+        case fromRun(analysis: String, value: String)
+        /// The selected source's band marks, as [from, to] ranges in the
+        /// unit shown, those inside the band when the run is on one (plan 68
+        /// T7): Baseline's line windows.
+        case bandMarks
     }
 
     public enum Kind: Sendable, Equatable {
@@ -76,6 +85,16 @@ public struct AnalysisParameter: Sendable, Equatable {
             case .spectral: "in the band's spectral unit"
             case .fixed(let unit): "in \(unit)"
             }
+        }
+    }
+
+    /// Whether its values are on the spectral axis, in the unit runs are set
+    /// up in: converted to the data's for the recipe, and to the unit shown
+    /// for the person.
+    public var isSpectral: Bool {
+        switch kind {
+        case .number(.spectral, _, _), .numbers(.spectral, _), .ranges(.spectral, _): true
+        default: false
         }
     }
 
@@ -218,6 +237,10 @@ public struct AnalysisParameter: Sendable, Equatable {
                                          "minItems": .int(2), "maxItems": .int(2)])
             property["maxItems"] = .int(max)
             if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+        }
+        // Where a value can be had (plan 68 T5): an assistant takes it as the form suggests it.
+        if case .fromRun(let analysis, let value)? = suggested {
+            said += " It is \(analysis)'s `\(value)` for the same source: from the run that made it, when it is that run's product, else its latest run on it."
         }
         property["description"] = .string(said)
         return .object(property)

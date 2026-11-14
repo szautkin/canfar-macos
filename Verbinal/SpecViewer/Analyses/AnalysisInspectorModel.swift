@@ -96,27 +96,34 @@ final class AnalysisInspectorModel {
     }
 
     /// The person's value: theirs from now on, never replaced by a suggestion.
+    /// One on the spectral axis is in the unit shown (plan 68 D2).
     func set(_ value: JSONValue?, for parameter: AnalysisParameter, in analysis: String) {
         var set = values[analysis] ?? [:]
         set[parameter.name] = value
         values[analysis] = set
         suggested[analysis]?.remove(parameter.name)
+        suggestedFrom[analysis]?[parameter.name] = nil
     }
 
     /// Which values the Inspector filled from what the person selected.
     private(set) var suggested: [String: Set<String>] = [:]
+    /// The run each value suggested from a run came from, by its id (plan 68 T5).
+    private(set) var suggestedFrom: [String: [String: String]] = [:]
     /// Moves on with each suggestion, so a field shows the new one.
     private(set) var suggestionRevision = 0
 
     /// Fills `parameter` with what the selection suggests — unless the
-    /// person set it, which stays theirs. Nil clears a suggestion.
-    func suggest(_ value: JSONValue?, for parameter: AnalysisParameter, in analysis: String) {
+    /// person set it, which stays theirs. Nil clears a suggestion. `run`:
+    /// the run it is taken from, said under the field.
+    func suggest(_ value: JSONValue?, for parameter: AnalysisParameter, in analysis: String, from run: String? = nil) {
         let theirs = values[analysis]?[parameter.name] != nil && !isSuggested(parameter, in: analysis)
-        guard !theirs, values[analysis]?[parameter.name] != value else { return }
+        let from = value == nil ? nil : run
+        guard !theirs, values[analysis]?[parameter.name] != value || suggestedFrom[analysis]?[parameter.name] != from else { return }
         var set = values[analysis] ?? [:]
         set[parameter.name] = value
         values[analysis] = set
         if value == nil { suggested[analysis]?.remove(parameter.name) } else { suggested[analysis, default: []].insert(parameter.name) }
+        suggestedFrom[analysis, default: [:]][parameter.name] = from
         suggestionRevision += 1
     }
 
@@ -124,8 +131,44 @@ final class AnalysisInspectorModel {
         suggested[analysis]?.contains(parameter.name) == true
     }
 
-    /// What the form gives the run: only what the person set.
-    func parameters(of analysis: String) -> [String: JSONValue] { values[analysis] ?? [:] }
+    /// The run a suggested value was taken from, when it was taken from one.
+    func suggestedRun(_ parameter: AnalysisParameter, in analysis: String) -> String? {
+        isSuggested(parameter, in: analysis) ? suggestedFrom[analysis]?[parameter.name] : nil
+    }
+
+    /// What the form gives the run: only what the person set — its values on
+    /// the spectral axis in `unit`, the unit shown, whatever unit they were
+    /// typed in (plan 68 T7).
+    func parameters(of analysis: String, in unit: SpectralUnit? = nil) -> [String: JSONValue] {
+        let given = values[analysis] ?? [:]
+        guard let unit, let typed = valuesUnit, typed != unit, let descriptor = AnalysisCatalog.standard[analysis] else { return given }
+        return descriptor.spectralValues(given, from: typed, to: unit)
+    }
+
+    // MARK: - The unit the form is in (plan 68 D2, T7)
+
+    /// The unit the form's values on the spectral axis are in: the unit
+    /// shown when they were typed, suggested or loaded; nil before any.
+    private(set) var valuesUnit: SpectralUnit?
+
+    /// The unit shown is now `unit`: every value on the spectral axis, of
+    /// every analysis, is converted to it — as the band is — and the fields
+    /// show them so. The first unit is taken as it is.
+    func follow(_ unit: SpectralUnit?) {
+        guard let unit, unit != valuesUnit else { return }
+        defer { valuesUnit = unit }
+        guard let typed = valuesUnit else { return }
+        var changed = false
+        for (analysis, given) in values {
+            guard let descriptor = AnalysisCatalog.standard[analysis] else { continue }
+            let converted = descriptor.spectralValues(given, from: typed, to: unit)
+            if converted != given {
+                values[analysis] = converted
+                changed = true
+            }
+        }
+        if changed { suggestionRevision += 1 }
+    }
 
     /// The sources the person ticked, per analysis that takes images,
     /// photometry or several spectra (plan 55 2.10); not ticked yet, the
@@ -163,12 +206,16 @@ final class AnalysisInspectorModel {
     func setUsesBand(_ on: Bool, in analysis: String) { bandChosen[analysis] = on }
 
     /// `analysis`'s form as a run had it (plan 59 2.4): these values, these
-    /// sources ticked; the rest at their defaults, as they were.
-    func load(_ parameters: [String: JSONValue], ticking sources: [UUID]?, band: Bool? = nil, in analysis: String) {
+    /// sources ticked; the rest at their defaults, as they were. `unit`: the
+    /// unit shown, which its values on the spectral axis are given in.
+    func load(_ parameters: [String: JSONValue], ticking sources: [UUID]?, band: Bool? = nil, in analysis: String,
+              unit: SpectralUnit? = nil) {
         part = .analysis
+        follow(unit)
         values[analysis] = parameters
         if let band { bandChosen[analysis] = band }
         suggested[analysis] = nil
+        suggestedFrom[analysis] = nil
         suggestionRevision += 1
         if let sources { ticked[analysis] = sources }
         chosen = analysis

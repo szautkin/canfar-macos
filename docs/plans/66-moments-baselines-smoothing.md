@@ -133,7 +133,8 @@ line seen by smoothing or resampling (P3).
     to 1e-15 K as numpy's weighted `polyfit` on the same channels; the rms unchanged, 0.07157 K.
   - **Found there and fixed, test first:** only barycentric velocity axes were offered on the product,
     as LSRK needs where the source is on the sky: the description carries RA and Dec now.
-  - **Left:** the form suggesting the source's band marks for **Leave out**.
+  - **Left:** the form suggesting the source's band marks for **Leave out** — built in plan 68 T7
+    (`.bandMarks`, 2026-11-14); closed there once seen on the rebuild.
 - **Piece 0, the recipes' part, built and tested (2026-11-14), committed c41ffbbe:** a product carries what its sources
   are, so it opens as they did.
   - **The kit:** `Observation.described` — object, telescope, instrument, program, date_obs,

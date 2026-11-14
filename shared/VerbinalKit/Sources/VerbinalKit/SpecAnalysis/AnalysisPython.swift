@@ -41,15 +41,16 @@ public enum AnalysisPython {
             "import sys",
             "",
         ]
-        // Values in the band's spectral unit, converted for the recipe; none to convert in an empty list.
+        // Values in the unit the run was set up in — its band's, else the one its record says (plan 68
+        // T1) — converted for the recipe, as the run converted them; none to convert in an empty list.
+        let unit = run.spectralParametersUnit
         let spectral = descriptor.parameters.filter { parameter in
-            switch (parameter.kind, run.parameters[parameter.name]) {
-            case (_, nil), (_, .array([])?): false
-            case (.number(.spectral, _, _), _), (.numbers(.spectral, _), _): true
-            default: false
+            switch run.parameters[parameter.name] {
+            case nil, .null?, .array([])?: false
+            default: parameter.isSpectral
             }
         }
-        if !spectral.isEmpty, run.band != nil { lines += ["import astropy.units as u", ""] }
+        if !spectral.isEmpty, unit != nil { lines += ["import astropy.units as u", ""] }
         lines += [
             "sys.path.insert(0, os.path.expanduser(\(literal(.string("~/\(package)")))))",
             "from verbinal_analysis import inputs",
@@ -96,8 +97,9 @@ public enum AnalysisPython {
         lines += ["", "found = recipe.\(calls)(", arguments]
         for parameter in descriptor.parameters {
             guard let value = run.parameters[parameter.name] else { continue }
-            if spectral.contains(where: { $0.name == parameter.name }), let unit = run.band?.unit {
-                // Typed in the unit shown; the recipe compares it with the data's.
+            if spectral.contains(where: { $0.name == parameter.name }), let unit {
+                // In the unit the run was set up in; the recipe compares it with the data's. A list of
+                // [from, to] windows converts whole: each one's ends in the data's unit.
                 lines.append("    \(parameter.name)=u.Quantity(\(literal(value)), \(literal(.string(unit))))"
                              + ".to_value(spectrum.x_unit, equivalencies=u.spectral()),")
             } else {

@@ -36,7 +36,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_normalize_continuum"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 METHODS = ("spline", "median")

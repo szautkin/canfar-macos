@@ -15,12 +15,12 @@ import VerbinalKit
 /// there (constraints, not errors after the fact).
 struct AnalysisParameterField: View {
     let parameter: AnalysisParameter
-    /// The spectral unit shown, for a value in the band's unit.
+    /// The spectral unit shown, which a value on the spectral axis is typed in (plan 68 D2).
     let unit: SpectralUnit?
     @Binding var value: JSONValue?
     let problem: AnalysisParameter.Problem?
-    /// Filled from the selection, not typed: said under it.
-    var suggested = false
+    /// Filled from the selection or an earlier run, not typed: where from, said under it.
+    var suggestion: String?
     /// Moves on with each suggestion, which the field then shows.
     var revision = 0
     @State private var text = ""
@@ -30,10 +30,11 @@ struct AnalysisParameterField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             field
-            if suggested {
-                Label("From the band's strongest peaks: type others to start elsewhere.", systemImage: "wand.and.stars")
+            if let suggestion {
+                Label(suggestion, systemImage: "wand.and.stars")
                     .font(.caption2)
                     .foregroundStyle(Color.accentColor)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(Analyses.said(parameter.help)).font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -65,6 +66,12 @@ struct AnalysisParameterField: View {
     private var field: some View {
         let title = Analyses.said(parameter.title)
         switch parameter.kind {
+        case .integer(_, nil) where parameter.optional:
+            // A count that may be left out (plan 68 T3: the baseline's channels): typed, empty for none.
+            LabeledContent(title) {
+                TextField(String(localized: "none"), text: $text).frame(minWidth: 60, maxWidth: 110)
+                    .onChange(of: text) { _, new in typed(new, Self.number) }
+            }
         case .integer(let range, _):
             let current = Self.integer(value) ?? range.lowerBound
             Stepper(value: Binding(get: { current }, set: { value = .int($0) }), in: range) {

@@ -179,6 +179,35 @@ class StackEpochsTests(unittest.TestCase):
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
+    def test_a_stack_in_a_frame_carries_no_time_or_site_to_correct_it_again(self):
+        """Plan 68 T6: epochs of one exposure share their time and site; put in
+        a frame, their stack is in it, and carries nothing that would invite a
+        second correction. Stacked as they are, it carries what they share."""
+        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            shared = {"object": "Betelgeuse", "medium": "air", "mjd": 55971.2, "exposure": 1.2, "ra": 88.7929, "dec": 7.4071,
+                      "latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0}
+            for index, x in enumerate(self.grids[:2]):
+                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
+                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=shared))
+            request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
+                       "parameters": {}}
+            from astropy.table import Table
+            corrected = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            self.assertEqual(corrected.meta["frame"], "barycentric")
+            for key in ("mjd", "exposure", "latitude", "longitude", "elevation"):
+                self.assertNotIn(key, corrected.meta, key)
+            self.assertEqual(corrected.meta["object"], "Betelgeuse", "what they are, still")
+
+            request["parameters"] = {"frames": "asTheyAre"}
+            as_they_are = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            self.assertNotIn("frame", as_they_are.meta)
+            for key in ("mjd", "exposure", "latitude", "longitude", "elevation"):
+                self.assertEqual(as_they_are.meta[key], shared[key], key)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
     def test_a_run_reads_the_apps_tables_and_keeps_the_stack(self):
         workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
         try:

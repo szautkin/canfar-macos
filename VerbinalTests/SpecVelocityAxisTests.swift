@@ -66,7 +66,8 @@ final class SpecVelocityAxisTests: XCTestCase {
     }
 
     /// A run and a mark keep the spectrum's own unit: a band chosen in km/s
-    /// is sent in GHz, the suggested centres and the form's fields with it.
+    /// is sent in GHz, and a centre given in km/s with it (the form and the
+    /// tools take it in the unit shown, plan 68 D2).
     func testARunAndAMarkKeepTheSpectrumsOwnUnit() async throws {
         let model = try await model(try co21())
         let lsrk = try XCTUnwrap(model.velocityChoices.first)
@@ -85,13 +86,133 @@ final class SpecVelocityAxisTests: XCTestCase {
         let kept = try XCTUnwrap(SpectralMarks.span(of: mark, in: .gigahertz))
         XCTAssertEqual(kept.lowerBound, 230.533, accuracy: 1e-9, "the mark keeps GHz, not a velocity of one rest")
 
-        let converted = CanfarEngine.spectralParameters(["centres": .array([.double(peakVelocity(lsrk))])], of: SpectrumAnalyses.fitLineProfile,
-                                                        from: lsrk, to: .gigahertz)
+        let converted = SpectrumAnalyses.fitLineProfile.spectralValues(["centres": .array([.double(peakVelocity(lsrk))])],
+                                                                       from: lsrk, to: .gigahertz)
         guard case .array(let centres)? = converted["centres"], case .double(let centre)? = centres.first else { return XCTFail("\(converted)") }
         XCTAssertEqual(centre, 230.535, accuracy: 1e-9, "a centre given in km/s, as the axis shows, goes in GHz")
     }
 
     private func peakVelocity(_ unit: SpectralUnit) -> Double { SpectralUnit.convert(230.535, from: .gigahertz, to: unit) ?? .nan }
+
+    // MARK: - The form in the unit shown (plan 68 D2, T7)
+
+    /// An app with the CO 2–1 spectrum selected on its first velocity axis (radio, LSRK).
+    private func onVelocity() async throws -> (state: AppState, lsrk: SpectralUnit) {
+        let state = AppState()
+        let viewer = state.specViewer
+        _ = viewer.add(try co21(), id: "co", name: "co.fits", from: URL(fileURLWithPath: "/tmp/co21-\(UUID().uuidString).fits"))
+        viewer.selectedID = viewer.sources.last?.id
+        for _ in 0..<200 where viewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let lsrk = try XCTUnwrap(viewer.velocityChoices.first)
+        viewer.setSpectralUnit(lsrk)
+        return (state, lsrk)
+    }
+
+    private func windows(_ value: JSONValue?) -> [[Double]] {
+        guard case .array(let items)? = value else { return [] }
+        return items.compactMap { item in
+            guard case .array(let ends) = item else { return nil }
+            return ends.compactMap { if case .double(let x) = $0 { x } else { nil } }
+        }
+    }
+
+    /// A radio astronomer reads a line's window in km/s: Leave out typed so on
+    /// the LSRK axis goes to the run in GHz, low first — a frequency falls as
+    /// the velocity rises — and the run says GHz.
+    func testLeaveOutTypedInKmPerSecondGoesToTheRunInGHzLowFirst() async throws {
+        let (state, lsrk) = try await onVelocity()
+        let baseline = SpectrumAnalyses.baseline
+        let model = state.analyses.inspector
+        model.follow(state.specViewer.shownSpectralUnit)
+        model.set(AnalysisParameterField.ranges("-12 – 20"), for: try XCTUnwrap(baseline.parameter("exclude")), in: baseline.id)
+        let setup = AnalysisInspector.setup(baseline, state)
+        XCTAssertEqual(setup.parametersUnit, "GHz")
+        XCTAssertEqual(setup.spectralParametersUnit, "GHz", "the whole spectrum: the run says its windows' unit")
+        let sent = try XCTUnwrap(windows(setup.parameters["exclude"]).first)
+        XCTAssertEqual(sent[0], try XCTUnwrap(SpectralUnit.convert(20, from: lsrk, to: .gigahertz)), accuracy: 1e-9)
+        XCTAssertEqual(sent[1], try XCTUnwrap(SpectralUnit.convert(-12, from: lsrk, to: .gigahertz)), accuracy: 1e-9)
+        XCTAssertLessThan(sent[0], sent[1])
+    }
+
+    /// The unit shown changes: what was typed follows it, as the band does,
+    /// and comes back as it was.
+    func testTypedWindowsFollowTheUnitShown() async throws {
+        let (_, lsrk) = try await onVelocity()
+        let model = AnalysisInspectorModel()
+        let exclude = try XCTUnwrap(SpectrumAnalyses.baseline.parameter("exclude"))
+        model.follow(.gigahertz)
+        model.set(.array([.array([.double(230.533), .double(230.537)])]), for: exclude, in: SpectrumAnalyses.baseline.id)
+        let revision = model.suggestionRevision
+        model.follow(lsrk)
+        let shown = try XCTUnwrap(windows(model.value(of: exclude, in: SpectrumAnalyses.baseline.id)).first)
+        XCTAssertEqual(shown[0], try XCTUnwrap(SpectralUnit.convert(230.537, from: .gigahertz, to: lsrk)), accuracy: 1e-9, "low first")
+        XCTAssertEqual(shown[1], try XCTUnwrap(SpectralUnit.convert(230.533, from: .gigahertz, to: lsrk)), accuracy: 1e-9)
+        XCTAssertGreaterThan(model.suggestionRevision, revision, "the field shows them so")
+        model.follow(.gigahertz)
+        let back = try XCTUnwrap(windows(model.value(of: exclude, in: SpectrumAnalyses.baseline.id)).first)
+        XCTAssertEqual(back[0], 230.533, accuracy: 1e-9)
+        XCTAssertEqual(back[1], 230.537, accuracy: 1e-9)
+    }
+
+    /// A run kept with its windows in GHz comes back into the form in the
+    /// unit shown — before, as kept, GHz read as km/s.
+    func testARunLoadedBackShowsItsWindowsInTheUnitShown() async throws {
+        let (state, lsrk) = try await onVelocity()
+        let baseline = SpectrumAnalyses.baseline
+        let source = try XCTUnwrap(state.specViewer.selected)
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-184828-0fe6" })
+            .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: source.identity, name: "co.fits")],
+                                       parameters: ["exclude": .array([.array([.double(230.533), .double(230.537)])])],
+                                       parametersUnit: "GHz"))
+        let run = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        XCTAssertEqual(AnalysisRunLoading.load(run, into: state)?.missing, [])
+        let exclude = try XCTUnwrap(baseline.parameter("exclude"))
+        let shown = try XCTUnwrap(windows(state.analyses.inspector.value(of: exclude, in: baseline.id)).first)
+        XCTAssertEqual(shown[0], try XCTUnwrap(SpectralUnit.convert(230.537, from: .gigahertz, to: lsrk)), accuracy: 1e-9)
+        XCTAssertEqual(shown[1], try XCTUnwrap(SpectralUnit.convert(230.533, from: .gigahertz, to: lsrk)), accuracy: 1e-9)
+        // Run again as loaded: the same windows, in GHz, as the run had them.
+        let again = try XCTUnwrap(windows(AnalysisInspector.setup(baseline, state).parameters["exclude"]).first)
+        XCTAssertEqual(again[0], 230.533, accuracy: 1e-9)
+        XCTAssertEqual(again[1], 230.537, accuracy: 1e-9)
+        // As an assistant would make it again: in the unit shown, as a tool takes it.
+        let call2 = AnalysisRunLoading.toolCall(run, of: baseline, in: state.specViewer)
+        let toolWindow = try XCTUnwrap(windows(call2.arguments["exclude"]).first)
+        XCTAssertEqual(toolWindow[0], shown[0], accuracy: 1e-9)
+    }
+
+    /// Leave out is suggested from the spectrum's band marks, in the unit
+    /// shown, along the axis — on "This band", only the marks inside it.
+    func testLeaveOutIsSuggestedFromTheBandMarksInsideTheBand() async throws {
+        let (state, lsrk) = try await onVelocity()
+        let viewer = state.specViewer
+        let baseline = SpectrumAnalyses.baseline
+        let model = state.analyses.inspector
+        let exclude = try XCTUnwrap(baseline.parameter("exclude"))
+        let marks = try [(230.533, 230.537, "CO"), (230.548, 230.552, "other")].map { a, b, text in
+            try XCTUnwrap(SpectralMarks.band(a...b, unit: .gigahertz, text: text, author: .user, id: text))
+        }
+        AnalysisInspector.suggest(baseline, viewer, model, marks: marks)
+        let both = windows(model.value(of: exclude, in: baseline.id))
+        XCTAssertEqual(both.count, 2)
+        XCTAssertTrue(model.isSuggested(exclude, in: baseline.id))
+        XCTAssertEqual(both[0][0], try XCTUnwrap(SpectralUnit.convert(230.552, from: .gigahertz, to: lsrk)), accuracy: 1e-6, "along the axis")
+        XCTAssertEqual(both[1][1], try XCTUnwrap(SpectralUnit.convert(230.533, from: .gigahertz, to: lsrk)), accuracy: 1e-6)
+
+        // On the band around CO only: only its mark.
+        let a = try XCTUnwrap(SpectralUnit.convert(230.530, from: .gigahertz, to: lsrk))
+        let b = try XCTUnwrap(SpectralUnit.convert(230.540, from: .gigahertz, to: lsrk))
+        viewer.display.band = min(a, b)...max(a, b)
+        model.setUsesBand(true, in: baseline.id)
+        AnalysisInspector.suggest(baseline, viewer, model, marks: marks)
+        let inside = windows(model.value(of: exclude, in: baseline.id))
+        XCTAssertEqual(inside.count, 1)
+        XCTAssertEqual(inside[0][1], try XCTUnwrap(SpectralUnit.convert(230.533, from: .gigahertz, to: lsrk)), accuracy: 1e-6)
+
+        // The person's own windows stay.
+        model.set(.array([.array([.double(-1), .double(1)])]), for: exclude, in: baseline.id)
+        AnalysisInspector.suggest(baseline, viewer, model, marks: marks)
+        XCTAssertEqual(windows(model.value(of: exclude, in: baseline.id)), [[-1, 1]])
+    }
 
     /// No velocity is offered without a rest, or in air; a velocity chosen for
     /// one spectrum does not stay on another it is not of.

@@ -55,6 +55,24 @@ final class AnalysisResultTableTests: XCTestCase {
         XCTAssertTrue(text.contains("\nchi2r 1.04 nan \"\"\n"))
     }
 
+    /// Plan 68 T1: a baseline with no band keeps its windows in the unit it
+    /// was set up in, and its tables say which — numbers with no unit otherwise.
+    func testARunWithoutABandSaysTheUnitOfItsWindows() throws {
+        let baseline = SpectrumAnalyses.baseline
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "r1" })
+            .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: "vos:a.fits", name: "hd1.fits")],
+                                       parameters: ["exclude": .array([.array([.double(654.5), .double(656)])])],
+                                       parametersUnit: "nm"))
+        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(timeIntervalSince1970: 95),
+                               finishedAt: Date(timeIntervalSince1970: 100), envelope: FixtureEngine.holding(call))
+        XCTAssertTrue(AnalysisResultTable.values(made, baseline, format: .ecsv).contains("#   parameters_unit: nm\n"))
+        let lines = AnalysisResultTable.runs([made], baseline, format: .csv).split(separator: "\n").map(String.init)
+        XCTAssertTrue(lines[0].hasPrefix("run,finished,sources,band_lower,band_upper,band_unit,order,exclude,parameters_unit,"), lines[0])
+        XCTAssertTrue(lines[1].hasPrefix("r1,1970-01-01T00:01:40Z,hd1.fits,,,,1,654.5;656.0,nm,"), lines[1])
+        XCTAssertFalse(AnalysisResultTable.values(try run("r2", finished: 0), fit, format: .ecsv).contains("parameters_unit"),
+                       "with a band, the band says it")
+    }
+
     func testManyRunsAreARowEachOldestFirstWithEveryValuesSigmaAndUnit() throws {
         let later = try run("r2", finished: 200, components: 1)
         let earlier = try run("r1", finished: 100)

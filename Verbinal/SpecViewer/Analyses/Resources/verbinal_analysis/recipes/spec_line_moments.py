@@ -4,9 +4,13 @@
 #
 # Copyright (C) 2025-2026 Serhii Zautkin
 
-"""Line moments: a line's integrated intensity, centroid and dispersion over
-the window the band is (plan 66, P1) — what a radio astronomer reports of a
-line, without assuming its shape.
+"""Line moments: an emission line's integrated intensity, centroid and
+dispersion over the window the band is, on a zero baseline (plan 66, P1) —
+what a radio astronomer reports of a line, without assuming its shape. A
+line over a continuum, or a normalized spectrum's, is measured with its
+continuum: take the baseline or the continuum off first (Baseline, then run on
+its Subtracted spectrum). When both ends of the window sit off zero on one
+side, that is said (plan 68 T2).
 
 Over the window's channels, with T the flux, x the axis and Δx each channel's
 width — half the distance between its neighbours, at the ends to the one
@@ -34,6 +38,16 @@ first-order propagation:
 with S = Σ T Δx over the channels used. With neither, the moments come
 without σ, and that is said. With moment 0 within 3σ of nothing, moments 1
 and 2 are not given: a centroid of noise is noise.
+
+What σ covers (plan 68 T3): the channels' noise, taken as independent — not
+the correlation between the channels of a smoothed or regridded product, and
+never the calibration's. A baseline taken off moves every channel of the
+window alike, by its own error; given how many channels it was fitted on
+(``baselineChannels``, N_base, which Baseline gives), σ(m0) is widened by
+√(1 + N/N_base), N the window's channels — exact for a baseline of order 0,
+the usual estimate for others. σ(m1) and σ(m2) are not: such an offset moves
+them at second order only, for a window symmetric about the line. The result
+says which (``sigmaCovers``).
 """
 
 import math
@@ -43,7 +57,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_line_moments"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NEEDS = ["numpy", "astropy"]
 
 #: Channels a window needs.
@@ -54,6 +68,8 @@ FWHM_PER_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
 DETECTED = 3.0
 #: The first or last channel above this many σ: the window cuts the line.
 CUT = 3.0
+#: Both ends of the window this many σ of their median from zero, one side: not on zero.
+OFF_ZERO = 3.0
 
 
 def run(request, workdir):
@@ -61,12 +77,16 @@ def run(request, workdir):
     parameters = request.get("parameters") or {}
     source = inputs.spectrum(request, workdir)
     rms = parameters.get("rms")
+    channels = parameters.get("baselineChannels")
     found = line_moments(source.x, source.flux, source.sigma, clip=float(parameters.get("clip", 0.0)),
-                         rms=float(rms) if rms is not None else None)
+                         rms=float(rms) if rms is not None else None,
+                         baselineChannels=int(channels) if channels is not None else None, unit=source.flux_said)
     result = Result()
     for name, (value, sigma, unit) in measured(found, source).items():
         if value is not None:
             result.value(name, value, sigma, unit)
+    if found["sigma_covers"] is not None:
+        result.text("sigmaCovers", found["sigma_covers"])
     result.add_series("flux", source.x, source.flux)
     result.add_series("used", source.x, found["used_flux"])
     result.warn_all(found["warnings"])
@@ -105,12 +125,13 @@ def channel_widths(x):
     return numpy.abs(widths)
 
 
-def line_moments(x, y, sigma, clip=0.0, rms=None, seed=None):
+def line_moments(x, y, sigma, clip=0.0, rms=None, baselineChannels=None, seed=None, unit=None):
     """The moments of ``y`` over ``x`` (see the module's words): a dict of
     each value and its σ (None without σ), the channels counted and used, the
-    flux of the channels used (NaN elsewhere), and warnings as
-    ``(code, text, args)``. It draws nothing at random: ``seed`` is taken, as
-    every recipe's is, and unused."""
+    flux of the channels used (NaN elsewhere), what σ covers, and warnings as
+    ``(code, text, args)``. ``unit``, the flux's, is said in a warning. It
+    draws nothing at random: ``seed`` is taken, as every recipe's is, and
+    unused."""
     import numpy
 
     x = numpy.asarray(x, dtype=float)
@@ -128,6 +149,8 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, seed=None):
         raise InvalidInput("clip", "The clip is a number of σ, 0 or more.")
     if rms is not None and not rms > 0:
         raise InvalidInput("rms", "The rms is a flux above 0.")
+    if baselineChannels is not None and not baselineChannels >= 2:
+        raise InvalidInput("baselineChannels", "The baseline's channels are how many it was fitted on: 2 or more.")
     order = numpy.argsort(x)
     x, y = x[order], y[order]
     warnings = []
@@ -142,6 +165,15 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, seed=None):
 
     m0 = float(numpy.sum(y * dx))
     m0_sigma = float(numpy.sqrt(numpy.sum((sigma * dx) ** 2))) if sigma is not None else None
+    sigma_covers = None
+    if m0_sigma is not None:
+        if baselineChannels is not None:
+            # The baseline's error, alike in every channel of the window: Var = σ²ΣΔx² (1 + N/N_base).
+            m0_sigma *= math.sqrt(1.0 + len(x) / baselineChannels)
+            # A fixed sentence, which the app says in the person's language; the count is the run's parameter.
+            sigma_covers = "the channels' noise and the baseline's"
+        else:
+            sigma_covers = "the channels' noise alone"
 
     used = numpy.ones_like(y, dtype=bool)
     if clip > 0 and sigma is not None:
@@ -159,11 +191,20 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, seed=None):
         "snr": abs(m0) / m0_sigma if m0_sigma else None,
         "channels": int(len(x)), "channels_used": channels_used,
         "used_flux": numpy.where(used, y, numpy.nan),
+        "sigma_covers": sigma_covers,
         "warnings": warnings,
     }
 
     if sigma is not None:
-        if y[0] > CUT * sigma[0] or y[-1] > CUT * sigma[-1]:
+        level = off_zero(y, sigma)
+        if level is not None:
+            # A continuum under the window, not a cut line: said once, as what helps (plan 68 T2).
+            shown = f"{level:.3g}" + (f" {unit}" if unit else "")
+            warnings.append(("notOnZero", f"The window's ends are at about {shown}, not at zero: the moments are of a "
+                                          "line on a zero baseline. Take the baseline or the continuum off first "
+                                          "(Baseline; then run on its Subtracted spectrum).",
+                             {"level": level, "unit": unit or ""}))
+        elif y[0] > CUT * sigma[0] or y[-1] > CUT * sigma[-1]:
             warnings.append(("lineCut", "The window's first or last channel is above 3σ: the window cuts the line, "
                                         "and the moments miss its wing. Widen the band.", {}))
         if m0_sigma and abs(m0) < DETECTED * m0_sigma:
@@ -191,6 +232,29 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, seed=None):
         m2_sigma = math.sqrt(float(numpy.sum((su * du * ((xu - m1) ** 2 - second)) ** 2))) / (2.0 * m2 * abs(s))
         found.update(m1_sigma=m1_sigma, m2_sigma=m2_sigma, fwhm_sigma=FWHM_PER_SIGMA * m2_sigma)
     return found
+
+
+def off_zero(y, sigma):
+    """Where the window's ends sit, when both are off zero on the same side:
+    the median of the first and of the last k channels, k = max(3, n // 20),
+    each more than ``OFF_ZERO`` × its σ/√k from zero, one sign — their mean;
+    else None. A window too short for two such ends says nothing."""
+    import numpy
+
+    n = len(y)
+    k = max(3, n // 20)
+    if n < 2 * k:
+        return None
+    ends = []
+    for part in (slice(0, k), slice(n - k, n)):
+        level = float(numpy.median(y[part]))
+        error = float(numpy.sqrt(numpy.mean(sigma[part] ** 2))) / math.sqrt(k)
+        if abs(level) <= OFF_ZERO * error:
+            return None
+        ends.append(level)
+    if (ends[0] > 0) != (ends[1] > 0):
+        return None
+    return (ends[0] + ends[1]) / 2.0
 
 
 # MARK: - Its known answer

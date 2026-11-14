@@ -50,6 +50,14 @@ public struct AnalysisCatalog: Sendable, Equatable {
         for descriptor in descriptors {
             if !ids.insert(descriptor.id).inserted { problems.append("\(descriptor.id) is listed twice") }
             problems += Self.problems(in: descriptor).map { "\(descriptor.id): \($0)" }
+            // A value suggested from another analysis's run names a value that analysis gives (plan 68 T5).
+            for parameter in descriptor.parameters {
+                guard case .fromRun(let analysis, let value)? = parameter.suggested else { continue }
+                let gives = descriptors.first { $0.id == analysis }?.outputs.contains { output in
+                    output.name == value && { if case .value = output.kind { true } else { false } }()
+                } ?? false
+                if !gives { problems.append("\(descriptor.id): \(parameter.name) is suggested from \(analysis)'s \(value), which it does not give") }
+            }
         }
         return problems
     }

@@ -153,6 +153,30 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertNoThrow(try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "r" })
             .call(for: AnalysisRequest(analysis: "spec_line_moments", inputs: [.init(identity: "vos:co.ecsv", name: "co.ecsv")],
                                        band: .init(lower: 230.531, upper: 230.555, unit: "GHz"))))
+        // Plan 68 T5: an assistant is told where the rms and the baseline's channels come from.
+        let channels = SpectrumAnalyses.lineMoments.parameter("baselineChannels")!
+        XCTAssertFalse(channels.isRequired)
+        XCTAssertEqual(channels.checked(nil), .success(.null))
+        XCTAssertEqual(channels.checked(.double(6137)), .success(.int(6137)), "a whole number, as a tool may send it")
+        XCTAssertEqual(channels.checked(.int(1)), .failure(.outOfRange(lower: 2, upper: 100_000_000)))
+        for (parameter, value) in [(rms, "rms"), (channels, "channels")] {
+            guard case .string(let text)? = parameter.schemaProperty.objectValue?["description"] else { return XCTFail(parameter.name) }
+            XCTAssertTrue(text.contains("spec_baseline's `\(value)` for the same source"), text)
+        }
+    }
+
+    /// Plan 68 T5: a value suggested from another analysis's run names one
+    /// that analysis gives, or the catalogue is refused.
+    func testAValueSuggestedFromARunIsOneThatRunGives() {
+        XCTAssertEqual(AnalysisCatalog.problems(in: AnalysisCatalog.standard.all), [])
+        let wrong = AnalysisDescriptor(
+            id: "spec_wants", version: "1.0.0", title: "Wants", summary: "Takes a value.", method: "none", area: .spectrum,
+            engine: .canfar(needs: [], runs: .session, calls: "wants"), inputs: .oneSpectrum,
+            parameters: [.init("width", "Width", .number(unit: .none, range: nil, default: nil), help: "A width.",
+                               suggested: .fromRun(analysis: "spec_baseline", value: "width"), optional: true)],
+            outputs: [.init("n", "N", .value(.none))], usualSeconds: 1...2)
+        XCTAssertEqual(AnalysisCatalog.problems(in: [SpectrumAnalyses.baseline, wrong]),
+                       ["spec_wants: width is suggested from spec_baseline's width, which it does not give"])
     }
 
     /// An output that is itself a σ says so, and is said at two figures

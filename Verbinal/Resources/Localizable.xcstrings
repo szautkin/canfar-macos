@@ -247,6 +247,16 @@
         }
       }
     },
+    "%@ is normalized: its continuum is at 1, and Line moments measures a line on a zero baseline." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est normalisé : son continuum est à 1, et Moments de raie mesure une raie sur une ligne de base nulle."
+          }
+        }
+      }
+    },
     "%@ is not in a frame and cannot be corrected: its time, position or observatory is not known. It is stacked as it is." : {
       "localizations" : {
         "fr" : {
@@ -790,6 +800,16 @@
         }
       }
     },
+    "An order of %lld with no line windows can follow a broad line: give the windows, or lower the order." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un ordre %lld sans fenêtres de raie peut suivre une raie large : donnez les fenêtres, ou baissez l'ordre."
+          }
+        }
+      }
+    },
     "Another redshift, z %@, fits nearly as well: look at both." : {
       "localizations" : {
         "fr" : {
@@ -996,6 +1016,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ligne de base"
+          }
+        }
+      }
+    },
+    "Baseline's channels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canaux de la ligne de base"
           }
         }
       }
@@ -1610,12 +1640,12 @@
         }
       }
     },
-    "Each channel's σ, in the spectrum's own flux unit, when its file has no errors: the scatter of the line-free channels." : {
+    "Each channel's σ, in the spectrum's own flux unit, when its file has no errors: the scatter of the line-free channels, which Baseline gives." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le σ de chaque canal, dans l'unité de flux propre au spectre, quand son fichier n'a pas d'erreurs : la dispersion des canaux sans raie."
+            "value" : "Le σ de chaque canal, dans l'unité de flux propre au spectre, quand son fichier n'a pas d'erreurs : la dispersion des canaux sans raie, que donne Ligne de base."
           }
         }
       }
@@ -1910,6 +1940,16 @@
         }
       }
     },
+    "From %@, run %@: type another to use it instead." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’après %@, exécution %@ : saisissez-en une autre pour l’utiliser à la place."
+          }
+        }
+      }
+    },
     "From Research" : {
       "localizations" : {
         "fr" : {
@@ -1926,6 +1966,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Depuis le stockage"
+          }
+        }
+      }
+    },
+    "From the band marks on the spectrum: type others to leave out other channels." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’après les marques de bande sur le spectre : saisissez-en d’autres pour laisser de côté d’autres canaux."
           }
         }
       }
@@ -2106,6 +2156,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jusqu'où chercher. Plus loin, on trouve plus, et plus de coïncidences."
+          }
+        }
+      }
+    },
+    "How many channels the baseline taken off was fitted on, which Baseline gives: σ of the integrated intensity then holds the baseline's own error as well as the channels'." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nombre de canaux sur lesquels la ligne de base retirée a été ajustée, que donne Ligne de base : le σ de l'intensité intégrée tient alors compte de l'erreur propre de la ligne de base comme de celle des canaux."
           }
         }
       }
@@ -2680,12 +2740,12 @@
         }
       }
     },
-    "Measures a line's integrated intensity, centroid and dispersion over a window, without assuming its shape." : {
+    "Measures an emission line's integrated intensity, centroid and dispersion over a window, on a zero baseline, without assuming its shape." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mesure l'intensité intégrée, le centroïde et la dispersion d'une raie sur une fenêtre, sans présumer de sa forme."
+            "value" : "Mesure l'intensité intégrée, le centroïde et la dispersion d'une raie d'émission sur une fenêtre, sur une ligne de base nulle, sans présumer de sa forme."
           }
         }
       }
@@ -3010,12 +3070,12 @@
         }
       }
     },
-    "numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping at 3 × the residuals' robust rms (1.4826 × the median absolute deviation) keeps — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms" : {
+    "numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping keeps: a channel whose residual, over its σ when the file has errors, is more than 3 × their robust rms (1.4826 × the median absolute deviation) from their median is left out with one channel each side — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "numpy.polynomial.Polynomial.fit de l’ordre choisi, par moindres carrés, sur les canaux hors des fenêtres de raie — ou, sans fenêtres, sur ceux que garde un écrêtage itératif à 3 × le rms robuste des résidus (1,4826 × l’écart absolu médian) — chacun pondéré par 1/σ quand le fichier a des erreurs ; le spectre soustrait garde le σ de chaque canal, sinon le rms"
+            "value" : "numpy.polynomial.Polynomial.fit de l’ordre choisi, par moindres carrés, sur les canaux hors des fenêtres de raie — ou, sans fenêtres, sur ceux que garde un écrêtage itératif : un canal dont le résidu, rapporté à son σ quand le fichier a des erreurs, s’écarte de leur médiane de plus de 3 × leur rms robuste (1,4826 × l’écart absolu médian) est laissé de côté avec un canal de chaque côté — chacun pondéré par 1/σ quand le fichier a des erreurs ; le spectre soustrait garde le σ de chaque canal, sinon le rms"
           }
         }
       }
@@ -3086,6 +3146,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sur ce Mac, dans le projet « %@ », runs/%@/run.json"
+          }
+        }
+      }
+    },
+    "Only %@ of %@ channels are fitted: the baseline is drawn from little of the spectrum." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls %@ des %@ canaux sont ajustés : la ligne de base est tirée de peu du spectre."
           }
         }
       }
@@ -3260,12 +3330,12 @@
         }
       }
     },
-    "Over the band's channels, each as wide as half the distance between its neighbours: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors, or from the rms given" : {
+    "Over the band's channels, each as wide as half the distance between its neighbours, of a line on a zero baseline: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors or the rms given, the channels' noise taken as independent — not the baseline's uncertainty unless the baseline's channels are given, never the calibration's" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sur les canaux de la bande, chacun large de la moitié de la distance entre ses voisins : le moment 0 la somme du flux fois la largeur, le moment 1 le centroïde pondéré par le flux et le moment 2 la dispersion pondérée par le flux, ces deux-là éventuellement sur les canaux au-dessus d'un seuil en σ ; chaque σ propagé au premier ordre depuis les erreurs des canaux, ou depuis le rms donné"
+            "value" : "Sur les canaux de la bande, chacun large de la moitié de la distance entre ses voisins, d'une raie sur une ligne de base nulle : le moment 0 la somme du flux fois la largeur, le moment 1 le centroïde pondéré par le flux et le moment 2 la dispersion pondérée par le flux, ces deux-là éventuellement sur les canaux au-dessus d'un seuil en σ ; chaque σ propagé au premier ordre depuis les erreurs des canaux ou le rms donné, le bruit des canaux pris comme indépendant — sans l'incertitude de la ligne de base sauf si ses canaux sont donnés, jamais celle de l'étalonnage"
           }
         }
       }
@@ -4350,12 +4420,42 @@
         }
       }
     },
+    "the channels' noise alone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le bruit des canaux seul"
+          }
+        }
+      }
+    },
+    "the channels' noise and the baseline's" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le bruit des canaux et celui de la ligne de base"
+          }
+        }
+      }
+    },
     "The clip needs each channel's σ: every channel is used." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le seuil a besoin du σ de chaque canal : tous les canaux sont utilisés."
+          }
+        }
+      }
+    },
+    "The clipping did not settle in %lld rounds: give the line windows." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'écrêtage ne s'est pas stabilisé en %lld tours : donnez les fenêtres de raie."
           }
         }
       }
@@ -4910,6 +5010,26 @@
         }
       }
     },
+    "The window %@–%@ holds none of the spectrum's channels: nothing is left out for it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La fenêtre %@–%@ ne contient aucun des canaux du spectre : rien n'est laissé de côté pour elle."
+          }
+        }
+      }
+    },
+    "The window's ends are at about %@, not at zero: the moments are of a line on a zero baseline. Take the baseline or the continuum off first (Baseline; then run on its Subtracted spectrum)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les bords de la fenêtre sont à environ %@, pas à zéro : les moments sont ceux d'une raie sur une ligne de base nulle. Retirez d'abord la ligne de base ou le continuum (Ligne de base ; puis lancez sur son Spectre soustrait)."
+          }
+        }
+      }
+    },
     "The window's first or last channel is above 3σ: the window cuts the line, and the moments miss its wing. Widen the band." : {
       "localizations" : {
         "fr" : {
@@ -5306,6 +5426,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moyenne pondérée"
+          }
+        }
+      }
+    },
+    "What σ covers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que couvre σ"
           }
         }
       }

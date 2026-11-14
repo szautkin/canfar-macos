@@ -27,6 +27,7 @@ enum AnalysisRemedies {
     static func apply(_ remedy: AnalysisRemedy, to descriptor: AnalysisDescriptor, in state: AppState) -> Bool {
         let model = state.analyses.inspector
         let viewer = state.specViewer
+        model.follow(viewer.shownSpectralUnit)
         for (name, value) in (remedy.set ?? [:]).sorted(by: { $0.key < $1.key }) {
             guard let parameter = descriptor.parameter(name) else { continue }
             model.set(value, for: parameter, in: descriptor.id)
@@ -89,7 +90,8 @@ extension AnalysisSetup {
     /// was set — "Change and run again" and every remedy's tool form.
     @MainActor
     func toolArguments(in viewer: SpecViewerModel) -> [String: JSONValue] {
-        var arguments = parameters
+        // A tool takes its spectral values in the unit shown, as the form does (plan 68 D2).
+        var arguments = Self.inShownUnit(parameters, of: descriptor, from: parametersSpectralUnit ?? viewer.runSpectralUnit, viewer: viewer)
         let inputs = descriptor.inputs
         if inputs.data == .spectrum, inputs.count.upperBound == 1 {
             if let source = sources.first { arguments["source"] = .string(source.id.uuidString) }

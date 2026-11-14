@@ -175,8 +175,11 @@ public struct AnalysisRunner: Sendable {
                 throw .invalidInput(input: parameter.name, why: "\(parameter.name) \(problem.english).")
             }
         }
+        // The unit spectral parameters are in, kept only where it says something: with no band, and
+        // a spectral value given (plan 68 T1). Otherwise absent, and the run's key is as it was.
+        let unit = request.band == nil && descriptor.givesSpectralValues(parameters) ? request.parametersUnit : nil
         return AnalysisCall(runID: runID, descriptor: descriptor, inputs: request.inputs, band: request.band,
-                            parameters: parameters, by: request.by)
+                            parameters: parameters, parametersUnit: unit, by: request.by)
     }
 
     // MARK: - The cache key
@@ -195,12 +198,14 @@ public struct AnalysisRunner: Sendable {
             let inputs: [AnalysisInput]
             let band: AnalysisBand?
             let parameters: [String: JSONValue]
+            /// Absent when nil: a run's key from before plan 68 is the same.
+            let parametersUnit: String?
         }
         let keyed = Keyed(analysis: call.descriptor.id, version: call.descriptor.version, code: code,
                           inputs: call.inputs.map {
                               AnalysisInput(identity: $0.identity, name: "", choice: $0.choice, checksum: $0.checksum, facts: $0.facts)
                           },
-                          band: call.band, parameters: call.parameters)
+                          band: call.band, parameters: call.parameters, parametersUnit: call.parametersUnit)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let data = try? encoder.encode(keyed) else { return nil }

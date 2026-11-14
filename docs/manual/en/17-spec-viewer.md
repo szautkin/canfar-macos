@@ -272,10 +272,16 @@ you choose an image with the runner and stop the session (see [Remote Compute](1
 
 - **Analysis** lists the analyses. Choose one and the list folds to it, with its form: the spectra to
   run on (tick them when it takes more than one), the **Band** — **The whole spectrum** or the band
-  selected on the plot — and its values, each with what it does and its default. Ranges of the axis, such
-  as **Baseline**'s **Leave out**, are typed as you would write them — `6555–6570, 6580–6590`, a
-  hyphen or `to` too — in the unit beside the field: the plot's, or on a velocity axis the
-  spectrum's own (GHz for a radio spectrum), as a run keeps no rest.
+  selected on the plot — and its values, each with what it does and its default. Values on the axis, and
+  ranges of it such as **Baseline**'s **Leave out**, are typed in the unit the plot shows, km/s too — a
+  range as you would write it, `6555–6570, 6580–6590`, a hyphen or `to` too. Change the unit and what you
+  typed follows it. A run is set up in the spectrum's own unit on a velocity axis (GHz for a radio
+  spectrum), as it keeps no rest, and its record says the unit. Some values are filled for you, said under
+  the field, until you type your own: a line's **Starting centres** from the band's strongest peaks;
+  **Leave out** from the spectrum's band marks, those inside the band when the run is on it; and **Line
+  moments**' **Channel rms** and **Baseline's channels** from the spectrum's **Baseline** run — "From
+  Baseline, run …". The rms is filled only for a spectrum without errors, and the channels only on
+  Baseline's own **Subtracted** spectrum, the one its baseline was taken off.
 - **Before you run**, what Verbinal can see of the spectra and the form is said over **Run**: a spectrum
   with no error column, one that does not say air or vacuum, spectra in air and in vacuum, in different
   frames or some corrected and some not, a band left selected that the analysis would not use. Each says
@@ -340,10 +346,21 @@ zero point would have to be guessed.
 | Analysis | Where it runs | What it does | How | Tool |
 |---|---|---|---|---|
 | **Fit line profile** | On CANFAR | Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ. | astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors, widened by √χ²ᵣ when χ²ᵣ is beyond three times its spread above 1, unless asked otherwise | `spec_fit_line_profile` |
-| **Line moments** | On CANFAR | Measures a line's integrated intensity, centroid and dispersion over a window, without assuming its shape. | Over the band's channels, each as wide as half the distance between its neighbours: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors, or from the rms given | `spec_line_moments` |
+| **Line moments** | On CANFAR | Measures an emission line's integrated intensity, centroid and dispersion over a window, on a zero baseline, without assuming its shape. | Over the band's channels, each as wide as half the distance between its neighbours, of a line on a zero baseline: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors or the rms given, the channels' noise taken as independent — not the baseline's uncertainty unless the baseline's channels are given, never the calibration's | `spec_line_moments` |
 | **Normalize continuum** | On CANFAR | Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it. | scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut | `spec_normalize_continuum` |
-| **Baseline** | On CANFAR | Fits a polynomial to a spectrum's line-free channels and takes it off, saying the rms of what is left. | numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping at 3 × the residuals' robust rms (1.4826 × the median absolute deviation) keeps — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms | `spec_baseline` |
+| **Baseline** | On CANFAR | Fits a polynomial to a spectrum's line-free channels and takes it off, saying the rms of what is left. | numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping keeps: a channel whose residual, over its σ when the file has errors, is more than 3 × their robust rms (1.4826 × the median absolute deviation) from their median is left out with one channel each side — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms | `spec_baseline` |
 | **Stack epochs** | On CANFAR | Puts several spectra of one source on one grid and combines them. | Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median | `spec_stack_epochs` |
 | **Radial velocity** | On CANFAR | Measures each spectrum's velocity against the first, to see whether a star's velocity changes. | Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors on each spectrum's own pixels, lightly smoothed, each draw prepared and measured as the data, or from the scatter between stretches of the spectrum when that is well beyond them | `spec_radial_velocity` |
 | **Template redshift** | On CANFAR | Finds a spectrum's redshift from the quasar, galaxy or star in CADC's archive that it looks most like. | The spectrum and a small library of real spectra from CADC on one logarithmic grid, continua taken off and strong lines softened; each template's best amplitude fitted at every redshift, weighted by the spectrum's σ; σ from the fit's curvature, or from the scatter between stretches of the spectrum when that is well beyond it, with the library's own 250 km/s added | `spec_template_redshift` |
 <!-- analyses: end -->
+
+**Line moments** measures an emission line on a zero baseline: on a line over a continuum, or a normalized
+spectrum, moment 0 would be the continuum's. Run **Baseline** first, then **Line moments** on its
+**Subtracted** spectrum; the result says when the window's ends are not at zero, and a normalized spectrum
+is said before the run. Its σ is from the channels' noise, taken as independent; with **Baseline's
+channels**, σ of the integrated intensity holds the baseline's own error too — the result's **What σ
+covers** says which. Neither holds the calibration's, often 10 % or more, nor the correlation between the
+channels of a smoothed or regridded spectrum. **Baseline** without windows finds the line by clipping, and
+says what clipping cannot do: a curved baseline (order 3 or more) that can follow a broad line, and clipping
+that has not settled. A window that holds none of the spectrum's channels is said, and windows that all hold
+none are refused.

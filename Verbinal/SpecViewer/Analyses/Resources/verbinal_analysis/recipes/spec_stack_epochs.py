@@ -32,7 +32,7 @@ from ..frames import OBSERVED, air_to_vacuum, correction, media, shifted
 from ..known_answers import case
 
 ANALYSIS = "spec_stack_epochs"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 COMBINES = ("mean", "median")
@@ -84,6 +84,9 @@ def run(request, workdir):
         in_one = set(found["frames"])
         if len(in_one) == 1 and OBSERVED not in in_one:
             table.meta["frame"] = in_one.pop()
+            # In that frame: nothing it carries invites a second correction (plan 68 T6).
+            for key in inputs.WHEN_AND_WHERE:
+                table.meta.pop(key, None)
         table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
                            "sources": [source.name for source in sources], "scales": found["scales"],
                            "corrections_kms": found["corrections"], "frames": found["frames"],

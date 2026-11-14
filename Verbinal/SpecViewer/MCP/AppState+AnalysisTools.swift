@@ -131,7 +131,8 @@ extension AppState {
             throw error == .blocked(.signedOut) ? ToolFailureReason.authRequired : ToolFailureReason.invalidArgument(error.english)
         }
         return AnalysisToolRequest(analysis: request.analysis, inputs: request.inputs, band: request.band,
-                                   parameters: request.parameters, rerun: args["rerun"] == .bool(true), cautions: setup.cautions)
+                                   parameters: request.parameters, parametersUnit: request.parametersUnit,
+                                   rerun: args["rerun"] == .bool(true), cautions: setup.cautions)
     }
 
     /// `args` as a setup: its sources (`sources`, `source`, else as
@@ -152,11 +153,10 @@ extension AppState {
             // An optional band is the whole spectrum unless given (plan 59 A9), as the person's form defaults to it.
             band = viewer.selectedBand
         }
-        var parameters = args.filter { !Self.toolArguments.contains($0.key) }
-        if let shown = viewer.shownSpectralUnit, let unit = viewer.runSpectralUnit, shown != unit {
-            parameters = CanfarEngine.spectralParameters(parameters, of: descriptor, from: shown, to: unit)
-        }
-        return AnalysisSetup(descriptor: descriptor, sources: chosen, band: band, parameters: parameters, selected: viewer.selectedBand)
+        // In the unit shown, as the form takes them; set up in the unit runs are (plan 68 D2).
+        let parameters = AnalysisSetup.inRunUnit(args.filter { !Self.toolArguments.contains($0.key) }, of: descriptor, viewer: viewer)
+        return AnalysisSetup(descriptor: descriptor, sources: chosen, band: band, parameters: parameters, selected: viewer.selectedBand,
+                             parametersUnit: viewer.runSpectralUnit?.machine)
     }
 
     /// The sources a run takes (plan 55 2.10): those `sources` names (or
@@ -224,19 +224,26 @@ extension AppState {
         do {
             _ = try analyses.runner.call(for: AnalysisRequest(
                 analysis: id, inputs: setup.sources.map { AnalysisInput(identity: $0.identity, name: $0.url.lastPathComponent) },
-                band: setup.band, parameters: setup.parameters))
+                band: setup.band, parameters: setup.parameters, parametersUnit: setup.spectralParametersUnit))
         } catch {
             problems.append(error.english)
         }
         problems += setup.refusals.map(\.text)
         var blocked: AnalysisBlock?
         if case .blocked(let block) = await analyses.runner.availability(of: descriptor) { blocked = block }
-        return CheckAnalysisTool.Output(
+        var output = CheckAnalysisTool.Output(
             analysis: id,
             sources: setup.sources.map { .init(id: $0.id.uuidString, title: $0.said, identity: $0.identity, facts: $0.facts) },
             band: setup.band, availability: blocked == nil ? "ready" : "blocked", blockedBy: blocked?.code, why: blocked?.english,
             problems: problems, cautions: AnalysisTools.cautions(setup, in: viewer),
             call: AnalysisToolCall(tool: id, arguments: setup.toolArguments(in: viewer)))
+        // What an earlier run of the source gives, for what was not given (plan 68 T5), as the form suggests it.
+        if setup.sources.count == 1, let source = viewer.sources.first(where: { $0.id == setup.sources[0].id }) {
+            let found = await AnalysisInspector.fromRuns(descriptor, for: source, band: setup.band, in: viewer)
+                .filter { given[$0.parameter] == nil }
+            if !found.isEmpty { output.fromRuns = found.map { .init(parameter: $0.parameter, value: $0.value, run: $0.run) } }
+        }
+        return output
     }
 
     func analysisListing() async -> AnalysisTools.Listing {
@@ -273,7 +280,10 @@ extension AppState {
     /// A failed run's request as the analysis tool would be called to ask it again.
     func failedCall(_ entry: SpecProject.Run) -> AnalysisToolCall? {
         guard let request = entry.request, let descriptor = analyses.runner.catalog[entry.analysis] else { return nil }
-        var arguments = AnalysisRunLoading.changed(request.parameters, of: descriptor)
+        // In the unit shown, as a tool takes them (plan 68 D2).
+        let kept = (request.band?.unit ?? request.parametersUnit).flatMap { SpectralUnit.parse($0) ?? SpectralUnit.unit(withID: $0) }
+        var arguments = AnalysisSetup.inShownUnit(AnalysisRunLoading.changed(request.parameters, of: descriptor), of: descriptor,
+                                                  from: kept, viewer: specViewer)
         if descriptor.inputs.data == .spectrum, descriptor.inputs.count.upperBound == 1 {
             if let source = entry.sources.first { arguments["source"] = .string(source) }
         } else {

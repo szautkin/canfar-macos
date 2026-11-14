@@ -69,6 +69,20 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertFalse(model.isSuggested(centres, in: fit.id))
     }
 
+    /// Plan 68 T1: a run with no band carries the unit its windows are in, and
+    /// only when it has some; with a band, the band's unit says it.
+    func testARunWithoutABandCarriesTheUnitOfItsWindowsOnlyWhenItHasSome() {
+        let baseline = SpectrumAnalyses.baseline
+        let windows: [String: JSONValue] = ["exclude": .array([.array([.double(654.5), .double(656)])])]
+        func setup(_ parameters: [String: JSONValue], band: AnalysisBand? = nil) -> AnalysisSetup {
+            AnalysisSetup(descriptor: baseline, sources: [], band: band, parameters: parameters, parametersUnit: "nm")
+        }
+        XCTAssertEqual(setup(windows).spectralParametersUnit, "nm")
+        XCTAssertNil(setup(windows, band: AnalysisBand(lower: 650, upper: 660, unit: "nm")).spectralParametersUnit, "the band says it")
+        XCTAssertNil(setup(["exclude": .array([])]).spectralParametersUnit, "no window: nothing to say the unit of")
+        XCTAssertNil(setup(["order": .int(2)]).spectralParametersUnit)
+    }
+
     func testTypedNumbersAreNumbersAndAnythingElseIsSaidToBeWrong() {
         XCTAssertEqual(AnalysisParameterField.number(" 6563,5 "), .double(6563.5))
         XCTAssertEqual(AnalysisParameterField.number("x"), .string("x"))
@@ -323,6 +337,123 @@ final class AnalysisInspectorTests: XCTestCase {
         }
         XCTAssertTrue(said.contains("Sign in to run CANFAR analyses."), "\(said)")
         XCTAssertTrue(said.contains("Create or open a project to keep this run in."), "\(said)")
+    }
+
+    // MARK: - From the source's Baseline run (plan 68 T5)
+
+    /// A spectrum in Jy from 6540 to 6590 Å, a line at 6563, with an error column or not.
+    private static func lineFile(errors: Bool) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("moments-\(UUID().uuidString).csv")
+        var text = errors ? "wavelength [Angstrom],flux [Jy],error\n" : "wavelength [Angstrom],flux [Jy]\n"
+        for step in 0...200 {
+            let x = 6540 + Double(step) * 0.25
+            text += "\(x),\(2 * exp(-pow((x - 6563) / 1.2, 2) / 2))" + (errors ? ",0.05\n" : "\n")
+        }
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    /// A Baseline run of `source`, its rms 0.05 Jy over 180 channels, kept in the open project.
+    private static func keepBaseline(of source: SpecSource, id: String, _ state: AppState) async throws -> AnalysisRun {
+        let baseline = SpectrumAnalyses.baseline
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { id }).call(for: AnalysisRequest(analysis: baseline.id, inputs: [
+            AnalysisInput(identity: source.identity, name: source.url.lastPathComponent, choice: source.chosen),
+        ]))
+        var envelope = FixtureEngine.holding(call)
+        envelope.values["rms"] = .init(value: 0.05, unit: "Jy")
+        envelope.values["channels"] = .init(value: 180)
+        let run = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: envelope)
+        try await state.specViewer.projects.keep(run)
+        return run
+    }
+
+    /// Line moments' rms comes from the latest Baseline run of the spectrum
+    /// selected, said with its run — never another spectrum's, never over a
+    /// value typed, never for a spectrum whose errors it would replace. The
+    /// baseline's channels are not suggested for a spectrum the baseline
+    /// was not taken off.
+    func testMomentsTakeTheRmsOfTheSelectedSpectrumsBaselineRun() async throws {
+        let state = AppState()
+        let folder = try await Self.openProject(state)
+        // Closed first: its save, waiting for the edits to settle, would write it back.
+        defer { state.specViewer.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        let bare = try Self.lineFile(errors: false), measured = try Self.lineFile(errors: true)
+        defer { [bare, measured].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let viewer = state.specViewer
+        _ = await viewer.open(bare)
+        let source = try XCTUnwrap(viewer.selected)
+        let made = try await Self.keepBaseline(of: source, id: "20261114-184828-0fe6", state)
+
+        let moments = SpectrumAnalyses.lineMoments
+        let model = AnalysisInspectorModel()
+        let rms = try XCTUnwrap(moments.parameter("rms")), channels = try XCTUnwrap(moments.parameter("baselineChannels"))
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        XCTAssertEqual(model.value(of: rms, in: moments.id), .double(0.05))
+        XCTAssertEqual(model.suggestedRun(rms, in: moments.id), made.id)
+        XCTAssertEqual(AnalysisInspector.suggestionSaid(rms, run: made.id),
+                       "From Baseline, run 20261114-184828-0fe6: type another to use it instead.")
+        XCTAssertNil(model.value(of: channels, in: moments.id), "the baseline was not taken off this spectrum")
+
+        // Another spectrum, with errors of its own: nothing of the first's run, and no rms over its σ.
+        _ = await viewer.open(measured)
+        XCTAssertNotEqual(viewer.selected?.id, source.id)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        XCTAssertNil(model.value(of: rms, in: moments.id), "not another spectrum's")
+        _ = try await Self.keepBaseline(of: try XCTUnwrap(viewer.selected), id: "20261114-190000-0aa1", state)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        XCTAssertNil(model.value(of: rms, in: moments.id), "its own errors stay its σ")
+
+        // Back on the first, the person's own value stays.
+        viewer.selectedID = source.id
+        model.set(.double(0.2), for: rms, in: moments.id)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        XCTAssertEqual(model.value(of: rms, in: moments.id), .double(0.2))
+        XCTAssertNil(model.suggestedRun(rms, in: moments.id))
+    }
+
+    /// On Baseline's own product, the subtracted spectrum, the baseline's
+    /// channels come from the run that made it; its σ is the product's own.
+    func testOnABaselineProductTheChannelsComeFromTheRunThatMadeIt() async throws {
+        let state = AppState()
+        let folder = try await Self.openProject(state)
+        // Closed first: its save, waiting for the edits to settle, would write it back.
+        defer { state.specViewer.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        let bare = try Self.lineFile(errors: false)
+        defer { try? FileManager.default.removeItem(at: bare) }
+        let viewer = state.specViewer
+        _ = await viewer.open(bare)
+        let made = try await Self.keepBaseline(of: try XCTUnwrap(viewer.selected), id: "20261114-184828-0fe6", state)
+        let product = FileManager.default.temporaryDirectory.appendingPathComponent("\(made.id)_baseline-\(UUID().uuidString).ecsv")
+        defer { try? FileManager.default.removeItem(at: product) }
+        var text = """
+        # %ECSV 1.0
+        # ---
+        # datatype:
+        # - {name: wavelength, unit: Angstrom, datatype: float64}
+        # - {name: flux, unit: Jy, datatype: float64}
+        # - {name: baseline, unit: Jy, datatype: float64}
+        # - {name: subtracted, unit: Jy, datatype: float64}
+        # - {name: subtracted_uncertainty, unit: Jy, datatype: float64}
+        # meta:
+        #   analysis: spec_baseline
+        #   run: \(made.id)
+        #   source: \(bare.lastPathComponent)
+        # schema: astropy-2.0
+        wavelength flux baseline subtracted subtracted_uncertainty
+
+        """
+        for step in 0...40 { text += "\(6555 + Double(step) * 0.4) 0.1 0.1 0.0 0.05\n" }
+        try Data(text.utf8).write(to: product)
+        _ = await viewer.open(product)
+        XCTAssertEqual(viewer.selected?.spectrum?.provenance.run?.run, made.id, "a product of that run")
+
+        let moments = SpectrumAnalyses.lineMoments
+        let model = AnalysisInspectorModel()
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        XCTAssertEqual(model.value(of: try XCTUnwrap(moments.parameter("baselineChannels")), in: moments.id), .int(180))
+        XCTAssertEqual(model.suggestedRun(try XCTUnwrap(moments.parameter("baselineChannels")), in: moments.id), made.id)
+        XCTAssertNil(model.value(of: try XCTUnwrap(moments.parameter("rms")), in: moments.id),
+                     "the product has its σ: an rms would take its place")
     }
 
     /// A project open on this Mac (plan 67 D3: Run waits for one), uniquely

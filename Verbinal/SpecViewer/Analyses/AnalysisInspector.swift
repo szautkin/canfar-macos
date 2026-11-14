@@ -251,16 +251,44 @@ struct AnalysisInspector: View {
             sourcesRow(descriptor, viewer, model)
             if descriptor.inputs.band != .none { bandRow(descriptor, viewer) }
             ForEach(descriptor.parameters, id: \.name) { parameter in
-                AnalysisParameterField(parameter: parameter, unit: viewer.runSpectralUnit,
+                // In the unit shown, km/s too: the run's setup converts (plan 68 D2).
+                AnalysisParameterField(parameter: parameter, unit: viewer.shownSpectralUnit,
                                        value: Binding(get: { model.value(of: parameter, in: descriptor.id) },
-                                                      set: { model.set($0, for: parameter, in: descriptor.id) }),
+                                                      set: {
+                                                          model.follow(viewer.shownSpectralUnit)
+                                                          model.set($0, for: parameter, in: descriptor.id)
+                                                      }),
                                        problem: problems[parameter.name],
-                                       suggested: model.isSuggested(parameter, in: descriptor.id),
+                                       suggestion: model.isSuggested(parameter, in: descriptor.id)
+                                           ? Self.suggestionSaid(parameter, run: model.suggestedRun(parameter, in: descriptor.id)) : nil,
                                        revision: model.suggestionRevision)
             }
         }
-        // A band selected, or the count changed: the suggestion follows.
-        .task(id: Self.suggestionKey(descriptor, viewer, model)) { Self.suggest(descriptor, viewer, model) }
+        // A band selected, the count, the marks or the project's runs changed: the suggestion follows.
+        .task(id: Self.suggestionKey(descriptor, viewer, model, marks: marks)) {
+            Self.suggest(descriptor, viewer, model, marks: marks)
+            await Self.suggestFromRuns(descriptor, viewer, model)
+        }
+        // The unit shown changed: what was typed follows it, as the band does (plan 68 T7).
+        .onChange(of: viewer.shownSpectralUnit, initial: true) { _, unit in model.follow(unit) }
+    }
+
+    /// The selected spectrum's marks, which a baseline's windows are suggested from.
+    private var marks: [Mark] {
+        appState.specViewer.markTarget.map { appState.marks.marks(on: $0) } ?? []
+    }
+
+    /// Where a suggested value came from, under its field.
+    static func suggestionSaid(_ parameter: AnalysisParameter, run: String?) -> String {
+        switch parameter.suggested {
+        case .fromRun(let analysis, _)?:
+            let title = AnalysisCatalog.standard[analysis].map { Analyses.said($0.title) } ?? analysis
+            return String(localized: "From \(title), run \(run ?? "—"): type another to use it instead.")
+        case .bandMarks?:
+            return String(localized: "From the band marks on the spectrum: type others to leave out other channels.")
+        case .bandPeaks?, nil:
+            return String(localized: "From the band's strongest peaks: type others to start elsewhere.")
+        }
     }
 
     /// The form's foot, always in sight: Run, what it lacks, where a run is,
@@ -528,9 +556,12 @@ struct AnalysisInspector: View {
             sources = model.sources(of: descriptor.id, among: open.map(\.id), upTo: inputs.count.upperBound)
                 .compactMap { id in open.first { $0.id == id } }
         }
+        // Typed in the unit shown, set up in the unit runs are (plan 68 D2): the tools' one rule.
         return AnalysisSetup(descriptor: descriptor, sources: sources,
                              band: model.usesBand(descriptor) ? viewer.selectedBand : nil,
-                             parameters: model.parameters(of: descriptor.id), selected: viewer.selectedBand)
+                             parameters: AnalysisSetup.inRunUnit(model.parameters(of: descriptor.id, in: viewer.shownSpectralUnit),
+                                                                 of: descriptor, viewer: viewer),
+                             selected: viewer.selectedBand, parametersUnit: viewer.runSpectralUnit?.machine)
     }
 
     /// Pressed, Run always runs (the person, 2026-11-10: it showed an earlier

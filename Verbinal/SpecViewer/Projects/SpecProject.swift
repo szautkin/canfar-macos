@@ -112,6 +112,8 @@ struct SpecProject: Equatable, Sendable {
         struct Request: Codable, Equatable, Sendable {
             let band: AnalysisBand?
             let parameters: [String: JSONValue]
+            /// The unit its spectral parameters are in without a band (plan 68 T1).
+            var parametersUnit: String?
             let choices: [String?]
         }
 
@@ -127,7 +129,7 @@ struct SpecProject: Equatable, Sendable {
             sources = request.inputs.map(\.identity)
             names = request.inputs.map(\.name)
             self.failure = Failure(code: failure.code, text: failure.english)
-            self.request = Request(band: request.band, parameters: request.parameters, choices: request.inputs.map(\.choice))
+            self.request = Request(band: request.band, parameters: request.parameters, parametersUnit: request.parametersUnit, choices: request.inputs.map(\.choice))
             by = request.by
         }
 

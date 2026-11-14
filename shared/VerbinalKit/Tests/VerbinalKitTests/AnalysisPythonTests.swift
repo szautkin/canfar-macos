@@ -50,6 +50,24 @@ final class AnalysisPythonTests: XCTestCase {
         XCTAssertTrue(script.contains(#"{"table": "spectrum.ecsv"}"#))
     }
 
+    /// Plan 68 T1: a baseline on the whole spectrum, its windows typed in nm on
+    /// a spectrum kept in Å: its code converts them from the unit its record
+    /// says, as the run did — as typed, they hold none of the spectrum.
+    func testWindowsWithoutABandAreConvertedFromTheUnitTheRunSays() throws {
+        let baseline = SpectrumAnalyses.baseline
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-184828-0fe6" })
+            .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: "vos:hd1.fits", name: "hd1.fits")],
+                                       parameters: ["exclude": .array([.array([.double(654.5), .double(656)])])],
+                                       parametersUnit: "nm"))
+        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let script = try XCTUnwrap(AnalysisPython.script(baseline, run: made, package: ".verbinal/analysis/1.5.0",
+                                                         input: .kept(project: "Verbinal-Analysis/HD 1")))
+        XCTAssertTrue(script.contains("import astropy.units as u"), script)
+        XCTAssertTrue(script.contains(#"    exclude=u.Quantity([[654.5, 656.0]], "nm").to_value(spectrum.x_unit, equivalencies=u.spectral()),"#),
+                      script)
+        XCTAssertTrue(script.contains("    order=1,\n"))
+    }
+
     /// Plan 66 P1: moments' code is its function on the run's input, with its
     /// clip, the rms when given, and the seed every recipe takes (the recipe
     /// test `test_it_takes_the_call_show_code_writes` makes this very call).
