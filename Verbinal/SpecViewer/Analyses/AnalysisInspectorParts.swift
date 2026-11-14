@@ -207,8 +207,8 @@ struct AnalysisResultView: View {
             values
             actions
             chart
-            ForEach(run.envelope.products.sorted(by: { $0.key < $1.key }), id: \.key) { _, path in
-                product(path)
+            ForEach(run.envelope.products.sorted(by: { $0.key < $1.key }), id: \.key) { key, path in
+                product(key, path)
             }
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -278,9 +278,10 @@ struct AnalysisResultView: View {
         }
     }
 
-    /// A product: its name, saved as a copy where the person chooses, or
+    /// A product: its name, opened in Spec Viewer when it holds spectra
+    /// (plan 66 piece 0), saved as a copy where the person chooses, or
     /// shown where it is kept.
-    private func product(_ path: String) -> some View {
+    private func product(_ key: String, _ path: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label((path as NSString).lastPathComponent, systemImage: "doc")
                 .font(.caption)
@@ -288,6 +289,15 @@ struct AnalysisResultView: View {
                 .help(path)
             if let place = appState.place(of: run) {
                 HStack(spacing: 8) {
+                    if !appState.productSpectra(key, of: run).isEmpty {
+                        Button("Open in Spec Viewer") {
+                            Task {
+                                do { try await appState.openProduct(path, of: run) } catch { problem = Problem(error).message }
+                            }
+                        }
+                        .help(Text("Open it as a source: its spectra, the one the run made first; the project refers to it where it is"))
+                        .pointable("spec.analyses.result.openProduct")
+                    }
                     Button("Save a Copy…") {
                         Task {
                             do { _ = try await appState.saveCopy(of: path, of: run) } catch { problem = Problem(error).message }

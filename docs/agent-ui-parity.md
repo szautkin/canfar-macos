@@ -207,6 +207,7 @@ every later agent is told; **read** = pure data.
 | Its Remove…, Remove Older Versions… | `remove_analysis_package` (`version`) | destructive (`removeFromStorage`, waits unless allowed) |
 | A run's Delete Run… | `delete_analysis_run` | destructive (`removeFromStorage` or `removeFilesOnMac`, waits unless allowed) |
 | A result's Show in Storage, a product's Show and Save a Copy… | `show_storage_folder` with `list_analysis_runs`' record folder; `download_vospace_file` | live / write |
+| A product's Open in Spec Viewer (a stack, a normalized spectrum: plan 66 piece 0); the Source pane's Made by | `open_spectrum` `run`, `product` (with `addToProject` in a project); `get_spec_view` `sources[].madeBy` | live / read |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |

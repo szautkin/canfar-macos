@@ -1,0 +1,138 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import XCTest
+@testable import VerbinalKit
+
+/// A run's product opens as the spectra it holds (plan 66 piece 0): the
+/// table a recipe writes, its meta as astropy writes it, each spectrum its
+/// analysis names, and the run that made it.
+final class ProductSpectrumTests: XCTestCase {
+    /// Normalize continuum's product, as the recipe writes it with astropy.
+    static let normalized = """
+    # %ECSV 1.0
+    # ---
+    # datatype:
+    # - {name: wavelength, unit: nm, datatype: float64}
+    # - {name: flux, unit: Jy, datatype: float64}
+    # - {name: uncertainty, unit: Jy, datatype: float64}
+    # - {name: continuum, unit: Jy, datatype: float64}
+    # - {name: normalized, datatype: float64}
+    # - {name: normalized_uncertainty, datatype: float64}
+    # - {name: continuum_point, datatype: bool}
+    # meta: !!omap
+    # - {analysis: spec_normalize_continuum}
+    # - {version: 1.1.0}
+    # - {run: 20261114-120000-ab12}
+    # - {source: hd12345.fits}
+    # - {medium: air}
+    # - {object: HD 12345}
+    # - {date_obs: '2007-07-12T06:16:42.248'}
+    # - parameters: {method: spline, knots: 20}
+    # - {iterations: 3}
+    # schema: astropy-2.0
+    wavelength flux uncertainty continuum normalized normalized_uncertainty continuum_point
+    500.0 2.0 0.1 2.0 1.0 0.05 True
+    500.1 1.0 0.1 2.0 0.5 0.05 False
+    500.2 2.2 0.1 2.0 1.1 0.05 True
+    """
+
+    /// Stack epochs' product, as one was written on 2026-11-10.
+    static let stack = """
+    # %ECSV 1.0
+    # ---
+    # datatype:
+    # - {name: wavelength, unit: nm, datatype: float64}
+    # - {name: flux, datatype: float64}
+    # - {name: uncertainty, datatype: float64}
+    # - {name: epochs, datatype: int64}
+    # - {name: epoch_1, datatype: float64}
+    # - {name: epoch_2, datatype: float64}
+    # meta: !!omap
+    # - {analysis: spec_stack_epochs}
+    # - {version: 1.0.0}
+    # - {run: 20261110-020504-c1ef}
+    # - sources: [1525350i.fits, 1573200i.fits]
+    # - scales: [1.0, 0.9880308211320357]
+    # - parameters: {combine: mean, grid: coarsest, scale: true}
+    # schema: astropy-2.0
+    wavelength flux uncertainty epochs epoch_1 epoch_2
+    369.93719482421875 -0.14633555529470685 0.05566422801798492 2 -0.1498773628355641 -0.14631742465436365
+    369.93951416015625 -0.24030318594034325 0.05851845831064248 2 0.6470800042152405 -0.24762932932586273
+    369.94189453125 -0.16419311206883555 0.056503659093904084 2 1.30239999294281 -0.17439814012295055
+    """
+
+    private func read(_ text: String) -> [SpectrumChoice] {
+        SpectrumFile.read(data: Data(text.utf8), url: URL(fileURLWithPath: "/tmp/product.ecsv"))
+    }
+
+    /// The normalized spectrum first — what the run was for — then the
+    /// spectrum as read and its continuum, each with its own unit and σ;
+    /// the medium the meta says.
+    func testANormalizedProductOpensAsItsSpectra() throws {
+        let choices = read(Self.normalized)
+        XCTAssertEqual(choices.map(\.name), ["Normalized", "Spectrum", "Continuum"])
+        let normalized = try XCTUnwrap(choices.first?.spectrum)
+        XCTAssertEqual(normalized.segments[0].flux, [1.0, 0.5, 1.1])
+        XCTAssertEqual(normalized.segments[0].uncertainty, [0.05, 0.05, 0.05])
+        XCTAssertEqual(normalized.fluxUnit.label, "normalized")
+        XCTAssertEqual(normalized.spectralUnit, .nanometres)
+        XCTAssertEqual(normalized.medium, .air)
+        XCTAssertEqual(normalized.observation.object, "HD 12345")
+        XCTAssertEqual(normalized.observation.dateObs, "2007-07-12T06:16:42.248", "a value with colons in it")
+        let spectrum = choices[1].spectrum
+        XCTAssertEqual(spectrum.segments[0].flux, [2.0, 1.0, 2.2])
+        XCTAssertEqual(spectrum.fluxUnit, .jansky)
+        XCTAssertEqual(spectrum.segments[0].uncertainty, [0.1, 0.1, 0.1])
+        XCTAssertEqual(choices[2].spectrum.segments[0].flux, [2.0, 2.0, 2.0])
+        XCTAssertNil(choices[2].spectrum.segments[0].uncertainty)
+    }
+
+    /// The stack first, with its σ, then each epoch as resampled.
+    func testAStackOpensAsTheStackThenEachEpoch() throws {
+        let choices = read(Self.stack)
+        XCTAssertEqual(choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"])
+        XCTAssertEqual(choices[0].spectrum.segments[0].uncertainty?.first ?? 0, 0.05566422801798492, accuracy: 1e-15)
+        XCTAssertEqual(choices[2].spectrum.segments[0].flux.first ?? 0, -0.14631742465436365, accuracy: 1e-15)
+        XCTAssertNil(choices[1].spectrum.segments[0].uncertainty)
+    }
+
+    /// The run that made it, said with the spectrum: which analysis, which
+    /// run, from which sources.
+    func testAProductSaysTheRunThatMadeIt() throws {
+        let stack = try XCTUnwrap(read(Self.stack).first?.spectrum.provenance.run)
+        XCTAssertEqual(stack.analysis, "spec_stack_epochs")
+        XCTAssertEqual(stack.title, "Stack epochs")
+        XCTAssertEqual(stack.run, "20261110-020504-c1ef")
+        XCTAssertEqual(stack.sources, ["1525350i.fits", "1573200i.fits"])
+        let normalized = try XCTUnwrap(read(Self.normalized).last?.spectrum.provenance.run)
+        XCTAssertEqual(normalized.sources, ["hd12345.fits"])
+        XCTAssertEqual(normalized.title, "Normalize continuum")
+    }
+
+    /// A table no run made is read as before: one spectrum, no run; the
+    /// columns' descriptions in the header are never taken for its meta.
+    func testATableNoRunMadeIsReadAsBefore() throws {
+        let text = """
+        # %ECSV 1.0
+        # ---
+        # datatype:
+        # - {name: wavelength, unit: nm, datatype: float64}
+        # - {name: flux, unit: Jy, datatype: float64}
+        # meta:
+        #   object: HD 12345
+        # schema: astropy-2.0
+        wavelength flux
+        500.0 2.0
+        500.1 1.0
+        """
+        let choices = read(text)
+        XCTAssertEqual(choices.count, 1)
+        XCTAssertNil(choices[0].spectrum.provenance.run)
+        XCTAssertNil(TextSpectrumReader.table(Self.normalized)?.meta["name"], "a column's description is no meta")
+        XCTAssertEqual(choices[0].spectrum.observation.object, "HD 12345")
+    }
+}

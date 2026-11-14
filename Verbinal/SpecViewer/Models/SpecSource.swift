@@ -51,3 +51,14 @@ struct SpecSource: Identifiable, Equatable {
         [choice?.name, spectrum?.observation.dateObs].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 }
+
+/// A run's product, as the person reads where it came from (plan 66 piece 0):
+/// "Stack epochs, run 20261110-020504-c1ef, from 1525350i.fits, 1573200i.fits".
+extension Spectrum1D.RunProduct {
+    var said: String {
+        // The descriptor's English title is a key of the app's strings, as the Inspector says it.
+        let title = Bundle.main.localizedString(forKey: self.title, value: self.title, table: nil)
+        guard !sources.isEmpty else { return String(localized: "\(title), run \(run)") }
+        return String(localized: "\(title), run \(run), from \(sources.joined(separator: ", "))")
+    }
+}

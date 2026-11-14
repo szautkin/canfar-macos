@@ -90,4 +90,42 @@ extension AppState {
         }
         return url
     }
+
+    // MARK: - A product as a source (plan 66 piece 0)
+
+    /// The spectra `run`'s product `key` holds, as its analysis names them —
+    /// the one the run was for first; none for a table of values.
+    func productSpectra(_ key: String, of run: AnalysisRun) -> [AnalysisDescriptor.ProductSpectrum] {
+        analyses.runner.catalog[run.analysis]?.outputs.first { $0.name == key }?.spectra ?? []
+    }
+
+    /// `run`'s product at `path` as a file here: the project's own file, for
+    /// a project on this Mac; read from storage, known by where it is there.
+    func productFile(_ path: String, of run: AnalysisRun) async throws -> URL {
+        switch place(of: run) {
+        case .mac(let folder)?:
+            let url = folder.appendingPathComponent(path)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw Problem(.notFound, String(localized: "\((path as NSString).lastPathComponent) is not in the project's folder on this Mac"), retry: false)
+            }
+            return url
+        case .storage(let project)?:
+            guard specViewer.projects.remote != nil else {
+                throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
+            }
+            guard let url = await storageCopy("\(project)/\(path)") else {
+                throw Problem(.notFound, String(localized: "\((path as NSString).lastPathComponent) could not be read from your CANFAR storage"))
+            }
+            return url
+        case nil:
+            throw Problem(.refused, String(localized: "Open the run's project to open its products"), retry: false)
+        }
+    }
+
+    /// Opens `run`'s product at `path` in Spec Viewer, as its spectra: asked
+    /// first to go into the project open, as any file is (plan 67).
+    func openProduct(_ path: String, of run: AnalysisRun) async throws {
+        let url = try await productFile(path, of: run)
+        openInSpecViewer(url)
+    }
 }

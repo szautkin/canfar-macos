@@ -41,6 +41,8 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         /// Each fact and whose it is — read, taken, said or overridden (plan
         /// 59 M4); set_spectrum_facts says one.
         let facts: [SourceFacts.Shown]
+        /// The run that made it, when it is a run's product (plan 66 piece 0).
+        var madeBy: String?
     }
 
     struct Choice: Encodable, Sendable { let id: String; let name: String }
@@ -191,7 +193,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     private static func source(_ s: SpecSource) -> Source {
         let spectrum = s.spectrum
         let o = spectrum?.observation
-        return Source(
+        var source = Source(
             id: s.id.uuidString, title: s.title, file: s.url.path, identity: s.identity,
             choices: s.choices.map { Choice(id: $0.id, name: $0.name) }, chosen: s.chosen,
             reader: spectrum?.provenance.reader ?? "", detail: spectrum?.provenance.detail ?? "",
@@ -204,5 +206,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
             object: o?.object, instrument: o?.instrument, dateObs: o?.dateObs, resolvingPower: o?.resolvingPower,
             alreadyCorrected: o?.frameCorrection?.said(),
             assumptions: spectrum?.provenance.assumptions ?? [], facts: s.shownFacts)
+        source.madeBy = spectrum?.provenance.run?.said
+        return source
     }
 }

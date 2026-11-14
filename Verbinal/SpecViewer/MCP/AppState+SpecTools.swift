@@ -37,7 +37,11 @@ extension AppState {
             if args.mark != nil { return .failure(.invalidArgument("`mark` is a cube's: give fromViewer \"cube\" with it")) }
             let url: URL
             do {
-                url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
+                if let run = args.run {
+                    url = try await self.productFile(run: run, product: args.product)
+                } else {
+                    url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
+                }
             } catch let failure as ToolFailureReason {
                 return .failure(failure)
             } catch { return .failure(.backendError("\(error)")) }
@@ -136,6 +140,29 @@ extension AppState {
         }
         if let added = specViewer.sources.first(where: { !before.contains($0.id) }) { saidAdded(added.id, added.title) }
         return .success(specSnapshot())
+    }
+
+    /// Run `id`'s product that is a spectrum, as a file here (plan 66 piece
+    /// 0): `product` by its name or its file's, else its one spectrum product.
+    func productFile(run id: String, product: String?) async throws -> URL {
+        guard let open = specViewer.projects.open else {
+            throw ToolFailureReason.notOpen("No project is open: a run's products are its project's (open_project)")
+        }
+        guard let run = await specViewer.projects.run(id: id) else {
+            throw ToolFailureReason.invalidArgument("No run \(id) in “\(open.project.title)”: list_analysis_runs lists them")
+        }
+        let products = run.envelope.products.sorted { $0.key < $1.key }
+        let spectra = products.filter { !productSpectra($0.key, of: run).isEmpty }
+        let named = product.map { wanted in products.first { $0.key == wanted || ($0.value as NSString).lastPathComponent == wanted } }
+        guard let chosen = named ?? (spectra.count == 1 ? spectra.first : nil) else {
+            let all = products.map { "\($0.key) (\(($0.value as NSString).lastPathComponent))" }.joined(separator: ", ")
+            throw ToolFailureReason.invalidArgument(products.isEmpty ? "Run \(id) kept no product"
+                : "Run \(id)'s products: \(all) — `product` names the one to open")
+        }
+        guard !productSpectra(chosen.key, of: run).isEmpty else {
+            throw ToolFailureReason.invalidArgument("\((chosen.value as NSString).lastPathComponent) holds no spectrum: a table of values (get_analysis_run gives them)")
+        }
+        do { return try await productFile(chosen.value, of: run) } catch { throw ToolFailureReason.invalidArgument(Problem(error).message) }
     }
 
     /// The file named, readable here: a local path the app may read, or a

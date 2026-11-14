@@ -29,18 +29,7 @@ extension AppState {
 
     func locate(_ source: SpecProject.Source) async -> URL? {
         let identity = source.identity
-        if identity.hasPrefix("vos:") {
-            let path = String(identity.dropFirst(4))
-            guard let remote = specViewer.projects.remote, let data = try? await remote.read(path) else { return nil }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("verbinal-project-\(UUID().uuidString)")
-            let url = folder.appendingPathComponent((path as NSString).lastPathComponent)
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try data.write(to: url)
-            } catch { return nil }
-            FileOrigins.shared.noteFromStorage(url, path: path)
-            return url
-        }
+        if identity.hasPrefix("vos:") { return await storageCopy(String(identity.dropFirst(4))) }
         if identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") {
             let key = String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash])
             let name = String(identity[identity.index(after: slash)...])
@@ -51,5 +40,20 @@ extension AppState {
         if let url = specViewer.projects.bookmarked(identity), FileManager.default.fileExists(atPath: url.path) { return url }
         let url = URL(fileURLWithPath: identity)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// A file of the person's storage, at `path` from their home, read into
+    /// a copy here that is known by where it is there (`vos:`); nil when it
+    /// cannot be read.
+    func storageCopy(_ path: String) async -> URL? {
+        guard let remote = specViewer.projects.remote, let data = try? await remote.read(path) else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("verbinal-project-\(UUID().uuidString)")
+        let url = folder.appendingPathComponent((path as NSString).lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url)
+        } catch { return nil }
+        FileOrigins.shared.noteFromStorage(url, path: path)
+        return url
     }
 }

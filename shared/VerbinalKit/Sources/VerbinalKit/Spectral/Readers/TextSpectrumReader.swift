@@ -23,24 +23,55 @@ struct TextSpectrumReader {
     static let fluxNames = ["flux", "intensity", "flam", "fnu", "f_lambda", "f_nu", "spec", "counts", "specific_intensity"]
     static let errorNames = ["error", "err", "flux_err", "flux_error", "sigma", "uncertainty", "unc", "e_flux", "ivar"]
 
-    func read(text: String) -> SpectrumChoice? {
-        var ecsvUnits: [String: String] = [:]
-        // What the file says of itself, as Verbinal writes it: ECSV's meta, CSV's comments —
-        // a velocity axis's reference, and the observation (plan 65).
+    /// A text table as read: its rows of numbers, its columns' names when it
+    /// has them, ECSV's units, and what it says of itself.
+    struct Table {
+        var rows: [[Double]]
+        var names: [String]?
+        var units: [String: String]
+        /// What the file says of itself, as Verbinal writes it — ECSV's meta,
+        /// CSV's comments: a velocity axis's reference, the observation (plan
+        /// 65) — and as astropy writes a run's product's (plan 66 piece 0).
+        var meta: [String: String]
+        var isECSV: Bool
+
+        var width: Int { rows.first?.count ?? 0 }
+        func column(_ i: Int) -> [Double] { rows.map { $0[i] } }
+        func index(of name: String) -> Int? { names?.firstIndex(of: name) }
+    }
+
+    /// The first spectrum of the file: the one a run made it for, or the only one.
+    func read(text: String) -> SpectrumChoice? { readAll(text: text).first }
+
+    /// The spectra of the file: each one a run's product holds, its analysis
+    /// naming them, the one the run was for first; else the one its columns'
+    /// names find.
+    func readAll(text: String) -> [SpectrumChoice] {
+        guard let table = Self.table(text) else { return [] }
+        if let made = productSpectra(table), !made.isEmpty { return made }
+        return found(table).map { [$0] } ?? []
+    }
+
+    static func table(_ text: String) -> Table? {
+        var units: [String: String] = [:]
         var meta: [String: String] = [:]
         var header: [String]?
         var rows: [[Double]] = []
         let isECSV = text.hasPrefix("# %ECSV")
+        var inMeta = false
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
             if line.hasPrefix("#") {
-                if isECSV, let (column, unit) = Self.ecsvUnit(line) { ecsvUnits[column] = unit }
-                if let (key, value) = Self.metaEntry(line), meta[key] == nil { meta[key] = value }
+                if isECSV, let (column, unit) = Self.ecsvUnit(line) { units[column] = unit }
+                if isECSV, let section = Self.ecsvSection(line) { inMeta = section == "meta" }
+                // astropy's meta, an ordered map: `# - {run: 2026…}`, `# - sources: [a, b]`.
+                let entry = isECSV && inMeta ? Self.omapItem(line) ?? line : line
+                if let (key, value) = Self.metaEntry(entry), meta[key] == nil { meta[key] = value }
                 continue
             }
             let fields = Self.fields(line)
-            let numbers = fields.map { Double($0.trimmingCharacters(in: .whitespaces)) }
+            let numbers = fields.map { Self.number($0.trimmingCharacters(in: .whitespaces)) }
             if numbers.allSatisfy({ $0 != nil }), numbers.count >= 2 {
                 rows.append(numbers.map { $0! })
             } else if header == nil, rows.isEmpty {
@@ -49,24 +80,86 @@ struct TextSpectrumReader {
         }
         guard let width = rows.first?.count, width >= 2 else { return nil }
         rows = rows.filter { $0.count == width }
-        let names = header?.count == width ? header! : nil
+        return Table(rows: rows, names: header?.count == width ? header : nil, units: units, meta: meta, isECSV: isECSV)
+    }
 
+    /// A field as a number; a flag's True and False as 1 and 0 (Normalize
+    /// continuum's `continuum_point`): a row of them is no header.
+    static func number(_ field: String) -> Double? {
+        switch field {
+        case "True", "true": 1
+        case "False", "false": 0
+        default: Double(field)
+        }
+    }
+
+    /// The one spectrum a table's columns' names find: the axis, the flux, its error.
+    private func found(_ table: Table, run: Spectrum1D.RunProduct? = nil) -> SpectrumChoice? {
+        let names = table.names
         func index(_ candidates: [String]) -> Int? {
             guard let names else { return nil }
             return names.indices.first { candidates.contains(Self.bareName(names[$0])) }
         }
         let axisIndex = index(Self.spectralNames) ?? 0
         let fluxIndex = index(Self.fluxNames) ?? (axisIndex == 0 ? 1 : 0)
-        let errorIndex = index(Self.errorNames) ?? (names == nil && width >= 3 ? 2 : nil)
-        guard axisIndex != fluxIndex else { return nil }
-        let column = { (i: Int) in rows.map { $0[i] } }
+        let errorIndex = index(Self.errorNames) ?? (names == nil && table.width >= 3 ? 2 : nil)
+        guard axisIndex != fluxIndex,
+              let spectrum = spectrum(table, axis: axisIndex, flux: fluxIndex, error: errorIndex, unit: nil, run: run)
+        else { return nil }
+        return SpectrumChoice(id: "text", name: table.isECSV ? "ECSV table" : "Text table", spectrum: spectrum)
+    }
 
+    /// The spectra a run's product holds, as its analysis names them; nil for
+    /// a table no run made, or whose analysis names none.
+    private func productSpectra(_ table: Table) -> [SpectrumChoice]? {
+        guard let id = table.meta["analysis"], let names = table.names else { return nil }
+        let descriptor = AnalysisCatalog.standard[id]
+        let run = Spectrum1D.RunProduct(analysis: id, title: descriptor?.title ?? id, run: table.meta["run"] ?? "",
+                                        sources: Self.list(table.meta["sources"]) ?? table.meta["source"].map { [$0] } ?? [])
+        let axis = names.indices.first { Self.spectralNames.contains(Self.bareName(names[$0])) } ?? 0
+        let declared = descriptor?.outputs.first { output in
+            output.spectra.contains { spectrum in names.contains { Self.holds($0, spectrum) } }
+        }?.spectra ?? []
+        guard !declared.isEmpty else {
+            // A product whose analysis names no spectrum: read as any table, the run said.
+            return found(table, run: run).map { [$0] }
+        }
+        var choices: [SpectrumChoice] = []
+        for wanted in declared {
+            let columns = names.indices.filter { Self.holds(names[$0], wanted) }
+                .sorted { Self.number(of: names[$0], wanted) < Self.number(of: names[$1], wanted) }
+            for flux in columns {
+                let error = wanted.uncertainty.flatMap(table.index(of:))
+                guard let spectrum = spectrum(table, axis: axis, flux: flux, error: wanted.numbered ? nil : error,
+                                              unit: wanted.unit, run: run) else { continue }
+                let name = wanted.numbered ? "\(wanted.name) \(Self.number(of: names[flux], wanted))" : wanted.name
+                choices.append(SpectrumChoice(id: names[flux], name: name, spectrum: spectrum))
+            }
+        }
+        return choices
+    }
+
+    /// Whether `column` is `spectrum`'s flux: its name, or for numbered ones its start and a number.
+    private static func holds(_ column: String, _ spectrum: AnalysisDescriptor.ProductSpectrum) -> Bool {
+        guard spectrum.numbered else { return column == spectrum.column }
+        return column.hasPrefix(spectrum.column) && Int(column.dropFirst(spectrum.column.count)) != nil
+    }
+
+    private static func number(of column: String, _ spectrum: AnalysisDescriptor.ProductSpectrum) -> Int {
+        Int(column.dropFirst(spectrum.column.count)) ?? 0
+    }
+
+    /// One spectrum of `table`: the axis, the flux and its error by column;
+    /// `unit` the flux's when its column has none.
+    private func spectrum(_ table: Table, axis axisIndex: Int, flux fluxIndex: Int, error errorIndex: Int?,
+                          unit: String?, run: Spectrum1D.RunProduct?) -> Spectrum1D? {
+        let names = table.names, meta = table.meta
         var assumptions: [String] = []
         var unitGuess: String?
-        var axis = column(axisIndex)
+        var axis = table.column(axisIndex)
         let axisName = names?[axisIndex]
         if axisName.map(Self.bareName) == "loglam" { axis = axis.map { pow(10, $0) } }
-        var spectralText = axisName.flatMap { ecsvUnits[$0] } ?? axisName.flatMap(Self.unitInName)
+        var spectralText = axisName.flatMap { table.units[$0] } ?? axisName.flatMap(Self.unitInName)
         if axisName.map(Self.bareName) == "loglam" { spectralText = "Angstrom" }
         let spectralUnit: SpectralUnit
         if axisName.map(Self.bareName) == "velocity" {
@@ -84,29 +177,58 @@ struct TextSpectrumReader {
         }
 
         let fluxName = names?[fluxIndex]
-        let unitText = fluxName.flatMap { ecsvUnits[$0] } ?? fluxName.flatMap(Self.unitInName)
-        // No unit on the column: the words Verbinal wrote beside it, K or "normalized" (plan 65).
-        let fluxText = unitText ?? meta["flux_unit_text"]
+        let unitText = fluxName.flatMap { table.units[$0] } ?? fluxName.flatMap(Self.unitInName)
+        // No unit on the column: the product's own word for it ("normalized"), or the words
+        // Verbinal wrote beside it, K or "normalized" (plan 65).
+        let fluxText = unitText ?? unit ?? meta["flux_unit_text"]
         let fluxUnit = fluxText.flatMap(FluxUnit.parse)
             ?? fluxText.map { FluxUnit(kind: .relative, scale: 1, label: $0) } ?? .relative
         if fluxText == nil { assumptions.append("the file names no flux unit: shown as relative") }
 
-        var sigma = errorIndex.map(column)
+        var sigma = errorIndex.map(table.column)
         if let errorIndex, let names, Self.bareName(names[errorIndex]) == "ivar" {
             sigma = sigma?.map { $0 > 0 ? 1 / $0.squareRoot() : .nan }
         }
-        guard let segment = Spectrum1D.Segment.make(spectral: axis, flux: column(fluxIndex), uncertainty: sigma,
+        guard let segment = Spectrum1D.Segment.make(spectral: axis, flux: table.column(fluxIndex), uncertainty: sigma,
                                                     anyValue: spectralUnit.dimension == .velocity) else { return nil }
         let detail = names.map { n in
             "\(n[fluxIndex]) against \(n[axisIndex])" + (errorIndex.map { ", σ from \(n[$0])" } ?? "")
         } ?? "columns \(axisIndex + 1), \(fluxIndex + 1)" + (errorIndex.map { ", σ from column \($0 + 1)" } ?? "")
-        guard let spectrum = Spectrum1D(spectralUnit: spectralUnit, fluxUnit: fluxUnit, fluxUnitText: fluxText,
-                                        medium: (meta["wavelengths"] ?? meta["medium"]).flatMap(Spectrum1D.Medium.init(rawValue:)) ?? .unknown,
-                                        segments: [segment], observation: Self.observation(meta),
-                                        provenance: .init(reader: isECSV ? "ECSV" : name, hdu: nil, detail: detail,
-                                                          assumptions: assumptions, taken: unitGuess.map { [.spectralUnit: $0] } ?? [:]))
-        else { return nil }
-        return SpectrumChoice(id: "text", name: isECSV ? "ECSV table" : "Text table", spectrum: spectrum)
+        return Spectrum1D(spectralUnit: spectralUnit, fluxUnit: fluxUnit, fluxUnitText: fluxText,
+                          medium: (meta["wavelengths"] ?? meta["medium"]).flatMap(Spectrum1D.Medium.init(rawValue:)) ?? .unknown,
+                          segments: [segment], observation: Self.observation(meta),
+                          provenance: .init(reader: table.isECSV ? "ECSV" : name, hdu: nil, detail: detail,
+                                            assumptions: assumptions, taken: unitGuess.map { [.spectralUnit: $0] } ?? [:],
+                                            run: run))
+    }
+
+    /// ECSV's header section a line opens — `# datatype:`, `# meta: !!omap`,
+    /// `# schema: astropy-2.0` — by its name; nil for a line inside one.
+    static func ecsvSection(_ line: String) -> String? {
+        let entry = line.drop { $0 == "#" }
+        guard let first = entry.first, first != " " || entry.dropFirst().first != " " else { return nil }
+        let trimmed = entry.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.hasPrefix("-"), let colon = trimmed.firstIndex(of: ":") else { return nil }
+        return String(trimmed[..<colon])
+    }
+
+    /// An item of astropy's ordered meta — `# - {run: 2026…}`, `# - sources: [a, b]` —
+    /// as one `key: value`; nil for any other line.
+    static func omapItem(_ line: String) -> String? {
+        let entry = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
+        guard entry.hasPrefix("- ") else { return nil }
+        var item = entry.dropFirst(2).trimmingCharacters(in: .whitespaces)
+        // One pair to an item: its value may hold colons — a time, an identity.
+        if item.hasPrefix("{"), item.hasSuffix("}") { item = String(item.dropFirst().dropLast()) }
+        return item
+    }
+
+    /// A YAML flow list's items: "[a.fits, 'b c.fits']" → ["a.fits", "b c.fits"]; nil for no list.
+    static func list(_ text: String?) -> [String]? {
+        guard let text, text.hasPrefix("["), text.hasSuffix("]") else { return nil }
+        return text.dropFirst().dropLast().split(separator: ",").map {
+            $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "'\""))
+        }.filter { !$0.isEmpty }
     }
 
     /// `#   object: Betelgeuse` → ("object", "Betelgeuse"): a comment that is

@@ -252,9 +252,14 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         public let isUncertainty: Bool
         /// It is a width on the spectral axis — a FWHM — not a place on it.
         public let isWidth: Bool
+        /// The spectra a product's table holds, the one the run was for
+        /// first: what opens it in Spec Viewer (plan 66 piece 0). None for a
+        /// table of values.
+        public let spectra: [ProductSpectrum]
 
         public init(_ name: String, _ title: String, _ kind: OutputKind,
-                    perComponent: Bool = false, optional: Bool = false, uncertainty: Bool = false, width: Bool = false) {
+                    perComponent: Bool = false, optional: Bool = false, uncertainty: Bool = false, width: Bool = false,
+                    spectra: [ProductSpectrum] = []) {
             self.name = name
             self.title = title
             self.kind = kind
@@ -262,6 +267,7 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
             self.optional = optional
             self.isUncertainty = uncertainty
             self.isWidth = width
+            self.spectra = spectra
         }
 
         /// An interval of the axis — a width or a σ — which a velocity axis
@@ -271,6 +277,26 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         /// The envelope keys it may be given under.
         public var keys: (first: String, pattern: String) {
             perComponent ? ("\(name)_1", "\(name)_<n>") : (name, name)
+        }
+    }
+
+    /// A spectrum a product's table holds, by its columns.
+    public struct ProductSpectrum: Sendable, Equatable {
+        /// What the person reads: "Normalized"; "Epoch" for numbered ones, "Epoch 1".
+        public let name: String
+        /// Its flux column — or, numbered, the start of each one's: `epoch_` for `epoch_1`, `epoch_2`…
+        public let column: String
+        public let uncertainty: String?
+        /// Its flux's unit when the column has none: "normalized".
+        public let unit: String?
+        public let numbered: Bool
+
+        public init(_ name: String, column: String, uncertainty: String? = nil, unit: String? = nil, numbered: Bool = false) {
+            self.name = name
+            self.column = column
+            self.uncertainty = uncertainty
+            self.unit = unit
+            self.numbered = numbered
         }
     }
 

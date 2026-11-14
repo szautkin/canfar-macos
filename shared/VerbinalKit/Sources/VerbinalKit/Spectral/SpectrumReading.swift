@@ -100,7 +100,7 @@ public enum SpectrumFile {
             }
         }
         guard let text = String(data: data.prefix(TextSpectrumReader.maxBytes), encoding: .utf8) else { return [] }
-        return TextSpectrumReader().read(text: text).map { [$0] } ?? []
+        return TextSpectrumReader().readAll(text: text)
     }
 
     /// Why a file of a reader's shape holds no spectrum it reads — an axis

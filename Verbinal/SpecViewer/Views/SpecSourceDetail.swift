@@ -67,6 +67,7 @@ struct SpecSourceDetail<Extra: View>: View {
         let o = spectrum.observation
         return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
             row("Read as", "\(spectrum.provenance.reader) — \(spectrum.provenance.detail)")
+            if let run = spectrum.provenance.run { row("Made by", run.said) }
             row("Points", spectrum.segments.count == 1 ? spectrum.pointCount.formatted()
                 : String(localized: "\(spectrum.pointCount) in \(spectrum.segments.count) segments"))
             if let range = spectrum.spectralRange {

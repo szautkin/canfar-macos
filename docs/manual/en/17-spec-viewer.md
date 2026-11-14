@@ -304,6 +304,11 @@ you choose an image with the runner and stop the session (see [Remote Compute](1
   its own spectrum, values and seed. **Open in Remote Compute** puts that script in
   [Remote Compute](10-remote-compute.md)'s editor, to change and run yourself.
 - **Copy Values** and **Export…** take the values, the series and the figure.
+- A product that holds spectra — Stack epochs' stack, Normalize continuum's normalized spectrum — has
+  **Open in Spec Viewer**: it opens as a source, the spectrum the run made shown first, then the
+  others it holds (each epoch; the spectrum as read and its continuum), to measure as any source.
+  While a project is open you are asked first, as for any file; the project refers to the product
+  where the run kept it. Its **Source** pane says **Made by**: the analysis, the run and its sources.
 
 ### Runs
 

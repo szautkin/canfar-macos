@@ -350,6 +350,12 @@ arrêtiez la session (voir [Calcul à distance](10-remote-compute.md)).
   distance** met ce script dans l’éditeur du [Calcul à distance](10-remote-compute.md), pour le modifier
   et l’exécuter vous-même.
 - **Copier les valeurs** et **Exporter…** emportent les valeurs, les séries et la figure.
+- Un produit qui contient des spectres — l’empilement d’Empiler des époques, le spectre normalisé de
+  Normaliser le continuum — a **Ouvrir dans la Visionneuse Spec** : il s’ouvre comme une source, le
+  spectre que l’exécution a produit montré d’abord, puis les autres qu’il contient (chaque époque ; le
+  spectre tel que lu et son continuum), à mesurer comme toute source. Quand un projet est ouvert, on
+  vous le demande d’abord, comme pour tout fichier ; le projet renvoie au produit là où l’exécution l’a
+  gardé. Son volet **Source** indique **Produit par** : l’analyse, l’exécution et ses sources.
 
 ### Exécutions
 

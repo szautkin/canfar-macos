@@ -77,6 +77,16 @@
         }
       }
     },
+    "%@ could not be read from your CANFAR storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas pu être lu depuis votre stockage CANFAR"
+          }
+        }
+      }
+    },
     "%@ could not be scaled to the first: it is stacked as it is." : {
       "localizations" : {
         "fr" : {
@@ -247,6 +257,16 @@
         }
       }
     },
+    "%@ is not in the project's folder on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas dans le dossier du projet sur ce Mac"
+          }
+        }
+      }
+    },
     "%@ looks like photometry, but: %@" : {
       "localizations" : {
         "fr" : {
@@ -303,6 +323,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, sa bande teintée"
+          }
+        }
+      }
+    },
+    "%@, run %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, exécution %@"
+          }
+        }
+      }
+    },
+    "%@, run %@, from %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, exécution %@, à partir de %@"
           }
         }
       }
@@ -2560,6 +2600,16 @@
         }
       }
     },
+    "Made by" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Produit par"
+          }
+        }
+      }
+    },
     "Magnitudes" : {
       "localizations" : {
         "fr" : {
@@ -3030,12 +3080,32 @@
         }
       }
     },
+    "Open it as a source: its spectra, the one the run made first; the project refers to it where it is" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’ouvrir comme source : ses spectres, celui que l’exécution a produit en premier ; le projet y renvoie là où il est"
+          }
+        }
+      }
+    },
     "Open or drop a spectrum — a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table — or, for the analyses, an image or photometry." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez ou déposez un spectre — une table FITS comme un _x1d, une image à une dimension, un produit ESPaDOnS, ou une table CSV ou ECSV — ou, pour les analyses, une image ou de la photométrie."
+          }
+        }
+      }
+    },
+    "Open the run's project to open its products" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez le projet de l’exécution pour ouvrir ses produits"
           }
         }
       }

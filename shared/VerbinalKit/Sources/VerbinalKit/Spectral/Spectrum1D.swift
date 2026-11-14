@@ -134,6 +134,24 @@ public struct Spectrum1D: Sendable, Equatable {
         }
     }
 
+    /// A run's product (plan 66 piece 0): which analysis made it, in which
+    /// run, from which sources — as its file's meta says.
+    public struct RunProduct: Sendable, Equatable {
+        /// The analysis's id: "spec_stack_epochs".
+        public let analysis: String
+        /// What the person reads: the analysis's title, else its id.
+        public let title: String
+        public let run: String
+        /// The sources' names, as the run had them.
+        public let sources: [String]
+        public init(analysis: String, title: String, run: String, sources: [String]) {
+            self.analysis = analysis
+            self.title = title
+            self.run = run
+            self.sources = sources
+        }
+    }
+
     /// How it was read, so a result can say where its numbers came from.
     public struct Provenance: Sendable, Equatable {
         /// The reader: "FITS table", "Image of rows", "1D image WCS", "Text".
@@ -146,13 +164,16 @@ public struct Spectrum1D: Sendable, Equatable {
         /// The facts the file did not say and the reader took, each with why —
         /// each also among the assumptions (plan 59 M4): what the person may say otherwise.
         public let taken: [SourceFacts.Name: String]
+        /// The run that made it, when it is a run's product (plan 66 piece 0).
+        public var run: RunProduct?
         public init(reader: String, hdu: Int?, detail: String, assumptions: [String] = [],
-                    taken: [SourceFacts.Name: String] = [:]) {
+                    taken: [SourceFacts.Name: String] = [:], run: RunProduct? = nil) {
             self.reader = reader
             self.hdu = hdu
             self.detail = detail
             self.assumptions = assumptions
             self.taken = taken
+            self.run = run
         }
 
         /// The file named no spectral unit: the one it is in was guessed.

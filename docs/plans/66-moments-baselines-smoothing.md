@@ -103,7 +103,32 @@ line seen by smoothing or resampling (P3).
 
 ## Status
 
-- **P3's display smoothing, built and tested (2026-11-14), uncommitted:**
+- **Piece 0, the app's part, built and tested (2026-11-14), committed:**
+  - **The kit:** a product names the spectra its table holds (`Output.spectra`): Normalize continuum's
+    `table` — Normalized (`normalized` ± `normalized_uncertainty`, "normalized"), Spectrum, Continuum;
+    Stack epochs' `table` — Stack (`flux` ± `uncertainty`), then each Epoch n. The text reader opens a
+    product as those spectra, the one the run was for first, and reads astropy's meta (`!!omap`, in
+    its section only, a value's colons kept) and a flag column's True and False — Normalize's product
+    could not be read at all. The run that made it is its provenance (`RunProduct`: analysis, run,
+    sources).
+  - **The app:** a product that holds spectra has **Open in Spec Viewer** on the result: asked first
+    while a project is open, as any file; the project's own file on this Mac, or read from storage and
+    known there (`vos:`). The Source pane says **Made by** "Stack epochs, run …, from a.fits, b.fits".
+  - **Assistants:** `open_spectrum` `run`, `product` (the one spectrum product when absent), into a
+    project only with `addToProject`; a table of values, an unknown run, no project: refused, saying
+    why. `get_spec_view` `sources[].madeBy`.
+  - **Tests:** the kit's `ProductSpectrumTests` (4) and the app's `SpecRunProductTests` (3), each piece
+    shown failing undone (8 in the kit, 5 in the app). An older product (Betelgeuse's stack, 2026-11-10)
+    is read the same: its analysis names its spectra.
+  - **Seen on the person's rebuild (2026-11-14):** in Betelgeuse's project, the result's Open in Spec
+    Viewer beside Save a Copy… and Show in Finder; `open_spectrum run` opened the stack of 10 November
+    (213,444 points) from the project's `products/`: Stack, Epoch 1, Epoch 2; Made by "Stack epochs,
+    run 20261110-020504-c1ef, from 1525350i.fits, 1573200i.fits"; Hα at 656.3 nm.
+  - **What it showed wrong, the recipes' part:** Wavelengths "Not said" and Frame "As observed
+    (taken)", where both epochs are in air and heliocentric — a radial velocity measured on the stack
+    would correct it again. Each product is to carry its source's meta — object, instrument, date,
+    frame, medium, the rest of a radio line — what all of a stack's epochs share. Recipe tests on CANFAR.
+- **P3's display smoothing, committed a2ff6c44 (2026-11-14):**
   - **The math, in the kit** (`Spectrum1D.smoothed`, `SpectrumSmoothing`): Hanning ¼ ½ ¼ (the channels
     kept, not halved), Boxcar 3/5/9, Gaussian of FWHM 2/3/5/10 channels out to 3σ. Each segment on its
     own; σ √Σw²σ²; at an edge or beside a gap the weights left are used, summing to 1 again, and a gap
