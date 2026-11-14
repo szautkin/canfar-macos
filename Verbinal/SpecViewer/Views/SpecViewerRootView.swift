@@ -159,7 +159,7 @@ struct SpecViewerRootView: View {
                                      selected: actions.selected, elsewhere: actions.elsewhere(),
                                      select: { actions.select($0) }, selectElsewhere: { actions.select($0, in: $1) },
                                      step: { actions.step(forward: $0) }, rename: { actions.rename($0, $1) },
-                                     remove: { actions.remove($0) })
+                                     remove: { actions.remove($0) }, velocity: { model.useVelocity(from: $0) })
                 }
             } else {
                 Spacer()

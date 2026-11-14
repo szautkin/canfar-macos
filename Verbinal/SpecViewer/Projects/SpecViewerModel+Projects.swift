@@ -14,9 +14,10 @@ extension SpecViewerModel {
     /// How long edits settle before the project is saved.
     static let projectSaveDelay: Duration = .milliseconds(800)
 
-    /// What the open project keeps of the viewer now: its sources — those
-    /// this Mac could not open too — and how they are shown.
-    func projectSnapshot(name: String, created: Date) -> SpecProject {
+    /// `base` as the viewer has it now: its sources — those this Mac could
+    /// not open too — and how they are shown; the rest of it — its id, title,
+    /// notes, what a newer Verbinal wrote (plan 67) — as it was.
+    func projectSnapshot(of base: SpecProject) -> SpecProject {
         func keep(_ sourceID: UUID, _ url: URL, _ identity: String, choice: String, kind: AnalysisDescriptor.DataKind?,
                   facts: SourceFacts = SourceFacts(), by: [SourceFacts.Name: MadeBy] = [:]) -> SpecProject.Source {
             let id = projectSourceIDs[sourceID] ?? UUID().uuidString
@@ -36,7 +37,11 @@ extension SpecViewerModel {
                                     selected: selectedID.flatMap { projectSourceIDs[$0] }, redshift: display.redshift,
                                     lineLists: display.lineLists, lineMedium: display.lineMedium)
         // Its runs are the store's, kept as each finishes: the viewer only carries them.
-        return SpecProject(name: name, created: created, sources: kept, view: view, runs: projects.open?.project.runs ?? [])
+        var project = base
+        project.sources = kept
+        project.view = view
+        project.runs = projects.open?.project.runs ?? base.runs
+        return project
     }
 
     /// The open project is saved once the edits settle — not on every
@@ -47,7 +52,7 @@ extension SpecViewerModel {
         projectSave = Task { [weak self] in
             try? await Task.sleep(for: Self.projectSaveDelay)
             guard let self, !Task.isCancelled, self.projects.open?.entry == open.entry else { return }
-            await self.projects.save(self.projectSnapshot(name: open.project.name, created: open.project.created))
+            await self.projects.save(self.projectSnapshot(of: open.project))
         }
     }
 
@@ -56,42 +61,7 @@ extension SpecViewerModel {
         projectSave?.cancel()
         projectSourceIDs = [:]
         projectMissing = []
-        try await projects.create(projectSnapshot(name: name, created: Date()), in: place)
-    }
-
-    /// The project a run on CANFAR is kept in when none is open (plan 55
-    /// D18): one named after the spectrum's target, made of what is open —
-    /// in storage when it can be reached, else on this Mac — and opened, so
-    /// the runs after it go there too. Nil when a project is open. A name
-    /// already taken gets a number: an existing project is never written
-    /// over, nor opened under the person's spectra. While the account has
-    /// not said whether it has storage, it waits for that a little first.
-    func projectForRun(of source: SpecSource?) async throws -> SpecProjectStore.Entry? {
-        guard projects.open == nil else { return nil }
-        await projects.storageAnswer()
-        await projects.refresh()
-        let place = projects.defaultPlace
-        // Taken in either place: a name like another's would read as its copy.
-        let taken = projects.entries.map { SpecProjectStore.keptName($0.name) }
-        try await createProject(named: Self.runProjectName(source?.title ?? "", taken: taken), in: place)
-        return projects.open?.entry
-    }
-
-    /// A project's name from a spectrum's target — its file's name without
-    /// extensions when it names none — as storage takes it ("NGC 6720
-    /// North" is "NGC_6720_North"), free among `taken`.
-    nonisolated static func runProjectName(_ title: String, taken: [String]) -> String {
-        var name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        for suffix in [".gz", ".fz", ".fits", ".fit", ".fts", ".csv", ".ecsv", ".txt", ".dat"] where name.lowercased().hasSuffix(suffix) {
-            name = String(name.dropLast(suffix.count))
-        }
-        name = SpecProjectStore.keptName(name)
-        if name.isEmpty { name = SpecProjectStore.keptName(String(localized: "Spectrum")) }
-        let lowered = Set(taken.map { $0.lowercased() })
-        guard lowered.contains(name.lowercased()) else { return name }
-        var number = 2
-        while lowered.contains("\(name)_\(number)".lowercased()) { number += 1 }
-        return "\(name)_\(number)"
+        try await projects.create(projectSnapshot(of: SpecProject(title: name, created: Date())), in: place)
     }
 
     /// Opens `entry` in place of what is open: each source found by
@@ -136,7 +106,7 @@ extension SpecViewerModel {
         var shown: SpecProject?
         if let open = projects.open, open.entry == .init(name: name, place: .mac) {
             projectSave?.cancel()
-            shown = projectSnapshot(name: open.project.name, created: open.project.created)
+            shown = projectSnapshot(of: open.project)
         }
         try await projects.copyToStorage(name, as: shown)
     }

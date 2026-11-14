@@ -45,6 +45,12 @@ struct AnalysisSetup: Equatable {
     var cautions: [AnalysisCaution] {
         AnalysisCautions.cautions(for: descriptor, sources: cautionSources, band: band, parameters: parameters, selected: selected)
     }
+
+    /// What stops it before anything is sent (plan 65): a band that holds
+    /// none of a source's points, a spectrum its library cannot reach.
+    var refusals: [AnalysisCaution] {
+        AnalysisCautions.refusals(for: descriptor, sources: cautionSources, band: band, parameters: parameters)
+    }
 }
 
 extension AppState {
@@ -101,8 +107,28 @@ extension AppState {
         let request = AnalysisRequest(analysis: setup.descriptor.id, inputs: inputs, band: setup.band, parameters: setup.parameters)
         let runner = analyses.runner
         _ = try runner.call(for: request)
+        // What can find nothing is said before signing in or a session is asked for.
+        if let refusal = setup.refusals.first {
+            throw .invalidInput(input: refusal.code == "bandMissesSource" ? "band" : "sources", why: refusal.text)
+        }
+        // A run is kept in the open project, and none is made for it (plan 67 D3).
+        if specViewer.projects.open == nil { throw .invalidInput(input: "project", why: await noProjectSaid(setup)) }
         if case .blocked(let block) = await runner.availability(of: setup.descriptor) { throw .blocked(block) }
         return request
+    }
+
+    /// Why a run cannot go with no project open, and where it could go: the
+    /// projects that hold its sources (plan 67 D3), as a tool says it.
+    func noProjectSaid(_ setup: AnalysisSetup) async -> String {
+        let store = specViewer.projects
+        await store.refresh()
+        let holding = await store.entries(holding: setup.sources.map(\.identity))
+        var said = "No project is open: a run is kept in one, and none is made for it."
+        if !holding.isEmpty {
+            let names = holding.map { "“\($0.name)”" }.joined(separator: ", ")
+            said += " \(names) \(holding.count == 1 ? "holds" : "hold") this source: open_spec_project opens it."
+        }
+        return said + " create_spec_project makes one; in Spec Viewer, the person chooses New Project… or Open Project…."
     }
 
     /// The SHA-256 of a source's file, read off the main actor: what makes

@@ -252,32 +252,20 @@ enum SpectrumHeader {
         let space = ["HST", "JWST", "SPITZER", "IUE", "FUSE", "GALEX", "EUCLID", "ROMAN", "GAIA"]
         if let telescope = headers.lazy.compactMap({ $0.text("TELESCOP")?.uppercased() }).first,
            space.contains(where: { telescope.hasPrefix($0) }) { return .vacuum }
-        if let taken = takenMedium(headers) { return taken.medium }
+        if let measured = measuredMedium(headers) { return measured.medium }
         return .unknown
     }
 
-    /// Instruments whose pipeline writes no medium in the file but says in
-    /// its documentation which it writes: SPIRou's APERO writes vacuum
-    /// wavelengths, in nm (plan 61 T4). Not measured here, as ESPaDOnS's was,
-    /// and said so.
-    static let documentedMedia: [String: (medium: Spectrum1D.Medium, pipeline: String)] = ["SPIROU": (.vacuum, "APERO")]
-
-    /// The medium taken for a file that says none: measured on the
-    /// instrument's products, else as its pipeline documents — with the
-    /// words that say it was taken, not read.
-    static func takenMedium(_ headers: [FITSHeader]) -> (medium: Spectrum1D.Medium, reason: String)? {
-        if let measured = measuredMedium(headers) { return measured }
-        guard let instrument = headers.lazy.compactMap({ $0.text("INSTRUME") }).first,
-              let documented = documentedMedia[instrument.uppercased()] else { return nil }
-        return (documented.medium, "\(documented.medium.rawValue) — what \(instrument)'s pipeline, \(documented.pipeline), writes by its documentation")
-    }
-
     /// Instruments whose pipeline writes no medium, measured on their own
-    /// products: ESPaDOnS (Upena, Libre-ESpRIT) writes air. Hα and Na D of
+    /// products. ESPaDOnS (Upena, Libre-ESpRIT) writes air: Hα and Na D of
     /// Procyon, ε Eri, 61 Cyg A and β Vir, at their catalogue velocities, sat
     /// 0 to 4 km/s from their air wavelengths and 82 from the vacuum ones
-    /// (plan 55, 2026-11-11). NARVAL shares the pipeline but was not measured.
-    static let measuredMedia: [String: Spectrum1D.Medium] = ["ESPADONS": .air]
+    /// (plan 55, 2026-11-11); NARVAL shares the pipeline but was not measured.
+    /// SPIRou (APERO) writes vacuum: Gl 251's K I 12432, 12522 and Al I 13123,
+    /// 13150 in `2362486e.fits` sat at +14.3 to +15.1 km/s topocentric taken as
+    /// vacuum — +22.4 with its BERV, the star's RV — and at +96 to +97 as air
+    /// (plan 65, 2026-11-13, on CANFAR).
+    static let measuredMedia: [String: Spectrum1D.Medium] = ["ESPADONS": .air, "SPIROU": .vacuum]
 
     /// The medium an instrument was measured to write, with the words that say
     /// it was taken, not read.

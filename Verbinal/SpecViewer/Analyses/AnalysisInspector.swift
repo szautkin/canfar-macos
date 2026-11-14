@@ -120,7 +120,7 @@ struct AnalysisInspector: View {
         ScrollView {
             Group {
                 if let run = model.shown, let descriptor = analyses.runner.catalog[run.analysis] {
-                    AnalysisResultView(run: run, descriptor: descriptor, madeProject: model.shownMadeProject)
+                    AnalysisResultView(run: run, descriptor: descriptor)
                         .id(Self.resultPlace)
                 } else {
                     Text("No result yet: run an analysis, or pick one of the project's runs.")
@@ -285,9 +285,19 @@ struct AnalysisInspector: View {
                 .frame(maxHeight: cautions.count > 2 ? 200 : nil)
                 .fixedSize(horizontal: false, vertical: cautions.count <= 2)
             }
-            runRow(descriptor, availability: availability, ready: Self.missing(descriptor, viewer, model, problems) == nil, model)
-            if let missing = Self.missing(descriptor, viewer, model, problems) {
+            let refused = Self.refused(descriptor, appState)
+            runRow(descriptor, availability: availability,
+                   ready: Self.missing(descriptor, viewer, model, problems) == nil && refused == nil, model)
+            if let missing = Self.missing(descriptor, viewer, model, problems) ?? refused {
                 Text(missing).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pointable("spec.analyses.refused")
+            }
+            // Plan 67 D3: Run waits for a project; making one is here, opening one is the project menu's.
+            if viewer.projects.open == nil, viewer.selected != nil {
+                Button("New Project…") { viewer.newProjectPresented = true }
+                    .controlSize(.small)
+                    .pointable("spec.analyses.newProject", opens: "New Project")
             }
             switch model.running {
             case .working:
@@ -492,58 +502,13 @@ struct AnalysisInspector: View {
                 return String(localized: "Tick the sources to run it on: \(Self.takes(inputs).lowercased()).")
             }
         }
+        // A run is kept in a project, and none is made for it (plan 67 D3): Run waits for one.
+        if viewer.projects.open == nil { return String(localized: "Create or open a project to keep this run in.") }
         if descriptor.inputs.band == .required, viewer.display.band == nil {
             return String(localized: "Select the band to work in: drag with Select Band, or ⌘-drag.")
         }
         if !problems.isEmpty { return String(localized: "Some values are not ones it takes: see above.") }
         return nil
-    }
-
-    // MARK: - Suggestions
-
-    /// What a suggestion depends on: the analysis, the spectrum, the band,
-    /// the unit shown, and the count it follows.
-    struct SuggestionKey: Hashable {
-        let analysis: String
-        let source: UUID?
-        let band: [Double]?
-        let unit: String?
-        let counts: [Int?]
-    }
-
-    static func suggestionKey(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel,
-                              _ model: AnalysisInspectorModel) -> SuggestionKey {
-        let counts: [Int?] = descriptor.parameters.compactMap { parameter in
-            guard case .bandPeaks(let countFrom?)? = parameter.suggested, let counting = descriptor.parameter(countFrom) else { return nil }
-            return AnalysisParameterField.integer(model.value(of: counting, in: descriptor.id))
-        }
-        return SuggestionKey(analysis: descriptor.id, source: viewer.selected?.id,
-                             band: viewer.display.band.map { [$0.lowerBound, $0.upperBound] },
-                             unit: viewer.shownSpectralUnit?.label, counts: counts)
-    }
-
-    /// Fills each parameter its descriptor says can be suggested — a line's
-    /// starting centres from the band's strongest peaks, by the recipe's
-    /// own rule — in the unit shown; the person's own values stay.
-    static func suggest(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel) {
-        for parameter in descriptor.parameters {
-            guard case .bandPeaks(let countFrom)? = parameter.suggested else { continue }
-            let count = countFrom.flatMap { descriptor.parameter($0) }
-                .flatMap { AnalysisParameterField.integer(model.value(of: $0, in: descriptor.id)) } ?? 1
-            model.suggest(peaks(viewer, count: count).map { .array($0.map { .double($0) }) }, for: parameter, in: descriptor.id)
-        }
-    }
-
-    /// The band's strongest departures, in the unit runs are set up in; nil
-    /// without a spectrum and a band.
-    static func peaks(_ viewer: SpecViewerModel, count: Int) -> [Double]? {
-        // In the unit runs are set up in: the band's, which a velocity axis leaves to the spectrum's own (plan 64).
-        guard let spectrum = viewer.selected?.spectrum, let band = viewer.selectedBand, let unit = viewer.runSpectralUnit,
-              let range = try? CanfarEngine.range(of: band, in: spectrum.spectralUnit) else { return nil }
-        let found = spectrum.strongestDepartures(in: range, count: count).compactMap {
-            SpectralUnit.convert($0, from: spectrum.spectralUnit, to: unit)
-        }
-        return found.isEmpty ? nil : found
     }
 
     // MARK: - Run
@@ -577,10 +542,16 @@ struct AnalysisInspector: View {
     /// form lacks, else the core's refusal.
     static func request(_ descriptor: AnalysisDescriptor, _ state: AppState) async throws -> AnalysisRequest {
         let model = state.analyses.inspector
-        if let missing = missing(descriptor, state.specViewer, model, model.problems(of: descriptor)) {
+        if let missing = missing(descriptor, state.specViewer, model, model.problems(of: descriptor)) ?? refused(descriptor, state) {
             throw Problem(.refused, missing, retry: false)
         }
         return try await state.analysisRequest(setup(descriptor, state))
+    }
+
+    /// Why the run, as the form sets it up, can find nothing (plan 65), in
+    /// the person's words; nil when it can run.
+    static func refused(_ descriptor: AnalysisDescriptor, _ state: AppState) -> String? {
+        state.analyses.inspector.refusals(of: setup(descriptor, state)).first.map { Analyses.said($0, analysis: descriptor.id) }
     }
 
     private func run(_ descriptor: AnalysisDescriptor) { Self.run(descriptor, in: appState) }

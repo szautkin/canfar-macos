@@ -59,8 +59,13 @@ final class PlotSignalRangeTests: XCTestCase {
         let flux = orders.map { $0.flux.map { $0 ?? .nan } }
         let sigma = orders.map { $0.sigma.map { $0 ?? .nan } }
         let range = try XCTUnwrap(PlotRange.signal(segments: flux, uncertainties: sigma))
+        // The five noisy blue orders reach −3.83 and 3.09: they do not set it (plan 59 3.3).
         XCTAssertGreaterThan(range.lowerBound, -0.15, "\(range)")
-        XCTAssertLessThan(range.upperBound, 1.4, "\(range)")
+        // Plan 65: the orders with signal set it by their own points, to their extremes — the blue
+        // orders' crowded pseudo-continuum reaches 1.60 with an ordinary σ; the percentiles cut it at 1.4,
+        // as they cut deep line cores. Their highest point and the margin, and nothing of the noise.
+        XCTAssertLessThan(range.upperBound, 1.75, "\(range)")
+        XCTAssertGreaterThan(range.upperBound, 1.60, "the signal's highest point is in it: \(range)")
         XCTAssertLessThan(range.lowerBound, 0.2, "the bands' depths are in it: \(range)")
         XCTAssertGreaterThan(range.upperBound, 1.0, "the continuum is in it: \(range)")
     }
@@ -78,6 +83,20 @@ final class PlotSignalRangeTests: XCTestCase {
         let range = try XCTUnwrap(PlotRange.signal(segments: orders.map(\.flux), uncertainties: orders.map(\.sigma)))
         XCTAssertLessThan(range.lowerBound, 1.0, "the faint red orders are in it: \(range)")
         XCTAssertGreaterThan(range.upperBound, 10.0, "and the bright blue ones: \(range)")
+    }
+
+    /// Plan 65, seen on Betelgeuse at 720–738 nm: a line core at 0.37 under
+    /// an axis that began at 0.4. A line a few pixels wide is in the range
+    /// to its core; a pixel alone — a cosmic ray up, a bad pixel down — is not.
+    func testADeepNarrowLineIsInTheRangeAndALonePixelIsNot() throws {
+        var flux = (0..<2000).map { 1 + 0.01 * sin(Double($0) * 12.9898) }
+        for (offset, depth) in zip(-3...3, [0.85, 0.6, 0.42, 0.37, 0.42, 0.6, 0.85]) { flux[1000 + offset] = depth }
+        flux[400] = 5.0
+        flux[1600] = -2.0
+        let range = try XCTUnwrap(PlotRange.signal(segments: [flux]))
+        XCTAssertLessThan(range.lowerBound, 0.37, "the line's core is in sight: \(range)")
+        XCTAssertGreaterThan(range.lowerBound, 0.2, "not far under it: \(range)")
+        XCTAssertLessThan(range.upperBound, 1.2, "the cosmic ray does not set it: \(range)")
     }
 
     func testOneSpectrumAloneIsItsOwnRange() throws {

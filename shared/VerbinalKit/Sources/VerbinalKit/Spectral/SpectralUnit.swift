@@ -74,20 +74,23 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
         public let convention: VelocityConvention
         public let offset: Double
         public let frame: String
+        /// The line the rest is of, when the person chose it — a mark (plan 65); nil for the file's rest.
+        public let line: String?
 
-        public init(rest: Double, convention: VelocityConvention, offset: Double, frame: String) {
+        public init(rest: Double, convention: VelocityConvention, offset: Double, frame: String, line: String? = nil) {
             self.rest = rest
             self.convention = convention
             self.offset = offset
             self.frame = frame
+            self.line = line
         }
     }
 
     /// km/s from `velocity`'s rest, in its convention and frame. Its id holds
     /// all of it, so a unit kept by its id reads back as the same unit.
     public static func velocity(_ velocity: Velocity) -> SpectralUnit {
-        let id = ["kms", velocity.convention.rawValue, velocity.frame, String(velocity.rest), String(velocity.offset)]
-            .joined(separator: "|")
+        let id = (["kms", velocity.convention.rawValue, velocity.frame, String(velocity.rest), String(velocity.offset)]
+            + (velocity.line.map { [$0] } ?? [])).joined(separator: "|")
         return SpectralUnit(id: id, label: "km/s", velocity: velocity)
     }
 
@@ -102,9 +105,10 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
     /// A velocity unit from its id; nil for any other text.
     static func velocity(id: String) -> SpectralUnit? {
         let parts = id.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 5, parts[0] == "kms", let convention = VelocityConvention(rawValue: parts[1]), !parts[2].isEmpty,
-              let rest = Double(parts[3]), rest > 0, rest.isFinite, let offset = Double(parts[4]), offset.isFinite else { return nil }
-        return .velocity(.init(rest: rest, convention: convention, offset: offset, frame: parts[2]))
+        guard parts.count == 5 || parts.count == 6, parts[0] == "kms", let convention = VelocityConvention(rawValue: parts[1]),
+              !parts[2].isEmpty, let rest = Double(parts[3]), rest > 0, rest.isFinite, let offset = Double(parts[4]), offset.isFinite
+        else { return nil }
+        return .velocity(.init(rest: rest, convention: convention, offset: offset, frame: parts[2], line: parts.count == 6 ? parts[5] : nil))
     }
 
     // Wavelength (base: metres)

@@ -111,6 +111,90 @@ final class VelocityAxisTests: XCTestCase {
         XCTAssertEqual(choices[0].velocity?.offset ?? 0, 10_380.70, accuracy: 1, "barycentric to LSRK toward 16293-2422: astropy's")
     }
 
+    /// Plan 65: a table written on a velocity axis said "km / s" and nothing
+    /// of its rest, and could not be placed again. Its rest, convention,
+    /// frame and offset go with it — ECSV's meta, CSV's comments — and it
+    /// reads back on the same axis, in the same places.
+    func testATableWrittenOnAVelocityAxisReadsBackOnIt() throws {
+        let ghz = [230.530, 230.535, 230.540]
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: ghz, flux: [1, 2, 3], uncertainty: [0.1, 0.1, 0.1]))
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .gigahertz, fluxUnit: .relative, medium: .vacuum, segments: [segment],
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+        let unit = radio(offset: 10_380.70, frame: "LSRK")
+        let shown = try XCTUnwrap(spectrum.converted(spectral: unit, flux: .relative))
+        for format in SpectrumTable.Format.allCases {
+            let text = SpectrumTable.text(shown, format: format)
+            XCTAssertTrue(text.contains("velocity_frame: LSRK"), "\(format): \(text)")
+            let read = try XCTUnwrap(SpectrumFile.read(data: Data(text.utf8), url: URL(fileURLWithPath: "/tmp/v.\(format.rawValue)")).first?.spectrum,
+                                     "\(format) reads back")
+            XCTAssertEqual(read.spectralUnit, unit, "\(format): the same velocity axis")
+            let back = try XCTUnwrap(read.converted(spectral: .gigahertz, flux: .relative))
+            for (a, b) in zip(back.segments[0].spectral, ghz) { XCTAssertEqual(a, b, accuracy: 1e-9, "\(format): the same places") }
+        }
+    }
+
+    /// Plan 65: a radio spectrum's lines named. Rest frequencies as vacuum
+    /// wavelengths, c/ν; CO 2–1 at the JCMT file's own RESTFRQ.
+    func testTheRadioListHoldsItsLinesAtTheirRestFrequencies() throws {
+        let list = try XCTUnwrap(SpectralLineLists.list(id: "radio"))
+        XCTAssertTrue(SpectralLineLists.all.contains(list))
+        let co21 = try XCTUnwrap(list.lines.first { $0.name == "CO 2–1" })
+        XCTAssertEqual(co21.vacuum, c / 230.538e9, accuracy: 1e-15)
+        XCTAssertEqual(try XCTUnwrap(SpectralUnit.gigahertz.value(fromMetres: co21.vacuum)), 230.538, accuracy: 1e-9)
+        let hi = try XCTUnwrap(list.lines.first { $0.name == "H I 21 cm" })
+        XCTAssertEqual(c / hi.vacuum, 1_420_405_751.768, accuracy: 1e-3)
+        XCTAssertEqual(Set(list.lines.map(\.id)).count, list.lines.count, "each line once")
+        XCTAssertFalse(list.source.isEmpty)
+        // On the JCMT file's own velocity axis, CO 2–1 is at the axis's zero, in the file's frame.
+        let file = radio(frame: "barycentric")
+        XCTAssertEqual(try XCTUnwrap(file.value(fromMetres: co21.vacuum)), 0, accuracy: 1e-9)
+    }
+
+    /// Plan 65: a fit's results in the units a radio astronomer reports them
+    /// in. Radio convention, v = c(1 − ν/ν₀): a width Δν is c·Δν/ν₀ exactly,
+    /// and a line flux ∫T dν is ∫T dv × ν₀/c — K GHz to K km/s.
+    func testAFitsValuesAreSaidOnTheVelocityAxis() throws {
+        let unit = radio(offset: 10_380.70, frame: "LSRK")
+        let cKms = c / 1000
+        let centre = try XCTUnwrap(VelocityValues.converted(230.535, sigma: 0.0001, as: .position, at: nil, from: .gigahertz, to: unit))
+        XCTAssertEqual(centre.value, cKms * (1 - 230.535 / 230.538) + 10.38070, accuracy: 1e-6)
+        XCTAssertEqual(centre.sigma ?? 0, cKms * 0.0001 / 230.538, accuracy: 1e-6, "σ through dv/dν")
+        let width = try XCTUnwrap(VelocityValues.converted(0.001, sigma: 0.00002, as: .interval, at: 230.535, from: .gigahertz, to: unit))
+        XCTAssertEqual(width.value, cKms * 0.001 / 230.538, accuracy: 1e-6, "1.30039 km/s")
+        let flux = try XCTUnwrap(VelocityValues.converted(2, sigma: 0.1, as: .interval, at: 230.535, from: .gigahertz, to: unit))
+        XCTAssertEqual(flux.value, 2 * cKms / 230.538, accuracy: 1e-6, "2 K GHz is 2600.8 K km/s")
+        XCTAssertNil(VelocityValues.converted(0.001, sigma: nil, as: .interval, at: nil, from: .gigahertz, to: unit),
+                     "a width needs the place it is at")
+        let fit = SpectrumAnalyses.fitLineProfile
+        XCTAssertEqual(fit.outputs.first { $0.name == "fwhm" }?.isInterval, true)
+        XCTAssertEqual(fit.outputs.first { $0.name == "centreErrorSigma" }?.isInterval, true)
+        XCTAssertEqual(fit.outputs.first { $0.name == "centre" }?.isInterval, false)
+    }
+
+    /// Plan 65: an optical spectrum whose file names no rest gets a velocity
+    /// axis from a line the person marks — in its own medium, so an air
+    /// spectrum too: rest and data in air, their ratio holds.
+    func testAMarkedLineGivesAVelocityAxisFromIt() throws {
+        let nm = [655.0, 656.28, 657.5]
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: nm, flux: [1, 0.3, 1]))
+        var o = Spectrum1D.Observation()
+        o.frameCorrection = .init(frame: "heliocentric", velocity: -24_324)
+        o.rightAscension = 88.7929
+        o.declination = 7.4071
+        let air = try XCTUnwrap(Spectrum1D(spectralUnit: .nanometres, fluxUnit: .relative, medium: .air, segments: [segment],
+                                           observation: o, provenance: .init(reader: "test", hdu: nil, detail: "")))
+        XCTAssertTrue(SpectralUnit.velocityChoices(for: air).isEmpty, "no rest of its own")
+        let choices = SpectralUnit.velocityChoices(for: air, line: (name: "Hα", metres: 656.28e-9))
+        XCTAssertEqual(choices.map { "\($0.velocity!.convention.rawValue) \($0.velocity!.frame) \($0.velocity!.line ?? "")" },
+                       ["optical heliocentric Hα", "optical LSRK Hα", "radio heliocentric Hα", "radio LSRK Hα"],
+                       "a wavelength axis: optical first; the file's frame first, as it names no source frame")
+        let v = try XCTUnwrap(SpectralUnit.convert(656.28, from: .nanometres, to: choices[0]))
+        XCTAssertEqual(v, 0, accuracy: 1e-9, "the line is the axis's zero")
+        XCTAssertEqual(SpectralUnit.unit(withID: choices[0].id), choices[0], "kept and read back with its line")
+        XCTAssertNotEqual(choices[0].id.split(separator: "|").count, 5)
+        XCTAssertEqual(radio().id.split(separator: "|").count, 5, "a file's rest keeps the id it had")
+    }
+
     /// No rest, or wavelengths in air against a vacuum rest: no velocity axis.
     func testNoRestOrAirGivesNoVelocity() throws {
         let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [656.0, 656.5], flux: [1, 1]))

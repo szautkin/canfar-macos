@@ -54,6 +54,8 @@ enum SpecViewerTools {
         let markFilter: MarkFilterArgs?
         let clearMarkFilter: Bool?
         let stepMark: String?
+        /// A line mark, by its id or label: the axis in km/s from it (plan 65).
+        var velocityFrom: String? = nil
         let redshift: Double?
         let lineLists: [String]?
         let lineMedium: String?
@@ -148,6 +150,7 @@ enum SpecViewerTools {
                 \#(markFilterSchema),
                 "clearMarkFilter": { "type": "boolean" },
                 "stepMark": { "type": "string", "enum": ["next", "previous"] },
+                "velocityFrom": { "type": "string", "description": "A line mark of the source, by its id or label: shows the axis in km/s from it — the rest of a spectrum whose file names none, in its own medium. velocityAxes then offers its conventions and frames." },
                 "redshift": { "type": "number", "minimum": -0.5, "maximum": 15 },
                 "lineLists": { "type": "array", "items": { "type": "string" } },
                 "lineMedium": { "type": "string", "enum": ["air", "vacuum", "file"] },

@@ -30,6 +30,14 @@ struct SpecDisplay: Equatable {
     var lineLists: [String] = []
     /// Air or vacuum to draw them in; nil: the spectrum's, else vacuum.
     var lineMedium: Spectrum1D.Medium?
+    /// A line the person chose a velocity axis from (plan 65): its name and
+    /// place, in metres, in the spectrum's own medium; nil: the file's rest only.
+    var velocityLine: VelocityLine?
+
+    struct VelocityLine: Equatable {
+        let name: String
+        let metres: Double
+    }
 
     /// Spectral units offered, beside the spectrum's own.
     static let spectralUnits: [SpectralUnit] = [

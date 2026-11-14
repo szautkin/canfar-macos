@@ -85,6 +85,11 @@ final class AnalysisInspectorTests: XCTestCase {
         try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         _ = await state.specViewer.open(url)
+        // Plan 67 D3: a run is kept in a project, and Run waits for one.
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]),
+                       "Create or open a project to keep this run in.")
+        let project = try await Self.openProject(state)
+        defer { try? FileManager.default.removeItem(at: project) }
         XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]),
                        "Select the band to work in: drag with Select Band, or ⌘-drag.")
         state.specViewer.display.band = 6550...6650
@@ -290,6 +295,9 @@ final class AnalysisInspectorTests: XCTestCase {
         }
         _ = await state.specViewer.open(url)
         state.specViewer.display.band = 6550...6650
+        said.append(await Self.refusal(of: SpectrumAnalyses.normalizeContinuum, state))   // no project: plan 67 D3
+        let project = try await Self.openProject(state)
+        defer { try? FileManager.default.removeItem(at: project) }
         for descriptor in [fit, SpectrumAnalyses.stackEpochs, SpectrumAnalyses.normalizeContinuum] {
             said.append(await Self.refusal(of: descriptor, state))
         }
@@ -300,6 +308,16 @@ final class AnalysisInspectorTests: XCTestCase {
             XCTAssertFalse(sentence.hasPrefix("invalidArgument") || sentence.hasPrefix("notOpen"), "a code: \(sentence)")
         }
         XCTAssertTrue(said.contains("Sign in to run CANFAR analyses."), "\(said)")
+        XCTAssertTrue(said.contains("Create or open a project to keep this run in."), "\(said)")
+    }
+
+    /// A project open on this Mac (plan 67 D3: Run waits for one), uniquely
+    /// named — the test host's projects outlive a run — answering its folder,
+    /// for the test to remove.
+    static func openProject(_ state: AppState) async throws -> URL {
+        try await state.specViewer.createProject(named: "Inspector-\(UUID().uuidString.prefix(6))", in: .mac)
+        let entry = try XCTUnwrap(state.specViewer.projects.open?.entry)
+        return URL(fileURLWithPath: state.specViewer.projects.location(of: entry)).deletingLastPathComponent()
     }
 
     /// What the Inspector's Run says when it cannot run `descriptor` now.

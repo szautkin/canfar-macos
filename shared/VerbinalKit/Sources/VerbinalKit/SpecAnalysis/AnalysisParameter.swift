@@ -19,13 +19,18 @@ public struct AnalysisParameter: Sendable, Equatable {
     /// What a viewer can fill it with from what the person selected, for
     /// them to see and change; nil when it waits for them.
     public let suggested: Suggestion?
+    /// A number with no default that a run can go without (plan 66: moments'
+    /// rms): given nothing, it is nothing (`null`), not missing.
+    public let optional: Bool
 
-    public init(_ name: String, _ title: String, _ kind: Kind, help: String, suggested: Suggestion? = nil) {
+    public init(_ name: String, _ title: String, _ kind: Kind, help: String, suggested: Suggestion? = nil,
+                optional: Bool = false) {
         self.name = name
         self.title = title
         self.kind = kind
         self.help = help
         self.suggested = suggested
+        self.optional = optional
     }
 
     /// A value a viewer offers before the person types one.
@@ -73,7 +78,8 @@ public struct AnalysisParameter: Sendable, Equatable {
 
     /// Whether a run can go without it being given.
     public var isRequired: Bool {
-        switch kind {
+        if optional { return false }
+        return switch kind {
         case .number(_, _, let value): value == nil
         case .integer(_, let value): value == nil
         case .choice, .flag, .numbers: false
@@ -123,7 +129,7 @@ public struct AnalysisParameter: Sendable, Equatable {
     /// whole, an integer for a number — or what is wrong with it.
     public func checked(_ given: JSONValue?) -> Result<JSONValue, Problem> {
         guard let given, given != .null else {
-            return defaultValue.map { .success($0) } ?? .failure(.missing)
+            return defaultValue.map { .success($0) } ?? (optional ? .success(.null) : .failure(.missing))
         }
         switch kind {
         case .number(_, let range, _):

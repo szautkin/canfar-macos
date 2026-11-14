@@ -30,9 +30,11 @@ public struct AnalysisCaution: Codable, Sendable, Equatable {
         self.remedies = remedies
     }
 
-    /// Its sentence for the person, from the wording of `analysis`'s code.
+    /// Its sentence for the person, from the wording of `analysis`'s code —
+    /// a caution's, or a refusal's.
     public func saying(analysis: String) -> AnalysisSaying? {
         AnalysisWording.saying(AnalysisWording.cautions, code: code, analysis: analysis, args: args)
+            ?? AnalysisWording.saying(AnalysisWording.refusals, code: code, analysis: analysis, args: args)
     }
 }
 
@@ -129,9 +131,12 @@ public enum AnalysisCautions {
         let analysis = context.analysis
         switch check {
         case .noErrorColumn:
+            // The person gave each point's σ (plan 66: moments' rms): nothing is missing.
+            if let given = context.descriptor.inputs.errorsParameter, context.parameters[given] != nil { return [] }
             return spectra.compactMap { source in
-                guard let spectrum = source.spectrum,
-                      !spectrum.hasUsableErrors(over: context.band.flatMap { $0.range(in: spectrum.spectralUnit) }) else { return nil }
+                // A band that holds none of its points is a refusal (`refusals`), not a lack of errors.
+                guard let spectrum = source.spectrum, let range = inBand(spectrum, context.band),
+                      spectrum.extent(over: range) != nil, !spectrum.hasUsableErrors(over: range) else { return nil }
                 return caution(check, analysis: analysis, source: source)
             }
         case .mediumUnknown:
@@ -184,6 +189,65 @@ public enum AnalysisCautions {
         }
     }
 
+    /// What stops a run before anything is sent (plan 65), said as a caution
+    /// is, with no remedy: a band that holds none of a spectrum's points, and
+    /// a spectrum wholly outside what the analysis's library can reach.
+    public static func refusals(for descriptor: AnalysisDescriptor, sources: [Source], band: AnalysisBand?,
+                                parameters: [String: JSONValue] = [:]) -> [AnalysisCaution] {
+        let analysis = descriptor.id
+        return sources.compactMap { source -> AnalysisCaution? in
+            guard let spectrum = source.spectrum, let range = inBand(spectrum, band) else { return nil }
+            guard let extent = spectrum.extent(over: range) else {
+                guard let band, let whole = spectrum.extent(over: nil) else { return nil }
+                return refusal("bandMissesSource", analysis: analysis, source: source, args: [
+                    "band": .string(said(band.lower...band.upper, MeasuredText.unit(band.unit))),
+                    "name": .string(source.name),
+                    "extent": .string(said(whole, spectrum.spectralUnit.label)),
+                ])
+            }
+            guard let reach = descriptor.inputs.reach, let z = zmax(of: reach, descriptor, parameters),
+                  let lower = SpectralUnit.convert(extent.lowerBound, from: spectrum.spectralUnit, to: .metres),
+                  let upper = SpectralUnit.convert(extent.upperBound, from: spectrum.spectralUnit, to: .metres) else { return nil }
+            let reached = reach.observed(upTo: z)
+            guard max(lower, upper) < reached.lowerBound || min(lower, upper) > reached.upperBound else { return nil }
+            return refusal("outOfReach", analysis: analysis, source: source, args: [
+                "name": .string(source.name),
+                "extent": .string(said(extent, spectrum.spectralUnit.label)),
+                "zmax": .double(z),
+                "reach": .string(said((reached.lowerBound / 1e-10)...(reached.upperBound / 1e-10), SpectralUnit.angstroms.label)),
+            ])
+        }
+    }
+
+    /// The band in the spectrum's unit; the whole spectrum (`nil...`) without one.
+    /// Nil when the band's unit is not a spectral one: nothing can be said of it here.
+    private static func inBand(_ spectrum: Spectrum1D, _ band: AnalysisBand?) -> ClosedRange<Double>?? {
+        guard let band else { return .some(nil) }
+        return band.range(in: spectrum.spectralUnit).map { .some($0) }
+    }
+
+    /// The largest redshift a run tries: its parameter's value, or default.
+    private static func zmax(of reach: AnalysisDescriptor.Reach, _ descriptor: AnalysisDescriptor,
+                             _ parameters: [String: JSONValue]) -> Double? {
+        guard let parameter = descriptor.parameter(reach.zmax), let value = try? parameter.checked(parameters[reach.zmax]).get() else { return nil }
+        switch value {
+        case .double(let z): return z
+        case .int(let z): return Double(z)
+        default: return nil
+        }
+    }
+
+    /// "6560–6563 Å".
+    private static func said(_ range: ClosedRange<Double>, _ unit: String) -> String {
+        "\(MeasuredText.said(range.lowerBound, sigma: nil))–\(MeasuredText.said(range.upperBound, sigma: nil)) \(unit)"
+    }
+
+    private static func refusal(_ code: String, analysis: String, source: Source, args: [String: JSONValue]) -> AnalysisCaution {
+        let text = AnalysisWording.saying(AnalysisWording.refusals, code: code, analysis: analysis, args: args)?.english
+            ?? "\(source.name): \(code)"
+        return AnalysisCaution(code: code, text: text, args: args, source: source.identity)
+    }
+
     private static func wording(_ code: String) -> String { AnalysisWording.remedies[code]?.template ?? code }
 
     private static func caution(_ check: Check, analysis: String, source: Source? = nil,
@@ -231,6 +295,8 @@ public enum AnalysisWording {
             "%@ has no error column: its σ comes from the shape of its correlation.", ["name"]),
         "spec_template_redshift.noErrorColumn": .init(
             "%@ has no error column: every channel counts the same.", ["name"]),
+        "spec_line_moments.noErrorColumn": .init(
+            "%@ has no error column: give the channel rms, or the moments come without σ.", ["name"]),
         "spec_radial_velocity.mediumUnknown": .init(
             "%@ does not say whether it is in air or vacuum, and the others do: its velocity may be off by 83 km/s.", ["name"]),
         "spec_template_redshift.mediumUnknown": .init(
@@ -243,6 +309,13 @@ public enum AnalysisWording {
         "mixedFrames": .init("These epochs are corrected to different frames: heliocentric and barycentric differ by up to 13 m/s."),
         "mixedCorrections": .init("%@ is as observed, and others are already corrected: their velocities cannot be compared as they are.", ["name"]),
         "bandLeftSelected": .init("A band is selected, %@, and this runs on the whole spectrum.", ["band"]),
+    ]
+
+    /// What stops a run before it is sent (plan 65).
+    public static let refusals: [String: Wording] = [
+        "bandMissesSource": .init("The band, %@, holds none of %@'s points, which cover %@.", ["band", "name", "extent"]),
+        "spec_template_redshift.outOfReach": .init(
+            "%@ covers %@; up to z %@, the templates reach only %@: none can be compared with it.", ["name", "extent", "zmax", "reach"]),
     ]
 
     public static let remedies: [String: Wording] = [
@@ -281,7 +354,7 @@ public enum AnalysisWording {
 
     /// Every template, once: what the app's strings must hold in French.
     public static var texts: [String] {
-        Array(Set((cautions.values.map(\.template) + remedies.values.map(\.template)))).sorted()
+        Array(Set((cautions.values.map(\.template) + refusals.values.map(\.template) + remedies.values.map(\.template)))).sorted()
     }
 
     /// A value as a sentence takes it: a number to six figures at most.
@@ -310,6 +383,19 @@ extension AnalysisBand {
 }
 
 extension Spectrum1D {
+    /// The least and greatest of its points with a flux over `range` (nil:
+    /// all), on its own axis; nil when there are none.
+    public func extent(over range: ClosedRange<Double>?) -> ClosedRange<Double>? {
+        var least = Double.infinity, most = -Double.infinity
+        for segment in segments {
+            for (x, flux) in zip(segment.spectral, segment.flux) where flux.isFinite && x.isFinite && range?.contains(x) ?? true {
+                least = min(least, x)
+                most = max(most, x)
+            }
+        }
+        return least <= most ? least...most : nil
+    }
+
     /// Whether its errors can weigh its points over `range` (nil: all): as
     /// the recipes read them, an error column mostly empty is none.
     public func hasUsableErrors(over range: ClosedRange<Double>?) -> Bool {

@@ -211,7 +211,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         XCTAssertEqual(medium?["by"] as? String, "assistant")
         let shown = try XCTUnwrap(state.specViewer.sources[0].shownFacts.first { $0.name == .medium })
         XCTAssertEqual(SpecSourceFactsSection.whose(shown), String(localized: "An assistant said"))
-        let kept = state.specViewer.projectSnapshot(name: "authors", created: Date()).sources.first
+        let kept = state.specViewer.projectSnapshot(of: SpecProject(title: "authors", created: Date())).sources.first
         XCTAssertEqual(kept?.authors[.medium], .assistant, "kept with the project as the assistant's")
 
         let source = state.specViewer.sources[0]

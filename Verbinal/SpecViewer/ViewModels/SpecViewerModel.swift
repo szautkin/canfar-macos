@@ -34,6 +34,7 @@ final class SpecViewerModel {
         didSet {
             if selectedID != oldValue {
                 display.xRange = nil; display.yRange = nil; display.band = nil
+                display.velocityLine = nil
                 // A velocity is of one spectrum's rest: not shown on another it is not of (plan 64).
                 if let unit = display.spectralUnit, unit.dimension == .velocity, !velocityChoices.contains(unit) { display.spectralUnit = nil }
                 refreshPlot()
@@ -401,7 +402,24 @@ final class SpecViewerModel {
     /// The velocity axes the selected spectrum can be shown on (plan 64):
     /// from the rest its file names, in its convention and frames.
     var velocityChoices: [SpectralUnit] {
-        selected?.spectrum.map(SpectralUnit.velocityChoices(for:)) ?? []
+        guard let spectrum = selected?.spectrum else { return [] }
+        let fromLine = display.velocityLine.map {
+            SpectralUnit.velocityChoices(for: spectrum, line: (name: $0.name, metres: $0.metres))
+        } ?? []
+        return SpectralUnit.velocityChoices(for: spectrum) + fromLine
+    }
+
+    /// Shows the axis as velocities from `mark`, a line the person marked
+    /// (plan 65): its place is the rest, in the spectrum's own medium. False
+    /// for a mark that is no line on a spectrum.
+    @discardableResult
+    func useVelocity(from mark: Mark) -> Bool {
+        guard mark.kind == .line, mark.anchor.space == .spectral, mark.anchor.x > 0, let spectrum = selected?.spectrum else { return false }
+        let name = mark.text.isEmpty ? String(localized: "the marked line") : mark.text
+        display.velocityLine = SpecDisplay.VelocityLine(name: name, metres: mark.anchor.x)
+        guard let unit = SpectralUnit.velocityChoices(for: spectrum, line: (name: name, metres: mark.anchor.x)).first else { return false }
+        setSpectralUnit(unit)
+        return true
     }
 
     /// The units the selected spectrum is shown in.

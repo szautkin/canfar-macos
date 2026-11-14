@@ -37,7 +37,10 @@ final class SeparateImagesAndCubeReaderTests: XCTestCase {
         XCTAssertEqual(flat.observation.instrument, "SPIRou")
         XCTAssertNil(flat.observation.frameCorrection, "an e file is as observed: its BERV is not applied")
         XCTAssertTrue(flat.provenance.assumptions.contains { $0.hasPrefix("nm") }, "\(flat.provenance.assumptions)")
-        XCTAssertTrue(flat.provenance.assumptions.contains { $0.hasPrefix("vacuum") }, "\(flat.provenance.assumptions)")
+        // Plan 65: measured, as ESPaDOnS's air was — Gl 251's K I and Al I lines agree at +14.75 km/s
+        // topocentric (+22.4 with the BERV, its RV) only in vacuum; in air they would be 82 km/s off.
+        XCTAssertTrue(flat.provenance.assumptions.contains("vacuum — what SPIRou products were measured to be in"),
+                      "\(flat.provenance.assumptions)")
         XCTAssertTrue(flat.provenance.taken[.frame]?.contains("7.690") == true, "the BERV not applied, said: \(flat.provenance.taken)")
 
         // Row 25, column 64·32 + 1 of the original: 1397.131 nm.

@@ -34,8 +34,6 @@ final class AnalysisInspectorModel {
     private(set) var running: Phase<AnalysisOutcome> = .idle
     /// The run the result shows: the last one, or one picked from the runs table.
     private(set) var shown: AnalysisRun?
-    /// The project the shown run made to be kept in (D18), said with it.
-    private(set) var shownMadeProject: SpecProjectStore.Entry?
     /// Whether an assistant ran the run shown; the result says so.
     private(set) var shownByAssistant = false
     /// The last failure, of which analysis, with the log behind its Details:
@@ -200,18 +198,23 @@ final class AnalysisInspectorModel {
         let parameters: [String: JSONValue]
     }
 
-    @ObservationIgnored private var cautionMemo: (key: CautionKey, cautions: [AnalysisCaution])?
+    @ObservationIgnored private var cautionMemo: (key: CautionKey, cautions: [AnalysisCaution], refusals: [AnalysisCaution])?
 
     /// `setup`'s cautions, made again only when what they depend on changes:
     /// the form is drawn at every keystroke, and a check reads every point.
-    func cautions(of setup: AnalysisSetup) -> [AnalysisCaution] {
+    func cautions(of setup: AnalysisSetup) -> [AnalysisCaution] { memo(setup).cautions }
+
+    /// `setup`'s refusals (plan 65), kept as its cautions are.
+    func refusals(of setup: AnalysisSetup) -> [AnalysisCaution] { memo(setup).refusals }
+
+    private func memo(_ setup: AnalysisSetup) -> (key: CautionKey, cautions: [AnalysisCaution], refusals: [AnalysisCaution]) {
         let key = CautionKey(analysis: setup.descriptor.id, sources: setup.sources.map { "\($0.id)|\($0.choice ?? "")" },
                              facts: setup.sources.map(\.facts), band: setup.band, selected: setup.selected,
                              parameters: setup.parameters)
-        if let memo = cautionMemo, memo.key == key { return memo.cautions }
-        let cautions = setup.cautions
-        cautionMemo = (key, cautions)
-        return cautions
+        if let memo = cautionMemo, memo.key == key { return memo }
+        let made = (key: key, cautions: setup.cautions, refusals: setup.refusals)
+        cautionMemo = made
+        return made
     }
 
     // MARK: - A run
@@ -265,7 +268,6 @@ final class AnalysisInspectorModel {
                 // The result is its own part: a finished run shows it.
                 if runningForAssistant == nil || part != .analysis || chosen == nil { part = .result }
                 shown = ran.outcome.run
-                shownMadeProject = ran.madeProject
                 shownByAssistant = runningForAssistant != nil
             case .failure(let error):
                 let problem = Self.problem(error)
@@ -300,7 +302,6 @@ final class AnalysisInspectorModel {
     /// The run shown was deleted: nothing is shown.
     func clearShown() {
         shown = nil
-        shownMadeProject = nil
         shownByAssistant = false
     }
 
@@ -308,7 +309,6 @@ final class AnalysisInspectorModel {
     func show(_ run: AnalysisRun) {
         part = .result
         shown = run
-        shownMadeProject = nil
         shownByAssistant = false
     }
 

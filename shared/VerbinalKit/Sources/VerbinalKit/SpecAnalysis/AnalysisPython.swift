@@ -8,7 +8,7 @@ import Foundation
 import MCPCore
 
 /// A CANFAR run as Python (plan 55 2.9, D19–D20): the recipe's function on
-/// arrays, called on the spectrum the run fitted with the values it ran
+/// arrays, called on the spectrum the run measured with the values it ran
 /// with — each written out, its seed included, so it gives the same numbers
 /// — then what it found, named as the run named it. It is the person's own
 /// code: Verbinal's recipe is not changed by it (D19).
@@ -34,7 +34,7 @@ public enum AnalysisPython {
         var lines = [
             "# \(descriptor.title) \(run.version), run \(run.id), from Verbinal.",
             several ? "# The recipe's own function on the spectra the run used, with the values"
-                : "# The recipe's own function on the spectrum the run fitted, with the values",
+                : "# The recipe's own function on the spectrum the run measured, with the values",
             "# it ran with, its seed included: it gives the run's numbers. Change any of",
             "# it freely: this copy is yours; Verbinal's recipe stays as it is.",
             "import os",
@@ -80,7 +80,7 @@ public enum AnalysisPython {
             ]
         case .kept(let project):
             lines += [
-                "# The spectrum the run fitted, cut to its band\(band), as Spec Viewer read it.",
+                "# The spectrum the run measured, cut to its band\(band), as Spec Viewer read it.",
                 "folder = os.path.expanduser(\(literal(.string("~/\(project)"))))",
                 "spectrum = inputs.spectrum({\"inputs\": [{\"table\": \(literal(.string("runs/\(run.id)/inputs/0.ecsv")))}]}, folder)",
             ]
@@ -111,7 +111,7 @@ public enum AnalysisPython {
             lines.append("    medium=spectrum.medium,  # air or vacuum, as the spectrum says")
         }
         lines += [
-            "    seed=\(literal(.string(run.id))),  # the Monte Carlo draws, as the run drew them",
+            "    seed=\(literal(.string(run.id))),  # its seed: any random draws, as the run drew them",
             ")",
             "",
             "for name, (value, sigma, unit) in recipe.measured(found, spectrum).items():",

@@ -66,6 +66,16 @@ final class AnalysisRunLoadingTests: XCTestCase {
         XCTAssertEqual(state.analyses.inspector.parameters(of: fit.id), ["components": .int(2)], "what differed from the defaults")
     }
 
+    /// Seen live (plan 66, 2026-11-13): a moments run with its rms left empty
+    /// said "Set: Channel rms" — the optional parameter's null counted as a
+    /// change. Not given is not set.
+    func testAnOptionalLeftEmptyIsNotSaidToBeSet() {
+        let moments = SpectrumAnalyses.lineMoments
+        XCTAssertEqual(AnalysisRunLoading.changed(["clip": .double(0), "rms": .null], of: moments), [:])
+        XCTAssertEqual(AnalysisRunLoading.changed(["clip": .double(3), "rms": .double(0.05)], of: moments),
+                       ["clip": .double(3), "rms": .double(0.05)])
+    }
+
     func testASourceNoLongerOpenIsSaid() async throws {
         let state = try await opened()
         let a = state.specViewer.sources[0]

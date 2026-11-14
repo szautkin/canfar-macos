@@ -87,7 +87,9 @@ enum SpecExport {
         let safe = stem.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
         guard let range else { return String(safe) }
         let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)).grouping(.never)
-        return "\(String(safe))_\(range.lowerBound.formatted(f))-\(range.upperBound.formatted(f))\(unit.machine)"
+        // The unit's letters only: "km / s" held a slash a path takes for a folder (plan 65).
+        let unitPart = unit.machine.filter { $0.isLetter || $0.isNumber }
+        return "\(String(safe))_\(range.lowerBound.formatted(f))-\(range.upperBound.formatted(f))\(unitPart)"
     }
 
     /// What an ECSV says of where its spectrum came from.
@@ -107,6 +109,10 @@ enum SpecExport {
         meta.append(("wavelengths", spectrum.medium.rawValue))
         if let frame = o.frameCorrection {
             meta.append(("already_corrected", frame.said()))
+            // As a table is read back, whatever the language it was written in (plan 65): the
+            // keys an analysis's input carries.
+            meta.append(("frame", frame.frame))
+            if let velocity = frame.velocity { meta.append(("frame_velocity", String(velocity))) }
         }
         if let range {
             meta.append(("stretch", "\(range.lowerBound)-\(range.upperBound) \(spectrum.spectralUnit.machine)"))

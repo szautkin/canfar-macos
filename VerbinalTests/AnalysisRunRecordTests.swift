@@ -38,58 +38,8 @@ final class AnalysisRunRecordTests: XCTestCase {
         AnalysisRunner(catalog: .standard, engines: [engine], cache: log, newRunID: { id })
     }
 
-    // MARK: - D18: a run is never lost
-
-    func testARunsProjectIsNamedAfterItsTargetAsStorageTakesItAndNeverTakesANameInUse() {
-        // Found live (2026-11-09): storage answered "NGC 6720 North" with HTTP 500.
-        XCTAssertEqual(SpecViewerModel.runProjectName("NGC 6720 North", taken: []), "NGC_6720_North")
-        XCTAssertEqual(SpecViewerModel.runProjectName("Nébuleuse de l'Anneau", taken: []), "Nebuleuse_de_l_Anneau")
-        XCTAssertEqual(SpecViewerModel.runProjectName("hst_o5k_x1d.fits.gz", taken: []), "hst_o5k_x1d", "a file's name without its extensions")
-        XCTAssertEqual(SpecViewerModel.runProjectName("..a/b:c ", taken: []), "a_b_c")
-        XCTAssertEqual(SpecViewerModel.runProjectName("  ", taken: []), "Spectrum")
-        XCTAssertEqual(SpecViewerModel.runProjectName("[ ]", taken: []), "Spectrum")
-        XCTAssertEqual(SpecViewerModel.runProjectName("HD 12345", taken: ["hd_12345", "HD_12345_2"]), "HD_12345_3")
-        for title in ["NGC 6720 North", "..a/b:c ", "Nébuleuse de l'Anneau", "α Ori"] {
-            let name = SpecViewerModel.runProjectName(title, taken: [])
-            XCTAssertNil(SpecProjectStore.problem(with: name), title)
-            XCTAssertNil(StorageName.problem(name), "storage takes it: \(name)")
-        }
-    }
-
-    func testWithNoProjectOpenARunMakesOneOfWhatIsOpenAndOpensIt() async throws {
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store())
-        let url = folder.appendingPathComponent("vega.csv")
-        try Data("wavelength [Angstrom],flux\n6550,1\n6560,2\n6570,1\n".utf8).write(to: url)
-        let opened = await model.open(url)
-        let source = try XCTUnwrap(opened)
-
-        let made = try await model.projectForRun(of: source)
-        XCTAssertEqual(made, .init(name: "vega", place: .mac), "signed out: on this Mac")
-        XCTAssertEqual(model.projects.open?.entry, made, "opened, so the runs after it go there too")
-        XCTAssertEqual(model.projects.open?.project.sources.map(\.name), ["vega.csv"], "made of what is open")
-        XCTAssertEqual(model.sources.map(\.id), [source.id], "the person's spectra stay as they were")
-        let again = try await model.projectForRun(of: source)
-        XCTAssertNil(again, "one is open: nothing made")
-
-        model.projects.close()
-        let second = try await model.projectForRun(of: source)
-        XCTAssertEqual(second?.name, "vega_2", "the first is never written over")
-    }
-
-    func testOnlyARunOnCanfarMakesAProjectAndBeforeItRuns() async throws {
-        let state = AppState()
-        var asked: [String] = []
-        state.analyses.projectForRun = { descriptor, _ in
-            asked.append(descriptor.id)
-            return nil
-        }
-        do {
-            _ = try await state.analyses.run(request(), rerun: false)
-            XCTFail("signed out: the run is refused")
-        } catch {
-            XCTAssertEqual(asked, [SpectrumAnalyses.fitLineProfile.id], "asked for its project first")
-        }
-    }
+    // MARK: - Plan 67 D3: a run needs an open project (AnalysisToolsTests); plan 55 D18's
+    // project made by a run, and its naming, were withdrawn with it.
 
     func testAProjectFromBeforeRunsReadsWithNone() throws {
         let old = #"{"created":"2026-11-08T10:00:00Z","format":1,"name":"Old","rev":2,"sources":[],"view":{"lineLists":[],"redshift":0}}"#
@@ -100,7 +50,7 @@ final class AnalysisRunRecordTests: XCTestCase {
 
     func testARunIsKeptInItsProjectAndFoundThereAgainByItsKey() async throws {
         let store = store()
-        try await store.create(SpecProject(name: "HD_1", created: Date()), in: .mac)
+        try await store.create(SpecProject(title: "HD_1", created: Date()), in: .mac)
         let engine = FixtureEngine(kind: .canfar)
         let log = ProjectRunLog(projects: store)
         let first = try await runner(log, engine).run(request())
@@ -132,7 +82,7 @@ final class AnalysisRunRecordTests: XCTestCase {
         let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store())
         try await model.createProject(named: "Kept", in: .mac)
         _ = try await runner(ProjectRunLog(projects: model.projects), FixtureEngine(kind: .canfar)).run(request())
-        let snapshot = model.projectSnapshot(name: "Kept", created: Date())
+        let snapshot = model.projectSnapshot(of: SpecProject(title: "Kept", created: Date()))
         XCTAssertEqual(snapshot.runs.map(\.id), ["20261109-104233-0001"], "a save of the viewer carries the runs it did not make")
     }
 
@@ -143,7 +93,7 @@ final class AnalysisRunRecordTests: XCTestCase {
                                                finishedAt: Date(timeIntervalSince1970: seconds + 5),
                                                envelope: FixtureEngine.holding(call)))
         }
-        let base = SpecProject(name: "Both", created: Date(timeIntervalSince1970: 0), runs: [try run("r0", at: 100)])
+        let base = SpecProject(title: "Both", created: Date(timeIntervalSince1970: 0), runs: [try run("r0", at: 100)])
         var mine = base
         mine.runs.append(try run("r2", at: 300))
         var theirs = base
@@ -160,7 +110,7 @@ final class AnalysisRunRecordTests: XCTestCase {
         let remembered = try await runner(log, engine, id: "x").run(request())
         XCTAssertTrue(remembered.reused, "no project: remembered for the app run")
 
-        try await store.create(SpecProject(name: "Other", created: Date()), in: .mac)
+        try await store.create(SpecProject(title: "Other", created: Date()), in: .mac)
         let inProject = try await runner(log, engine, id: "20261109-120000-0004").run(request())
         XCTAssertFalse(inProject.reused, "a project is never given a run it does not keep")
         XCTAssertEqual(store.open?.project.runs.map(\.id), ["20261109-120000-0004"])
@@ -170,7 +120,7 @@ final class AnalysisRunRecordTests: XCTestCase {
         let remote = SpecProjectTests.FakeStorage()
         let store = store()
         store.signedIn(remote: remote, hasStorage: { true })
-        try await store.create(SpecProject(name: "RV", created: Date()), in: .storage)
+        try await store.create(SpecProject(title: "RV", created: Date()), in: .storage)
         _ = try await runner(ProjectRunLog(projects: store), FixtureEngine(kind: .canfar)).run(request())
         let record = await remote.file("Verbinal-Analysis/RV/runs/20261109-104233-0001/run.json")
         XCTAssertNotNil(record)

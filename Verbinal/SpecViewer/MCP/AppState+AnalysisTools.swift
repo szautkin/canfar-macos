@@ -94,9 +94,8 @@ extension AppState {
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 do {
                     let ran = try await self.runForAssistant(request)
-                    let made = ran.madeProject.map { " " + Analyses.said(made: $0) } ?? ""
                     return AutoAppliedAck.Extra(id: ran.outcome.run.id,
-                                                note: AnalysisTools.sentence(ran.outcome) + AnalysisTools.said(request.cautions ?? []) + made)
+                                                note: AnalysisTools.sentence(ran.outcome) + AnalysisTools.said(request.cautions ?? []))
                 } catch let failure as AnalysisFailure {
                     throw ProposalApplyError.backendError(failure.english)
                 } catch let problem as Problem {
@@ -229,6 +228,7 @@ extension AppState {
         } catch {
             problems.append(error.english)
         }
+        problems += setup.refusals.map(\.text)
         var blocked: AnalysisBlock?
         if case .blocked(let block) = await analyses.runner.availability(of: descriptor) { blocked = block }
         return CheckAnalysisTool.Output(
@@ -249,7 +249,7 @@ extension AppState {
         if let open = specViewer.projects.open {
             kept = "In the project “\(open.entry.name)” (\(open.entry.place == .storage ? "your CANFAR storage" : "this Mac")): runs/<id>/run.json."
         } else {
-            kept = "No project is open: a run on CANFAR makes one named after its spectrum's target (in the person's storage when they have it) and opens it, so its runs are kept there. open_spec_project or create_spec_project first chooses another."
+            kept = "No project is open, and a run needs one: it is kept there, and none is made for it (plan 67). open_spec_project opens one; create_spec_project makes one."
         }
         return AnalysisTools.Listing(analyses: entries, runsKept: kept)
     }

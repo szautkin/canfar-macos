@@ -65,6 +65,7 @@ extension SpectralLineList {
         case "stellar": String(localized: "Stars and galaxies, absorption")
         case "ultraviolet": String(localized: "Ultraviolet: quasars and hot stars")
         case "infrared": String(localized: "Near-infrared hydrogen and helium")
+        case "radio": String(localized: "Radio: molecules and masers")
         default: title
         }
     }

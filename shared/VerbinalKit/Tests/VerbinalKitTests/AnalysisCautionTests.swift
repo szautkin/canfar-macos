@@ -38,6 +38,18 @@ final class AnalysisCautionTests: XCTestCase {
                        "over the band, where it has its errors")
     }
 
+    /// Plan 66 P1: moments take each channel's σ from the file, or from the
+    /// rms the person gives; given, there is nothing to say.
+    func testMomentsWithoutErrorsSayTheRmsGivesThem() {
+        let moments = SpectrumAnalyses.lineMoments
+        let bare = source("CO", sigma: nil)
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [bare], band: nil).first?.text,
+                       "CO has no error column: give the channel rms, or the moments come without σ.")
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [bare], band: nil, parameters: ["rms": .double(0.05)]), [],
+                       "the rms is each channel's σ")
+        XCTAssertEqual(moments.inputs.errorsParameter, "rms")
+    }
+
     func testAnUnknownMediumComesWithTheWayToSayWhich() throws {
         let unknown = source("Altair", medium: .unknown)
         let redshift = AnalysisCautions.cautions(for: SpectrumAnalyses.templateRedshift, sources: [unknown], band: nil)
@@ -199,6 +211,75 @@ final class AnalysisCautionTests: XCTestCase {
             "warning poorFit: remedy whole asks for the whole spectrum, and it needs a band",
             "warning poorFit: remedy nothing changes nothing",
         ])
+    }
+
+    // MARK: - Refused before the run (plan 65, seen live 2026-11-13)
+
+    private func spanning(_ name: String, _ spectral: [Double], _ unit: SpectralUnit) -> AnalysisCautions.Source {
+        let segment = Spectrum1D.Segment.make(spectral: spectral, flux: spectral.map { _ in 1 }, uncertainty: spectral.map { _ in 0.1 })!
+        let spectrum = Spectrum1D(spectralUnit: unit, fluxUnit: .jansky, medium: .vacuum, segments: [segment],
+                                  provenance: .init(reader: "test", hdu: nil, detail: ""))!
+        return .init(identity: "vos:\(name).fits", name: name, spectrum: spectrum)
+    }
+
+    /// Seen live: a band given in Å, the unit shown, for a spectrum in GHz
+    /// held none of its points; check_analysis said "ready", with "has no
+    /// error column" — it has one. The run would only have been refused on
+    /// CANFAR.
+    func testABandThatHoldsNoneOfASpectrumsPointsIsRefusedNotSaidToLackErrors() {
+        let vega = source("Vega")
+        let away = AnalysisBand(lower: 230.53, upper: 230.545, unit: "Angstrom")
+        XCTAssertEqual(AnalysisCautions.cautions(for: SpectrumAnalyses.fitLineProfile, sources: [vega], band: away), [],
+                       "its errors are there: it is the band that misses it")
+        let refused = AnalysisCautions.refusals(for: SpectrumAnalyses.fitLineProfile, sources: [vega], band: away)
+        XCTAssertEqual(refused.map(\.code), ["bandMissesSource"])
+        XCTAssertEqual(refused.first?.source, "vos:Vega.fits")
+        XCTAssertEqual(refused.first?.text, "The band, 230.53–230.545 Å, holds none of Vega's points, which cover 6560–6563 Å.")
+        XCTAssertEqual(AnalysisCautions.refusals(for: SpectrumAnalyses.fitLineProfile, sources: [vega],
+                                                 band: .init(lower: 656.0, upper: 656.2, unit: "nm")), [], "a band on it, in another unit")
+        XCTAssertEqual(AnalysisCautions.refusals(for: SpectrumAnalyses.fitLineProfile, sources: [vega], band: nil), [])
+
+        let stack = AnalysisCautions.refusals(for: SpectrumAnalyses.stackEpochs, sources: [vega, spanning("Rigel", [4000, 4001, 4002], .angstroms)],
+                                              band: .init(lower: 6561, upper: 6562, unit: "Angstrom"))
+        XCTAssertEqual(stack.map { "\($0.code) \($0.source ?? "")" }, ["bandMissesSource vos:Rigel.fits"], "each source, by itself")
+    }
+
+    /// Seen live: the template redshift of a CO 2–1 spectrum at 230 GHz was
+    /// "ready". The library is ultraviolet to near-infrared: what it can
+    /// reach is its rest range stretched by the redshifts tried, and a
+    /// spectrum wholly outside it is refused before anything is sent.
+    func testATemplateRedshiftOfASpectrumNoTemplateReachesIsRefused() throws {
+        let redshift = SpectrumAnalyses.templateRedshift
+        let reach = try XCTUnwrap(redshift.inputs.reach)
+        XCTAssertEqual(reach.zmax, "zmax")
+
+        let co = spanning("16293-2422", [230.42476995544826, 230.5, 230.66102293142092], .gigahertz)
+        let refused = AnalysisCautions.refusals(for: redshift, sources: [co], band: nil)
+        XCTAssertEqual(refused.map(\.code), ["outOfReach"])
+        XCTAssertEqual(refused.first?.text,
+                       "16293-2422 covers 230.425–230.661 GHz; up to z 2, the templates reach only 1109.72–31459.5 Å: none can be compared with it.")
+
+        XCTAssertEqual(AnalysisCautions.refusals(for: redshift, sources: [spanning("SDSS", [3814, 6000, 9192], .angstroms)], band: nil), [])
+        let infrared = spanning("Gl 251", [20000, 21000, 22000, 23000, 24000], .angstroms)
+        XCTAssertEqual(AnalysisCautions.refusals(for: redshift, sources: [infrared], band: nil), [],
+                       "reached at z 2: whether enough is shared is the recipe's to say")
+        XCTAssertEqual(AnalysisCautions.refusals(for: redshift, sources: [infrared], band: nil, parameters: ["zmax": .double(0.6)])
+            .first?.text, "Gl 251 covers 20000–24000 Å; up to z 0.6, the templates reach only 1109.72–16778.4 Å: none can be compared with it.")
+        XCTAssertEqual(AnalysisCautions.refusals(for: redshift, sources: [infrared], band: .init(lower: 2100, upper: 2300, unit: "nm"),
+                                                 parameters: ["zmax": .double(0.6)]).first?.text,
+                       "Gl 251 covers 21000–23000 Å; up to z 0.6, the templates reach only 1109.72–16778.4 Å: none can be compared with it.",
+                       "over the band, as it would be sent")
+        XCTAssertEqual(AnalysisCautions.refusals(for: redshift, sources: [infrared], band: .init(lower: 2100, upper: 2300, unit: "nm"))
+            .map(\.code), [], "the band is reached at z 2")
+        XCTAssertNil(SpectrumAnalyses.fitLineProfile.inputs.reach, "a fit takes any axis")
+    }
+
+    func testEveryRefusalHasItsWordingAndItsFrenchListed() {
+        for code in ["bandMissesSource", "spec_template_redshift.outOfReach"] {
+            let wording = AnalysisWording.refusals[code]
+            XCTAssertNotNil(wording, code)
+            XCTAssertTrue(AnalysisSchema.texts(of: .standard).contains(wording?.template ?? "∅"), code)
+        }
     }
 
     func testABandIsTakenInAnyUnitAHairWide() throws {

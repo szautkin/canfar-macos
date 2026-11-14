@@ -72,7 +72,8 @@ enum AnalysisRunLoading {
 
     /// The values that differ from their defaults: what the person had set.
     static func changed(_ parameters: [String: JSONValue], of descriptor: AnalysisDescriptor) -> [String: JSONValue] {
-        parameters.filter { name, value in descriptor.parameter(name).map { $0.defaultValue != value } ?? false }
+        // Null is an optional left empty (plan 66: moments' rms): not given, so not set.
+        parameters.filter { name, value in value != .null && (descriptor.parameter(name).map { $0.defaultValue != value } ?? false) }
     }
 
     /// `run` as an analysis tool would be called to make it again: its

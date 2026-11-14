@@ -21,6 +21,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
     /// The analyses Verbinal ships.
     public static let standard = AnalysisCatalog([
         SpectrumAnalyses.fitLineProfile,
+        SpectrumAnalyses.lineMoments,
         SpectrumAnalyses.normalizeContinuum,
         SpectrumAnalyses.stackEpochs,
         SpectrumAnalyses.radialVelocity,

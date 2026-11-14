@@ -168,20 +168,6 @@ final class SpecProjectStore {
     /// Where a new project goes unless the person says otherwise.
     var defaultPlace: SpecProjectPlace { storage == .available ? .storage : .mac }
 
-    /// Waits, at most `limit`, while the account has not yet said whether it
-    /// has CANFAR storage: what is made without the person choosing goes to
-    /// storage when it can (their rule: CANFAR storage first). The answer
-    /// comes at the storage sync's first request.
-    func storageAnswer(within limit: Duration = .seconds(15)) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now + limit
-        refreshStorage()
-        while storage == .checking, clock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(200))
-            refreshStorage()
-        }
-    }
-
     /// Why a project cannot go to storage now; nil when it can.
     var storageUnavailable: String? {
         switch storage {
@@ -221,11 +207,41 @@ final class SpecProjectStore {
         await findMacCopy()
     }
 
+    /// The projects that hold any of `identities` (plan 67 3.5), from their
+    /// files: this Mac's read here; storage's from this Mac's copy when it
+    /// has one, else read there. One that cannot be read is passed over.
+    func entries(holding identities: [String]) async -> [Entry] {
+        let wanted = Set(identities)
+        var found: [Entry] = []
+        for entry in entries {
+            guard let file = await file(of: entry) else { continue }
+            if file.project.sources.contains(where: { wanted.contains($0.identity) }) { found.append(entry) }
+        }
+        return found
+    }
+
+    /// `entry`'s file: this Mac's read here; storage's from this Mac's copy
+    /// when it has one, else read there. Nil when it cannot be read.
+    func file(of entry: Entry) async -> SpecProjectFile? {
+        var data = entry.place == .storage ? device.cached[entry.id]?.data : nil
+        if data == nil { data = try? await place(entry.place).read(entry.name) }
+        return data.flatMap { try? SpecProjectFile(data: $0) }
+    }
+
     /// The project of `name`, in either place, as kept: one name, one
     /// project — a name like another's would read as its copy.
     func existing(named name: String) -> Entry? {
         let kept = Self.keptName(name)
         return entries.first { Self.keptName($0.name).caseInsensitiveCompare(kept) == .orderedSame }
+    }
+
+    /// A folder's time, when its name is taken: the same on every Mac (UTC).
+    nonisolated static func stamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter.string(from: date)
     }
 
     /// Why `name` cannot name a project; nil when it can.
@@ -263,17 +279,28 @@ final class SpecProjectStore {
 
     /// Makes `project` in `kind`, and opens it — a change, recorded as one.
     func create(_ project: SpecProject, in kind: SpecProjectPlace) async throws {
-        if let why = Self.problem(with: project.name) { throw Problem(.refused, why, retry: false) }
-        let entry = Entry(name: Self.keptName(project.name), place: kind)
+        if let why = Self.problem(with: project.title) { throw Problem(.refused, why, retry: false) }
         await refresh()
-        if let there = existing(named: entry.name) {
-            let why = there.place == kind ? String(localized: "There is a project “\(there.name)” there already")
-                : there.place == .mac ? String(localized: "There is a project “\(there.name)” on this Mac already: one name, one project")
-                : String(localized: "There is a project “\(there.name)” in your CANFAR storage already: one name, one project")
+        // One title, one project (plan 67 D6): the same as storage writes it, whatever its case — a
+        // project's file says its title; one that cannot be read, its folder.
+        let same = Self.keptName(project.title).lowercased()
+        for there in entries {
+            let title = await file(of: there)?.project.title ?? there.name
+            guard Self.keptName(title).lowercased() == same else { continue }
+            // The person's own date: a title is read by them (a folder's time is UTC, the same on every Mac).
+            let today = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+            let offered = "\(project.title.trimmingCharacters(in: .whitespacesAndNewlines)) \(today)"
+            let why = there.place == kind ? String(localized: "There is a project “\(title)” there already: one name, one project. Name it “\(offered)”?")
+                : there.place == .mac ? String(localized: "There is a project “\(title)” on this Mac already: one name, one project. Name it “\(offered)”?")
+                : String(localized: "There is a project “\(title)” in your CANFAR storage already: one name, one project. Name it “\(offered)”?")
             throw Problem(.refused, why, retry: false)
         }
-        var named = project
-        named.name = entry.name
+        // Its folder, as storage takes the title; one taken some other way takes the time, never a number (D6).
+        var folder = Self.keptName(project.title)
+        if existing(named: folder) != nil { folder += "_" + Self.stamp(Date()) }
+        let entry = Entry(name: folder, place: kind)
+        // The title as the person typed it; the folder, as storage takes a name (plan 67).
+        let named = project
         let file = SpecProjectFile(project: named, rev: 1, device: device.device)
         let place = try place(kind)
         let what = kind == .storage ? "the Spec Viewer project “\(entry.name)” in your CANFAR storage at \(place.location(entry.name))"
@@ -339,6 +366,14 @@ final class SpecProjectStore {
             open = Open(entry: current.entry, project: next, rev: file.rev,
                         base: current.entry.place == .storage ? next : nil)
             status = .saved(Date())
+        } catch let newer as SpecProjectFile.Newer {
+            // Storage's is of a format this Verbinal cannot read (plan 67 3.2): never written over. This Mac's
+            // changes stay here, and the reason is said — it is not that storage cannot be reached.
+            if let file = try? SpecProjectFile(project: project, rev: current.rev, device: device.device).data() {
+                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true)
+                persist()
+            }
+            status = .failed(newer.localizedDescription)
         } catch {
             guard current.entry.place == .storage else { status = .failed(Problem(error).message); return }
             if let file = try? SpecProjectFile(project: project, rev: current.rev, device: device.device).data() {
@@ -479,7 +514,6 @@ final class SpecProjectStore {
             guard let data = try await macPlace.read(name) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
             project = try SpecProjectFile(data: data).project
         }
-        project.name = to.name
         let file = SpecProjectFile(project: project, rev: 1, device: device.device)
         try await changes.run("copy_spec_project_to_storage",
                               "the Spec Viewer project “\(name)” to your CANFAR storage at \(storagePlace.location(to.name))") {

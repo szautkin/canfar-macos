@@ -49,8 +49,9 @@ affichée. **Fermer**, dans le menu d’une source, la ferme.
 Certains fichiers contiennent plus d’un spectre. Un produit ESPaDOnS en contient quatre : normalisé
 ou non, chacun avec ou sans la correction automatique des longueurs d’onde. Un fichier `e` de SPIRou en
 contient deux par fibre — divisé par son blaze, la vue plate sur laquelle il s’ouvre, et tel qu’extrait —,
-la fibre scientifique, AB, en premier. Ses longueurs d’onde sont prises dans le vide, comme le documente
-le pipeline de SPIRou, et il est tel qu’observé : sa BERV n’est pas appliquée, et **Source** le dit.
+la fibre scientifique, AB, en premier. Ses longueurs d’onde sont dans le vide, comme mesuré sur les raies
+K I et Al I de Gl 251 (elles s’accordent dans le vide, et seraient décalées de 82 km/s dans l’air), et il est
+tel qu’observé : sa BERV n’est pas appliquée, et **Source** le dit.
 **Spectre** choisit celui qui est affiché.
 
 ## Les projets
@@ -141,6 +142,18 @@ ne reçoivent pas de vitesse : par rapport à un repos dans le vide, elles serai
 Une bande choisie, ou un centre saisi, sur un axe de vitesse va à une exécution dans l’unité propre du
 spectre, et une marque reste sur sa raie dans toute unité.
 
+Un spectre dont le fichier ne nomme aucun repos, le plus souvent optique, reçoit un axe de vitesse à partir
+d’une raie que vous marquez : le bouton jauge d’une marque de raie dans **Marques** affiche l’axe en km/s à
+partir d’elle. Le repos est la position de la marque dans le milieu propre du spectre, donc aussi pour un
+spectre dans l’air ; le menu offre alors ses conventions et référentiels, nommés « depuis Hα ».
+
+Tant que l’axe affiche une vitesse, le **Résultat** d’un ajustement donne, sous ses valeurs dans l’unité des
+données, ce que rapporte un radioastronome : le centre en vitesse, la largeur à mi-hauteur et les σ en
+largeurs de vitesse, et le flux de la raie en intensité intégrée, par exemple en K km/s.
+
+Une table écrite sur un axe de vitesse dit, dans ses métadonnées (dans un CSV, ses commentaires), le repos,
+la convention, le référentiel et le décalage dont elle part, et se rouvre donc sur le même axe.
+
 ## Raies et décalage vers le rouge
 
 **Raies** au-dessus du graphique superpose au spectre des raies connues, tirées de listes gardées dans
@@ -154,6 +167,9 @@ Verbinal avec leurs sources (la liste de raies du SDSS et la base de données sp
   l’optique au décalage d’un quasar.
 - **Hydrogène et hélium du proche infrarouge** : les raies de Paschen et de Brackett, et l’hélium à
   1,083 µm.
+- **Radio : molécules et masers** : le CO et ses isotopologues, HCO⁺, HCN, HNC, CS, SiO, N₂H⁺ et d’autres
+  traceurs de gaz dense, [C I] et [C II], H I à 21 cm, OH, l’eau et l’ammoniac, et le maser de méthanol, par leurs
+  fréquences de repos (CDMS et Lovas 2004).
 
 Les raies sont tracées au décalage vers le rouge du champ **z** à côté du menu : tapez-le, ou avancez-le
 pas à pas. Chaque liste est écrite dans le vide. Un spectre dans l’air reçoit les longueurs d’onde dans
@@ -248,6 +264,15 @@ arrêtiez la session (voir [Calcul à distance](10-remote-compute.md)).
   restée sélectionnée que l’analyse n’utiliserait pas. Chacun dit ce qu’il change au résultat, et a ses
   boutons : l’un change le formulaire, l’un le change et relance, l’un dit ce que le fichier ne dit pas
   (plus bas). Un assistant reçoit la même liste, avec les mêmes boutons.
+- **Une exécution qui ne peut rien trouver attend**, et la raison est sous **Exécuter**. Un cas est une
+  bande qui ne contient aucun point d’un spectre ; la raison dit où sont ses points. L’autre est un
+  **Décalage vers le rouge par gabarit** d’un spectre que les gabarits ne peuvent atteindre à aucun décalage essayé,
+  comme une raie radio. Les gabarits vont de l’ultraviolet au proche infrarouge, étirés jusqu’au
+  **Décalage maximal**. Un assistant reçoit la même chose, avant que rien ne soit envoyé.
+- **Une exécution a besoin d’un projet.** Chaque exécution est gardée dans le projet ouvert : **Exécuter**
+  attend donc qu’il y en ait un — choisissez **Nouveau projet…** ou **Ouvrir un projet** dans le menu du
+  projet. Une exécution ne crée jamais de projet d’elle-même. Un assistant reçoit la même chose, avec les
+  projets qui contiennent déjà le spectre.
 - **Exécuter** reste en vue au bas du panneau. Pendant une exécution, il dit chaque étape et depuis
   combien de temps : mettre le code d’analyse de Verbinal dans votre stockage, vérifier l’image de calcul,
   envoyer les spectres, démarrer votre session de calcul quand elle n’est pas lancée, exécuter, et lire le
@@ -300,6 +325,7 @@ car le point zéro de chaque bande devrait être deviné.
 | Analyse | Où elle s'exécute | Ce qu'elle fait | Méthode | Outil |
 |---|---|---|---|---|
 | **Ajuster le profil de raie** | Sur CANFAR | Ajuste à une raie, dans une bande, une à trois composantes gaussiennes ou de Voigt et leur continuum, chaque valeur avec son σ. | Composantes Gaussian1D ou Voigt1D d'astropy.modeling sur un continuum constant ou linéaire, ajustées par moindres carrés à région de confiance sur des données mises à l'échelle ; chaque σ vient de nouveaux ajustements sur des tirages Monte-Carlo des erreurs par canal, élargi de √χ²ᵣ quand χ²ᵣ dépasse 1 de plus de trois fois sa dispersion, sauf demande contraire | `spec_fit_line_profile` |
+| **Moments de raie** | Sur CANFAR | Mesure l'intensité intégrée, le centroïde et la dispersion d'une raie sur une fenêtre, sans présumer de sa forme. | Sur les canaux de la bande, chacun large de la moitié de la distance entre ses voisins : le moment 0 la somme du flux fois la largeur, le moment 1 le centroïde pondéré par le flux et le moment 2 la dispersion pondérée par le flux, ces deux-là éventuellement sur les canaux au-dessus d'un seuil en σ ; chaque σ propagé au premier ordre depuis les erreurs des canaux, ou depuis le rms donné | `spec_line_moments` |
 | **Normaliser le continuum** | Sur CANFAR | Ajuste le continuum sous un spectre, en laissant ses raies de côté, et divise le spectre par lui. | spline cubique aux moindres carrés sur nœuds fixes de scipy (LSQUnivariateSpline) ou médiane glissante passant par les points du continuum, trouvés par rapport à une médiane glissante puis par écrêtage σ asymétrique itératif ; σ le plus grand de l’erreur de chaque point et de la dispersion des points du continuum ; le S/B tiré de la mesure robuste de cette dispersion, 1,4826 × l’écart absolu médian, élargie pour les queues que l’écrêtage a coupées | `spec_normalize_continuum` |
 | **Empiler des époques** | Sur CANFAR | Place plusieurs spectres d’une même source sur une même grille et les combine. | Spectres mis dans les unités du premier (astropy), l’air ramené au vide quand les deux sont présents, chacun qui n’est pas encore dans un référentiel mis dans le barycentrique (astropy) sauf demande contraire, rééchantillonnés en conservant le flux sur les points du plus grossier, sur l’intervalle commun à tous, éventuellement mis à l’échelle du premier par le rapport médian, puis combinés par la moyenne pondérée par l’inverse de la variance ou par la médiane | `spec_stack_epochs` |
 | **Vitesse radiale** | Sur CANFAR | Mesure la vitesse de chaque spectre par rapport au premier, pour voir si la vitesse d’une étoile change. | Spectres sur une même grille logarithmique, bandes telluriques exclues et continu retiré, corrélés avec le premier, chaque canal pondéré par son σ ; correction barycentrique d’astropy pour ceux qui ne sont pas déjà dans un référentiel ; chaque σ tiré de réalisations Monte-Carlo des erreurs par canal sur les pixels propres à chaque spectre, légèrement lissés, chaque réalisation préparée et mesurée comme les données, ou de la dispersion entre tronçons du spectre quand elle les dépasse nettement | `spec_radial_velocity` |

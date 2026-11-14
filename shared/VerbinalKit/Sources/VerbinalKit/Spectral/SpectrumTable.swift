@@ -22,16 +22,23 @@ public enum SpectrumTable {
         let spectral = spectrum.spectralUnit.machine
         let flux = spectrum.fluxUnit.machine
         // A unit Verbinal does not know is none here; the file's text goes beside it.
-        let meta = meta + (spectrum.fluxUnit.kind == .other ? [("flux_unit_text", spectrum.fluxUnitText ?? spectrum.fluxUnit.label)] : [])
+        let velocity = velocityMeta(spectrum.spectralUnit)
+        // A flux astropy has no unit for — K, or a relative one with its own word ("normalized") — goes
+        // in words beside its column, and is read back by them (plan 65).
+        let worded = spectrum.fluxUnit.kind == .other || (spectrum.fluxUnit.kind == .relative && spectrum.fluxUnit.label != FluxUnit.relative.label)
+        let meta = meta + (worded ? [("flux_unit_text", spectrum.fluxUnitText ?? spectrum.fluxUnit.label)] : [])
+            + velocity
         let sigma = spectrum.hasUncertainty
         let orders = spectrum.segments.count > 1
         var out = ""
         switch format {
         case .csv:
+            // A velocity's reference goes as comments: CSV keeps no meta (plan 65).
+            for (key, value) in velocity { out += "# \(key): \(value)\n" }
             var names = ["\(axis) [\(spectral)]", flux.isEmpty ? "flux [relative]" : "flux [\(flux)]"]
             if sigma { names.append(flux.isEmpty ? "uncertainty" : "uncertainty [\(flux)]") }
             if orders { names.append("segment") }
-            out = names.joined(separator: ",") + "\n"
+            out += names.joined(separator: ",") + "\n"
         case .ecsv:
             out = "# %ECSV 1.0\n# ---\n# datatype:\n"
             out += column(axis, unit: spectral)
@@ -55,6 +62,23 @@ public enum SpectrumTable {
             }
         }
         return out
+    }
+
+    /// What a velocity axis is from, so a table written on it is placed again
+    /// (plan 65): the rest (vacuum, metres), convention, frame and offset (m/s).
+    static func velocityMeta(_ unit: SpectralUnit) -> [(String, String)] {
+        guard let v = unit.velocity else { return [] }
+        return [("velocity_rest_m", String(v.rest)), ("velocity_convention", v.convention.rawValue),
+                ("velocity_frame", v.frame), ("velocity_offset_m_s", String(v.offset))]
+    }
+
+    /// The velocity axis `meta` says, its keys as `velocityMeta` writes them; nil without them.
+    static func velocityUnit(_ meta: [String: String]) -> SpectralUnit? {
+        guard let rest = meta["velocity_rest_m"].flatMap(Double.init), rest > 0,
+              let convention = meta["velocity_convention"].flatMap(VelocityConvention.init(rawValue:)),
+              let frame = meta["velocity_frame"], !frame.isEmpty,
+              let offset = meta["velocity_offset_m_s"].flatMap(Double.init) else { return nil }
+        return .velocity(.init(rest: rest, convention: convention, offset: offset, frame: frame))
     }
 
     /// One column of an ECSV header, its unit as both writers write it:

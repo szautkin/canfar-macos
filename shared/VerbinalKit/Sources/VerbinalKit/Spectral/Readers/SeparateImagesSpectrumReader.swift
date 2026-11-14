@@ -51,7 +51,7 @@ struct SeparateImagesSpectrumReader: SpectrumReading {
         guard let unit = SpectralUnitGuess.guess(values: wave, instrument: observation.instrument, telescope: observation.telescope)
         else { return nil }
         let medium = SpectrumHeader.medium(headers)
-        let mediumTaken = SpectrumHeader.takenMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
+        let mediumTaken = SpectrumHeader.measuredMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
         let berv = headers.lazy.compactMap { Double($0.text("BERV") ?? "") }.first { $0.isFinite }
         let frameTaken = berv.map { "as observed — its BERV, \(String(format: "%.3f", $0)) km/s, is not applied" }
         let waveName = waveHDU.header.text("EXTNAME") ?? "Wave\(fibre)"

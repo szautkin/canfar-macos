@@ -38,6 +38,9 @@ enum SpecAxisNames {
     /// A velocity axis in the unit menu: "km/s — radio, LSRK".
     static func menuLabel(_ unit: SpectralUnit) -> String {
         guard let v = unit.velocity else { return unit.label }
+        if let line = v.line {
+            return String(localized: "\(unit.label) — \(convention(v.convention)), \(frame(v.frame)), from \(line)")
+        }
         return String(localized: "\(unit.label) — \(convention(v.convention)), \(frame(v.frame))")
     }
 
@@ -46,9 +49,10 @@ enum SpecAxisNames {
         guard let v = unit.velocity else { return nil }
         let c = PhysicalConstants.codata2018.speedOfLight
         let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...9)).grouping(.never)
-        let rest = v.convention == .radio
+        let place = v.convention == .radio
             ? "\((c / v.rest / 1e9).formatted(f)) GHz"
             : "\((v.rest * 1e9).formatted(f)) nm"
+        let rest = v.line.map { "\($0) (\(place))" } ?? place
         return String(localized: "\(convention(v.convention)), \(frame(v.frame)), from \(rest)")
     }
 

@@ -155,18 +155,50 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         /// Which of its choices puts spectra not yet in a frame in one, and
         /// by which option (plan 59 1.3): what the frame cautions read.
         public let correctsFrames: FrameChoice?
+        /// The wavelengths it can find anything at, when a library bounds
+        /// them (plan 65): a spectrum wholly outside is refused before it is sent.
+        public let reach: Reach?
+        /// The parameter that gives each point's σ when the file has none
+        /// (plan 66: moments' `rms`): set, a missing error column is not said.
+        public let errorsParameter: String?
 
         public init(_ data: DataKind, count: ClosedRange<Int> = 1...1, band: Need = .none, observations: Bool = false,
-                    absoluteAxis: Bool = false, correctsFrames: FrameChoice? = nil) {
+                    absoluteAxis: Bool = false, correctsFrames: FrameChoice? = nil, reach: Reach? = nil,
+                    errorsParameter: String? = nil) {
             self.data = data
             self.count = count
             self.band = band
             self.observations = observations
             self.absoluteAxis = absoluteAxis
             self.correctsFrames = correctsFrames
+            self.reach = reach
+            self.errorsParameter = errorsParameter
         }
 
         public static let oneSpectrum = Inputs(.spectrum)
+    }
+
+    /// What a library-bound analysis can reach: the library's wavelengths at
+    /// rest, in vacuum, stretched by the redshifts it tries — from `leastZ`
+    /// to the value of its parameter `zmax`. Only what can never be compared
+    /// is refused; whether enough is shared stays the recipe's to say.
+    public struct Reach: Sendable, Equatable {
+        /// At rest, vacuum metres.
+        public let rest: ClosedRange<Double>
+        public let leastZ: Double
+        /// The parameter that says the largest redshift tried.
+        public let zmax: String
+
+        public init(rest: ClosedRange<Double>, leastZ: Double, zmax: String) {
+            self.rest = rest
+            self.leastZ = leastZ
+            self.zmax = zmax
+        }
+
+        /// What it reaches, observed, in metres, up to redshift `z`.
+        public func observed(upTo z: Double) -> ClosedRange<Double> {
+            (rest.lowerBound * (1 + leastZ))...(rest.upperBound * (1 + max(z, leastZ)))
+        }
     }
 
     /// The parameter, and its option, by which an analysis corrects each
@@ -218,16 +250,23 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         /// It is itself a σ — the errors' own, the scatter between stretches —
         /// and is said as a σ is: at two figures.
         public let isUncertainty: Bool
+        /// It is a width on the spectral axis — a FWHM — not a place on it.
+        public let isWidth: Bool
 
         public init(_ name: String, _ title: String, _ kind: OutputKind,
-                    perComponent: Bool = false, optional: Bool = false, uncertainty: Bool = false) {
+                    perComponent: Bool = false, optional: Bool = false, uncertainty: Bool = false, width: Bool = false) {
             self.name = name
             self.title = title
             self.kind = kind
             self.perComponent = perComponent
             self.optional = optional
             self.isUncertainty = uncertainty
+            self.isWidth = width
         }
+
+        /// An interval of the axis — a width or a σ — which a velocity axis
+        /// gives as a velocity width at its place, not as a velocity (plan 65).
+        public var isInterval: Bool { isWidth || isUncertainty }
 
         /// The envelope keys it may be given under.
         public var keys: (first: String, pattern: String) {

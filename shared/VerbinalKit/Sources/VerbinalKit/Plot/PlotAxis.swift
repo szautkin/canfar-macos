@@ -107,11 +107,46 @@ public enum PlotRange {
                 kept = segments.indices.filter { (ratios[$0] ?? .infinity) >= floor }
             }
         }
+        // The kept segments' points where they are signal, at full resolution: their extremes, so a line a few
+        // pixels wide is in the range to its core (plan 65: a core at 0.37 fell under the axis the percentiles
+        // gave) — less the points whose σ is far above their segment's (an order's noisy ends) and a pixel that
+        // stands alone (a cosmic ray, a bad pixel).
+        let signal = kept.flatMap { index in
+            signalPoints(segments[index], uncertainties.flatMap { index < $0.count ? $0[index] : nil })
+        }
+        if let low = signal.min(), let high = signal.max() {
+            return padded(low, high, margin: margin)
+        }
         let values = kept.flatMap { index in
             Swift.stride(from: 0, to: segments[index].count, by: stride).map { segments[index][$0] }.filter(\.isFinite)
         }
         guard !values.isEmpty else { return nil }
         return robust(lows: values, highs: values, percentiles: percentiles, margin: margin)
+    }
+
+    /// A segment's values that are signal: finite; with a σ no more than
+    /// `noisiest` times the segment's median σ; and not a pixel alone, far
+    /// from its four neighbours for how far they are from each other.
+    static func signalPoints(_ flux: [Double], _ sigma: [Double]?, noisiest: Double = 3, alone: Double = 5) -> [Double] {
+        let finiteSigma = sigma.flatMap { $0.count == flux.count ? $0 : nil }
+        let typical = finiteSigma.map { values in values.filter { $0.isFinite && $0 > 0 } }.flatMap { $0.isEmpty ? nil : median($0) }
+        return flux.indices.compactMap { index -> Double? in
+            let value = flux[index]
+            guard value.isFinite else { return nil }
+            if let typical, let s = finiteSigma?[index], s.isFinite, s > noisiest * typical { return nil }
+            let neighbours = [index - 2, index - 1, index + 1, index + 2]
+                .filter { flux.indices.contains($0) }.map { flux[$0] }.filter(\.isFinite)
+            guard neighbours.count >= 3, let lowest = neighbours.min(), let highest = neighbours.max() else { return value }
+            return abs(value - median(neighbours)) > alone * (highest - lowest) ? nil : value
+        }
+    }
+
+    /// `low…high` with `margin` of its height on each side; a flat one opened a little.
+    static func padded(_ low: Double, _ high: Double, margin: Double) -> ClosedRange<Double> {
+        var (low, high) = (low, high)
+        if high <= low { let mid = (high + low) / 2, half = max(abs(mid) * 0.05, 1e-30); low = mid - half; high = mid + half }
+        let pad = (high - low) * margin
+        return (low - pad)...(high + pad)
     }
 
     /// The S/N under which a segment is noise, not signal, for the range.
@@ -158,9 +193,6 @@ public enum PlotRange {
         func at(_ values: [Double], _ percent: Double) -> Double {
             values[min(values.count - 1, max(0, Int((percent / 100 * Double(values.count - 1)).rounded())))]
         }
-        var low = at(lo, percentiles.lowerBound), high = at(hi, percentiles.upperBound)
-        if high <= low { let mid = (high + low) / 2, half = max(abs(mid) * 0.05, 1e-30); low = mid - half; high = mid + half }
-        let pad = (high - low) * margin
-        return (low - pad)...(high + pad)
+        return padded(at(lo, percentiles.lowerBound), at(hi, percentiles.upperBound), margin: margin)
     }
 }

@@ -136,6 +136,22 @@ enum AnalysisWarnings {
                 let height = peak.formatted(.number.precision(.fractionLength(2)))
                 return String(localized: "\(source(spectrum)) correlates weakly with the first (peak \(height)): its velocity may mean little.")
             }
+        // Line moments (plan 66 P1).
+        case ("spec_line_moments", "noErrorColumn"):
+            return String(localized: "The spectrum has no error column and no rms was given: the moments come without σ. Give the channel rms.")
+        case ("spec_line_moments", "clipWithoutSigma"):
+            return String(localized: "The clip needs each channel's σ: every channel is used.")
+        case ("spec_line_moments", "lineCut"):
+            return String(localized: "The window's first or last channel is above 3σ: the window cuts the line, and the moments miss its wing. Widen the band.")
+        case ("spec_line_moments", "notDetected"):
+            if let snr = note.number("snr") {
+                let shown = snr.formatted(.number.precision(.fractionLength(1)))
+                return String(localized: "Moment 0 is \(shown)σ: no line is detected at 3σ, and its centroid and dispersion are not given.")
+            }
+        case ("spec_line_moments", "noCentroid"):
+            return String(localized: "Too few channels are above the clip for a centroid.")
+        case ("spec_line_moments", "noDispersion"):
+            return String(localized: "The weighted spread is not positive: the noise in the window's wings outweighs the line. Narrow the band, or set a clip.")
         default:
             break
         }

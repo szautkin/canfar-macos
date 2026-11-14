@@ -32,7 +32,8 @@ struct SpecProjectBar: View {
             HStack(spacing: 6) {
                 Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
                 if let open = store.open {
-                    Text(open.entry.name).font(.callout.bold()).lineLimit(1).truncationMode(.middle)
+                    Text(open.project.title).font(.callout.bold()).lineLimit(1).truncationMode(.middle)
+                        .help(String(localized: "Kept in \(store.location(of: open.entry))"))
                     SpecPlaceBadge(place: open.entry.place)
                 } else {
                     Text("No project").font(.callout).foregroundStyle(.secondary)

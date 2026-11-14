@@ -44,7 +44,7 @@ struct AnalysisRunsSection: View {
                     Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Text("Runs are kept in a project. With none open, a run on CANFAR makes one, named after the spectrum's target.")
+                Text("Runs are kept in a project: create or open one to run an analysis.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("New Project…") { appState.specViewer.newProjectPresented = true }

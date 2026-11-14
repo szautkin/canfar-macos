@@ -64,7 +64,7 @@ struct RowsImageSpectrumReader: SpectrumReading {
             let normalized = group.name.lowercased().hasPrefix("normali")
             let fluxUnit = FluxUnit(kind: .relative, scale: 1, label: normalized ? "normalized" : "relative")
             let detail = "rows \(group.rows.map { String($0 + 1) }.joined(separator: ", ")) (\(group.name))"
-            let mediumTaken = SpectrumHeader.takenMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
+            let mediumTaken = SpectrumHeader.measuredMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
             guard let spectrum = Spectrum1D(spectralUnit: guess.unit, fluxUnit: fluxUnit, medium: medium, segments: segments,
                                             observation: observation,
                                             provenance: .init(reader: name, hdu: hdu.id, detail: detail,

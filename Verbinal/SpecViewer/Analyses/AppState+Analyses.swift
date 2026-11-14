@@ -17,15 +17,12 @@ final class Analyses {
     let environment: ComputeEnvironment
     /// Spec Viewer's Inspector: what the person chose and ran (plan 55 2.6).
     let inspector = AnalysisInspectorModel()
-    /// The project a run is kept in when none is open (D18); nil: none made.
-    var projectForRun: (@MainActor (AnalysisDescriptor, AnalysisRequest) async throws -> SpecProjectStore.Entry?)?
     /// Keeps a run that failed in the open project, marked (plan 59 2.6).
     var keepFailed: (@MainActor (SpecProject.Run) async -> Void)?
 
-    /// A run, and the project made to keep it when none was open.
+    /// A run, as it came back.
     struct Ran: Equatable, Sendable {
         let outcome: AnalysisOutcome
-        var madeProject: SpecProjectStore.Entry?
     }
 
     init(runner: AnalysisRunner, canfar: CanfarEngine, environment: ComputeEnvironment) {
@@ -43,15 +40,12 @@ final class Analyses {
         }
     }
 
-    /// Runs `request`, for the person and the tools alike: a run on CANFAR
-    /// with no project open first gets one (D18), so what it gives is kept.
+    /// Runs `request`, for the person and the tools alike, in the open
+    /// project: a run is never made a project of its own (plan 67 D3, which
+    /// withdrew plan 55 D18) — `analysisRequest` refuses with none open.
     func run(_ request: AnalysisRequest, rerun: Bool) async throws -> Ran {
-        var made: SpecProjectStore.Entry?
-        if let descriptor = runner.catalog[request.analysis], descriptor.engine.kind == .canfar {
-            made = try await projectForRun?(descriptor, request)
-        }
         do throws(AnalysisFailure) {
-            return Ran(outcome: try await runner.run(request, rerun: rerun), madeProject: made)
+            return Ran(outcome: try await runner.run(request, rerun: rerun))
         } catch {
             let failure = error
             // A run that was sent and gave no result is kept in sight, with its request (plan 59 2.6); one stopped
@@ -70,13 +64,6 @@ final class Analyses {
         case .failed, .badResult, .invalidInput: true
         case .cancelled, .blocked, .unknownAnalysis: false
         }
-    }
-
-    /// A made project, as a run's answer says it.
-    nonisolated static func said(made entry: SpecProjectStore.Entry) -> String {
-        entry.place == .storage
-            ? String(localized: "Kept in the new project “\(entry.name)”, in your CANFAR storage.")
-            : String(localized: "Kept in the new project “\(entry.name)”, on this Mac.")
     }
 
     /// A descriptor's English text in the person's language: each is a key
@@ -127,12 +114,6 @@ extension AppState {
         let analyses = Analyses(runner: runner, canfar: canfar, environment: environment)
         analyses.inspector.tasks = tasks
         analyses.keepFailed = { [weak self] entry in await self?.specViewer.projects.keep(failed: entry) }
-        analyses.projectForRun = { [weak self] _, request in
-            guard let self else { return nil }
-            let viewer = self.specViewer
-            let source = viewer.sources.first { $0.identity == request.inputs.first?.identity } ?? viewer.selected
-            return try await viewer.projectForRun(of: source)
-        }
         return analyses
     }
 

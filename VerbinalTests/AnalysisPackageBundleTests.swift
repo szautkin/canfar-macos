@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import VerbinalKit
 import XCTest
 
 /// The analysis package ships in the app as its source, whole (plan 55
@@ -20,5 +21,22 @@ final class AnalysisPackageBundleTests: XCTestCase {
             .compactMap { ($0 as? URL)?.path.replacingOccurrences(of: package.path + "/", with: "") } ?? []
         let strays = everything.filter { $0.contains("__pycache__") || $0.hasSuffix(".pyc") || $0.hasPrefix("tests") }
         XCTAssertEqual(strays, [], "run the package's tests with python3 -B, and keep its tests out of Resources/")
+    }
+
+    /// The template redshift's reach, which refuses before the run (plan 65),
+    /// is its library's rest range and its recipe's least redshift: a
+    /// template added, or LEAST_Z changed, and this says the descriptor is behind.
+    func testTheTemplateRedshiftsReachIsItsLibraryAndItsRecipes() throws {
+        let package = try XCTUnwrap(Bundle.main.url(forResource: "verbinal_analysis", withExtension: nil))
+        struct Index: Decodable { struct Template: Decodable { let rest: [Double] }; let templates: [Template] }
+        let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: package.appendingPathComponent("templates/index.json")))
+        let reach = try XCTUnwrap(SpectrumAnalyses.templateRedshift.inputs.reach)
+        XCTAssertEqual(reach.rest.lowerBound / 1e-10, try XCTUnwrap(index.templates.compactMap(\.rest.first).min()), accuracy: 1e-6)
+        XCTAssertEqual(reach.rest.upperBound / 1e-10, try XCTUnwrap(index.templates.compactMap(\.rest.last).max()), accuracy: 1e-6)
+
+        let recipe = try String(contentsOf: package.appendingPathComponent("recipes/spec_template_redshift.py"), encoding: .utf8)
+        let line = try XCTUnwrap(recipe.split(separator: "\n").first { $0.hasPrefix("LEAST_Z = ") })
+        XCTAssertEqual(Double(line.dropFirst("LEAST_Z = ".count)), reach.leastZ)
+        XCTAssertNotNil(SpectrumAnalyses.templateRedshift.parameter(reach.zmax), "its largest redshift is one of its parameters")
     }
 }

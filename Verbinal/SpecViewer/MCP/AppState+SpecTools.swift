@@ -129,7 +129,11 @@ extension AppState {
             return url
         case (nil, let id?):
             let record = try store.recordForTool(id)
-            guard let name = args.file else { return try Self.resolveAccessibleFileURL(for: record).url }
+            guard let name = args.file else {
+                // The FITS tools' rule (plan 61 T4): seen live, this said observationNotFound instead.
+                try Self.requireMainFile(record)
+                return try Self.resolveAccessibleFileURL(for: record).url
+            }
             guard let file = record.openableFiles.first(where: { $0.name == name }), let url = record.readableURL(of: file) else {
                 throw ToolFailureReason.unknownTarget(Self.noSuchFile(name, in: record))
             }
@@ -209,7 +213,9 @@ extension AppState {
         if let text = args.spectralUnit {
             if Self.isFile(text) { changes.append { model.setSpectralUnit(nil) } } else if let velocity = Self.velocityWords(text) {
                 // A velocity axis, by its words (plan 64): of those the spectrum offers.
-                let offered = source.spectrum.map(SpectralUnit.velocityChoices(for:)) ?? []
+                // As the menu offers them for the source shown, a marked line's too; another's from its file.
+                let offered = source.id == model.selected?.id ? model.velocityChoices
+                    : source.spectrum.map { SpectralUnit.velocityChoices(for: $0) } ?? []
                 guard let unit = offered.first(where: { velocity.matches($0) }) else {
                     return offered.isEmpty ? "\(source.title) offers no velocity axis: its file names no rest, or its wavelengths are in air"
                         : "No velocity axis “\(text)”: \(offered.map(SpecViewSnapshot.velocityName).joined(separator: ", "))"
@@ -220,6 +226,22 @@ extension AppState {
                     return "“\(text)” is no spectral unit: one of \(SpectralUnit.all.map(\.label).joined(separator: ", ")), a velocity axis (get_spec_view's velocityAxes), or \"file\""
                 }
                 changes.append { model.setSpectralUnit(unit) }
+            }
+        }
+        // A velocity axis from a line mark (plan 65), where the unit is set: a range in the
+        // same call is on it (seen live: it was taken in nm). The marks are known once the
+        // source is; one not found puts everything back, below.
+        var velocityRefused: String?
+        if let key = args.velocityFrom {
+            guard args.spectralUnit == nil else { return "velocityFrom and spectralUnit each choose the axis: give one" }
+            changes.append { [specMarks] in
+                let lines = specMarks.list.all.filter { $0.kind == .line }
+                let wanted = key.trimmingCharacters(in: .whitespaces)
+                if let mark = lines.first(where: { $0.id == wanted }) ?? lines.first(where: { $0.text.caseInsensitiveCompare(wanted) == .orderedSame }),
+                   model.useVelocity(from: mark) { return }
+                let names = lines.map { $0.text.isEmpty ? $0.id : "\($0.text) (\($0.id))" }
+                velocityRefused = names.isEmpty ? "\(source.title) has no line mark: mark the line first (annotate_spectrum)"
+                    : "No line mark “\(key)” on \(source.title): \(names.joined(separator: ", "))"
             }
         }
         if let text = args.fluxUnit {
@@ -278,7 +300,7 @@ extension AppState {
         let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, pane: model.detailPane,
                       chosen: source.chosen, part: analyses.inspector.part)
         changes.forEach { $0() }
-        if let step = args.stepMark, specMarks.step(forward: step == "next") == nil {
+        func putBack() {
             model.selectedID = before.selected
             model.choose(before.chosen, of: source.id)
             model.display = before.display
@@ -286,6 +308,13 @@ extension AppState {
             model.detailPane = before.pane
             analyses.inspector.part = before.part
             model.refreshPlot()
+        }
+        if let refused = velocityRefused {
+            putBack()
+            return refused
+        }
+        if let step = args.stepMark, specMarks.step(forward: step == "next") == nil {
+            putBack()
             return model.display.markFilter.isActive || args.markFilter != nil ? "No mark on \(source.title) matches the filter" : "\(source.title) has no marks"
         }
         return nil
@@ -322,7 +351,7 @@ extension AppState {
     }
 
     private func hasSpecViewChange(_ a: SpecViewerTools.SetArgs) -> Bool {
-        [a.spectralUnit, a.fluxUnit, a.zoom, a.stepMark].contains { $0 != nil } || [a.range, a.fluxRange, a.band].contains { $0 != nil }
+        [a.spectralUnit, a.fluxUnit, a.zoom, a.stepMark, a.velocityFrom].contains { $0 != nil } || [a.range, a.fluxRange, a.band].contains { $0 != nil }
             || [a.fit, a.autoFlux, a.clearBand, a.showUncertainty].contains { $0 != nil }
     }
 

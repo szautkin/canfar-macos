@@ -69,6 +69,24 @@ final class AnalysisWarningsTests: XCTestCase {
         }
     }
 
+    /// Plan 66 P1: the moments recipe's warnings are the app's own words —
+    /// the recipe's English word for word, so they can be put in French —
+    /// not its text passed through ("x" here).
+    func testTheMomentsWarningsAreTheAppsOwnWords() {
+        let expected: [(AnalysisEnvelope.Note, String)] = [
+            (note("noErrorColumn", "x"), "The spectrum has no error column and no rms was given: the moments come without σ. Give the channel rms."),
+            (note("clipWithoutSigma", "x"), "The clip needs each channel's σ: every channel is used."),
+            (note("lineCut", "x"), "The window's first or last channel is above 3σ: the window cuts the line, and the moments miss its wing. Widen the band."),
+            (note("notDetected", "x", ["snr": .double(2.4)]),
+             "Moment 0 is 2.4σ: no line is detected at 3σ, and its centroid and dispersion are not given."),
+            (note("noCentroid", "x"), "Too few channels are above the clip for a centroid."),
+            (note("noDispersion", "x"), "The weighted spread is not positive: the noise in the window's wings outweighs the line. Narrow the band, or set a clip."),
+        ]
+        for (warning, english) in expected {
+            XCTAssertEqual(AnalysisWarnings.said(warning, analysis: "spec_line_moments"), english, warning.code)
+        }
+    }
+
     /// Plan 59 2.2 (U3): a warning about one spectrum names it, as the person tells it apart.
     func testAWarningAboutOneSourceNamesIt() {
         let names = ["Betelgeuse · 2012-09-26", "Betelgeuse · 2013-01-02"]

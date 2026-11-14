@@ -123,7 +123,7 @@ struct CreateSpecProjectTool: JSONWriteTool {
           "type": "object",
           "required": ["name"],
           "properties": {
-            "name": { "type": "string", "minLength": 1, "description": "Its name, also its folder's, kept as CANFAR storage takes a name: spaces, accents, / : ; [ ] and the like become _ (\"NGC 6720 North\" is kept as \"NGC_6720_North\"). The proposal says the name kept." },
+            "name": { "type": "string", "minLength": 1, "description": "Its title, kept as typed. Its folder is the title as CANFAR storage takes a name — spaces, accents, / : ; [ ] and the like become _ (\"NGC 6720 North\" in NGC_6720_North) — with the time added when that folder is taken. A title like another project's, whatever its case, is refused, with one offered." },
             "place": { "type": "string", "enum": ["storage", "mac"] }
           },
           "additionalProperties": false
@@ -144,12 +144,13 @@ struct CreateSpecProjectTool: JSONWriteTool {
             place = .storage
         default: throw ToolFailureReason.invalidArgument("place is \"storage\" or \"mac\"")
         }
-        let name = SpecProjectStore.keptName(args.name)
+        // The title as typed (plan 67): its folder is the title as storage takes a name, made by the store.
+        let title = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let where_ = place == .storage ? "in your CANFAR storage" : "on this Mac"
         return try ProposalPlan.encoding(
             kind: "create_spec_project",
-            summary: "Create the Spec Viewer project “\(name)” \(where_), of the spectra open",
-            payload: SpecProjectTools.CreateRequest(name: name, place: place))
+            summary: "Create the Spec Viewer project “\(title)” \(where_), of the spectra open",
+            payload: SpecProjectTools.CreateRequest(name: title, place: place))
     }
 }
 

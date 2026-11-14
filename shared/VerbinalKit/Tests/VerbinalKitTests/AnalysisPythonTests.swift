@@ -50,6 +50,30 @@ final class AnalysisPythonTests: XCTestCase {
         XCTAssertTrue(script.contains(#"{"table": "spectrum.ecsv"}"#))
     }
 
+    /// Plan 66 P1: moments' code is its function on the run's input, with its
+    /// clip, the rms when given, and the seed every recipe takes (the recipe
+    /// test `test_it_takes_the_call_show_code_writes` makes this very call).
+    func testMomentsCodeCallsItsFunctionWithItsValuesAndSeed() throws {
+        let moments = SpectrumAnalyses.lineMoments
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261113-143356-49a9" })
+            .call(for: AnalysisRequest(analysis: moments.id, inputs: [.init(identity: "vos:co.ecsv", name: "co.ecsv")],
+                                       band: .init(lower: 230.531, upper: 230.555, unit: "GHz"),
+                                       parameters: ["clip": .double(3), "rms": .double(0.05)]))
+        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let script = try XCTUnwrap(AnalysisPython.script(moments, run: made, package: ".verbinal/analysis/1.4.3",
+                                                         input: .kept(project: "Verbinal-Analysis/16293-2422")))
+        XCTAssertTrue(script.contains("from verbinal_analysis.recipes import spec_line_moments as recipe"))
+        XCTAssertTrue(script.contains("found = recipe.line_moments(\n    spectrum.x, spectrum.flux, spectrum.sigma,\n    clip=3.0,\n    rms=0.05,\n"),
+                      script)
+        XCTAssertTrue(script.contains(#"    seed="20261113-143356-49a9","#))
+        XCTAssertFalse(script.contains("astropy.units"), "no value on the spectral axis")
+        // Seen live: moments' script said "the spectrum the run fitted" and "the Monte Carlo draws" —
+        // it fits nothing and draws nothing.
+        XCTAssertFalse(script.contains("fitted"), script)
+        XCTAssertTrue(script.contains("# The spectrum the run measured, cut to its band"), script)
+        XCTAssertTrue(script.contains(#"    seed="20261113-143356-49a9",  # its seed: any random draws, as the run drew them"#), script)
+    }
+
     /// A redshift needs the axis in Å and the medium, whatever the spectrum's
     /// own unit: its code as Python hands it them, so it gives the run's z.
     func testAnAnalysisOfAnAbsoluteAxisIsHandedItInAngstroms() throws {

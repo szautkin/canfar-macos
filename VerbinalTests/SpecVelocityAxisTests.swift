@@ -117,6 +117,136 @@ final class SpecVelocityAxisTests: XCTestCase {
         XCTAssertEqual(legend["Velocity"], "radio, LSRK, from 230.538 GHz")
     }
 
+    /// Plan 65: the data written on a velocity axis is a file of its own name
+    /// — "km / s" held a slash a path takes for a folder — and opens again on
+    /// the same axis.
+    func testTheDataWrittenOnAVelocityAxisOpensAgainOnIt() async throws {
+        let model = try await model(try co21())
+        let lsrk = try XCTUnwrap(model.velocityChoices.first)
+        model.setSpectralUnit(lsrk)
+        model.show(-10...30)
+        let table = try SpecExport.table(.view, model: model, marks: [], format: .ecsv, asFile: false)
+        XCTAssertFalse(table.name.contains("/") || table.name.contains(" "), table.name)
+        XCTAssertTrue(table.name.hasSuffix("kms"), table.name)
+        let read = try XCTUnwrap(SpectrumFile.read(data: Data(table.text.utf8), url: URL(fileURLWithPath: "/tmp/\(table.name).ecsv")).first)
+        XCTAssertEqual(read.spectrum.spectralUnit, lsrk)
+        XCTAssertEqual(read.spectrum.segments.first?.count, table.points)
+        // Seen live: it opened again as an unknown medium, as observed, under its file's name.
+        XCTAssertEqual(read.spectrum.medium, .vacuum)
+        XCTAssertEqual(read.spectrum.observation.object, "16293-2422")
+        XCTAssertEqual(read.spectrum.observation.frameCorrection, .init(frame: "barycentric", velocity: -12673.58),
+                       "the frame its wavelengths were already in, which the velocity axis was made from")
+    }
+
+    /// Plan 65: a fit read on a velocity axis gives its centre as a velocity,
+    /// its FWHM as a velocity width and its line flux as K km/s — what a radio
+    /// astronomer reports — beside the values in GHz.
+    func testAFitsResultIsSaidInKmPerSecondOnAVelocityAxis() throws {
+        let state = AppState()
+        let fit = SpectrumAnalyses.fitLineProfile
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "co21", name: "co21.fits", choice: nil)],
+                                      band: .init(lower: 230.53, upper: 230.54, unit: "GHz"))
+        let run = AnalysisRun(call: try state.analyses.runner.call(for: request), cacheKey: nil, startedAt: Date(), finishedAt: Date(),
+                              envelope: AnalysisEnvelope(analysis: fit.id, version: fit.version, values: [
+                                  "centre_1": .init(value: 230.535, sigma: 0.0001, unit: "GHz"),
+                                  "fwhm_1": .init(value: 0.001, sigma: 0.00002, unit: "GHz"),
+                                  "amplitude_1": .init(value: 18, sigma: 0.1, unit: "K"),
+                                  "flux_1": .init(value: 0.019, sigma: 0.0002, unit: "K GHz"),
+                              ]))
+        let lsrk = SpectralUnit.velocity(.init(rest: c / 230.538e9, convention: .radio, offset: 10_380.70, frame: "LSRK"))
+        let rows = AnalysisResultView.velocityRows(run, fit, velocity: lsrk, fluxUnit: "K")
+        let byLabel = Dictionary(uniqueKeysWithValues: rows.map { ($0.label, $0) })
+        XCTAssertEqual(byLabel["Centre"]?.unit, "km/s")
+        XCTAssertTrue(byLabel["Centre"]?.said.hasPrefix("14.28") == true, "3.90 + 10.38: \(rows)")
+        XCTAssertTrue(byLabel["FWHM"]?.said.hasPrefix("1.300") == true, "c·Δν/ν₀: \(rows)")
+        XCTAssertEqual(byLabel["Line flux"]?.unit, "K km/s")
+        XCTAssertTrue(byLabel["Line flux"]?.said.hasPrefix("24.7") == true, "0.019 K GHz × 1300.4: \(rows)")
+        XCTAssertNil(byLabel["Peak above the continuum"], "a flux is no place on the axis")
+    }
+
+    /// Plan 66 P1: moments on JCMT 16293-2422's CO 2–1 (CADC), as the recipe
+    /// gave them — and specutils too, to 1e-13 — read on the LSRK axis: the
+    /// integrated intensity in K km/s, the centroid and dispersion in km/s.
+    func testMomentsAreSaidInKmPerSecondOnAVelocityAxis() throws {
+        let state = AppState()
+        let moments = SpectrumAnalyses.lineMoments
+        let request = AnalysisRequest(analysis: moments.id, inputs: [.init(identity: "co21", name: "co21.fits", choice: nil)],
+                                      band: .init(lower: 230.530612, upper: 230.555181, unit: "GHz"))
+        let run = AnalysisRun(call: try state.analyses.runner.call(for: request), cacheKey: nil, startedAt: Date(), finishedAt: Date(),
+                              envelope: AnalysisEnvelope(analysis: moments.id, version: moments.version, values: [
+                                  "m0": .init(value: 0.100702406, sigma: 5.875e-05, unit: "K GHz"),
+                                  "m1": .init(value: 230.541987459, sigma: 4.18e-06, unit: "GHz"),
+                                  "m2": .init(value: 3.049966008e-03, sigma: 6.02e-06, unit: "GHz"),
+                                  "fwhm": .init(value: 7.18205e-03, sigma: 1.42e-05, unit: "GHz"),
+                                  "peak": .init(value: 20.304, sigma: 0.07, unit: "K"),
+                                  "peakAt": .init(value: 230.5407, sigma: nil, unit: "GHz"),
+                                  "channels": .init(value: 806, sigma: nil, unit: nil),
+                                  "channelsUsed": .init(value: 806, sigma: nil, unit: nil),
+                              ]))
+        let lsrk = SpectralUnit.velocity(.init(rest: c / 230.538e9, convention: .radio, offset: 10_380.882495846167, frame: "LSRK"))
+        let rows = Dictionary(uniqueKeysWithValues: AnalysisResultView.velocityRows(run, moments, velocity: lsrk, fluxUnit: "K")
+            .map { ($0.label, $0) })
+        XCTAssertEqual(rows["Integrated intensity"]?.unit, "K km/s")
+        XCTAssertTrue(rows["Integrated intensity"]?.said.hasPrefix("130.95") == true, "0.1007024 K GHz × c/ν₀: \(rows)")
+        XCTAssertEqual(rows["Centroid"]?.unit, "km/s")
+        XCTAssertTrue(rows["Centroid"]?.said.hasPrefix("5.1956") == true, "c(1 − ν/ν₀) + 10.381: \(rows)")
+        XCTAssertTrue(rows["Dispersion"]?.said.hasPrefix("3.96") == true, "a width: c·Δν/ν₀ = 3.966: \(rows)")
+        XCTAssertTrue(rows["Peak at"]?.said.hasPrefix("6.8697") == true, "a place on the axis, c(1 − ν/ν₀) + 10.381: \(rows)")
+        XCTAssertNil(rows["Peak"], "a flux is no place on the axis")
+        XCTAssertNil(rows["Channels"])
+    }
+
+    /// Plan 65: an air spectrum whose file names no rest — ESPaDOnS's — gets a
+    /// velocity axis from a line the person marks, by the mark's button or an
+    /// assistant's `velocityFrom`; it goes with the spectrum it is of.
+    func testAMarkedLineGivesTheAxisItsVelocities() async throws {
+        let nm = Array(stride(from: 655.5, through: 657.0, by: 0.01))
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: nm, flux: nm.map { 1 - 0.7 * exp(-pow(($0 - 656.28) / 0.05, 2)) }))
+        var o = Spectrum1D.Observation()
+        o.object = "Betelgeuse"
+        o.frameCorrection = .init(frame: "heliocentric", velocity: -24_324)
+        let air = try XCTUnwrap(Spectrum1D(spectralUnit: .nanometres, fluxUnit: .relative, medium: .air, segments: [segment],
+                                           observation: o, provenance: .init(reader: "test", hdu: nil, detail: "")))
+        let state = AppState()
+        let model = state.specViewer
+        model.add(air, id: "b", name: "b", from: URL(fileURLWithPath: "/tmp/b.fits"))
+        model.add(try co21(), id: "c", name: "c", from: URL(fileURLWithPath: "/tmp/c.fits"))
+        model.selectedID = model.sources[0].id
+        for _ in 0..<200 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(model.velocityChoices.isEmpty, "no rest in the file, and air")
+
+        let mark = try XCTUnwrap(state.specMarks.markLine(at: 656.28, text: "Hα"))
+        XCTAssertTrue(model.useVelocity(from: mark))
+        let unit = try XCTUnwrap(model.display.spectralUnit)
+        XCTAssertEqual(SpecAxisNames.menuLabel(unit), "km/s — optical, heliocentric, from Hα")
+        XCTAssertEqual(try XCTUnwrap(SpectralUnit.convert(656.28, from: .nanometres, to: unit)), 0, accuracy: 1e-9)
+        XCTAssertTrue(model.velocityChoices.contains(unit))
+
+        model.selectedID = model.sources[1].id
+        XCTAssertNil(model.display.velocityLine, "the line is of the other spectrum")
+        model.selectedID = model.sources[0].id
+        XCTAssertNil(model.display.spectralUnit)
+
+        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "set_spec_view" })
+        let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let set = await tool.invoke(arguments: Data(#"{"velocityFrom":"hα"}"#.utf8), context: context)
+        guard case .data = set else { return XCTFail("\(set)") }
+        XCTAssertEqual(model.display.spectralUnit?.velocity?.line, "Hα", "an assistant names the line as the person reads it")
+        let none = await tool.invoke(arguments: Data(#"{"velocityFrom":"Hβ"}"#.utf8), context: context)
+        if case .data = none { XCTFail("no such line mark") }
+
+        // Seen live (2026-11-13): with a range in the same call, the range was taken in nm,
+        // before the axis became a velocity, and ±150 km/s showed as −130 803…6 239 km/s.
+        model.setSpectralUnit(nil)
+        let ranged = await tool.invoke(arguments: Data(#"{"velocityFrom":"Hα","range":[-150,150]}"#.utf8), context: context)
+        guard case .data = ranged else { return XCTFail("\(ranged)") }
+        XCTAssertEqual(model.display.spectralUnit?.velocity?.line, "Hα")
+        XCTAssertEqual(model.display.xRange?.lowerBound ?? 0, -150, accuracy: 1e-6, "the range is on the axis the call asked for")
+        XCTAssertEqual(model.display.xRange?.upperBound ?? 0, 150, accuracy: 1e-6)
+        let both = await tool.invoke(arguments: Data(#"{"velocityFrom":"Hα","spectralUnit":"nm"}"#.utf8), context: context)
+        if case .data = both { XCTFail("two axes asked for at once") }
+    }
+
     /// An assistant chooses the axis by its words, and reads which it is.
     func testAnAssistantChoosesTheVelocityAxisByItsWords() async throws {
         let state = AppState()

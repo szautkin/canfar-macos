@@ -41,7 +41,8 @@ source's menu, closes it.
 Some files hold more than one spectrum. An ESPaDOnS product holds four: normalized or not, each with
 or without the automatic wavelength correction. A SPIRou `e` file holds two for each fibre — divided by
 its blaze, the flat view it opens on, and as extracted — the science fibre, AB, first. Its wavelengths
-are taken as vacuum, as SPIRou's pipeline documents, and it is as observed: its BERV is not applied,
+are vacuum, as measured on Gl 251's K I and Al I lines (they agree in vacuum, and would be 82 km/s off in
+air), and it is as observed: its BERV is not applied,
 and **Source** says so. **Spectrum** chooses which one is shown.
 
 ## Projects
@@ -122,6 +123,18 @@ legend gives the rest and the line (`MOLECULE`, `TRANSITI`). Wavelengths in air 
 velocity: against a vacuum rest they would be 82 km/s off. A band chosen, or a centre typed, on a
 velocity axis goes to a run in the spectrum's own unit, and a mark stays on its feature in any unit.
 
+A spectrum whose file names no rest, an optical one most often, gets a velocity axis from a line you mark:
+the gauge button on a line mark in **Marks** shows the axis in km/s from it. The rest is the mark's place
+in the spectrum's own medium, so an air spectrum too; the menu then offers its conventions and frames,
+named "from Hα".
+
+While the axis shows a velocity, a fit's **Result** gives, under its values in the data's unit, what a
+radio astronomer reports: the centre as a velocity, the FWHM and the σs as velocity widths, and the line
+flux as an integrated intensity, such as K km/s.
+
+A table written on a velocity axis says, in its meta (in a CSV, its comments), the rest, convention,
+frame and offset it is from, so it opens again on the same axis.
+
 ## Lines and redshift
 
 **Lines** over the plot lays known lines over the spectrum, from lists kept in Verbinal with their sources
@@ -133,6 +146,9 @@ velocity axis goes to a run in the spectrum's own unit, and a mark stays on its 
 - **Ultraviolet: quasars and hot stars**: Lyα, C IV, C III], Mg II and their neighbours, seen in the
   optical at a quasar's redshift.
 - **Near-infrared hydrogen and helium**: the Paschen and Brackett lines, and helium at 1.083 µm.
+- **Radio: molecules and masers**: CO and its isotopologues, HCO⁺, HCN, HNC, CS, SiO, N₂H⁺ and other
+  dense-gas tracers, [C I] and [C II], H I 21 cm, OH, water and ammonia, and the methanol maser, by their rest
+  frequencies (CDMS and Lovas 2004).
 
 The lines are drawn at the redshift in the **z** field beside the menu: type it, or step it. Each list is
 written in vacuum. A spectrum in air gets air wavelengths (Morton 2000), and **Wavelengths** in the menu
@@ -218,6 +234,14 @@ you choose an image with the runner and stop the session (see [Remote Compute](1
   frames or some corrected and some not, a band left selected that the analysis would not use. Each says
   what it changes in the result, and has its buttons: one changes the form, one changes it and runs, one
   says what the file does not (below). An assistant is given the same list, with the same buttons.
+- **A run that can find nothing waits**, and the reason is under **Run**. One case is a band that holds
+  none of a spectrum's points; the reason gives where the spectrum's points are. The other is a
+  **Template redshift** of a spectrum the templates cannot reach at any redshift tried, such as a radio
+  line. The templates run from the ultraviolet to the near-infrared, stretched up to the **Largest
+  redshift**. An assistant is told the same, before anything is sent.
+- **A run needs a project.** Each run is kept in the project that is open, so **Run** waits until one
+  is: choose **New Project…** or **Open Project** from the project menu. A run never makes a project by
+  itself. An assistant is told the same, with the projects that already hold the spectrum.
 - **Run** stays in sight at the bottom of the pane. While a run goes, it says each step and how long it
   has taken: putting Verbinal's analysis code in your storage, checking the compute image, sending the
   spectra, starting your compute session when it is not up, running, and reading the result. A run that
@@ -264,6 +288,7 @@ zero point would have to be guessed.
 | Analysis | Where it runs | What it does | How | Tool |
 |---|---|---|---|---|
 | **Fit line profile** | On CANFAR | Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ. | astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors, widened by √χ²ᵣ when χ²ᵣ is beyond three times its spread above 1, unless asked otherwise | `spec_fit_line_profile` |
+| **Line moments** | On CANFAR | Measures a line's integrated intensity, centroid and dispersion over a window, without assuming its shape. | Over the band's channels, each as wide as half the distance between its neighbours: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors, or from the rms given | `spec_line_moments` |
 | **Normalize continuum** | On CANFAR | Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it. | scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut | `spec_normalize_continuum` |
 | **Stack epochs** | On CANFAR | Puts several spectra of one source on one grid and combines them. | Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median | `spec_stack_epochs` |
 | **Radial velocity** | On CANFAR | Measures each spectrum's velocity against the first, to see whether a star's velocity changes. | Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors on each spectrum's own pixels, lightly smoothed, each draw prepared and measured as the data, or from the scatter between stretches of the spectrum when that is well beyond them | `spec_radial_velocity` |

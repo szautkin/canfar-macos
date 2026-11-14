@@ -61,4 +61,55 @@ final class SpectrumTableTests: XCTestCase {
         let csv = SpectrumTable.text(source, format: .csv)
         XCTAssertTrue(csv.hasPrefix("wavelength [nm],flux [relative],segment\n"))
     }
+
+    /// Seen live (plan 65, 2026-11-13): Betelgeuse's ESPaDOnS spectrum exported
+    /// as ECSV opened again as "unknown" medium, "taken: observed" frame and
+    /// under its file's name — though its meta says air, heliocentric and
+    /// Betelgeuse. What Verbinal writes of an observation is read back, and
+    /// counted as read from the file.
+    func testWhatAnECSVSaysOfItsObservationIsReadBack() throws {
+        let source = spectrum(segments: [[656.0, 656.1, 656.2]], sigma: true, unit: .nanometres, flux: .relative)
+        let meta = [("object", "HD 39801: \"Betelgeuse\""), ("telescope", "CFHT 3.6m"), ("instrument", "ESPaDOnS"),
+                    ("date_obs", "2012-09-26"), ("resolving_power", "65000"), ("program", "12BC12"),
+                    ("wavelengths", "air"), ("already_corrected", "heliocentric 28,714 km/s"),
+                    ("frame", "heliocentric"), ("frame_velocity", "28714.0")]
+        let read = try XCTUnwrap(TextSpectrumReader().read(text: SpectrumTable.text(source, format: .ecsv, meta: meta))).spectrum
+        XCTAssertEqual(read.observation.object, "HD 39801: \"Betelgeuse\"", "YAML's quoting undone")
+        XCTAssertEqual(read.observation.telescope, "CFHT 3.6m")
+        XCTAssertEqual(read.observation.instrument, "ESPaDOnS")
+        XCTAssertEqual(read.observation.dateObs, "2012-09-26")
+        XCTAssertEqual(read.observation.resolvingPower, 65000)
+        XCTAssertEqual(read.observation.program, "12BC12")
+        XCTAssertEqual(read.medium, .air)
+        XCTAssertEqual(read.observation.frameCorrection, .init(frame: "heliocentric", velocity: 28714))
+        XCTAssertNil(read.provenance.taken[.medium], "read, not taken")
+
+        let analysisInput = try XCTUnwrap(TextSpectrumReader().read(text: SpectrumTable.text(source, format: .ecsv, meta: [("medium", "vacuum")])))
+        XCTAssertEqual(analysisInput.spectrum.medium, .vacuum, "a run's input says it as `medium`")
+        let bare = try XCTUnwrap(TextSpectrumReader().read(text: SpectrumTable.text(source, format: .ecsv)))
+        XCTAssertEqual(bare.spectrum.medium, .unknown, "nothing said, nothing made up")
+        XCTAssertNil(bare.spectrum.observation.frameCorrection)
+    }
+
+    /// Seen live (plan 65, 2026-11-13): Betelgeuse's normalized flux came back
+    /// "relative", "taken, as the file does not say" — and a JCMT spectrum's K
+    /// was written beside its column (`flux_unit_text`), never read. A flux
+    /// with no unit astropy knows is read back by the words written with it.
+    func testAFluxWithoutAnAstropyUnitIsReadBackByItsWords() throws {
+        let kelvin = try XCTUnwrap(FluxUnit.parse("K"))
+        let co = spectrum(segments: [[230.53, 230.54, 230.55]], sigma: true, unit: .gigahertz, flux: kelvin)
+        let temperature = try XCTUnwrap(TextSpectrumReader().read(text: SpectrumTable.text(co, format: .ecsv))).spectrum
+        XCTAssertTrue(temperature.fluxUnit.isTemperature, "\(temperature.fluxUnit)")
+        XCTAssertEqual(temperature.fluxUnitText, "K")
+        XCTAssertEqual(temperature.provenance.assumptions, [], "the file says K")
+
+        let normalized = FluxUnit(kind: .relative, scale: 1, label: "normalized")
+        let star = spectrum(segments: [[656.0, 656.1, 656.2]], sigma: true, unit: .nanometres, flux: normalized)
+        let back = try XCTUnwrap(TextSpectrumReader().read(text: SpectrumTable.text(star, format: .ecsv))).spectrum
+        XCTAssertEqual(back.fluxUnit.label, "normalized")
+        XCTAssertEqual(back.provenance.assumptions, [], "the file says normalized")
+        let plain = try XCTUnwrap(TextSpectrumReader().read(text: SpectrumTable.text(spectrum(segments: [[1, 2, 3]], sigma: false, flux: .relative),
+                                                                                    format: .ecsv))).spectrum
+        XCTAssertEqual(plain.provenance.assumptions, ["the file names no flux unit: shown as relative"], "nothing written: said")
+    }
 }

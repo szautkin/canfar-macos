@@ -87,6 +87,16 @@
         }
       }
     },
+    "%@ covers %@; up to z %@, the templates reach only %@: none can be compared with it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ couvre %@ ; jusqu’à z %@, les gabarits n’atteignent que %@ : aucun ne peut lui être comparé."
+          }
+        }
+      }
+    },
     "%@ does not say whether it is in air or vacuum, and the others do: it is stacked as it is." : {
       "localizations" : {
         "fr" : {
@@ -143,6 +153,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ n’a pas de colonne d’erreur : tous les canaux comptent autant."
+          }
+        }
+      }
+    },
+    "%@ has no error column: give the channel rms, or the moments come without σ." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n'a pas de colonne d'erreur : donnez le rms par canal, ou les moments viennent sans σ."
           }
         }
       }
@@ -253,6 +273,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ — %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "%@ — %@, %@, from %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ — %2$@, %3$@, depuis %4$@"
           }
         }
       }
@@ -900,6 +930,16 @@
         }
       }
     },
+    "Centroid" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centroïde"
+          }
+        }
+      }
+    },
     "Change and Run Again" : {
       "localizations" : {
         "fr" : {
@@ -926,6 +966,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le change dans le formulaire"
+          }
+        }
+      }
+    },
+    "Channel rms" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rms par canal"
+          }
+        }
+      }
+    },
+    "Channels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canaux"
+          }
+        }
+      }
+    },
+    "Channels in moments 1 and 2" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canaux des moments 1 et 2"
+          }
+        }
+      }
+    },
+    "Channels used" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canaux utilisés"
           }
         }
       }
@@ -996,6 +1076,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisir une autre analyse"
+          }
+        }
+      }
+    },
+    "Clip" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuil"
           }
         }
       }
@@ -1160,6 +1250,16 @@
         }
       }
     },
+    "Create or open a project to keep this run in." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créez ou ouvrez un projet où garder cette exécution."
+          }
+        }
+      }
+    },
     "Cubic spline on fixed knots" : {
       "localizations" : {
         "fr" : {
@@ -1210,12 +1310,32 @@
         }
       }
     },
+    "Dispersion" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispersion"
+          }
+        }
+      }
+    },
     "Downloads, on this Mac" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Téléchargements, sur ce Mac"
+          }
+        }
+      }
+    },
+    "Each channel's σ, in the spectrum's own flux unit, when its file has no errors: the scatter of the line-free channels." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le σ de chaque canal, dans l'unité de flux propre au spectre, quand son fichier n'a pas d'erreurs : la dispersion des canaux sans raie."
           }
         }
       }
@@ -1500,6 +1620,16 @@
         }
       }
     },
+    "FWHM of a Gaussian of that dispersion" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FWHM d'une gaussienne de cette dispersion"
+          }
+        }
+      }
+    },
     "FWHM's σ from the errors alone" : {
       "localizations" : {
         "fr" : {
@@ -1640,6 +1770,16 @@
         }
       }
     },
+    "In the spectrum's own unit, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans l’unité propre du spectre, %@"
+          }
+        }
+      }
+    },
     "In your CANFAR storage, %@/runs/%@/run.json" : {
       "localizations" : {
         "fr" : {
@@ -1656,6 +1796,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans votre stockage, tel que cette version de Verbinal l’a. Chaque exécution vérifie chaque fichier d’après son manifeste."
+          }
+        }
+      }
+    },
+    "Integrated intensity" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intensité intégrée"
           }
         }
       }
@@ -1870,22 +2020,12 @@
         }
       }
     },
-    "Kept in the new project “%@”, in your CANFAR storage." : {
+    "Kept in %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conservée dans le nouveau projet « %@ », dans votre stockage CANFAR."
-          }
-        }
-      }
-    },
-    "Kept in the new project “%@”, on this Mac." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conservée dans le nouveau projet « %@ », sur ce Mac."
+            "value" : "Gardé dans %@"
           }
         }
       }
@@ -1970,6 +2110,16 @@
         }
       }
     },
+    "Line moments" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moments de raie"
+          }
+        }
+      }
+    },
     "LINER nucleus (M 81)" : {
       "localizations" : {
         "fr" : {
@@ -2040,6 +2190,16 @@
         }
       }
     },
+    "Measures a line's integrated intensity, centroid and dispersion over a window, without assuming its shape." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesure l'intensité intégrée, le centroïde et la dispersion d'une raie sur une fenêtre, sans présumer de sa forme."
+          }
+        }
+      }
+    },
     "Measures each spectrum's velocity against the first, to see whether a star's velocity changes." : {
       "localizations" : {
         "fr" : {
@@ -2056,6 +2216,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "S/B médian"
+          }
+        }
+      }
+    },
+    "Moment 0 is %@σ: no line is detected at 3σ, and its centroid and dispersion are not given." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le moment 0 est à %@σ : aucune raie n'est détectée à 3σ, et son centroïde et sa dispersion ne sont pas donnés."
+          }
+        }
+      }
+    },
+    "Moments 1 and 2 take only the channels above this many σ; 0 takes them all. Moment 0 always takes them all." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les moments 1 et 2 ne prennent que les canaux au-dessus de ce nombre de σ ; 0 les prend tous. Le moment 0 les prend toujours tous."
           }
         }
       }
@@ -2310,6 +2490,16 @@
         }
       }
     },
+    "On the axis shown: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur l’axe affiché : %@"
+          }
+        }
+      }
+    },
     "On this Mac, in the project “%@”, runs/%@/run.json" : {
       "localizations" : {
         "fr" : {
@@ -2440,12 +2630,42 @@
         }
       }
     },
+    "Over the band's channels, each as wide as half the distance between its neighbours: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors, or from the rms given" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les canaux de la bande, chacun large de la moitié de la distance entre ses voisins : le moment 0 la somme du flux fois la largeur, le moment 1 le centroïde pondéré par le flux et le moment 2 la dispersion pondérée par le flux, ces deux-là éventuellement sur les canaux au-dessus d'un seuil en σ ; chaque σ propagé au premier ordre depuis les erreurs des canaux, ou depuis le rms donné"
+          }
+        }
+      }
+    },
     "Part" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partie"
+          }
+        }
+      }
+    },
+    "Peak" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pic"
+          }
+        }
+      }
+    },
+    "Peak at" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pic à"
           }
         }
       }
@@ -2586,6 +2806,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "radio"
+          }
+        }
+      }
+    },
+    "Radio: molecules and masers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio : molécules et masers"
           }
         }
       }
@@ -2790,12 +3020,12 @@
         }
       }
     },
-    "Runs are kept in a project. With none open, a run on CANFAR makes one, named after the spectrum's target." : {
+    "Runs are kept in a project: create or open one to run an analysis." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les exécutions sont conservées dans un projet. Si aucun n’est ouvert, une exécution sur CANFAR en crée un, nommé d’après la cible du spectre."
+            "value" : "Les exécutions sont gardées dans un projet : créez-en ou ouvrez-en un pour lancer une analyse."
           }
         }
       }
@@ -2806,6 +3036,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "S/B du continuum"
+          }
+        }
+      }
+    },
+    "S/N of the integrated intensity" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S/B de l'intensité intégrée"
           }
         }
       }
@@ -2976,6 +3216,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le résultat"
+          }
+        }
+      }
+    },
+    "Show the axis as velocities from this line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher l’axe en vitesses à partir de cette raie"
           }
         }
       }
@@ -3300,6 +3550,16 @@
         }
       }
     },
+    "The band, %@, holds none of %@'s points, which cover %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bande, %@, ne contient aucun point de %@, qui couvre %@."
+          }
+        }
+      }
+    },
     "The best match is at the edge of the range, z %@: widen it." : {
       "localizations" : {
         "fr" : {
@@ -3336,6 +3596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le meilleur gabarit est faiblement corrélé au spectre (pic %@) : son décalage peut avoir peu de sens."
+          }
+        }
+      }
+    },
+    "The clip needs each channel's σ: every channel is used." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le seuil a besoin du σ de chaque canal : tous les canaux sont utilisés."
           }
         }
       }
@@ -3476,6 +3746,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Celle du premier spectre"
+          }
+        }
+      }
+    },
+    "the marked line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la raie marquée"
           }
         }
       }
@@ -3730,6 +4010,16 @@
         }
       }
     },
+    "The spectrum has no error column and no rms was given: the moments come without σ. Give the channel rms." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le spectre n'a pas de colonne d'erreur et aucun rms n'a été donné : les moments viennent sans σ. Donnez le rms par canal."
+          }
+        }
+      }
+    },
     "The spectrum has no error column: each σ comes from the scatter around the fit, and χ²ᵣ is 1 by construction." : {
       "localizations" : {
         "fr" : {
@@ -3800,22 +4090,52 @@
         }
       }
     },
-    "There is a project “%@” in your CANFAR storage already: one name, one project" : {
+    "The weighted spread is not positive: the noise in the window's wings outweighs the line. Narrow the band, or set a clip." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il y a déjà un projet « %@ » dans votre stockage CANFAR : un nom, un projet"
+            "value" : "L'étendue pondérée n'est pas positive : le bruit des ailes de la fenêtre l'emporte sur la raie. Resserrez la bande, ou fixez un seuil."
           }
         }
       }
     },
-    "There is a project “%@” on this Mac already: one name, one project" : {
+    "The window's first or last channel is above 3σ: the window cuts the line, and the moments miss its wing. Widen the band." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il y a déjà un projet « %@ » sur ce Mac : un nom, un projet"
+            "value" : "Le premier ou le dernier canal de la fenêtre est au-dessus de 3σ : la fenêtre coupe la raie, et les moments manquent son aile. Élargissez la bande."
+          }
+        }
+      }
+    },
+    "There is a project “%@” in your CANFAR storage already: one name, one project. Name it “%@”?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y a déjà un projet « %@ » dans votre stockage CANFAR : un nom, un projet. Le nommer « %@ » ?"
+          }
+        }
+      }
+    },
+    "There is a project “%@” on this Mac already: one name, one project. Name it “%@”?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y a déjà un projet « %@ » sur ce Mac : un nom, un projet. Le nommer « %@ » ?"
+          }
+        }
+      }
+    },
+    "There is a project “%@” there already: one name, one project. Name it “%@”?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y a déjà un projet « %@ » à cet endroit : un nom, un projet. Le nommer « %@ » ?"
           }
         }
       }
@@ -3866,6 +4186,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce flux est %@ : il n’a pas d’unité physique à montrer dans une autre. Un spectre étalonné le peut."
+          }
+        }
+      }
+    },
+    "This project was saved by a newer Verbinal (format %lld): update Verbinal to open it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce projet a été enregistré par un Verbinal plus récent (format %lld) : mettez Verbinal à jour pour l’ouvrir."
           }
         }
       }
@@ -3946,6 +4276,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tokyo, Japon"
+          }
+        }
+      }
+    },
+    "Too few channels are above the clip for a centroid." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop peu de canaux sont au-dessus du seuil pour un centroïde."
           }
         }
       }
@@ -4056,6 +4396,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vitesse"
+          }
+        }
+      }
+    },
+    "Velocity from this line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse à partir de cette raie"
           }
         }
       }
@@ -30606,17 +30956,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thème"
-          }
-        }
-      }
-    },
-    "There is a project “%@” there already" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il y a déjà un projet « %@ » à cet endroit"
           }
         }
       }

@@ -24,15 +24,20 @@ extension AppState {
             guard let read else { throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: file.localPath) }
             return read
         }
-        guard obs.hasMainFile else {
-            let names = obs.openableFiles.map(\.name)
-            guard !names.isEmpty else { throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: obs.localPath) }
-            throw ToolFailureReason.invalidArgument("The record keeps no main file on this Mac; its files here are \(names.joined(separator: ", ")) — name one with `file`.")
-        }
+        try requireMainFile(obs)
         guard let read = try obs.withReadableFile(body) else {
             throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: obs.localPath)
         }
         return read
+    }
+
+    /// Asked for a record's main file: refused, naming the files it has,
+    /// when it keeps none on this Mac but files fetched by name.
+    nonisolated static func requireMainFile(_ obs: DownloadedObservation) throws {
+        guard !obs.hasMainFile else { return }
+        let names = obs.openableFiles.map(\.name)
+        guard !names.isEmpty else { throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: obs.localPath) }
+        throw ToolFailureReason.invalidArgument("The record keeps no main file on this Mac; its files here are \(names.joined(separator: ", ")) — name one with `file`.")
     }
 
     /// No file of that name on this Mac, said with the files the record has.

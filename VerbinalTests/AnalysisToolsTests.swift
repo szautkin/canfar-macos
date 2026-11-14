@@ -77,13 +77,101 @@ final class AnalysisToolsTests: XCTestCase {
             XCTAssertTrue("\(failure)".contains("band"), "\(failure)")
         }
 
-        // Signed out: the analysis cannot run, and nothing is queued.
+        // Signed out: the analysis cannot run, and nothing is queued — in a project (plan 67 D3: none, and that is said first).
+        let project = try await AnalysisInspectorTests.openProject(state)
+        defer { try? FileManager.default.removeItem(at: project) }
         do {
             _ = try await state.prepareAnalysis(fit, ["band": .array([.int(6575), .int(6550)]), "components": .int(2)])
             XCTFail("signed out")
         } catch let failure as ToolFailureReason {
             XCTAssertEqual(failure, .authRequired)
         }
+    }
+
+    /// Seen live (plan 65, 2026-11-13): a band in Å, the unit shown, for a
+    /// spectrum in GHz, and a template redshift of a CO line, were each
+    /// "ready" — the first saying a σ column was missing that is there — and
+    /// would have been refused only on CANFAR. Now refused before anything
+    /// is asked, alike by the tool, by check_analysis and by the form.
+    func testARunThatCanFindNothingIsRefusedBeforeItIsSent() async throws {
+        let state = AppState()
+        let viewer = state.specViewer
+        let radio = folder.appendingPathComponent("co.csv")
+        var text = "frequency [GHz],flux [K],err\n"
+        for step in 0...40 { text += "\(230.5 + Double(step) / 1000),\(step == 20 ? 1.2 : 0.01),0.005\n" }
+        try Data(text.utf8).write(to: radio)
+        let openedRadio = await viewer.open(radio)
+        let co = try XCTUnwrap(openedRadio)
+        let openedHalpha = await viewer.open(try spectrumFile())
+        _ = try XCTUnwrap(openedHalpha)
+        XCTAssertEqual(viewer.shownSpectralUnit, .angstroms, "the Hα spectrum is shown: a band is said in Å")
+        let name = try XCTUnwrap(AppState.openSources(of: .spectrum, in: viewer).first { $0.id == co.id }).said
+
+        let band: JSONValue = .array([.double(230.53), .double(230.545)])
+        let missed = "The band, 230.53–230.545 Å, holds none of \(name)'s points, which cover 230.5–230.54 GHz."
+        let checked = try await state.checkAnalysis(["analysis": .string(fit.id), "source": .string("co.csv"), "band": band])
+        XCTAssertEqual(checked.problems, [missed])
+        XCTAssertFalse(checked.cautions.contains { $0.code == "noErrorColumn" }, "its σ is there: \(checked.cautions)")
+
+        let redshift = SpectrumAnalyses.templateRedshift
+        let unreached = "\(name) covers 230.5–230.54 GHz; up to z 2, the templates reach only 1109.72–31459.5 Å: none can be compared with it."
+        let template = try await state.checkAnalysis(["analysis": .string(redshift.id), "source": .string("co.csv")])
+        XCTAssertEqual(template.problems, [unreached])
+        do {
+            _ = try await state.prepareAnalysis(redshift, ["source": .string("co.csv")])
+            XCTFail("refused")
+        } catch let failure as ToolFailureReason {
+            XCTAssertEqual(failure, .invalidArgument(unreached), "said before signing in is asked for")
+        }
+
+        viewer.selectedID = co.id
+        XCTAssertEqual(AnalysisInspector.refused(redshift, state), unreached, "the form says it under Run, which waits")
+        XCTAssertNil(AnalysisInspector.refused(fit, state))
+    }
+
+    /// Plan 67 D3 (the person, 2026-11-13): "enable Run button only after user
+    /// create a Project". A run no longer makes a project (plan 55 D18,
+    /// withdrawn; seen live it made "16293-2422_2"): with none open, the form
+    /// says so and Run waits, and the tool refuses, naming the projects that
+    /// hold the spectrum — before signing in is asked for.
+    func testARunNeedsAnOpenProjectAndNoneIsMadeForIt() async throws {
+        let state = AppState()
+        let viewer = state.specViewer
+        let normalize = SpectrumAnalyses.normalizeContinuum
+        let url = try spectrumFile()
+        let opened = await viewer.open(url)
+        _ = try XCTUnwrap(opened)
+        XCTAssertNil(viewer.projects.open)
+        XCTAssertEqual(AnalysisInspector.missing(normalize, viewer, state.analyses.inspector, [:]),
+                       "Create or open a project to keep this run in.")
+        let before = viewer.projects.entries.count
+        do {
+            _ = try await state.prepareAnalysis(normalize, [:])
+            XCTFail("refused: no project open")
+        } catch let failure as ToolFailureReason {
+            XCTAssertTrue(failure.message.hasPrefix("No project is open: a run is kept in one"), failure.message)
+        }
+        XCTAssertNil(viewer.projects.open, "none was made")
+        XCTAssertEqual(viewer.projects.entries.count, before)
+
+        // A project that holds it, closed: the refusal names it.
+        let name = "Halpha-\(UUID().uuidString.prefix(6))"
+        try await viewer.createProject(named: name, in: .mac)
+        let entry = try XCTUnwrap(viewer.projects.open?.entry)
+        viewer.closeProject()
+        defer { try? FileManager.default.removeItem(atPath: (viewer.projects.location(of: entry) as NSString).deletingLastPathComponent) }
+        let reopened = await viewer.open(url)   // closing the project closed its spectra
+        _ = try XCTUnwrap(reopened)
+        do {
+            _ = try await state.prepareAnalysis(normalize, [:])
+            XCTFail("refused: no project open")
+        } catch let failure as ToolFailureReason {
+            XCTAssertTrue(failure.message.contains("“\(name)”"), "the project that holds it, named: \(failure.message)")
+        }
+
+        // Opened, with its spectrum, the form has nothing more to ask.
+        _ = try await viewer.openProject(entry) { _ in url }
+        XCTAssertNil(AnalysisInspector.missing(normalize, viewer, state.analyses.inspector, [:]))
     }
 
     func testTheRequestCarriesTheFilesChecksumTheBandInTheUnitShownAndTheParameters() async throws {

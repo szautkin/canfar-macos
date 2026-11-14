@@ -40,12 +40,20 @@ extension SpectralUnit {
     /// frame its axis is in and — when that is barycentric or heliocentric and
     /// its direction is known — in LSRK, the source's frame first when the
     /// file names it. None without a rest, or for wavelengths in air, which
-    /// against a vacuum rest would be 82 km/s off.
-    public static func velocityChoices(for spectrum: Spectrum1D) -> [SpectralUnit] {
+    /// against a vacuum rest would be 82 km/s off. With `line` — one the
+    /// person marked (plan 65) — its place is the rest, in the spectrum's own
+    /// medium, so air spectra too.
+    public static func velocityChoices(for spectrum: Spectrum1D, line: (name: String, metres: Double)? = nil) -> [SpectralUnit] {
         let o = spectrum.observation
         let c = PhysicalConstants.codata2018.speedOfLight
-        guard spectrum.medium != .air, spectrum.spectralUnit.dimension != .velocity,
-              let rest = o.restFrequency.map({ c / $0 }) ?? o.restWavelength else { return [] }
+        guard spectrum.spectralUnit.dimension != .velocity else { return [] }
+        let rest: Double
+        if let line, line.metres > 0 {
+            rest = line.metres
+        } else {
+            guard spectrum.medium != .air, let own = o.restFrequency.map({ c / $0 }) ?? o.restWavelength else { return [] }
+            rest = own
+        }
         let natural: VelocityConvention = spectrum.spectralUnit.dimension == .frequency ? .radio : .optical
         let first = o.velocityConvention.flatMap { $0 == .relativistic ? nil : $0 } ?? natural
         let conventions = [first] + [VelocityConvention.radio, .optical].filter { $0 != first }
@@ -56,7 +64,7 @@ extension SpectralUnit {
             if o.sourceFrame?.uppercased() == "LSRK" { frames.insert(lsrk, at: 0) } else { frames.append(lsrk) }
         }
         return conventions.flatMap { convention in
-            frames.map { .velocity(.init(rest: rest, convention: convention, offset: $0.offset, frame: $0.name)) }
+            frames.map { .velocity(.init(rest: rest, convention: convention, offset: $0.offset, frame: $0.name, line: line?.name)) }
         }
     }
 }

@@ -93,6 +93,13 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertTrue(wrong.text.contains(spectrum.lastPathComponent), wrong.text)
         let alone = try await call(state, "get_fits_spectrum", #"{"file":"x.fits"}"#)
         XCTAssertFalse(alone.ok, "a file of which record?")
+
+        // Seen live (2026-11-13): open_spectrum without `file` answered observationNotFound for
+        // the JCMT record, which is there: it is to say what the FITS tools say.
+        let opened = try await call(state, "open_spectrum", #"{"downloaded_observation_id":"\#(id)"}"#)
+        XCTAssertFalse(opened.ok)
+        XCTAssertTrue(opened.text.contains("no main file") && opened.text.contains(spectrum.lastPathComponent), opened.text)
+        XCTAssertFalse(opened.text.contains("observationNotFound"), opened.text)
     }
 
     /// Plan 61 T4: a JCMT one-pointing cube opened as a 1 × 1 image, which

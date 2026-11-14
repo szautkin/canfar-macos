@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import MCPCore
 import XCTest
 import VerbinalKit
 @testable import Verbinal
@@ -62,7 +63,7 @@ final class SpecProjectTests: XCTestCase {
     }
 
     private func project(_ name: String, sources: [String] = ["a"]) -> SpecProject {
-        SpecProject(name: name, created: Date(timeIntervalSince1970: 1_800_000_000),
+        SpecProject(title: name, created: Date(timeIntervalSince1970: 1_800_000_000),
                     sources: sources.map { .init(id: $0, identity: "vos:spectra/\($0).fits", name: "\($0).fits", choice: "hdu1") })
     }
 
@@ -101,6 +102,135 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertTrue(try SpecProjectFile.merge(base: base, mine: removed, theirs: base).sources.isEmpty, "a removal stands")
     }
 
+    // MARK: - Format 2 (plan 67 3.2)
+
+    private func json(_ file: SpecProjectFile) throws -> [String: JSONValue] {
+        try JSONDecoder().decode([String: JSONValue].self, from: try file.data())
+    }
+
+    /// Written as format 2: an id that never changes, the person's title and
+    /// notes; its references as items any app reads; Spec Viewer's own in
+    /// `apps.spec` — and read back the same.
+    func testTheFileIsFormat2WithItemsAndSpecViewersOwnSection() throws {
+        var p = project("IRAS 16293-2422 CO outflow", sources: ["a"])
+        p.notes = "The CO 2–1 line: its moments and its fits."
+        p.sources[0].kind = .image
+        let file = SpecProjectFile(project: p, rev: 1, device: nil)
+        let object = try json(file)
+        XCTAssertEqual(object["format"], .int(2))
+        XCTAssertEqual(object["title"], .string("IRAS 16293-2422 CO outflow"))
+        XCTAssertEqual(object["notes"], .string("The CO 2–1 line: its moments and its fits."))
+        XCTAssertEqual(object["id"], .string(p.id))
+        XCTAssertNil(object["sources"], "references are items now")
+        guard case .array(let items)? = object["items"], case .object(let item)? = items.first else { return XCTFail("\(object)") }
+        XCTAssertEqual(item["app"], .string("spec"))
+        XCTAssertEqual(item["kind"], .string("image"))
+        XCTAssertEqual(item["identity"], .string("vos:spectra/a.fits"))
+        guard case .object(let apps)? = object["apps"], case .object(let spec)? = apps["spec"] else { return XCTFail("\(object)") }
+        XCTAssertNotNil(spec["view"])
+        XCTAssertNotNil(spec["runs"])
+        XCTAssertEqual(try SpecProjectFile(data: try file.data()), file)
+        XCTAssertEqual(UUID(uuidString: p.id) != nil, true, "a new project's id is a UUID")
+    }
+
+    /// Every project before plan 67 reads as it was — its name its title, an
+    /// id the same on every Mac — and is written as format 2 at its next save.
+    func testAFormat1ProjectReadsAsItWasAndIsWrittenAsFormat2() throws {
+        let old = #"{"created":"2026-11-08T10:00:00Z","format":1,"name":"NGC_6720_North","rev":2,"#
+            + #""sources":[{"id":"a","identity":"vos:a.fits","name":"a.fits","choice":"hdu1","kind":"photometry"}],"#
+            + #""view":{"lineLists":["nebular"],"redshift":0.001},"runs":[]}"#
+        let file = try SpecProjectFile(data: Data(old.utf8))
+        XCTAssertEqual(file.project.title, "NGC_6720_North")
+        XCTAssertEqual(file.project.sources.map(\.identity), ["vos:a.fits"])
+        XCTAssertEqual(file.project.sources.first?.kind, .photometry)
+        XCTAssertEqual(file.project.view.lineLists, ["nebular"])
+        let again = try SpecProjectFile(data: Data(old.utf8))
+        XCTAssertEqual(file.project.id, again.project.id, "the same on every Mac that reads it")
+        let written = try json(file)
+        XCTAssertEqual(written["format"], .int(2))
+        XCTAssertNil(written["sources"])
+        XCTAssertEqual(try SpecProjectFile(data: try file.data()).project.sources, file.project.sources)
+    }
+
+    /// What a newer Verbinal wrote is kept as it was — its own keys, another
+    /// app's section, another app's items, an item's new key — and a newer
+    /// format is refused, so it is never written over.
+    func testWhatANewerVerbinalWroteIsKeptAndANewerFormatIsNeverWrittenOver() throws {
+        let newer = #"{"format":2,"id":"7C1D2E3F-0000-4000-8000-000000000001","title":"M57","created":"2026-11-13T10:00:00Z","rev":4,"#
+            + #""colour":"teal","#
+            + #""items":[{"id":"a","app":"spec","kind":"spectrum","identity":"vos:a.fits","name":"a.fits","choice":"hdu1","#
+            + #""places":{"storage":"Verbinal-Results/research/a.fits"}},"#
+            + #"{"id":"f","app":"fits","kind":"image","identity":"vos:f.fits","name":"f.fits"}],"#
+            + #""apps":{"spec":{"view":{"lineLists":[],"redshift":0},"runs":[],"pinned":true},"fits":{"tabs":["f"]}}}"#
+        let file = try SpecProjectFile(data: Data(newer.utf8))
+        XCTAssertEqual(file.project.sources.map(\.id), ["a"], "Spec Viewer's own items")
+        let again = try json(file)
+        XCTAssertEqual(again["colour"], .string("teal"))
+        guard case .array(let items)? = again["items"], case .object(let apps)? = again["apps"] else { return XCTFail("\(again)") }
+        XCTAssertEqual(items.count, 2, "the FITS item kept")
+        XCTAssertTrue(items.contains { if case .object(let item) = $0 { item["places"] != nil } else { false } }, "an item's new key kept")
+        XCTAssertEqual(apps["fits"], .object(["tabs": .array([.string("f")])]))
+        guard case .object(let spec)? = apps["spec"] else { return XCTFail("\(apps)") }
+        XCTAssertEqual(spec["pinned"], .bool(true), "a new key of Spec Viewer's own section kept")
+
+        let future = newer.replacingOccurrences(of: #""format":2"#, with: #""format":3"#)
+        XCTAssertThrowsError(try SpecProjectFile(data: Data(future.utf8))) { error in
+            XCTAssertEqual(error as? SpecProjectFile.Newer, SpecProjectFile.Newer(format: 3))
+        }
+    }
+
+    /// Another Mac's newer Verbinal saved the project in a format this one
+    /// cannot read: a save here never writes over it, and says why — not
+    /// that storage cannot be reached.
+    func testASaveNeverWritesOverANewerFormatAndSaysWhy() async throws {
+        let remote = FakeStorage()
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { true })
+        await store.refresh()
+        try await store.create(project("M57"), in: .storage)
+        let path = StorageProjectPlace.path("M57")
+        let newer = Data(#"{"format":3,"rev":9,"title":"M57","created":"2026-11-13T10:00:00Z"}"#.utf8)
+        await remote.put(newer, path)
+        var changed = try XCTUnwrap(store.open?.project)
+        changed.notes = "changed here"
+        await store.save(changed)
+        let there = await remote.file(path)
+        XCTAssertEqual(there, newer, "never written over")
+        guard case .failed(let why) = store.status else { return XCTFail("\(store.status)") }
+        XCTAssertTrue(why.contains("newer Verbinal"), why)
+    }
+
+    /// Plan 67 D6 (the person: "force uniquness, timestamp?"): a title is one
+    /// project's — the same as storage writes it, whatever its case — and a
+    /// taken one is refused with one offered; a folder already taken some
+    /// other way (a project whose title differs from its folder, or another
+    /// Mac making one at once) takes the time, never a number.
+    func testATitleIsOneProjectsAndATakenFolderTakesTheTime() async throws {
+        let store = store()
+        try await store.create(project("M57"), in: .mac)
+        XCTAssertEqual(store.open?.entry.name, "M57")
+        store.close()
+        do {
+            try await store.create(project("m57 "), in: .mac)
+            XCTFail("the same title, in another case")
+        } catch {
+            // The person's own date — seen live at 19:25 MST, a UTC date offered tomorrow's.
+            let today = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+            XCTAssertTrue(Problem(error).message.contains("“m57 \(today)”"), "one offered: \(Problem(error).message)")
+        }
+
+        // A folder "M31" holding "Andromeda": the title M31 is free, its folder is not.
+        let mac = MacProjectPlace(root: folder.appendingPathComponent("mac"))
+        try await mac.write(try SpecProjectFile(project: project("Andromeda"), rev: 1, device: nil).data(), "M31")
+        try await store.create(project("M31"), in: .mac)
+        let made = try XCTUnwrap(store.open)
+        XCTAssertEqual(made.project.title, "M31")
+        XCTAssertNotNil(made.entry.name.range(of: #"^M31_\d{8}-\d{6}$"#, options: .regularExpression), made.entry.name)
+        let read = try await mac.read("M31")
+        let andromeda = try XCTUnwrap(read)
+        XCTAssertEqual(try SpecProjectFile(data: andromeda).project.title, "Andromeda", "never written over")
+    }
+
     // MARK: - Where projects go
 
     func testWithoutStorageProjectsAreKeptOnThisMacAndItIsSaid() async throws {
@@ -131,7 +261,7 @@ final class SpecProjectTests: XCTestCase {
 
         try await store.create(project("On the Mac"), in: .mac)
         XCTAssertEqual(store.open?.entry, .init(name: "On_the_Mac", place: .mac), "kept as storage takes a name, here too")
-        XCTAssertEqual(store.open?.project.name, "On_the_Mac")
+        XCTAssertEqual(store.open?.project.title, "On the Mac", "the title as typed; only its folder is as storage takes it (plan 67)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/On_the_Mac/project.json").path))
         XCTAssertEqual(store.entries.map(\.name), ["On_the_Mac"])
         XCTAssertEqual(SpecProjectStore.keptName("a/b"), "a_b")
@@ -264,7 +394,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"])
         XCTAssertEqual(model.display.redshift, 0.01)
         XCTAssertEqual(model.display.lineLists, ["nebular"])
-        XCTAssertEqual(model.projectSnapshot(name: "Two stars", created: Date()).sources.map(\.name), ["a.csv", "b.csv"],
+        XCTAssertEqual(model.projectSnapshot(of: SpecProject(title: "Two stars", created: Date())).sources.map(\.name), ["a.csv", "b.csv"],
                        "the missing one stays in it")
     }
 
@@ -349,15 +479,18 @@ final class SpecProjectTests: XCTestCase {
         let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
             .first { $0.kind == "create_spec_project" } as? any ResultReportingApplier)
         let extra = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal(inStorage)))
-        let path = StorageProjectPlace.path(request.name)
+        // The title as typed; its folder as storage takes a name (plan 67; seen live, the tool gave the folder's form as the title).
+        let path = StorageProjectPlace.path(SpecProjectStore.keptName(request.name))
         XCTAssertEqual(extra.note, "Written to your CANFAR storage at \(path)")
         XCTAssertNil(extra.file, "not a file on this Mac")
         let written = try await stored(remote, path)
+        XCTAssertEqual(written.project.title, request.name)
+        XCTAssertTrue(request.name.contains(" "), request.name)
         XCTAssertEqual(written.project.sources.map(\.name), ["a.csv"])
 
         let open = try await call(state, "list_spec_projects", "{}")
         let shown = try XCTUnwrap(open.body["open"] as? [String: Any], open.text)
-        XCTAssertEqual(shown["name"] as? String, request.name)
+        XCTAssertEqual(shown["name"] as? String, SpecProjectStore.keptName(request.name), "its folder")
         XCTAssertEqual(shown["location"] as? String, path)
         XCTAssertEqual(shown["sources"] as? [String], ["a.csv"])
     }
@@ -437,7 +570,7 @@ final class SpecProjectTests: XCTestCase {
 
         try await store.copyToStorage("NGC 6720 North")
         let copied = try await stored(remote, StorageProjectPlace.path("NGC_6720_North"))
-        XCTAssertEqual(copied.project.name, "NGC_6720_North")
+        XCTAssertEqual(copied.project.title, "NGC 6720 North", "the title as it was; the folder as storage takes it (plan 67)")
         XCTAssertEqual(copied.project.sources.map(\.name), ["a.fits"])
         XCTAssertEqual(store.open?.entry, .init(name: "NGC_6720_North", place: .storage), "opened from storage, as kept")
         XCTAssertEqual(store.macCopyOfOpen, .init(name: "NGC 6720 North", place: .mac), "its copy on this Mac, found by its kept name")
@@ -486,42 +619,6 @@ final class SpecProjectTests: XCTestCase {
             try await store.create(project("ngc_6720_north"), in: .mac)
             XCTFail("in storage already, in any case")
         } catch {}
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
-        let opened = await model.open(try spectrumFile("ring.csv"))
-        let source = try XCTUnwrap(opened)
-        let made = try await model.projectForRun(of: source)
-        XCTAssertEqual(made?.name, "ring", "named after its file")
-        model.projects.close()
-        XCTAssertEqual(SpecViewerModel.runProjectName("NGC 6720 North", taken: store.entries.map { SpecProjectStore.keptName($0.name) }),
-                       "NGC_6720_North_2", "taken in either place")
-    }
-
-    /// Seen live, 2026-11-10: a run's project went to this Mac because the
-    /// storage's answer was still to come, while the run itself worked on
-    /// CANFAR. It waits for the answer a little, and goes to storage.
-    func testARunsProjectWaitsForTheStorageAnswerAndGoesThere() async throws {
-        let answer = StorageAnswer()
-        let store = store()
-        store.signedIn(remote: FakeStorage(), hasStorage: { answer.value })
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
-        let opened = await model.open(try spectrumFile("epoch.csv"))
-        let source = try XCTUnwrap(opened)
-        XCTAssertEqual(store.storage, .checking)
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            answer.value = true
-        }
-        let made = try await model.projectForRun(of: source)
-        XCTAssertEqual(made?.place, .storage, "storage first, once it answered")
-        store.close()
-
-        // No answer within the wait: this Mac, as before, said by its badge.
-        let silent = self.store()
-        silent.signedIn(remote: FakeStorage(), hasStorage: { nil })
-        let started = ContinuousClock.now
-        await silent.storageAnswer(within: .milliseconds(400))
-        XCTAssertGreaterThanOrEqual(ContinuousClock.now - started, .milliseconds(400))
-        XCTAssertEqual(silent.defaultPlace, .mac)
     }
 
     func testAnAssistantsCopyAddsToStorageAndItsRemovalWaitsAsARemoval() async throws {

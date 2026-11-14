@@ -170,8 +170,6 @@ struct AnalysisResultView: View {
     @Environment(AppState.self) private var appState
     let run: AnalysisRun
     let descriptor: AnalysisDescriptor
-    /// The project this run made to be kept in, when none was open (D18).
-    var madeProject: SpecProjectStore.Entry?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -192,12 +190,6 @@ struct AnalysisResultView: View {
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
             AnalysisResultOf(run: run, descriptor: descriptor, names: names)
-            if let madeProject {
-                Label(Analyses.said(made: madeProject), systemImage: "folder.badge.plus")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             // Its author, as the run keeps it: an assistant's run says so whenever it is shown (2026-11-12).
             if run.by == .assistant || (appState.analyses.inspector.shownByAssistant && appState.analyses.inspector.shown?.id == run.id) {
                 Label { Text("Run by an assistant") } icon: { Image.agentRobot.foregroundStyle(.tint) }
@@ -330,12 +322,27 @@ struct AnalysisResultView: View {
     /// by it ("Velocity · Betelgeuse · 2013-01-02"), from `names`.
     static func rows(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor,
                      names: [String] = []) -> [(label: String, measured: AnalysisEnvelope.Measured, said: String)] {
+        labelled(run, descriptor, names: names).map { ($0.label, $0.measured, said($0.measured, as: $0.output)) }
+    }
+
+    /// Each value with its key, its output and its label — the one rule
+    /// the values and their velocity rows are labelled by (plan 65).
+    struct Labelled {
+        let key: String
+        let output: AnalysisDescriptor.Output?
+        let label: String
+        let measured: AnalysisEnvelope.Measured
+        /// Its component's number ("2" of `fwhm_2`); nil for a value of the whole.
+        let component: String?
+    }
+
+    static func labelled(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor, names: [String] = []) -> [Labelled] {
         let keys = AnalysisResultTable.keys(run, descriptor)
         let perComponent = descriptor.outputs.filter(\.perComponent)
         let components = Set(keys.compactMap { key in
             perComponent.contains { key.hasPrefix($0.name + "_") } ? key.split(separator: "_").last.map(String.init) : nil
         })
-        return keys.compactMap { key -> (label: String, measured: AnalysisEnvelope.Measured, said: String)? in
+        return keys.compactMap { key -> Labelled? in
             guard let measured = run.envelope.values[key] else { return nil }
             if let output = perComponent.first(where: { key.hasPrefix($0.name + "_") }) {
                 let index = String(key.dropFirst(output.name.count + 1))
@@ -347,10 +354,37 @@ struct AnalysisResultView: View {
                 } else {
                     label = components.count > 1 ? "\(title) \(index)" : title
                 }
-                return (label, measured, said(measured, as: output))
+                return Labelled(key: key, output: output, label: label, measured: measured, component: index)
             }
             let output = descriptor.outputs.first { $0.name == key }
-            return (output.map { Analyses.said($0.title) } ?? key, measured, said(measured, as: output))
+            return Labelled(key: key, output: output, label: output.map { Analyses.said($0.title) } ?? key, measured: measured, component: nil)
+        }
+    }
+
+    /// The run's places, widths and line fluxes on the velocity axis shown
+    /// (plan 65): a centre as a velocity, a FWHM and a σ as velocity widths at
+    /// their component's centre, a line flux ∫F dx as ∫F dv in `fluxUnit` km/s.
+    static func velocityRows(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor, velocity: SpectralUnit,
+                             fluxUnit: String, names: [String] = []) -> [(label: String, said: String, unit: String)] {
+        let all = labelled(run, descriptor, names: names)
+        // A component's place: its first value on the axis that is a place, not an interval.
+        func place(of component: String?) -> (value: Double, unit: SpectralUnit)? {
+            all.lazy.compactMap { item -> (Double, SpectralUnit)? in
+                guard item.component == component, let output = item.output, case .value(.spectral) = output.kind, !output.isInterval,
+                      let unit = item.measured.unit.flatMap(SpectralUnit.parse) else { return nil }
+                return (item.measured.value, unit)
+            }.first
+        }
+        return all.compactMap { item in
+            guard let output = item.output, case .value(let kind) = output.kind, kind == .spectral || kind == .lineFlux else { return nil }
+            let interval = output.isInterval || kind == .lineFlux
+            let at = place(of: item.component)
+            guard let unit = kind == .spectral ? item.measured.unit.flatMap(SpectralUnit.parse) ?? at?.unit : at?.unit,
+                  let converted = VelocityValues.converted(item.measured.value, sigma: item.measured.sigma,
+                                                           as: interval ? .interval : .position, at: at?.value,
+                                                           from: unit, to: velocity) else { return nil }
+            let measured = AnalysisEnvelope.Measured(value: converted.value, sigma: converted.sigma, unit: "km/s")
+            return (item.label, said(measured, as: output), kind == .lineFlux ? "\(fluxUnit) km/s" : "km/s")
         }
     }
 
@@ -375,6 +409,21 @@ struct AnalysisResultView: View {
 
     private var values: some View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
+            // On a velocity axis, what a radio astronomer reports comes first: the axis they read
+            // (plan 65; seen live, it came after eighteen rows in GHz). The data's own unit follows.
+            if let (unit, rows) = velocity, !rows.isEmpty {
+                heading(String(localized: "On the axis shown: \(SpecAxisNames.menuLabel(unit))"), first: true)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        Text(row.label).foregroundStyle(.secondary)
+                        Text(row.said).monospacedDigit().textSelection(.enabled)
+                        Text(row.unit).foregroundStyle(.secondary)
+                    }
+                }
+                if let own = appState.specViewer.selected?.spectrum?.spectralUnit.label {
+                    heading(String(localized: "In the spectrum's own unit, \(own)"), first: false)
+                }
+            }
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 GridRow {
                     Text(row.label).foregroundStyle(.secondary)
@@ -394,6 +443,22 @@ struct AnalysisResultView: View {
             }
         }
         .font(.callout)
+    }
+
+    /// A caption over a block of the values, the whole width.
+    private func heading(_ text: String, first: Bool) -> some View {
+        GridRow {
+            Text(text).font(.caption).foregroundStyle(.secondary).gridCellColumns(3).padding(.top, first ? 0 : 6)
+        }
+    }
+
+    /// The run's values on the velocity axis shown, when the axis is one and
+    /// the run is of the spectrum shown.
+    private var velocity: (SpectralUnit, [(label: String, said: String, unit: String)])? {
+        let viewer = appState.specViewer
+        guard let unit = viewer.shownSpectralUnit, unit.dimension == .velocity, let spectrum = viewer.selected,
+              run.inputs.first?.identity == spectrum.identity else { return nil }
+        return (unit, Self.velocityRows(run, descriptor, velocity: unit, fluxUnit: spectrum.spectrum?.fluxUnit.label ?? "", names: names))
     }
 
     @ViewBuilder

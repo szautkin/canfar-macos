@@ -25,6 +25,8 @@ struct SpecMarksSection: View {
     let step: (Bool) -> Void
     let rename: (String, String) -> Void
     let remove: (String) -> Void
+    /// Shows the axis as velocities from a line mark (plan 65).
+    var velocity: (Mark) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -44,7 +46,8 @@ struct SpecMarksSection: View {
             }
             ForEach(list.shown) { mark in
                 SpecMarkRow(mark: mark, detail: SpectralMarks.detail(mark, in: unit), selected: mark.id == selected,
-                            select: { select(mark.id) }, rename: { rename(mark.id, $0) }, remove: { remove(mark.id) })
+                            select: { select(mark.id) }, rename: { rename(mark.id, $0) }, remove: { remove(mark.id) },
+                            velocity: mark.kind == .line ? { velocity(mark) } : nil)
                     .id(mark.id)
             }
             if !elsewhere.isEmpty { elsewhereList }
@@ -151,6 +154,8 @@ private struct SpecMarkRow: View {
     let select: () -> Void
     let rename: (String) -> Void
     let remove: () -> Void
+    /// A line mark's: show the axis as velocities from it (plan 65).
+    let velocity: (() -> Void)?
     @State private var text = ""
 
     var body: some View {
@@ -167,6 +172,13 @@ private struct SpecMarkRow: View {
                 Text(detail).font(.caption2).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
+            if let velocity {
+                Button(action: velocity) { Image(systemName: "gauge.with.dots.needle.33percent").hitArea() }
+                    .buttonStyle(.borderless)
+                    .help(Text("Show the axis as velocities from this line"))
+                    .accessibilityLabel(Text("Velocity from this line"))
+                    .pointable("spec.marks.velocity.\(mark.id)")
+            }
             Button(role: .destructive, action: remove) { Image(systemName: "trash").hitArea() }
                 .buttonStyle(.borderless)
                 .help(Text("Delete the mark (⌘Z takes it back)"))

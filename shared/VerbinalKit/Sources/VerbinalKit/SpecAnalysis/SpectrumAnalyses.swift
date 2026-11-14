@@ -44,7 +44,7 @@ public enum SpectrumAnalyses {
         ],
         outputs: [
             .init("centre", "Centre", .value(.spectral), perComponent: true),
-            .init("fwhm", "FWHM", .value(.spectral), perComponent: true),
+            .init("fwhm", "FWHM", .value(.spectral), perComponent: true, width: true),
             .init("amplitude", "Peak above the continuum", .value(.flux), perComponent: true),
             .init("flux", "Line flux", .value(.lineFlux), perComponent: true),
             .init("centreErrorSigma", "Centre's σ from the errors alone", .value(.spectral), perComponent: true, optional: true, uncertainty: true),
@@ -59,6 +59,41 @@ public enum SpectrumAnalyses {
         ],
         usualSeconds: 5...20,
         cautions: [.noErrorColumn], telling: "centre_1", overlay: "model")
+
+    /// `spec_line_moments`: a line's integrated intensity, centroid and
+    /// dispersion over the band, without a model, on CANFAR (plan 66 P1) —
+    /// what a radio astronomer reports, said in K km/s on a velocity axis.
+    public static let lineMoments = AnalysisDescriptor(
+        id: "spec_line_moments",
+        version: "1.0.0",
+        title: "Line moments",
+        summary: "Measures a line's integrated intensity, centroid and dispersion over a window, without assuming its shape.",
+        method: "Over the band's channels, each as wide as half the distance between its neighbours: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors, or from the rms given",
+        area: .spectrum,
+        engine: .canfar(needs: ["numpy", "astropy"], runs: .session, calls: "line_moments"),
+        inputs: .init(.spectrum, band: .required, errorsParameter: "rms"),
+        parameters: [
+            .init("clip", "Clip", .number(unit: .none, range: 0...10, default: 0),
+                  help: "Moments 1 and 2 take only the channels above this many σ; 0 takes them all. Moment 0 always takes them all."),
+            .init("rms", "Channel rms", .number(unit: .none, range: nil, default: nil),
+                  help: "Each channel's σ, in the spectrum's own flux unit, when its file has no errors: the scatter of the line-free channels.",
+                  optional: true),
+        ],
+        outputs: [
+            .init("m0", "Integrated intensity", .value(.lineFlux)),
+            .init("m1", "Centroid", .value(.spectral), optional: true),
+            .init("m2", "Dispersion", .value(.spectral), optional: true, width: true),
+            .init("fwhm", "FWHM of a Gaussian of that dispersion", .value(.spectral), optional: true, width: true),
+            .init("peak", "Peak", .value(.flux)),
+            .init("peakAt", "Peak at", .value(.spectral)),
+            .init("snr", "S/N of the integrated intensity", .value(.none), optional: true),
+            .init("channels", "Channels", .value(.none)),
+            .init("channelsUsed", "Channels in moments 1 and 2", .value(.none)),
+            .init("flux", "Flux", .series),
+            .init("used", "Channels used", .series),
+        ],
+        usualSeconds: 3...15,
+        cautions: [.noErrorColumn], telling: "m0")
 
     /// `spec_normalize_continuum`: the continuum under a spectrum, the lines
     /// left out, and the spectrum divided by it, on CANFAR.
@@ -185,7 +220,9 @@ public enum SpectrumAnalyses {
         method: "The spectrum and a small library of real spectra from CADC on one logarithmic grid, continua taken off and strong lines softened; each template's best amplitude fitted at every redshift, weighted by the spectrum's σ; σ from the fit's curvature, or from the scatter between stretches of the spectrum when that is well beyond it, with the library's own 250 km/s added",
         area: .spectrum,
         engine: .canfar(needs: ["numpy", "scipy", "astropy"], runs: .session, calls: "template_redshift"),
-        inputs: .init(.spectrum, band: .optional, absoluteAxis: true),
+        // The library's rest range (templates/index.json) and the recipe's LEAST_Z; a test holds both to them.
+        inputs: .init(.spectrum, band: .optional, absoluteAxis: true,
+                      reach: .init(rest: 1115.3e-10...10486.5e-10, leastZ: -0.005, zmax: "zmax")),
         parameters: [
             .init("templates", "Templates",
                   .choice([.init("all", "All"), .init("galaxy", "Galaxies"), .init("quasar", "Quasars and broad-line AGN"),

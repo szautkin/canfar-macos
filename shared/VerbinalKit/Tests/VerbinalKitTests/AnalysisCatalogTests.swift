@@ -124,6 +124,16 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertEqual(width.checked(nil), .failure(.missing))
         XCTAssertEqual(width.checked(.int(20)), .success(.double(20)))
         XCTAssertEqual(width.schemaProperty.objectValue?["description"], .string("W. In km/s."))
+
+        // Plan 66 P1: an optional number, moments' rms, is neither required nor defaulted:
+        // given nothing, nothing — as found by the first moments test, which was refused without it.
+        let rms = SpectrumAnalyses.lineMoments.parameter("rms")!
+        XCTAssertFalse(rms.isRequired)
+        XCTAssertEqual(rms.checked(nil), .success(.null))
+        XCTAssertEqual(rms.checked(.double(0.05)), .success(.double(0.05)))
+        XCTAssertNoThrow(try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "r" })
+            .call(for: AnalysisRequest(analysis: "spec_line_moments", inputs: [.init(identity: "vos:co.ecsv", name: "co.ecsv")],
+                                       band: .init(lower: 230.531, upper: 230.555, unit: "GHz"))))
     }
 
     /// An output that is itself a σ says so, and is said at two figures
