@@ -32,7 +32,7 @@ from ..frames import OBSERVED, air_to_vacuum, correction, media, shifted
 from ..known_answers import case
 
 ANALYSIS = "spec_stack_epochs"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 COMBINES = ("mean", "median")
@@ -75,6 +75,15 @@ def run(request, workdir):
         for name in ["flux", "uncertainty"] + [f"epoch_{i}" for i in range(1, len(found["epochs"]) + 1)]:
             if name in table.colnames and first.flux_unit is not None:
                 table[name].unit = first.flux_unit
+        # What its epochs all are goes with it (plan 66 piece 0), in the medium and frame it put them in:
+        # vacuum when both were there; the frame it put them all in, when it corrected them.
+        table.meta.update(inputs.carried(sources))
+        _, both = media([source.observation for source in sources])
+        if both:
+            table.meta["medium"] = "vacuum"
+        in_one = set(found["frames"])
+        if len(in_one) == 1 and OBSERVED not in in_one:
+            table.meta["frame"] = in_one.pop()
         table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
                            "sources": [source.name for source in sources], "scales": found["scales"],
                            "corrections_kms": found["corrections"], "frames": found["frames"],

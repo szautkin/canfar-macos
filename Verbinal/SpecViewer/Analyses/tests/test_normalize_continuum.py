@@ -34,12 +34,15 @@ def gaussian(x, depth, centre, sigma):
     return depth * numpy.exp(-0.5 * ((x - centre) / sigma) ** 2)
 
 
-def table_text(x, flux, sigma=None):
+def table_text(x, flux, sigma=None, meta=None):
     lines = ["# %ECSV 1.0", "# ---", "# datatype:",
              "# - {name: wavelength, unit: Angstrom, datatype: float64}",
              "# - {name: flux, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}"]
     if sigma is not None:
         lines.append("# - {name: uncertainty, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}")
+    # What the app says of the source, as it writes it (``Observation.described``).
+    if meta:
+        lines += ["# meta:"] + [f"#   {key}: {value}" for key, value in meta.items()]
     lines += ["# schema: astropy-2.0", "wavelength flux" + (" uncertainty" if sigma is not None else "")]
     for index, (a, b) in enumerate(zip(x, flux)):
         lines.append(f"{float(a)!r} {float(b)!r}" + (f" {float(sigma[index])!r}" if sigma is not None else ""))
@@ -137,6 +140,26 @@ class NormalizeContinuumTests(unittest.TestCase):
                 self.assertIn(column, table.colnames)
             self.assertEqual(str(table["continuum"].unit), str(table["flux"].unit))
             self.assertEqual(table.meta["parameters"]["spacing"], 100)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def test_the_normalized_spectrum_carries_what_its_source_is(self):
+        """Plan 66 piece 0: it opens in Spec Viewer as its source did — the
+        object, the instrument, the frame its axis is in, a line's rest."""
+        workdir = tempfile.mkdtemp(prefix="verbinal-normalize-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            y = 1e-15 * self.continuum * (1.0 - self.lines)
+            said = {"object": "HD 12345", "instrument": "STIS", "frame": "barycentric", "frame_velocity": 1234.5,
+                    "rest_wavelength": 6.5628e-07, "line": "H-alpha", "medium": "vacuum"}
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write(table_text(self.x, y, numpy.full_like(self.x, 1e-18), meta=said))
+            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "x1d.fits"}], "parameters": {}}
+            from astropy.table import Table
+            table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            for key, value in said.items():
+                self.assertEqual(table.meta[key], value, key)
+            self.assertEqual(table.meta["analysis"], "spec_normalize_continuum", "the run's own keys too")
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 

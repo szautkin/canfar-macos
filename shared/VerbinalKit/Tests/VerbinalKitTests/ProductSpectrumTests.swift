@@ -113,6 +113,44 @@ final class ProductSpectrumTests: XCTestCase {
         XCTAssertEqual(normalized.title, "Normalize continuum")
     }
 
+    /// What a source is — its object, where and by what it was observed,
+    /// the frame its axis is in, a radio line's rest — written into a
+    /// table's meta as a run's input carries it, is read back as it was:
+    /// what a product carries of its sources opens as they did.
+    func testASourcesDescriptionIsReadBackAsItWas() throws {
+        var o = Spectrum1D.Observation()
+        o.object = "16293-2422"
+        o.telescope = "JCMT"
+        o.instrument = "RxA3"
+        o.program = "M07AU22"
+        o.dateObs = "2007-07-12T06:16:42.248"
+        o.resolvingPower = 65000
+        o.temperatureScale = "TA*"
+        o.restFrequency = 219.5603568e9
+        o.velocityConvention = .radio
+        o.sourceFrame = "LSRK"
+        o.line = "C-18-O 2 - 1"
+        o.frameCorrection = .init(frame: "barycentric", velocity: 18457.0)
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [219.45, 219.46, 219.47], flux: [0.1, 3.0, 0.2]))
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .gigahertz, fluxUnit: .relative, medium: .vacuum,
+                                                segments: [segment], observation: o,
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+        let text = SpectrumTable.text(spectrum, over: nil, format: .ecsv, meta: o.described)
+        let back = try XCTUnwrap(read(text).first?.spectrum.observation)
+        XCTAssertEqual(back.object, o.object)
+        XCTAssertEqual(back.telescope, o.telescope)
+        XCTAssertEqual(back.instrument, o.instrument)
+        XCTAssertEqual(back.program, o.program)
+        XCTAssertEqual(back.dateObs, o.dateObs)
+        XCTAssertEqual(back.resolvingPower, o.resolvingPower)
+        XCTAssertEqual(back.temperatureScale, o.temperatureScale)
+        XCTAssertEqual(back.restFrequency, o.restFrequency)
+        XCTAssertEqual(back.velocityConvention, o.velocityConvention)
+        XCTAssertEqual(back.sourceFrame, o.sourceFrame)
+        XCTAssertEqual(back.line, o.line)
+        XCTAssertEqual(back.frameCorrection, o.frameCorrection)
+    }
+
     /// A table no run made is read as before: one spectrum, no run; the
     /// columns' descriptions in the header are never taken for its meta.
     func testATableNoRunMadeIsReadAsBefore() throws {

@@ -99,7 +99,7 @@ public enum SpectrumAnalyses {
     /// left out, and the spectrum divided by it, on CANFAR.
     public static let normalizeContinuum = AnalysisDescriptor(
         id: "spec_normalize_continuum",
-        version: "1.1.0",
+        version: "1.2.0",
         title: "Normalize continuum",
         summary: "Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it.",
         method: "scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut",
@@ -137,7 +137,7 @@ public enum SpectrumAnalyses {
     /// combined, on CANFAR.
     public static let stackEpochs = AnalysisDescriptor(
         id: "spec_stack_epochs",
-        version: "1.1.0",
+        version: "1.2.0",
         title: "Stack epochs",
         summary: "Puts several spectra of one source on one grid and combines them.",
         method: "Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median",

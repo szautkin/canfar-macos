@@ -219,10 +219,15 @@ final class CanfarEngine: AnalysisEngine {
                 guard points > 0 else {
                     throw AnalysisFailure.invalidInput(input: "band", why: "The band holds none of \(input.name)'s points.")
                 }
-                let meta = [("identity", input.identity), ("name", input.name), ("medium", spectrum.medium.rawValue)]
+                // What it is goes with it, for the run's product to carry (plan 66 piece 0); the time
+                // and place an analysis asks for besides; each key once.
+                let all = [("identity", input.identity), ("name", input.name), ("medium", spectrum.medium.rawValue)]
                     + (input.choice.map { [("choice", $0)] } ?? [])
+                    + spectrum.observation.described
                     + (call.descriptor.inputs.observations ? spectrum.observation.meta : [])
                     + Self.said(input.facts)
+                var seen: Set<String> = []
+                let meta = all.filter { seen.insert($0.0).inserted }
                 let text = SpectrumTable.text(spectrum, over: range, format: .ecsv, meta: meta)
                 try await upload(Data(text.utf8), to: folder.home(folder.input(index)), as: user)
                 sent.append(.spectrum(input, table: folder.input(index), spectralUnit: spectrum.spectralUnit.machine,

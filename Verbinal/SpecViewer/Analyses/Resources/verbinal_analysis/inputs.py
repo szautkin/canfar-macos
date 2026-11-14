@@ -31,7 +31,7 @@ class Spectrum:
     the file says it, never a traceback (plan 59 1.1)."""
 
     def __init__(self, x, flux, sigma, x_unit, flux_unit, medium, name, axis="wavelength", observation=None,
-                 flux_unit_text=None):
+                 flux_unit_text=None, described=None):
         # What the analyses that compare spectra read of each (``frames``): its medium and its axis's kind.
         self.observation = dict(observation or {}, medium=medium, axis=axis)
         self.axis = axis
@@ -43,6 +43,8 @@ class Spectrum:
         self.flux_unit_text = flux_unit_text
         self.medium = medium
         self.name = name
+        # What it is, as the app sent it (``DESCRIBED``): what a product carries of it.
+        self.described = dict(described or {})
 
     @property
     def x_said(self):
@@ -116,9 +118,35 @@ def spectrum(request, workdir, index=0):
     flux_text = table.meta.get("flux_unit_text") or unread
     # The table says its medium too, so its code as Python reads what the run read.
     medium = source.get("medium") or table.meta.get("medium", "unknown")
+    described = {key: table.meta[key] for key in DESCRIBED if table.meta.get(key) is not None}
+    described["medium"] = medium
+    if flux_unit is None and flux_text:
+        described["flux_unit_text"] = flux_text
     return Spectrum(x[keep][order], flux[keep][order], None if sigma is None else sigma[keep][order],
                     x_unit, flux_unit, medium, source.get("name") or table.meta.get("name", "source"), axis=axis,
-                    observation=_observation(table.meta), flux_unit_text=None if flux_unit is not None else flux_text)
+                    observation=_observation(table.meta), flux_unit_text=None if flux_unit is not None else flux_text,
+                    described=described)
+
+
+# What a source is, as the app sends it in its table's meta (``Observation.described``): what a run's
+# product carries of its sources, so it opens in Spec Viewer as they did (plan 66 piece 0).
+DESCRIBED = ("object", "telescope", "instrument", "program", "date_obs", "resolving_power", "temperature_scale",
+             "rest_frequency", "rest_wavelength", "velocity_convention", "source_frame", "line", "frame",
+             "frame_velocity", "medium", "flux_unit_text")
+
+
+def carried(sources):
+    """What every one of ``sources`` says alike of itself: what their
+    product carries. One source's is all of its own; a stack's, what its
+    epochs share."""
+    if not sources:
+        return {}
+    shared = {}
+    for key in DESCRIBED:
+        values = [source.described.get(key) for source in sources]
+        if values[0] is not None and all(value == values[0] for value in values):
+            shared[key] = values[0]
+    return shared
 
 
 def _observation(meta):

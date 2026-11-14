@@ -253,8 +253,9 @@ struct TextSpectrumReader {
     }
 
     /// The observation the meta says, by the keys Verbinal writes: an export's
-    /// (object, telescope, instrument, date_obs, resolving_power, program) and
-    /// the frame its axis is already in (`frame`, `frame_velocity` in m/s).
+    /// (object, telescope, instrument, date_obs, resolving_power, program),
+    /// the frame its axis is already in (`frame`, `frame_velocity` in m/s),
+    /// and the rest of the description a run's product carries (`described`).
     static func observation(_ meta: [String: String]) -> Spectrum1D.Observation {
         var o = Spectrum1D.Observation()
         o.object = meta["object"]
@@ -263,6 +264,13 @@ struct TextSpectrumReader {
         o.dateObs = meta["date_obs"]
         o.program = meta["program"]
         o.resolvingPower = meta["resolving_power"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+        // A source's description as a run's input and its product carry it (plan 66 piece 0).
+        o.temperatureScale = meta["temperature_scale"]
+        o.restFrequency = meta["rest_frequency"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+        o.restWavelength = meta["rest_wavelength"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+        o.velocityConvention = meta["velocity_convention"].flatMap(VelocityConvention.init(rawValue:))
+        o.sourceFrame = meta["source_frame"]
+        o.line = meta["line"]
         if let frame = meta["frame"], !frame.isEmpty {
             o.frameCorrection = .init(frame: frame, velocity: meta["frame_velocity"].flatMap(Double.init))
         }

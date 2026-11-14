@@ -112,6 +112,35 @@ final class CanfarEngineTests: XCTestCase {
 
     // MARK: - A run
 
+    /// A source goes with what it is — its object, instrument, frame, a radio
+    /// line's rest — so the run's product carries it and opens as its source
+    /// did (plan 66 piece 0); each key once, beside the time and place an
+    /// analysis that asks for them gets.
+    func testASourceGoesWithWhatItIs() async throws {
+        arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
+        var o = Spectrum1D.Observation()
+        o.object = "HD 12345"
+        o.instrument = "ESPaDOnS"
+        o.dateObs = "2012-02-14T05:00:00"
+        o.restWavelength = 6.5628e-7
+        o.frameCorrection = .init(frame: "heliocentric", velocity: -24324)
+        let described = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: .fLambdaCGS, medium: .air,
+                                                 segments: Self.spectrum.segments, observation: o,
+                                                 provenance: .init(reader: "test", hdu: 1, detail: "synthetic")))
+        let runner = runner(engine(sources: { _, _ in .spectrum(described) }))
+        _ = try await runner.run(AnalysisRequest(analysis: SpectrumAnalyses.stackEpochs.id, inputs: [
+            source, AnalysisInput(identity: "caom:HST/o2/o2_x1d.fits", name: "o2_x1d.fits", checksum: "md5:2"),
+        ]))
+        let table = try XCTUnwrap(arc.text("Verbinal-Analysis/HD 1/runs/20261109-104233-0001/inputs/0.ecsv"))
+        for line in ["#   object: HD 12345", "#   instrument: ESPaDOnS", "#   rest_wavelength: 6.5628e-07",
+                     "#   frame: heliocentric", "#   medium: air"] {
+            XCTAssertTrue(table.contains(line), "\(line) in\n\(table.prefix(1200))")
+        }
+        for key in ["date_obs", "frame", "frame_velocity"] {
+            XCTAssertEqual(table.components(separatedBy: "#   \(key): ").count - 1, 1, "\(key) once")
+        }
+    }
+
     func testARunDeploysOnceSendsTheBandAndReadsTheEnvelope() async throws {
         arc.answer = { request, _ in .printing(FakeArc.envelope(for: request)) }
         let runner = runner(engine())

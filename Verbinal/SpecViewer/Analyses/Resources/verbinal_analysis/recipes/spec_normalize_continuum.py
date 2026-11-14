@@ -36,7 +36,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_normalize_continuum"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 METHODS = ("spline", "median")
@@ -88,6 +88,8 @@ def run(request, workdir):
         for name in ("flux", "uncertainty", "continuum"):
             if name in table.colnames and source.flux_unit is not None:
                 table[name].unit = source.flux_unit
+        # What its source is goes with it: it opens in Spec Viewer as its source did (plan 66 piece 0).
+        table.meta.update(inputs.carried([source]))
         table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
                            "source": source.name, "medium": source.medium, "parameters": dict(parameters),
                            "iterations": found["iterations"]})

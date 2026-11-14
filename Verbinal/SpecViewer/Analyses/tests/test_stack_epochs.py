@@ -37,12 +37,15 @@ def line(x, centre=6563.0):
     return 1.0 + 2.0 * numpy.exp(-0.5 * ((x - centre) / 1.5) ** 2)
 
 
-def table_text(x, flux, sigma, x_unit="Angstrom", flux_unit="erg s-1 cm-2 Angstrom-1"):
+def table_text(x, flux, sigma, x_unit="Angstrom", flux_unit="erg s-1 cm-2 Angstrom-1", meta=None):
     lines = ["# %ECSV 1.0", "# ---", "# datatype:",
              f"# - {{name: wavelength, unit: {x_unit}, datatype: float64}}",
              f"# - {{name: flux, unit: {flux_unit}, datatype: float64}}",
-             f"# - {{name: uncertainty, unit: {flux_unit}, datatype: float64}}",
-             "# schema: astropy-2.0", "wavelength flux uncertainty"]
+             f"# - {{name: uncertainty, unit: {flux_unit}, datatype: float64}}"]
+    # What the app says of the source, as it writes it (``Observation.described``).
+    if meta:
+        lines += ["# meta:"] + [f"#   {key}: {value}" for key, value in meta.items()]
+    lines += ["# schema: astropy-2.0", "wavelength flux uncertainty"]
     lines += [f"{float(a)!r} {float(b)!r} {float(c)!r}" for a, b, c in zip(x, flux, sigma)]
     return "\n".join(lines) + "\n"
 
@@ -130,6 +133,49 @@ class StackEpochsTests(unittest.TestCase):
             xs, ys, sigmas = recipe.same_units(sources)
             numpy.testing.assert_allclose(xs[1], xs[0], rtol=1e-12)
             numpy.testing.assert_allclose(ys[1], ys[0], rtol=1e-6)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def test_a_stack_carries_what_its_epochs_share(self):
+        """Plan 66 piece 0: the stack opens as its epochs did — the object,
+        the instrument, the medium and the frame they share — but never one
+        epoch's own date or velocity; in vacuum when both media were there."""
+        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
+        try:
+            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
+            epochs = [{"object": "Betelgeuse", "instrument": "ESPaDOnS", "medium": "air", "frame": "heliocentric",
+                       "frame_velocity": velocity, "date_obs": date}
+                      for velocity, date in ((-24324.0, "2012-02-14"), (28714.0, "2012-09-26"))]
+            for index, (x, meta) in enumerate(zip(self.grids[:2], epochs)):
+                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
+                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=meta))
+            request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
+                       "parameters": {}}
+            from astropy.table import Table
+            table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            self.assertEqual(table.meta["object"], "Betelgeuse")
+            self.assertEqual(table.meta["instrument"], "ESPaDOnS")
+            self.assertEqual(table.meta["medium"], "air")
+            self.assertEqual(table.meta["frame"], "heliocentric", "both already in it: not corrected again")
+            self.assertNotIn("frame_velocity", table.meta, "each epoch's own")
+            self.assertNotIn("date_obs", table.meta, "each epoch's own")
+
+            epochs[1]["medium"] = "vacuum"
+            with open(os.path.join(workdir, "runs", "r1", "inputs", "1.ecsv"), "w", encoding="utf-8") as handle:
+                handle.write(table_text(self.grids[1], 1e-15 * line(self.grids[1]), numpy.full_like(self.grids[1], 1e-17),
+                                        meta=epochs[1]))
+            mixed = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            self.assertEqual(mixed.meta["medium"], "vacuum", "air put in vacuum")
+
+            # Epochs in no frame yet, with their time, place and observatory: the stack put them in the
+            # barycentric one, and says so — their tables did not.
+            for index, (x, mjd) in enumerate(zip(self.grids[:2], (55971.2, 56196.6))):
+                timed = {"object": "Betelgeuse", "medium": "air", "mjd": mjd, "ra": 88.7929, "dec": 7.4071,
+                         "latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0}
+                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
+                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=timed))
+            corrected = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+            self.assertEqual(corrected.meta["frame"], "barycentric", "the frame it put them in")
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 

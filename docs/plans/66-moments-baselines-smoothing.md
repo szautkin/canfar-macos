@@ -103,7 +103,23 @@ line seen by smoothing or resampling (P3).
 
 ## Status
 
-- **Piece 0, the app's part, built and tested (2026-11-14), committed:**
+- **Piece 0, the recipes' part, built and tested (2026-11-14), committed:** a product carries what its sources
+  are, so it opens as they did.
+  - **The kit:** `Observation.described` — object, telescope, instrument, program, date_obs,
+    resolving_power, temperature_scale, rest_frequency or rest_wavelength, velocity_convention,
+    source_frame, line, frame, frame_velocity — and the text reader reads each back.
+  - **The app:** a run's input table carries its source's description, beside the time and place an
+    analysis asks for, each key once.
+  - **The recipes:** `inputs.carried(sources)`, what every source says alike; Normalize continuum's
+    product carries its source's, Stack epochs' what its epochs share, in the medium and frame it put
+    them in (vacuum when both media were there; the frame all were put in, else none; never one
+    epoch's date or velocity). Both 1.2.0.
+  - **Tests:** the kit's round trip; the engine's (each key once, shown failing undone); the recipes'
+    two on CANFAR, with a stack corrected into the barycentric frame saying so: all 153 recipe tests
+    pass there, and each change undone fails its test (4). The first bundle carried macOS's `._`
+    attribute files, which the package's stray-file test caught: bundles are made with
+    `COPYFILE_DISABLE=1` and `--no-xattrs`.
+- **Piece 0, the app's part, built and tested (2026-11-14), committed 4b2c206f:**
   - **The kit:** a product names the spectra its table holds (`Output.spectra`): Normalize continuum's
     `table` — Normalized (`normalized` ± `normalized_uncertainty`, "normalized"), Spectrum, Continuum;
     Stack epochs' `table` — Stack (`flux` ± `uncertainty`), then each Epoch n. The text reader opens a

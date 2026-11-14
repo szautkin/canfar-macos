@@ -112,6 +112,34 @@ public struct Spectrum1D: Sendable, Equatable {
             return timed && rightAscension != nil && declination != nil && siteLatitude != nil && siteLongitude != nil
         }
 
+        /// What it is, as a table's meta: the object, where and by what it
+        /// was observed, the frame its axis is already in, a radio line's
+        /// rest — what a run's input carries, so its product carries it too
+        /// (plan 66 piece 0), and what the text reader reads back. Only what
+        /// is known.
+        public var described: [(String, String)] {
+            var pairs: [(String, String)] = []
+            func add(_ key: String, _ value: String?) { if let value, !value.isEmpty { pairs.append((key, value)) } }
+            func add(_ key: String, number value: Double?) { if let value { pairs.append((key, "\(value)")) } }
+            add("object", object)
+            add("telescope", telescope)
+            add("instrument", instrument)
+            add("program", program)
+            add("date_obs", dateObs)
+            add("resolving_power", number: resolvingPower)
+            add("temperature_scale", temperatureScale)
+            add("rest_frequency", number: restFrequency)
+            add("rest_wavelength", number: restWavelength)
+            add("velocity_convention", velocityConvention?.rawValue)
+            add("source_frame", sourceFrame)
+            add("line", line)
+            if let frameCorrection {
+                add("frame", frameCorrection.frame)
+                add("frame_velocity", number: frameCorrection.velocity)
+            }
+            return pairs
+        }
+
         /// What an analysis is told of it, as a table's meta: when, where,
         /// and the frame its axis is already in. Only what is known.
         public var meta: [(String, String)] {
