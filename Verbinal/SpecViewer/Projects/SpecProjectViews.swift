@@ -25,6 +25,7 @@ struct SpecProjectBar: View {
     /// Why the last project could not be opened.
     var problem: String?
     let actions: SpecProjectActions
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let store = model.projects
@@ -57,10 +58,9 @@ struct SpecProjectBar: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if !model.projectMissing.isEmpty {
-                Text(String(localized: "Not on this Mac: \(model.projectMissing.map(\.name).joined(separator: ", "))"))
-                    .font(.caption2).foregroundStyle(.orange).lineLimit(3)
-                    .help(Text("Kept in the project: open it from Research or your storage, and it is shown"))
+            if let note = model.assistantNote {
+                // Who changed the list, said (plan 67 4b decision 3): an assistant's call, not the person.
+                SpecAssistantNoteLine(model: model, note: note, undo: undoManager)
             }
             if store.open?.entry.place == .mac, !store.device.saidKeptHere, let why = store.storageUnavailable {
                 HStack(alignment: .top, spacing: 6) {
@@ -93,6 +93,57 @@ struct SpecProjectBar: View {
     }
 }
 
+/// What an assistant added to the project's list or took out of it, with
+/// the way back: Remove from Project, or Put It Back.
+struct SpecAssistantNoteLine: View {
+    let model: SpecViewerModel
+    let note: SpecViewerModel.AssistantNote
+    let undo: UndoManager?
+
+    var body: some View {
+        // The sentence on its own lines — a long file's name shortened in its middle, whole on hover —
+        // and its buttons on one row beneath (seen live, 2026-11-13: four lines, the buttons beside).
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "sparkles").foregroundStyle(.secondary).accessibilityHidden(true)
+                Group {
+                    switch note.what {
+                    case .added: Text(String(localized: "An assistant added \(note.name)."))
+                    case .removed: Text(String(localized: "An assistant removed \(note.name) from the project."))
+                    }
+                }
+                .font(.caption2).foregroundStyle(.secondary)
+                .lineLimit(2).truncationMode(.middle)
+                .help(note.name)
+            }
+            HStack(spacing: 10) {
+                switch note.what {
+                case .added(let id):
+                    Button { SpecProjectListActions(model: model, undo: undo).remove(id) } label: {
+                        Text("Remove from Project").hitArea()
+                    }
+                    .help(Text("Its file stays where it is"))
+                    .pointable("spec.added.remove")
+                case .removed(let removed):
+                    Button {
+                        model.assistantNote = nil
+                        Task { await model.restore(removed) }
+                    } label: {
+                        Text("Put It Back").hitArea()
+                    }
+                    .help(Text("The same entry, as it was"))
+                    .pointable("spec.removed.putBack")
+                }
+                Button { model.assistantNote = nil } label: { Text("OK").hitArea() }
+                    .pointable("spec.added.ok")
+            }
+            .buttonStyle(.borderless).font(.caption2)
+            .padding(.leading, 20)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// The project's menu: New, Open, Copy to CANFAR Storage, Remove the Copy
 /// on This Mac, Close — each there when it can be done, and why not when not.
 struct SpecProjectMenu<MenuLabel: View>: View {
@@ -104,15 +155,7 @@ struct SpecProjectMenu<MenuLabel: View>: View {
         let store = model.projects
         Menu {
             Button("New Project…", action: actions.new)
-            Menu("Open Project") {
-                if let note = store.listNote { Text(note) }
-                if store.entries.isEmpty, !store.listIsLoading { Text("No projects yet") }
-                ForEach(store.entries) { entry in
-                    Button { actions.open(entry) } label: {
-                        Label(entry.name, systemImage: entry.place == .storage ? "icloud" : "laptopcomputer")
-                    }
-                }
-            }
+            Menu("Open Project") { SpecOpenProjectItems(store: store, open: actions.open) }
             if store.open?.entry.place == .mac {
                 Divider()
                 Button("Copy to CANFAR Storage…", action: actions.copyToStorage)
@@ -135,6 +178,35 @@ struct SpecProjectMenu<MenuLabel: View>: View {
     }
 }
 
+/// Open Project ▾ on the start screen: the projects there are.
+struct SpecOpenProjectMenu: View {
+    @Bindable var model: SpecViewerModel
+    let open: (SpecProjectStore.Entry) -> Void
+
+    var body: some View {
+        Menu("Open Project") { SpecOpenProjectItems(store: model.projects, open: open) }
+            .help(Text("A project made before: in your CANFAR storage or on this Mac"))
+            .task { await model.projects.refresh() }
+    }
+}
+
+/// The projects there are, by their titles, each with where it is kept;
+/// what the list waits for, said.
+struct SpecOpenProjectItems: View {
+    let store: SpecProjectStore
+    let open: (SpecProjectStore.Entry) -> Void
+
+    var body: some View {
+        if let note = store.listNote { Text(note) }
+        if store.entries.isEmpty, !store.listIsLoading { Text("No projects yet") }
+        ForEach(store.entries) { entry in
+            Button { open(entry) } label: {
+                Label(store.title(of: entry), systemImage: entry.place == .storage ? "icloud" : "laptopcomputer")
+            }
+        }
+    }
+}
+
 /// Where a project is kept, as a badge.
 struct SpecPlaceBadge: View {
     let place: SpecProjectPlace
@@ -148,9 +220,10 @@ struct SpecPlaceBadge: View {
     }
 }
 
-/// A new project of the spectra open: its name and where it is kept —
-/// CANFAR storage first; this Mac when the person chooses, or when there is
-/// no storage to keep it in (plan 55 tier 1.3).
+/// A new project: its name and where it is kept — CANFAR storage first;
+/// this Mac when the person chooses, or when there is no storage to keep it
+/// in (plan 55 tier 1.3). It starts empty; what is open goes in when the
+/// person says so (plan 67 4b decision 1).
 struct SpecNewProjectSheet: View {
     @Bindable var model: SpecViewerModel
     let done: () -> Void
@@ -158,6 +231,7 @@ struct SpecNewProjectSheet: View {
     @State private var place = SpecProjectPlace.storage
     @State private var problem: String?
     @State private var working = false
+    @State private var askingToAdd = false
 
     var body: some View {
         let store = model.projects
@@ -191,11 +265,9 @@ struct SpecNewProjectSheet: View {
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Group {
                 if model.isEmpty {
-                    Text("No spectra are open: it starts empty, and keeps those you open. Marks stay with each file.")
-                } else if model.images.isEmpty, model.photometry.isEmpty {
-                    Text(String(localized: "It keeps the spectra open (\(model.sources.count)), with their units, lines and z. Marks stay with each file."))
+                    Text("It starts empty: add spectra, images or photometry to it from its list. Marks stay with each file.")
                 } else {
-                    Text(String(localized: "It keeps what is open — \(model.sources.count) spectra, \(model.images.count) images, \(model.photometry.count) photometry tables — with the spectra's units, lines and z. Marks stay with each file."))
+                    Text("You are asked next whether to add what is open. Marks stay with each file.")
                 }
             }
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -213,6 +285,15 @@ struct SpecNewProjectSheet: View {
         }
         .padding(20)
         .frame(width: 440)
+        .uiPresented("Add What Is Open?", .confirmation, isPresented: $askingToAdd)
+        .confirmationDialog(String(localized: "Add what is open to “\(name.trimmingCharacters(in: .whitespacesAndNewlines))”?"),
+                            isPresented: $askingToAdd, titleVisibility: .visible) {
+            Button("Add") { make(adding: true) }
+            Button("Start Empty") { make(adding: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(String(localized: "\(openNames): the project refers to each file where it is. Start Empty closes them; their files stay."))
+        }
         .onAppear {
             store.refreshStorage()
             place = store.defaultPlace
@@ -222,14 +303,25 @@ struct SpecNewProjectSheet: View {
         }
     }
 
+    /// What is open, by file.
+    private var openNames: String {
+        (model.sources.map(\.url) + model.images.map(\.url) + model.photometry.map(\.url)).map(\.lastPathComponent).joined(separator: ", ")
+    }
+
+    /// Create: with something open, the person says first whether it goes in.
     private func create() {
+        guard SpecProjectStore.problem(with: name) == nil, !working else { return }
+        if model.isEmpty { make(adding: false) } else { askingToAdd = true }
+    }
+
+    private func make(adding: Bool) {
         guard SpecProjectStore.problem(with: name) == nil, !working else { return }
         working = true
         problem = nil
         let where_ = model.projects.storage == .available ? place : .mac
         Task {
             do {
-                try await model.createProject(named: name, in: where_)
+                try await model.createProject(named: name, in: where_, adding: adding)
                 done()
             } catch {
                 problem = Problem(error).message

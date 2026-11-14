@@ -21,24 +21,39 @@ struct SpecViewerRootView: View {
 
     var body: some View {
         Group {
-            if model.isEmpty {
-                switch model.document.state {
-                case .opening(let stage, _): opening(stage)
-                default: emptyState
-                }
-            } else {
+            // A project open shows its layout, even empty, to add to (plan 67 4b).
+            if model.showsLayout {
                 HSplitView {
-                    SpecSourcesList(model: model, problem: projectProblem, actions: projectActions)
+                    SpecSourcesList(model: model, problem: projectProblem, actions: projectActions,
+                                    list: SpecProjectListActions(model: model, undo: undoManager))
                         .frame(minWidth: 170, idealWidth: 210, maxWidth: 300)
                     plotPane
                         .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                    // From the top, whatever it shows: its tabs never move (the person, 2026-11-13: they jumped
+                    // between Source, Analyses and Project in an empty project). Centred across: its width is its
+                    // content's to say — a frame of its own let the split view squeeze the Inspector past it.
                     detail
-                        .frame(minWidth: 220, idealWidth: 280, maxWidth: 380, maxHeight: .infinity)
+                        .frame(minWidth: 220, idealWidth: 280, maxWidth: 380, maxHeight: .infinity, alignment: .top)
+                }
+            } else {
+                switch model.document.state {
+                case .opening(let stage, _): opening(stage)
+                default: emptyState
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { problemBanner }
+        .uiPresented("Add to the Project?", .confirmation, item: Bindable(model).pendingAdd)
+        // The question each button answers is the one shown (`presenting`): the dialog's dismissal clears
+        // what is asked before a button's action runs — Add found nothing to add (seen live, 2026-11-13).
+        .confirmationDialog(addQuestion, isPresented: Binding(get: { model.pendingAdd != nil }, set: { if !$0 { model.cancelAdd() } }),
+                            titleVisibility: .visible, presenting: model.pendingAdd) { pending in
+            Button("Add") { Task { await model.confirm(pending) } }
+            Button("Cancel", role: .cancel) { model.cancelAdd() }
+        } message: { _ in
+            Text("The project refers to the file where it is: nothing is moved or copied.")
+        }
         .uiPresented("Get Ready for Analyses", .sheet, isPresented: Bindable(model).getReadyPresented)
         .sheet(isPresented: Bindable(model).getReadyPresented) { GetReadySheet { model.getReadyPresented = false } }
         .uiPresented("Analysis Code", .sheet, isPresented: Binding(get: { appState.analyses.inspector.code != nil },
@@ -89,7 +104,21 @@ struct SpecViewerRootView: View {
     /// image's place until photometry mode draws it (plan 55 2.10).
     @ViewBuilder
     private var plotPane: some View {
-        if let photometry = model.selectedPhotometry {
+        if model.isEmpty {
+            // A project with nothing shown yet (plan 67 4b).
+            if case .opening(let stage, _) = model.document.state {
+                opening(stage)
+            } else {
+                ContentUnavailableView {
+                    Label("No source yet", systemImage: "chart.xyaxis.line")
+                } description: {
+                    Text("Add a spectrum, an image or a photometry table to it.")
+                } actions: {
+                    SpecAddSourceMenu(id: "spec.emptyAddSource").fixedSize()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else if let photometry = model.selectedPhotometry {
             SpecPhotometryPlot(photometry: photometry)
         } else if let image = model.selectedImage {
             SpecImagePane(image: image)
@@ -136,6 +165,9 @@ struct SpecViewerRootView: View {
             Picker("Side pane", selection: Bindable(model).detailPane) {
                 Text("Source").tag(SpecViewerModel.DetailPane.spectrum)
                 Text("Analyses").tag(SpecViewerModel.DetailPane.analyses)
+                if model.projects.open != nil {
+                    Text("Project").tag(SpecViewerModel.DetailPane.project)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -146,6 +178,8 @@ struct SpecViewerRootView: View {
                 CanfarChip { model.getReadyPresented = true }
                     .padding(.horizontal, 10)
                 AnalysisInspector()
+            } else if model.detailPane == .project {
+                SpecProjectPane(model: model)
             } else if let image = model.selectedImage {
                 SpecItemFacts.image(image)
             } else if let photometry = model.selectedPhotometry {
@@ -162,9 +196,19 @@ struct SpecViewerRootView: View {
                                      remove: { actions.remove($0) }, velocity: { model.useVelocity(from: $0) })
                 }
             } else {
-                Spacer()
+                ContentUnavailableView {
+                    Label("No source", systemImage: "chart.xyaxis.line")
+                } description: {
+                    Text("Add one to see what was read from it, and its marks.")
+                }
             }
         }
+    }
+
+    /// What another screen would add to the project open, asked (plan 67 4b decision 3).
+    private var addQuestion: String {
+        guard let pending = model.pendingAdd, let open = model.projects.open else { return "" }
+        return String(localized: "Add \(pending.name) to “\(open.project.title)”?")
     }
 
     /// The marks, as the person changes them: ⌘Z takes a change back (plan 55 tier 1.4).
@@ -196,12 +240,12 @@ struct SpecViewerRootView: View {
         }
     }
 
-    /// How to open a spectrum, and the projects; over it, the project open
-    /// when it shows nothing yet — an empty one, or one none of whose files
-    /// this Mac has.
+    /// No project and nothing open (plan 67 4b): a new project, one made
+    /// before, or a spectrum opened without one, to look at — the analyses
+    /// need a project (D3). Over it, why the last project did not open.
     private var emptyState: some View {
         VStack(spacing: 0) {
-            if model.projects.open != nil || projectProblem != nil {
+            if projectProblem != nil {
                 SpecProjectBar(model: model, problem: projectProblem, actions: projectActions)
                     .frame(maxWidth: 420)
                 Divider()
@@ -210,14 +254,15 @@ struct SpecViewerRootView: View {
                              message: "Open or drop a spectrum — a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table — or, for the analyses, an image or photometry.",
                              recents: model.recentFiles, openRecent: { model.openRecent($0) }) {
                 HStack(spacing: 10) {
-                    Button("Open…") { Task { await model.openWithPicker() } }
+                    Button("New Project…") { model.newProjectPresented = true }
                         .buttonStyle(.borderedProminent)
+                        .pointable("spec.newProject", opens: "New Project")
+                    SpecOpenProjectMenu(model: model, open: { openProject($0) })
+                        .fixedSize()
+                        .pointable("spec.emptyProjectMenu")
+                    Button("Open…") { Task { await model.openWithPicker() } }
+                        .help(Text("Opens a file without a project, to look at it: the analyses need a project"))
                         .pointable("spec.open", opens: "Open in Spec Viewer")
-                    if model.projects.open == nil {
-                        SpecProjectMenu(model: model, actions: projectActions) { Label("Projects", systemImage: "folder") }
-                            .fixedSize()
-                            .pointable("spec.emptyProjectMenu")
-                    }
                 }
             }
         }
@@ -259,6 +304,7 @@ private struct SpecSourcesList: View {
     @Bindable var model: SpecViewerModel
     let problem: String?
     let actions: SpecProjectActions
+    let list: SpecProjectListActions
 
     var body: some View {
         VStack(spacing: 0) {
@@ -292,19 +338,57 @@ private struct SpecSourcesList: View {
                         Self.header("Photometry")
                     }
                 }
+                if !model.projectMissing.isEmpty {
+                    Section {
+                        ForEach(model.projectMissing) { entry in missingRow(entry) }
+                    } header: {
+                        Self.header("Not on This Mac")
+                    }
+                }
             }
             .listStyle(.sidebar)
             Divider()
             HStack {
-                Button { Task { await model.openWithPicker() } } label: {
-                    Label("Open…", systemImage: "plus").hitArea()
+                if model.projects.open != nil {
+                    // Bordered, at the regular size: a borderless pull-down is 16 points high whatever its frame (plan 59 3.4).
+                    SpecAddSourceMenu()
+                        .menuStyle(.button)
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .fixedSize()
+                } else {
+                    Button { Task { await model.openWithPicker() } } label: {
+                        Label("Open…", systemImage: "plus").hitArea()
+                    }
+                    .buttonStyle(.borderless)
+                    .help("A spectrum, an image or photometry: a FITS file, or a CSV or ECSV table")
+                    .pointable("spec.addSource", opens: "Open in Spec Viewer")
                 }
-                .buttonStyle(.borderless)
-                .help("A spectrum, an image or photometry: a FITS file, or a CSV or ECSV table")
-                .pointable("spec.addSource", opens: "Open in Spec Viewer")
                 Spacer()
             }
             .padding(8)
+        }
+    }
+
+    /// A member of the project this Mac could not find: kept in it, found
+    /// again by Locate…, or taken out.
+    private func missingRow(_ entry: SpecProject.Source) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name).lineLimit(1).foregroundStyle(.secondary)
+                Text("Not found on this Mac").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button { list.locate(entry) } label: { Text("Locate…").hitArea() }
+                .buttonStyle(.borderless).font(.caption)
+                .pointable("spec.locate", opens: "Locate")
+        }
+        .help(Text("Kept in the project: open it from Research or your storage, or locate it, and it is shown"))
+        .contextMenu {
+            Button("Locate…") { list.locate(entry) }
+            Divider()
+            Button("Remove from Project") { list.removeMissing(entry) }
         }
     }
 
@@ -314,8 +398,9 @@ private struct SpecSourcesList: View {
         Text(title).frame(minHeight: 20)
     }
 
-    /// One source of any kind: selected by its id, closed from its menu, its
-    /// file named when the pointer rests on it.
+    /// One source of any kind: selected by its id, its file named when the
+    /// pointer rests on it. In a project, its menu takes it out of the
+    /// project — never its file (D2); with none, it closes it.
     private func row(_ id: UUID, title: String, detail: String, file: URL) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).lineLimit(1)
@@ -324,7 +409,13 @@ private struct SpecSourcesList: View {
         .help(file.lastPathComponent)
         .tag(id)
         .contextMenu {
-            Button("Close") { model.close(id) }
+            if model.projects.open != nil {
+                Button("Remove from Project") { list.remove(id) }
+            } else {
+                Button("Close") { model.close(id) }
+            }
+            Divider()
+            Button("Show in Finder") { list.showInFinder(file) }
         }
         .pointableItem(title) { model.selectedID = id }
     }

@@ -1,0 +1,395 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import AppKit
+import SwiftUI
+import VerbinalKit
+import XCTest
+@testable import Verbinal
+
+/// A project's controls in a real window, as the person meets them (plan 67
+/// 4b; the person's report, 2026-11-13: "tried to add a file from the
+/// research did not add it; cannot change the project name").
+@MainActor
+final class SpecProjectOnScreenTests: XCTestCase {
+    private var names: [String] = []
+
+    override func tearDown() {
+        for name in names { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        super.tearDown()
+    }
+
+    private func window(_ state: AppState) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1162, height: 878), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state))
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    private func project(_ state: AppState, adding: Bool) async throws -> String {
+        let name = "OnScreen_\(UUID().uuidString.prefix(6))"
+        names.append(name)
+        try await state.specViewer.createProject(named: name, in: .mac, adding: adding)
+        return name
+    }
+
+    /// Waits up to `seconds` for `done`.
+    private func wait(_ seconds: Double = 3, until done: () -> Bool) async throws {
+        for _ in 0..<Int(seconds * 20) where !done() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    /// The text fields in `view`, deepest last.
+    private func textFields(in view: NSView) -> [NSTextField] {
+        view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? [] + textFields(in: $0) }
+    }
+
+    /// Research's Open In ▸ Spec Viewer while a project is open: the window
+    /// asks, on Spec Viewer, and Add puts the file in.
+    func testOpeningFromResearchWhileAProjectIsOpenAsksInTheWindow() async throws {
+        let state = AppState()
+        let spectrum = try FITSTestFixtures.writeSpectrumTable()
+        defer { try? FileManager.default.removeItem(at: spectrum) }
+        _ = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        state.currentMode = .research
+        let window = window(state)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(600))
+
+        await state.open(spectrum, in: .spec).value
+        try await wait { window.attachedSheet != nil }
+        XCTAssertEqual(state.currentMode, .specViewer)
+        XCTAssertNotNil(state.specViewer.pendingAdd, "asked")
+        let sheet = try XCTUnwrap(window.attachedSheet, "the question is not on screen: nothing the person can answer")
+        let add = textOf(sheet).contains { $0.hasPrefix("Add ") }
+        XCTAssertTrue(add, "it names the file: \(textOf(sheet))")
+
+        // The person's Add (seen live: the dialog's dismissal cleared what was asked before Add ran).
+        let button = try XCTUnwrap(buttons(in: sheet).first { $0.title == "Add" }, "no Add: \(textOf(sheet))")
+        button.performClick(nil)
+        try await wait { !state.specViewer.sources.isEmpty }
+        XCTAssertEqual(state.specViewer.sources.map { $0.url.lastPathComponent }, [spectrum.lastPathComponent], "added, as the person said")
+        XCTAssertNil(window.attachedSheet)
+    }
+
+    /// The Project tab's title, typed and entered: the project is renamed.
+    func testATitleTypedInTheProjectTabRenamesTheProject() async throws {
+        let state = AppState()
+        let name = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        state.currentMode = .specViewer
+        XCTAssertEqual(state.specViewer.detailPane, .project)
+        let window = window(state)
+        defer { window.close() }
+        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        let field = try XCTUnwrap(textFields(in: window.contentView!).first { $0.stringValue == name }, "no title field")
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("Renamed \(name)", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(200))
+        editor.insertNewline(nil)
+        try await wait { state.specViewer.projects.open?.project.title != name }
+        XCTAssertEqual(state.specViewer.projects.open?.project.title, "Renamed \(name)")
+        XCTAssertEqual(state.specViewer.projects.open?.entry.name, name, "D1: its folder stays")
+    }
+
+    /// A title typed and left for another tab of the side pane renames the
+    /// project, as a field does on the Mac (seen live, 2026-11-13: it was
+    /// dropped). Left for another field — focus taken away — is checked on
+    /// screen: AppKit's field editor, giving up focus in a test host, waits
+    /// on a lower-priority thread of its own, and the run warns of it.
+    func testATitleTypedAndLeftForAnotherTabRenamesTheProject() async throws {
+        let state = AppState()
+        let name = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        let field = try XCTUnwrap(textFields(in: window.contentView!).first { $0.stringValue == name }, "no title field")
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("Left \(name)", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(200))
+        state.specViewer.detailPane = .spectrum
+        try await wait { state.specViewer.projects.open?.project.title != name }
+        XCTAssertEqual(state.specViewer.projects.open?.project.title, "Left \(name)")
+    }
+
+    /// The side pane's tabs stay where they are, whichever is shown, in a
+    /// project with nothing in it (the person, 2026-11-13: "tabs in the
+    /// right panel jump while switching from source to analyses and Project
+    /// when the project does not have any source").
+    func testTheSidePanesTabsStayPutInAnEmptyProject() async throws {
+        let state = AppState()
+        _ = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        var first: NSRect?
+        for holding in ["nothing", "a spectrum"] {
+            if holding == "a spectrum" {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("tabs-\(UUID().uuidString).csv")
+                try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+                defer { try? FileManager.default.removeItem(at: url) }
+                _ = await state.specViewer.open(url)
+            }
+            for pane in [SpecViewerModel.DetailPane.spectrum, .analyses, .project, .spectrum] {
+                state.specViewer.detailPane = pane
+                // Where they settle: read until two reads agree (a fixed wait read a frame mid-layout under load).
+                var frame: NSRect?
+                var last: NSRect?
+                for _ in 0..<40 {
+                    try await Task.sleep(for: .milliseconds(100))
+                    let tabs = try XCTUnwrap(segmentedControls(in: window.contentView!).first { $0.segmentCount == 3 && $0.label(forSegment: 0) == "Source" },
+                                             "no side pane tabs")
+                    let now = tabs.convert(tabs.bounds, to: nil)
+                    if now == last { frame = now; break }
+                    last = now
+                }
+                let settled = try XCTUnwrap(frame, "holding \(holding), \(pane.rawValue): the tabs never settled")
+                if let first { XCTAssertEqual(settled, first, "holding \(holding), \(pane.rawValue): the tabs moved") } else { first = settled }
+            }
+        }
+    }
+
+    /// New Project… with a spectrum open: Create, and the question it asks
+    /// answered — Add keeps the spectrum, Start Empty closes it and keeps
+    /// its file (4b decision 1). Its name is the one the sheet offers, the
+    /// file's: typing would focus a field, and AppKit's field editor, ending
+    /// as the question comes, waits on a lower-priority thread of its own.
+    func testANewProjectWithASpectrumOpenAsksThenAddsOrStartsEmpty() async throws {
+        try await AXReadable.require()
+        for answer in ["Add", "Start Empty"] {
+            let state = AppState()
+            let name = "Sheet_\(UUID().uuidString.prefix(6))"
+            names.append(name)
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).csv")
+            try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+            defer { try? FileManager.default.removeItem(at: file) }
+            _ = await state.specViewer.open(file)
+            defer { state.specViewer.closeProject() }
+            var done = false
+            let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 480, height: 420), styleMask: [.titled],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: SpecNewProjectSheet(model: state.specViewer) { done = true }.environment(state))
+            window.orderFrontRegardless()
+            defer { window.close() }
+            let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
+            try await press("spec.newProject.create", in: source)
+            try await wait { window.attachedSheet != nil }
+            let question = try XCTUnwrap(window.attachedSheet, "\(answer): Create did not ask whether to add what is open")
+            XCTAssertTrue(textOf(question).contains { $0.contains("Add what is open to “\(name)”?") }, "\(textOf(question))")
+            let button = try XCTUnwrap(buttons(in: question).first { $0.title == answer }, "no \(answer): \(textOf(question))")
+            button.performClick(nil)
+            try await wait { state.specViewer.projects.open != nil && done }
+            XCTAssertTrue(done, "\(answer): the sheet closes")
+            XCTAssertEqual(state.specViewer.projects.open?.project.title, name, answer)
+            let held = state.specViewer.projectSnapshot(of: try XCTUnwrap(state.specViewer.projects.open?.project)).sources.map(\.name)
+            XCTAssertEqual(held, answer == "Add" ? [file.lastPathComponent] : [], answer)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "\(answer): its file stays")
+        }
+    }
+
+    /// Remove from Project, then Edit ▸ Undo: the same entry back.
+    func testRemoveFromProjectIsUndone() async throws {
+        let state = AppState()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("undo-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let model = state.specViewer
+        let source = await model.open(file)
+        let opened = try XCTUnwrap(source)
+        _ = try await project(state, adding: true)
+        defer { model.closeProject() }
+        let entry = try XCTUnwrap(model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first)
+        let undo = UndoManager()
+        SpecProjectListActions(model: model, undo: undo).remove(opened.id)
+        XCTAssertTrue(model.isEmpty)
+        XCTAssertEqual(undo.undoActionName, String(localized: "Remove from Project"))
+        undo.undo()
+        try await wait { !model.isEmpty }
+        XCTAssertEqual(model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first?.id, entry.id)
+    }
+
+    /// Notes typed, then the tab left before the save's pause: kept.
+    func testNotesTypedAndLeftAreKept() async throws {
+        let state = AppState()
+        _ = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        try await wait { self.textViews(in: window.contentView!).contains { !$0.isFieldEditor } }
+        let notes = try XCTUnwrap(textViews(in: window.contentView!).first { !$0.isFieldEditor }, "no notes")
+        XCTAssertTrue(window.makeFirstResponder(notes))
+        notes.insertText("Observed in 2024.", replacementRange: notes.selectedRange())
+        try await Task.sleep(for: .milliseconds(100))
+        state.specViewer.detailPane = .analyses
+        try await wait { state.specViewer.projects.open?.project.notes != "" }
+        XCTAssertEqual(state.specViewer.projects.open?.project.notes, "Observed in 2024.")
+    }
+
+    /// The bar's line on what an assistant did: Remove from Project and Put
+    /// It Back, pressed as the person presses them.
+    func testTheBarsWayBackDoesWhatItSays() async throws {
+        try await AXReadable.require()
+        let state = AppState()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("bar-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let model = state.specViewer
+        _ = try await project(state, adding: false)
+        defer { model.closeProject() }
+        let item = await model.openItem(file, by: .assistant)
+        let added = try XCTUnwrap(item)
+        model.assistantNote = .init(what: .added(added.id), name: file.lastPathComponent)
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
+        try await press("spec.added.remove", in: source)
+        try await wait { model.isEmpty }
+        XCTAssertTrue(model.isEmpty, "Remove from Project took it out")
+        XCTAssertNil(model.assistantNote)
+
+        let reopened = await model.openItem(file, by: .assistant)
+        let again = try XCTUnwrap(reopened)
+        let removed = try XCTUnwrap(model.removeFromProject(again.id))
+        model.assistantNote = .init(what: .removed(removed), name: file.lastPathComponent)
+        try await press("spec.removed.putBack", in: source)
+        try await wait { !model.isEmpty }
+        XCTAssertEqual(model.sources.map(\.url), [file], "Put It Back")
+        XCTAssertNil(model.assistantNote)
+    }
+
+    /// The Project tab follows a title and notes changed elsewhere — by an
+    /// assistant's update_project, another Mac's — and leaving it never
+    /// writes the old ones back (seen live, 2026-11-13: the tab kept "test CO
+    /// 2-1" as if typed, and leaving it renamed the project back).
+    func testTheProjectTabFollowsAChangeMadeElsewhereAndNeverWritesItBack() async throws {
+        let state = AppState()
+        let name = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        let model = state.specViewer
+        try await model.retitleProject("\(name) elsewhere")
+        await model.setProjectNotes("Said elsewhere.")
+        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == "\(name) elsewhere" } }
+        XCTAssertTrue(textFields(in: window.contentView!).contains { $0.stringValue == "\(name) elsewhere" }, "the title shown follows")
+        XCTAssertTrue(textViews(in: window.contentView!).contains { !$0.isFieldEditor && $0.string == "Said elsewhere." }, "the notes shown follow")
+        model.detailPane = .spectrum
+        try await Task.sleep(for: .milliseconds(1200))
+        XCTAssertEqual(model.projects.open?.project.title, "\(name) elsewhere", "leaving the tab wrote the old title back")
+        XCTAssertEqual(model.projects.open?.project.notes, "Said elsewhere.", "leaving the tab wrote the old notes back")
+    }
+
+    /// The notes show the focus as the title's field does (the person,
+    /// 2026-11-13: "notes does not have focus frame as title"): their border
+    /// takes the focus ring's colour while they have it.
+    func testTheNotesShowTheFocus() async throws {
+        let state = AppState()
+        let name = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        let content = try XCTUnwrap(window.contentView)
+        let notes = try XCTUnwrap(textViews(in: content).first { !$0.isFieldEditor }, "no notes")
+        let box = try XCTUnwrap(notes.enclosingScrollView).convert(notes.enclosingScrollView!.bounds, to: content)
+        // On the border, left of the editor's own frame (the editor sits 5 points inside it).
+        let spot = NSPoint(x: box.minX - 4, y: box.midY)
+        func border() -> NSColor? {
+            guard let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return nil }
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / content.bounds.width
+            let y = content.isFlipped ? spot.y : content.bounds.height - spot.y
+            return bitmap.colorAt(x: Int(spot.x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB)
+        }
+        let unfocused = try XCTUnwrap(border())
+        XCTAssertTrue(window.makeFirstResponder(notes))
+        try await Task.sleep(for: .milliseconds(500))
+        let focused = try XCTUnwrap(border())
+        let ring = try XCTUnwrap(NSColor.keyboardFocusIndicatorColor.usingColorSpace(.sRGB))
+        func distance(_ a: NSColor, _ b: NSColor) -> CGFloat {
+            abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent)
+        }
+        XCTAssertLessThan(distance(focused, ring), distance(unfocused, ring) - 0.3,
+                          "focused, the border is not the focus ring's colour: \(focused) against \(unfocused)")
+    }
+
+    /// The bar's line on what an assistant did, with a long file's name: the
+    /// sentence on its own lines, its buttons on one row beneath (seen live,
+    /// 2026-11-13: four lines, the buttons squeezed beside them).
+    func testTheBarsNoteKeepsItsButtonsOnARowBeneath() async throws {
+        try await AXReadable.require()
+        let state = AppState()
+        _ = try await project(state, adding: false)
+        defer { state.specViewer.closeProject() }
+        let long = "jcmth20260506_00030_01_reduced001_obs_000.fits"
+        state.specViewer.assistantNote = .init(what: .added(UUID()), name: long)
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
+        await source.ready()
+        try await Task.sleep(for: .milliseconds(900))
+        let elements = source.snapshot().elements
+        let sentence = try XCTUnwrap(elements.first { $0.name?.hasPrefix("An assistant added") == true }, "no sentence")
+        let remove = try XCTUnwrap(elements.first { $0.id == "spec.added.remove" })
+        let ok = try XCTUnwrap(elements.first { $0.id == "spec.added.ok" })
+        XCTAssertGreaterThanOrEqual(remove.frame.minY, sentence.frame.maxY - 1, "Remove from Project is beside the sentence, not beneath")
+        XCTAssertEqual(remove.frame.midY, ok.frame.midY, accuracy: 2, "the buttons are not on one row")
+        XCTAssertLessThanOrEqual(sentence.frame.height, 40, "the sentence takes more than two lines: \(sentence.frame)")
+    }
+
+    /// Presses the control `id` as the person's click would.
+    private func press(_ id: String, in source: AXElementSource) async throws {
+        await source.ready()
+        var found: UIElement?
+        for _ in 0..<30 where found == nil {
+            try await Task.sleep(for: .milliseconds(100))
+            found = source.snapshot().elements.first { $0.id == id }
+        }
+        let element = try XCTUnwrap(found, "\(id) is not on screen")
+        let target = try XCTUnwrap(source.element(element.handle))
+        XCTAssertEqual(AXUIElementPerformAction(target, kAXPressAction as CFString), .success, id)
+    }
+
+    private func textViews(in view: NSView) -> [NSTextView] {
+        ((view as? NSTextView).map { [$0] } ?? []) + view.subviews.flatMap { textViews(in: $0) }
+    }
+
+    private func segmentedControls(in view: NSView) -> [NSSegmentedControl] {
+        ((view as? NSSegmentedControl).map { [$0] } ?? []) + view.subviews.flatMap { segmentedControls(in: $0) }
+    }
+
+    private func buttons(in window: NSWindow) -> [NSButton] {
+        func walk(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(walk) }
+        return window.contentView.map(walk) ?? []
+    }
+
+    /// Every string a window's views show, alerts' included.
+    private func textOf(_ window: NSWindow) -> [String] {
+        func walk(_ view: NSView) -> [String] {
+            var found: [String] = []
+            if let field = view as? NSTextField { found.append(field.stringValue) }
+            if let button = view as? NSButton { found.append(button.title) }
+            return found + view.subviews.flatMap(walk)
+        }
+        return window.contentView.map(walk) ?? []
+    }
+}

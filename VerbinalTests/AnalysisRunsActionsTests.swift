@@ -19,7 +19,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
 
     private func project(_ state: AppState, runs ids: [String]) async throws -> String {
         let name = "Runs_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac)
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
         for (index, id) in ids.enumerated() {
             let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                         cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { id })

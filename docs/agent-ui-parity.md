@@ -172,12 +172,20 @@ every later agent is told; **read** = pure data.
 | ? How to Work the Plot | `open_ui` / `close_ui` "How to Work the Plot"; the gestures are in the manual | live |
 | Export… ▸ Figure (whole, view, band, around a mark; PNG 2×, 4×, PDF) | `export_spectrum` `what: "figure"`, `region`, `mark`, `range`, `format`, `scale` | write (proposal) |
 | Export… ▸ Data (ECSV, CSV; units shown or the file's) | `export_spectrum` `what: "data"`, `format`, `units` | write (proposal) |
-| The project bar: the project open, where it is kept, saved, its files not on this Mac | `list_spec_projects` (`open`: `location`, `rev`, `status`, `sources`, `missing`; `storage`, `storageNote`) | read |
-| Project menu ▸ New Project… (name; kept in CANFAR storage or on this Mac) | `create_spec_project` `name`, `place` | write (proposal; kind by place) |
-| Project menu ▸ Open Project ▸ a project | `open_spec_project` `name`, `place` | live |
-| Project menu ▸ Copy to CANFAR Storage… | `copy_spec_project_to_storage` `name` | write (proposal, adds to storage) |
-| Project menu ▸ Remove the Copy on This Mac…; the bar's Remove It… | `remove_spec_project_from_mac` `name` (only a copy whose project is in storage) | write (proposal, a removal) |
-| Project menu ▸ Close Project | `close_spec_project` | live |
+| The project bar: the project open, its title, where it is kept, saved | `list_projects` (`open`: `title`, `name` (its folder), `notes`, `created`, `location`, `rev`, `status`, `sources`, `missing`, `runs`; each project's `title`; `storage`, `storageNote`) | read |
+| Start screen ▸ New Project…; Project menu ▸ New Project… (title; kept in CANFAR storage or on this Mac); its question Add what is open? — Add / Start Empty | `create_project` `name`, `place`, `addOpen` | write (proposal; kind by place) |
+| Start screen ▸ Open Project ▾; Project menu ▸ Open Project ▸ a project (by title) | `open_project` `name`, `place` | live |
+| Start screen ▸ Open… (a file without a project) | `open_spectrum` (no project open) | live |
+| Project menu ▸ Copy to CANFAR Storage… | `copy_project_to_storage` `name` | write (proposal, adds to storage) |
+| Project menu ▸ Remove the Copy on This Mac…; the bar's Remove It… | `remove_project_from_mac` `name` (only a copy whose project is in storage) | write (proposal, a removal) |
+| Project menu ▸ Close Project | `close_project` | live |
+| Add Source ▾ ▸ From This Mac… / From Research / From Storage; a file dropped on the viewer | `add_to_project` `path` or `downloaded_observation_id` (+ `file`); `open_spectrum` `addToProject: true` | live; the bar says who added it |
+| Another screen's Open In Spec Viewer with a project open; its question Add b.fits to “…”? — Add / Cancel | `open_spectrum` `addToProject: true` (without it, refused) | live |
+| A source's menu ▸ Remove from Project (Undo) | `remove_from_project` `source` (`close_spectrum` refuses in a project) | live; the bar says who, with Put It Back |
+| Not on This Mac ▸ Locate… / Remove from Project | `add_to_project` `missing` with the file; `remove_from_project` `source` (its name) | live |
+| The bar's An assistant added / removed … — Remove from Project / Put It Back / OK | what the assistant did, said; its way back is the person's | — |
+| Side pane ▸ Project tab | `set_spec_view` `panel: "project"` | live |
+| Project tab ▸ Title, Notes (renamed when left; a title another project has refused) | `update_project` `title`, `notes` | write (proposal, notes and saved things) |
 | Settings ▸ AI Compute ▸ Analyses: ready, blocked by what, or not checked; Packages (each one's version and where it came from; the known answers) | `get_compute_env` (`state`, `requirements`, `knownAnswers`, `analyses`) | read |
 | Settings ▸ AI Compute ▸ Analyses ▸ Verify Now | `verify_compute_env` | write (proposal, uses the allocation) |
 | Get Ready for Analyses ▸ 1 Image: the images suggested, ranked, the person's own always listed, each with what its package list lacks | `suggest_analysis_images` | read |

@@ -126,9 +126,10 @@ extension AppState {
         var said = "No project is open: a run is kept in one, and none is made for it."
         if !holding.isEmpty {
             let names = holding.map { "“\($0.name)”" }.joined(separator: ", ")
-            said += " \(names) \(holding.count == 1 ? "holds" : "hold") this source: open_spec_project opens it."
+            said += " \(names) \(holding.count == 1 ? "holds" : "hold") this source: open_project opens it."
         }
-        return said + " create_spec_project makes one; in Spec Viewer, the person chooses New Project… or Open Project…."
+        // With addOpen: a new project starts empty, and what is open would close (plan 67 4b decision 1).
+        return said + " create_project with addOpen true makes one holding what is open; in Spec Viewer, the person chooses New Project… or Open Project…."
     }
 
     /// The SHA-256 of a source's file, read off the main actor: what makes

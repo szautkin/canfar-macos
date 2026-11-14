@@ -17,14 +17,15 @@ enum ChangeCatalog {
         put(.notesAndSaved, ["update_observation_note", "bulk_update_observation_notes", "save_query",
                              "update_saved_query", "rename_recent_search", "save_workflow", "update_workflow",
                              "use_workflow", "set_workflow_step", "save_fits_bookmark",
-                             "save_observation_to_research", "add_registry_image", "resolve_sync_conflict"])
+                             "save_observation_to_research", "add_registry_image", "resolve_sync_conflict",
+                             "update_project"])
         put(.filesOnMac, ["download_observation", "download_observations_bulk", "download_cutout",
                           "download_vospace_file", "download_from_vospace", "open_vospace_file", "export_search_results",
                           "export_fits_figure", "export_cube_figure", "export_spectrum", "export_research_bundle",
                           "export_session_log", "get_research_file_from_storage"])
         put(.addToStorage, ["create_vospace_folder", "vospace_mkdir", "upload_text_to_vospace",
                             "upload_file_to_vospace", "upload_to_vospace", "send_research_file_to_storage",
-                            "move_research_files", "create_spec_project", "copy_spec_project_to_storage",
+                            "move_research_files", "create_project", "copy_project_to_storage",
                             "export_analysis_run", "export_analysis_table"])
         put(.allocationSessions, ["launch_session", "renew_session", "start_compute", "run_code", "verify_compute_env"])
         // Each CANFAR analysis, from the catalogue: its tool is generated, and so is its kind.
@@ -39,7 +40,7 @@ enum ChangeCatalog {
         put(.removeNotesAndSaved, ["delete_saved_query", "remove_recent_search", "delete_workflow",
                                    "delete_fits_bookmark", "remove_registry_image", "clear_probe_failures"])
         put(.removeFilesOnMac, ["remove_downloaded_file", "delete_downloaded_observation", "remove_research_file_from_mac",
-                                "remove_spec_project_from_mac"])
+                                "remove_project_from_mac"])
         put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage", "delete_analysis_run",
                                  "remove_analysis_package"])
         put(.stopWork, ["delete_session", "stop_compute"])
@@ -53,7 +54,7 @@ enum ChangeCatalog {
 
     /// Tools whose kind is what each call does, not one of the tool's: a
     /// choice on a sync conflict (plan 45), Move To's moves (plan 46).
-    static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_spec_project",
+    static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_project",
                                           "export_analysis_run", "export_analysis_table", "delete_analysis_run"]
 
     /// The closing sentence of a proposing tool's description: its kind, and
@@ -78,7 +79,7 @@ enum ChangeCatalog {
             return moveKind(of: proposal.payload) ?? .everythingAtOnce
         }
         // A project made, a run's result exported (plan 55 2.9.3b): by where it is written.
-        if ["create_spec_project", "export_analysis_run", "export_analysis_table"].contains(proposal.toolName) {
+        if ["create_project", "export_analysis_run", "export_analysis_table"].contains(proposal.toolName) {
             return placeKind(of: proposal.payload) ?? .everythingAtOnce
         }
         // A run deleted (2.9.3c): a removal from where it is.

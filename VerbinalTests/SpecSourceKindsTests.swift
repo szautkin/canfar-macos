@@ -117,7 +117,7 @@ final class SpecSourceKindsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: image) }
         _ = await model.openItem(image)
         _ = await model.openItem(try file("sed.csv", sed))
-        try await model.createProject(named: "Three_kinds", in: .mac)
+        try await model.createProject(named: "Three_kinds", in: .mac, adding: true)
         let kept = try XCTUnwrap(model.projects.open?.project.sources)
         XCTAssertEqual(kept.map(\.kind), [nil, .image, .photometry], "a spectrum's kind is left out, as older projects have it")
 

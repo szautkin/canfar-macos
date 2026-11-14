@@ -53,6 +53,8 @@ final class SpecProjectStore {
 
     private(set) var storage = Storage.signedOut
     private(set) var entries: [Entry] = []
+    /// The projects' titles, by entry, as their files say them (plan 67).
+    var titles: [String: String] = [:]
     /// The projects in storage are being listed.
     private(set) var listing = false
     /// Storage could not be listed: its projects are those this Mac kept.
@@ -204,63 +206,14 @@ final class SpecProjectStore {
             listing = false
         }
         entries = found.sorted { ($0.name.lowercased(), $0.place.rawValue) < ($1.name.lowercased(), $1.place.rawValue) }
+        await readTitles()
         await findMacCopy()
-    }
-
-    /// The projects that hold any of `identities` (plan 67 3.5), from their
-    /// files: this Mac's read here; storage's from this Mac's copy when it
-    /// has one, else read there. One that cannot be read is passed over.
-    func entries(holding identities: [String]) async -> [Entry] {
-        let wanted = Set(identities)
-        var found: [Entry] = []
-        for entry in entries {
-            guard let file = await file(of: entry) else { continue }
-            if file.project.sources.contains(where: { wanted.contains($0.identity) }) { found.append(entry) }
-        }
-        return found
-    }
-
-    /// `entry`'s file: this Mac's read here; storage's from this Mac's copy
-    /// when it has one, else read there. Nil when it cannot be read.
-    func file(of entry: Entry) async -> SpecProjectFile? {
-        var data = entry.place == .storage ? device.cached[entry.id]?.data : nil
-        if data == nil { data = try? await place(entry.place).read(entry.name) }
-        return data.flatMap { try? SpecProjectFile(data: $0) }
-    }
-
-    /// The project of `name`, in either place, as kept: one name, one
-    /// project — a name like another's would read as its copy.
-    func existing(named name: String) -> Entry? {
-        let kept = Self.keptName(name)
-        return entries.first { Self.keptName($0.name).caseInsensitiveCompare(kept) == .orderedSame }
-    }
-
-    /// A folder's time, when its name is taken: the same on every Mac (UTC).
-    nonisolated static func stamp(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter.string(from: date)
-    }
-
-    /// Why `name` cannot name a project; nil when it can.
-    nonisolated static func problem(with name: String) -> String? {
-        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return String(localized: "Name the project") }
-        if keptName(name).isEmpty { return String(localized: "A project's name needs a letter or a digit") }
-        return nil
-    }
-
-    /// The name a project named `name` is kept under, here and in storage
-    /// alike: its folder's, one CANFAR storage can take (`StorageName`) —
-    /// "NGC 6720 North" is kept as "NGC_6720_North".
-    nonisolated static func keptName(_ name: String) -> String {
-        StorageName.safe(name.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     // MARK: - One project
 
-    private func place(_ kind: SpecProjectPlace) throws -> any ProjectPlace {
+    /// Where projects of `kind` are kept; storage refused, with why, when it cannot be.
+    func place(_ kind: SpecProjectPlace) throws -> any ProjectPlace {
         switch kind {
         case .mac: return macPlace
         case .storage:
@@ -281,20 +234,7 @@ final class SpecProjectStore {
     func create(_ project: SpecProject, in kind: SpecProjectPlace) async throws {
         if let why = Self.problem(with: project.title) { throw Problem(.refused, why, retry: false) }
         await refresh()
-        // One title, one project (plan 67 D6): the same as storage writes it, whatever its case — a
-        // project's file says its title; one that cannot be read, its folder.
-        let same = Self.keptName(project.title).lowercased()
-        for there in entries {
-            let title = await file(of: there)?.project.title ?? there.name
-            guard Self.keptName(title).lowercased() == same else { continue }
-            // The person's own date: a title is read by them (a folder's time is UTC, the same on every Mac).
-            let today = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-            let offered = "\(project.title.trimmingCharacters(in: .whitespacesAndNewlines)) \(today)"
-            let why = there.place == kind ? String(localized: "There is a project “\(title)” there already: one name, one project. Name it “\(offered)”?")
-                : there.place == .mac ? String(localized: "There is a project “\(title)” on this Mac already: one name, one project. Name it “\(offered)”?")
-                : String(localized: "There is a project “\(title)” in your CANFAR storage already: one name, one project. Name it “\(offered)”?")
-            throw Problem(.refused, why, retry: false)
-        }
+        if let why = await titleTaken(project.title, in: kind) { throw Problem(.refused, why, retry: false) }
         // Its folder, as storage takes the title; one taken some other way takes the time, never a number (D6).
         var folder = Self.keptName(project.title)
         if existing(named: folder) != nil { folder += "_" + Self.stamp(Date()) }
@@ -305,7 +245,7 @@ final class SpecProjectStore {
         let place = try place(kind)
         let what = kind == .storage ? "the Spec Viewer project “\(entry.name)” in your CANFAR storage at \(place.location(entry.name))"
             : "the Spec Viewer project “\(entry.name)” on this Mac"
-        try await changes.run("create_spec_project", what) { try await place.write(try file.data(), entry.name) }
+        try await changes.run("create_project", what) { try await place.write(try file.data(), entry.name) }
         if kind == .storage { cache(file, entry, unsent: false) }
         open = Open(entry: entry, project: named, rev: 1, base: kind == .storage ? named : nil)
         status = .saved(Date())
@@ -331,6 +271,12 @@ final class SpecProjectStore {
         open = Open(entry: entry, project: file.project, rev: file.rev, base: entry.place == .storage ? file.project : nil)
         await findMacCopy()
         return file.project
+    }
+
+    /// Says in the project's bar why something the person asked of the
+    /// open project was not done, when the place they asked is gone.
+    func tell(_ why: String) {
+        status = .failed(why)
     }
 
     func close() {
@@ -361,6 +307,7 @@ final class SpecProjectStore {
             }
             let file = SpecProjectFile(project: next, rev: rev + 1, device: device.device)
             try await place.write(try file.data(), current.entry.name)
+            titles[current.entry.id] = next.title
             if current.entry.place == .storage { cache(file, current.entry, unsent: false) }
             guard open?.entry == current.entry else { return }
             open = Open(entry: current.entry, project: next, rev: file.rev,
@@ -515,7 +462,7 @@ final class SpecProjectStore {
             project = try SpecProjectFile(data: data).project
         }
         let file = SpecProjectFile(project: project, rev: 1, device: device.device)
-        try await changes.run("copy_spec_project_to_storage",
+        try await changes.run("copy_project_to_storage",
                               "the Spec Viewer project “\(name)” to your CANFAR storage at \(storagePlace.location(to.name))") {
             try await storagePlace.write(try file.data(), to.name)
         }
@@ -550,7 +497,7 @@ final class SpecProjectStore {
             throw Problem(.refused, String(localized: "“\(name)” on this Mac is not a copy of “\(stored.name)” in your storage: they were made apart. Nothing was removed."), retry: false)
         }
         guard open?.entry != entry else { throw Problem(.refused, String(localized: "“\(name)” is open from this Mac: close it first"), retry: false) }
-        try await changes.run("remove_spec_project_from_mac", "the Spec Viewer project “\(name)” on this Mac") {
+        try await changes.run("remove_project_from_mac", "the Spec Viewer project “\(name)” on this Mac") {
             try await macPlace.remove(name)
         }
         await refresh()

@@ -249,14 +249,14 @@ extension AppState {
         if let open = specViewer.projects.open {
             kept = "In the project “\(open.entry.name)” (\(open.entry.place == .storage ? "your CANFAR storage" : "this Mac")): runs/<id>/run.json."
         } else {
-            kept = "No project is open, and a run needs one: it is kept there, and none is made for it (plan 67). open_spec_project opens one; create_spec_project makes one."
+            kept = "No project is open, and a run needs one: it is kept there, and none is made for it (plan 67). open_project opens one; create_project with addOpen true makes one of what is open."
         }
         return AnalysisTools.Listing(analyses: entries, runsKept: kept)
     }
 
     func analysisRunsListing() -> ListAnalysisRunsTool.Output {
         guard let open = specViewer.projects.open else {
-            return .init(project: nil, runs: [], note: "No project is open: runs are kept in one (open_spec_project, create_spec_project).")
+            return .init(project: nil, runs: [], note: "No project is open: runs are kept in one (open_project; create_project with addOpen true).")
         }
         let iso = ISO8601DateFormatter()
         let runs = open.project.runs.map { entry in
@@ -286,7 +286,7 @@ extension AppState {
     func analysisRun(_ args: GetAnalysisRunTool.Args) async throws -> AnalysisTools.Run {
         let store = specViewer.projects
         guard store.open != nil else {
-            throw ToolFailureReason.notOpen("No project is open: runs are read from the open one (list_spec_projects).")
+            throw ToolFailureReason.notOpen("No project is open: runs are read from the open one (list_projects).")
         }
         guard let run = await store.run(id: args.id) else {
             throw ToolFailureReason.invalidArgument("No run \(args.id) in the open project: list_analysis_runs lists them.")

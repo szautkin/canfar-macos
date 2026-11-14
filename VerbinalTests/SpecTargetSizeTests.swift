@@ -37,15 +37,20 @@ final class SpecTargetSizeTests: XCTestCase {
         try state.marks.add(line, to: target)
         defer { try? state.marks.remove("targets-1", from: target) }
         let name = "Targets_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac)
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                     cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261112-140000-0001" })
         _ = try await runner.run(AnalysisRequest(analysis: SpectrumAnalyses.fitLineProfile.id,
                                                  inputs: [.init(identity: url.path, name: "vega.csv", checksum: "sha256:a")],
                                                  band: .init(lower: 6550, upper: 6650, unit: "Angstrom")))
+        // A member not on this Mac, with its Locate…; and the Project tab (plan 67 4b).
+        state.specViewer.projectMissing = [SpecProject.Source(id: "gone", identity: "/nowhere/gone.csv", name: "gone.csv", choice: "")]
+        let added = try XCTUnwrap(state.specViewer.sources.first)
+        state.specViewer.assistantNote = .init(what: .added(added.id), name: "vega.csv")
         var problems: [String] = []
-        let views: [(SpecViewerModel.DetailPane, AnalysisInspectorModel.Part?)] = [(.spectrum, nil), (.analyses, .analysis), (.analyses, .runs)]
+        let views: [(SpecViewerModel.DetailPane, AnalysisInspectorModel.Part?)] = [(.spectrum, nil), (.analyses, .analysis), (.analyses, .runs),
+                                                                                   (.project, nil)]
         for (pane, part) in views {
             state.specViewer.detailPane = pane
             if let part { state.analyses.inspector.part = part }
@@ -67,6 +72,41 @@ final class SpecTargetSizeTests: XCTestCase {
             }
         }
         XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted().joined(separator: "\n"))
+    }
+
+    /// Plan 67 4b: an empty project shows the viewer's layout — Add Source
+    /// under its list and over the empty plot, each named apart (seen live,
+    /// 2026-11-13: one id for both left the plot's unnamed), the Project tab
+    /// — and none of it under 20 points.
+    func testAnEmptyProjectShowsItsLayoutEachTargetNamed() async throws {
+        try await AXReadable.require()
+        let state = AppState()
+        state.currentMode = .specViewer
+        let name = "Empty_\(UUID().uuidString.prefix(6))"
+        try await state.specViewer.createProject(named: name, in: .mac, adding: false)
+        defer {
+            state.specViewer.closeProject()
+            try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name))
+        }
+        XCTAssertEqual(state.specViewer.detailPane, .project)
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1162, height: 878), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state))
+        window.orderFrontRegardless()
+        let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
+        await source.ready()
+        try await Task.sleep(for: .milliseconds(900))
+        let snapshot = source.snapshot()
+        window.close()
+        let ids = Set(snapshot.elements.map(\.id))
+        for id in ["spec.addSource", "spec.emptyAddSource", "spec.project.title", "spec.project.notes", "spec.projectMenu"] {
+            XCTAssertTrue(ids.contains(id), "\(id) is not on screen")
+        }
+        XCTAssertFalse(ids.contains("spec.newProject"), "the start screen is for no project")
+        let small = snapshot.elements.filter { $0.kind.isControl && $0.id.hasPrefix("spec") && $0.enabled
+            && ($0.frame.width < Self.smallest || $0.frame.height < Self.smallest) }
+        XCTAssertEqual(small.map { "\($0.id) is \(Int($0.frame.width)) × \(Int($0.frame.height))" }, [])
     }
 
     /// Plan 59 3.1 (U6): `list_ui_targets` found `spec.analyses.run` at y 1004

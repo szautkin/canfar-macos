@@ -75,7 +75,7 @@ extension AppState {
     /// Where the open project's run `id` is kept, for a proposal's kind.
     func analysisRunPlace(_ id: String) throws -> String {
         guard let open = specViewer.projects.open else {
-            throw ToolFailureReason.notOpen("No project is open: a run is exported from the open one (list_spec_projects).")
+            throw ToolFailureReason.notOpen("No project is open: a run is exported from the open one (list_projects).")
         }
         guard open.project.runs.contains(where: { $0.id == id }) else {
             throw ToolFailureReason.invalidArgument("No run \(id) in the open project: list_analysis_runs lists them.")
@@ -167,7 +167,7 @@ extension AppState {
     /// Where the open project is kept, once it has runs of `analysis`.
     func analysisTablePlace(_ analysis: String) throws -> String {
         guard let open = specViewer.projects.open else {
-            throw ToolFailureReason.notOpen("No project is open: runs are exported from the open one (list_spec_projects).")
+            throw ToolFailureReason.notOpen("No project is open: runs are exported from the open one (list_projects).")
         }
         guard open.project.runs.contains(where: { $0.analysis == analysis }) else {
             throw ToolFailureReason.invalidArgument("No runs of \(analysis) in the open project: list_analysis_runs lists them.")

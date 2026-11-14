@@ -14,6 +14,7 @@ extension AppState {
         [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
          makeSetSpectrumFactsTool(),
          ExportSpectrumTool(), makeListLineListsTool(), makeGetSpecImageTool()] + makeSpecMarkTools() + makeSpecProjectTools()
+            + makeProjectMemberTools()
             + makeComputeEnvTools() + makeAnalysisTools()
     }
 
@@ -32,15 +33,21 @@ extension AppState {
         let store = researchModel.observationStore
         return SpecViewerTools.open { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer, mark: args.mark) }
+            if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer, mark: args.mark, add: args.addToProject) }
             if args.mark != nil { return .failure(.invalidArgument("`mark` is a cube's: give fromViewer \"cube\" with it")) }
             let url: URL
-            do { url = try await self.specFileURL(args, store: store) } catch let failure as ToolFailureReason {
+            do {
+                url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
+            } catch let failure as ToolFailureReason {
                 return .failure(failure)
             } catch { return .failure(.backendError("\(error)")) }
             let said: SourceFacts
             do throws(SourceFacts.Problem) { said = try SourceFacts().changing(args.facts.changes) } catch {
                 return .failure(.invalidArgument(error.english))
+            }
+            let wasOpen = await MainActor.run { self.specViewer.isOpen(url) }
+            if let refused = await MainActor.run(body: { self.projectAddRefusal(url.lastPathComponent, open: wasOpen, add: args.addToProject) }) {
+                return .failure(refused)
             }
             await MainActor.run { self.navigateTo(.specViewer) }
             if let refused = await self.readRefusal(url, said: said) { return .failure(refused) }
@@ -48,6 +55,7 @@ extension AppState {
                 let why = await MainActor.run { self.specViewer.document.state.problem?.message }
                 return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
             }
+            if !wasOpen { await MainActor.run { self.saidAdded(item.id, url.lastPathComponent) } }
             // A file open already keeps its facts until said: say them now. One said of the wrong kind is refused, it open.
             if !args.facts.isEmpty, let problem = await MainActor.run(body: { self.sayFacts(args.facts, of: item.id) }) {
                 return .failure(problem)
@@ -82,16 +90,33 @@ extension AppState {
         return .invalidArgument("\(url.lastPathComponent)'s magnitudes do not say their system: call open_spectrum again with magnitudes \"AB\" if the person says they are AB. Vega magnitudes are not taken.")
     }
 
+    /// Why an assistant's open would not go into the project open: its call
+    /// did not say to add `name` (plan 67 4b decision 3). Nil with no
+    /// project open, or `name` open already.
+    func projectAddRefusal(_ name: String, open: Bool, add: Bool?) -> ToolFailureReason? {
+        guard let project = specViewer.projects.open, !open, add != true else { return nil }
+        // Its way out first: a tool's message is clipped at 200 characters.
+        return .invalidArgument("addToProject true adds \(name) to the project open, “\(project.project.title)”, which it is not in; or close_project first.")
+    }
+
+    /// The bar says an assistant added `id` to the project open.
+    func saidAdded(_ id: UUID, _ name: String) {
+        guard specViewer.projects.open != nil else { return }
+        specViewer.assistantNote = .init(what: .added(id), name: name)
+    }
+
     /// `open_spectrum` from another viewer: the FITS Viewer's table on show,
     /// or the Cube Viewer's probe — what their buttons send.
-    private func openSpectrum(fromViewer viewer: String, mark markID: String?) async -> Result<SpecViewSnapshot, ToolFailureReason> {
+    private func openSpectrum(fromViewer viewer: String, mark markID: String?, add: Bool?) async -> Result<SpecViewSnapshot, ToolFailureReason> {
         if markID != nil, viewer != "cube" { return .failure(.invalidArgument("`mark` is a cube's: fromViewer \"cube\"")) }
+        let before = Set(specViewer.sources.map(\.id))
         switch viewer {
         case "fits":
             guard let tab = fitsTabHost.activeTab, tab.table?.spectrum != nil, let url = tab.fileURL else {
                 return .failure(.notOpen("The FITS Viewer shows no table with a spectrum"))
             }
-            await openInSpecViewer(url, choiceID: "hdu\(tab.selectedHDUIndex)").value
+            if let refused = projectAddRefusal(url.lastPathComponent, open: specViewer.isOpen(url), add: add) { return .failure(refused) }
+            await openInSpecViewer(url, choiceID: "hdu\(tab.selectedHDUIndex)", asking: false).value
             logSpec("open_spectrum", "Opened \(url.lastPathComponent) from the FITS Viewer in Spec Viewer")
         case "cube":
             var mark: Mark?
@@ -102,22 +127,24 @@ extension AppState {
                 }
                 mark = found
             }
-            if let why = await sendCubeSpectrumToSpecViewer(mark: mark) { return .failure(.notOpen(why)) }
+            if let refused = projectAddRefusal("the cube's spectrum", open: false, add: add) { return .failure(refused) }
+            if let why = await sendCubeSpectrumToSpecViewer(mark: mark, asking: false) { return .failure(.notOpen(why)) }
             logSpec("open_spectrum", mark == nil ? "Sent the Cube Viewer's spectrum probe to Spec Viewer"
                     : "Sent a cube region's mean spectrum to Spec Viewer")
         default:
             return .failure(.invalidArgument("fromViewer is \"fits\" or \"cube\""))
         }
+        if let added = specViewer.sources.first(where: { !before.contains($0.id) }) { saidAdded(added.id, added.title) }
         return .success(specSnapshot())
     }
 
-    /// The file `args` names, readable here: a local path the app may read,
-    /// or a Research record's file.
-    private func specFileURL(_ args: SpecViewerTools.OpenArgs, store: ObservationStore) async throws -> URL {
-        if args.file != nil, args.downloaded_observation_id == nil {
+    /// The file named, readable here: a local path the app may read, or a
+    /// Research record's file — its main one, or `file` by name.
+    func specFileURL(path: String?, record id: String?, file: String?, store: ObservationStore) async throws -> URL {
+        if file != nil, id == nil {
             throw ToolFailureReason.invalidArgument(Self.fileNeedsRecord)
         }
-        switch (args.path, args.downloaded_observation_id) {
+        switch (path, id) {
         case (let path?, nil):
             let url = LocalFolderAccessStore.readableURL(for: path, directory: false)
                 ?? LocalFolderAccessStore.resolveSandboxPath(URL(fileURLWithPath: LocalFolderAccessStore.expandedPath(path)))
@@ -129,7 +156,7 @@ extension AppState {
             return url
         case (nil, let id?):
             let record = try store.recordForTool(id)
-            guard let name = args.file else {
+            guard let name = file else {
                 // The FITS tools' rule (plan 61 T4): seen live, this said observationNotFound instead.
                 try Self.requireMainFile(record)
                 return try Self.resolveAccessibleFileURL(for: record).url
@@ -175,7 +202,8 @@ extension AppState {
             changes.append { model.plotTool = tool }
         }
         if let text = args.panel {
-            guard let panel = SpecViewerModel.DetailPane(rawValue: text) else { return "panel is spectrum or analyses" }
+            guard let panel = SpecViewerModel.DetailPane(rawValue: text) else { return "panel is spectrum, analyses or project" }
+            if panel == .project, model.projects.open == nil { return "No project is open: the project panel shows the one open" }
             changes.append { model.detailPane = panel }
         }
         if let text = args.analysesPart {
@@ -400,6 +428,11 @@ extension AppState {
                     }
                 }
                 guard let source = named ?? selected else { return .failure(.notOpen("Nothing is open in Spec Viewer")) }
+                // In a project, what is shown is what it holds: taking one out is the project's own act,
+                // as the person's menu there has only Remove from Project (plan 67 D2).
+                if let project = model.projects.open {
+                    return .failure(.invalidArgument("\(source.title) is in the project open, “\(project.project.title)”: remove_from_project takes it out, and the person sees who did."))
+                }
                 model.close(source.id)
                 self.logSpec("close_spectrum", "Closed \(source.title) in Spec Viewer")
                 return .success(self.specSnapshot())

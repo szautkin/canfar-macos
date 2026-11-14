@@ -51,17 +51,54 @@ extension SpecViewerModel {
         projectSave?.cancel()
         projectSave = Task { [weak self] in
             try? await Task.sleep(for: Self.projectSaveDelay)
-            guard let self, !Task.isCancelled, self.projects.open?.entry == open.entry else { return }
-            await self.projects.save(self.projectSnapshot(of: open.project))
+            // The project as it is then: a title or notes changed meanwhile are not taken back.
+            guard let self, !Task.isCancelled, let now = self.projects.open, now.entry == open.entry else { return }
+            await self.projects.save(self.projectSnapshot(of: now.project))
         }
     }
 
-    /// Makes a project of what is open, in `place`.
-    func createProject(named name: String, in place: SpecProjectPlace) async throws {
+    /// Makes a project in `place` and opens it (plan 67 4b decision 1): of
+    /// what is open when the person says `adding`, else empty — what was
+    /// open closed, its files where they are.
+    func createProject(named name: String, in place: SpecProjectPlace, adding: Bool) async throws {
         projectSave?.cancel()
+        // Refused before anything closes: a taken title leaves the quick look as it was.
+        if let why = SpecProjectStore.problem(with: name) { throw Problem(.refused, why, retry: false) }
+        await projects.refresh()
+        if let why = await projects.titleTaken(name, in: place) { throw Problem(.refused, why, retry: false) }
+        if !adding { closeAll() }
         projectSourceIDs = [:]
         projectMissing = []
+        assistantNote = nil
+        pendingAdd = nil
         try await projects.create(projectSnapshot(of: SpecProject(title: name, created: Date())), in: place)
+        if isEmpty { detailPane = .project }
+    }
+
+    /// Gives the open project a new title — refused when another project
+    /// has it (D6); its folder stays as made (D1). With `entry`, only when
+    /// it is still the one open: a title typed for one is never another's.
+    func retitleProject(_ title: String, of entry: SpecProjectStore.Entry? = nil) async throws {
+        guard let open = projects.open else { throw Problem(.refused, String(localized: "No project is open"), retry: false) }
+        if let entry, open.entry != entry { return }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let why = SpecProjectStore.problem(with: title) { throw Problem(.refused, why, retry: false) }
+        if let why = await projects.titleTaken(title, in: open.entry.place, except: open.entry) { throw Problem(.refused, why, retry: false) }
+        guard let now = projects.open, now.entry == open.entry else { return }
+        projectSave?.cancel()
+        var project = projectSnapshot(of: now.project)
+        project.title = title
+        await projects.save(project)
+    }
+
+    /// The open project's notes, as the person wrote them; with `entry`,
+    /// only when it is still the one open.
+    func setProjectNotes(_ notes: String, of entry: SpecProjectStore.Entry? = nil) async {
+        guard let open = projects.open, open.project.notes != notes, entry == nil || open.entry == entry else { return }
+        projectSave?.cancel()
+        var project = projectSnapshot(of: open.project)
+        project.notes = notes
+        await projects.save(project)
     }
 
     /// Opens `entry` in place of what is open: each source found by
@@ -77,17 +114,10 @@ extension SpecViewerModel {
         var missing: [SpecProject.Source] = []
         for source in project.sources {
             guard let url = await locate(source), let opened = await openItem(url) else { missing.append(source); continue }
-            projectSourceIDs[opened.id] = source.id
-            if case .spectrum(let spectrum) = opened, spectrum.choices.contains(where: { $0.id == source.choice }) {
-                choose(source.choice, of: spectrum.id)
-            }
-            // What was said of it comes back with it, and who said each (plan 59 M4; 2026-11-12):
-            // a fact kept before its author was is the person's.
-            if let facts = source.facts {
-                setFacts(facts, of: opened.id, authors: SourceFacts.authors(source.authors, from: facts, to: facts, by: .person))
-            }
+            show(source, as: opened)
         }
         projectMissing = missing
+        if isEmpty { detailPane = .project }
         var shown = display
         shown.spectralUnit = project.view.spectralUnit.flatMap(SpectralUnit.kept)
         shown.fluxUnit = project.view.fluxUnit.flatMap(FluxUnit.kept)
@@ -116,11 +146,14 @@ extension SpecViewerModel {
         projectSave?.cancel()
         projects.close()
         closeAll()
+        if detailPane == .project { detailPane = .spectrum }
     }
 
     private func closeAll() {
         for id in sources.map(\.id) + images.map(\.id) + photometry.map(\.id) { close(id) }
         projectSourceIDs = [:]
         projectMissing = []
+        assistantNote = nil
+        pendingAdd = nil
     }
 }

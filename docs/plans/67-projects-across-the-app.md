@@ -405,7 +405,118 @@ fix with phase 4.
   - **To look at:** once, `open_spec_project` answered "storage cannot be reached" while its own
     request was answered, and the next listing was right. Perhaps a listing cancelled by close and
     open counted as unreachable (`try?`). Not reproduced yet.
+- **Phase 2a, the layout and the list (4b), built and tested (2026-11-13), uncommitted:**
+  - **The layout:** a project open shows the viewer, even empty: "No source yet", with **Add Source ▾**
+    (From This Mac… / From Research / From Storage). The start screen, with no project, offers New
+    Project…, Open Project ▾ and Open… (a file without a project). An empty project opens on the
+    Project tab.
+  - **The list:** in a project, a source's menu has **Remove from Project** (Undo puts back the same
+    entry: its id, the spectrum chosen, what was said of it and by whom) and **Show in Finder**; with
+    none, **Close**. A member not on this Mac is listed under **Not on This Mac**, with **Locate…**
+    (the same entry, shown as kept) and Remove from Project (Undo and Redo).
+  - **Decision 1:** New Project… with files open asks "Add what is open to “…”?" — Add / Start Empty
+    (which closes them). A taken title is refused before anything closes.
+  - **Decision 3:** Research's, Search's, Storage's, the FITS Viewer's and the Cube Viewer's opens ask
+    "Add b.fits to “…”?" — Add / Cancel — while a project is open; one in it already is shown.
+    - **Assistants:** `open_spectrum` adds only with `addToProject: true`, and the bar says "An
+      assistant added b.fits.", with Remove from Project. The open-by-viewer path
+      (`open_local_file`, `open_vospace_file`) refuses into an open project and names
+      `open_spectrum`. `create_spec_project` starts empty unless `addOpen: true`, and its proposal
+      says which. The no-project refusals name `addOpen`.
+  - **The Project tab:** title (D6 on rename, the folder kept, D1) and notes, saved as the person
+    stops typing; where it is kept; its counts; when it was made.
+  - **Titles:** Open Project lists projects by title; `list_spec_projects` gives `title` (and the open
+    one's `notes`) beside `name`, the folder.
+  - **Fixed on the way:** a save that waited took its base from when it began to wait; a title merged
+    from another Mac meanwhile would be written back over. It now starts from the project as it is.
+  - **Tests:** `SpecProjectMembershipTests`, 8, each shown failing with its piece undone (six
+    sabotages). The tests that open files and then make a project now say `adding: true`: the same
+    meaning, said as the new rule asks.
+  - **The manual:** chapter 17's Opening, Sources and Projects, English and French.
+  - **Seen live on the person's rebuild (2026-11-13, 20:15), through the tools:**
+    - **The start screen:** New Project…, Open Project ▾ (the projects by title), Open… with its help.
+    - **An empty project ("test"):** the bar with its laptop badge, an empty list with Add Source ▾
+      (From This Mac… / From Research / From Storage), "No source yet" with Add Source over the plot,
+      and the Project tab chosen: title, notes, where it is kept, 0 sources, 0 runs, made at 6:09 PM.
+    - **`open_spectrum` into it without `addToProject`:** refused, naming the project; nothing added.
+    - **Found and fixed:** both Add Source menus had one id, so the plot's was left unnamed. It is
+      `spec.emptyAddSource` now, held by a layout test (shown failing with one id). The list's Add
+      Source (16 pt) and Locate… (13 pt) were under 20 points: the target-size test caught both.
+  - **The person's check (2026-11-13, 20:20): "tried to add a file from the research did not add it;
+    cannot change the project name".**
+    - **Research's add:** the question was asked, and Add did nothing. Closing, the dialog set its
+      binding false, which let the question go (`cancelAdd`) before Add's action ran; Add found
+      nothing to add. The tests had called `confirmAdd()`, never the button. Now the dialog hands
+      each button the question it showed (`presenting:`), and `confirm(_:)` answers it. A window
+      test presses the dialog's Add, through Research's own route (`AppState.open(_:in: .spec)`);
+      it failed before the fix. The app's other dialogs bound the same way were read: Delete the
+      Run already takes `presenting:`, and the two alerts have only OK.
+    - **The title:** it was renamed only on Return or Rename; a title typed and left was dropped,
+      while the notes beside it save as typed. Now it is renamed when the field is left — Return,
+      another field, another tab — for the project it was typed for, never another opened since;
+      refused when left with the tab, the bar says why. The notes typed last are saved when the
+      tab is left too. A window test types a title and leaves for another tab; it failed before the
+      fix. Leaving for another field is checked on screen: AppKit's field editor, giving up focus
+      in a test host, waits on a lower-priority thread of its own, and the run warns of it (shown
+      with nothing of the app's running).
+  - **The person's third check (20:35): "tabs in the right panel jumps while switching from source to
+    analyses and Project when the project does not have any source, should not; add mcp tools and
+    test all the UIs UXs by your self".**
+    - **The jump, seen live:** the Source tab with nothing in it held the picker and a spacer only, as
+      wide as the picker, which the pane centred (x 1194); the Project tab's scroll view filled the
+      pane and took it left (x 1131). The pane now fills its width with its content from the top left,
+      and an empty Source tab says "No source". A window test holds the tabs' frame on all three tabs,
+      empty and with a spectrum; it failed before the fix (62 points).
+    - **The tools (D4, done now):** the six `*_spec_project` tools are `list_projects`,
+      `create_project`, `open_project`, `close_project`, `copy_project_to_storage`,
+      `remove_project_from_mac`. New:
+      - `add_to_project` (Add Source; with `missing`, Locate…), live, and the bar says who;
+      - `remove_from_project` (Remove from Project; a member not on this Mac by name), live, and the
+        bar says "An assistant removed … from the project." with Put It Back;
+      - `update_project` (the Project tab's title and notes), a proposal of the notes kind, applied
+        only to the project it was asked of;
+      - `close_spectrum` refuses in a project and names `remove_from_project`;
+      - `list_projects` gives the open project's `notes`, `created` and `runs`.
+      Tests: `ProjectMemberToolsTests`, 6, each piece shown failing with it undone (six sabotages).
+    - **The person's flows, tested in a window** (`SpecProjectOnScreenTests`, 8): Research's add and
+      its dialog's Add; the title by Return and by leaving the tab; notes kept when the tab is left;
+      New Project… with a spectrum open, answered Add and Start Empty; Remove from Project and Undo;
+      the bar's Remove from Project and Put It Back, pressed through accessibility; the tabs that stay
+      put. AppKit's field editor, giving up focus in a test host, waits on a lower-priority thread of
+      its own (shown with nothing of the app's running), so the tests never take focus from a field.
+  - **The person's fourth check (21:20): "title field gets focus while Notes no".**
+    - The Notes were not built as the app's other notes: a border laid over the editor, and the
+      editor named by `pointable` and a label. Now they are built as Research's notes, which the
+      person uses daily: the border behind, in a ZStack, and `textEditorName` (Pointable's own rule
+      for a TextEditor).
+    - **Not reproducible in a test:** a click is not a test host's to make. Its windows are never
+      the active app's while the person works, and a text view takes no first click into a window
+      of an inactive app — a bare TextEditor took none either, in every way tried (the window's
+      `sendEvent`, the app's queue, activation refused). Ruled out: a SwiftUI focus state taking the
+      focus back (the notes keep it after the title had it).
+  - **The person, after reconnecting (21:30): "notes does not have focus frame as title... I can
+    change the notes though".** The Notes take the click now.
+  - **The live pass through the tools (21:33), on the person's "test" project, put back as it was;
+    their "bbq" reopened on its Project tab after:**
+    - the tabs stay put on all three (Source at 1131, 79 each time); an empty Source tab says "No
+      source";
+    - `add_to_project` (JCMT 16293-2422, CO 2–1, from Research): shown, the bar names the assistant
+      with Remove from Project; `remove_from_project`: out, the file stays, the bar offers Put It Back;
+    - `close_spectrum` in the project and `open_spectrum` without `addToProject`: both refused, each
+      naming the way;
+    - `update_project`: title and notes at once (notes and saved things, allowed), the folder kept;
+      "BBQ" refused against "bbq", with "BBQ 2026-11-13" offered.
+  - **Found there and fixed, each test shown failing first:**
+    - **The Project tab followed nothing changed elsewhere:** renamed by `update_project` while it
+      showed, it kept the old title as if typed, and leaving it renamed the project back (seen). It
+      now shows a title or notes changed elsewhere unless the person is changing that one.
+    - **The Notes' focus:** their border takes the focus ring's colour while they have it, as the
+      title's field shows it (a test reads the border's colour from the window, focused and not).
+    - **The bar's line on an assistant's change:** a long file's name made it four lines with the
+      buttons squeezed beside; now the sentence (the name shortened in its middle, whole on hover)
+      and its buttons on a row beneath.
 - **Next:**
-  - Phase 2's layout (4b): the main layout on New and Open; Add Source ▾; Remove from Project and
-    Delete… (D2); the confirmations (4b decisions 1 and 3); the Project tab.
-  - The Open Project list showing titles.
+  - Phase 2b: Delete Project… (explicit, naming what goes and what stays) and Delete… for a file
+    through its owner (Research, Storage, Trash), naming the other projects that use it; exports
+    linked to the project.
+  - Seen on screen on the person's rebuild.

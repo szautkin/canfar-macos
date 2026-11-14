@@ -56,6 +56,12 @@ final class SpecViewerModel {
     var newProjectPresented = false
     /// Get Ready for Analyses is showing — from the CANFAR chip or Settings (plan 55 2.4).
     var getReadyPresented = false
+    /// A file another screen would add to the open project: the person is
+    /// asked first (plan 67 4b decision 3).
+    var pendingAdd: PendingAdd?
+    /// The last source an assistant added to the open project or took out
+    /// of it: the bar says so, with the way back.
+    var assistantNote: AssistantNote?
     /// Each source's id in the open project.
     @ObservationIgnored var projectSourceIDs: [SpecSource.ID: String] = [:]
     /// The save waiting for the edits to settle; a project being opened is not saved.
@@ -351,8 +357,9 @@ final class SpecViewerModel {
     enum PlotTool: String, CaseIterable, Sendable { case move, band, line }
     var plotTool = PlotTool.move
 
-    /// What the side pane shows: the source and its marks, or the analyses (plan 55 2.6).
-    enum DetailPane: String, CaseIterable, Sendable { case spectrum, analyses }
+    /// What the side pane shows: the source and its marks, the analyses (plan
+    /// 55 2.6), or the project open — its title, notes and place (plan 67 4b).
+    enum DetailPane: String, CaseIterable, Sendable { case spectrum, analyses, project }
     var detailPane = DetailPane.spectrum
 
     /// Each press of Zoom In or Zoom Out, ⌘+ or ⌘−.

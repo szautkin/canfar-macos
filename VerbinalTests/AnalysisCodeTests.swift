@@ -105,7 +105,7 @@ final class AnalysisCodeTests: XCTestCase {
         }
 
         let name = "Code_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac)
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let made = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                   cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261109-130000-0001" })

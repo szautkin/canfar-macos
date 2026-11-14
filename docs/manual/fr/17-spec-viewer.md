@@ -11,8 +11,11 @@ radiales, un décalage vers le rouge — s’exécute sur CANFAR, dans votre pro
 
 ## Ouvrir un spectre
 
-- **Ouvrir un spectre…** dans la visionneuse vide, ou déposez-y un fichier.
-- Avec des spectres ouverts, **Ouvrir un spectre…** sous la liste en ajoute un autre.
+- **Dans un projet** (voir [Les projets](#les-projets)) : **Ajouter une source** sous sa liste —
+  **Depuis ce Mac…**, **Depuis Recherche** ou **Depuis le stockage** — ou déposez un fichier sur la
+  visionneuse.
+- **Sans projet**, pour regarder un fichier : **Ouvrir…** sur l’écran de départ, ou déposez-y un
+  fichier. Les analyses demandent un projet.
 - Depuis la [Visionneuse FITS](04-fits-viewer.md) : une table qui contient un spectre a
   **Ouvrir dans la Visionneuse Spec**.
 - Depuis [Recherche](03-research.md) : **Ouvrir dans** sur n’importe quel fichier d’une observation, comme
@@ -41,10 +44,15 @@ radiales, un décalage vers le rouge — s’exécute sur CANFAR, dans votre pro
 
 Un fichier qui ne contient aucun spectre le dit, et rien d’autre ne change.
 
+Avec un projet ouvert, un fichier ouvert depuis un autre écran n’y entre que si vous le dites : la
+Visionneuse Spec demande **Ajouter b.fits à « 16293-2422 » ?** — **Ajouter** ou **Annuler**.
+
 ## Les sources
 
 Chaque fichier ouvert est une source dans la liste de gauche ; celle qui est sélectionnée est
-affichée. **Fermer**, dans le menu d’une source, la ferme.
+affichée. Dans un projet, le menu d’une source a **Retirer du projet** : le fichier sort du projet et
+n’est jamais supprimé, et **Édition ▸ Annuler** le remet tel qu’il était. Sans projet, **Fermer** la
+ferme. **Afficher dans le Finder** montre son fichier.
 
 Certains fichiers contiennent plus d’un spectre. Un produit ESPaDOnS en contient quatre : normalisé
 ou non, chacun avec ou sans la correction automatique des longueurs d’onde. Un fichier `e` de SPIRou en
@@ -56,23 +64,47 @@ tel qu’observé : sa BERV n’est pas appliquée, et **Source** le dit.
 
 ## Les projets
 
-Un projet garde des spectres étudiés ensemble, et la façon dont ils sont affichés : leurs unités, les
-listes de raies et z, et celui qui est sélectionné. Il s’enregistre à mesure que vous les changez. Les
-marques n’y sont pas copiées : elles restent avec chaque fichier, qui montre ainsi ses marques dans
-tout projet, et hors de tout projet.
+Un projet garde des spectres étudiés ensemble — et aussi des images et des tables de photométrie —,
+et la façon dont ils sont affichés : leurs unités, les listes de raies et z, et celui qui est
+sélectionné. Il s’enregistre à mesure que vous les changez. Il renvoie à chaque fichier là où il est :
+rien n’y est déplacé ni copié, et retirer un fichier du projet ne le supprime jamais. Les marques n’y
+sont pas copiées non plus : elles restent avec chaque fichier, qui montre ainsi ses marques dans tout
+projet, et hors de tout projet.
 
-- **Où il est gardé.** D’abord dans votre stockage CANFAR, dans `Verbinal-Analysis/<nom>/project.json` :
+- **Où il est gardé.** D’abord dans votre stockage CANFAR, dans `Verbinal-Analysis/<dossier>/project.json` :
   il s’ouvre sur tout Mac où vous vous connectez, et hors ligne sur celui-ci, depuis la copie de ce Mac.
   Sur ce Mac quand vous le choisissez, et quand vous êtes déconnecté ou que votre compte n’a pas de
   stockage CANFAR. La Visionneuse Spec le dit une fois ; ensuite, un badge d’ordinateur portable à côté
-  du nom du projet le dit. Un badge de nuage signifie le stockage.
-- **Le menu du projet**, au-dessus des sources (ou **Projets** sur la visionneuse vide) :
-  - **Nouveau projet…** : son nom, où il est gardé, et les spectres ouverts y vont. Si aucun n’est
-    ouvert, il commence vide et garde ceux que vous ouvrez.
-  - **Ouvrir un projet** : tous les projets, un nuage pour le stockage et un portable pour ce Mac. Il
-    ouvre chaque fichier depuis l’endroit où il se trouve : votre stockage, Recherche, ou ce Mac. Un
-    fichier que ce Mac n’a pas reste dans le projet et est nommé sous lui, **Absent de ce Mac**.
-    Ouvrez-le depuis Recherche ou votre stockage, et il s’affiche.
+  du titre du projet le dit. Un badge de nuage signifie le stockage.
+- **Sans projet**, l’écran de départ offre **Nouveau projet…**, **Ouvrir un projet**, et **Ouvrir…**,
+  un fichier sans projet.
+- **Nouveau projet…** : son titre et où il est gardé. Il commence vide. Avec des fichiers ouverts, on
+  vous demande **Ajouter ce qui est ouvert à « … » ?** — **Ajouter**, ou **Commencer vide**, qui les
+  ferme ; leurs fichiers restent où ils sont.
+  - **Un titre est celui d’un seul projet.** Un titre comme celui d’un autre projet, quelle que soit sa
+    casse, est refusé, et le même titre avec la date du jour est proposé. Son dossier est le titre tel
+    que le stockage CANFAR prend un nom (« NGC 6720 North » dans `NGC_6720_North`), avec l’heure ajoutée
+    quand ce dossier est pris.
+- **Un projet ouvert montre la visionneuse**, même vide : sa liste à gauche, avec **Ajouter une
+  source** en dessous.
+- **Projet**, le troisième onglet du panneau latéral : le titre et les notes, que vous pouvez changer ;
+  où il est gardé ; combien de sources et d’exécutions il a. Un nouveau titre garde le dossier du projet
+  tel qu’il a été créé.
+- **Un fichier que ce Mac n’a pas** reste dans le projet, listé sous **Absent de ce Mac**.
+  **Localiser…** le trouve là où il est maintenant, et il s’affiche tel qu’il était gardé ; ouvert
+  depuis Recherche ou votre stockage, il s’affiche aussi. **Retirer du projet**, dans son menu, l’en
+  sort.
+- **Un assistant** n’ajoute un fichier au projet ouvert que si son appel le dit, et n’en retire un que
+  comme Retirer du projet le fait : le fichier reste. La barre dit lequel — **Un assistant a ajouté
+  b.fits.**, avec **Retirer du projet**, ou **Un assistant a retiré b.fits du projet.**, avec **Le
+  remettre** — et un titre ou des notes qu’il change sont des propositions du genre des notes : elles
+  s’appliquent aussitôt ou attendent dans En attente, selon votre réglage pour les notes (Réglages ▸
+  Agent IA).
+- **Le menu du projet**, au-dessus des sources :
+  - **Nouveau projet…**, comme ci-dessus.
+  - **Ouvrir un projet** : tous les projets par leur titre, un nuage pour le stockage et un portable
+    pour ce Mac. Il ouvre chaque fichier depuis l’endroit où il se trouve : votre stockage, Recherche,
+    ou ce Mac.
   - **Copier dans le stockage CANFAR…** : un projet créé sur ce Mac, une fois connecté. Il s’ouvre
     ensuite depuis le stockage, et la copie sur ce Mac reste jusqu’à ce que vous la supprimiez.
   - **Supprimer la copie sur ce Mac…** : seulement pour un projet qui est aussi dans votre stockage. Il

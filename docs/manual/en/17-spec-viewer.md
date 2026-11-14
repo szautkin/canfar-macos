@@ -9,8 +9,10 @@ redshift — runs on CANFAR, on your own compute session: see [Analyses](#analys
 
 ## Opening a spectrum
 
-- **Open Spectrum…** on the empty viewer, or drop a file onto it.
-- With spectra open, **Open Spectrum…** under the list adds another.
+- **In a project** (see [Projects](#projects)): **Add Source** under its list — **From This Mac…**,
+  **From Research** or **From Storage** — or drop a file onto the viewer.
+- **Without a project**, to look at a file: **Open…** on the start screen, or drop a file onto it. The
+  analyses need a project.
 - From the [FITS Viewer](04-fits-viewer.md): a table that holds a spectrum has **Open in Spec Viewer**.
 - From [Research](03-research.md): **Open In** on any file of an observation, such as its `_x1d`.
 - From [Search](02-search.md): **Open in Spec Viewer** on a spectrum's detail. It finds which file is
@@ -33,10 +35,15 @@ redshift — runs on CANFAR, on your own compute session: see [Analyses](#analys
 
 A file that holds no spectrum says so, and nothing else changes.
 
+With a project open, a file opened from another screen goes into it only when you say so: Spec Viewer
+asks **Add b.fits to “16293-2422”?** — **Add** or **Cancel**.
+
 ## Sources
 
-Each file opened is a source in the list on the left; the one selected is shown. **Close**, in a
-source's menu, closes it.
+Each file opened is a source in the list on the left; the one selected is shown. In a project, a
+source's menu has **Remove from Project**: it takes the file out of the project and never deletes it,
+and **Edit ▸ Undo** puts it back as it was. Without a project, **Close** closes it. **Show in Finder**
+shows its file.
 
 Some files hold more than one spectrum. An ESPaDOnS product holds four: normalized or not, each with
 or without the automatic wavelength correction. A SPIRou `e` file holds two for each fibre — divided by
@@ -47,21 +54,39 @@ and **Source** says so. **Spectrum** chooses which one is shown.
 
 ## Projects
 
-A project keeps spectra worked on together, and how they are shown: their units, the line lists and
-z, and the one selected. It saves itself as you change them. Marks are not copied into it: they stay
-with each file, so a file shows its marks in any project, and outside one.
+A project keeps spectra worked on together — images and photometry tables too — and how they are
+shown: their units, the line lists and z, and the one selected. It saves itself as you change them. It
+refers to each file where it is: nothing is moved or copied into it, and taking a file out of it never
+deletes the file. Marks are not copied into it either: they stay with each file, so a file shows its
+marks in any project, and outside one.
 
-- **Where it is kept.** In your CANFAR storage first, in `Verbinal-Analysis/<name>/project.json`: it
+- **Where it is kept.** In your CANFAR storage first, in `Verbinal-Analysis/<folder>/project.json`: it
   opens on any Mac you sign in on, and offline from this one, from this Mac's copy. On this Mac when
   you choose so, and when you are signed out or your account has no CANFAR storage. Spec Viewer says
-  that once, and then a laptop badge beside the project's name says it. A cloud badge means storage.
-- **The project menu**, over the sources (or **Projects** on the empty viewer):
-  - **New Project…**: its name, where it is kept, and the spectra open go in it. With none open, it
-    starts empty and keeps those you open.
-  - **Open Project**: every project, a cloud for storage and a laptop for this Mac. It opens each file
-    from where it is: your storage, Research, or this Mac. A file this Mac does not have stays in the
-    project and is named under it, **Not on this Mac**. Open it from Research or your storage and it is
-    shown.
+  that once, and then a laptop badge beside the project's title says it. A cloud badge means storage.
+- **With no project**, the start screen offers **New Project…**, **Open Project**, and **Open…**, a
+  file without a project.
+- **New Project…**: its title and where it is kept. It starts empty. With files open, you are asked
+  **Add what is open to “…”?** — **Add**, or **Start Empty**, which closes them; their files stay where
+  they are.
+  - **A title is one project's.** One like another project's, whatever its case, is refused, and the
+    same title with today's date is offered. Its folder is the title as CANFAR storage takes a name
+    ("NGC 6720 North" in `NGC_6720_North`), with the time added when that folder is taken.
+- **A project open shows the viewer**, even empty: its list on the left, with **Add Source** under it.
+- **Project**, the side pane's third tab: the title and notes, which you can change; where it is kept;
+  how many sources and runs it has. A new title keeps the project's folder as it was made.
+- **A file this Mac does not have** stays in the project, listed under **Not on This Mac**. **Locate…**
+  finds it where it is now, and it is shown as it was kept; opened from Research or your storage, it is
+  shown too. **Remove from Project**, in its menu, takes it out.
+- **An assistant** adds a file to the project open only when its call says so, and takes one out only
+  as Remove from Project does: the file stays. The bar says which — **An assistant added b.fits.**, with
+  **Remove from Project**, or **An assistant removed b.fits from the project.**, with **Put It Back** —
+  and a title or notes it changes are proposals of the notes kind: they apply at once or wait in
+  Pending, as your setting for notes says (Settings ▸ AI Agent).
+- **The project menu**, over the sources:
+  - **New Project…**, as above.
+  - **Open Project**: every project by its title, a cloud for storage and a laptop for this Mac. It
+    opens each file from where it is: your storage, Research, or this Mac.
   - **Copy to CANFAR Storage…**: a project made on this Mac, once you are signed in. It opens from
     storage after, and the copy on this Mac stays until you remove it.
   - **Remove the Copy on This Mac…**: only for a project that is in your storage too. It stays there.

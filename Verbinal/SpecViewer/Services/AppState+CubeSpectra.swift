@@ -34,8 +34,8 @@ extension AppState {
 
     /// The probe's spectrum — or, with `mark`, its circle's or box's mean
     /// spectrum — sent to Spec Viewer and shown there; why not, when it
-    /// cannot be.
-    func sendCubeSpectrumToSpecViewer(mark: Mark? = nil) async -> String? {
+    /// cannot be. With a project open, the person is asked first.
+    func sendCubeSpectrumToSpecViewer(mark: Mark? = nil, asking: Bool = true) async -> String? {
         let cube = cubeViewer
         let axis: SpectralWCS
         switch cubeSpectralAxis() {
@@ -81,8 +81,14 @@ extension AppState {
         guard let spectrum = Spectrum1D.fromCube(values, axis: axis, bunit: cube.bunit, what: what, observation: observation) else {
             return String(localized: "The cube's third axis (\(axis.ctype)) is no spectral axis")
         }
-        specViewer.add(spectrum, id: id, name: name, from: url)
+        let viewer = specViewer
         navigateTo(.specViewer)
+        // Into an open project on the person's word (plan 67 4b decision 3); `asking` false: an assistant's call said so.
+        if asking, viewer.projects.open != nil, !viewer.sources.contains(where: { $0.url == url && $0.choices.contains { $0.id == id } }) {
+            viewer.askToAdd(name) { viewer.add(spectrum, id: id, name: name, from: url) }
+            return nil
+        }
+        viewer.add(spectrum, id: id, name: name, from: url)
         return nil
     }
 

@@ -156,7 +156,7 @@ final class AnalysisToolsTests: XCTestCase {
 
         // A project that holds it, closed: the refusal names it.
         let name = "Halpha-\(UUID().uuidString.prefix(6))"
-        try await viewer.createProject(named: name, in: .mac)
+        try await viewer.createProject(named: name, in: .mac, adding: true)
         let entry = try XCTUnwrap(viewer.projects.open?.entry)
         viewer.closeProject()
         defer { try? FileManager.default.removeItem(atPath: (viewer.projects.location(of: entry) as NSString).deletingLastPathComponent) }
@@ -201,7 +201,7 @@ final class AnalysisToolsTests: XCTestCase {
     func testTheProjectsRunsAreListedAndOneIsReadWhole() async throws {
         let state = AppState()
         let name = "Runs_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac)
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                     cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261109-120000-0001" })

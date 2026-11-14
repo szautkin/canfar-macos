@@ -123,7 +123,8 @@ extension AppState {
                     }
                 }
             },
-            activity: activity)] + makeSpecProjectAppliers(activity: activity) + makeComputeEnvAppliers(activity: activity)
+            activity: activity)] + makeSpecProjectAppliers(activity: activity) + makeProjectMemberAppliers(activity: activity)
+            + makeComputeEnvAppliers(activity: activity)
             + makeAnalysisAppliers(activity: activity)
     }
 }

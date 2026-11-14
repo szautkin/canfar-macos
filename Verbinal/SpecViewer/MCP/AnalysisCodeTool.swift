@@ -81,7 +81,7 @@ extension AppState {
         }
         if let runID = args.run {
             guard specViewer.projects.open != nil else {
-                throw ToolFailureReason.notOpen("No project is open: a run is read from the open one (list_spec_projects).")
+                throw ToolFailureReason.notOpen("No project is open: a run is read from the open one (list_projects).")
             }
             guard specViewer.projects.open?.project.runs.contains(where: { $0.id == runID && $0.analysis == args.analysis }) == true else {
                 throw ToolFailureReason.invalidArgument("No run \(runID) of \(args.analysis) in the open project: list_analysis_runs lists them.")

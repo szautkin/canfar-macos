@@ -371,7 +371,7 @@ final class SpecProjectTests: XCTestCase {
         _ = await model.open(a)
         _ = await model.open(b)
         model.display.lineLists = ["nebular"]
-        try await model.createProject(named: "Two stars", in: .mac)
+        try await model.createProject(named: "Two stars", in: .mac, adding: true)
         XCTAssertEqual(store.open?.project.sources.map(\.name), ["a.csv", "b.csv"])
         XCTAssertEqual(store.open?.rev, 1)
 
@@ -411,7 +411,7 @@ final class SpecProjectTests: XCTestCase {
         _ = await model.open(a)
         let id = try XCTUnwrap(model.sources.first?.id)
         model.setFacts(SourceFacts(medium: .vacuum, frame: .heliocentric), of: id)
-        try await model.createProject(named: "Said", in: .mac)
+        try await model.createProject(named: "Said", in: .mac, adding: true)
         XCTAssertEqual(store.open?.project.sources.first?.facts, SourceFacts(medium: .vacuum, frame: .heliocentric))
         let text = String(decoding: try SpecProjectFile(project: try XCTUnwrap(store.open?.project), rev: 1, device: nil).data(), as: UTF8.self)
         XCTAssertTrue(text.contains("\"medium\" : \"vacuum\""), text)
@@ -437,14 +437,14 @@ final class SpecProjectTests: XCTestCase {
     }
 
     private func proposal(_ plan: ProposalPlan) -> PendingProposal {
-        PendingProposal(toolName: "create_spec_project", kind: plan.kind, summary: plan.summary, payload: plan.payload,
+        PendingProposal(toolName: "create_project", kind: plan.kind, summary: plan.summary, payload: plan.payload,
                         origin: .external(clientID: "t"))
     }
 
     func testAnAssistantMakesAProjectWhereThePersonCanKeepIt() async throws {
         let state = AppState()
         let tool = CreateSpecProjectTool { await SpecProjectTools.places(await MainActor.run { state.specViewer.projects }) }
-        let listed = try await call(state, "list_spec_projects", "{}")
+        let listed = try await call(state, "list_projects", "{}")
         XCTAssertTrue(listed.ok, listed.text)
         XCTAssertEqual(listed.body["storage"] as? String, "signedOut")
         XCTAssertNotNil(listed.body["storageNote"] as? String, "why it is kept on this Mac, said")
@@ -468,16 +468,16 @@ final class SpecProjectTests: XCTestCase {
         // Signed in with storage: there first, and its kind is adding to storage.
         let remote = FakeStorage()
         state.specViewer.projects.signedIn(remote: remote, hasStorage: { true })
-        let inStorage = try await tool.plan(.init(name: "RV \(UUID().uuidString.prefix(6))", place: nil), context: context)
+        let inStorage = try await tool.plan(.init(name: "RV \(UUID().uuidString.prefix(6))", place: nil, addOpen: true), context: context)
         let request = try JSONDecoder().decode(SpecProjectTools.CreateRequest.self, from: inStorage.payload)
         XCTAssertEqual(request.place, .storage)
         XCTAssertEqual(ChangeCatalog.kind(of: proposal(inStorage)), .addToStorage)
-        XCTAssertNotNil(ChangeCatalog.toolRule("create_spec_project", permissions: ChangePermissions()))
+        XCTAssertNotNil(ChangeCatalog.toolRule("create_project", permissions: ChangePermissions()))
 
         // Applied: written where the person approved, and said.
         _ = await state.specViewer.open(try spectrumFile("a.csv"))
         let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
-            .first { $0.kind == "create_spec_project" } as? any ResultReportingApplier)
+            .first { $0.kind == "create_project" } as? any ResultReportingApplier)
         let extra = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal(inStorage)))
         // The title as typed; its folder as storage takes a name (plan 67; seen live, the tool gave the folder's form as the title).
         let path = StorageProjectPlace.path(SpecProjectStore.keptName(request.name))
@@ -488,7 +488,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertTrue(request.name.contains(" "), request.name)
         XCTAssertEqual(written.project.sources.map(\.name), ["a.csv"])
 
-        let open = try await call(state, "list_spec_projects", "{}")
+        let open = try await call(state, "list_projects", "{}")
         let shown = try XCTUnwrap(open.body["open"] as? [String: Any], open.text)
         XCTAssertEqual(shown["name"] as? String, SpecProjectStore.keptName(request.name), "its folder")
         XCTAssertEqual(shown["location"] as? String, path)
@@ -499,19 +499,19 @@ final class SpecProjectTests: XCTestCase {
         let state = AppState()
         let name = "Aa two \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
         _ = await state.specViewer.open(try spectrumFile("a.csv"))
-        try await state.specViewer.createProject(named: name, in: .mac)
-        let closed = try await call(state, "close_spec_project", "{}")
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        let closed = try await call(state, "close_project", "{}")
         XCTAssertTrue(closed.ok, closed.text)
         XCTAssertTrue(closed.body["open"] == nil, closed.text)
         XCTAssertTrue(state.specViewer.sources.isEmpty, "its spectra closed with it")
-        let again = try await call(state, "close_spec_project", "{}")
+        let again = try await call(state, "close_project", "{}")
         XCTAssertFalse(again.ok, "nothing open to close")
 
-        let missing = try await call(state, "open_spec_project", #"{"name":"no such project"}"#)
+        let missing = try await call(state, "open_project", #"{"name":"no such project"}"#)
         XCTAssertFalse(missing.ok)
         XCTAssertTrue(missing.text.contains(kept), "the ones there are, named: \(missing.text)")
 
-        let opened = try await call(state, "open_spec_project", #"{"name":"\#(name.lowercased())"}"#)
+        let opened = try await call(state, "open_project", #"{"name":"\#(name.lowercased())"}"#)
         XCTAssertTrue(opened.ok, opened.text)
         let shown = try XCTUnwrap(opened.body["open"] as? [String: Any], opened.text)
         XCTAssertEqual(shown["name"] as? String, kept, "asked for as named, found as kept")
@@ -528,7 +528,7 @@ final class SpecProjectTests: XCTestCase {
         let store = store()
         let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
         _ = await model.open(try spectrumFile("a.csv"))
-        try await model.createProject(named: "Signed_out", in: .mac)
+        try await model.createProject(named: "Signed_out", in: .mac, adding: true)
         XCTAssertFalse(store.canCopyToStorage, "no storage yet")
         do {
             try await store.removeFromMac("Signed_out")
@@ -629,7 +629,7 @@ final class SpecProjectTests: XCTestCase {
         }
         let copy = CopySpecProjectToStorageTool(places: places), remove = RemoveSpecProjectFromMacTool(places: places)
         let name = "Copied \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
-        try await state.specViewer.createProject(named: name, in: .mac)
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
         do {
             _ = try await copy.plan(.init(name: name), context: context)
             XCTFail("signed out: no storage")
@@ -642,8 +642,8 @@ final class SpecProjectTests: XCTestCase {
         state.specViewer.projects.signedIn(remote: remote, hasStorage: { true })
         let plan = try await copy.plan(.init(name: name.uppercased()), context: context)
         XCTAssertEqual(try JSONDecoder().decode(SpecProjectTools.NameRequest.self, from: plan.payload).name, kept, "named as it is kept")
-        XCTAssertEqual(ChangeCatalog.kind(ofTool: "copy_spec_project_to_storage"), .addToStorage)
-        XCTAssertEqual(ChangeCatalog.kind(ofTool: "remove_spec_project_from_mac"), .removeFilesOnMac)
+        XCTAssertEqual(ChangeCatalog.kind(ofTool: "copy_project_to_storage"), .addToStorage)
+        XCTAssertEqual(ChangeCatalog.kind(ofTool: "remove_project_from_mac"), .removeFilesOnMac)
         XCTAssertTrue(ChangeKind.removeFilesOnMac.isDestructive, "it waits unless the person allows removals")
 
         let appliers = state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))

@@ -19,7 +19,7 @@ final class AnalysisExportTests: XCTestCase {
 
     private func project(_ state: AppState) async throws -> (name: String, run: AnalysisRun) {
         let name = "Export_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac)
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
         let engine = FixtureEngine(kind: .canfar)
         let runner = AnalysisRunner(catalog: .standard, engines: [engine],
                                     cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261109-150000-0001" })

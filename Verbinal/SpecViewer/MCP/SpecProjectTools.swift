@@ -12,18 +12,25 @@ import VerbinalKit
 /// a new one made as a proposal — it can write to the person's storage.
 enum SpecProjectTools {
     struct Listing: Encodable, Sendable {
-        struct Entry: Encodable, Sendable { let name: String; let place: String }
+        /// `name` is its folder's; `title` is its own, as the person reads it.
+        struct Entry: Encodable, Sendable { let name: String; let title: String; let place: String }
         struct Open: Encodable, Sendable {
             let name: String
+            let title: String
+            let notes: String
             let place: String
             /// Where its `project.json` is: in the person's storage, or on this Mac.
             let location: String
+            /// When it was made, ISO 8601.
+            let created: String
             let rev: Int
             /// "saved", "saving", "waiting: …" (kept here until storage can be reached), "failed: …".
             let status: String
             let sources: [String]
             /// Its files this Mac could not open, kept in it.
             let missing: [String]
+            /// How many analysis runs it keeps (list_analysis_runs lists them).
+            let runs: Int
         }
         /// "available", "signedOut", "none" (no CANFAR storage) or "checking".
         let storage: String
@@ -35,10 +42,19 @@ enum SpecProjectTools {
 
     struct EntryArgs: Decodable, Sendable { let name: String; let place: String? }
 
-    struct CreateArgs: Decodable, Sendable { let name: String; let place: String? }
+    struct CreateArgs: Decodable, Sendable {
+        let name: String
+        let place: String?
+        /// Adds what is open in Spec Viewer; else it starts empty (plan 67 4b decision 1).
+        var addOpen: Bool? = nil
+    }
     /// The proposal: its place settled when it was made, so the person
-    /// approves where it goes.
-    struct CreateRequest: Codable, Sendable, Equatable { let name: String; let place: SpecProjectPlace }
+    /// approves where it goes, and whether what is open goes in.
+    struct CreateRequest: Codable, Sendable, Equatable {
+        let name: String
+        let place: SpecProjectPlace
+        var addOpen: Bool? = nil
+    }
 
     /// A project named, for the tools that copy or remove one.
     struct NameArgs: Decodable, Sendable { let name: String }
@@ -87,44 +103,48 @@ enum SpecProjectTools {
         case .checking: "checking"
         }
         return Listing(storage: storage, storageNote: store.storageUnavailable ?? store.listNote,
-                       projects: store.entries.map { .init(name: $0.name, place: $0.place.rawValue) },
+                       projects: store.entries.map { .init(name: $0.name, title: store.title(of: $0), place: $0.place.rawValue) },
                        open: store.open.map { open in
-                           Listing.Open(name: open.entry.name, place: open.entry.place.rawValue,
-                                        location: store.location(of: open.entry), rev: open.rev, status: status,
-                                        sources: model.sources.map { $0.url.lastPathComponent },
-                                        missing: model.projectMissing.map(\.name))
+                           Listing.Open(name: open.entry.name, title: open.project.title, notes: open.project.notes,
+                                        place: open.entry.place.rawValue,
+                                        location: store.location(of: open.entry),
+                                        created: open.project.created.formatted(.iso8601), rev: open.rev, status: status,
+                                        sources: (model.sources.map(\.url) + model.images.map(\.url) + model.photometry.map(\.url))
+                                            .map(\.lastPathComponent),
+                                        missing: model.projectMissing.map(\.name), runs: open.project.runs.count)
                        })
     }
 }
 
-/// `list_spec_projects`.
+/// `list_projects`.
 struct ListSpecProjectsTool: JSONReadTool {
     typealias Args = EmptyArgs
     typealias Output = SpecProjectTools.Listing
     let definition = AIToolDefinition.withStaticSchema(
-        name: "list_spec_projects",
-        description: "Spec Viewer's projects — spectra worked on together, with their units, line lists and z — and where each is kept: `storage` (the person's CANFAR storage, Verbinal-Analysis/<name>/project.json) or `mac` (this Mac). `storage` says whether a project can go to storage now: `available`; or `signedOut`, `none` (an account without CANFAR storage) or `checking`, and then projects are kept on this Mac and `storageNote` says why. `open` is the project open: where its file is, its revision, whether it is saved, its spectra, and those this Mac could not open (`missing`, kept in it). A project saves itself as the viewer changes; marks stay with each file. Read-only.",
+        name: "list_projects",
+        description: "Spec Viewer's projects — spectra worked on together, with their units, line lists and z — and where each is kept: `storage` (the person's CANFAR storage, Verbinal-Analysis/<name>/project.json) or `mac` (this Mac). `title` is the project's own, as the person reads it; `name` is its folder's, which stays as made when the title changes. `storage` says whether a project can go to storage now: `available`; or `signedOut`, `none` (an account without CANFAR storage) or `checking`, and then projects are kept on this Mac and `storageNote` says why. `open` is the project open: where its file is, its revision, whether it is saved, its spectra, and those this Mac could not open (`missing`, kept in it). `open` also gives its `notes`, when it was `created`, and how many analysis `runs` it keeps. Projects are Spec Viewer's for now: what it shows while one is open is what the project holds. add_to_project and remove_from_project change what it holds — a file is referred to where it is, never moved, copied or deleted — and update_project its title and notes. A project saves itself as the viewer changes; marks stay with each file. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }
 }
 
-/// `create_spec_project`: a project of the spectra open — a proposal.
+/// `create_project`: a new project, empty or of what is open — a proposal.
 struct CreateSpecProjectTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
     typealias Args = SpecProjectTools.CreateArgs
     typealias Payload = SpecProjectTools.CreateRequest
 
     let definition = AIToolDefinition.withStaticSchema(
-        name: "create_spec_project",
-        description: "Make a Spec Viewer project of the spectra open now, with their units, line lists and z, and open it — as the person's New Project… does. `place`: \"storage\", the person's CANFAR storage (Verbinal-Analysis/<name>/), the default when they have it; or \"mac\", this Mac, where it goes anyway when they are signed out or have no storage (list_spec_projects says which). Proposal-gated: its kind is where it writes — adding to the person's storage, or a file on this Mac. Once applied, the answer says where project.json was written.",
+        name: "create_project",
+        description: "Make a Spec Viewer project and open it — as the person's New Project… does. It starts empty; with `addOpen: true` it holds what is open in Spec Viewer now, with their units, line lists and z (the person's sheet asks them the same). `place`: \"storage\", the person's CANFAR storage (Verbinal-Analysis/<name>/), the default when they have it; or \"mac\", this Mac, where it goes anyway when they are signed out or have no storage (list_projects says which). Proposal-gated: its kind is where it writes — adding to the person's storage, or a file on this Mac. Once applied, the answer says where project.json was written.",
         schema: #"""
         {
           "type": "object",
           "required": ["name"],
           "properties": {
             "name": { "type": "string", "minLength": 1, "description": "Its title, kept as typed. Its folder is the title as CANFAR storage takes a name — spaces, accents, / : ; [ ] and the like become _ (\"NGC 6720 North\" in NGC_6720_North) — with the time added when that folder is taken. A title like another project's, whatever its case, is refused, with one offered." },
-            "place": { "type": "string", "enum": ["storage", "mac"] }
+            "place": { "type": "string", "enum": ["storage", "mac"] },
+            "addOpen": { "type": "boolean", "description": "Add what is open in Spec Viewer now. Without it, what is open closes; its files stay where they are." }
           },
           "additionalProperties": false
         }
@@ -147,14 +167,15 @@ struct CreateSpecProjectTool: JSONWriteTool {
         // The title as typed (plan 67): its folder is the title as storage takes a name, made by the store.
         let title = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let where_ = place == .storage ? "in your CANFAR storage" : "on this Mac"
+        let adding = args.addOpen == true
         return try ProposalPlan.encoding(
-            kind: "create_spec_project",
-            summary: "Create the Spec Viewer project “\(title)” \(where_), of the spectra open",
-            payload: SpecProjectTools.CreateRequest(name: title, place: place))
+            kind: "create_project",
+            summary: "Create the Spec Viewer project “\(title)” \(where_), \(adding ? "with what is open in Spec Viewer" : "empty")",
+            payload: SpecProjectTools.CreateRequest(name: title, place: place, addOpen: adding ? true : nil))
     }
 }
 
-/// `copy_spec_project_to_storage`: a project on this Mac copied to the
+/// `copy_project_to_storage`: a project on this Mac copied to the
 /// person's storage — a proposal; the Mac's copy stays.
 struct CopySpecProjectToStorageTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
@@ -162,8 +183,8 @@ struct CopySpecProjectToStorageTool: JSONWriteTool {
     typealias Payload = SpecProjectTools.NameRequest
 
     let definition = AIToolDefinition.withStaticSchema(
-        name: "copy_spec_project_to_storage",
-        description: "Copy a Spec Viewer project kept on this Mac to the person's CANFAR storage (Verbinal-Analysis/<name>/), as their Copy to CANFAR Storage… does — for a project made while they were signed out or had no storage; one named with a space or an accent goes as the name storage takes (\"NGC 6720 North\" as \"NGC_6720_North\"). As the viewer shows it when it is the one open, which then opens from storage. The copy on this Mac stays: remove_spec_project_from_mac removes it, as its own step. Proposal-gated: it adds to the person's storage.",
+        name: "copy_project_to_storage",
+        description: "Copy a Spec Viewer project kept on this Mac to the person's CANFAR storage (Verbinal-Analysis/<name>/), as their Copy to CANFAR Storage… does — for a project made while they were signed out or had no storage; one named with a space or an accent goes as the name storage takes (\"NGC 6720 North\" as \"NGC_6720_North\"). As the viewer shows it when it is the one open, which then opens from storage. The copy on this Mac stays: remove_project_from_mac removes it, as its own step. Proposal-gated: it adds to the person's storage.",
         schema: #"""
         {
           "type": "object",
@@ -179,16 +200,16 @@ struct CopySpecProjectToStorageTool: JSONWriteTool {
         let now = await places()
         if let why = now.storageNote { throw ToolFailureReason.invalidArgument(why) }
         guard let name = now.entries.first(where: { $0.place == .mac && SpecProjectTools.names($0.name, args.name) })?.name else {
-            throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_spec_projects)")
+            throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_projects)")
         }
         guard !now.has(name, .storage) else { throw ToolFailureReason.invalidArgument("The person's storage has a project “\(name)” already") }
-        return try ProposalPlan.encoding(kind: "copy_spec_project_to_storage",
+        return try ProposalPlan.encoding(kind: "copy_project_to_storage",
                                          summary: "Copy the Spec Viewer project “\(name)” to your CANFAR storage",
                                          payload: SpecProjectTools.NameRequest(name: name))
     }
 }
 
-/// `remove_spec_project_from_mac`: the old copy of a project now in the
+/// `remove_project_from_mac`: the old copy of a project now in the
 /// person's storage — a proposal, a removal.
 struct RemoveSpecProjectFromMacTool: JSONWriteTool {
     static let verbClass: VerbClass = .destructive
@@ -196,7 +217,7 @@ struct RemoveSpecProjectFromMacTool: JSONWriteTool {
     typealias Payload = SpecProjectTools.NameRequest
 
     let definition = AIToolDefinition.withStaticSchema(
-        name: "remove_spec_project_from_mac",
+        name: "remove_project_from_mac",
         description: "Remove the copy on this Mac of a Spec Viewer project that is in the person's CANFAR storage too, as their Remove the Copy on This Mac… does; the project stays in storage. Only such a copy: a project kept only on this Mac is not removed, nor one open from this Mac. Proposal-gated: a removal of files on this Mac.",
         schema: #"""
         {
@@ -212,12 +233,12 @@ struct RemoveSpecProjectFromMacTool: JSONWriteTool {
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         let now = await places()
         guard let name = now.entries.first(where: { $0.place == .mac && SpecProjectTools.names($0.name, args.name) })?.name else {
-            throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_spec_projects)")
+            throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_projects)")
         }
         guard now.has(name, .storage) || now.has(SpecProjectStore.keptName(name), .storage) else {
-            throw ToolFailureReason.invalidArgument("“\(name)” is only on this Mac: copy_spec_project_to_storage first")
+            throw ToolFailureReason.invalidArgument("“\(name)” is only on this Mac: copy_project_to_storage first")
         }
-        return try ProposalPlan.encoding(kind: "remove_spec_project_from_mac",
+        return try ProposalPlan.encoding(kind: "remove_project_from_mac",
                                          summary: "Remove the Spec Viewer project “\(name)” from this Mac; it stays in your CANFAR storage",
                                          payload: SpecProjectTools.NameRequest(name: name))
     }
@@ -243,12 +264,12 @@ extension AppState {
     /// swapped for this Mac.
     func makeSpecProjectAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
         [ResultApplier<SpecProjectTools.CreateRequest>(
-            kind: "create_spec_project",
+            kind: "create_project",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 let model = await MainActor.run { self.specViewer }
                 await model.projects.refresh()
-                try await model.createProject(named: request.name, in: request.place)
+                try await model.createProject(named: request.name, in: request.place, adding: request.addOpen == true)
                 return await MainActor.run {
                     guard let open = model.projects.open else { return AutoAppliedAck.Extra() }
                     let location = model.projects.location(of: open.entry)
@@ -259,7 +280,7 @@ extension AppState {
             },
             activity: activity),
          ResultApplier<SpecProjectTools.NameRequest>(
-            kind: "copy_spec_project_to_storage",
+            kind: "copy_project_to_storage",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 try await self.specViewer.copyProjectToStorage(request.name)
@@ -267,7 +288,7 @@ extension AppState {
             },
             activity: activity),
          ResultApplier<SpecProjectTools.NameRequest>(
-            kind: "remove_spec_project_from_mac",
+            kind: "remove_project_from_mac",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 try await self.specViewer.projects.removeFromMac(request.name)
@@ -278,7 +299,7 @@ extension AppState {
 
     func makeOpenSpecProjectTool() -> LiveViewTool<SpecProjectTools.EntryArgs, SpecProjectTools.Listing> {
         LiveViewTool(definition: .withStaticSchema(
-            name: "open_spec_project",
+            name: "open_project",
             description: "Open a Spec Viewer project in place of the spectra open, as the person's Open Project does: each of its spectra opened from where it is (the person's storage, Research, or this Mac), shown as it was kept. Those this Mac cannot open stay in it, as `missing`. Give `place` when two projects share a name. From this Mac's copy when storage cannot be reached (`status` says so). Live-applied; no proposal.",
             schema: #"""
             {
@@ -311,7 +332,7 @@ extension AppState {
             }
             return await MainActor.run {
                 self.navigateTo(.specViewer)
-                self.logSpec("open_spec_project", "Opened the Spec Viewer project “\(entry.name)”")
+                self.logSpec("open_project", "Opened the Spec Viewer project “\(entry.name)”")
                 return .success(SpecProjectTools.listing(model))
             }
         }
@@ -319,14 +340,14 @@ extension AppState {
 
     func makeCloseSpecProjectTool() -> LiveViewTool<EmptyArgs, SpecProjectTools.Listing> {
         LiveViewTool(definition: .withStaticSchema(
-            name: "close_spec_project",
+            name: "close_project",
             description: "Close the Spec Viewer project open and its spectra, as the person's Close Project does. It was saved as it changed. Live-applied; no proposal.",
             schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)) { [weak self] _ in
             guard let self else { return .failure(.backendError("App state unavailable")) }
             return await MainActor.run {
                 guard let open = self.specViewer.projects.open else { return .failure(.notOpen("No project is open")) }
                 self.specViewer.closeProject()
-                self.logSpec("close_spec_project", "Closed the Spec Viewer project “\(open.entry.name)”")
+                self.logSpec("close_project", "Closed the Spec Viewer project “\(open.entry.name)”")
                 return .success(SpecProjectTools.listing(self.specViewer))
             }
         }

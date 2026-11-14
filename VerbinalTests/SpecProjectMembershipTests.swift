@@ -1,0 +1,302 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+import XCTest
+import VerbinalKit
+@testable import Verbinal
+
+/// A project's own list (plan 67 phase 2, 4b): what goes in only when the
+/// person or the assistant's call says so; taken out without its file, and
+/// put back as it was; its title and notes its own, its folder as made; a
+/// member not found here, found again as the same entry.
+@MainActor
+final class SpecProjectMembershipTests: XCTestCase {
+    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("spec-members-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
+
+    private func store() -> SpecProjectStore {
+        SpecProjectStore(mac: MacProjectPlace(root: folder.appendingPathComponent("mac")), persistence: nil)
+    }
+
+    private func viewer(_ store: SpecProjectStore) -> SpecViewerModel {
+        SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+    }
+
+    private func spectrumFile(_ name: String, in sub: String? = nil) throws -> URL {
+        var place = folder!
+        if let sub {
+            place = place.appendingPathComponent(sub)
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        }
+        let url = place.appendingPathComponent(name)
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+        return url
+    }
+
+    /// The project's entries as the viewer would save them now.
+    private func members(_ model: SpecViewerModel) throws -> [SpecProject.Source] {
+        model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources
+    }
+
+    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
+        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
+        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
+        if case .data(let data) = result {
+            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
+        }
+        return (false, [:], "\(result)")
+    }
+
+    // MARK: - The layout and the list (4b)
+
+    /// Plan 67 4b: a project open shows the main layout, even with nothing
+    /// in it yet; the start screen is for no project and nothing open.
+    func testAProjectOpenShowsTheLayoutEvenEmpty() async throws {
+        let model = viewer(store())
+        XCTAssertFalse(model.showsLayout, "no project, nothing open: the start screen")
+        try await model.createProject(named: "Empty", in: .mac, adding: false)
+        XCTAssertTrue(model.isEmpty)
+        XCTAssertTrue(model.showsLayout, "its layout, to add to")
+        XCTAssertEqual(model.detailPane, .project, "an empty project shows itself in the side pane")
+        model.closeProject()
+        XCTAssertFalse(model.showsLayout)
+    }
+
+    /// "Remove from Project" takes the reference out and never the file;
+    /// Undo puts the same entry back — its id, the spectrum chosen and what
+    /// was said of it — not a new one.
+    func testRemovingFromAProjectKeepsTheFileAndUndoPutsTheSameEntryBack() async throws {
+        let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
+        let model = viewer(store())
+        _ = await model.open(a)
+        let openedB = await model.open(b)
+        let bID = try XCTUnwrap(openedB?.id)
+        model.setFacts(SourceFacts(medium: .air), of: bID)
+        try await model.createProject(named: "Two stars", in: .mac, adding: true)
+        let entryB = try XCTUnwrap(try members(model).first { $0.name == "b.csv" })
+
+        let removed = try XCTUnwrap(model.removeFromProject(bID))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: b.path), "the file stays")
+        XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"])
+        XCTAssertEqual(try members(model).map(\.name), ["a.csv"], "out of the project")
+
+        await model.restore(removed)
+        let back = try members(model).first { $0.name == "b.csv" }
+        XCTAssertEqual(back?.id, entryB.id, "the same entry, not a new one")
+        XCTAssertEqual(back?.facts, SourceFacts(medium: .air), "what was said of it, back with it")
+        XCTAssertEqual(model.selected?.url.lastPathComponent, "b.csv", "shown again")
+        XCTAssertTrue(model.showsLayout)
+    }
+
+    /// 4b decision 1: a new project starts empty. What is open goes in only
+    /// when the person says so; their files stay where they are either way.
+    func testANewProjectTakesWhatIsOpenOnlyWhenThePersonSaysSo() async throws {
+        let a = try spectrumFile("a.csv")
+        let store = store()
+        let model = viewer(store)
+        _ = await model.open(a)
+        try await model.createProject(named: "Empty start", in: .mac, adding: false)
+        XCTAssertTrue(model.isEmpty, "the quick look closed: it starts empty")
+        XCTAssertEqual(store.open?.project.sources, [])
+        XCTAssertEqual(try members(model), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: a.path), "its file where it was")
+
+        model.closeProject()
+        _ = await model.open(a)
+        try await model.createProject(named: "With a", in: .mac, adding: true)
+        XCTAssertEqual(store.open?.project.sources.map(\.name), ["a.csv"], "added, as the person said")
+        XCTAssertEqual(model.detailPane, .spectrum, "a project with something in it shows it")
+    }
+
+    /// 4b decision 3: opened from another screen — Research, Search, Storage,
+    /// the FITS Viewer — while a project is open, the person is asked first;
+    /// with none open it opens at once, as before.
+    func testOpeningFromAnotherScreenWhileAProjectIsOpenAsksFirst() async throws {
+        let state = AppState()
+        let model = state.specViewer
+        let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
+        await state.openInSpecViewer(a).value
+        XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"], "no project: opened at once")
+        XCTAssertNil(model.pendingAdd)
+
+        try await model.createProject(named: "Asks \(UUID().uuidString.prefix(6))", in: .mac, adding: true)
+        defer { model.closeProject() }
+        await state.openInSpecViewer(b).value
+        XCTAssertEqual(model.pendingAdd?.name, "b.csv", "asked first")
+        XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"], "nothing goes in unasked")
+        XCTAssertEqual(state.currentMode, .specViewer, "asked where the person sees it")
+        model.cancelAdd()
+        XCTAssertNil(model.pendingAdd)
+        XCTAssertEqual(try members(model).map(\.name), ["a.csv"])
+
+        await state.openInSpecViewer(b).value
+        await model.confirmAdd()
+        XCTAssertNil(model.pendingAdd)
+        XCTAssertEqual(try members(model).map(\.name), ["a.csv", "b.csv"], "added, as the person said")
+        XCTAssertEqual(model.selected?.url.lastPathComponent, "b.csv")
+
+        await state.openInSpecViewer(a).value
+        XCTAssertNil(model.pendingAdd, "one in the project already is shown, not asked about")
+        XCTAssertEqual(model.selected?.url.lastPathComponent, "a.csv")
+    }
+
+    // MARK: - Its title and notes (D1, D6)
+
+    /// The title and notes are the project's own: a new title is refused
+    /// when another project has it (D6), its folder stays as made (D1), and
+    /// a viewer change saved after never takes either back.
+    func testATitleAndNotesAreTheProjectsOwnAndItsFolderStays() async throws {
+        let store = store()
+        let model = viewer(store)
+        try await model.createProject(named: "First", in: .mac, adding: false)
+        model.closeProject()
+        try await model.createProject(named: "Second", in: .mac, adding: false)
+
+        // A viewer change waiting to be saved while the title changes.
+        model.display.redshift = 0.2
+        try await model.retitleProject("Second, CO 2–1")
+        XCTAssertEqual(store.open?.project.title, "Second, CO 2–1")
+        XCTAssertEqual(store.open?.entry.name, "Second", "D1: the folder stays as made")
+        do {
+            try await model.retitleProject("first")
+            XCTFail("D6: one title, one project")
+        } catch {
+            XCTAssertTrue(Problem(error).message.contains("Name it “first "), Problem(error).message)
+        }
+        XCTAssertEqual(store.open?.project.title, "Second, CO 2–1", "unchanged")
+        try await model.retitleProject("second, co 2–1")
+        await model.setProjectNotes("Observed in 2024, CO 2–1.")
+
+        var saved = await store.file(of: .init(name: "Second", place: .mac))
+        for _ in 0..<60 where saved?.project.view.redshift != 0.2 {
+            try await Task.sleep(for: .milliseconds(50))
+            saved = await store.file(of: .init(name: "Second", place: .mac))
+        }
+        XCTAssertEqual(saved?.project.view.redshift, 0.2, "the viewer's change, saved")
+        XCTAssertEqual(saved?.project.title, "second, co 2–1", "its own title in another case is its own; never taken back")
+        XCTAssertEqual(saved?.project.notes, "Observed in 2024, CO 2–1.")
+
+        // A save waiting while the project changes under it — as another Mac's title merged in leaves it:
+        // the waiting save starts from the project as it is then, not as it was when it began to wait.
+        model.display.redshift = 0.3
+        var merged = try XCTUnwrap(store.open?.project)
+        merged.title = "Merged from the laptop"
+        await store.save(merged)
+        for _ in 0..<60 where saved?.project.view.redshift != 0.3 {
+            try await Task.sleep(for: .milliseconds(50))
+            saved = await store.file(of: .init(name: "Second", place: .mac))
+        }
+        XCTAssertEqual(saved?.project.view.redshift, 0.3)
+        XCTAssertEqual(saved?.project.title, "Merged from the laptop", "never taken back by a save that waited")
+
+        await store.refresh()
+        XCTAssertEqual(store.title(of: .init(name: "First", place: .mac)), "First", "Open Project names projects by their titles")
+        model.closeProject()
+        XCTAssertEqual(store.title(of: .init(name: "Second", place: .mac)), "Merged from the laptop")
+    }
+
+    // MARK: - A member not here
+
+    /// A member this Mac could not find is located as the same entry: its
+    /// id, what was said of it; no longer missing.
+    func testAMemberNotFoundIsLocatedAsTheSameEntry() async throws {
+        let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
+        let store = store()
+        let model = viewer(store)
+        _ = await model.open(a)
+        let openedB = await model.open(b)
+        model.setFacts(SourceFacts(medium: .air), of: try XCTUnwrap(openedB?.id))
+        try await model.createProject(named: "Moved", in: .mac, adding: true)
+        let entryB = try XCTUnwrap(try members(model).first { $0.name == "b.csv" })
+        model.closeProject()
+
+        let moved = try spectrumFile("b.csv", in: "elsewhere")
+        try FileManager.default.removeItem(at: b)
+        _ = try await model.openProject(.init(name: "Moved", place: .mac)) { source in
+            let url = URL(fileURLWithPath: source.identity)
+            return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        }
+        let missing = try XCTUnwrap(model.projectMissing.first)
+        XCTAssertEqual(missing.id, entryB.id)
+
+        let unreadable = folder.appendingPathComponent("nothing.csv")
+        try Data("not a table".utf8).write(to: unreadable)
+        let refused = await model.locate(missing, at: unreadable)
+        XCTAssertFalse(refused)
+        XCTAssertEqual(model.projectMissing.map(\.id), [entryB.id], "still missing")
+
+        let found = await model.locate(missing, at: moved)
+        XCTAssertTrue(found)
+        XCTAssertEqual(model.projectMissing, [])
+        let back = try XCTUnwrap(try members(model).first { $0.name == "b.csv" })
+        XCTAssertEqual(back.id, entryB.id, "the same entry")
+        XCTAssertEqual(back.facts, SourceFacts(medium: .air))
+        XCTAssertEqual(try members(model).count, 2)
+    }
+
+    // MARK: - Assistants
+
+    /// 4b decision 3, for assistants: `open_spectrum` adds to an open project
+    /// only when its call says so, and the bar says who added it; the
+    /// open-by-viewer tools never add.
+    func testAnAssistantAddsToAnOpenProjectOnlyAsItsCallSays() async throws {
+        let state = AppState()
+        let spectrum = try FITSTestFixtures.writeSpectrumTable()
+        defer { try? FileManager.default.removeItem(at: spectrum) }
+        var record = DownloadedObservation(publisherID: "ivo://cadc.nrc.ca/HST?ofhjnq010/ofhjnq010-\(UUID().uuidString.prefix(6))",
+                                           collection: "HST", observationID: "ofhjnq010", targetName: "TOI-1235",
+                                           instrument: "STIS", filter: "G140L", ra: "", dec: "", startDate: "", calLevel: "2",
+                                           localPath: spectrum.path)
+        record.files = [KeptFile(name: spectrum.lastPathComponent, localPath: spectrum.path, bookmarkData: nil, size: nil, downloadedAt: Date())]
+        let kept = state.researchModel.observationStore.save(record)
+        defer { state.researchModel.observationStore.remove(kept) }
+        let model = state.specViewer
+        try await model.createProject(named: "Assistant adds \(UUID().uuidString.prefix(6))", in: .mac, adding: false)
+        defer { model.closeProject() }
+
+        let args = #""downloaded_observation_id":"\#(kept.publisherID)","file":"\#(spectrum.lastPathComponent)""#
+        let asked = try await call(state, "open_spectrum", "{\(args)}")
+        XCTAssertFalse(asked.ok)
+        XCTAssertTrue(asked.text.contains("addToProject"), asked.text)
+        XCTAssertTrue(model.isEmpty, "nothing goes in unasked")
+
+        let added = try await call(state, "open_spectrum", #"{\#(args),"addToProject":true}"#)
+        XCTAssertTrue(added.ok, added.text)
+        XCTAssertEqual(try members(model).map(\.name), [spectrum.lastPathComponent])
+        XCTAssertEqual(model.assistantNote?.name, spectrum.lastPathComponent, "the bar says so")
+        XCTAssertEqual(model.assistantNote?.what, .added(try XCTUnwrap(model.sources.first?.id)))
+
+        let other = try spectrumFile("c.csv")
+        do {
+            _ = try await state.openForAgent(other, in: .spec)
+            XCTFail("into an open project only by open_spectrum's addToProject")
+        } catch {
+            XCTAssertTrue("\(error.localizedDescription)".contains("addToProject"), error.localizedDescription)
+        }
+        XCTAssertEqual(try members(model).count, 1)
+    }
+
+    /// An assistant's new project starts empty unless its call adds what is
+    /// open, and its proposal says which.
+    func testAnAssistantsNewProjectTakesWhatIsOpenOnlyAsItsCallSays() async throws {
+        let places = SpecProjectTools.Places(preferred: .mac, storageNote: nil)
+        let tool = CreateSpecProjectTool { places }
+        let empty = try await tool.plan(.init(name: "Bare", place: "mac"), context: context)
+        XCTAssertTrue(empty.summary.contains("empty"), empty.summary)
+        XCTAssertNil(try JSONDecoder().decode(SpecProjectTools.CreateRequest.self, from: empty.payload).addOpen)
+        let adding = try await tool.plan(.init(name: "Full", place: "mac", addOpen: true), context: context)
+        XCTAssertTrue(adding.summary.contains("with what is open in Spec Viewer"), adding.summary)
+        XCTAssertEqual(try JSONDecoder().decode(SpecProjectTools.CreateRequest.self, from: adding.payload).addOpen, true)
+    }
+}

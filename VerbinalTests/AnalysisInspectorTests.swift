@@ -315,7 +315,7 @@ final class AnalysisInspectorTests: XCTestCase {
     /// named — the test host's projects outlive a run — answering its folder,
     /// for the test to remove.
     static func openProject(_ state: AppState) async throws -> URL {
-        try await state.specViewer.createProject(named: "Inspector-\(UUID().uuidString.prefix(6))", in: .mac)
+        try await state.specViewer.createProject(named: "Inspector-\(UUID().uuidString.prefix(6))", in: .mac, adding: true)
         let entry = try XCTUnwrap(state.specViewer.projects.open?.entry)
         return URL(fileURLWithPath: state.specViewer.projects.location(of: entry)).deletingLastPathComponent()
     }

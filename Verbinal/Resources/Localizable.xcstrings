@@ -307,6 +307,16 @@
         }
       }
     },
+    "%@: the project refers to each file where it is. Start Empty closes them; their files stay." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : le projet renvoie à chaque fichier là où il est. Commencer vide les ferme ; leurs fichiers restent."
+          }
+        }
+      }
+    },
     "%lld bands" : {
       "localizations" : {
         "fr" : {
@@ -460,6 +470,16 @@
         }
       }
     },
+    "A project made before: in your CANFAR storage or on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un projet créé auparavant : dans votre stockage CANFAR ou sur ce Mac"
+          }
+        }
+      }
+    },
     "A project's name needs a letter or a digit" : {
       "localizations" : {
         "fr" : {
@@ -580,6 +600,36 @@
         }
       }
     },
+    "Add %@ to “%@”?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter %1$@ à « %2$@ » ?"
+          }
+        }
+      }
+    },
+    "Add a spectrum, an image or a photometry table to it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez-y un spectre, une image ou une table de photométrie."
+          }
+        }
+      }
+    },
+    "Add a spectrum, an image or a photometry table to the project: it refers to the file where it is" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un spectre, une image ou une table de photométrie au projet : il renvoie au fichier là où il est"
+          }
+        }
+      }
+    },
     "Add Mirror…" : {
       "localizations" : {
         "fr" : {
@@ -600,12 +650,62 @@
         }
       }
     },
+    "Add one to see what was read from it, and its marks." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez-en une pour voir ce qui en a été lu, et ses marques."
+          }
+        }
+      }
+    },
+    "Add Source" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une source"
+          }
+        }
+      }
+    },
+    "Add what is open to “%@”?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter ce qui est ouvert à « %@ » ?"
+          }
+        }
+      }
+    },
+    "An assistant added %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un assistant a ajouté %@."
+          }
+        }
+      }
+    },
     "An assistant is running %@…" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un assistant exécute %@…"
+          }
+        }
+      }
+    },
+    "An assistant removed %@ from the project." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un assistant a retiré %@ du projet."
           }
         }
       }
@@ -1260,6 +1360,16 @@
         }
       }
     },
+    "Created" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créé"
+          }
+        }
+      }
+    },
     "Cubic spline on fixed knots" : {
       "localizations" : {
         "fr" : {
@@ -1620,6 +1730,36 @@
         }
       }
     },
+    "From Research" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis Recherche"
+          }
+        }
+      }
+    },
+    "From Storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis le stockage"
+          }
+        }
+      }
+    },
+    "From This Mac…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis ce Mac…"
+          }
+        }
+      }
+    },
     "FWHM of a Gaussian of that dispersion" : {
       "localizations" : {
         "fr" : {
@@ -1890,16 +2030,6 @@
         }
       }
     },
-    "It keeps what is open — %lld spectra, %lld images, %lld photometry tables — with the spectra's units, lines and z. Marks stay with each file." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il conserve ce qui est ouvert — %1$lld spectres, %2$lld images, %3$lld tables de photométrie — avec les unités, les raies et le z des spectres. Les marques restent avec chaque fichier."
-          }
-        }
-      }
-    },
     "it may have been of another image" : {
       "localizations" : {
         "fr" : {
@@ -1930,12 +2060,32 @@
         }
       }
     },
+    "It starts empty: add spectra, images or photometry to it from its list. Marks stay with each file." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il commence vide : ajoutez-y des spectres, des images ou de la photométrie depuis sa liste. Les marques restent avec chaque fichier."
+          }
+        }
+      }
+    },
     "Iterations" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Itérations"
+          }
+        }
+      }
+    },
+    "Its file stays where it is" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son fichier reste où il est"
           }
         }
       }
@@ -1966,6 +2116,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "son dossier (sa requête, son spectre, son résultat et son enregistrement)"
+          }
+        }
+      }
+    },
+    "Its folder stays “%@”." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son dossier reste « %@ »."
           }
         }
       }
@@ -2020,12 +2180,32 @@
         }
       }
     },
+    "Kept in" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé dans"
+          }
+        }
+      }
+    },
     "Kept in %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gardé dans %@"
+          }
+        }
+      }
+    },
+    "Kept in the project: open it from Research or your storage, or locate it, and it is shown" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé dans le projet : ouvrez-le depuis Recherche ou votre stockage, ou localisez-le, et il s’affiche"
           }
         }
       }
@@ -2136,6 +2316,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chargement des projets de votre stockage CANFAR…"
+          }
+        }
+      }
+    },
+    "Locate…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Localiser…"
           }
         }
       }
@@ -2290,6 +2480,16 @@
         }
       }
     },
+    "No project is open" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun projet n’est ouvert"
+          }
+        }
+      }
+    },
     "No result yet: run an analysis, or pick one of the project's runs." : {
       "localizations" : {
         "fr" : {
@@ -2316,6 +2516,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune exécution de celle-ci dans le projet ouvert"
+          }
+        }
+      }
+    },
+    "No source" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune source"
+          }
+        }
+      }
+    },
+    "No source yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune source pour l’instant"
           }
         }
       }
@@ -2390,6 +2610,16 @@
         }
       }
     },
+    "Not found on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introuvable sur ce Mac"
+          }
+        }
+      }
+    },
     "Not in your storage yet: the first analysis puts it there." : {
       "localizations" : {
         "fr" : {
@@ -2416,6 +2646,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non conservée : aucun projet n’était ouvert"
+          }
+        }
+      }
+    },
+    "Not on this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Absent de ce Mac"
+          }
+        }
+      }
+    },
+    "Not on This Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Absent de ce Mac"
           }
         }
       }
@@ -2580,6 +2830,16 @@
         }
       }
     },
+    "Opens a file without a project, to look at it: the analyses need a project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre un fichier sans projet, pour le regarder : les analyses demandent un projet"
+          }
+        }
+      }
+    },
     "Opens it, its magnitudes taken as AB on your word: shown as said by you" : {
       "localizations" : {
         "fr" : {
@@ -2730,6 +2990,16 @@
         }
       }
     },
+    "Put It Back" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le remettre"
+          }
+        }
+      }
+    },
     "Puts it in Remote Compute's Run code box, without running it" : {
       "localizations" : {
         "fr" : {
@@ -2876,6 +3146,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "relativiste"
+          }
+        }
+      }
+    },
+    "Remove from Project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer du projet"
           }
         }
       }
@@ -3410,6 +3690,16 @@
         }
       }
     },
+    "Start Empty" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commencer vide"
+          }
+        }
+      }
+    },
     "Started on your compute session by" : {
       "localizations" : {
         "fr" : {
@@ -3800,6 +4090,26 @@
         }
       }
     },
+    "The project refers to each file where it is: Remove from Project never deletes one." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le projet renvoie à chaque fichier là où il est : Retirer du projet n’en supprime jamais aucun."
+          }
+        }
+      }
+    },
+    "The project refers to the file where it is: nothing is moved or copied." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le projet renvoie au fichier là où il est : rien n’est déplacé ni copié."
+          }
+        }
+      }
+    },
     "The project, in your CANFAR storage (%@/products)" : {
       "localizations" : {
         "fr" : {
@@ -3916,6 +4226,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’enregistrement de l’exécution, dans son projet sur ce Mac"
+          }
+        }
+      }
+    },
+    "The same entry, as it was" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La même entrée, telle qu’elle était"
           }
         }
       }
@@ -4510,6 +4830,16 @@
         }
       }
     },
+    "Where is %@?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où est %@ ?"
+          }
+        }
+      }
+    },
     "Whose points the stack is on: the coarsest one's makes nothing finer than it was measured." : {
       "localizations" : {
         "fr" : {
@@ -4536,6 +4866,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Élargir σ selon l’écart du modèle et relancer"
+          }
+        }
+      }
+    },
+    "You are asked next whether to add what is open. Marks stay with each file." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On vous demande ensuite s’il faut y ajouter ce qui est ouvert. Les marques restent avec chaque fichier."
           }
         }
       }
@@ -17308,17 +17648,6 @@
         }
       }
     },
-    "It keeps the spectra open (%lld), with their units, lines and z. Marks stay with each file." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il garde les spectres ouverts (%lld), avec leurs unités, leurs raies et z. Les marques restent avec chaque fichier."
-          }
-        }
-      }
-    },
     "It never reached the session — see the message above." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17732,16 +18061,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conservés"
-          }
-        }
-      }
-    },
-    "Kept in the project: open it from Research or your storage, and it is shown" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gardé dans le projet : ouvrez-le depuis Recherche ou votre stockage, et il s'affiche"
           }
         }
       }
@@ -20831,16 +21150,6 @@
         }
       }
     },
-    "No spectra are open: it starts empty, and keeps those you open. Marks stay with each file." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun spectre n'est ouvert : il commence vide et garde ceux que vous ouvrez. Les marques restent avec chaque fichier."
-          }
-        }
-      }
-    },
     "No Spectrum" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -21190,17 +21499,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "N’est plus sur ce Mac"
-          }
-        }
-      }
-    },
-    "Not on this Mac: %@" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Absent de ce Mac : %@"
           }
         }
       }
@@ -23676,17 +23974,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Projection"
-          }
-        }
-      }
-    },
-    "Projects" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projets"
           }
         }
       }
