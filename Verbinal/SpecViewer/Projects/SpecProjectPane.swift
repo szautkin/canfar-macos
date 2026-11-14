@@ -13,6 +13,8 @@ import VerbinalKit
 /// the person's to change; where it is kept; what it holds.
 struct SpecProjectPane: View {
     @Bindable var model: SpecViewerModel
+    /// Delete Project…: asked first, in the viewer.
+    let delete: () -> Void
     @State private var title = ""
     @State private var notes = ""
     @State private var problem: String?
@@ -66,6 +68,10 @@ struct SpecProjectPane: View {
                     .font(.callout)
                     Text("The project refers to each file where it is: Remove from Project never deletes one.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Divider()
+                    Button("Delete Project…", role: .destructive, action: delete)
+                        .help(Text("Deletes the project and its runs; the files it refers to stay"))
+                        .pointable("spec.project.delete", opens: "Delete the Project?")
                 }
                 .padding(10)
             }

@@ -179,8 +179,10 @@ every later agent is told; **read** = pure data.
 | Project menu ▸ Copy to CANFAR Storage… | `copy_project_to_storage` `name` | write (proposal, adds to storage) |
 | Project menu ▸ Remove the Copy on This Mac…; the bar's Remove It… | `remove_project_from_mac` `name` (only a copy whose project is in storage) | write (proposal, a removal) |
 | Project menu ▸ Close Project | `close_project` | live |
+| Project menu ▸ Delete Project…; Project tab ▸ Delete Project… (what goes, what stays) | `delete_project` `name`, `place` (the summary says what goes) | write (proposal, a removal by place) |
 | Add Source ▾ ▸ From This Mac… / From Research / From Storage; a file dropped on the viewer | `add_to_project` `path` or `downloaded_observation_id` (+ `file`); `open_spectrum` `addToProject: true` | live; the bar says who added it |
 | Another screen's Open In Spec Viewer with a project open; its question Add b.fits to “…”? — Add / Cancel | `open_spectrum` `addToProject: true` (without it, refused) | live |
+| A source's menu ▸ Delete… (who deletes it, the other projects that refer to it) — Move to Trash / Show in Research / Show in Storage | the person's: a file only this Mac has is never trashed by an assistant; Research's and Storage's own tools (`remove_research_file_from_mac`, `delete_vospace_node`) delete theirs | — |
 | A source's menu ▸ Remove from Project (Undo) | `remove_from_project` `source` (`close_spectrum` refuses in a project) | live; the bar says who, with Put It Back |
 | Not on This Mac ▸ Locate… / Remove from Project | `add_to_project` `missing` with the file; `remove_from_project` `source` (its name) | live |
 | The bar's An assistant added / removed … — Remove from Project / Put It Back / OK | what the assistant did, said; its way back is the person's | — |

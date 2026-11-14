@@ -54,6 +54,13 @@ affichée. Dans un projet, le menu d’une source a **Retirer du projet** : le f
 n’est jamais supprimé, et **Édition ▸ Annuler** le remet tel qu’il était. Sans projet, **Fermer** la
 ferme. **Afficher dans le Finder** montre son fichier.
 
+**Supprimer…**, en dessous dans un projet, est le fichier lui-même, et demande d’abord. Il nomme les
+autres projets qui renvoient au fichier — ils le gardent, affiché comme introuvable — et qui le
+supprime : un fichier que seul ce Mac a va à la Corbeille (et hors du projet) avec **Placer dans la
+Corbeille** ; un fichier que Recherche garde y est supprimé, selon les règles de Recherche
+(**Afficher dans Recherche**) ; un fichier de votre stockage est supprimé dans Stockage, qui demande
+d’abord (**Afficher dans Stockage**).
+
 Certains fichiers contiennent plus d’un spectre. Un produit ESPaDOnS en contient quatre : normalisé
 ou non, chacun avec ou sans la correction automatique des longueurs d’onde. Un fichier `e` de SPIRou en
 contient deux par fibre — divisé par son blaze, la vue plate sur laquelle il s’ouvre, et tel qu’extrait —,
@@ -110,6 +117,14 @@ projet, et hors de tout projet.
   - **Supprimer la copie sur ce Mac…** : seulement pour un projet qui est aussi dans votre stockage. Il
     y reste.
   - **Fermer le projet** : le projet et ses spectres.
+  - **Supprimer le projet…** (aussi au bas de l’onglet Projet) : son fichier et ses exécutions, avec
+    leurs résultats, sont supprimés de l’endroit où il est gardé — votre stockage CANFAR et sa copie
+    sur ce Mac, ou ce Mac. On vous dit d’abord ce qui part et ce qui reste : les fichiers auxquels il
+    renvoie restent où ils sont, avec leurs marques. Pas hors ligne : votre stockage est d’abord
+    interrogé.
+- **Supprimé sur un autre Mac.** Un projet supprimé sur un autre Mac, ou dans Stockage, n’y est pas
+  réenregistré depuis celui-ci : la barre le dit, et ce que ce Mac affiche reste ouvert jusqu’à ce que
+  vous le fermiez.
 - **Deux Mac.** Chaque enregistrement avance d’une révision. Quand un autre Mac a enregistré le projet
   depuis que celui-ci l’a lu, les deux sont fusionnés champ par champ : un spectre ajouté de part ou
   d’autre est gardé, et quand les deux ont changé la même chose, celle du stockage est gardée. Sans

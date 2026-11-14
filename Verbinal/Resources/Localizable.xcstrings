@@ -1220,6 +1220,16 @@
         }
       }
     },
+    "Close the project before it is deleted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermez le projet avant de le supprimer"
+          }
+        }
+      }
+    },
     "Closest template" : {
       "localizations" : {
         "fr" : {
@@ -1390,6 +1400,36 @@
         }
       }
     },
+    "Delete Project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le projet"
+          }
+        }
+      }
+    },
+    "Delete Project and Its Runs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le projet et ses exécutions"
+          }
+        }
+      }
+    },
+    "Delete Project…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le projet…"
+          }
+        }
+      }
+    },
     "Delete Run…" : {
       "localizations" : {
         "fr" : {
@@ -1400,12 +1440,32 @@
         }
       }
     },
+    "Delete the Project “%@”?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le projet « %@ » ?"
+          }
+        }
+      }
+    },
     "Delete the Run?" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer l’exécution ?"
+          }
+        }
+      }
+    },
+    "Deletes the project and its runs; the files it refers to stay" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprime le projet et ses exécutions ; les fichiers auxquels il renvoie restent"
           }
         }
       }
@@ -1960,6 +2020,36 @@
         }
       }
     },
+    "It goes from this Mac, with its runs and their results (%lld). The files it refers to (%lld) stay where they are, with their marks. This cannot be undone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est supprimé de ce Mac, avec ses exécutions et leurs résultats (%1$lld). Les fichiers auxquels il renvoie (%2$lld) restent où ils sont, avec leurs marques. Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "It goes from your CANFAR storage and this Mac, with its runs and their results (%lld). The files it refers to (%lld) stay where they are, with their marks. This cannot be undone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est supprimé de votre stockage CANFAR et de ce Mac, avec ses exécutions et leurs résultats (%1$lld). Les fichiers auxquels il renvoie (%2$lld) restent où ils sont, avec leurs marques. Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "It goes from your CANFAR storage, with its runs and their results (%lld). The files it refers to (%lld) stay where they are, with their marks. This cannot be undone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est supprimé de votre stockage CANFAR, avec ses exécutions et leurs résultats (%1$lld). Les fichiers auxquels il renvoie (%2$lld) restent où ils sont, avec leurs marques. Cette action est irréversible."
+          }
+        }
+      }
+    },
     "It holds %lld points; photometry needs at least 2." : {
       "localizations" : {
         "fr" : {
@@ -2016,6 +2106,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il est dans le vide"
+          }
+        }
+      }
+    },
+    "It is in your CANFAR storage: it is deleted there, in Storage, which asks first." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est dans votre stockage CANFAR : il y est supprimé, dans Stockage, qui demande d’abord."
           }
         }
       }
@@ -2430,6 +2530,16 @@
         }
       }
     },
+    "Move to Trash" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Placer dans la Corbeille"
+          }
+        }
+      }
+    },
     "Names" : {
       "localizations" : {
         "fr" : {
@@ -2476,6 +2586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ensuite : lancez %@ depuis Analyses, sur tout le spectre ou sur une bande."
+          }
+        }
+      }
+    },
+    "No other project refers to it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun autre projet n’y renvoie."
           }
         }
       }
@@ -2766,6 +2886,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seuls %@ du spectre ont été pris comme continu : des raies remplissent peut-être la bande, ou l’espacement est trop fin."
+          }
+        }
+      }
+    },
+    "Only this Mac has it: it goes to the Trash, and out of this project." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seul ce Mac l’a : il va à la Corbeille, et hors de ce projet."
           }
         }
       }
@@ -3220,6 +3350,16 @@
         }
       }
     },
+    "Research keeps it: it is deleted there, by Research's rules — never its last copy without asking." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche le garde : il y est supprimé, selon les règles de Recherche — jamais sa dernière copie sans demander."
+          }
+        }
+      }
+    },
     "Rest" : {
       "localizations" : {
         "fr" : {
@@ -3486,6 +3626,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le code…"
+          }
+        }
+      }
+    },
+    "Show in Research" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher dans Recherche"
           }
         }
       }
@@ -4480,6 +4630,16 @@
         }
       }
     },
+    "These projects refer to it too, and keep it, shown as not found: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces projets y renvoient aussi, et le gardent, affiché comme introuvable : %@."
+          }
+        }
+      }
+    },
     "These spectra are in air and in vacuum: they are put in vacuum." : {
       "localizations" : {
         "fr" : {
@@ -5074,6 +5234,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %@ » n'est plus disponible."
+          }
+        }
+      }
+    },
+    "“%@” is no longer in your CANFAR storage — deleted on another device, or in Storage — and is not saved there again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est plus dans votre stockage CANFAR — supprimé sur un autre appareil, ou dans Stockage — et n’y est plus enregistré."
           }
         }
       }

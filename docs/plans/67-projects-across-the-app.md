@@ -520,3 +520,53 @@ fix with phase 4.
     through its owner (Research, Storage, Trash), naming the other projects that use it; exports
     linked to the project.
   - Seen on screen on the person's rebuild.
+- **Phase 2b, built and tested (2026-11-14), uncommitted:**
+  - **Delete Project…** (the project menu; the foot of the Project tab): asked first, saying what goes
+    — from your CANFAR storage and this Mac's copy of it, or this Mac, with its runs and their results
+    (a count) — and what stays: the files it refers to (a count), with their marks; "Delete Project"
+    or "Delete Project and Its Runs". Storage is read first: never offline, nothing waits.
+    - `StorageRemote.delete` (a folder and all it holds; VOSpace's recursive delete, a folder not
+      there being nothing to do), forwarded by the recording and retrying remotes; every fake has it.
+      `ProjectPlace.remove` for both places.
+    - The store's `deletion(of:)` and `delete(_:)`: storage first, then the Mac copy (`isCopy`); each
+      a change in the log; its cached copy and title forgotten.
+    - `delete_project`: destructive, a removal by place (`kindByCall`); its summary says what goes and
+      what stays. Never "what an assistant made": a project an assistant made can hold the person's
+      runs.
+    - **Deleted elsewhere (§6):** a save that finds storage's `project.json` gone writes nothing back
+      and says so in the bar; what this Mac shows stays open.
+  - **Delete… for a file** (a source's menu in a project, below Remove from Project, apart): asked
+    first, naming the other projects that refer to it (they keep it, shown as not found) and who
+    deletes it: a file only this Mac has goes to the Trash and out of the project (Move to Trash); one
+    Research keeps is deleted there, by its rules (Show in Research); one from storage, in Storage
+    (Show in Storage). Assistants: Research's and Storage's own tools; a file only this Mac has is
+    never trashed by an assistant.
+  - **Tests:** `SpecProjectDeleteTests` (6) and two window tests, each piece shown failing with it
+    undone (13 sabotages). The Delete Project window test needed no accessibility once the question
+    became the model's (`deletionAsked`), as `pendingAdd` is: it had been skipped, the screen locked,
+    and a skip reads as a pass.
+  - **Manual:** chapter 17's Sources and Projects, English and French; the parity document.
+  - **The full suite found** `delete_project` without a kind of its own (`testEveryChangingToolHasAKind`):
+    it is a removal from storage as a tool, as `delete_analysis_run` is, and each call is by place.
+  - **Live, on the person's rebuild (2026-11-14):** a throwaway project on this Mac, made by the
+    assistant with a Research spectrum (CFHT 1573200, Betelgeuse) added; its Project tab shows Delete
+    Project… under its facts; the confirmation said "Delete the Project “Claude check 2b”?", "It goes
+    from this Mac, with its runs and their results (0). The files it refers to (1) stay where they
+    are…", Delete Project and Cancel. The person pressed Delete Project: the log says "by the
+    person", the folder is gone and the FITS file stays in Downloads.
+  - **Found there and fixed, each test shown failing first:**
+    - **`capture_view` took a confirmation blank:** it took the sheet alone, which the window server
+      draws into its window on macOS 27, its own picture empty. It now takes the window with what lies
+      over it — the hints over it and over each sheet — and the layers of the sheet only when the
+      window server has no picture.
+      - **Seen on the next rebuild, and fixed:** with Export Spectrum open, a small copy of the whole
+        window lay over the sheet. A SwiftUI sheet's own picture is that copy, while the window's
+        holds the sheet. A sheet is drawn over its window only before macOS 26, where it is a window
+        of its own: seen on 27, taken to be so from 26, whose sheets first sat inside their window.
+    - **Search's results of an ADQL query were blank** (seen looking for plan 66's C¹⁸O data): only
+      the standard search's columns are shown by default, so a query of its own showed none — the
+      previews' icons only, and `get_search_results` gave empty rows. A query with none of them shows
+      all it asked for; Reset to Defaults too; a column the person hid stays hidden.
+    - **The window server never answered with the screen locked:** the suite waited 5½ hours on a
+      capture test, and `capture_view` would have. It is waited for 10 s, then left: the layers are
+      drawn.

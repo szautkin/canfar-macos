@@ -41,6 +41,13 @@ final class SpecProjectTests: XCTestCase {
         }
         func isPublic(_ folder: String) async throws -> Bool { false }
         func hasHome() async throws -> Bool { true }
+        func delete(_ path: String) async throws {
+            if down { throw URLError(.notConnectedToInternet) }
+            remove(prefix: path)
+        }
+        /// Removes `prefix` and all it holds, as another device would.
+        func remove(prefix: String) { files = files.filter { $0.key != prefix && !$0.key.hasPrefix(prefix + "/") } }
+        func paths() -> [String] { files.keys.sorted() }
     }
 
     private var folder: URL!

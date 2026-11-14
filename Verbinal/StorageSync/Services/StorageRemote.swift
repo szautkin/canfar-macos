@@ -51,6 +51,9 @@ protocol StorageRemote: Sendable {
     /// Whether the account has a storage home: only CANFAR's accounts do,
     /// not every CADC one.
     func hasHome() async throws -> Bool
+    /// Removes the folder `path` with all it holds; nothing when it is not
+    /// there (plan 67: Delete Project…).
+    func delete(_ path: String) async throws
 }
 
 /// The sizes a sync wrote, by path (plan 44 A2).
@@ -73,6 +76,7 @@ struct WriteRecordingRemote: StorageRemote {
     }
     func isPublic(_ folder: String) async throws -> Bool { try await base.isPublic(folder) }
     func hasHome() async throws -> Bool { try await base.hasHome() }
+    func delete(_ path: String) async throws { try await base.delete(path) }
 }
 
 /// VOSpace asked again when it is slow or out of service for a moment
@@ -89,6 +93,8 @@ struct RetryingStorageRemote: StorageRemote {
     func write(_ data: Data, to path: String) async throws { try await again { try await base.write(data, to: path) } }
     func isPublic(_ folder: String) async throws -> Bool { try await again { try await base.isPublic(folder) } }
     func hasHome() async throws -> Bool { try await again { try await base.hasHome() } }
+    /// A folder half removed is removed the rest of the way when asked again.
+    func delete(_ path: String) async throws { try await again { try await base.delete(path) } }
 
     private func again<T>(_ call: () async throws -> T) async throws -> T {
         for wait in waits {
@@ -153,5 +159,11 @@ struct VOSpaceStorageRemote: StorageRemote {
 
     func isPublic(_ folder: String) async throws -> Bool {
         try await vospace.node(username: username, path: folder)?.isPublic ?? false
+    }
+
+    func delete(_ path: String) async throws {
+        // VOSpace answers a folder that is not there with an error: asked first, it is nothing to do.
+        guard try await list(path) != nil else { return }
+        try await vospace.deleteNode(username: username, path: path, recursive: true)
     }
 }

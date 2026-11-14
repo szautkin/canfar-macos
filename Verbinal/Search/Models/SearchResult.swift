@@ -130,6 +130,11 @@ struct SearchResultColumns {
             indexByID[id] = i
         }
 
+        // A query of its own (the ADQL tab) has none of the standard search's columns: the ones it
+        // asked for are shown. Hidden by the standard search's choice, its table was blank (live, 2026-11-14).
+        if !list.contains(where: \.visible) {
+            for i in list.indices { list[i].visible = true }
+        }
         self.list = list
         self.indexByID = indexByID
         let identifiers = zip(list, headers).compactMap { column, header in
@@ -190,10 +195,12 @@ struct SearchResultColumns {
         list[i].visible = visible
     }
 
-    /// Reset all columns to the default visibility policy.
+    /// Reset all columns to the default visibility policy: the standard
+    /// search's columns, or all of a query of its own.
     mutating func resetVisibilityToDefault() {
+        let standard = list.contains { SearchResultColumn.defaultVisibleKeys.contains($0.id) }
         for i in list.indices {
-            list[i].visible = SearchResultColumn.defaultVisibleKeys.contains(list[i].id)
+            list[i].visible = !standard || SearchResultColumn.defaultVisibleKeys.contains(list[i].id)
         }
     }
 

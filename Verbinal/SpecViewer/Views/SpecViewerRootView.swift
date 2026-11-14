@@ -76,6 +76,37 @@ struct SpecViewerRootView: View {
         } message: {
             Text("It is copied to \(StorageProjectPlace.folder)/\(SpecProjectStore.keptName(model.projects.open?.entry.name ?? ""))/ and opened from there, on any Mac you sign in on. The copy on this Mac stays until you remove it.")
         }
+        .uiPresented("Delete the Project?", .confirmation, item: Bindable(model).deletionAsked)
+        .confirmationDialog(model.deletionAsked.map { String(localized: "Delete the Project “\($0.title)”?") } ?? "",
+                            isPresented: Binding(get: { model.deletionAsked != nil }, set: { if !$0 { model.deletionAsked = nil } }),
+                            titleVisibility: .visible, presenting: model.deletionAsked) { deletion in
+            Button(deletion.runs == 0 ? String(localized: "Delete Project") : String(localized: "Delete Project and Its Runs"), role: .destructive) {
+                Task {
+                    do { try await model.deleteProject(deletion.entry) } catch { projectProblem = Problem(error).message }
+                }
+            }
+        } message: { deletion in
+            Text(Self.deletionSaid(deletion))
+        }
+        .uiPresented("Delete the File?", .confirmation, item: Bindable(model).fileDeletionAsked)
+        .confirmationDialog(model.fileDeletionAsked.map { String(localized: "Delete \($0.name)?") } ?? "",
+                            isPresented: Binding(get: { model.fileDeletionAsked != nil }, set: { if !$0 { model.fileDeletionAsked = nil } }),
+                            titleVisibility: .visible, presenting: model.fileDeletionAsked) { deletion in
+            switch deletion.owner {
+            case .mac:
+                Button("Move to Trash", role: .destructive) {
+                    Task {
+                        do { try await model.trash(deletion) } catch { projectProblem = Problem(error).message }
+                    }
+                }
+            case .research(let key):
+                Button("Show in Research") { appState.showResearchRecord(key) }
+            case .storage(let path):
+                Button("Show in Storage") { appState.showStorageFolder((path as NSString).deletingLastPathComponent) }
+            }
+        } message: { deletion in
+            Text(Self.fileDeletionSaid(deletion))
+        }
         .uiPresented("Remove the Copy on This Mac?", .confirmation, isPresented: $confirmingRemoval)
         .confirmationDialog(String(localized: "Remove the Copy on This Mac?"), isPresented: $confirmingRemoval) {
             Button("Remove", role: .destructive) {
@@ -179,7 +210,7 @@ struct SpecViewerRootView: View {
                     .padding(.horizontal, 10)
                 AnalysisInspector()
             } else if model.detailPane == .project {
-                SpecProjectPane(model: model)
+                SpecProjectPane(model: model, delete: projectActions.delete)
             } else if let image = model.selectedImage {
                 SpecItemFacts.image(image)
             } else if let photometry = model.selectedPhotometry {
@@ -216,7 +247,40 @@ struct SpecViewerRootView: View {
 
     private var projectActions: SpecProjectActions {
         SpecProjectActions(new: { model.newProjectPresented = true }, open: { openProject($0) },
-                           copyToStorage: { confirmingCopy = true }, removeMacCopy: { confirmingRemoval = true })
+                           copyToStorage: { confirmingCopy = true }, removeMacCopy: { confirmingRemoval = true },
+                           delete: { askToDeleteProject() })
+    }
+
+    /// Asks before the open project is deleted, saying what goes — read from
+    /// where it is kept: never offline (plan 67 D2).
+    private func askToDeleteProject() {
+        projectProblem = nil
+        Task {
+            do { try await model.askToDeleteProject() } catch { projectProblem = Problem(error).message }
+        }
+    }
+
+    /// What Delete Project… says goes, and what stays: one sentence each way.
+    private static func deletionSaid(_ deletion: SpecProjectStore.Deletion) -> String {
+        if deletion.places.count > 1 {
+            return String(localized: "It goes from your CANFAR storage and this Mac, with its runs and their results (\(deletion.runs)). The files it refers to (\(deletion.references)) stay where they are, with their marks. This cannot be undone.")
+        }
+        if deletion.entry.place == .storage {
+            return String(localized: "It goes from your CANFAR storage, with its runs and their results (\(deletion.runs)). The files it refers to (\(deletion.references)) stay where they are, with their marks. This cannot be undone.")
+        }
+        return String(localized: "It goes from this Mac, with its runs and their results (\(deletion.runs)). The files it refers to (\(deletion.references)) stay where they are, with their marks. This cannot be undone.")
+    }
+
+    /// Who deletes a file, and which other projects refer to it (plan 67 D2).
+    private static func fileDeletionSaid(_ deletion: SpecViewerModel.FileDeletion) -> String {
+        let who: String = switch deletion.owner {
+        case .mac: String(localized: "Only this Mac has it: it goes to the Trash, and out of this project.")
+        case .research: String(localized: "Research keeps it: it is deleted there, by Research's rules — never its last copy without asking.")
+        case .storage: String(localized: "It is in your CANFAR storage: it is deleted there, in Storage, which asks first.")
+        }
+        let others = deletion.otherProjects.isEmpty ? String(localized: "No other project refers to it.")
+            : String(localized: "These projects refer to it too, and keep it, shown as not found: \(deletion.otherProjects.joined(separator: ", ")).")
+        return who + " " + others
     }
 
     /// `work` on the open project's name; what went wrong, said in the bar.
@@ -411,6 +475,9 @@ private struct SpecSourcesList: View {
         .contextMenu {
             if model.projects.open != nil {
                 Button("Remove from Project") { list.remove(id) }
+                // Its own action, apart, with its words (D2): the file itself, by its owner.
+                Divider()
+                Button("Delete…", role: .destructive) { Task { await model.askToDeleteFile(id) } }
             } else {
                 Button("Close") { model.close(id) }
             }

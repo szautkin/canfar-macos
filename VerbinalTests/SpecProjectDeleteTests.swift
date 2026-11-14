@@ -1,0 +1,219 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import MCPCore
+import XCTest
+import VerbinalKit
+@testable import Verbinal
+
+/// Delete Project… (plan 67 phase 2b, D2): the project's own things go —
+/// its file and its runs, wherever it is kept — and never the files it
+/// refers to; never offline; and a save never brings back a project
+/// deleted on another device.
+@MainActor
+final class SpecProjectDeleteTests: XCTestCase {
+    typealias FakeStorage = SpecProjectTests.FakeStorage
+    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("spec-delete-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
+
+    private func store() -> SpecProjectStore {
+        SpecProjectStore(mac: MacProjectPlace(root: folder.appendingPathComponent("mac")), persistence: nil)
+    }
+
+    private func spectrumFile(_ name: String) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+        return url
+    }
+
+    /// A run the project keeps — one that failed, so it needs no result —
+    /// and a product in its folder.
+    private func keepARun(_ store: SpecProjectStore) async throws {
+        let request = AnalysisRequest(analysis: SpectrumAnalyses.fitLineProfile.id,
+                                      inputs: [.init(identity: "x", name: "a.csv", checksum: "sha256:a")],
+                                      band: .init(lower: 6550, upper: 6650, unit: "Angstrom"))
+        await store.keep(failed: SpecProject.Run(failed: request, version: "1", engine: .canfar,
+                                                 failure: .failed(code: "fitDiverged", text: "It did not converge.", details: nil),
+                                                 id: "20261114-100000-0001", at: Date()))
+        try await store.writeFile(Data("wavelength,model\n".utf8), "runs/20261114-100000-0001/fit.csv")
+    }
+
+    /// On this Mac: its folder goes, runs and all; the file it refers to
+    /// stays; what goes is said first, by count.
+    func testDeletingAProjectRemovesItsOwnThingsAndNeverTheFilesItRefersTo() async throws {
+        let a = try spectrumFile("a.csv")
+        let store = store()
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        _ = await model.open(a)
+        try await model.createProject(named: "Gone soon", in: .mac, adding: true)
+        try await keepARun(store)
+        let entry = try XCTUnwrap(store.open?.entry)
+
+        let deletion = try await store.deletion(of: entry)
+        XCTAssertEqual(deletion.title, "Gone soon")
+        XCTAssertEqual(deletion.runs, 1)
+        XCTAssertEqual(deletion.references, 1)
+        XCTAssertEqual(deletion.places, [entry])
+
+        try await model.deleteProject(entry)
+        XCTAssertNil(store.open, "closed with it")
+        XCTAssertTrue(model.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Gone_soon").path), "its folder, runs and all")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: a.path), "the file it refers to stays")
+        XCTAssertFalse(store.entries.contains(entry))
+    }
+
+    /// In storage: its folder goes there, with the copy of it on this Mac;
+    /// with storage out of reach nothing goes and nothing waits to.
+    func testAStorageProjectGoesThereWithItsMacCopyAndNeverOffline() async throws {
+        let remote = FakeStorage()
+        let store = store()
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        _ = await model.open(try spectrumFile("a.csv"))
+        try await model.createProject(named: "Both_places", in: .mac, adding: true)
+        store.signedIn(remote: remote, hasStorage: { true })
+        await store.refresh()
+        try await model.copyProjectToStorage("Both_places")
+        try await keepARun(store)
+        let stored = SpecProjectStore.Entry(name: "Both_places", place: .storage)
+        XCTAssertEqual(store.open?.entry, stored)
+        let deletion = try await store.deletion(of: stored)
+        XCTAssertEqual(deletion.places, [stored, .init(name: "Both_places", place: .mac)], "the copy on this Mac named too")
+
+        await remote.setDown(true)
+        do {
+            try await model.deleteProject(stored)
+            XCTFail("storage cannot be reached: nothing is deleted, nothing waits")
+        } catch {}
+        let still = await remote.file(StorageProjectPlace.path("Both_places"))
+        XCTAssertNotNil(still)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Both_places").path))
+
+        await remote.setDown(false)
+        try await model.deleteProject(stored)
+        let left = await remote.paths().filter { $0.hasPrefix("Verbinal-Analysis/Both_places") }
+        XCTAssertEqual(left, [], "its folder in storage, runs and all")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Both_places").path), "and its copy here")
+        XCTAssertNil(store.device.cached[stored.id], "this Mac's cached copy too")
+        XCTAssertNil(store.open)
+    }
+
+    /// Deleted on another device: a save from this one finds storage's file
+    /// gone and never writes it back, and says so.
+    func testASaveNeverBringsBackAProjectDeletedElsewhere() async throws {
+        let remote = FakeStorage()
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { true })
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        _ = await model.open(try spectrumFile("a.csv"))
+        try await model.createProject(named: "Elsewhere", in: .storage, adding: true)
+        await remote.remove(prefix: "Verbinal-Analysis/Elsewhere")
+
+        model.display.redshift = 0.1
+        for _ in 0..<60 { if case .failed = store.status { break }; try await Task.sleep(for: .milliseconds(50)) }
+        let back = await remote.file(StorageProjectPlace.path("Elsewhere"))
+        XCTAssertNil(back, "never written back")
+        guard case .failed(let why) = store.status else { return XCTFail("not said: \(store.status)") }
+        XCTAssertTrue(why.contains("deleted"), why)
+    }
+
+    // MARK: - A file: Delete…, through its owner (D2)
+
+    /// Delete… on a file only this Mac has: it names the other projects
+    /// that refer to it, and Move to Trash sends it there and out of this
+    /// project; the other project keeps its entry, the file not found.
+    func testDeletingAFileNamesTheOtherProjectsAndTrashesOnlyWhatOnlyThisMacHas() async throws {
+        let a = try spectrumFile("a.csv")
+        let store = store()
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        var trashed: [URL] = []
+        model.trashFile = { url in trashed.append(url); try FileManager.default.removeItem(at: url) }
+        _ = await model.open(a)
+        try await model.createProject(named: "First holder", in: .mac, adding: true)
+        model.closeProject()
+        let opened = await model.open(a)
+        let id = try XCTUnwrap(opened?.id)
+        try await model.createProject(named: "Second holder", in: .mac, adding: true)
+
+        await model.askToDeleteFile(id)
+        let asked = try XCTUnwrap(model.fileDeletionAsked)
+        XCTAssertEqual(asked.name, "a.csv")
+        XCTAssertEqual(asked.owner, .mac(a))
+        XCTAssertEqual(asked.otherProjects, ["First holder"], "the other projects that refer to it, by title")
+
+        try await model.trash(asked)
+        XCTAssertEqual(trashed, [a])
+        XCTAssertTrue(model.isEmpty, "out of this project")
+        XCTAssertEqual(model.projectSnapshot(of: try XCTUnwrap(store.open?.project)).sources, [])
+        model.closeProject()
+        let missing = try await model.openProject(.init(name: "First_holder", place: .mac)) { source in
+            let url = URL(fileURLWithPath: source.identity)
+            return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        }
+        XCTAssertEqual(missing.map(\.name), ["a.csv"], "the other project keeps its entry, shown as not here")
+    }
+
+    /// A file Research keeps, or one from the person's storage, is deleted
+    /// by Research or Storage, by their own rules: never sent to the Trash
+    /// from here.
+    func testAResearchOrStorageFileIsTheirsToDelete() async throws {
+        for (identity, owner) in [("caom:REC-1/a.csv", SpecViewerModel.FileOwner.research(recordKey: "REC-1")),
+                                  ("vos:spectra/a.csv", .storage(path: "spectra/a.csv"))] {
+            let a = try spectrumFile("a.csv")
+            let model = SpecViewerModel(identity: { _ in identity }, projects: store())
+            var trashed = false
+            model.trashFile = { _ in trashed = true }
+            let opened = await model.open(a)
+            try await model.createProject(named: "Owner \(UUID().uuidString.prefix(4))", in: .mac, adding: true)
+            await model.askToDeleteFile(try XCTUnwrap(opened?.id))
+            let asked = try XCTUnwrap(model.fileDeletionAsked)
+            XCTAssertEqual(asked.owner, owner)
+            try await model.trash(asked)
+            XCTAssertFalse(trashed, "\(identity): its owner deletes it")
+            XCTAssertFalse(model.isEmpty)
+            model.closeProject()
+        }
+    }
+
+    // MARK: - For assistants
+
+    /// delete_project is a removal by where the project is kept, waiting
+    /// unless the person allows that kind; never "what an assistant made":
+    /// a project an assistant made can hold the person's runs.
+    func testAnAssistantsDeleteIsARemovalByPlaceAndSaysWhatGoes() async throws {
+        let state = AppState()
+        let name = "Del_\(UUID().uuidString.prefix(6))"
+        _ = await state.specViewer.open(try spectrumFile("a.csv"))
+        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "delete_project" } as? DeleteProjectTool)
+        XCTAssertEqual(DeleteProjectTool.verbClass, .destructive)
+
+        do {
+            _ = try await tool.plan(.init(name: "no such project", place: nil), context: context)
+            XCTFail("no such project")
+        } catch ToolFailureReason.unknownTarget {}
+        let plan = try await tool.plan(.init(name: name, place: "mac"), context: context)
+        XCTAssertEqual(plan.summary, "Delete the project “\(name)” and its 0 runs from this Mac; the 1 file it refers to stays")
+        let proposal = PendingProposal(toolName: "delete_project", kind: plan.kind, summary: plan.summary, payload: plan.payload,
+                                       origin: .external(clientID: "t"))
+        XCTAssertEqual(ChangeCatalog.kind(of: proposal), .removeFilesOnMac)
+        XCTAssertTrue(ChangeCatalog.kindByCall.contains("delete_project"))
+
+        let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+            .first { $0.kind == "delete_project" } as? any ResultReportingApplier)
+        _ = try await applier.applyReturningResult(proposal)
+        XCTAssertNil(state.specViewer.projects.open, "the open one closed first")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MacProjectPlace.standard.root.appendingPathComponent(name).path))
+    }
+}

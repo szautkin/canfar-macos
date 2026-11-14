@@ -235,6 +235,7 @@ enum AIGuideCatalog {
         "update_project": "spectra",
         "add_to_project": "spectra",
         "remove_from_project": "spectra",
+        "delete_project": "spectra",
         "open_cube": "cube",
         "get_cube_view": "cube",
         "get_cube_image": "cube",

@@ -141,6 +141,22 @@ extension SpecViewerModel {
         try await projects.copyToStorage(name, as: shown)
     }
 
+    /// Asks the person before the open project is deleted, saying what goes
+    /// — read from where it is kept: never offline.
+    func askToDeleteProject() async throws {
+        guard let entry = projects.open?.entry else { return }
+        deletionAsked = try await projects.deletion(of: entry)
+    }
+
+    /// Deletes the project `entry` (plan 67 D2): storage asked first — never
+    /// offline — then closed when it is the one open, then deleted. The
+    /// files it refers to stay where they are, with their marks.
+    func deleteProject(_ entry: SpecProjectStore.Entry) async throws {
+        _ = try await projects.deletion(of: entry)
+        if projects.open?.entry == entry { closeProject() }
+        try await projects.delete(entry)
+    }
+
     /// Closes the project and the spectra it opened.
     func closeProject() {
         projectSave?.cancel()

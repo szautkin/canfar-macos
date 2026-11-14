@@ -24,6 +24,8 @@ protocol ProjectPlace: Sendable {
     func readFile(_ path: String, of project: String) async throws -> Data?
     /// Writes a file into `project`'s folder, making its folders first.
     func writeFile(_ data: Data, _ path: String, of project: String) async throws
+    /// Removes `project`'s folder: its file and its runs (plan 67: Delete Project…).
+    func remove(_ project: String) async throws
 }
 
 /// A place a project can be removed from: this Mac, once the project is
@@ -132,5 +134,9 @@ struct StorageProjectPlace: ProjectPlace {
 
     func writeFile(_ data: Data, _ path: String, of project: String) async throws {
         try await remote.write(data, to: "\(Self.folder)/\(project)/\(path)")
+    }
+
+    func remove(_ project: String) async throws {
+        try await remote.delete("\(Self.folder)/\(project)")
     }
 }

@@ -39,15 +39,61 @@ enum WindowCapture {
         }
     }
 
-    /// `window` as the window server composites it, with the hints drawn
-    /// over it, its longer side at most `maxSide` pixels; nil when it has no
-    /// picture of it (off screen).
+    /// What lies over `window` as the person sees it, to draw over its
+    /// picture: its sheets, where the window server keeps them as windows of
+    /// their own, and the hints over it and over each sheet.
+    static func over(_ window: NSWindow) -> (sheets: [NSWindow], hints: [NSWindow]) {
+        var sheets: [NSWindow] = []
+        var top = window
+        while let sheet = top.attachedSheet { sheets.append(sheet); top = sheet }
+        return (sheetsAreOwnWindows ? sheets : [], ([window] + sheets).flatMap(hintPanels(over:)))
+    }
+
+    /// Whether a sheet is a window of its own in the window server's
+    /// pictures. Seen on macOS 27, it is not: a window's picture holds its
+    /// sheet, and the sheet's own is empty (a confirmation) or a small copy
+    /// of the whole window (a SwiftUI sheet) — laid over it, a window inside
+    /// the window (2026-11-14). Taken to be so from macOS 26, whose sheets
+    /// first sat inside their window; before it, a sheet is drawn over.
+    static var sheetsAreOwnWindows: Bool {
+        if #available(macOS 26, *) { false } else { true }
+    }
+
+    /// What the person sees of a window: the picture, the window it is of,
+    /// whether the window server drew it, and whether hints are in it.
+    struct Seen {
+        let image: CGImage
+        let window: NSWindow
+        let byScreen: Bool
+        let hints: Bool
+    }
+
+    /// `front` as the person sees it — its sheet and the hints over it — as
+    /// the window server composites it; with no picture from it, the layers
+    /// of what is in front, its sheet when one is open. A sheet alone was
+    /// pictured empty: the window server draws it into its window (macOS 27;
+    /// live, 2026-11-14, Delete the Project? came out white).
+    static func seen(_ front: NSWindow, maxSide: Int) async -> Seen? {
+        if let screen = await composited(front, maxSide: maxSide) {
+            return Seen(image: screen, window: front, byScreen: true, hints: !over(front).hints.isEmpty)
+        }
+        let shown = shown(front)
+        guard let view = shown.contentView, let image = image(of: view, maxSide: maxSide) else { return nil }
+        return Seen(image: image, window: shown, byScreen: false, hints: false)
+    }
+
+    /// `window` as the window server composites it, with what lies over it —
+    /// a sheet the window server keeps as a window of its own, the hints —
+    /// drawn where it lies, its longer side at most `maxSide` pixels; nil
+    /// when it has no picture of it (off screen).
     static func composited(_ window: NSWindow, maxSide: Int) async -> CGImage? {
-        guard window.isVisible, let own = try? await SCShareableContent.currentProcess,
-              let image = await picture(of: window, among: own.windows) else { return nil }
-        var panels: [(frame: CGRect, image: CGImage)] = []
-        for panel in hintPanels(over: window) {
-            if let picture = await picture(of: panel, among: own.windows) { panels.append((panel.frame, picture)) }
+        guard window.isVisible else { return nil }
+        let lying = over(window), server = windowServer
+        let above = lying.sheets + lying.hints
+        guard let taken = await answered(within: patience, { Pictures(await server([window] + above)) })?.images,
+              let image = taken.first ?? nil else { return nil }
+        let panels = zip(above, taken.dropFirst()).compactMap { panel, picture in
+            picture.map { (frame: panel.frame, image: $0) }
         }
         let scale = min(1, CGFloat(maxSide) / CGFloat(max(image.width, image.height)))
         guard scale < 1 || !panels.isEmpty else { return image }
@@ -57,7 +103,7 @@ enum WindowCapture {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        // Each hint panel where it lies over the window: screen points, bottom-up as the context is.
+        // Each where it lies over the window: screen points, bottom-up as the context is.
         let perPoint = CGFloat(width) / window.frame.width
         for panel in panels {
             context.draw(panel.image, in: CGRect(x: (panel.frame.minX - window.frame.minX) * perPoint,
@@ -65,6 +111,38 @@ enum WindowCapture {
                                                  width: panel.frame.width * perPoint, height: panel.frame.height * perPoint))
         }
         return context.makeImage()
+    }
+
+    /// How long the window server is waited for. With the screen locked it
+    /// never answered — the suite waited 5½ hours, 2026-11-14 — and
+    /// `capture_view` would have: after this, the layers are drawn instead.
+    static var patience: Duration = .seconds(10)
+
+    /// The window server's pictures of `windows`, in order, nil for one it
+    /// has none of; the tests stand in for it.
+    static var windowServer: @MainActor ([NSWindow]) async -> [CGImage?] = { await pictures(of: $0) }
+
+    private static func pictures(of windows: [NSWindow]) async -> [CGImage?] {
+        guard let own = try? await SCShareableContent.currentProcess else { return windows.map { _ in nil } }
+        var taken: [CGImage?] = []
+        for window in windows { taken.append(await picture(of: window, among: own.windows)) }
+        return taken
+    }
+
+    /// `work`'s answer, or nil when it has none within `limit`: work that
+    /// never answers, and does not stop when given up on, is left, not waited for.
+    static func answered<T: Sendable>(within limit: Duration, _ work: @escaping @MainActor () async -> T) async -> T? {
+        let gate = AnswerGate<T>()
+        return await withCheckedContinuation { continuation in
+            gate.continuation = continuation
+            let working = Task { @MainActor in gate.open(await work()) }
+            gate.timer = Task { @MainActor in
+                try? await Task.sleep(for: limit)
+                guard !Task.isCancelled else { return }
+                working.cancel()
+                gate.open(nil)
+            }
+        }
     }
 
     /// The window server's picture of one window — without its shadow, at
@@ -100,6 +178,26 @@ enum WindowCapture {
         context.scaleBy(x: scale, y: -scale)
         layer.render(in: context)
         return context.makeImage()
+    }
+}
+
+/// The window server's pictures, handed from its task: a picture is never changed once taken.
+private struct Pictures: @unchecked Sendable {
+    let images: [CGImage?]
+    init(_ images: [CGImage?]) { self.images = images }
+}
+
+/// One answer for `WindowCapture.answered`: the work's, or none when its time is up — whichever comes first.
+@MainActor
+private final class AnswerGate<T: Sendable> {
+    var continuation: CheckedContinuation<T?, Never>?
+    var timer: Task<Void, Never>?
+
+    func open(_ answer: T?) {
+        guard let continuation else { return }
+        self.continuation = nil
+        timer?.cancel()
+        continuation.resume(returning: answer)
     }
 }
 

@@ -42,7 +42,7 @@ enum ChangeCatalog {
         put(.removeFilesOnMac, ["remove_downloaded_file", "delete_downloaded_observation", "remove_research_file_from_mac",
                                 "remove_project_from_mac"])
         put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage", "delete_analysis_run",
-                                 "remove_analysis_package"])
+                                 "remove_analysis_package", "delete_project"])
         put(.stopWork, ["delete_session", "stop_compute"])
         put(.everythingAtOnce, ["clear_recent_searches", "clear_research_archive", "clear_user_site",
                                 "delete_sessions_bulk", "delete_session_logs"])
@@ -55,7 +55,7 @@ enum ChangeCatalog {
     /// Tools whose kind is what each call does, not one of the tool's: a
     /// choice on a sync conflict (plan 45), Move To's moves (plan 46).
     static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_project",
-                                          "export_analysis_run", "export_analysis_table", "delete_analysis_run"]
+                                          "export_analysis_run", "export_analysis_table", "delete_analysis_run", "delete_project"]
 
     /// The closing sentence of a proposing tool's description: its kind, and
     /// what the person's setting does with it now. Live, plan 46 L8:
@@ -82,8 +82,8 @@ enum ChangeCatalog {
         if ["create_project", "export_analysis_run", "export_analysis_table"].contains(proposal.toolName) {
             return placeKind(of: proposal.payload) ?? .everythingAtOnce
         }
-        // A run deleted (2.9.3c): a removal from where it is.
-        if proposal.toolName == "delete_analysis_run" {
+        // A run deleted (2.9.3c), a project deleted (plan 67): a removal from where it is.
+        if ["delete_analysis_run", "delete_project"].contains(proposal.toolName) {
             switch placeKind(of: proposal.payload) {
             case .addToStorage?: return .removeFromStorage
             case .filesOnMac?: return .removeFilesOnMac

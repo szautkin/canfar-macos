@@ -68,7 +68,7 @@ final class SpecProjectStore {
     @ObservationIgnored private var hasStorage: () -> Bool? = { nil }
     @ObservationIgnored private let macPlace: any LocalProjectPlace
     @ObservationIgnored private let persistence: DiskPersistence<DeviceState>?
-    @ObservationIgnored private let changes: ChangeLog
+    @ObservationIgnored let changes: ChangeLog
     @ObservationIgnored private(set) var device: DeviceState
 
     /// What this Mac keeps of the projects: its id for revisions, storage
@@ -298,7 +298,13 @@ final class SpecProjectStore {
             let place = try place(current.entry.place)
             var next = project
             var rev = current.rev
-            if current.entry.place == .storage, let data = try await place.read(current.entry.name) {
+            if current.entry.place == .storage {
+                // Gone from storage since it was read — deleted on another device, or in Storage: never
+                // written back by a save from here (plan 67 §6). What this Mac has stays open.
+                guard let data = try await place.read(current.entry.name) else {
+                    status = .failed(String(localized: "“\(project.title)” is no longer in your CANFAR storage — deleted on another device, or in Storage — and is not saved there again."))
+                    return
+                }
                 let theirs = try SpecProjectFile(data: data)
                 if theirs.rev > current.rev {
                     next = try SpecProjectFile.merge(base: current.base, mine: project, theirs: theirs.project)
@@ -434,7 +440,7 @@ final class SpecProjectStore {
 
     /// Whether the project `name` on this Mac is `stored`: made at the
     /// same moment (a file keeps it to the second).
-    private func isCopy(_ name: String, of stored: SpecProject) async -> Bool {
+    func isCopy(_ name: String, of stored: SpecProject) async -> Bool {
         guard let data = try? await macPlace.read(name), let file = try? SpecProjectFile(data: data) else { return false }
         return abs(file.project.created.timeIntervalSince(stored.created)) < 1
     }
@@ -528,6 +534,14 @@ final class SpecProjectStore {
         #endif
         var stale = false
         return try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
+    }
+
+    /// Forgets what this Mac keeps of a project deleted: its cached copy
+    /// and its title.
+    func forget(_ entry: Entry) {
+        device.cached[entry.id] = nil
+        titles[entry.id] = nil
+        persist()
     }
 
     private func persist() {

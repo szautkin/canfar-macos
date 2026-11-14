@@ -45,6 +45,7 @@ final class StorageFreshReadTests: XCTestCase {
         }
         func isPublic(_ folder: String) async throws -> Bool { try await base.isPublic(folder) }
         func hasHome() async throws -> Bool { try await base.hasHome() }
+        func delete(_ path: String) async throws { try await base.delete(path) }
     }
 
     private var directory: URL!

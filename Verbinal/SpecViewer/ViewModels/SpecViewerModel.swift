@@ -59,6 +59,12 @@ final class SpecViewerModel {
     /// A file another screen would add to the open project: the person is
     /// asked first (plan 67 4b decision 3).
     var pendingAdd: PendingAdd?
+    /// What Delete Project… would remove, while the person is asked (plan 67 D2).
+    var deletionAsked: SpecProjectStore.Deletion?
+    /// A file's Delete…, while the person is asked: who deletes it, and the other projects that refer to it.
+    var fileDeletionAsked: FileDeletion?
+    /// Sends a file to the Trash: the Finder's, or a test's own.
+    @ObservationIgnored var trashFile: @MainActor (URL) async throws -> Void = { try await SpecViewerModel.moveToTrash($0) }
     /// The last source an assistant added to the open project or took out
     /// of it: the bar says so, with the way back.
     var assistantNote: AssistantNote?

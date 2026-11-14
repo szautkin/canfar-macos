@@ -158,6 +158,31 @@ final class SearchResultsModelTests: XCTestCase {
         XCTAssertTrue(model.columns.column(id: "callev")?.visible == true)
     }
 
+    /// A query of its own — the ADQL tab, `execute_adql_query` — shows the
+    /// columns it asked for. None being the standard search's, all were
+    /// hidden and the table was blank: only the previews' icons (live,
+    /// 2026-11-14). The standard search keeps its own choice, and a column
+    /// the person hid stays hidden.
+    func testAQueryOfItsOwnShowsTheColumnsItAskedFor() {
+        let model = makeModel()
+        let headers = ["observationID", "target_name", "energy_restwav", "publisherID"]
+        let rows = [["a1", "16293-2422", "0.0013654", "ivo://cadc.nrc.ca/JCMT?a1/reduced-219560MHz"]]
+        model.loadResults(headers: headers, rows: rows, query: "SELECT o.observationID, ...", maxRec: 20)
+        XCTAssertEqual(model.columns.visible.map(\.id), ["observationid", "target_name", "energy_restwav", "publisherid"])
+
+        model.loadResults(headers: sampleHeaders + ["\"Publisher ID\""], rows: sampleRows.map { $0 + ["ivo://x"] },
+                          query: "SELECT *", maxRec: 30000)
+        XCTAssertEqual(model.columns.visible.map(\.id), ["collection", "targetname", "ra(j20000)", "callev"],
+                       "the standard search: its own columns")
+
+        model.loadResults(headers: headers, rows: rows, query: "SELECT o.observationID, ...", maxRec: 20)
+        model.toggleColumnVisibility("energy_restwav")
+        model.loadResults(headers: headers, rows: rows, query: "SELECT o.observationID, ...", maxRec: 20)
+        XCTAssertEqual(model.columns.visible.map(\.id), ["observationid", "target_name", "publisherid"], "hidden by the person")
+        model.resetColumnVisibility()
+        XCTAssertEqual(model.columns.visible.count, 4, "Reset to Defaults: the query's columns again, not none")
+    }
+
     func testColumnVisibilityToggle() {
         let model = makeModel()
         model.loadResults(headers: sampleHeaders, rows: sampleRows, query: "SELECT *", maxRec: 30000)

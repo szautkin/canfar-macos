@@ -72,7 +72,7 @@ extension AppState {
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             return try await self.updateRequest(args)
         },
-         makeAddToProjectTool(), makeRemoveFromProjectTool()]
+         makeAddToProjectTool(), makeRemoveFromProjectTool(), makeDeleteProjectTool()]
     }
 
     /// What `update_project` would change in the project open now, and how
@@ -113,7 +113,8 @@ extension AppState {
                 if let notes = request.notes { await model.setProjectNotes(notes, of: entry) }
                 return AutoAppliedAck.Extra(note: request.title.map { "Renamed to “\($0)”; its folder stays “\(request.name)”" } ?? "Its notes changed")
             },
-            activity: activity)]
+            activity: activity),
+         makeDeleteProjectApplier(activity: activity)]
     }
 
     /// `add_to_project`: a file into the project open, as Add Source does —

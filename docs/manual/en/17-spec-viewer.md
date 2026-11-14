@@ -45,6 +45,12 @@ source's menu has **Remove from Project**: it takes the file out of the project 
 and **Edit ▸ Undo** puts it back as it was. Without a project, **Close** closes it. **Show in Finder**
 shows its file.
 
+**Delete…**, below it in a project, is the file itself, and asks first. It names the other projects
+that refer to the file — they keep it, shown as not found — and who deletes it: a file only this Mac
+has goes to the Trash (and out of the project) with **Move to Trash**; one Research keeps is deleted
+there, by Research's rules (**Show in Research**); one from your storage is deleted in Storage, which
+asks first (**Show in Storage**).
+
 Some files hold more than one spectrum. An ESPaDOnS product holds four: normalized or not, each with
 or without the automatic wavelength correction. A SPIRou `e` file holds two for each fibre — divided by
 its blaze, the flat view it opens on, and as extracted — the science fibre, AB, first. Its wavelengths
@@ -91,6 +97,12 @@ marks in any project, and outside one.
     storage after, and the copy on this Mac stays until you remove it.
   - **Remove the Copy on This Mac…**: only for a project that is in your storage too. It stays there.
   - **Close Project**: the project and its spectra.
+  - **Delete Project…** (also at the foot of the Project tab): its file and its runs, with their
+    results, go from where it is kept — your CANFAR storage and the copy of it on this Mac, or this
+    Mac. You are told first what goes and what stays: the files it refers to stay where they are,
+    with their marks. Not offline: your storage is asked first.
+- **Deleted on another Mac.** A project deleted on another Mac, or in Storage, is not saved back
+  there from this one: the bar says so, and what this Mac shows stays open until you close it.
 - **Two Macs.** Each save is one revision on. When another Mac saved the project since this one read
   it, the two are merged field by field: a spectrum either added is kept, and where both changed the
   same thing, storage's is kept. Without the network, changes are kept on this Mac (the bar says so)

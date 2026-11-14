@@ -201,20 +201,16 @@ extension AppState {
             guard let front = WindowCapture.frontWindow else {
                 throw ToolFailureReason.notOpen("No Verbinal window is showing to capture")
             }
-            let window = WindowCapture.shown(front)
-            guard let view = window.contentView else {
+            let shown = WindowCapture.shown(front)
+            guard let seen = await WindowCapture.seen(front, maxSide: maxSide), let view = seen.window.contentView else {
                 throw ToolFailureReason.notOpen("No Verbinal window is showing to capture")
             }
-            let screen = await WindowCapture.composited(window, maxSide: maxSide)
-            guard let image = screen ?? WindowCapture.image(of: view, maxSide: maxSide) else {
-                throw ToolFailureReason.notOpen("No Verbinal window is showing to capture")
-            }
-            return ViewerPicture(image: image, caption: [
-                "window": .string(window.title.isEmpty ? front.title : window.title),
+            return ViewerPicture(image: seen.image, caption: [
+                "window": .string(shown.title.isEmpty ? front.title : shown.title),
                 "points": .object(["width": .double(view.bounds.width), "height": .double(view.bounds.height)]),
                 "mode": .string(self.currentMode.key),
-                "drawnBy": .string(screen == nil ? "layers" : "screen"),
-                "hints": .bool(screen != nil && !WindowCapture.hintPanels(over: window).isEmpty),
+                "drawnBy": .string(seen.byScreen ? "screen" : "layers"),
+                "hints": .bool(seen.hints),
             ])
         }
     }

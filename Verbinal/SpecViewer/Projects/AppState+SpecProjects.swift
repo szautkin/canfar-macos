@@ -19,6 +19,14 @@ extension AppState {
     }
 
     /// Where `source` is on this Mac now; nil when it cannot be had here.
+    /// Research, with the record `key` selected: its file is deleted there,
+    /// by Research's rules (plan 67 D2).
+    func showResearchRecord(_ key: String) {
+        guard let record = researchModel.observationStore.observations.first(where: { $0.recordKey == key }) else { return }
+        researchModel.selectedObservation = record
+        navigateTo(.research)
+    }
+
     func locate(_ source: SpecProject.Source) async -> URL? {
         let identity = source.identity
         if identity.hasPrefix("vos:") {

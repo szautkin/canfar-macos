@@ -14,6 +14,8 @@ struct SpecProjectActions {
     let open: (SpecProjectStore.Entry) -> Void
     let copyToStorage: () -> Void
     let removeMacCopy: () -> Void
+    /// Delete Project… — asked first, saying what goes and what stays (plan 67 D2).
+    let delete: () -> Void
 }
 
 /// Over the sources: the project open, where it is kept, and its saving —
@@ -170,6 +172,7 @@ struct SpecProjectMenu<MenuLabel: View>: View {
             }
             Divider()
             Button("Close Project") { model.closeProject() }.disabled(store.open == nil)
+            Button("Delete Project…", role: .destructive, action: actions.delete).disabled(store.open == nil)
         } label: {
             label
         }

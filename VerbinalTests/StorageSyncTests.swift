@@ -93,6 +93,11 @@ final class StorageSyncTests: XCTestCase {
         var home = true
         func setHome(_ value: Bool) { home = value }
         func hasHome() async throws -> Bool { home }
+        func delete(_ path: String) async throws {
+            if failing { throw URLError(.timedOut) }
+            files = files.filter { $0.key != path && !$0.key.hasPrefix(path + "/") }
+            folders = folders.filter { $0 != path && !$0.hasPrefix(path + "/") }
+        }
         func text(_ path: String) -> String? { files[path].map { String(decoding: $0.data, as: UTF8.self) } }
     }
 
@@ -315,6 +320,7 @@ final class StorageSyncTests: XCTestCase {
         func write(_ data: Data, to path: String) async throws { try attempt() }
         func isPublic(_ folder: String) async throws -> Bool { try attempt(); return false }
         func hasHome() async throws -> Bool { try attempt(); return true }
+        func delete(_ path: String) async throws { try attempt() }
     }
 
     private func retrying(_ base: Flaky) -> RetryingStorageRemote {

@@ -356,6 +356,69 @@ final class SpecProjectOnScreenTests: XCTestCase {
         XCTAssertLessThanOrEqual(sentence.frame.height, 40, "the sentence takes more than two lines: \(sentence.frame)")
     }
 
+    /// Delete Project… on the Project tab: the question says what goes and
+    /// what stays, and its button deletes the project — never the file it
+    /// refers to (plan 67 D2).
+    func testDeleteProjectAsksSayingWhatGoesAndDeletesIt() async throws {
+        let state = AppState()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("del-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = await state.specViewer.open(file)
+        let name = try await project(state, adding: true)
+        state.specViewer.detailPane = .project
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close(); state.specViewer.closeProject() }
+        // What the Project tab's Delete Project… and the project menu's call (its button's hint: SpecTargetSizeTests).
+        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        try await state.specViewer.askToDeleteProject()
+        try await wait { window.attachedSheet != nil }
+        let question = try XCTUnwrap(window.attachedSheet, "Delete Project… did not ask")
+        let said = textOf(question)
+        XCTAssertTrue(said.contains { $0.contains("Delete the Project “\(name)”?") }, "\(said)")
+        XCTAssertTrue(said.contains { $0.contains("It goes from this Mac") && $0.contains("(1) stay") }, "what goes and what stays: \(said)")
+        let delete = try XCTUnwrap(buttons(in: question).first { $0.title == "Delete Project" }, "no Delete Project: \(said)")
+        delete.performClick(nil)
+        let kept = MacProjectPlace.standard.root.appendingPathComponent(name).path
+        // Closed first, then deleted: wait for the deletion, not the closing.
+        try await wait { state.specViewer.projects.open == nil && !FileManager.default.fileExists(atPath: kept) }
+        XCTAssertNil(state.specViewer.projects.open)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MacProjectPlace.standard.root.appendingPathComponent(name).path), "deleted")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the file it referred to stays")
+    }
+
+    /// Delete… on a file of the project: the window asks, saying who deletes
+    /// it and which other projects refer to it, and Move to Trash does so.
+    func testDeletingAFileAsksSayingWhoDeletesIt() async throws {
+        let state = AppState()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("trash-\(UUID().uuidString).csv")
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let model = state.specViewer
+        var trashed: [URL] = []
+        model.trashFile = { trashed.append($0) }
+        let opened = await model.open(file)
+        let id = try XCTUnwrap(opened?.id)
+        _ = try await project(state, adding: true)
+        defer { model.closeProject() }
+        state.currentMode = .specViewer
+        let window = window(state)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(400))
+        await model.askToDeleteFile(id)
+        try await wait { window.attachedSheet != nil }
+        let question = try XCTUnwrap(window.attachedSheet, "Delete… did not ask")
+        let said = textOf(question)
+        XCTAssertTrue(said.contains { $0.contains("Delete \(file.lastPathComponent)?") }, "\(said)")
+        XCTAssertTrue(said.contains { $0.contains("Only this Mac has it") }, "who deletes it: \(said)")
+        let trash = try XCTUnwrap(buttons(in: question).first { $0.title == "Move to Trash" }, "no Move to Trash: \(said)")
+        trash.performClick(nil)
+        try await wait { !trashed.isEmpty && model.isEmpty }
+        XCTAssertEqual(trashed, [file])
+        XCTAssertTrue(model.isEmpty, "out of the project")
+    }
+
     /// Presses the control `id` as the person's click would.
     private func press(_ id: String, in source: AXElementSource) async throws {
         await source.ready()
