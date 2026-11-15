@@ -452,3 +452,10 @@ rebuild by the person per group; one commit per group, on their word.
   echelle and the velocity cut: refused, not one axis, and no "Leave it out". **Not seen:**
   `set_analysis_form` live, and T5 in the form — the assistant's client kept its tool list from before the
   rebuild; a new session has it. Line moments' off-zero caution live: no off-zero source at hand.
+- **2026-11-15, seen on the rebuild:** `set_analysis_form` `analysis: spec_line_moments`, from the folded
+  Baseline row, on Baseline's product `20261114-235906-32c0`: the list folded to Line moments, the form's
+  Baseline's channels 6137 with "From Baseline, run 20261114-235906-32c0: type another to use it instead.",
+  Channel rms empty (the product has its σ), the band −14.33–49.39 km/s; its `call` carries
+  `baselineChannels` 6137. T5 and the form's tool: seen. Plan 66's "Left" for P2 is closed (T7, above).
+  **Still not seen live:** T6 on a spectrum as observed, and Line moments' off-zero caution — no such
+  source at hand; their tests hold them.
