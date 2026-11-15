@@ -391,3 +391,55 @@ rebuild by the person per group; one commit per group, on their word.
     app 2744 (1 skipped, as before; 2735 at 07b99806); iOS builds.
   - **Committed on the person's word, 2026-11-14.** **Left:** the person's rebuild and each "Seen on the
     rebuild" (T1, T6, T7) on CADC's data, with the run ids here; the person's word on T5's narrowed rule.
+- **2026-11-14, on the person's rebuild (6f69ebad), seen on CADC's data, project 16293-2422 in storage:**
+  - **T7:** JCMT 16293-2422 CO 2–1 (`acsis_00030_20260506T112944`) on its LSRK axis: an assistant's band
+    mark over 230.508–230.557 GHz suggested Leave out "-14.3268 – 49.393" km/s, said "From the band marks
+    on the spectrum"; run `20261114-235906-32c0` (1.1.0) kept `exclude` [[230.508, 230.557]] GHz,
+    `parametersUnit` GHz, fitted 6137 channels, rms 0.0716 K — plan 66's run `20261114-184828-0fe6` exactly;
+    its `call` gives the window back in km/s.
+  - **T1:** ESPaDOnS Betelgeuse `1573200i` (nm in the file), the plot in Å, the whole spectrum, order 1,
+    Leave out 6555–6570 Å: run `20261115-000052-28df` fitted 212644 of 213421 channels — 777 fewer, the
+    777 points the spectrum has in 655.5–657.0 nm across its two orders (get_spectrum); `parametersUnit`
+    Angstrom; the result's Set row "Leave out 6555 – 6570 Å"; the baseline flat through Hα.
+  - **T6:** that product's meta carries mjd, exposure, latitude, longitude (the ESPaDOnS reader gives no
+    elevation); the JCMT product carries mjd (its reader gives no site); the new JCMT product offers the
+    LSRK and barycentric axes, the old one barycentric only. **Not seen:** a product of a spectrum as
+    observed put in a frame — no such source at hand; the kit test holds it.
+  - **T5:** check_analysis on the new product: `fromRuns` baselineChannels 6137 from `20261114-235906-32c0`,
+    no rms (it has σ), no cautions.
+- **2026-11-14, two gaps found doing the checks, fixed (uncommitted):**
+  - **No tool reached the analysis form** — choosing an analysis once the list folds, typing a value, the
+    Band row, ticking sources, Change and Run Again; the check asked the person to click. The person: "ai
+    agent should be able to do 100% that user can do with ui elements". New live tool `set_analysis_form`
+    (`analysis`, `listOpen`, `values` as JSON or as typed, `band`, `sources`, `fromRun`; answers the form:
+    each value set/suggested/default and from which run, cautions, `waiting`, `call`); parity rows;
+    three tests through the tool.
+  - **QA report, 2026-11-14 (session 5FAA8D22):** Line moments on Baseline's product — check_analysis named
+    baselineChannels 6137, but its `call` and the tool ran without it (run `20261115-002942-0c55`: σ(m0)
+    the channels' noise alone), where the person's Run would have sent the form's 6137. Now the analysis
+    tools and check_analysis take the values the form fills when not given (null leaves one out), and the
+    proposal and answer say from which run. The rule of each is the descriptor's
+    (`RunValueRule`: `.onItsProduct` for the channels, `.withoutErrors` for the rms); the schema had said
+    "else its latest run" of the channels too. Shown failing undone.
+  - **The rest of that QA report** (`docs/plans/qa-spec-viewer-analyses-2026-11-14.txt`, items 2–6), each
+    test first, shown failing undone:
+    - **2** check_analysis `availability` is `refused` when `problems` is not empty (it said "ready" beside
+      "components must be from 1 to 3"); `blocked` stays the compute image's.
+    - **3** "A band is selected" (and Use this band) only of spectra the band holds points of — the CO
+      window was offered to Betelgeuse, and refused — and not for the band the line windows leave out.
+    - **4** Line moments says before the run when the band's ends sit off zero (`notOnZero`, the recipe's
+      rule in the kit's `offZero`); not twice for a normalized spectrum.
+    - **5** Stack and Radial velocity refuse spectra on no one axis (`notOneAxis`: a velocity cut beside a
+      spectrum) or sharing no stretch of it (`noSharedStretch`: a star in nm, a cube in GHz). "Leave it
+      out" only while enough spectra remain — **an expectation changed, said:** the stack-of-two test held
+      `["asTheyAre", "leaveOut"]`, whose call the tool refuses; now of three.
+    - **6** A band given high to low is still taken low first — an existing test holds that a tool takes it —
+      and check_analysis now says so (`note`).
+    - The report's other notes hold as it says (smoothing never enters a run; the two-Gaussian fit's poorFit
+      is the right outcome; the template's σ is the library's 250 km/s floor, said in its method).
+  - **Gates, all green, no warning, after the QA fixes too:** kit 589 + MCPCore 74; app 2748 (1 skipped, as
+    before); iOS builds.
+    The tool needed its AIGuideCatalog category (a guardrail said so). Live on the next rebuild.
+- **2026-11-14, decided by the person ("as scientists prefer"):** Baseline's channels are suggested, and taken
+  by the tools, only on Baseline's own product. The widening √(1 + N/N_base) is the error of a baseline
+  that was subtracted; on a spectrum none was taken off there is no such term. T5's narrowed rule stands.

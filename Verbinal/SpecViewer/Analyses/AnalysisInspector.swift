@@ -281,7 +281,7 @@ struct AnalysisInspector: View {
     /// Where a suggested value came from, under its field.
     static func suggestionSaid(_ parameter: AnalysisParameter, run: String?) -> String {
         switch parameter.suggested {
-        case .fromRun(let analysis, _)?:
+        case .fromRun(let analysis, _, _)?:
             let title = AnalysisCatalog.standard[analysis].map { Analyses.said($0.title) } ?? analysis
             return String(localized: "From \(title), run \(run ?? "—"): type another to use it instead.")
         case .bandMarks?:

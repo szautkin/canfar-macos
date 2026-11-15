@@ -87,14 +87,20 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         let velocity = SpectrumAnalyses.radialVelocity
         state.analyses.inspector.set(.string("none"), for: try XCTUnwrap(velocity.parameter("correction")), in: velocity.id)
         var seen: Set<String> = []
-        for descriptor in AnalysisCatalog.standard.all {
+        // An analysis of one, on the last spectrum (normalized, no errors) and on the first (Jy with errors, its
+        // continuum at 1: off zero, QA 2026-11-14).
+        let cases = AnalysisCatalog.standard.all.flatMap { descriptor in
+            descriptor.inputs.count.upperBound > 1 ? [(descriptor, UUID?.none)]
+                : [(descriptor, viewer.sources.last?.id), (descriptor, viewer.sources.first?.id)]
+        }
+        for (descriptor, selected) in cases {
             let model = state.analyses.inspector
             model.chosen = descriptor.id
             let ids = AppState.openSources(of: .spectrum, in: viewer).map(\.id)
             if descriptor.inputs.count.upperBound > 1 {
                 for id in ids { model.tick(id, true, in: descriptor.id, among: ids, upTo: descriptor.inputs.count.upperBound) }
             } else {
-                viewer.selectedID = viewer.sources.last?.id
+                viewer.selectedID = selected
             }
             if descriptor.inputs.band != .none { viewer.display.band = 6552...6578 }
             let form = model.cautions(of: AnalysisInspector.setup(descriptor, state))
@@ -240,11 +246,96 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         XCTAssertEqual(mine.by, .person, "the person's Run is the person's")
     }
 
+    // MARK: - The form, as the person works it (2026-11-14: an assistant does 100% of the UI)
+
+    /// Choosing an analysis — the list folded to it, Other Analyses… opening
+    /// it again — typing its values as the person types them, the Band row,
+    /// a value given back to its default: each the control's own change, and
+    /// the answer is the form, with what Run would send. It never runs.
+    func testTheFormIsWorkedByAToolAsThePersonWorksIt() async throws {
+        let state = try await opened(["a"])
+        let model = state.analyses.inspector
+        let baseline = SpectrumAnalyses.baseline
+        var said = try await call(state, SetAnalysisFormTool.name, ["analysis": .string(baseline.id)])
+        XCTAssertTrue(said.ok, said.text)
+        XCTAssertEqual(model.chosen, baseline.id)
+        XCTAssertFalse(model.listOpen, "the list folds to it, as a click on its row does")
+        XCTAssertEqual(state.specViewer.detailPane, .analyses)
+
+        said = try await call(state, SetAnalysisFormTool.name, ["listOpen": .bool(true)])
+        XCTAssertTrue(model.listOpen, "Other Analyses…")
+        XCTAssertEqual(said.body["listOpen"] as? Bool, true)
+
+        said = try await call(state, SetAnalysisFormTool.name, ["values": .object(["exclude": .string("6555–6560"), "order": .int(2)])])
+        XCTAssertTrue(said.ok, said.text)
+        XCTAssertEqual(model.parameters(of: baseline.id)["exclude"], .array([.array([.double(6555), .double(6560)])]), "as typed")
+        XCTAssertEqual(model.parameters(of: baseline.id)["order"], .int(2))
+        let values = said.body["values"] as? [[String: Any]] ?? []
+        XCTAssertEqual(values.first { $0["name"] as? String == "exclude" }?["state"] as? String, "set")
+        XCTAssertEqual(values.first { $0["name"] as? String == "exclude" }?["shown"] as? String, "6555 – 6560 Å")
+        let sends = said.body["call"] as? [String: Any]
+        XCTAssertEqual(sends?["tool"] as? String, baseline.id, "what Run would send")
+        XCTAssertNotNil((sends?["arguments"] as? [String: Any])?["exclude"])
+        XCTAssertEqual(state.analyses.inspector.running.isWorking, false, "never runs")
+
+        state.specViewer.display.band = 6552...6578
+        said = try await call(state, SetAnalysisFormTool.name, ["band": .string("selected"), "values": .object(["order": .null])])
+        XCTAssertTrue(model.usesBand(baseline), "This band")
+        XCTAssertEqual(said.body["band"] as? String, "selected")
+        XCTAssertNil(model.parameters(of: baseline.id)["order"], "null: back to its default")
+        XCTAssertEqual((said.body["values"] as? [[String: Any]] ?? []).first { $0["name"] as? String == "order" }?["state"] as? String, "default")
+
+        let unknown = try await call(state, SetAnalysisFormTool.name, ["values": .object(["shape": .string("voigt")])])
+        XCTAssertFalse(unknown.ok, "not one of its values: refused, naming them")
+        XCTAssertTrue(unknown.text.contains("order, exclude"), unknown.text)
+        let noBand = try await call(state, SetAnalysisFormTool.name, ["analysis": .string(SpectrumAnalyses.fitLineProfile.id),
+                                                                           "band": .string("whole")])
+        XCTAssertFalse(noBand.ok, "a fit always runs on the band selected")
+    }
+
+    /// The sources of an analysis of several are ticked as the person ticks them.
+    func testTheSourcesOfAnAnalysisOfSeveralAreTicked() async throws {
+        let state = try await opened(["a", "b", "c"])
+        let stack = SpectrumAnalyses.stackEpochs
+        let said = try await call(state, SetAnalysisFormTool.name, ["analysis": .string(stack.id),
+                                                                     "sources": .array([.string("c.csv"), .string("a.csv")])])
+        XCTAssertTrue(said.ok, said.text)
+        let open = AppState.openSources(of: .spectrum, in: state.specViewer)
+        let ticked = state.analyses.inspector.sources(of: stack.id, among: open.map(\.id), upTo: stack.inputs.count.upperBound)
+        XCTAssertEqual(ticked.compactMap { id in open.first { $0.id == id }?.url.lastPathComponent }, ["a.csv", "c.csv"], "in the list's order")
+        XCTAssertEqual((said.body["sources"] as? [String])?.count, 2)
+    }
+
+    /// Change and Run Again: a run of the open project back in the form, its values and band as it ran.
+    func testARunIsPutBackInTheFormAsChangeAndRunAgainDoes() async throws {
+        let state = try await opened(["a"])
+        let folder = try await AnalysisInspectorTests.openProject(state)
+        defer { state.specViewer.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        let source = try XCTUnwrap(state.specViewer.selected)
+        let baseline = SpectrumAnalyses.baseline
+        let made = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-200000-0abc" })
+            .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: source.identity, name: "a.csv", choice: source.chosen)],
+                                       parameters: ["order": .int(3), "exclude": .array([.array([.double(6560), .double(6565)])])],
+                                       parametersUnit: "Angstrom"))
+        try await state.specViewer.projects.keep(AnalysisRun(call: made, cacheKey: nil, startedAt: Date(), finishedAt: Date(),
+                                                             envelope: FixtureEngine.holding(made)))
+        let said = try await call(state, SetAnalysisFormTool.name, ["fromRun": .string("20261114-200000-0abc")])
+        XCTAssertTrue(said.ok, said.text)
+        let model = state.analyses.inspector
+        XCTAssertEqual(model.chosen, baseline.id)
+        XCTAssertEqual(model.parameters(of: baseline.id)["order"], .int(3))
+        // Read back from its run.json, a whole number is a JSON integer: compared as the field shows it.
+        XCTAssertEqual(AnalysisParameterField.text(model.parameters(of: baseline.id)["exclude"]), "6560 – 6565")
+        XCTAssertEqual(said.body["missing"] as? [String], [])
+        let unknown = try await call(state, SetAnalysisFormTool.name, ["fromRun": .string("20991231-000000-0000")])
+        XCTAssertFalse(unknown.ok)
+    }
+
     func testTheParityDocumentListsWhatThisPlanAdds() throws {
         let document = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("docs/agent-ui-parity.md")
         let text = try String(contentsOf: document, encoding: .utf8)
-        for tool in [CheckAnalysisTool.name, SetSpectrumFactsTool.name] {
+        for tool in [CheckAnalysisTool.name, SetSpectrumFactsTool.name, SetAnalysisFormTool.name] {
             XCTAssertTrue(text.contains("`\(tool)`"), "docs/agent-ui-parity.md has no row for \(tool)")
         }
     }

@@ -174,6 +174,27 @@ final class AnalysisToolsTests: XCTestCase {
         XCTAssertNil(AnalysisInspector.missing(normalize, viewer, state.analyses.inspector, [:]))
     }
 
+    /// QA 2026-11-14: a check that already says what its call refuses is not
+    /// "ready"; and a band given high to low is taken low first, and said so
+    /// — it was turned round unsaid.
+    func testACheckIsReadyOnlyWhenItsCallWouldRunAndABandRunsLowFirst() async throws {
+        let state = AppState()
+        let opened = await state.specViewer.open(try spectrumFile())
+        _ = try XCTUnwrap(opened)
+        let fit = SpectrumAnalyses.fitLineProfile
+        let refused = try await state.checkAnalysis(["analysis": .string(fit.id), "band": .array([.int(6550), .int(6575)]),
+                                                     "components": .int(4)])
+        XCTAssertEqual(refused.problems, ["components must be from 1 to 3."])
+        XCTAssertEqual(refused.availability, "refused", "not ready beside what it refuses")
+        let fine = try await state.checkAnalysis(["analysis": .string(fit.id), "band": .array([.int(6550), .int(6575)])])
+        XCTAssertEqual(fine.problems, [])
+        XCTAssertNotEqual(fine.availability, "refused", "ready, or blocked by the compute image (signed out here)")
+        XCTAssertNil(fine.note)
+        let turned = try await state.checkAnalysis(["analysis": .string(fit.id), "band": .array([.int(6575), .int(6550)])])
+        XCTAssertEqual(turned.band?.lower, 6550)
+        XCTAssertEqual(turned.note, "band was given high to low, [6575, 6550]: taken low first, as `call` has it.")
+    }
+
     func testTheRequestCarriesTheFilesChecksumTheBandInTheUnitShownAndTheParameters() async throws {
         let url = try spectrumFile()
         let checksum = await AppState.checksum(of: url)

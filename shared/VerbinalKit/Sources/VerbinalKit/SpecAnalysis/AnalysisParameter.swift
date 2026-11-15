@@ -39,15 +39,35 @@ public struct AnalysisParameter: Sendable, Equatable {
         /// (`Spectrum1D.strongestDepartures`), as many as the parameter
         /// `countFrom` says, else one.
         case bandPeaks(countFrom: String?)
-        /// The value `value` that the latest run of `analysis` on the same
-        /// source answered — or the run that made the source, when it is
-        /// that analysis's product (plan 68 T5): Baseline's rms and channels
-        /// for Line moments. Never another source's.
-        case fromRun(analysis: String, value: String)
+        /// The value `value` that a run of `analysis` answered for the same
+        /// source, by `rule` (plan 68 T5): Baseline's rms and channels for
+        /// Line moments. Never another source's. The form fills it, and an
+        /// analysis tool takes it when it is not given (QA 2026-11-14).
+        case fromRun(analysis: String, value: String, rule: RunValueRule)
         /// The selected source's band marks, as [from, to] ranges in the
         /// unit shown, those inside the band when the run is on one (plan 68
         /// T7): Baseline's line windows.
         case bandMarks
+    }
+
+    /// When a run's value is taken, and from which run.
+    public enum RunValueRule: Sendable, Equatable {
+        /// From the run that made the spectrum, on its product only: a value
+        /// of what that run did to it (the baseline's channels, of the
+        /// baseline it took off).
+        case onItsProduct
+        /// From the run that made the spectrum, else that analysis's latest
+        /// run on it — only for a spectrum without usable errors, as given it
+        /// takes the place of the file's σ (the rms).
+        case withoutErrors
+
+        /// The rule, as the tool's schema says it.
+        var said: String {
+            switch self {
+            case .onItsProduct: "from the run that made the spectrum, on that run's product only"
+            case .withoutErrors: "from the run that made the spectrum, else that analysis's latest run on it, for a spectrum without usable errors only — given, it takes the place of the file's σ"
+            }
+        }
     }
 
     public enum Kind: Sendable, Equatable {
@@ -238,9 +258,9 @@ public struct AnalysisParameter: Sendable, Equatable {
             property["maxItems"] = .int(max)
             if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
         }
-        // Where a value can be had (plan 68 T5): an assistant takes it as the form suggests it.
-        if case .fromRun(let analysis, let value)? = suggested {
-            said += " It is \(analysis)'s `\(value)` for the same source: from the run that made it, when it is that run's product, else its latest run on it."
+        // Where a value can be had (plan 68 T5): taken as the form fills it, unless given — null leaves it out.
+        if case .fromRun(let analysis, let value, let rule)? = suggested {
+            said += " Not given, it is \(analysis)'s `\(value)`, \(rule.said), as the form fills it (check_analysis `fromRuns` names the run); null leaves it out."
         }
         property["description"] = .string(said)
         return .object(property)

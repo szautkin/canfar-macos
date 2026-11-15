@@ -20,6 +20,9 @@ struct AnalysisToolRequest: Codable, Sendable, Equatable {
     /// The unit its spectral parameters are in without a band (plan 68 T1); nil in a proposal made before.
     var parametersUnit: String?
     let rerun: Bool
+    /// The values taken from the source's earlier runs, not given (QA
+    /// 2026-11-14): said with the proposal and the answer. Nil when none.
+    var fromRuns: [CheckAnalysisTool.Output.FromRun]? = nil
     /// What was said before the run (plan 59 M2): the person reads it with
     /// the proposal, and the answer carries it. Nil in a proposal made before.
     var cautions: [AnalysisCaution]?
@@ -95,7 +98,7 @@ struct AnalysisTool: JSONWriteTool {
         let sources = request.inputs.map(\.name).joined(separator: ", ")
         let band = request.band.map { " over \(AnalysisTools.number($0.lower))–\(AnalysisTools.number($0.upper)) \($0.unit)" } ?? ""
         return try ProposalPlan.encoding(kind: Self.proposalKind,
-                                         summary: "Run \(descriptor.title) on \(sources)\(band).\(AnalysisTools.said(request.cautions ?? []))",
+                                         summary: "Run \(descriptor.title) on \(sources)\(band).\(AnalysisTools.said(fromRuns: request.fromRuns))\(AnalysisTools.said(request.cautions ?? []))",
                                          payload: request)
     }
 }
@@ -368,7 +371,8 @@ struct CheckAnalysisTool: JSONReadTool {
         let analysis: String
         let sources: [Source]
         let band: AnalysisBand?
-        /// ready, or blocked with why.
+        /// ready; refused — the call as given is refused, `problems` says why; or blocked — the compute
+        /// image, `blockedBy` and `why` say why.
         let availability: String
         let blockedBy: String?
         let why: String?
@@ -381,8 +385,10 @@ struct CheckAnalysisTool: JSONReadTool {
         /// form suggests them (plan 68 T5): Baseline's rms and channels for
         /// Line moments, each with the run it is from. Absent when none.
         var fromRuns: [FromRun]? = nil
+        /// What was changed in reading the arguments: a band given high to low, taken low first.
+        var note: String? = nil
 
-        struct FromRun: Encodable, Sendable {
+        struct FromRun: Codable, Sendable, Equatable {
             let parameter: String
             let value: JSONValue
             /// The run it is from: get_analysis_run reads it.
@@ -392,7 +398,7 @@ struct CheckAnalysisTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: name,
-        description: "Before running an analysis: for `analysis` (an analysis tool's name, list_analyses) and the same arguments its tool takes — `source` or `sources`, `band`, its parameters — the sources and band they resolve to, whether it can run now, what its descriptor refuses, and `cautions`: what can be known before the run from the sources as they are open (no error column, air or vacuum not said…), each with its remedies — `calls`, the exact calls that apply one (set_spectrum_facts, set_spec_view, then the analysis tool with its arguments changed). The Inspector shows the same list above Run, in the same order. Read-only.",
+        description: "Before running an analysis: for `analysis` (an analysis tool's name, list_analyses) and the same arguments its tool takes — `source` or `sources`, `band`, its parameters — the sources and band they resolve to, `availability` — ready, refused (the call as given is refused: `problems` says why) or blocked (the compute image: `blockedBy`, `why`) — what its descriptor refuses (`problems`), and `cautions`: what can be known before the run from the sources as they are open (no error column, air or vacuum not said…), each with its remedies — `calls`, the exact calls that apply one (set_spectrum_facts, set_spec_view, then the analysis tool with its arguments changed). The Inspector shows the same list above Run, in the same order. Read-only.",
         schema: #"""
         {
           "type": "object",
@@ -431,5 +437,12 @@ extension AnalysisTools {
     /// What is said before the run, in a sentence: an analysis tool's answer carries it.
     static func said(_ cautions: [AnalysisCaution]) -> String {
         cautions.isEmpty ? "" : " Before the run: " + cautions.map(\.text).joined(separator: " ")
+    }
+
+    /// " baselineChannels = 6137, from run 20261114-235906-32c0, as the form fills it."
+    static func said(fromRuns: [CheckAnalysisTool.Output.FromRun]?) -> String {
+        guard let fromRuns, !fromRuns.isEmpty else { return "" }
+        return " " + fromRuns.map { "\($0.parameter) = \(AnalysisPython.literal($0.value)), from run \($0.run)" }.joined(separator: "; ")
+            + ", as the form fills it (not given; null leaves it out)."
     }
 }

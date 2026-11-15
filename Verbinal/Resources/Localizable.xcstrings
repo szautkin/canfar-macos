@@ -287,6 +287,16 @@
         }
       }
     },
+    "%@ is on a velocity axis and %@ is not: they cannot be put on one axis." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est sur un axe de vitesse et %@ ne l'est pas : on ne peut pas les mettre sur un même axe."
+          }
+        }
+      }
+    },
     "%@ looks like photometry, but: %@" : {
       "localizations" : {
         "fr" : {
@@ -323,6 +333,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ — %2$@, %3$@, depuis %4$@"
+          }
+        }
+      }
+    },
+    "%@'s band ends are at about %@, not at zero: Line moments measures a line on a zero baseline. Take the baseline off first (Baseline; then run on its Subtracted spectrum)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les bords de la bande de %@ sont à environ %@, pas à zéro : Moments de raie mesure une raie sur une ligne de base nulle. Retirez d'abord la ligne de base (Ligne de base ; puis lancez sur son Spectre soustrait)."
           }
         }
       }
@@ -5106,6 +5126,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ces spectres sont dans l’air et dans le vide : ils sont ramenés au vide."
+          }
+        }
+      }
+    },
+    "These spectra share no stretch of the axis: %@ covers %@, and %@ covers %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces spectres n'ont aucun intervalle de l'axe en commun : %@ couvre %@, et %@ couvre %@."
           }
         }
       }

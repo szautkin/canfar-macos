@@ -159,9 +159,13 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertEqual(channels.checked(nil), .success(.null))
         XCTAssertEqual(channels.checked(.double(6137)), .success(.int(6137)), "a whole number, as a tool may send it")
         XCTAssertEqual(channels.checked(.int(1)), .failure(.outOfRange(lower: 2, upper: 100_000_000)))
-        for (parameter, value) in [(rms, "rms"), (channels, "channels")] {
+        // Each with its own rule: QA 2026-11-14 read "else its latest run" for the channels, which only its product gives.
+        for (parameter, value, rule) in [(rms, "rms", "else that analysis's latest run on it, for a spectrum without usable errors only"),
+                                         (channels, "channels", "on that run's product only")] {
             guard case .string(let text)? = parameter.schemaProperty.objectValue?["description"] else { return XCTFail(parameter.name) }
-            XCTAssertTrue(text.contains("spec_baseline's `\(value)` for the same source"), text)
+            XCTAssertTrue(text.contains("Not given, it is spec_baseline's `\(value)`, from the run that made the spectrum"), text)
+            XCTAssertTrue(text.contains(rule), text)
+            XCTAssertTrue(text.contains("null leaves it out"), text)
         }
     }
 
@@ -173,7 +177,7 @@ final class AnalysisCatalogTests: XCTestCase {
             id: "spec_wants", version: "1.0.0", title: "Wants", summary: "Takes a value.", method: "none", area: .spectrum,
             engine: .canfar(needs: [], runs: .session, calls: "wants"), inputs: .oneSpectrum,
             parameters: [.init("width", "Width", .number(unit: .none, range: nil, default: nil), help: "A width.",
-                               suggested: .fromRun(analysis: "spec_baseline", value: "width"), optional: true)],
+                               suggested: .fromRun(analysis: "spec_baseline", value: "width", rule: .onItsProduct), optional: true)],
             outputs: [.init("n", "N", .value(.none))], usualSeconds: 1...2)
         XCTAssertEqual(AnalysisCatalog.problems(in: [SpectrumAnalyses.baseline, wrong]),
                        ["spec_wants: width is suggested from spec_baseline's width, which it does not give"])

@@ -78,10 +78,10 @@ public enum SpectrumAnalyses {
                   help: "Moments 1 and 2 take only the channels above this many σ; 0 takes them all. Moment 0 always takes them all."),
             .init("rms", "Channel rms", .number(unit: .none, range: nil, default: nil),
                   help: "Each channel's σ, in the spectrum's own flux unit, when its file has no errors: the scatter of the line-free channels, which Baseline gives.",
-                  suggested: .fromRun(analysis: "spec_baseline", value: "rms"), optional: true),
+                  suggested: .fromRun(analysis: "spec_baseline", value: "rms", rule: .withoutErrors), optional: true),
             .init("baselineChannels", "Baseline's channels", .integer(range: 2...100_000_000, default: nil),
                   help: "How many channels the baseline taken off was fitted on, which Baseline gives: σ of the integrated intensity then holds the baseline's own error as well as the channels'.",
-                  suggested: .fromRun(analysis: "spec_baseline", value: "channels"), optional: true),
+                  suggested: .fromRun(analysis: "spec_baseline", value: "channels", rule: .onItsProduct), optional: true),
         ],
         outputs: [
             .init("m0", "Integrated intensity", .value(.lineFlux)),
@@ -98,7 +98,7 @@ public enum SpectrumAnalyses {
             .init("used", "Channels used", .series),
         ],
         usualSeconds: 3...15,
-        cautions: [.noErrorColumn, .normalizedFlux], telling: "m0")
+        cautions: [.noErrorColumn, .normalizedFlux, .notOnZero], telling: "m0")
 
     /// `spec_normalize_continuum`: the continuum under a spectrum, the lines
     /// left out, and the spectrum divided by it, on CANFAR.

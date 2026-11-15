@@ -112,28 +112,28 @@ extension AnalysisInspector {
     }
 
     /// The values `descriptor`'s parameters take from earlier runs for
-    /// `source` over `band`: from the run that made it, when it is that
-    /// analysis's product, else the latest run of that analysis in the open
-    /// project on it, by identity and choice — never another source's. The
-    /// rms only for a spectrum with no usable errors over the band (given, it
-    /// would take the place of the file's σ); the baseline's channels only for
-    /// the spectrum the baseline was taken off: its product.
+    /// `source` over `band`, each by its rule (`RunValueRule`): the run that
+    /// made it, when it is that analysis's product, else — for a value of a
+    /// spectrum without usable errors only — the latest run of that analysis
+    /// in the open project on it, by identity and choice. Never another
+    /// source's. What the form fills, and an analysis tool takes when not given.
     static func fromRuns(_ descriptor: AnalysisDescriptor, for source: SpecSource?, band: AnalysisBand?,
                          in viewer: SpecViewerModel) async -> [FromRun] {
         guard let source, let spectrum = source.spectrum else { return [] }
         var runs: [String: (run: AnalysisRun, made: Bool)?] = [:]
         var found: [FromRun] = []
         for parameter in descriptor.parameters {
-            guard case .fromRun(let analysis, let key)? = parameter.suggested else { continue }
+            guard case .fromRun(let analysis, let key, let rule)? = parameter.suggested else { continue }
             if runs[analysis] == nil { runs[analysis] = .some(await suggestingRun(of: analysis, for: source, in: viewer)) }
             guard let (run, made) = runs[analysis] ?? nil, let measured = run.envelope.values[key] else { continue }
-            if case .integer = parameter.kind {
+            switch rule {
+            case .onItsProduct:
                 guard made else { continue }
-                found.append(FromRun(parameter: parameter.name, value: .int(Int(measured.value.rounded())), run: run.id))
-            } else {
+            case .withoutErrors:
                 guard !spectrum.hasUsableErrors(over: band.flatMap { $0.range(in: spectrum.spectralUnit) }) else { continue }
-                found.append(FromRun(parameter: parameter.name, value: .double(measured.value), run: run.id))
             }
+            let value: JSONValue = if case .integer = parameter.kind { .int(Int(measured.value.rounded())) } else { .double(measured.value) }
+            found.append(FromRun(parameter: parameter.name, value: value, run: run.id))
         }
         return found
     }

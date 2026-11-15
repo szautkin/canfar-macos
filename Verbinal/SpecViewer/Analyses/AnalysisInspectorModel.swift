@@ -181,6 +181,11 @@ final class AnalysisInspectorModel {
         return open.filter(ticked.contains)
     }
 
+    /// Exactly `sources` ticked, in the list's order (`set_analysis_form`).
+    func tickOnly(_ sources: [UUID], in analysis: String, among open: [UUID]) {
+        ticked[analysis] = open.filter(sources.contains)
+    }
+
     func tick(_ source: UUID, _ on: Bool, in analysis: String, among open: [UUID], upTo most: Int) {
         var now = sources(of: analysis, among: open, upTo: most)
         now.removeAll { $0 == source }

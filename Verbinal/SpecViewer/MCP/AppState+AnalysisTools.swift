@@ -22,6 +22,8 @@ extension AppState {
                 guard let self else { return AnalysisTools.Listing(analyses: [], runsKept: "") }
                 return await self.analysisListing()
             },
+            // The form as the person works it: choose, type, the band row, ticks, a run back (2026-11-14).
+            makeSetAnalysisFormTool(),
             CheckAnalysisTool { [weak self] args in
                 guard let self else { throw ToolFailureReason.backendError("app state gone") }
                 return try await self.checkAnalysis(args)
@@ -95,7 +97,8 @@ extension AppState {
                 do {
                     let ran = try await self.runForAssistant(request)
                     return AutoAppliedAck.Extra(id: ran.outcome.run.id,
-                                                note: AnalysisTools.sentence(ran.outcome) + AnalysisTools.said(request.cautions ?? []))
+                                                note: AnalysisTools.sentence(ran.outcome) + AnalysisTools.said(fromRuns: request.fromRuns)
+                                                    + AnalysisTools.said(request.cautions ?? []))
                 } catch let failure as AnalysisFailure {
                     throw ProposalApplyError.backendError(failure.english)
                 } catch let problem as Problem {
@@ -123,7 +126,8 @@ extension AppState {
     /// by the tools' vocabulary, then the typed core — whose refusal is said
     /// here, at the edge, as a tool says it.
     func prepareAnalysis(_ descriptor: AnalysisDescriptor, _ args: [String: JSONValue]) async throws -> AnalysisToolRequest {
-        let setup = try analysisSetup(descriptor, args)
+        // What the form fills from the source's earlier runs, when not given (QA 2026-11-14).
+        let (setup, taken) = await withRunValues(try analysisSetup(descriptor, args), args: args)
         let request: AnalysisRequest
         do {
             request = try await analysisRequest(setup)
@@ -132,7 +136,26 @@ extension AppState {
         }
         return AnalysisToolRequest(analysis: request.analysis, inputs: request.inputs, band: request.band,
                                    parameters: request.parameters, parametersUnit: request.parametersUnit,
-                                   rerun: args["rerun"] == .bool(true), cautions: setup.cautions)
+                                   rerun: args["rerun"] == .bool(true),
+                                   fromRuns: taken.isEmpty ? nil : taken.map { .init(parameter: $0.parameter, value: $0.value, run: $0.run) },
+                                   cautions: setup.cautions)
+    }
+
+    /// `setup` with the values its source's earlier runs give (`AnalysisInspector.fromRuns`)
+    /// for those `args` does not give — as the form fills them, so an assistant's run is the
+    /// person's (QA 2026-11-14: Line moments on Baseline's product ran without its channels) —
+    /// and which they were. A value given, null too, stays as given.
+    func withRunValues(_ setup: AnalysisSetup, args: [String: JSONValue]) async -> (AnalysisSetup, [AnalysisInspector.FromRun]) {
+        guard setup.sources.count == 1, let source = specViewer.sources.first(where: { $0.id == setup.sources[0].id }) else {
+            return (setup, [])
+        }
+        let taken = await AnalysisInspector.fromRuns(setup.descriptor, for: source, band: setup.band, in: specViewer)
+            .filter { args[$0.parameter] == nil }
+        guard !taken.isEmpty else { return (setup, []) }
+        var parameters = setup.parameters
+        for value in taken { parameters[value.parameter] = value.value }
+        return (AnalysisSetup(descriptor: setup.descriptor, sources: setup.sources, band: setup.band, parameters: parameters,
+                              selected: setup.selected, parametersUnit: setup.parametersUnit), taken)
     }
 
     /// `args` as a setup: its sources (`sources`, `source`, else as
@@ -148,6 +171,7 @@ extension AppState {
                   let range = viewer.inRunUnit(min(a, b)...max(a, b)), let unit = viewer.runSpectralUnit else {
                 throw .invalidArgument("band is [from, to] in the spectral unit Spec Viewer shows.")
             }
+
             band = AnalysisBand(lower: range.lowerBound, upper: range.upperBound, unit: unit.machine)
         } else if descriptor.inputs.band == .required {
             // An optional band is the whole spectrum unless given (plan 59 A9), as the person's form defaults to it.
@@ -218,7 +242,7 @@ extension AppState {
         }
         var given = args
         given["analysis"] = nil
-        let setup = try analysisSetup(descriptor, given)
+        let (setup, taken) = await withRunValues(try analysisSetup(descriptor, given), args: given)
         let viewer = specViewer
         var problems: [String] = []
         do {
@@ -231,18 +255,21 @@ extension AppState {
         problems += setup.refusals.map(\.text)
         var blocked: AnalysisBlock?
         if case .blocked(let block) = await analyses.runner.availability(of: descriptor) { blocked = block }
+        // Ready only when the call would run: what it refuses comes first (QA 2026-11-14: "ready" beside
+        // "components must be from 1 to 3"), then the compute image.
+        let availability = !problems.isEmpty ? "refused" : blocked == nil ? "ready" : "blocked"
         var output = CheckAnalysisTool.Output(
             analysis: id,
             sources: setup.sources.map { .init(id: $0.id.uuidString, title: $0.said, identity: $0.identity, facts: $0.facts) },
-            band: setup.band, availability: blocked == nil ? "ready" : "blocked", blockedBy: blocked?.code, why: blocked?.english,
+            band: setup.band, availability: availability, blockedBy: blocked?.code, why: blocked?.english,
             problems: problems, cautions: AnalysisTools.cautions(setup, in: viewer),
             call: AnalysisToolCall(tool: id, arguments: setup.toolArguments(in: viewer)))
-        // What an earlier run of the source gives, for what was not given (plan 68 T5), as the form suggests it.
-        if setup.sources.count == 1, let source = viewer.sources.first(where: { $0.id == setup.sources[0].id }) {
-            let found = await AnalysisInspector.fromRuns(descriptor, for: source, band: setup.band, in: viewer)
-                .filter { given[$0.parameter] == nil }
-            if !found.isEmpty { output.fromRuns = found.map { .init(parameter: $0.parameter, value: $0.value, run: $0.run) } }
+        // A band given high to low is taken low first, and that is said (QA 2026-11-14: it was turned round unsaid).
+        if case .array(let edges)? = given["band"], edges.count == 2, let a = Self.number(edges[0]), let b = Self.number(edges[1]), a > b {
+            output.note = "band was given high to low, [\(AnalysisTools.number(a)), \(AnalysisTools.number(b))]: taken low first, as `call` has it."
         }
+        // What an earlier run of the source gives, for what was not given (plan 68 T5): in `call` too, as the tool takes it.
+        if !taken.isEmpty { output.fromRuns = taken.map { .init(parameter: $0.parameter, value: $0.value, run: $0.run) } }
         return output
     }
 

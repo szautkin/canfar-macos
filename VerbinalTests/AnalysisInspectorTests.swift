@@ -454,6 +454,20 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(model.suggestedRun(try XCTUnwrap(moments.parameter("baselineChannels")), in: moments.id), made.id)
         XCTAssertNil(model.value(of: try XCTUnwrap(moments.parameter("rms")), in: moments.id),
                      "the product has its σ: an rms would take its place")
+
+        // An assistant's run is the person's (QA 2026-11-14: check_analysis named 6137, and its call and the
+        // tool ran without it): not given, the tools take it as the form fills it, and say from which run.
+        viewer.display.band = 6556...6570
+        let checked = try await state.checkAnalysis(["analysis": .string(moments.id)])
+        XCTAssertEqual(checked.call.arguments["baselineChannels"], .int(180), "in what Run would send")
+        XCTAssertEqual(checked.fromRuns, [.init(parameter: "baselineChannels", value: .int(180), run: made.id)])
+        XCTAssertEqual(AnalysisTools.said(fromRuns: checked.fromRuns),
+                       " baselineChannels = 180, from run 20261114-184828-0fe6, as the form fills it (not given; null leaves it out).")
+        let declined = try await state.checkAnalysis(["analysis": .string(moments.id), "baselineChannels": .null])
+        XCTAssertEqual(declined.call.arguments["baselineChannels"], .null, "null leaves it out")
+        XCTAssertNil(declined.fromRuns)
+        let given = try await state.checkAnalysis(["analysis": .string(moments.id), "baselineChannels": .int(5000)])
+        XCTAssertEqual(given.call.arguments["baselineChannels"], .int(5000), "a value given stays as given")
     }
 
     /// A project open on this Mac (plan 67 D3: Run waits for one), uniquely

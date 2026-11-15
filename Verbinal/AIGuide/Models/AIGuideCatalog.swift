@@ -218,6 +218,7 @@ enum AIGuideCatalog {
         "suggest_analysis_images": "spectra",
         "list_analyses": "spectra",
         "check_analysis": "spectra",
+        "set_analysis_form": "spectra",
         "list_analysis_runs": "spectra",
         "get_analysis_run": "spectra",
         "get_analysis_code": "spectra",

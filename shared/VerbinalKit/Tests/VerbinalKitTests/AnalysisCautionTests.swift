@@ -74,6 +74,85 @@ final class AnalysisCautionTests: XCTestCase {
                        "a fit takes its continuum with the line")
     }
 
+    // MARK: - QA 2026-11-14
+
+    /// A spectrum `name` of `count` points from `start` by `step` in `unit`, its flux `flux(x)`, σ 0.05 or none.
+    private func made(_ name: String, unit: SpectralUnit, start: Double, step: Double, count: Int = 161, fluxUnit: FluxUnit = .jansky,
+                      sigma: Bool = true, flux: (Double) -> Double = { _ in 1 }) throws -> AnalysisCautions.Source {
+        let x = (0..<count).map { start + Double($0) * step }
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: x, flux: x.map(flux), uncertainty: sigma ? x.map { _ in 0.05 } : nil,
+                                                            anyValue: unit.dimension == .velocity))
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: unit, fluxUnit: fluxUnit, medium: .vacuum, segments: [segment],
+                                                provenance: .init(reader: "test", hdu: nil, detail: "")))
+        return .init(identity: "vos:\(name)", name: name, spectrum: spectrum)
+    }
+
+    /// "A band is selected" is said of the spectra it holds points of: a
+    /// radio window selected on a cube is not a star's (its Use this band was
+    /// refused), and a band the line windows leave out is what they are for.
+    func testABandLeftSelectedIsSaidOnlyOfTheSpectraItIsOf() throws {
+        let star = try made("star", unit: .nanometres, start: 640, step: 0.2)
+        let normalize = SpectrumAnalyses.normalizeContinuum
+        let window = AnalysisBand(lower: 230.508, upper: 230.557, unit: "GHz")
+        XCTAssertEqual(AnalysisCautions.cautions(for: normalize, sources: [star], band: nil, selected: window).map(\.code), [],
+                       "the CO window holds none of the star")
+        let own = AnalysisBand(lower: 650, upper: 660, unit: "nm")
+        XCTAssertEqual(AnalysisCautions.cautions(for: normalize, sources: [star], band: nil, selected: own).map(\.code), ["bandLeftSelected"])
+
+        let baseline = SpectrumAnalyses.baseline
+        XCTAssertEqual(AnalysisCautions.cautions(for: baseline, sources: [star], band: nil,
+                                                 parameters: ["exclude": .array([.array([.double(649.99999999), .double(660)])])],
+                                                 selected: own).map(\.code), [],
+                       "the band selected is the line window left out: the whole spectrum is what is meant")
+        XCTAssertEqual(AnalysisCautions.cautions(for: baseline, sources: [star], band: nil,
+                                                 parameters: ["exclude": .array([.array([.double(655), .double(657)])])],
+                                                 selected: own).map(\.code), ["bandLeftSelected"], "a narrower window: still said")
+    }
+
+    /// Line moments over a band whose ends sit off zero, on one side, is said
+    /// before the run, by the recipe's rule: not on zero, not without σ, not
+    /// twice for a normalized spectrum.
+    func testMomentsOffZeroAreSaidBeforeTheRun() throws {
+        let moments = SpectrumAnalyses.lineMoments
+        let kelvin = try XCTUnwrap(FluxUnit.parse("K"))
+        let line = { (x: Double) in 2 * exp(-0.5 * pow((x - 230.54) / 0.001, 2)) }
+        let onContinuum = try made("co", unit: .gigahertz, start: 230.532, step: 0.0001, fluxUnit: kelvin) { 1 + line($0) }
+        let said = AnalysisCautions.cautions(for: moments, sources: [onContinuum], band: nil)
+        XCTAssertEqual(said.map(\.code), ["notOnZero"])
+        XCTAssertEqual(said.first?.text, "co's band ends are at about 1 K, not at zero: Line moments measures a line on a zero baseline. Take the baseline off first (Baseline; then run on its Subtracted spectrum).")
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [try made("co", unit: .gigahertz, start: 230.532, step: 0.0001,
+                                                                                   fluxUnit: kelvin, flux: line)], band: nil), [],
+                       "on zero: nothing to say")
+        let bare = try made("bare", unit: .gigahertz, start: 230.532, step: 0.0001, fluxUnit: kelvin, sigma: false) { 1 + line($0) }
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [bare], band: nil).map(\.code), ["noErrorColumn"],
+                       "without σ, off zero by how much? The rms is asked for")
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [bare], band: nil, parameters: ["rms": .double(0.05)]).map(\.code),
+                       ["notOnZero"], "with the rms given, it is measured")
+        let normalized = try made("star", unit: .nanometres, start: 655, step: 0.01, fluxUnit: try XCTUnwrap(FluxUnit.parse("normalized"))) {
+            1 - 0.5 * exp(-0.5 * pow(($0 - 655.8) / 0.05, 2))
+        }
+        XCTAssertEqual(AnalysisCautions.cautions(for: moments, sources: [normalized], band: nil).map(\.code), ["normalizedFlux"], "said once")
+    }
+
+    /// Spectra compared must be on one axis and share a stretch of it: a
+    /// star in nm and a radio cube in GHz, an echelle against a velocity
+    /// cut, are refused before anything is sent.
+    func testSpectraThatShareNoAxisAreRefusedBeforeTheRun() throws {
+        let stack = SpectrumAnalyses.stackEpochs
+        let star = try made("star", unit: .nanometres, start: 370, step: 4)
+        let cube = try made("cube", unit: .gigahertz, start: 230.425, step: 0.001)
+        let refused = AnalysisCautions.refusals(for: stack, sources: [star, cube], band: nil)
+        XCTAssertEqual(refused.map(\.code), ["noSharedStretch"])
+        XCTAssertEqual(refused.first?.text, "These spectra share no stretch of the axis: star covers 370–1010 nm, and cube covers 230.425–230.585 GHz.")
+        // km/s of CO 2–1, radio, LSRK: a cut of one line's velocities (its rest in metres).
+        let kms = try XCTUnwrap(SpectralUnit.unit(withID: "kms|radio|LSRK|0.0013004|0"))
+        let cut = try made("cut", unit: kms, start: -150, step: 1)
+        XCTAssertEqual(AnalysisCautions.refusals(for: SpectrumAnalyses.radialVelocity, sources: [star, cut], band: nil).map(\.code),
+                       ["notOneAxis"])
+        let again = try made("again", unit: .nanometres, start: 500, step: 4)
+        XCTAssertEqual(AnalysisCautions.refusals(for: stack, sources: [star, again], band: nil), [], "they share 500–1010 nm")
+    }
+
     func testAnUnknownMediumComesWithTheWayToSayWhich() throws {
         let unknown = source("Altair", medium: .unknown)
         let redshift = AnalysisCautions.cautions(for: SpectrumAnalyses.templateRedshift, sources: [unknown], band: nil)
@@ -130,10 +209,13 @@ final class AnalysisCautionTests: XCTestCase {
         let unplaced = AnalysisCautions.cautions(for: stack, sources: [observed("a"), observed("b", placed: false)], band: nil)
         XCTAssertEqual(unplaced.map(\.code), ["notInFrame"])
         XCTAssertEqual(unplaced.first?.text, "b is not in a frame and cannot be corrected: its time, position or observatory is not known.")
-        XCTAssertEqual(unplaced.first?.remedies.map(\.code), ["asTheyAre", "leaveOut"])
+        // Of two, leaving one out leaves one, which a stack refuses (QA 2026-11-14: the remedy's call was refused).
+        XCTAssertEqual(unplaced.first?.remedies.map(\.code), ["asTheyAre"])
         XCTAssertEqual(unplaced.first?.remedies.first?.set, ["frames": .string("asTheyAre")])
-        XCTAssertEqual(unplaced.first?.remedies.last?.leaveOut, ["vos:b.fits"])
-        for remedy in unplaced.first?.remedies ?? [] { XCTAssertEqual(remedy.problems(for: stack), [], remedy.code) }
+        let ofThree = AnalysisCautions.cautions(for: stack, sources: [observed("a"), observed("b", placed: false), observed("c")], band: nil)
+        XCTAssertEqual(ofThree.first?.remedies.map(\.code), ["asTheyAre", "leaveOut"], "of three, two remain")
+        XCTAssertEqual(ofThree.first?.remedies.last?.leaveOut, ["vos:b.fits"])
+        for remedy in ofThree.first?.remedies ?? [] { XCTAssertEqual(remedy.problems(for: stack), [], remedy.code) }
         XCTAssertEqual(AnalysisCautions.cautions(for: stack, sources: [observed("a"), observed("b", placed: false)], band: nil,
                                                  parameters: ["frames": .string("asTheyAre")]), [],
                        "stacked as they are, none needs a frame")

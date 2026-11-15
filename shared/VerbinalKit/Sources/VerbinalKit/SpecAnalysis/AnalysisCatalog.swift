@@ -52,7 +52,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
             problems += Self.problems(in: descriptor).map { "\(descriptor.id): \($0)" }
             // A value suggested from another analysis's run names a value that analysis gives (plan 68 T5).
             for parameter in descriptor.parameters {
-                guard case .fromRun(let analysis, let value)? = parameter.suggested else { continue }
+                guard case .fromRun(let analysis, let value, _)? = parameter.suggested else { continue }
                 let gives = descriptors.first { $0.id == analysis }?.outputs.contains { output in
                     output.name == value && { if case .value = output.kind { true } else { false } }()
                 } ?? false

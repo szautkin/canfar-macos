@@ -1,0 +1,490 @@
+Spec Viewer analyses — live QA, 2026-11-14
+==========================================
+
+For the dev team. A pass through Spec Viewer with the analyses turned on,
+on the project that was already open. One result came back wrong: the
+uncertainty on the CO line's integrated intensity. This file is the path
+to that number, then the other calls from the same pass.
+
+App and session
+---------------
+
+Verbinal 1.4.2, build 6f69ebad. Session 5FAA8D22-5F89-417B-B08C-91A9FEBE73AF.
+Screen: Spec Viewer. Writes apply immediately. CANFAR compute was already
+running: session jnepfn6x, image images.canfar.net/private-test/verbinal-execution:0.0.2,
+4 cores, 8 GB, up since 2026-11-13T02:05:04Z, runner 1.1.0 answering,
+analyses ready. Recipes reported verbinal_analysis 1.5.0, Python 3.11.15,
+numpy 2.4.6, astropy 8.0.1, scipy 1.17.1 on the fit.
+
+Project open: 16293-2422, in CANFAR storage. Nothing was deleted. No file
+was added to the project. The runs this pass made are listed at the end.
+
+What was on screen at the start
+-------------------------------
+
+Five sources.
+
+  B35A065D  JCMT ACSIS cube, jcmth20260506_00030_01_reduced001_obs_000.fits
+            reader "Cube of one pointing", 7742 channels, 230.425–230.661 GHz,
+            flux K, σ from VARIANCE, barycentric −12.674 km/s, vacuum.
+            RESTFRQ 230.538 GHz, CO 2–1.
+
+  36554FDA  Betelgeuse, 1573200i-2026-09-21T015137Z.fits, ESPaDOnS,
+            Normalized (hdu0/0), 213421 points, 37 orders, 369.94–1048.10 nm,
+            air, R = 65000, heliocentric +28.714 km/s. Two marks.
+
+  D87241B9  Betelgeuse velocity cut,
+            Betelgeuse_-150-150kms-20261113-073016.ecsv,
+            340 points, −149 to +149 km/s, relative flux. Not in a frame.
+
+  5B4363EB  Baseline product of the cube, run 20261114-184828-0fe6,
+            choice Subtracted, 7742 points, K.
+
+  82F9E2B7  Baseline product of the cube, run 20261114-235906-32c0,
+            choice Subtracted, 7742 points, K. This was selected.
+
+Display on 82F9E2B7: flux K, axis "km/s radio LSRK" from 230.538 GHz,
+offset 10.380882495846167 km/s, range −100 to 150 km/s, band −14.33 to
+49.39 km/s, Analyses pane, the analysis form, smoothing off, no line list.
+
+The band in file units, as every later check reported it:
+230.5080023009546 to 230.55700247079878 GHz. Width 0.049000 GHz.
+The same window on the velocity axis is 63.72 km/s. c·Δf/f at 230.54 GHz
+is 63.7 km/s, so the km/s window and the GHz window are the same stretch.
+The 10.38 km/s offset is the shift between the radio velocity from
+230.538 GHz and the LSRK axis drawn on screen.
+
+Analyses offered, all availability ready, engine canfar:
+
+  spec_fit_line_profile      band required, 1–3 Gaussian or Voigt
+  spec_line_moments          band required, zero baseline assumed
+  spec_normalize_continuum   band optional
+  spec_baseline              band optional, order 0–7
+  spec_stack_epochs          2–50 spectra
+  spec_radial_velocity       2–50 spectra
+  spec_template_redshift     one spectrum
+
+The wrong uncertainty
+---------------------
+
+What the tool text says. spec_line_moments describes baselineChannels as
+the channel count Baseline gives, and says it is filled from the run that
+made the spectrum when the spectrum is that run's product. Plan 68 T5
+says the same thing to an assistant: the description says the two values
+come from spec_baseline's answer, and check_analysis names the run.
+The form only suggests the value. The recipe uses it as
+
+  σ(m0)  →  σ(m0) · √(1 + N / N_base)
+
+when baselineChannels is set. N is the channels inside the window.
+
+Step 1. check_analysis, before any run.
+
+  analysis: spec_line_moments
+  source:   82F9E2B7
+  band:     [-14.33, 49.39]
+
+Answer:
+
+  availability: ready
+  problems:     []
+  cautions:     []
+  band:         230.5080023009546 – 230.55700247079878 GHz
+  fromRuns:     baselineChannels = 6137, from run 20261114-235906-32c0
+  call:         spec_line_moments
+                source 82F9E2B7-5E62-48C6-AC74-D6AEFD44B77B
+                band   [-14.330000000028214, 49.38999999999579]
+
+fromRuns names 6137. The call next to it does not pass 6137.
+rms was not suggested. That part is right: the product has an error
+column, and plan 68 says rms is suggested only when the file has no
+usable errors, because a given rms replaces the file's σ.
+
+Step 2. The run, trusting the tool text and fromRuns.
+
+  spec_line_moments
+  source: 82F9E2B7
+  band:   [-14.33, 49.39]
+  why:    measure the CO window on the baseline-subtracted spectrum
+
+No baselineChannels argument. The session was already up. The run
+finished in about 13 s.
+
+  id: 20261115-002942-0c55
+  channels:     1605
+  channelsUsed: 1605
+  m0:     0.10204247312591805 ± 8.290753049468853e-05 K GHz
+  m1:     230.54177542790177 ± 1.3737985049464627e-05 GHz
+  m2:     0.0036100681159046636 ± 4.709989968018208e-05 GHz
+  fwhm:   0.008501060763259414 ± 0.00011091178788583957 GHz
+  peak:   20.306858124503307 ± 0.06780726704315126 K
+  peakAt: 230.543674695713 GHz
+  snr:    1230.798608004075
+  sigmaCovers: "the channels' noise alone"
+
+get_analysis_run on that id:
+
+  parameters: baselineChannels null, clip 0, rms null
+  warnings:   []
+  products:   {}
+  call stored: source, clip 0, band. No baselineChannels.
+
+The integrated intensity 0.102042 K GHz and the peak 20.31 K match the
+plot (the line tops out near 20 K). The uncertainty does not match the
+contract for this source. This spectrum is the subtracted product of
+baseline run 20261114-235906-32c0, which fitted 6137 channels. The
+uncertainty that was returned is the channel-noise term only.
+
+Step 3. The same window with the number passed by hand.
+
+  spec_line_moments
+  source: 82F9E2B7
+  band:   [-14.33, 49.39]
+  baselineChannels: 6137
+
+  id: 20261115-003142-6c86
+  m0:     0.10204247312591805 ± 9.31199e-05 K GHz
+  m1, m2, fwhm, peak: unchanged
+  snr:    1095.82
+  sigmaCovers: "the channels' noise and the baseline's"
+
+Check against the recipe. N = 1605, N_base = 6137.
+
+  √(1 + 1605/6137) = √1.26153 = 1.1232
+  8.29075e-05 · 1.1232 = 9.312e-05
+
+That is the second σ. The first run's σ is small by that factor, and
+the S/N is high by the same factor (1230.8 / 1.1232 = 1096).
+
+Where it splits. check_analysis in AppState+AnalysisTools.swift builds
+the call from setup.toolArguments, then attaches fromRuns beside it.
+Nothing copies fromRuns into the call, and the run does not read it
+back. An assistant that follows the tool description, or that reads
+fromRuns and then sends the call object, gets the noise-only σ.
+The form's suggestion is a different path: AnalysisInspector.suggestFromRuns
+fills the field the person sees. The MCP run does not.
+
+rms stayed unset on both runs. Leaving it unset is what plan 68 asks
+for on a product that already has errors.
+
+A second look at the same run, with the plot set to Hanning smoothing,
+returned id 20261115-002942-0c55 again ("an earlier run with the same
+data and parameters"). Smoothing did not enter the spectrum that was
+measured. That part is right. Smoothing was then turned off.
+
+The two-component fit, which must not be quoted as the line
+-------------------------------------------------------------
+
+The CO profile on screen is double-peaked and sits on a baseline that
+has already been taken off. Moments are the measurement. A Gaussian
+fit was run to see what the tool does with a shape it cannot describe.
+
+  spec_fit_line_profile
+  source: 82F9E2B7
+  band:   [-14.33, 49.39]
+  components: 2
+  continuum: none
+  draws: 200 (the default; centres left empty, so the fit starts at the peaks)
+
+  id: 20261115-003021-a30a
+  centre_1:    230.5443193503897 ± 3.15054e-05 GHz
+  centre_2:    230.54107007938748 ± 2.61927e-05 GHz
+  fwhm_1:      0.00246432 ± 0.00010678 GHz
+  fwhm_2:      0.00344762 ± 0.00012847 GHz
+  amplitude_1: 12.163 ± 0.416 K
+  amplitude_2: 15.270 ± 0.260 K
+  flux_1:      0.03191 ± 0.00123 K GHz
+  flux_2:      0.05604 ± 0.00145 K GHz
+  chi2r:       268.1617
+  sigmaScale:  16.3756
+  warning poorFit: the model does not describe this line within its
+                   errors; σ is widened by 16.4
+  product: products/20261115-003021-a30a_profile.ecsv
+
+On the LSRK axis those centres are about +2.2 and +6.4 km/s, 4.2 km/s
+apart. The FWHMs are about 3.2 and 4.5 km/s. The amplitudes are 12 K
+and 15 K. The spectrum drawn in the same window reaches about 20 K and
+about 17 K and has broad wings. Selecting the run draws the model on
+the plot: it follows the cores and misses the wings. The legend names
+the run. The warning is the right outcome. The centres are not the two
+peaks, and the two line fluxes are not the integrated intensity
+(moments gave 0.102 K GHz over the same window; the two components sum
+to 0.088 K GHz).
+
+Remedies returned with the warning, each a full call:
+
+  moreComponents   3 components, continuum none, same band
+  voigt            2 Voigt components
+  narrowBand       band [-7.45065, 19.83843] km/s
+  errorsAlone      sigmaFrom errors
+
+None of those four was run.
+
+Moments on the raw cube
+-----------------------
+
+Same window, source B35A065D, the cube before any baseline is taken off.
+check_analysis on it, earlier, returned ready, no cautions, and no
+fromRuns. Plan 68's narrowed rule is that baselineChannels is suggested
+only on the baseline product, so the absence of fromRuns here matches
+that rule.
+
+  id: 20261115-003225-c0ba
+  m0:  0.101919 ± 8.29075e-05 K GHz
+  peak 20.304 ± 0.068 K
+  sigmaCovers: "the channels' noise alone"
+
+Against the subtracted product, m0 differs by 0.000123 K GHz, about
+0.1%. The baseline fitted later in this pass is
+
+  −0.0024024 + 0.0110688 (x − 230.542896)   x in GHz
+
+which is about zero across this window, so the two moments agree.
+The tool's own description says the measurement assumes a zero baseline.
+check_analysis gave no caution that this spectrum still has its baseline.
+On a spectrum with a real offset, m0 would move and nothing in the
+check would say so.
+
+Baseline with the line window left out
+---------------------------------------
+
+  spec_baseline
+  source: B35A065D
+  order: 1
+  exclude: [[-14.33, 49.39]]
+
+check_analysis first: ready, one caution, bandLeftSelected. The text
+says a band is selected, 230.508–230.557 GHz, and the fit runs on the
+whole spectrum. The remedy "Use this band" would also pass that window
+as the fit's band, which would fit the baseline on the line and leave
+the line out — an empty fit. The run was made without that remedy.
+
+  id: 20261115-003143-9bf5
+  channels: 6137
+  rms: 0.0715914 K
+  polynomial: −0.0024024 + 0.0110688 (x − 230.542896), x in GHz
+  product: products/20261115-003143-9bf5_baseline.ecsv
+
+7742 − 1605 = 6137, so the exclude window removed the same channels the
+moments window contains. The rms matches the two earlier clipping runs
+on this cube (20261114-184828-0fe6 and 20261114-235906-32c0, both
+0.0715914 K). The note on the result repeats the bandLeftSelected caution.
+The new product was written into the project. It was not opened as
+another source.
+
+Continuum and template on Betelgeuse
+-------------------------------------
+
+The viewer was moved to 36554FDA, choice hdu0/1 (UnNormalized), axis nm,
+band and range 640–670 nm. UnNormalized is reported as relative flux,
+rows 4, 5, 6.
+
+  spec_normalize_continuum
+  source: 36554FDA
+  band:   [640, 670]
+
+  id: 20261115-003307-9668
+  continuumFraction: 0.80198
+  rms: 0.0480704
+  snr: 20.8028
+  product: products/20261115-003307-9668_normalized.ecsv
+
+Selecting that run draws the continuum through the two orders. Hα stays
+below it. The legend names the run. The band equals the range, so the
+tint covers the whole picture.
+
+Then, still in nm:
+
+  spec_template_redshift
+  source: 36554FDA
+  templates: star
+  zmax: 0.05
+  band: [500, 900]
+
+  id: 20261115-003333-fb89
+  z:        3.49364e-05 ± 0.000835612
+  template: Late K star (61 Cyg A)
+  peak:     0.614948
+  fitSigma: 5.28467e-05
+  stretchSigma: 2.12105e-05
+  products: products/20261115-003333-fb89_candidates.ecsv
+            products/20261115-003333-fb89_comparison.ecsv
+
+0.000835612 · c = 250 km/s. The quoted uncertainty is the library floor,
+not the fit (the fit's own σ is 5.3e-05, about 16 km/s). The redshift
+is consistent with rest, which is what a star already in the heliocentric
+frame should give. Betelgeuse is an M supergiant. The closest template
+returned is 61 Cyg A, a late K dwarf, at a peak of 0.61. Reading that
+name as a spectral type would be wrong. The redshift is the quantity
+the tool claims, and that quantity is consistent with rest.
+
+Betelgeuse was put back on Normalized (hdu0/0) afterwards. The two marks
+are still there.
+
+Refusals that happened before any compute
+------------------------------------------
+
+Each of these failed inside Verbinal. The timing block says CADC and
+CANFAR were not asked.
+
+  spec_stack_epochs, sources [36554FDA]
+    "Stack epochs takes from 2 to 50 spectra; 1 named."
+
+  spec_radial_velocity, sources [36554FDA]
+    "Radial velocity takes from 2 to 50 spectra; 1 named."
+
+  spec_fit_line_profile, components 4, source 82F9E2B7, the CO band
+    "components must be from 1 to 3."
+
+  spec_baseline, order 9, source B35A065D
+    "order must be from 0 to 7."
+
+  spec_line_moments, band [400, 500] km/s, source 82F9E2B7
+    "The band, 230.161–230.238 GHz, holds none of
+     16293-2422 · Subtracted · …'s points, which cover 230.425–230.661 GHz."
+
+  The 400 km/s edge lands on 230.238 GHz and the 500 km/s edge on
+  230.161 GHz, using the same radio LSRK axis. The conversion used for
+  a real refusal is the same conversion used for the CO window.
+
+  spec_normalize_continuum, source 36554FDA, band [-14.33, 49.39]
+    while the viewer axis was still the CO km/s axis
+    "The band, 230.508–230.557 GHz, holds none of
+     Betelgeuse · Normalized · 2012-09-26's points,
+     which cover 369.936–1048.1 nm."
+
+check_analysis says ready when the call cannot run
+---------------------------------------------------
+
+availability on a check is whether the compute image is blocked.
+It is set in checkAnalysis from analyses.runner.availability, and it
+stays "ready" when problems is not empty.
+
+Seen:
+
+  spec_fit_line_profile, components 4
+    problems: ["components must be from 1 to 3."]
+    availability: ready
+
+  spec_baseline, order 9
+    problems: ["order must be from 0 to 7."]
+    availability: ready
+
+  spec_normalize_continuum on Betelgeuse with the CO window
+    problems: ["The band, 230.508–230.557 GHz, holds none of
+               Betelgeuse · Normalized · 2012-09-26's points,
+               which cover 369.936–1048.1 nm."]
+    availability: ready
+
+The tool call with those arguments is refused, as listed above. A reader
+of the check who stops at availability will try the run.
+
+The "Use this band" remedy points at the wrong spectrum
+--------------------------------------------------------
+
+The viewer was on the CO product, axis km/s, band −14.33 to 49.39.
+check_analysis of spec_normalize_continuum on Betelgeuse, with no band
+of its own, returned:
+
+  caution bandLeftSelected
+  text: "A band is selected, 230.508–230.557 GHz, and this runs on the
+         whole spectrum."
+  remedy useSelectedBand, the call:
+    spec_normalize_continuum
+    source: 36554FDA-…
+    band:   [-14.330000000028214, 49.38999999999579]
+
+The same remedy, with the same km/s numbers, was attached to the
+template-redshift check on Betelgeuse and to the stack of Betelgeuse
+with the cube. The text names a GHz interval. The call carries the
+viewer's km/s numbers. Sending that call is the refusal in the list
+above: the CO window contains none of the star.
+
+For the baseline check on the cube, the same remedy would set the fit's
+band to the line window and also exclude that window. That call was
+not sent.
+
+An inverted band is reordered
+-----------------------------
+
+  check_analysis spec_line_moments
+  source 82F9E2B7
+  band [49.39, -14.33]
+
+problems was empty, availability ready, and the call's band came back
+as [-14.33, 49.39]. The low and the high were swapped. set_spec_view
+on a range of [700, 600] was refused in the earlier pass. The analysis
+check does not refuse.
+
+Two pairings that check_analysis would run
+-------------------------------------------
+
+These were not sent. Each came back availability ready.
+
+Stack of the star and the cube, sources [36554FDA, B35A065D]:
+
+  caution mixedMedia:  "in air and in vacuum: they are put in vacuum."
+  caution mixedFrames: "heliocentric and barycentric differ by up to 13 m/s."
+  caution bandLeftSelected
+
+No caution that 370–1048 nm and 230.4–230.7 GHz do not overlap.
+
+Radial velocity of the echelle against the velocity-cut table,
+sources [36554FDA, D87241B9]:
+
+  caution notInFrame on the ECSV: time, position or observatory unknown.
+  remedies: correction none, or leave that source out.
+  The "leave it out" call names one source, which the tool then refuses.
+
+No caution that one spectrum is wavelength and the other is already a
+velocity cut of one line. There is only one ESPaDOnS epoch in the
+project, so neither stack nor radial velocity was run on a real pair.
+
+What was put back
+-----------------
+
+Selected source 82F9E2B7, choice Subtracted.
+Axis km/s radio LSRK, rest 230.538 GHz, offset 10.380882495846167 km/s.
+Range −100 to 150. Band −14.33 to 49.39. Flux K.
+Analyses pane, the analysis form. Smoothing off.
+Betelgeuse choice hdu0/0, Normalized. Its two marks remain.
+The source list is still the five that were open at the start.
+
+Runs this pass added to 16293-2422
+-----------------------------------
+
+  20261115-002942-0c55  spec_line_moments   subtracted product, noise-only σ
+  20261115-003021-a30a  spec_fit_line_profile  two Gaussians, χ²ᵣ 268
+  20261115-003142-6c86  spec_line_moments   same window, baselineChannels 6137
+  20261115-003143-9bf5  spec_baseline       raw cube, line window excluded
+  20261115-003225-c0ba  spec_line_moments   raw cube, same window
+  20261115-003307-9668  spec_normalize_continuum  Betelgeuse, 640–670 nm
+  20261115-003333-fb89  spec_template_redshift    Betelgeuse, 500–900 nm, stars
+
+What to change
+--------------
+
+1. A line-moments run on a baseline product has to apply the suggested
+   baselineChannels, or the tool text and fromRuns have to stop saying
+   that the value is used. Today the check reports 6137 and the run
+   stores null, and σ(m0) is small by √(1 + N/N_base). On this spectrum
+   that factor is 1.123 (8.29e-5 against 9.31e-5; S/N 1231 against 1096).
+
+2. check_analysis availability has to follow problems. A check that
+   already says "components must be from 1 to 3" is not ready.
+
+3. useSelectedBand has to be the selected source's own window, in that
+   source's unit. Copying the CO km/s band onto Betelgeuse produces a
+   call the tool refuses.
+
+4. Moments on a spectrum that is not a baseline product, and is not
+   already at zero, needs the caution the description already implies.
+   This cube happens to sit at about zero, which is why the two m0
+   values agree. The check still said nothing.
+
+5. Stack and radial velocity need a refusal, or a hard caution, when the
+   spectra do not share an axis. Air against vacuum and a 13 m/s frame
+   note are not that.
+
+6. An inverted analysis band should be refused the way an inverted
+   view range is, or the reorder should be said in the answer.
