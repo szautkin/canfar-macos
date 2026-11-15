@@ -443,3 +443,12 @@ rebuild by the person per group; one commit per group, on their word.
 - **2026-11-14, decided by the person ("as scientists prefer"):** Baseline's channels are suggested, and taken
   by the tools, only on Baseline's own product. The widening √(1 + N/N_base) is the error of a baseline
   that was subtracted; on a spectrum none was taken off there is no such term. T5's narrowed rule stands.
+- **2026-11-14, the QA report's cases again, live on the rebuild (7c1c9d86), project 16293-2422:** Line
+  moments on Baseline's product, the channels not given: check_analysis' `call` carries
+  `baselineChannels` 6137, and the tool took it — it answered run `20261115-003142-6c86` (the one QA made
+  with 6137 by hand: σ(m0) 9.312e-05, "the channels' noise and the baseline's"), saying where the value came
+  from. A band high to low: `note`. Four components: `refused`. Normalize on Betelgeuse with the CO band
+  selected: no caution. Stack of the star and the cube: refused, no shared stretch. Radial velocity of the
+  echelle and the velocity cut: refused, not one axis, and no "Leave it out". **Not seen:**
+  `set_analysis_form` live, and T5 in the form — the assistant's client kept its tool list from before the
+  rebuild; a new session has it. Line moments' off-zero caution live: no off-zero source at hand.
