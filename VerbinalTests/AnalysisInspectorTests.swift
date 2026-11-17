@@ -108,22 +108,22 @@ final class AnalysisInspectorTests: XCTestCase {
 
     func testRunWaitsForASpectrumAndABandSayingWhichItLacks() async throws {
         let state = AppState()
-        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]), "Open a spectrum to run it on.")
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:], projects: state.projectSession.projects), "Open a spectrum to run it on.")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("inspector-\(UUID().uuidString).csv")
         try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         _ = await state.specViewer.open(url)
         // Plan 67 D3: a run is kept in a project, and Run waits for one.
-        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]),
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:], projects: state.projectSession.projects),
                        "Create or open a project to keep this run in.")
         let project = try await Self.openProject(state)
         defer { try? FileManager.default.removeItem(at: project) }
-        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]),
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:], projects: state.projectSession.projects),
                        "Select the band to work in: drag with Select Band, or ⌘-drag.")
         state.specViewer.display.band = 6550...6650
-        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, ["draws": .missing]),
+        XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, ["draws": .missing], projects: state.projectSession.projects),
                        "Some values are not ones it takes: see above.")
-        XCTAssertNil(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:]))
+        XCTAssertNil(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:], projects: state.projectSession.projects))
     }
 
     /// Plan 59 2.8 (U5, A9): a band left selected silently narrowed the next
@@ -363,7 +363,7 @@ final class AnalysisInspectorTests: XCTestCase {
         envelope.values["rms"] = .init(value: 0.05, unit: "Jy")
         envelope.values["channels"] = .init(value: 180)
         let run = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: envelope)
-        try await state.specViewer.projects.keep(run)
+        try await state.projectSession.projects.keep(run)
         return run
     }
 
@@ -376,7 +376,7 @@ final class AnalysisInspectorTests: XCTestCase {
         let state = AppState()
         let folder = try await Self.openProject(state)
         // Closed first: its save, waiting for the edits to settle, would write it back.
-        defer { state.specViewer.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
         let bare = try Self.lineFile(errors: false), measured = try Self.lineFile(errors: true)
         defer { [bare, measured].forEach { try? FileManager.default.removeItem(at: $0) } }
         let viewer = state.specViewer
@@ -387,7 +387,7 @@ final class AnalysisInspectorTests: XCTestCase {
         let moments = SpectrumAnalyses.lineMoments
         let model = AnalysisInspectorModel()
         let rms = try XCTUnwrap(moments.parameter("rms")), channels = try XCTUnwrap(moments.parameter("baselineChannels"))
-        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model, projects: state.projectSession.projects)
         XCTAssertEqual(model.value(of: rms, in: moments.id), .double(0.05))
         XCTAssertEqual(model.suggestedRun(rms, in: moments.id), made.id)
         XCTAssertEqual(AnalysisInspector.suggestionSaid(rms, run: made.id),
@@ -397,16 +397,16 @@ final class AnalysisInspectorTests: XCTestCase {
         // Another spectrum, with errors of its own: nothing of the first's run, and no rms over its σ.
         _ = await viewer.open(measured)
         XCTAssertNotEqual(viewer.selected?.id, source.id)
-        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model, projects: state.projectSession.projects)
         XCTAssertNil(model.value(of: rms, in: moments.id), "not another spectrum's")
         _ = try await Self.keepBaseline(of: try XCTUnwrap(viewer.selected), id: "20261114-190000-0aa1", state)
-        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model, projects: state.projectSession.projects)
         XCTAssertNil(model.value(of: rms, in: moments.id), "its own errors stay its σ")
 
         // Back on the first, the person's own value stays.
         viewer.selectedID = source.id
         model.set(.double(0.2), for: rms, in: moments.id)
-        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model, projects: state.projectSession.projects)
         XCTAssertEqual(model.value(of: rms, in: moments.id), .double(0.2))
         XCTAssertNil(model.suggestedRun(rms, in: moments.id))
     }
@@ -417,7 +417,7 @@ final class AnalysisInspectorTests: XCTestCase {
         let state = AppState()
         let folder = try await Self.openProject(state)
         // Closed first: its save, waiting for the edits to settle, would write it back.
-        defer { state.specViewer.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
         let bare = try Self.lineFile(errors: false)
         defer { try? FileManager.default.removeItem(at: bare) }
         let viewer = state.specViewer
@@ -449,7 +449,7 @@ final class AnalysisInspectorTests: XCTestCase {
 
         let moments = SpectrumAnalyses.lineMoments
         let model = AnalysisInspectorModel()
-        await AnalysisInspector.suggestFromRuns(moments, viewer, model)
+        await AnalysisInspector.suggestFromRuns(moments, viewer, model, projects: state.projectSession.projects)
         XCTAssertEqual(model.value(of: try XCTUnwrap(moments.parameter("baselineChannels")), in: moments.id), .int(180))
         XCTAssertEqual(model.suggestedRun(try XCTUnwrap(moments.parameter("baselineChannels")), in: moments.id), made.id)
         XCTAssertNil(model.value(of: try XCTUnwrap(moments.parameter("rms")), in: moments.id),
@@ -474,9 +474,9 @@ final class AnalysisInspectorTests: XCTestCase {
     /// named — the test host's projects outlive a run — answering its folder,
     /// for the test to remove.
     static func openProject(_ state: AppState) async throws -> URL {
-        try await state.specViewer.createProject(named: "Inspector-\(UUID().uuidString.prefix(6))", in: .mac, adding: true)
-        let entry = try XCTUnwrap(state.specViewer.projects.open?.entry)
-        return URL(fileURLWithPath: state.specViewer.projects.location(of: entry)).deletingLastPathComponent()
+        try await state.projectSession.createProject(named: "Inspector-\(UUID().uuidString.prefix(6))", in: .mac, adding: true)
+        let entry = try XCTUnwrap(state.projectSession.projects.open?.entry)
+        return URL(fileURLWithPath: state.projectSession.projects.location(of: entry)).deletingLastPathComponent()
     }
 
     /// What the Inspector's Run says when it cannot run `descriptor` now.

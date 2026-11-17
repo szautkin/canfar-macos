@@ -374,11 +374,13 @@ final class SpecProjectTests: XCTestCase {
     func testTheViewerMakesAProjectSavesItAndOpensItAgain() async throws {
         let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
         let store = store()
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store)
+        let session = tile.session
         _ = await model.open(a)
         _ = await model.open(b)
         model.display.lineLists = ["nebular"]
-        try await model.createProject(named: "Two stars", in: .mac, adding: true)
+        try await session.createProject(named: "Two stars", in: .mac, adding: true)
         XCTAssertEqual(store.open?.project.sources.map(\.name), ["a.csv", "b.csv"])
         XCTAssertEqual(store.open?.rev, 1)
 
@@ -391,9 +393,9 @@ final class SpecProjectTests: XCTestCase {
         // b.csv is gone from this Mac: kept in the project, said.
         try FileManager.default.removeItem(at: b)
         XCTAssertEqual(store.open?.entry.name, "Two_stars", "kept as storage takes a name")
-        model.closeProject()
+        session.closeProject()
         XCTAssertTrue(model.sources.isEmpty)
-        let missing = try await model.openProject(.init(name: "Two_stars", place: .mac)) { source in
+        let missing = try await session.openProject(.init(name: "Two_stars", place: .mac)) { source in
             let url = URL(fileURLWithPath: source.identity)
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
@@ -401,7 +403,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"])
         XCTAssertEqual(model.display.redshift, 0.01)
         XCTAssertEqual(model.display.lineLists, ["nebular"])
-        XCTAssertEqual(model.projectSnapshot(of: SpecProject(title: "Two stars", created: Date())).sources.map(\.name), ["a.csv", "b.csv"],
+        XCTAssertEqual(session.projectSnapshot(of: SpecProject(title: "Two stars", created: Date())).sources.map(\.name), ["a.csv", "b.csv"],
                        "the missing one stays in it")
     }
 
@@ -414,17 +416,19 @@ final class SpecProjectTests: XCTestCase {
 
         let a = try spectrumFile("a.csv")
         let store = store()
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store)
+        let session = tile.session
         _ = await model.open(a)
         let id = try XCTUnwrap(model.sources.first?.id)
         model.setFacts(SourceFacts(medium: .vacuum, frame: .heliocentric), of: id)
-        try await model.createProject(named: "Said", in: .mac, adding: true)
+        try await session.createProject(named: "Said", in: .mac, adding: true)
         XCTAssertEqual(store.open?.project.sources.first?.facts, SourceFacts(medium: .vacuum, frame: .heliocentric))
         let text = String(decoding: try SpecProjectFile(project: try XCTUnwrap(store.open?.project), rev: 1, device: nil).data(), as: UTF8.self)
         XCTAssertTrue(text.contains("\"medium\" : \"vacuum\""), text)
 
-        model.closeProject()
-        _ = try await model.openProject(.init(name: "Said", place: .mac)) { URL(fileURLWithPath: $0.identity) }
+        session.closeProject()
+        _ = try await session.openProject(.init(name: "Said", place: .mac)) { URL(fileURLWithPath: $0.identity) }
         XCTAssertEqual(model.sources.first?.facts, SourceFacts(medium: .vacuum, frame: .heliocentric))
         XCTAssertEqual(model.sources.first?.shownFacts.map(\.origin), [.said, .said], "shown as the person's")
         XCTAssertEqual(model.sources.first?.spectrum?.medium, .vacuum, "laid over what is drawn and sent")
@@ -450,7 +454,7 @@ final class SpecProjectTests: XCTestCase {
 
     func testAnAssistantMakesAProjectWhereThePersonCanKeepIt() async throws {
         let state = AppState()
-        let tool = CreateSpecProjectTool { await SpecProjectTools.places(await MainActor.run { state.specViewer.projects }) }
+        let tool = CreateSpecProjectTool { await SpecProjectTools.places(await MainActor.run { state.projectSession.projects }) }
         let listed = try await call(state, "list_projects", "{}")
         XCTAssertTrue(listed.ok, listed.text)
         XCTAssertEqual(listed.body["storage"] as? String, "signedOut")
@@ -474,7 +478,7 @@ final class SpecProjectTests: XCTestCase {
 
         // Signed in with storage: there first, and its kind is adding to storage.
         let remote = FakeStorage()
-        state.specViewer.projects.signedIn(remote: remote, hasStorage: { true })
+        state.projectSession.projects.signedIn(remote: remote, hasStorage: { true })
         let inStorage = try await tool.plan(.init(name: "RV \(UUID().uuidString.prefix(6))", place: nil, addOpen: true), context: context)
         let request = try JSONDecoder().decode(SpecProjectTools.CreateRequest.self, from: inStorage.payload)
         XCTAssertEqual(request.place, .storage)
@@ -506,7 +510,7 @@ final class SpecProjectTests: XCTestCase {
         let state = AppState()
         let name = "Aa two \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
         _ = await state.specViewer.open(try spectrumFile("a.csv"))
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         let closed = try await call(state, "close_project", "{}")
         XCTAssertTrue(closed.ok, closed.text)
         XCTAssertTrue(closed.body["open"] == nil, closed.text)
@@ -525,7 +529,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(shown["place"] as? String, "mac")
         XCTAssertEqual(shown["sources"] as? [String], ["a.csv"])
         XCTAssertEqual(state.currentMode, .specViewer, "shown where the person can see it")
-        state.specViewer.closeProject()
+        state.projectSession.closeProject()
     }
 
     // MARK: - From this Mac to storage
@@ -533,9 +537,11 @@ final class SpecProjectTests: XCTestCase {
     func testAProjectMadeSignedOutIsCopiedToStorageAndItsMacCopyRemovedOnlyThen() async throws {
         let remote = FakeStorage()
         let store = store()
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store)
+        let session = tile.session
         _ = await model.open(try spectrumFile("a.csv"))
-        try await model.createProject(named: "Signed_out", in: .mac, adding: true)
+        try await session.createProject(named: "Signed_out", in: .mac, adding: true)
         XCTAssertFalse(store.canCopyToStorage, "no storage yet")
         do {
             try await store.removeFromMac("Signed_out")
@@ -546,7 +552,7 @@ final class SpecProjectTests: XCTestCase {
         await store.refresh()
         XCTAssertTrue(store.canCopyToStorage)
         model.display.redshift = 0.02   // shown, not saved yet: the copy is as shown
-        try await model.copyProjectToStorage("Signed_out")
+        try await session.copyProjectToStorage("Signed_out")
         XCTAssertEqual(store.open?.entry, .init(name: "Signed_out", place: .storage), "opened from storage")
         let copied = try await stored(remote, StorageProjectPlace.path("Signed_out"))
         XCTAssertEqual(copied.project.view.redshift, 0.02)
@@ -554,7 +560,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(store.macCopyOfOpen, .init(name: "Signed_out", place: .mac), "the Mac's copy stays, offered for removal")
         XCTAssertFalse(store.canCopyToStorage)
         do {
-            try await model.copyProjectToStorage("Signed_out")
+            try await session.copyProjectToStorage("Signed_out")
             XCTFail("storage has it already")
         } catch {}
 
@@ -632,11 +638,11 @@ final class SpecProjectTests: XCTestCase {
         let state = AppState()
         let remote = FakeStorage()
         let places: @Sendable () async -> SpecProjectTools.Places = {
-            await SpecProjectTools.places(await MainActor.run { state.specViewer.projects })
+            await SpecProjectTools.places(await MainActor.run { state.projectSession.projects })
         }
         let copy = CopySpecProjectToStorageTool(places: places), remove = RemoveSpecProjectFromMacTool(places: places)
         let name = "Copied \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         do {
             _ = try await copy.plan(.init(name: name), context: context)
             XCTFail("signed out: no storage")
@@ -646,7 +652,7 @@ final class SpecProjectTests: XCTestCase {
             XCTFail("its only copy")
         } catch ToolFailureReason.invalidArgument {}
 
-        state.specViewer.projects.signedIn(remote: remote, hasStorage: { true })
+        state.projectSession.projects.signedIn(remote: remote, hasStorage: { true })
         let plan = try await copy.plan(.init(name: name.uppercased()), context: context)
         XCTAssertEqual(try JSONDecoder().decode(SpecProjectTools.NameRequest.self, from: plan.payload).name, kept, "named as it is kept")
         XCTAssertEqual(ChangeCatalog.kind(ofTool: "copy_project_to_storage"), .addToStorage)
@@ -666,9 +672,9 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertNotNil(written)
         let removal = try await remove.plan(.init(name: name), context: context)
         _ = try await apply(removal)
-        let left = await SpecProjectTools.places(state.specViewer.projects)
+        let left = await SpecProjectTools.places(state.projectSession.projects)
         XCTAssertFalse(left.has(kept, .mac))
         XCTAssertTrue(left.has(kept, .storage))
-        state.specViewer.closeProject()
+        state.projectSession.closeProject()
     }
 }

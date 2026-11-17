@@ -20,7 +20,7 @@ struct AnalysisRunsSection: View {
     @State private var problem: String?
 
     var body: some View {
-        let projects = appState.specViewer.projects
+        let projects = appState.projectSession.projects
         VStack(alignment: .leading, spacing: 6) {
             if let open = projects.open {
                 HStack {
@@ -47,7 +47,7 @@ struct AnalysisRunsSection: View {
                 Text("Runs are kept in a project: create or open one to run an analysis.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("New Project…") { appState.specViewer.newProjectPresented = true }
+                Button("New Project…") { appState.remoteAnalysis.newProjectPresented = true }
                     .controlSize(.small)
                     .opens("New Project")
             }
@@ -109,7 +109,7 @@ struct AnalysisRunsSection: View {
             Menu {
                 Button("Change and Run Again") { problem = Self.loaded(AnalysisRunLoading.load(entry, into: appState)) }
                 Divider()
-                Button("Remove from the List") { Task { await appState.specViewer.projects.forget(run: entry.id) } }
+                Button("Remove from the List") { Task { await appState.projectSession.projects.forget(run: entry.id) } }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -126,7 +126,7 @@ struct AnalysisRunsSection: View {
     }
 
     private func finishedRow(_ entry: SpecProject.Run) -> some View {
-        let projects = appState.specViewer.projects
+        let projects = appState.projectSession.projects
         return HStack(spacing: 6) {
             Button {
                 Task { if let run = await projects.run(id: entry.id) { model.show(run) } }
@@ -201,7 +201,7 @@ struct AnalysisRunsSection: View {
 
     private func withRun(_ entry: SpecProject.Run, _ act: @escaping @MainActor (AnalysisRun) -> Void) {
         Task {
-            if let run = await appState.specViewer.projects.run(id: entry.id) {
+            if let run = await appState.projectSession.projects.run(id: entry.id) {
                 act(run)
             } else {
                 problem = String(localized: "The run \(entry.id) could not be read from its project")
@@ -238,7 +238,7 @@ struct AnalysisRunsExportView: View {
 
     private var analyses: [String] {
         var seen: [String] = []
-        for entry in appState.specViewer.projects.open?.project.runs ?? [] where !seen.contains(entry.analysis) {
+        for entry in appState.projectSession.projects.open?.project.runs ?? [] where !seen.contains(entry.analysis) {
             seen.append(entry.analysis)
         }
         return seen
@@ -265,7 +265,7 @@ struct AnalysisRunsExportView: View {
             }
             .pointable("analysisRunsExport.format")
             Picker("Save to", selection: $destination) {
-                Text(appState.specViewer.projects.open?.entry.place == .storage
+                Text(appState.projectSession.projects.open?.entry.place == .storage
                      ? String(localized: "The project, in your CANFAR storage (products)") : String(localized: "The project, on this Mac (products)"))
                     .tag(AnalysisExportRequest.Destination.project)
                 Text("Downloads, on this Mac").tag(AnalysisExportRequest.Destination.mac)
@@ -310,7 +310,7 @@ struct AnalysisRunsExportView: View {
     }
 
     private func save() {
-        guard let place = appState.specViewer.projects.open?.entry.place else { return }
+        guard let place = appState.projectSession.projects.open?.entry.place else { return }
         saving = true
         Task {
             defer { saving = false }

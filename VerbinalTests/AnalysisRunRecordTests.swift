@@ -79,10 +79,12 @@ final class AnalysisRunRecordTests: XCTestCase {
     }
 
     func testTheViewersOwnSaveKeepsTheRuns() async throws {
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store())
-        try await model.createProject(named: "Kept", in: .mac, adding: true)
-        _ = try await runner(ProjectRunLog(projects: model.projects), FixtureEngine(kind: .canfar)).run(request())
-        let snapshot = model.projectSnapshot(of: SpecProject(title: "Kept", created: Date()))
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store())
+        let session = tile.session
+        try await session.createProject(named: "Kept", in: .mac, adding: true)
+        _ = try await runner(ProjectRunLog(projects: session.projects), FixtureEngine(kind: .canfar)).run(request())
+        let snapshot = session.projectSnapshot(of: SpecProject(title: "Kept", created: Date()))
         XCTAssertEqual(snapshot.runs.map(\.id), ["20261109-104233-0001"], "a save of the viewer carries the runs it did not make")
     }
 

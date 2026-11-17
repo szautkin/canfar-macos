@@ -84,8 +84,8 @@ extension AppState {
         let viewer = specViewer
         navigateTo(.specViewer)
         // Into an open project on the person's word (plan 67 4b decision 3); `asking` false: an assistant's call said so.
-        if asking, viewer.projects.open != nil, !viewer.sources.contains(where: { $0.url == url && $0.choices.contains { $0.id == id } }) {
-            viewer.askToAdd(name) { viewer.add(spectrum, id: id, name: name, from: url) }
+        if asking, projectSession.projects.open != nil, !viewer.sources.contains(where: { $0.url == url && $0.choices.contains { $0.id == id } }) {
+            projectSession.askToAdd(name) { viewer.add(spectrum, id: id, name: name, from: url) }
             return nil
         }
         viewer.add(spectrum, id: id, name: name, from: url)

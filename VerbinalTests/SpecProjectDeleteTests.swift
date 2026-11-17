@@ -53,9 +53,11 @@ final class SpecProjectDeleteTests: XCTestCase {
     func testDeletingAProjectRemovesItsOwnThingsAndNeverTheFilesItRefersTo() async throws {
         let a = try spectrumFile("a.csv")
         let store = store()
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store)
+        let session = tile.session
         _ = await model.open(a)
-        try await model.createProject(named: "Gone soon", in: .mac, adding: true)
+        try await session.createProject(named: "Gone soon", in: .mac, adding: true)
         try await keepARun(store)
         let entry = try XCTUnwrap(store.open?.entry)
 
@@ -65,7 +67,7 @@ final class SpecProjectDeleteTests: XCTestCase {
         XCTAssertEqual(deletion.references, 1)
         XCTAssertEqual(deletion.places, [entry])
 
-        try await model.deleteProject(entry)
+        try await session.deleteProject(entry)
         XCTAssertNil(store.open, "closed with it")
         XCTAssertTrue(model.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Gone_soon").path), "its folder, runs and all")
@@ -78,12 +80,14 @@ final class SpecProjectDeleteTests: XCTestCase {
     func testAStorageProjectGoesThereWithItsMacCopyAndNeverOffline() async throws {
         let remote = FakeStorage()
         let store = store()
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store)
+        let session = tile.session
         _ = await model.open(try spectrumFile("a.csv"))
-        try await model.createProject(named: "Both_places", in: .mac, adding: true)
+        try await session.createProject(named: "Both_places", in: .mac, adding: true)
         store.signedIn(remote: remote, hasStorage: { true })
         await store.refresh()
-        try await model.copyProjectToStorage("Both_places")
+        try await session.copyProjectToStorage("Both_places")
         try await keepARun(store)
         let stored = SpecProjectStore.Entry(name: "Both_places", place: .storage)
         XCTAssertEqual(store.open?.entry, stored)
@@ -92,7 +96,7 @@ final class SpecProjectDeleteTests: XCTestCase {
 
         await remote.setDown(true)
         do {
-            try await model.deleteProject(stored)
+            try await session.deleteProject(stored)
             XCTFail("storage cannot be reached: nothing is deleted, nothing waits")
         } catch {}
         let still = await remote.file(StorageProjectPlace.path("Both_places"))
@@ -100,7 +104,7 @@ final class SpecProjectDeleteTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Both_places").path))
 
         await remote.setDown(false)
-        try await model.deleteProject(stored)
+        try await session.deleteProject(stored)
         let left = await remote.paths().filter { $0.hasPrefix("Verbinal-Analysis/Both_places") }
         XCTAssertEqual(left, [], "its folder in storage, runs and all")
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Both_places").path), "and its copy here")
@@ -114,9 +118,11 @@ final class SpecProjectDeleteTests: XCTestCase {
         let remote = FakeStorage()
         let store = store()
         store.signedIn(remote: remote, hasStorage: { true })
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store)
+        let session = tile.session
         _ = await model.open(try spectrumFile("a.csv"))
-        try await model.createProject(named: "Elsewhere", in: .storage, adding: true)
+        try await session.createProject(named: "Elsewhere", in: .storage, adding: true)
         await remote.remove(prefix: "Verbinal-Analysis/Elsewhere")
 
         model.display.redshift = 0.1
@@ -135,28 +141,30 @@ final class SpecProjectDeleteTests: XCTestCase {
     func testDeletingAFileNamesTheOtherProjectsAndTrashesOnlyWhatOnlyThisMacHas() async throws {
         let a = try spectrumFile("a.csv")
         let store = store()
-        let model = SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store)
+        let session = tile.session
         var trashed: [URL] = []
-        model.trashFile = { url in trashed.append(url); try FileManager.default.removeItem(at: url) }
+        session.trashFile = { url in trashed.append(url); try FileManager.default.removeItem(at: url) }
         _ = await model.open(a)
-        try await model.createProject(named: "First holder", in: .mac, adding: true)
-        model.closeProject()
+        try await session.createProject(named: "First holder", in: .mac, adding: true)
+        session.closeProject()
         let opened = await model.open(a)
         let id = try XCTUnwrap(opened?.id)
-        try await model.createProject(named: "Second holder", in: .mac, adding: true)
+        try await session.createProject(named: "Second holder", in: .mac, adding: true)
 
-        await model.askToDeleteFile(id)
-        let asked = try XCTUnwrap(model.fileDeletionAsked)
+        await session.askToDeleteFile(id)
+        let asked = try XCTUnwrap(session.fileDeletionAsked)
         XCTAssertEqual(asked.name, "a.csv")
         XCTAssertEqual(asked.owner, .mac(a))
         XCTAssertEqual(asked.otherProjects, ["First holder"], "the other projects that refer to it, by title")
 
-        try await model.trash(asked)
+        try await session.trash(asked)
         XCTAssertEqual(trashed, [a])
         XCTAssertTrue(model.isEmpty, "out of this project")
-        XCTAssertEqual(model.projectSnapshot(of: try XCTUnwrap(store.open?.project)).sources, [])
-        model.closeProject()
-        let missing = try await model.openProject(.init(name: "First_holder", place: .mac)) { source in
+        XCTAssertEqual(session.projectSnapshot(of: try XCTUnwrap(store.open?.project)).sources, [])
+        session.closeProject()
+        let missing = try await session.openProject(.init(name: "First_holder", place: .mac)) { source in
             let url = URL(fileURLWithPath: source.identity)
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
@@ -167,21 +175,23 @@ final class SpecProjectDeleteTests: XCTestCase {
     /// by Research or Storage, by their own rules: never sent to the Trash
     /// from here.
     func testAResearchOrStorageFileIsTheirsToDelete() async throws {
-        for (identity, owner) in [("caom:REC-1/a.csv", SpecViewerModel.FileOwner.research(recordKey: "REC-1")),
+        for (identity, owner) in [("caom:REC-1/a.csv", SpecProjectSession.FileOwner.research(recordKey: "REC-1")),
                                   ("vos:spectra/a.csv", .storage(path: "spectra/a.csv"))] {
             let a = try spectrumFile("a.csv")
-            let model = SpecViewerModel(identity: { _ in identity }, projects: store())
+            let model = SpecViewerModel(identity: { _ in identity })
+            let tile = RemoteAnalysisModel(workspace: model, projects: store())
+            let session = tile.session
             var trashed = false
-            model.trashFile = { _ in trashed = true }
+            session.trashFile = { _ in trashed = true }
             let opened = await model.open(a)
-            try await model.createProject(named: "Owner \(UUID().uuidString.prefix(4))", in: .mac, adding: true)
-            await model.askToDeleteFile(try XCTUnwrap(opened?.id))
-            let asked = try XCTUnwrap(model.fileDeletionAsked)
+            try await session.createProject(named: "Owner \(UUID().uuidString.prefix(4))", in: .mac, adding: true)
+            await session.askToDeleteFile(try XCTUnwrap(opened?.id))
+            let asked = try XCTUnwrap(session.fileDeletionAsked)
             XCTAssertEqual(asked.owner, owner)
-            try await model.trash(asked)
+            try await session.trash(asked)
             XCTAssertFalse(trashed, "\(identity): its owner deletes it")
             XCTAssertFalse(model.isEmpty)
-            model.closeProject()
+            session.closeProject()
         }
     }
 
@@ -194,7 +204,7 @@ final class SpecProjectDeleteTests: XCTestCase {
         let state = AppState()
         let name = "Del_\(UUID().uuidString.prefix(6))"
         _ = await state.specViewer.open(try spectrumFile("a.csv"))
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "delete_project" } as? DeleteProjectTool)
         XCTAssertEqual(DeleteProjectTool.verbClass, .destructive)
@@ -213,7 +223,7 @@ final class SpecProjectDeleteTests: XCTestCase {
         let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
             .first { $0.kind == "delete_project" } as? any ResultReportingApplier)
         _ = try await applier.applyReturningResult(proposal)
-        XCTAssertNil(state.specViewer.projects.open, "the open one closed first")
+        XCTAssertNil(state.projectSession.projects.open, "the open one closed first")
         XCTAssertFalse(FileManager.default.fileExists(atPath: MacProjectPlace.standard.root.appendingPathComponent(name).path))
     }
 }

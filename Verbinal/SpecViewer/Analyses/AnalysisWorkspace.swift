@@ -14,6 +14,9 @@ extension AppState {
     /// The workspace the analyses work in: Spec Viewer's today; Remote
     /// Analysis's own once it is a tile (plan 69 phase 5).
     var analysisWorkspace: SpecViewerModel { specViewer }
+
+    /// The project at work: the one place the app finds it (plan 69).
+    var projectSession: SpecProjectSession { remoteAnalysis.session }
 }
 
 /// A run's band and unit, from the workspace's band and the unit it shows

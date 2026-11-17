@@ -10,11 +10,11 @@ import VerbinalKit
 /// The viewer and its project (plan 55 tier 1.3): what a project keeps of
 /// the viewer, saved when the edits settle; a project opened into the
 /// viewer, each of its files found where it is.
-extension SpecViewerModel {
+extension SpecProjectSession {
     /// How long edits settle before the project is saved.
     static let projectSaveDelay: Duration = .milliseconds(800)
 
-    /// `base` as the viewer has it now: its sources — those this Mac could
+    /// `base` as the workspace has it now: its sources — those this Mac could
     /// not open too — and how they are shown; the rest of it — its id, title,
     /// notes, what a newer Verbinal wrote (plan 67) — as it was.
     func projectSnapshot(of base: SpecProject) -> SpecProject {
@@ -26,16 +26,16 @@ extension SpecViewerModel {
             return SpecProject.Source(id: id, identity: identity, name: url.lastPathComponent, choice: choice, kind: kind,
                                       facts: facts, factsBy: by)
         }
-        var kept: [SpecProject.Source] = sources.map {
+        var kept: [SpecProject.Source] = workspace.sources.map {
             keep($0.id, $0.url, $0.identity, choice: $0.chosen, kind: nil, facts: $0.facts, by: $0.factsBy)
         }
-        kept += images.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .image) }
-        kept += photometry.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .photometry, facts: $0.facts, by: $0.factsBy) }
+        kept += workspace.images.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .image) }
+        kept += workspace.photometry.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .photometry, facts: $0.facts, by: $0.factsBy) }
         kept += projectMissing
         // Units by what they are, never by their label (plan 59 Q6).
-        let view = SpecProject.View(spectralUnit: display.spectralUnit?.id, fluxUnit: display.fluxUnit?.machine,
-                                    selected: selectedID.flatMap { projectSourceIDs[$0] }, redshift: display.redshift,
-                                    lineLists: display.lineLists, lineMedium: display.lineMedium)
+        let view = SpecProject.View(spectralUnit: workspace.display.spectralUnit?.id, fluxUnit: workspace.display.fluxUnit?.machine,
+                                    selected: workspace.selectedID.flatMap { projectSourceIDs[$0] }, redshift: workspace.display.redshift,
+                                    lineLists: workspace.display.lineLists, lineMedium: workspace.display.lineMedium)
         // Its runs are the store's, kept as each finishes: the viewer only carries them.
         var project = base
         project.sources = kept
@@ -72,7 +72,7 @@ extension SpecViewerModel {
         assistantNote = nil
         pendingAdd = nil
         try await projects.create(projectSnapshot(of: SpecProject(title: name, created: Date())), in: place)
-        if isEmpty { detailPane = .project }
+        if workspace.isEmpty { tile?.detailPane = .project }
     }
 
     /// Gives the open project a new title — refused when another project
@@ -113,20 +113,20 @@ extension SpecViewerModel {
         closeAll()
         var missing: [SpecProject.Source] = []
         for source in project.sources {
-            guard let url = await locate(source), let opened = await openItem(url) else { missing.append(source); continue }
+            guard let url = await locate(source), let opened = await workspace.openItem(url) else { missing.append(source); continue }
             show(source, as: opened)
         }
         projectMissing = missing
-        if isEmpty { detailPane = .project }
-        var shown = display
+        if workspace.isEmpty { tile?.detailPane = .project }
+        var shown = workspace.display
         shown.spectralUnit = project.view.spectralUnit.flatMap(SpectralUnit.kept)
         shown.fluxUnit = project.view.fluxUnit.flatMap(FluxUnit.kept)
         shown.redshift = project.view.redshift
         shown.lineLists = project.view.lineLists
         shown.lineMedium = project.view.lineMedium
-        display = shown
-        selectedID = project.view.selected.flatMap { id in projectSourceIDs.first { $0.value == id }?.key } ?? sources.first?.id
-        refreshPlot()
+        workspace.display = shown
+        workspace.selectedID = project.view.selected.flatMap { id in projectSourceIDs.first { $0.value == id }?.key } ?? workspace.sources.first?.id
+        workspace.refreshPlot()
         return missing
     }
 
@@ -162,11 +162,11 @@ extension SpecViewerModel {
         projectSave?.cancel()
         projects.close()
         closeAll()
-        if detailPane == .project { detailPane = .spectrum }
+        if tile?.detailPane == .project { tile?.detailPane = .spectrum }
     }
 
     private func closeAll() {
-        for id in sources.map(\.id) + images.map(\.id) + photometry.map(\.id) { close(id) }
+        for id in workspace.sources.map(\.id) + workspace.images.map(\.id) + workspace.photometry.map(\.id) { workspace.close(id) }
         projectSourceIDs = [:]
         projectMissing = []
         assistantNote = nil

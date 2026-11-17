@@ -30,11 +30,11 @@ enum AnalysisRunPlace: Equatable {
 extension AppState {
     /// Where `run` is kept: in the open project, when it is one of its runs.
     func place(of run: AnalysisRun) -> AnalysisRunPlace? {
-        guard let open = specViewer.projects.open, open.project.runs.contains(where: { $0.id == run.id }) else { return nil }
+        guard let open = projectSession.projects.open, open.project.runs.contains(where: { $0.id == run.id }) else { return nil }
         switch open.entry.place {
         case .storage: return .storage(project: "\(StorageProjectPlace.folder)/\(open.entry.name)")
         case .mac:
-            return .mac(folder: URL(fileURLWithPath: specViewer.projects.location(of: open.entry)).deletingLastPathComponent())
+            return .mac(folder: URL(fileURLWithPath: projectSession.projects.location(of: open.entry)).deletingLastPathComponent())
         }
     }
 
@@ -66,7 +66,7 @@ extension AppState {
         let data: Data
         switch place(of: run) {
         case .storage(let project)?:
-            guard let remote = specViewer.projects.remote else {
+            guard let remote = projectSession.projects.remote else {
                 throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
             }
             data = try await remote.read("\(project)/\(path)")
@@ -110,7 +110,7 @@ extension AppState {
             }
             return url
         case .storage(let project)?:
-            guard specViewer.projects.remote != nil else {
+            guard projectSession.projects.remote != nil else {
                 throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
             }
             guard let url = await storageCopy("\(project)/\(path)") else {

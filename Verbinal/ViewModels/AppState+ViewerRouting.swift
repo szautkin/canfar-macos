@@ -46,8 +46,8 @@ extension AppState {
                   source.choices.contains(where: { $0.id == choiceID }) else { return }
             viewer.choose(choiceID, of: source.id)
         }
-        if asking, viewer.projects.open != nil, !viewer.isOpen(url) {
-            viewer.askToAdd(url.lastPathComponent, add: open)
+        if asking, projectSession.projects.open != nil, !viewer.isOpen(url) {
+            projectSession.askToAdd(url.lastPathComponent, add: open)
             return Task {}
         }
         return Task { await open() }
@@ -176,7 +176,7 @@ extension AppState {
         switch chosen {
         case .spec?:
             // Into an open project only as open_spectrum's addToProject says (plan 67 4b decision 3).
-            if let project = specViewer.projects.open, !specViewer.isOpen(url) {
+            if let project = projectSession.projects.open, !specViewer.isOpen(url) {
                 throw AstronomyOpenError(message: "\(name) is not in the project open, “\(project.project.title)”: open_spectrum with addToProject true adds it; or close_project first.")
             }
             navigateTo(.specViewer)

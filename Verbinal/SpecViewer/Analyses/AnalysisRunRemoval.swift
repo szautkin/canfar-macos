@@ -32,18 +32,18 @@ struct AnalysisRunRemoval: Codable, Equatable, Sendable {
 extension AppState {
     /// What deleting the open project's run `id` would remove.
     func removal(ofRun id: String) async throws -> AnalysisRunRemoval {
-        guard let open = specViewer.projects.open, open.project.runs.contains(where: { $0.id == id }) else {
+        guard let open = projectSession.projects.open, open.project.runs.contains(where: { $0.id == id }) else {
             throw Problem(.notFound, "No run \(id) in the open project", retry: false)
         }
         let prefix = "\(id)_"
         switch open.entry.place {
         case .storage:
             let project = "\(StorageProjectPlace.folder)/\(open.entry.name)"
-            let items = (try? await specViewer.projects.remote?.list("\(project)/products")) ?? nil
+            let items = (try? await projectSession.projects.remote?.list("\(project)/products")) ?? nil
             let products = (items ?? []).filter { !$0.isFolder && $0.name.hasPrefix(prefix) }.map { "\(project)/products/\($0.name)" }
             return AnalysisRunRemoval(run: id, place: "storage", folder: "\(project)/runs/\(id)", products: products.sorted())
         case .mac:
-            let folder = URL(fileURLWithPath: specViewer.projects.location(of: open.entry)).deletingLastPathComponent()
+            let folder = URL(fileURLWithPath: projectSession.projects.location(of: open.entry)).deletingLastPathComponent()
             let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("products").path)) ?? []
             let products = names.filter { $0.hasPrefix(prefix) }.map { folder.appendingPathComponent("products/\($0)").path }
             return AnalysisRunRemoval(run: id, place: "mac", folder: folder.appendingPathComponent("runs/\(id)").path,
@@ -76,7 +76,7 @@ extension AppState {
             }
             ChangeLog.shared.done("delete_analysis_run", what)
         }
-        await specViewer.projects.forget(run: id)
+        await projectSession.projects.forget(run: id)
         if analyses.inspector.shown?.id == id { analyses.inspector.clearShown() }
         return removal
     }
@@ -84,10 +84,10 @@ extension AppState {
     /// The runs of `analysis` in the open project, each read whole: what
     /// Export All Runs writes.
     func analysisRuns(of analysis: String) async -> [AnalysisRun] {
-        guard let open = specViewer.projects.open else { return [] }
+        guard let open = projectSession.projects.open else { return [] }
         var runs: [AnalysisRun] = []
         for entry in open.project.runs where entry.analysis == analysis {
-            if let run = await specViewer.projects.run(id: entry.id) { runs.append(run) }
+            if let run = await projectSession.projects.run(id: entry.id) { runs.append(run) }
         }
         return runs
     }

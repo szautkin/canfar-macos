@@ -62,19 +62,19 @@ final class SpecRunProductTests: XCTestCase {
         _ = await state.specViewer.open(a)
         let name = "Products_\(UUID().uuidString.prefix(6))"
         made.append(name)
-        try await state.specViewer.createProject(named: name, in: place, adding: true)
+        try await state.projectSession.createProject(named: name, in: place, adding: true)
         let epochs: [AnalysisInput] = [.init(identity: "vos:1525350i.fits", name: "1525350i.fits", checksum: "sha256:1"),
                                        .init(identity: "vos:1573200i.fits", name: "1573200i.fits", checksum: "sha256:2")]
         for (id, analysis, inputs) in [("20261114-150000-0001", SpectrumAnalyses.stackEpochs.id, epochs),
                                        ("20261114-150000-0002", SpectrumAnalyses.fitLineProfile.id, [epochs[0]])] {
             let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
-                                        cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { id })
+                                        cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { id })
             _ = try await runner.run(AnalysisRequest(analysis: analysis, inputs: inputs, band: .init(lower: 656, upper: 657, unit: "nm")))
         }
-        let found = await state.specViewer.projects.run(id: "20261114-150000-0001")
+        let found = await state.projectSession.projects.run(id: "20261114-150000-0001")
         let run = try XCTUnwrap(found, "the stack's run is kept")
         let path = try XCTUnwrap(run.envelope.products["table"])
-        try await state.specViewer.projects.writeFile(Data(stack(run.id).utf8), path)
+        try await state.projectSession.projects.writeFile(Data(stack(run.id).utf8), path)
         return (run, path)
     }
 
@@ -94,20 +94,20 @@ final class SpecRunProductTests: XCTestCase {
         let state = AppState()
         let (run, path) = try await project(state)
         try await state.openProduct(path, of: run)
-        let pending = try XCTUnwrap(state.specViewer.pendingAdd, "asked first")
+        let pending = try XCTUnwrap(state.projectSession.pendingAdd, "asked first")
         XCTAssertEqual(pending.name, (path as NSString).lastPathComponent, "the run's product, by its name")
         XCTAssertNil(state.specViewer.sources.first { $0.url.lastPathComponent == pending.name }, "nothing goes in unasked")
 
-        await state.specViewer.confirm(pending)
+        await state.projectSession.confirm(pending)
         let source = try await opened(state, named: pending.name)
         XCTAssertEqual(source.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"])
         XCTAssertEqual(source.chosen, "flux", "the stack shown")
         XCTAssertEqual(source.spectrum?.provenance.run?.run, run.id)
-        let file = try XCTUnwrap(state.specViewer.projects.open.map {
-            URL(fileURLWithPath: state.specViewer.projects.location(of: $0.entry)).deletingLastPathComponent().appendingPathComponent(path)
+        let file = try XCTUnwrap(state.projectSession.projects.open.map {
+            URL(fileURLWithPath: state.projectSession.projects.location(of: $0.entry)).deletingLastPathComponent().appendingPathComponent(path)
         })
         XCTAssertEqual(source.identity, FileIdentity.key(file), "the project's own file, where it is: nothing copied")
-        XCTAssertTrue(state.specViewer.projectSnapshot(of: try XCTUnwrap(state.specViewer.projects.open?.project)).sources
+        XCTAssertTrue(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources
             .contains { $0.identity == source.identity }, "in the project now")
 
         let view = try await call(state, "get_spec_view", "{}")
@@ -120,13 +120,13 @@ final class SpecRunProductTests: XCTestCase {
     func testAStorageProjectsSpectrumIsKnownByWhereItIsThere() async throws {
         let state = AppState()
         let remote = SpecProjectTests.FakeStorage()
-        state.specViewer.projects.signedIn(remote: remote, hasStorage: { true })
-        await state.specViewer.projects.refresh()
+        state.projectSession.projects.signedIn(remote: remote, hasStorage: { true })
+        await state.projectSession.projects.refresh()
         let (run, path) = try await project(state, in: .storage)
         try await state.openProduct(path, of: run)
-        await state.specViewer.confirm(try XCTUnwrap(state.specViewer.pendingAdd))
+        await state.projectSession.confirm(try XCTUnwrap(state.projectSession.pendingAdd))
         let source = try await opened(state, named: (path as NSString).lastPathComponent)
-        let entry = try XCTUnwrap(state.specViewer.projects.open?.entry)
+        let entry = try XCTUnwrap(state.projectSession.projects.open?.entry)
         XCTAssertEqual(source.identity, "vos:\(StorageProjectPlace.folder)/\(entry.name)/\(path)")
         XCTAssertEqual(source.choices.count, 3)
     }
@@ -152,7 +152,7 @@ final class SpecRunProductTests: XCTestCase {
         let unknown = try await call(state, "open_spectrum", #"{"run":"20990101-000000-0000","addToProject":true}"#)
         XCTAssertFalse(unknown.ok)
         XCTAssertTrue(unknown.text.contains("list_analysis_runs"), unknown.text)
-        state.specViewer.closeProject()
+        state.projectSession.closeProject()
         let closed = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001"}"#)
         XCTAssertFalse(closed.ok)
         XCTAssertTrue(closed.text.contains("No project is open"), closed.text)

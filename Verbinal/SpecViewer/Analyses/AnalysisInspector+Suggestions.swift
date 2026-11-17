@@ -30,7 +30,7 @@ extension AnalysisInspector {
     }
 
     static func suggestionKey(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel,
-                              _ model: AnalysisInspectorModel, marks: [Mark] = []) -> SuggestionKey {
+                              _ model: AnalysisInspectorModel, projects: SpecProjectStore, marks: [Mark] = []) -> SuggestionKey {
         let counts: [Int?] = descriptor.parameters.compactMap { parameter in
             guard case .bandPeaks(let countFrom?)? = parameter.suggested, let counting = descriptor.parameter(countFrom) else { return nil }
             return AnalysisParameterField.integer(model.value(of: counting, in: descriptor.id))
@@ -39,7 +39,7 @@ extension AnalysisInspector {
         return SuggestionKey(analysis: descriptor.id, source: viewer.selected?.id, choice: viewer.selected?.chosen,
                              band: viewer.display.band.map { [$0.lowerBound, $0.upperBound] },
                              onBand: model.usesBand(descriptor), unit: viewer.shownSpectralUnit?.label, counts: counts,
-                             marks: bands, runs: viewer.projects.open?.project.runs.map(\.id) ?? [])
+                             marks: bands, runs: projects.open?.project.runs.map(\.id) ?? [])
     }
 
     /// Fills each parameter its descriptor says can be suggested from what
@@ -102,8 +102,9 @@ extension AnalysisInspector {
 
     /// Fills each parameter suggested from a run with that run's value, for
     /// the selected spectrum (`fromRuns`); clears one that has none now.
-    static func suggestFromRuns(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel) async {
-        let found = await fromRuns(descriptor, for: viewer.selected, band: viewer.selectedBand, in: viewer)
+    static func suggestFromRuns(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel,
+                                projects: SpecProjectStore) async {
+        let found = await fromRuns(descriptor, for: viewer.selected, band: viewer.selectedBand, in: projects)
         for parameter in descriptor.parameters {
             guard case .fromRun? = parameter.suggested else { continue }
             let taken = found.first { $0.parameter == parameter.name }
@@ -118,13 +119,13 @@ extension AnalysisInspector {
     /// in the open project on it, by identity and choice. Never another
     /// source's. What the form fills, and an analysis tool takes when not given.
     static func fromRuns(_ descriptor: AnalysisDescriptor, for source: SpecSource?, band: AnalysisBand?,
-                         in viewer: SpecViewerModel) async -> [FromRun] {
+                         in projects: SpecProjectStore) async -> [FromRun] {
         guard let source, let spectrum = source.spectrum else { return [] }
         var runs: [String: (run: AnalysisRun, made: Bool)?] = [:]
         var found: [FromRun] = []
         for parameter in descriptor.parameters {
             guard case .fromRun(let analysis, let key, let rule)? = parameter.suggested else { continue }
-            if runs[analysis] == nil { runs[analysis] = .some(await suggestingRun(of: analysis, for: source, in: viewer)) }
+            if runs[analysis] == nil { runs[analysis] = .some(await suggestingRun(of: analysis, for: source, in: projects)) }
             guard let (run, made) = runs[analysis] ?? nil, let measured = run.envelope.values[key] else { continue }
             switch rule {
             case .onItsProduct:
@@ -140,16 +141,16 @@ extension AnalysisInspector {
 
     /// The run of `analysis` a value is taken from for `source`, and whether
     /// it made `source`; nil when there is none for it.
-    static func suggestingRun(of analysis: String, for source: SpecSource, in viewer: SpecViewerModel) async -> (run: AnalysisRun, made: Bool)? {
-        guard let project = viewer.projects.open?.project else { return nil }
+    static func suggestingRun(of analysis: String, for source: SpecSource, in projects: SpecProjectStore) async -> (run: AnalysisRun, made: Bool)? {
+        guard let project = projects.open?.project else { return nil }
         if let product = source.spectrum?.provenance.run {
             guard product.analysis == analysis else { return nil }
-            return await viewer.projects.run(id: product.run).map { ($0, true) }
+            return await projects.run(id: product.run).map { ($0, true) }
         }
         let entries = project.runs.filter { $0.analysis == analysis && $0.failure == nil && $0.sources == [source.identity] }
             .sorted { $0.finishedAt > $1.finishedAt }
         for entry in entries {
-            guard let run = await viewer.projects.run(id: entry.id) else { continue }
+            guard let run = await projects.run(id: entry.id) else { continue }
             if run.inputs.first?.choice == source.chosen { return (run, false) }
         }
         return nil

@@ -104,16 +104,16 @@ extension AppState {
             },
             products: { [weak self] path, data in
                 guard let self else { return }
-                try await self.specViewer.projects.writeFile(data, path)
+                try await self.projectSession.projects.writeFile(data, path)
             },
             dataURL: { [weak self] in await self?.checkDataURL() }, userSite: files,
             imageNow: { [weak self] in self?.analysisImageNow ?? "" },
             sessionUp: { [weak self] in self?.remoteComputeModel.liveImage != nil },
             runnerSilent: { [weak self] in self?.remoteComputeModel.runner == .silent })
-        let runner = AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: specViewer.projects))
+        let runner = AnalysisRunner(catalog: .standard, engines: [canfar], cache: ProjectRunLog(projects: projectSession.projects))
         let analyses = Analyses(runner: runner, canfar: canfar, environment: environment)
         analyses.inspector.tasks = tasks
-        analyses.keepFailed = { [weak self] entry in await self?.specViewer.projects.keep(failed: entry) }
+        analyses.keepFailed = { [weak self] entry in await self?.projectSession.projects.keep(failed: entry) }
         return analyses
     }
 
@@ -126,7 +126,7 @@ extension AppState {
     /// Where a CANFAR run's folder goes: the open project's, when it is kept
     /// in storage; else a scratch folder of its own (D4), for one on the Mac.
     var analysisWorkplace: CanfarEngine.Workplace {
-        guard let open = specViewer.projects.open, open.entry.place == .storage else { return .mac }
+        guard let open = projectSession.projects.open, open.entry.place == .storage else { return .mac }
         return .storage("\(StorageProjectPlace.folder)/\(open.entry.name)")
     }
 

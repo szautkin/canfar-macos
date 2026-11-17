@@ -23,14 +23,14 @@ struct SpecProjectActions {
 /// Where it is kept is said once when it cannot be the person's storage;
 /// then the badge says it.
 struct SpecProjectBar: View {
-    @Bindable var model: SpecViewerModel
+    @Bindable var session: SpecProjectSession
     /// Why the last project could not be opened.
     var problem: String?
     let actions: SpecProjectActions
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        let store = model.projects
+        let store = session.projects
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -42,7 +42,7 @@ struct SpecProjectBar: View {
                     Text("No project").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                SpecProjectMenu(model: model, actions: actions) { Image(systemName: "ellipsis.circle") }
+                SpecProjectMenu(session: session, actions: actions) { Image(systemName: "ellipsis.circle") }
                     .iconMenu()
                     .accessibilityLabel(Text("Project"))
                     .pointable("spec.projectMenu")
@@ -60,9 +60,9 @@ struct SpecProjectBar: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if let note = model.assistantNote {
+            if let note = session.assistantNote {
                 // Who changed the list, said (plan 67 4b decision 3): an assistant's call, not the person.
-                SpecAssistantNoteLine(model: model, note: note, undo: undoManager)
+                SpecAssistantNoteLine(session: session, note: note, undo: undoManager)
             }
             if store.open?.entry.place == .mac, !store.device.saidKeptHere, let why = store.storageUnavailable {
                 HStack(alignment: .top, spacing: 6) {
@@ -98,8 +98,8 @@ struct SpecProjectBar: View {
 /// What an assistant added to the project's list or took out of it, with
 /// the way back: Remove from Project, or Put It Back.
 struct SpecAssistantNoteLine: View {
-    let model: SpecViewerModel
-    let note: SpecViewerModel.AssistantNote
+    let session: SpecProjectSession
+    let note: SpecProjectSession.AssistantNote
     let undo: UndoManager?
 
     var body: some View {
@@ -121,22 +121,22 @@ struct SpecAssistantNoteLine: View {
             HStack(spacing: 10) {
                 switch note.what {
                 case .added(let id):
-                    Button { SpecProjectListActions(model: model, undo: undo).remove(id) } label: {
+                    Button { SpecProjectListActions(session: session, undo: undo).remove(id) } label: {
                         Text("Remove from Project").hitArea()
                     }
                     .help(Text("Its file stays where it is"))
                     .pointable("spec.added.remove")
                 case .removed(let removed):
                     Button {
-                        model.assistantNote = nil
-                        Task { await model.restore(removed) }
+                        session.assistantNote = nil
+                        Task { await session.restore(removed) }
                     } label: {
                         Text("Put It Back").hitArea()
                     }
                     .help(Text("The same entry, as it was"))
                     .pointable("spec.removed.putBack")
                 }
-                Button { model.assistantNote = nil } label: { Text("OK").hitArea() }
+                Button { session.assistantNote = nil } label: { Text("OK").hitArea() }
                     .pointable("spec.added.ok")
             }
             .buttonStyle(.borderless).font(.caption2)
@@ -149,12 +149,12 @@ struct SpecAssistantNoteLine: View {
 /// The project's menu: New, Open, Copy to CANFAR Storage, Remove the Copy
 /// on This Mac, Close — each there when it can be done, and why not when not.
 struct SpecProjectMenu<MenuLabel: View>: View {
-    @Bindable var model: SpecViewerModel
+    @Bindable var session: SpecProjectSession
     let actions: SpecProjectActions
     @ViewBuilder var label: MenuLabel
 
     var body: some View {
-        let store = model.projects
+        let store = session.projects
         Menu {
             Button("New Project…", action: actions.new)
             Menu("Open Project") { SpecOpenProjectItems(store: store, open: actions.open) }
@@ -171,7 +171,7 @@ struct SpecProjectMenu<MenuLabel: View>: View {
                 Button("Remove the Copy on This Mac…", action: actions.removeMacCopy)
             }
             Divider()
-            Button("Close Project") { model.closeProject() }.disabled(store.open == nil)
+            Button("Close Project") { session.closeProject() }.disabled(store.open == nil)
             Button("Delete Project…", role: .destructive, action: actions.delete).disabled(store.open == nil)
         } label: {
             label
@@ -183,13 +183,13 @@ struct SpecProjectMenu<MenuLabel: View>: View {
 
 /// Open Project ▾ on the start screen: the projects there are.
 struct SpecOpenProjectMenu: View {
-    @Bindable var model: SpecViewerModel
+    @Bindable var session: SpecProjectSession
     let open: (SpecProjectStore.Entry) -> Void
 
     var body: some View {
-        Menu("Open Project") { SpecOpenProjectItems(store: model.projects, open: open) }
+        Menu("Open Project") { SpecOpenProjectItems(store: session.projects, open: open) }
             .help(Text("A project made before: in your CANFAR storage or on this Mac"))
-            .task { await model.projects.refresh() }
+            .task { await session.projects.refresh() }
     }
 }
 
@@ -228,7 +228,7 @@ struct SpecPlaceBadge: View {
 /// in (plan 55 tier 1.3). It starts empty; what is open goes in when the
 /// person says so (plan 67 4b decision 1).
 struct SpecNewProjectSheet: View {
-    @Bindable var model: SpecViewerModel
+    @Bindable var session: SpecProjectSession
     let done: () -> Void
     @State private var name = ""
     @State private var place = SpecProjectPlace.storage
@@ -237,7 +237,7 @@ struct SpecNewProjectSheet: View {
     @State private var askingToAdd = false
 
     var body: some View {
-        let store = model.projects
+        let store = session.projects
         VStack(alignment: .leading, spacing: 14) {
             Text("New Project").font(.title2.bold())
             TextField("Name", text: $name)
@@ -267,7 +267,7 @@ struct SpecNewProjectSheet: View {
             }
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Group {
-                if model.isEmpty {
+                if session.workspace.isEmpty {
                     Text("It starts empty: add spectra, images or photometry to it from its list. Marks stay with each file.")
                 } else {
                     Text("You are asked next whether to add what is open. Marks stay with each file.")
@@ -302,29 +302,29 @@ struct SpecNewProjectSheet: View {
             place = store.defaultPlace
             // The object's name, else the file's without its extension:
             // "TOI-1235.01" keeps its ".01".
-            name = model.selected.map { $0.spectrum?.observation.object ?? $0.url.deletingPathExtension().lastPathComponent } ?? ""
+            name = session.workspace.selected.map { $0.spectrum?.observation.object ?? $0.url.deletingPathExtension().lastPathComponent } ?? ""
         }
     }
 
     /// What is open, by file.
     private var openNames: String {
-        (model.sources.map(\.url) + model.images.map(\.url) + model.photometry.map(\.url)).map(\.lastPathComponent).joined(separator: ", ")
+        (session.workspace.sources.map(\.url) + session.workspace.images.map(\.url) + session.workspace.photometry.map(\.url)).map(\.lastPathComponent).joined(separator: ", ")
     }
 
     /// Create: with something open, the person says first whether it goes in.
     private func create() {
         guard SpecProjectStore.problem(with: name) == nil, !working else { return }
-        if model.isEmpty { make(adding: false) } else { askingToAdd = true }
+        if session.workspace.isEmpty { make(adding: false) } else { askingToAdd = true }
     }
 
     private func make(adding: Bool) {
         guard SpecProjectStore.problem(with: name) == nil, !working else { return }
         working = true
         problem = nil
-        let where_ = model.projects.storage == .available ? place : .mac
+        let where_ = session.projects.storage == .available ? place : .mac
         Task {
             do {
-                try await model.createProject(named: name, in: where_, adding: adding)
+                try await session.createProject(named: name, in: where_, adding: adding)
                 done()
             } catch {
                 problem = Problem(error).message

@@ -37,7 +37,7 @@ final class ProjectMemberToolsTests: XCTestCase {
     private func project(_ state: AppState, _ title: String? = nil, adding: Bool = false) async throws -> String {
         let name = title ?? "Tools_\(UUID().uuidString.prefix(6))"
         names.append(SpecProjectStore.keptName(name))
-        try await state.specViewer.createProject(named: name, in: .mac, adding: adding)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: adding)
         return name
     }
 
@@ -51,7 +51,7 @@ final class ProjectMemberToolsTests: XCTestCase {
     }
 
     private func members(_ state: AppState) throws -> [String] {
-        state.specViewer.projectSnapshot(of: try XCTUnwrap(state.specViewer.projects.open?.project)).sources.map(\.name)
+        state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.map(\.name)
     }
 
     /// A Research record of a FITS spectrum, as the tools find files.
@@ -93,23 +93,23 @@ final class ProjectMemberToolsTests: XCTestCase {
         XCTAssertTrue(none.text.contains("open_project"), none.text)
 
         _ = try await project(state)
-        defer { model.closeProject() }
+        defer { state.projectSession.closeProject() }
         let added = try await call(state, "add_to_project", #"{"downloaded_observation_id":"\#(id)"}"#)
         XCTAssertTrue(added.ok, added.text)
         XCTAssertEqual(try members(state), [file.lastPathComponent])
         XCTAssertEqual((added.body["open"] as? [String: Any])?["sources"] as? [String], [file.lastPathComponent])
-        XCTAssertEqual(model.assistantNote?.what, .added(try XCTUnwrap(model.sources.first?.id)), "the bar says so")
+        XCTAssertEqual(state.projectSession.assistantNote?.what, .added(try XCTUnwrap(model.sources.first?.id)), "the bar says so")
         let again = try await call(state, "add_to_project", #"{"downloaded_observation_id":"\#(id)"}"#)
         XCTAssertFalse(again.ok, "in it already")
 
-        let entry = try XCTUnwrap(model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first)
+        let entry = try XCTUnwrap(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.first)
         let removed = try await call(state, "remove_from_project", #"{"source":"\#(file.lastPathComponent)"}"#)
         XCTAssertTrue(removed.ok, removed.text)
         XCTAssertEqual(try members(state), [])
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the file stays")
-        guard case .removed(let taken)? = model.assistantNote?.what else { return XCTFail("the bar does not say it was removed") }
-        await model.restore(taken)
-        XCTAssertEqual(model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first?.id, entry.id,
+        guard case .removed(let taken)? = state.projectSession.assistantNote?.what else { return XCTFail("the bar does not say it was removed") }
+        await state.projectSession.restore(taken)
+        XCTAssertEqual(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.first?.id, entry.id,
                        "Put It Back: the same entry")
         let unknown = try await call(state, "remove_from_project", #"{"source":"nothing.fits"}"#)
         XCTAssertFalse(unknown.ok)
@@ -124,12 +124,12 @@ final class ProjectMemberToolsTests: XCTestCase {
         _ = await model.open(a)
         _ = await model.open(b)
         let name = try await project(state, adding: true)
-        defer { model.closeProject() }
-        let entryB = try XCTUnwrap(model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first { $0.name == "b.csv" })
-        model.closeProject()
+        defer { state.projectSession.closeProject() }
+        let entryB = try XCTUnwrap(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.first { $0.name == "b.csv" })
+        state.projectSession.closeProject()
         try FileManager.default.removeItem(at: b)
-        let entry = try XCTUnwrap(model.projects.entries.first { $0.name == SpecProjectStore.keptName(name) })
-        _ = try await model.openProject(entry) { source in
+        let entry = try XCTUnwrap(state.projectSession.projects.entries.first { $0.name == SpecProjectStore.keptName(name) })
+        _ = try await state.projectSession.openProject(entry) { source in
             let url = URL(fileURLWithPath: source.identity)
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
@@ -139,14 +139,14 @@ final class ProjectMemberToolsTests: XCTestCase {
         let (id, file) = try record(state)
         let located = try await call(state, "add_to_project", #"{"downloaded_observation_id":"\#(id)","missing":"b.csv"}"#)
         XCTAssertTrue(located.ok, located.text)
-        XCTAssertEqual(model.projectMissing, [])
-        let back = model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first { $0.name == file.lastPathComponent }
+        XCTAssertEqual(state.projectSession.projectMissing, [])
+        let back = state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.first { $0.name == file.lastPathComponent }
         XCTAssertEqual(back?.id, entryB.id, "the same entry, found where it is now")
 
-        model.projectMissing = [entryB]
+        state.projectSession.projectMissing = [entryB]
         let out = try await call(state, "remove_from_project", #"{"source":"b.csv"}"#)
         XCTAssertTrue(out.ok, out.text)
-        XCTAssertEqual(model.projectMissing, [])
+        XCTAssertEqual(state.projectSession.projectMissing, [])
     }
 
     /// In a project, close_spectrum would take a member out unsaid: it points
@@ -155,7 +155,7 @@ final class ProjectMemberToolsTests: XCTestCase {
         let state = AppState()
         _ = await state.specViewer.open(try spectrumFile("a.csv"))
         _ = try await project(state, adding: true)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         let closed = try await call(state, "close_spectrum", #"{"source":"a.csv"}"#)
         XCTAssertFalse(closed.ok)
         XCTAssertTrue(closed.text.contains("remove_from_project"), closed.text)
@@ -169,9 +169,8 @@ final class ProjectMemberToolsTests: XCTestCase {
     /// the project it was asked of.
     func testAnAssistantsTitleAndNotesAreProposedAndApplyToTheProjectAsked() async throws {
         let state = AppState()
-        let model = state.specViewer
         let taken = try await project(state)
-        model.closeProject()
+        state.projectSession.closeProject()
         let name = try await project(state)
         let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "update_project" } as? UpdateProjectTool)
         XCTAssertEqual(ChangeCatalog.kind(ofTool: "update_project"), .notesAndSaved)
@@ -189,9 +188,9 @@ final class ProjectMemberToolsTests: XCTestCase {
         let proposal = PendingProposal(toolName: "update_project", kind: plan.kind, summary: plan.summary, payload: plan.payload,
                                        origin: .external(clientID: "t"))
         _ = try await applier.applyReturningResult(proposal)
-        XCTAssertEqual(model.projects.open?.project.title, "\(name) CO")
-        XCTAssertEqual(model.projects.open?.project.notes, "Observed in 2024.")
-        XCTAssertEqual(model.projects.open?.entry.name, name, "D1: its folder stays")
+        XCTAssertEqual(state.projectSession.projects.open?.project.title, "\(name) CO")
+        XCTAssertEqual(state.projectSession.projects.open?.project.notes, "Observed in 2024.")
+        XCTAssertEqual(state.projectSession.projects.open?.entry.name, name, "D1: its folder stays")
         let listed = try await call(state, "list_projects", "{}")
         let open = try XCTUnwrap(listed.body["open"] as? [String: Any])
         XCTAssertEqual(open["title"] as? String, "\(name) CO")
@@ -201,7 +200,7 @@ final class ProjectMemberToolsTests: XCTestCase {
 
         // Asked of one, applied after another was opened: nothing changes.
         let later = try await tool.plan(.init(notes: "For the first."), context: context)
-        model.closeProject()
+        state.projectSession.closeProject()
         _ = try await project(state)
         let other = PendingProposal(toolName: "update_project", kind: later.kind, summary: later.summary, payload: later.payload,
                                     origin: .external(clientID: "t"))
@@ -209,8 +208,8 @@ final class ProjectMemberToolsTests: XCTestCase {
             _ = try await applier.applyReturningResult(other)
             XCTFail("another project is open")
         } catch {}
-        XCTAssertEqual(model.projects.open?.project.notes, "")
-        model.closeProject()
+        XCTAssertEqual(state.projectSession.projects.open?.project.notes, "")
+        state.projectSession.closeProject()
     }
 
     /// set_spec_view's panel "project": the Project tab, while one is open.
@@ -219,10 +218,10 @@ final class ProjectMemberToolsTests: XCTestCase {
         let refused = try await call(state, "set_spec_view", #"{"panel":"project"}"#)
         XCTAssertFalse(refused.ok)
         _ = try await project(state)
-        defer { state.specViewer.closeProject() }
-        state.specViewer.detailPane = .spectrum
+        defer { state.projectSession.closeProject() }
+        state.remoteAnalysis.detailPane = .spectrum
         let shown = try await call(state, "set_spec_view", #"{"panel":"project"}"#)
         XCTAssertTrue(shown.ok, shown.text)
-        XCTAssertEqual(state.specViewer.detailPane, .project)
+        XCTAssertEqual(state.remoteAnalysis.detailPane, .project)
     }
 }

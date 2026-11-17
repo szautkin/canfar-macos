@@ -211,7 +211,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
 
         state.analyses.inspector.show(made)
         viewer.selectedID = a.id
-        viewer.detailPane = .analyses
+        state.remoteAnalysis.detailPane = .analyses
         XCTAssertNotNil(state.resultOverlay, "on show, its source selected, the Analyses pane showing")
         viewer.selectedID = viewer.sources[1].id
         XCTAssertNil(state.resultOverlay)
@@ -235,9 +235,9 @@ final class AnalysisRunLoadingTests: XCTestCase {
         state.analyses.inspector.show(made)
         viewer.selectedID = a.id
 
-        viewer.detailPane = .spectrum
+        state.remoteAnalysis.detailPane = .spectrum
         XCTAssertNil(state.resultOverlay, "the Source pane is looking at the source, not the result")
-        viewer.detailPane = .analyses
+        state.remoteAnalysis.detailPane = .analyses
         for part in AnalysisInspectorModel.Part.allCases {
             state.analyses.inspector.part = part
             XCTAssertNotNil(state.resultOverlay, "drawn in the \(part.rawValue) part too")

@@ -74,7 +74,7 @@ struct ExportAnalysisRunTool: JSONWriteTool {
 extension AppState {
     /// Where the open project's run `id` is kept, for a proposal's kind.
     func analysisRunPlace(_ id: String) throws -> String {
-        guard let open = specViewer.projects.open else {
+        guard let open = projectSession.projects.open else {
             throw ToolFailureReason.notOpen("No project is open: a run is exported from the open one (list_projects).")
         }
         guard open.project.runs.contains(where: { $0.id == id }) else {
@@ -166,7 +166,7 @@ struct DeleteAnalysisRunTool: JSONWriteTool {
 extension AppState {
     /// Where the open project is kept, once it has runs of `analysis`.
     func analysisTablePlace(_ analysis: String) throws -> String {
-        guard let open = specViewer.projects.open else {
+        guard let open = projectSession.projects.open else {
             throw ToolFailureReason.notOpen("No project is open: runs are exported from the open one (list_projects).")
         }
         guard open.project.runs.contains(where: { $0.analysis == analysis }) else {

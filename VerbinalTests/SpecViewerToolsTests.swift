@@ -48,16 +48,16 @@ final class SpecViewerToolsTests: XCTestCase {
     func testSetSpecViewAppliesAllOrNothing() async throws {
         let state = try await opened()
         let viewer = state.specViewer
-        XCTAssertEqual(viewer.detailPane, .spectrum)
+        XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum)
         let refused = try await call(state, "set_spec_view", #"{"panel":"analyses","fluxUnit":"furlongs","range":[5100,5200],"tool":"band"}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertTrue(refused.text.contains("furlongs"), refused.text)
-        XCTAssertEqual(viewer.detailPane, .spectrum, "nothing changed")
+        XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum, "nothing changed")
         XCTAssertNil(viewer.display.xRange)
         XCTAssertEqual(viewer.plotTool, .move)
         let applied = try await call(state, "set_spec_view", #"{"panel":"analyses","fluxUnit":"mJy","range":[5100,5200],"tool":"band"}"#)
         XCTAssertTrue(applied.ok, applied.text)
-        XCTAssertEqual(viewer.detailPane, .analyses)
+        XCTAssertEqual(state.remoteAnalysis.detailPane, .analyses)
         XCTAssertEqual(viewer.plotTool, .band)
         XCTAssertNotNil(viewer.display.xRange)
     }

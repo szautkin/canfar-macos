@@ -148,7 +148,7 @@ extension AppState {
             throw .invalidInput(input: refusal.code == "bandMissesSource" ? "band" : "sources", why: refusal.text)
         }
         // A run is kept in the open project, and none is made for it (plan 67 D3).
-        if specViewer.projects.open == nil { throw .invalidInput(input: "project", why: await noProjectSaid(setup)) }
+        if projectSession.projects.open == nil { throw .invalidInput(input: "project", why: await noProjectSaid(setup)) }
         if case .blocked(let block) = await runner.availability(of: setup.descriptor) { throw .blocked(block) }
         return request
     }
@@ -156,7 +156,7 @@ extension AppState {
     /// Why a run cannot go with no project open, and where it could go: the
     /// projects that hold its sources (plan 67 D3), as a tool says it.
     func noProjectSaid(_ setup: AnalysisSetup) async -> String {
-        let store = specViewer.projects
+        let store = projectSession.projects
         await store.refresh()
         let holding = await store.entries(holding: setup.sources.map(\.identity))
         var said = "No project is open: a run is kept in one, and none is made for it."

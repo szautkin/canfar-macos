@@ -138,7 +138,7 @@ struct AnalysisInspector: View {
             Group {
                 // Signed out with nothing to run here, the one line in the list is all (D15).
                 if !appState.username.isEmpty || !analyses.runner.catalog.analyses(.native).isEmpty
-                    || appState.specViewer.projects.open?.project.runs.isEmpty == false {
+                    || appState.projectSession.projects.open?.project.runs.isEmpty == false {
                     AnalysisRunsSection(model: model)
                 } else {
                     Text("Runs are kept in a project, once you sign in to run analyses on CANFAR.")
@@ -265,9 +265,9 @@ struct AnalysisInspector: View {
             }
         }
         // A band selected, the count, the marks or the project's runs changed: the suggestion follows.
-        .task(id: Self.suggestionKey(descriptor, viewer, model, marks: marks)) {
+        .task(id: Self.suggestionKey(descriptor, viewer, model, projects: appState.projectSession.projects, marks: marks)) {
             Self.suggest(descriptor, viewer, model, marks: marks)
-            await Self.suggestFromRuns(descriptor, viewer, model)
+            await Self.suggestFromRuns(descriptor, viewer, model, projects: appState.projectSession.projects)
         }
         // The unit shown changed: what was typed follows it, as the band does (plan 68 T7).
         .onChange(of: viewer.shownSpectralUnit, initial: true) { _, unit in model.follow(unit) }
@@ -315,15 +315,15 @@ struct AnalysisInspector: View {
             }
             let refused = Self.refused(descriptor, appState)
             runRow(descriptor, availability: availability,
-                   ready: Self.missing(descriptor, viewer, model, problems) == nil && refused == nil, model)
-            if let missing = Self.missing(descriptor, viewer, model, problems) ?? refused {
+                   ready: Self.missing(descriptor, viewer, model, problems, projects: appState.projectSession.projects) == nil && refused == nil, model)
+            if let missing = Self.missing(descriptor, viewer, model, problems, projects: appState.projectSession.projects) ?? refused {
                 Text(missing).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .pointable("spec.analyses.refused")
             }
             // Plan 67 D3: Run waits for a project; making one is here, opening one is the project menu's.
-            if viewer.projects.open == nil, viewer.selected != nil {
-                Button("New Project…") { viewer.newProjectPresented = true }
+            if appState.projectSession.projects.open == nil, viewer.selected != nil {
+                Button("New Project…") { appState.remoteAnalysis.newProjectPresented = true }
                     .controlSize(.small)
                     .pointable("spec.analyses.newProject", opens: "New Project")
             }
@@ -519,7 +519,7 @@ struct AnalysisInspector: View {
 
     /// What the form still lacks, said; nil when it can run.
     static func missing(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel,
-                        _ problems: [String: AnalysisParameter.Problem]) -> String? {
+                        _ problems: [String: AnalysisParameter.Problem], projects: SpecProjectStore) -> String? {
         let inputs = descriptor.inputs
         if inputs.data == .spectrum, inputs.count.upperBound == 1 {
             if viewer.selected == nil { return String(localized: "Open a spectrum to run it on.") }
@@ -531,7 +531,7 @@ struct AnalysisInspector: View {
             }
         }
         // A run is kept in a project, and none is made for it (plan 67 D3): Run waits for one.
-        if viewer.projects.open == nil { return String(localized: "Create or open a project to keep this run in.") }
+        if projects.open == nil { return String(localized: "Create or open a project to keep this run in.") }
         if descriptor.inputs.band == .required, viewer.display.band == nil {
             return String(localized: "Select the band to work in: drag with Select Band, or ⌘-drag.")
         }
@@ -573,7 +573,7 @@ struct AnalysisInspector: View {
     /// form lacks, else the core's refusal.
     static func request(_ descriptor: AnalysisDescriptor, _ state: AppState) async throws -> AnalysisRequest {
         let model = state.analyses.inspector
-        if let missing = missing(descriptor, state.analysisWorkspace, model, model.problems(of: descriptor)) ?? refused(descriptor, state) {
+        if let missing = missing(descriptor, state.analysisWorkspace, model, model.problems(of: descriptor), projects: state.projectSession.projects) ?? refused(descriptor, state) {
             throw Problem(.refused, missing, retry: false)
         }
         return try await state.analysisRequest(setup(descriptor, state))

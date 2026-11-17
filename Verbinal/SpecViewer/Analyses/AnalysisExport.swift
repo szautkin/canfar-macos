@@ -68,7 +68,7 @@ extension AppState {
         do {
             switch place(of: run) {
             case .storage(let project)?:
-                guard let remote = specViewer.projects.remote else {
+                guard let remote = projectSession.projects.remote else {
                     throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
                 }
                 try await remote.write(data, to: "\(project)/products/\(name)")
@@ -92,7 +92,7 @@ extension AppState {
     /// `export_analysis_run`, allowed: the run's figure or values into its
     /// project, or to Downloads; answers where it was written.
     func exportAnalysisRun(_ request: AnalysisExportRequest) async throws -> String {
-        guard let run = await specViewer.projects.run(id: request.run),
+        guard let run = await projectSession.projects.run(id: request.run),
               let descriptor = analyses.runner.catalog[run.analysis] else {
             throw Problem(.notFound, "No run \(request.run) in the open project", retry: false)
         }

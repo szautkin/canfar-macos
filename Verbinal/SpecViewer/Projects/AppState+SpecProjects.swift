@@ -15,7 +15,7 @@ extension AppState {
     /// Projects can go to the person's storage: signed in, with the
     /// storage sync's answer whether the account has any.
     func specProjectsSignedIn(_ remote: any StorageRemote) {
-        specViewer.projects.signedIn(remote: remote, hasStorage: { [weak self] in self?.storageSync.hasStorage })
+        projectSession.projects.signedIn(remote: remote, hasStorage: { [weak self] in self?.storageSync.hasStorage })
     }
 
     /// Where `source` is on this Mac now; nil when it cannot be had here.
@@ -37,7 +37,7 @@ extension AppState {
                   let file = record.openableFiles.first(where: { $0.name == name && $0.local.exists }) else { return nil }
             return record.readableURL(of: file)
         }
-        if let url = specViewer.projects.bookmarked(identity), FileManager.default.fileExists(atPath: url.path) { return url }
+        if let url = projectSession.projects.bookmarked(identity), FileManager.default.fileExists(atPath: url.path) { return url }
         let url = URL(fileURLWithPath: identity)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
@@ -46,7 +46,7 @@ extension AppState {
     /// a copy here that is known by where it is there (`vos:`); nil when it
     /// cannot be read.
     func storageCopy(_ path: String) async -> URL? {
-        guard let remote = specViewer.projects.remote, let data = try? await remote.read(path) else { return nil }
+        guard let remote = projectSession.projects.remote, let data = try? await remote.read(path) else { return nil }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("verbinal-project-\(UUID().uuidString)")
         let url = folder.appendingPathComponent((path as NSString).lastPathComponent)
         do {

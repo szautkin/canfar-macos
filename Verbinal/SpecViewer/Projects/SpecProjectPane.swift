@@ -12,7 +12,7 @@ import VerbinalKit
 /// The side pane's Project tab (plan 67 4b): the project's title and notes,
 /// the person's to change; where it is kept; what it holds.
 struct SpecProjectPane: View {
-    @Bindable var model: SpecViewerModel
+    @Bindable var session: SpecProjectSession
     /// Delete Project…: asked first, in the viewer.
     let delete: () -> Void
     @State private var title = ""
@@ -25,7 +25,7 @@ struct SpecProjectPane: View {
     @FocusState private var notesFocused: Bool
 
     var body: some View {
-        if let open = model.projects.open {
+        if let open = session.projects.open {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     titleField(open)
@@ -52,15 +52,15 @@ struct SpecProjectPane: View {
                         Text("Kept in").font(.caption).foregroundStyle(.secondary)
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             SpecPlaceBadge(place: open.entry.place)
-                            Text(model.projects.location(of: open.entry))
+                            Text(session.projects.location(of: open.entry))
                                 .font(.caption.monospaced()).textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        LabeledContent("Sources", value: "\(model.sources.count + model.images.count + model.photometry.count)")
-                        if !model.projectMissing.isEmpty {
-                            LabeledContent("Not on this Mac", value: "\(model.projectMissing.count)")
+                        LabeledContent("Sources", value: "\(session.workspace.sources.count + session.workspace.images.count + session.workspace.photometry.count)")
+                        if !session.projectMissing.isEmpty {
+                            LabeledContent("Not on this Mac", value: "\(session.projectMissing.count)")
                         }
                         LabeledContent("Runs", value: "\(open.project.runs.count)")
                         LabeledContent("Created", value: open.project.created.formatted(date: .abbreviated, time: .shortened))
@@ -76,7 +76,7 @@ struct SpecProjectPane: View {
                 .padding(10)
             }
             .onAppear { load(open) }
-            .onChange(of: open.entry) { load(model.projects.open) }
+            .onChange(of: open.entry) { load(session.projects.open) }
             // A title or notes changed elsewhere — an assistant's update_project, another Mac's — are
             // shown, unless the person is changing that one: leaving then never writes the old back
             // (seen live, 2026-11-13).
@@ -85,15 +85,15 @@ struct SpecProjectPane: View {
             // The notes are saved as the person stops typing, not on every key; what was typed
             // last is saved when the tab is left too, and the title, as a field does on the Mac.
             .task(id: notes) {
-                try? await Task.sleep(for: SpecViewerModel.projectSaveDelay)
+                try? await Task.sleep(for: SpecProjectSession.projectSaveDelay)
                 guard !Task.isCancelled, let entry = shown else { return }
-                await model.setProjectNotes(notes, of: entry)
+                await session.setProjectNotes(notes, of: entry)
             }
             .onDisappear {
                 commitTitle(leaving: true)
                 if let entry = shown {
                     let typed = notes
-                    Task { await model.setProjectNotes(typed, of: entry) }
+                    Task { await session.setProjectNotes(typed, of: entry) }
                 }
             }
         } else {
@@ -139,16 +139,16 @@ struct SpecProjectPane: View {
     /// Renames the project shown to the title typed, when it changed. Left
     /// with the tab, a refusal is said in the project's bar.
     private func commitTitle(leaving: Bool = false) {
-        guard let entry = shown, !renaming, model.projects.open?.entry == entry,
-              title != model.projects.open?.project.title else { return }
+        guard let entry = shown, !renaming, session.projects.open?.entry == entry,
+              title != session.projects.open?.project.title else { return }
         let typed = title
         renaming = true
         problem = nil
         Task {
             do {
-                try await model.retitleProject(typed, of: entry)
+                try await session.retitleProject(typed, of: entry)
             } catch {
-                if leaving { model.projects.tell(Problem(error).message) } else { problem = Problem(error).message }
+                if leaving { session.projects.tell(Problem(error).message) } else { problem = Problem(error).message }
             }
             renaming = false
         }
@@ -181,14 +181,14 @@ struct SpecAddSourceMenu: View {
 /// member this Mac could not find, located or removed.
 @MainActor
 struct SpecProjectListActions {
-    let model: SpecViewerModel
+    let session: SpecProjectSession
     let undo: UndoManager?
 
     /// Remove from Project: ⌘Z puts back the same entry, as it was.
     func remove(_ id: UUID) {
-        guard let removed = model.removeFromProject(id), let undo else { return }
-        undo.registerUndo(withTarget: model) { model in
-            Task { @MainActor in await model.restore(removed) }
+        guard let removed = session.removeFromProject(id), let undo else { return }
+        undo.registerUndo(withTarget: session) { session in
+            Task { @MainActor in await session.restore(removed) }
         }
         undo.setActionName(String(localized: "Remove from Project"))
     }
@@ -196,16 +196,16 @@ struct SpecProjectListActions {
     /// Takes out a member this Mac could not find: ⌘Z puts it back, ⇧⌘Z
     /// takes it again.
     func removeMissing(_ entry: SpecProject.Source) {
-        model.removeMissing(entry)
-        Self.registerMissing(undo, model, entry, present: true)
+        session.removeMissing(entry)
+        Self.registerMissing(undo, session, entry, present: true)
     }
 
-    private static func registerMissing(_ undo: UndoManager?, _ model: SpecViewerModel, _ entry: SpecProject.Source, present: Bool) {
+    private static func registerMissing(_ undo: UndoManager?, _ session: SpecProjectSession, _ entry: SpecProject.Source, present: Bool) {
         guard let undo else { return }
-        undo.registerUndo(withTarget: model) { model in
+        undo.registerUndo(withTarget: session) { session in
             MainActor.assumeIsolated {
-                if present { model.restoreMissing(entry) } else { model.removeMissing(entry) }
-                registerMissing(undo, model, entry, present: !present)
+                if present { session.restoreMissing(entry) } else { session.removeMissing(entry) }
+                registerMissing(undo, session, entry, present: !present)
             }
         }
         undo.setActionName(String(localized: "Remove from Project"))
@@ -222,7 +222,7 @@ struct SpecProjectListActions {
         panel.message = String(localized: "Where is \(entry.name)?")
         Task {
             guard await UIPresentations.shared.runModal(panel, "Locate") == .OK, let url = panel.url else { return }
-            await model.locate(entry, at: url)
+            await session.locate(entry, at: url)
         }
     }
 

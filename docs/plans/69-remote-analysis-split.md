@@ -251,6 +251,23 @@ reviewed before the next. Behaviour does not change until phase 5; phases 1–4 
    - `ProjectSession`;
    - the gating of opens read from the session, not the model;
    - the side pane's choice (`DetailPane`) and New Project's flag, to `RemoteAnalysisModel`.
+   - **Design (2026-11-17), before the code:**
+     - **`SpecProjectSession`** (Remote Analysis side, `@Observable`): the store (`projects`), the
+       workspace it watches, and what the viewer model held of a project: `projectMissing`,
+       `pendingAdd`, `deletionAsked`, `fileDeletionAsked`, `assistantNote`, `trashFile`,
+       `projectSourceIDs`, the save task and the loading flag. The viewer model's extensions `+Projects`,
+       `+Membership` (all but `isOpen`) and `+FileDeletion` become the session's. Names are kept, so a
+       call site changes its receiver only, never its words.
+     - **The hook:** the workspace's `didSet`s call one `changed` closure, which knows no project. The
+       session sets it to save; the workspace's `init(projects:)` goes.
+     - **The pane:** `RemoteAnalysisModel` holds `detailPane`, `newProjectPresented` and the session; the
+       session reaches its tile weakly to show the project pane, as opening an empty project does today.
+     - **`AppState.projectSession`** is the one place the app finds the session. `remoteAnalysis` is made
+       lazily, over `specViewer`, until phase 5 gives it its own workspace.
+     - **Routes (seam 8)** ask the session whether a project is open. The viewer's root decides its
+       layout from what is open and the session.
+     - **Tests** build a `RemoteAnalysisModel` over a workspace and a store where they built the viewer
+       with a store: a change of address, not of expectation.
 5. **The tile.**
    - Make room (ContentView, AppState).
    - `AppMode.remoteAnalysis`, locked (D7); the landing rows and the Go menu (D6); its root view built
@@ -320,8 +337,9 @@ handout.
   - the kit's `SourceKind`, which `AnalysisDescriptor.DataKind` aliases, so stored values and the
     descriptors are unchanged;
   - the kit's tests read the recipes through `RecipesFolder`.
-  - Three viewer files came off the boundary list (`SpecItems`, `SpecSourceKeys`, `SpecItemViews`'
-    `AnalysisTools`), so 11 remain.
+  - Two viewer files came off the boundary list (`SpecItems`, `SpecSourceKeys`) and a third lost a name
+    (`SpecItemViews`' `AnalysisTools`), so 12 remain. (Said "three … 11" at first, and in the commit:
+    corrected here.)
   - The axis names and the frame's wording moved to phases 2 and 3: their shared home is made there.
   - Gates: kit 589 + 74; app 2750, the 50 on-screen tests that skipped on a locked screen rerun and
     passing; iOS builds.
@@ -341,7 +359,8 @@ handout.
   - **Guardrail:** `testTheChartNamesNoTileAndNoAnalysis`: the chart names no tile model, no
     `AppState`, no source of a tile's list, no `"spec.` id and no analysis or project, with no
     allowlist. Shown failing on a planted line.
-  - Eight viewer files remain on the boundary list. `SpectrumCharts/**` is excluded from iOS.
+  - Nine viewer files remain on the boundary list (said "eight" at first, and in the commit: corrected
+    here). `SpectrumCharts/**` is excluded from iOS.
   - Gates: app 2751 (one skipped, as always); iOS builds; the kit unchanged since phase 1.
 - **2026-11-17, phase 3:** the analyses off the viewer model.
   - **`AppState.analysisWorkspace`** is the one place the analyses find their workspace: Spec Viewer's
@@ -358,4 +377,28 @@ handout.
   - **Boundary list:** the viewer model came off two names (`AnalysisBand`, `getReadyPresented`). The
     root view gained one, `remoteAnalysis`: the Get Ready flag it already named, at its new address.
     It is commented in the list and leaves in phase 5 with the root's analysis panes.
+  - Gates: app 2751 (one skipped, as always); iOS builds; the kit unchanged.
+- **2026-11-17, phase 4:** projects off the viewer model, as designed above.
+  - **`SpecProjectSession`** holds the store and what the viewer model held of a project. The viewer
+    model's `+Projects`, `+Membership` and `+FileDeletion` are the session's
+    (`SpecProjectSession+…swift`), reaching the workspace by `workspace.`. `isOpen` stays the
+    workspace's, as a query of what is open.
+  - **The viewer model names no project now:** its five `didSet`s call `changed`, which the session
+    sets. It lost 22 lines of project state and its `projects:` argument.
+  - **`RemoteAnalysisModel`** holds the session, `detailPane` and `newProjectPresented`. It is made
+    lazily on `AppState` over `specViewer`; `AppState.projectSession` is the one way to it.
+  - **What took the viewer for a project takes the session:** the project views, the project tools, the
+    root's sheets and dialogs, and the routes from other screens.
+  - **Analysis functions that read the open project's runs take the store as an argument**
+    (`fromRuns`, `suggestingRun`, `suggestFromRuns`, `suggestionKey`, `missing`). Each now says what it
+    uses.
+  - **Tests:** receivers changed, never an expectation. Tests that built the viewer with a store build
+    a `RemoteAnalysisModel` over it. `SpecProjectMembershipTests` was rewritten test by test, as it
+    mixes the app's viewer with its own.
+  - **Boundary list:** the viewer model is off it; eight files remain. Four of them name the new
+    addresses of what they already named (`projectSession`, `remoteAnalysis`, `RemoteAnalysisModel`,
+    `SpecProjectSession`), each commented with the phase it leaves in (5: the root and routing; 7: the
+    tools).
+  - **For phase 5:** a file's Delete… also works with no project open (it closes the source). Whether
+    Spec Viewer keeps it, without the "other projects" note, is a question for that phase.
   - Gates: app 2751 (one skipped, as always); iOS builds; the kit unchanged.

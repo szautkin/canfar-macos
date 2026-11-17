@@ -144,7 +144,7 @@ final class ViewerLayoutTests: XCTestCase {
         await state.specViewer.open(url)
         for _ in 0..<200 where state.specViewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
         state.currentMode = .specViewer
-        state.specViewer.detailPane = .analyses
+        state.remoteAnalysis.detailPane = .analyses
         state.specViewer.display.band = 640...660
         state.analyses.inspector.chosen = SpectrumAnalyses.fitLineProfile.id
         for size in [CGSize(width: 900, height: 878), CGSize(width: 1162, height: 878), CGSize(width: 1400, height: 878),

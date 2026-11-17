@@ -19,7 +19,8 @@ extension AppState {
     }
 
     func specSnapshot() -> SpecViewSnapshot {
-        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer, marks: specMarks, analysesPart: analyses.inspector.part)
+        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer, marks: specMarks, panel: remoteAnalysis.detailPane,
+                         analysesPart: analyses.inspector.part)
     }
 
     /// The marks' actions, for an assistant: no undo — the person's ⌘Z is theirs.
@@ -98,15 +99,15 @@ extension AppState {
     /// did not say to add `name` (plan 67 4b decision 3). Nil with no
     /// project open, or `name` open already.
     func projectAddRefusal(_ name: String, open: Bool, add: Bool?) -> ToolFailureReason? {
-        guard let project = specViewer.projects.open, !open, add != true else { return nil }
+        guard let project = projectSession.projects.open, !open, add != true else { return nil }
         // Its way out first: a tool's message is clipped at 200 characters.
         return .invalidArgument("addToProject true adds \(name) to the project open, “\(project.project.title)”, which it is not in; or close_project first.")
     }
 
     /// The bar says an assistant added `id` to the project open.
     func saidAdded(_ id: UUID, _ name: String) {
-        guard specViewer.projects.open != nil else { return }
-        specViewer.assistantNote = .init(what: .added(id), name: name)
+        guard projectSession.projects.open != nil else { return }
+        projectSession.assistantNote = .init(what: .added(id), name: name)
     }
 
     /// `open_spectrum` from another viewer: the FITS Viewer's table on show,
@@ -145,10 +146,10 @@ extension AppState {
     /// Run `id`'s product that is a spectrum, as a file here (plan 66 piece
     /// 0): `product` by its name or its file's, else its one spectrum product.
     func productFile(run id: String, product: String?) async throws -> URL {
-        guard let open = specViewer.projects.open else {
+        guard let open = projectSession.projects.open else {
             throw ToolFailureReason.notOpen("No project is open: a run's products are its project's (open_project)")
         }
-        guard let run = await specViewer.projects.run(id: id) else {
+        guard let run = await projectSession.projects.run(id: id) else {
             throw ToolFailureReason.invalidArgument("No run \(id) in “\(open.project.title)”: list_analysis_runs lists them")
         }
         let products = run.envelope.products.sorted { $0.key < $1.key }
@@ -226,6 +227,7 @@ extension AppState {
     /// argument group after another. Why not, when a value is not one it has.
     private func applySpecView(_ args: SpecViewerTools.SetArgs) -> String? {
         let model = specViewer
+        let tile = remoteAnalysis
         var changes: [@MainActor () -> Void] = []
 
         if let text = args.tool {
@@ -233,9 +235,9 @@ extension AppState {
             changes.append { model.plotTool = tool }
         }
         if let text = args.panel {
-            guard let panel = SpecViewerModel.DetailPane(rawValue: text) else { return "panel is spectrum, analyses or project" }
-            if panel == .project, model.projects.open == nil { return "No project is open: the project panel shows the one open" }
-            changes.append { model.detailPane = panel }
+            guard let panel = RemoteAnalysisModel.DetailPane(rawValue: text) else { return "panel is spectrum, analyses or project" }
+            if panel == .project, projectSession.projects.open == nil { return "No project is open: the project panel shows the one open" }
+            changes.append { tile.detailPane = panel }
         }
         if let text = args.analysesPart {
             guard let part = AnalysisInspectorModel.Part(rawValue: text) else { return "analysesPart is analysis, result or runs" }
@@ -362,7 +364,7 @@ extension AppState {
         // Every argument holds: apply them, in order. A mark to step to is only
         // known once the source and the filter are what they will be; none, and
         // all is put back as it was.
-        let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, pane: model.detailPane,
+        let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, pane: tile.detailPane,
                       chosen: source.chosen, part: analyses.inspector.part)
         changes.forEach { $0() }
         func putBack() {
@@ -370,7 +372,7 @@ extension AppState {
             model.choose(before.chosen, of: source.id)
             model.display = before.display
             model.plotTool = before.tool
-            model.detailPane = before.pane
+            tile.detailPane = before.pane
             analyses.inspector.part = before.part
             model.refreshPlot()
         }
@@ -467,7 +469,7 @@ extension AppState {
                 guard let source = named ?? selected else { return .failure(.notOpen("Nothing is open in Spec Viewer")) }
                 // In a project, what is shown is what it holds: taking one out is the project's own act,
                 // as the person's menu there has only Remove from Project (plan 67 D2).
-                if let project = model.projects.open {
+                if let project = self.projectSession.projects.open {
                     return .failure(.invalidArgument("\(source.title) is in the project open, “\(project.project.title)”: remove_from_project takes it out, and the person sees who did."))
                 }
                 model.close(source.id)

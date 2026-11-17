@@ -221,7 +221,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         XCTAssertEqual(medium?["by"] as? String, "assistant")
         let shown = try XCTUnwrap(state.specViewer.sources[0].shownFacts.first { $0.name == .medium })
         XCTAssertEqual(SpecSourceFactsSection.whose(shown), String(localized: "An assistant said"))
-        let kept = state.specViewer.projectSnapshot(of: SpecProject(title: "authors", created: Date())).sources.first
+        let kept = state.projectSession.projectSnapshot(of: SpecProject(title: "authors", created: Date())).sources.first
         XCTAssertEqual(kept?.authors[.medium], .assistant, "kept with the project as the assistant's")
 
         let source = state.specViewer.sources[0]
@@ -260,7 +260,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         XCTAssertTrue(said.ok, said.text)
         XCTAssertEqual(model.chosen, baseline.id)
         XCTAssertFalse(model.listOpen, "the list folds to it, as a click on its row does")
-        XCTAssertEqual(state.specViewer.detailPane, .analyses)
+        XCTAssertEqual(state.remoteAnalysis.detailPane, .analyses)
 
         said = try await call(state, SetAnalysisFormTool.name, ["listOpen": .bool(true)])
         XCTAssertTrue(model.listOpen, "Other Analyses…")
@@ -310,14 +310,14 @@ final class AnalysisParityGuardrailTests: XCTestCase {
     func testARunIsPutBackInTheFormAsChangeAndRunAgainDoes() async throws {
         let state = try await opened(["a"])
         let folder = try await AnalysisInspectorTests.openProject(state)
-        defer { state.specViewer.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
         let source = try XCTUnwrap(state.specViewer.selected)
         let baseline = SpectrumAnalyses.baseline
         let made = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-200000-0abc" })
             .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: source.identity, name: "a.csv", choice: source.chosen)],
                                        parameters: ["order": .int(3), "exclude": .array([.array([.double(6560), .double(6565)])])],
                                        parametersUnit: "Angstrom"))
-        try await state.specViewer.projects.keep(AnalysisRun(call: made, cacheKey: nil, startedAt: Date(), finishedAt: Date(),
+        try await state.projectSession.projects.keep(AnalysisRun(call: made, cacheKey: nil, startedAt: Date(), finishedAt: Date(),
                                                              envelope: FixtureEngine.holding(made)))
         let said = try await call(state, SetAnalysisFormTool.name, ["fromRun": .string("20261114-200000-0abc")])
         XCTAssertTrue(said.ok, said.text)

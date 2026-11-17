@@ -30,8 +30,13 @@ final class SpecSourceKindsTests: XCTestCase {
     }
 
     private func model() -> SpecViewerModel {
-        SpecViewerModel(identity: { FileIdentity.key($0) },
-                        projects: SpecProjectStore(mac: MacProjectPlace(root: folder.appendingPathComponent("projects")), persistence: nil))
+        SpecViewerModel(identity: { FileIdentity.key($0) })
+    }
+
+    /// Remote Analysis over `model`, its projects kept in the test's folder.
+    private func remote(over model: SpecViewerModel) -> RemoteAnalysisModel {
+        RemoteAnalysisModel(workspace: model,
+                            projects: SpecProjectStore(mac: MacProjectPlace(root: folder.appendingPathComponent("projects")), persistence: nil))
     }
 
     private let sed = "band,wavelength [um],flux [mJy],flux_err [mJy]\n2MASS J,1.235,20.1,0.6\nWISE W1,3.4,12.5,0.4\n"
@@ -117,19 +122,21 @@ final class SpecSourceKindsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: image) }
         _ = await model.openItem(image)
         _ = await model.openItem(try file("sed.csv", sed))
-        try await model.createProject(named: "Three_kinds", in: .mac, adding: true)
-        let kept = try XCTUnwrap(model.projects.open?.project.sources)
+        let tile = remote(over: model)
+        let session = tile.session
+        try await session.createProject(named: "Three_kinds", in: .mac, adding: true)
+        let kept = try XCTUnwrap(session.projects.open?.project.sources)
         XCTAssertEqual(kept.map(\.kind), [nil, .image, .photometry], "a spectrum's kind is left out, as older projects have it")
 
-        model.closeProject()
+        session.closeProject()
         XCTAssertTrue(model.isEmpty)
-        let missing = try await model.openProject(.init(name: "Three_kinds", place: .mac)) { source in
+        let missing = try await session.openProject(.init(name: "Three_kinds", place: .mac)) { source in
             URL(fileURLWithPath: source.identity)
         }
         XCTAssertEqual(missing, [])
         XCTAssertEqual([model.sources.count, model.images.count, model.photometry.count], [1, 1, 1])
         XCTAssertNotNil(model.selectedPhotometry, "selected as it was")
-        model.closeProject()
+        session.closeProject()
     }
 
     func testAssistantsSeeSelectAndCloseEachKind() async throws {

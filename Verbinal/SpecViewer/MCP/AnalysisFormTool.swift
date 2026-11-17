@@ -123,7 +123,7 @@ extension AppState {
         let changes = args.analysis != nil || args.listOpen != nil || args.values != nil || args.band != nil
             || args.sources != nil || args.fromRun != nil
         if changes {
-            viewer.detailPane = .analyses
+            remoteAnalysis.detailPane = .analyses
             model.part = .analysis
         }
         if let id = args.analysis {
@@ -133,10 +133,10 @@ extension AppState {
             model.chosen = id
         }
         if let id = args.fromRun {
-            guard let entry = viewer.projects.open?.project.runs.first(where: { $0.id == id }) else {
+            guard let entry = projectSession.projects.open?.project.runs.first(where: { $0.id == id }) else {
                 throw ToolFailureReason.invalidArgument("No run \(id) in the open project: list_analysis_runs lists them.")
             }
-            let loaded = if entry.failure == nil, let run = await viewer.projects.run(id: id) {
+            let loaded = if entry.failure == nil, let run = await projectSession.projects.run(id: id) {
                 AnalysisRunLoading.load(run, into: self)
             } else {
                 AnalysisRunLoading.load(entry, into: self)
@@ -188,7 +188,7 @@ extension AppState {
         if changes {
             // What the form suggests follows, as it does on screen.
             AnalysisInspector.suggest(descriptor, viewer, model, marks: viewer.markTarget.map { marks.marks(on: $0) } ?? [])
-            await AnalysisInspector.suggestFromRuns(descriptor, viewer, model)
+            await AnalysisInspector.suggestFromRuns(descriptor, viewer, model, projects: projectSession.projects)
         }
         return Self.formOutput(descriptor, missing: missing, in: self)
     }
@@ -227,7 +227,7 @@ extension AppState {
         }
         let setup = AnalysisInspector.setup(descriptor, state)
         let selected = viewer.display.band.map { [$0.lowerBound, $0.upperBound] }
-        let waiting = AnalysisInspector.missing(descriptor, viewer, model, problems) ?? AnalysisInspector.refused(descriptor, state)
+        let waiting = AnalysisInspector.missing(descriptor, viewer, model, problems, projects: state.projectSession.projects) ?? AnalysisInspector.refused(descriptor, state)
         return .init(analysis: descriptor.id, title: descriptor.title, listOpen: model.listOpen, unit: unit?.label, values: values,
                      band: descriptor.inputs.band == .optional ? (model.usesBand(descriptor) ? "selected" : "whole") : nil,
                      selectedBand: selected, sources: setup.sources.map(\.said),

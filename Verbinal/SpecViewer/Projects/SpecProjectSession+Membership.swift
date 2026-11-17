@@ -11,7 +11,7 @@ import VerbinalKit
 /// person or an assistant's call says so; a source taken out of the project
 /// — the reference, never its file — and put back as it was; a member this
 /// Mac could not find, found again.
-extension SpecViewerModel {
+extension SpecProjectSession {
     /// What Remove from Project took: the project's entry and where its
     /// file is, for Undo.
     struct Removed: Equatable, Sendable {
@@ -45,14 +45,7 @@ extension SpecViewerModel {
     /// Whether the main layout shows: something open, or a project — even
     /// an empty one, to add to (plan 67 4b). The start screen is for no
     /// project and nothing open.
-    var showsLayout: Bool { !isEmpty || projects.open != nil }
-
-    /// Whether `url` is open here now.
-    func isOpen(_ url: URL) -> Bool {
-        let file = url.standardizedFileURL
-        return sources.contains { $0.url.standardizedFileURL == file } || images.contains { $0.url.standardizedFileURL == file }
-            || photometry.contains { $0.url.standardizedFileURL == file }
-    }
+    var showsLayout: Bool { !workspace.isEmpty || projects.open != nil }
 
     /// Asks the person before `add` puts `name` into the open project.
     func askToAdd(_ name: String, add: @escaping @MainActor () async -> Void) {
@@ -80,10 +73,10 @@ extension SpecViewerModel {
     @discardableResult
     func removeFromProject(_ id: UUID) -> Removed? {
         guard let open = projects.open else { return nil }
-        let url = sources.first { $0.id == id }?.url ?? images.first { $0.id == id }?.url ?? photometry.first { $0.id == id }?.url
+        let url = workspace.sources.first { $0.id == id }?.url ?? workspace.images.first { $0.id == id }?.url ?? workspace.photometry.first { $0.id == id }?.url
         guard let url, let entry = projectSnapshot(of: open.project).sources.first(where: { $0.id == projectSourceIDs[id] })
         else { return nil }
-        close(id)
+        workspace.close(id)
         projectSourceIDs[id] = nil
         if assistantNote?.what == .added(id) { assistantNote = nil }
         projectMayHaveChanged()
@@ -107,9 +100,9 @@ extension SpecViewerModel {
     /// Puts back what Remove from Project took: the same entry — its id, the
     /// spectrum chosen, what was said of it and by whom — shown again.
     func restore(_ removed: Removed) async {
-        guard projects.open != nil, let opened = await openItem(removed.url) else { return }
+        guard projects.open != nil, let opened = await workspace.openItem(removed.url) else { return }
         show(removed.entry, as: opened)
-        selectedID = opened.id
+        workspace.selectedID = opened.id
         projectMayHaveChanged()
     }
 
@@ -119,10 +112,10 @@ extension SpecViewerModel {
     @discardableResult
     func locate(_ missing: SpecProject.Source, at url: URL) async -> Bool {
         guard projects.open != nil, projectMissing.contains(where: { $0.id == missing.id }),
-              let opened = await openItem(url) else { return false }
+              let opened = await workspace.openItem(url) else { return false }
         show(missing, as: opened)
         projectMissing.removeAll { $0.id == missing.id }
-        selectedID = opened.id
+        workspace.selectedID = opened.id
         projectMayHaveChanged()
         return true
     }
@@ -133,10 +126,10 @@ extension SpecViewerModel {
     func show(_ entry: SpecProject.Source, as opened: SpecItem) {
         projectSourceIDs[opened.id] = entry.id
         if case .spectrum(let spectrum) = opened, spectrum.choices.contains(where: { $0.id == entry.choice }) {
-            choose(entry.choice, of: spectrum.id)
+            workspace.choose(entry.choice, of: spectrum.id)
         }
         if let facts = entry.facts {
-            setFacts(facts, of: opened.id, authors: SourceFacts.authors(entry.authors, from: facts, to: facts, by: .person))
+            workspace.setFacts(facts, of: opened.id, authors: SourceFacts.authors(entry.authors, from: facts, to: facts, by: .person))
         }
     }
 }

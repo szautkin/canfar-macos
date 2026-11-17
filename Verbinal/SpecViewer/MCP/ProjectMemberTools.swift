@@ -78,7 +78,7 @@ extension AppState {
     /// What `update_project` would change in the project open now, and how
     /// its summary says it; refused as the Project tab refuses.
     private func updateRequest(_ args: ProjectMemberTools.UpdateArgs) async throws -> (request: ProjectMemberTools.UpdateRequest, summary: String) {
-        let store = specViewer.projects
+        let store = projectSession.projects
         guard let open = store.open else { throw ToolFailureReason.notOpen("No project is open: open_project or create_project first") }
         var request = ProjectMemberTools.UpdateRequest(name: open.entry.name, place: open.entry.place)
         var said: [String] = []
@@ -104,13 +104,13 @@ extension AppState {
             kind: "update_project",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                let model = await MainActor.run { self.specViewer }
+                let session = await MainActor.run { self.projectSession }
                 let entry = SpecProjectStore.Entry(name: request.name, place: request.place)
-                guard await MainActor.run(body: { model.projects.open?.entry == entry }) else {
+                guard await MainActor.run(body: { session.projects.open?.entry == entry }) else {
                     throw ProposalApplyError.backendError("The project “\(request.name)” is no longer the one open: nothing was changed")
                 }
-                if let title = request.title { try await model.retitleProject(title, of: entry) }
-                if let notes = request.notes { await model.setProjectNotes(notes, of: entry) }
+                if let title = request.title { try await session.retitleProject(title, of: entry) }
+                if let notes = request.notes { await session.setProjectNotes(notes, of: entry) }
                 return AutoAppliedAck.Extra(note: request.title.map { "Renamed to “\($0)”; its folder stays “\(request.name)”" } ?? "Its notes changed")
             },
             activity: activity),
@@ -137,8 +137,8 @@ extension AppState {
             }
             """#)) { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            let model = await MainActor.run { self.specViewer }
-            guard let project = await MainActor.run(body: { model.projects.open?.project.title }) else {
+            let session = await MainActor.run { self.projectSession }
+            guard let project = await MainActor.run(body: { session.projects.open?.project.title }) else {
                 return .failure(.notOpen("No project is open: open_project or create_project first; open_spectrum opens a file without one"))
             }
             guard args.path != nil || args.downloaded_observation_id != nil else {
@@ -152,31 +152,31 @@ extension AppState {
             } catch { return .failure(.backendError("\(error)")) }
             await MainActor.run { self.navigateTo(.specViewer) }
             if let name = args.missing {
-                guard let entry = await MainActor.run(body: { model.projectMissing.first { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.id == name } }) else {
-                    let missing = await MainActor.run { model.projectMissing.map(\.name) }
+                guard let entry = await MainActor.run(body: { session.projectMissing.first { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.id == name } }) else {
+                    let missing = await MainActor.run { session.projectMissing.map(\.name) }
                     return .failure(.unknownTarget("No member “\(name)” is missing from “\(project)”\(missing.isEmpty ? "" : ": \(missing.joined(separator: ", ")) are")"))
                 }
-                guard await model.locate(entry, at: url) else {
-                    let why = await MainActor.run { model.document.state.problem?.message }
+                guard await session.locate(entry, at: url) else {
+                    let why = await MainActor.run { session.workspace.document.state.problem?.message }
                     return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds nothing Spec Viewer reads"))
                 }
                 return await MainActor.run {
                     self.logSpec("add_to_project", "Found \(entry.name) of the project “\(project)” at \(url.lastPathComponent)")
-                    return .success(SpecProjectTools.listing(model))
+                    return .success(SpecProjectTools.listing(session))
                 }
             }
-            if await MainActor.run(body: { model.isOpen(url) }) {
+            if await MainActor.run(body: { session.workspace.isOpen(url) }) {
                 return .failure(.invalidArgument("\(url.lastPathComponent) is in the project “\(project)” already"))
             }
             if let refused = await self.readRefusal(url, said: SourceFacts()) { return .failure(refused) }
-            guard let item = await model.openItem(url, by: .assistant) else {
-                let why = await MainActor.run { model.document.state.problem?.message }
+            guard let item = await session.workspace.openItem(url, by: .assistant) else {
+                let why = await MainActor.run { session.workspace.document.state.problem?.message }
                 return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
             }
             return await MainActor.run {
                 self.saidAdded(item.id, url.lastPathComponent)
                 self.logSpec("add_to_project", "Added \(url.lastPathComponent) to the project “\(project)”")
-                return .success(SpecProjectTools.listing(model))
+                return .success(SpecProjectTools.listing(session))
             }
         }
     }
@@ -197,28 +197,28 @@ extension AppState {
             """#)) { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
             return await MainActor.run {
-                let model = self.specViewer
-                guard let project = model.projects.open?.project.title else {
+                let session = self.projectSession
+                guard let project = session.projects.open?.project.title else {
                     return .failure(.notOpen("No project is open: there is nothing to remove from"))
                 }
-                if let missing = model.projectMissing.first(where: { $0.name.caseInsensitiveCompare(args.source) == .orderedSame || $0.id == args.source }) {
-                    model.removeMissing(missing)
+                if let missing = session.projectMissing.first(where: { $0.name.caseInsensitiveCompare(args.source) == .orderedSame || $0.id == args.source }) {
+                    session.removeMissing(missing)
                     self.logSpec("remove_from_project", "Took \(missing.name), not on this Mac, out of the project “\(project)”")
-                    return .success(SpecProjectTools.listing(model))
+                    return .success(SpecProjectTools.listing(session))
                 }
                 let found: (id: UUID, title: String)
                 do throws(ToolFailureReason) {
-                    let source = try model.source(named: args.source)
+                    let source = try session.workspace.source(named: args.source)
                     found = (source.id, source.title)
                 } catch {
                     return .failure(error)
                 }
-                guard let removed = model.removeFromProject(found.id) else {
+                guard let removed = session.removeFromProject(found.id) else {
                     return .failure(.unknownTarget("\(found.title) is not in the project “\(project)”"))
                 }
-                model.assistantNote = .init(what: .removed(removed), name: removed.url.lastPathComponent)
+                session.assistantNote = .init(what: .removed(removed), name: removed.url.lastPathComponent)
                 self.logSpec("remove_from_project", "Took \(removed.url.lastPathComponent) out of the project “\(project)”; the file stays")
-                return .success(SpecProjectTools.listing(model))
+                return .success(SpecProjectTools.listing(session))
             }
         }
     }

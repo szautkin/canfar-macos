@@ -61,7 +61,7 @@ extension AppState {
         imageDiscoveryModel = nil
         canfarImagesModel = nil
         storageSync.signedOut()
-        specViewer.projects.signedOut()
+        projectSession.projects.signedOut()
         researchModel.transfer.storage = nil
         researchModel.storageFree = nil
         researchModel.moveTo = nil

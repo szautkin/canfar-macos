@@ -19,10 +19,10 @@ final class AnalysisRunsActionsTests: XCTestCase {
 
     private func project(_ state: AppState, runs ids: [String]) async throws -> String {
         let name = "Runs_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         for (index, id) in ids.enumerated() {
             let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
-                                        cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { id })
+                                        cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { id })
             _ = try await runner.run(AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:\(index)")],
                                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom")))
         }
@@ -47,7 +47,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
         let folder = MacProjectPlace.standard.root.appendingPathComponent(name)
         _ = try await state.exportAnalysisRun(.init(run: "20261109-170000-0001", what: .values, format: "csv", to: .project, place: "mac"))
         _ = try await state.exportAnalysisRun(.init(run: "20261109-170000-0002", what: .values, format: "csv", to: .project, place: "mac"))
-        let read = await state.specViewer.projects.run(id: "20261109-170000-0001")
+        let read = await state.projectSession.projects.run(id: "20261109-170000-0001")
         let shown = try XCTUnwrap(read)
         state.analyses.inspector.show(shown)
 
@@ -57,7 +57,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
         XCTAssertEqual(removal.said, "its folder (its request, spectrum, result and record) and its product")
 
         try await state.deleteAnalysisRun("20261109-170000-0001")
-        XCTAssertEqual(state.specViewer.projects.open?.project.runs.map(\.id), ["20261109-170000-0002"])
+        XCTAssertEqual(state.projectSession.projects.open?.project.runs.map(\.id), ["20261109-170000-0002"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("runs/20261109-170000-0001").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("products/20261109-170000-0001_values.csv").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("runs/20261109-170000-0002/run.json").path))

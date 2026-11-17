@@ -591,7 +591,7 @@ final class AppState {
     /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'. Mac only (D10).
     let specViewer = SpecViewerModel()
     /// Remote Analysis's own state, as it leaves Spec Viewer's model (plan 69).
-    let remoteAnalysis = RemoteAnalysisModel()
+    @ObservationIgnored private(set) lazy var remoteAnalysis = RemoteAnalysisModel(workspace: specViewer)
     /// The analyses (plan 55 tier 2): the one runner, its engines, what is known of compute.
     @ObservationIgnored private(set) lazy var analyses = makeAnalyses()
     #endif

@@ -23,7 +23,7 @@ extension AppState {
             self?.headlessMonitor?.detailPresented = true
         })
         presentations.register(openable: .init(name: "New Project", screen: AppMode.specViewer.rawValue) { [weak self] in
-            self?.specViewer.newProjectPresented = true
+            self?.remoteAnalysis.newProjectPresented = true
         })
         presentations.register(openable: .init(name: "Get Ready for Analyses", screen: AppMode.specViewer.rawValue) { [weak self] in
             self?.remoteAnalysis.getReadyPresented = true

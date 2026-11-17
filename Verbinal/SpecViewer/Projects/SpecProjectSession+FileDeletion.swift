@@ -12,7 +12,7 @@ import VerbinalKit
 /// Remove from Project's. Asked first, naming the other projects that refer
 /// to it; then deleted by its owner, by the owner's rules — Research,
 /// Storage, or, for a file only this Mac has, the Trash.
-extension SpecViewerModel {
+extension SpecProjectSession {
     /// Who deletes a file: the screen that keeps it.
     enum FileOwner: Equatable, Sendable {
         /// A Research record's file, by the record's key.
@@ -35,9 +35,9 @@ extension SpecViewerModel {
 
     /// The source `id`'s file and its identity.
     private func file(of id: UUID) -> (url: URL, identity: String)? {
-        if let source = sources.first(where: { $0.id == id }) { return (source.url, source.identity) }
-        if let image = images.first(where: { $0.id == id }) { return (image.url, image.identity) }
-        if let table = photometry.first(where: { $0.id == id }) { return (table.url, table.identity) }
+        if let source = workspace.sources.first(where: { $0.id == id }) { return (source.url, source.identity) }
+        if let image = workspace.images.first(where: { $0.id == id }) { return (image.url, image.identity) }
+        if let table = workspace.photometry.first(where: { $0.id == id }) { return (table.url, table.identity) }
         return nil
     }
 
@@ -65,7 +65,7 @@ extension SpecViewerModel {
     func trash(_ deletion: FileDeletion) async throws {
         guard case .mac(let url) = deletion.owner else { return }
         try await trashFile(url)
-        if projects.open != nil { removeFromProject(deletion.sourceID) } else { close(deletion.sourceID) }
+        if projects.open != nil { removeFromProject(deletion.sourceID) } else { workspace.close(deletion.sourceID) }
     }
 
     /// The Finder's Trash: put back from there, as any file.

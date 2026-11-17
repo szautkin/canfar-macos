@@ -1,0 +1,49 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import AppKit
+import Foundation
+import Observation
+import VerbinalKit
+
+/// A project at work (plan 67, plan 69): the projects and the one open, and
+/// the workspace it opens into and saves from. The project watches the
+/// workspace through its one `changed` hook; the workspace knows no project.
+@Observable
+@MainActor
+final class SpecProjectSession {
+    /// The projects, and the one open (plan 55 tier 1.3).
+    let projects: SpecProjectStore
+    /// The spectra the open project's sources are opened into, and saved from.
+    let workspace: SpecViewerModel
+    /// The tile whose side pane shows the project: an empty project shows itself there.
+    @ObservationIgnored weak var tile: RemoteAnalysisModel?
+    /// Sources of the open project this Mac could not open: kept in it.
+    var projectMissing: [SpecProject.Source] = []
+    /// A file another screen would add to the open project: the person is
+    /// asked first (plan 67 4b decision 3).
+    var pendingAdd: PendingAdd?
+    /// What Delete Project… would remove, while the person is asked (plan 67 D2).
+    var deletionAsked: SpecProjectStore.Deletion?
+    /// A file's Delete…, while the person is asked: who deletes it, and the other projects that refer to it.
+    var fileDeletionAsked: FileDeletion?
+    /// Sends a file to the Trash: the Finder's, or a test's own.
+    @ObservationIgnored var trashFile: @MainActor (URL) async throws -> Void = { try await SpecProjectSession.moveToTrash($0) }
+    /// The last source an assistant added to the open project or took out
+    /// of it: the bar says so, with the way back.
+    var assistantNote: AssistantNote?
+    /// Each source's id in the open project.
+    @ObservationIgnored var projectSourceIDs: [SpecSource.ID: String] = [:]
+    /// The save waiting for the edits to settle; a project being opened is not saved.
+    @ObservationIgnored var projectSave: Task<Void, Never>?
+    @ObservationIgnored var loadingProject = false
+
+    init(projects: SpecProjectStore, workspace: SpecViewerModel) {
+        self.projects = projects
+        self.workspace = workspace
+        workspace.changed = { [weak self] in self?.projectMayHaveChanged() }
+    }
+}

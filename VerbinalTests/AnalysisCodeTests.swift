@@ -105,10 +105,10 @@ final class AnalysisCodeTests: XCTestCase {
         }
 
         let name = "Code_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let made = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
-                                  cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261109-130000-0001" })
+                                  cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261109-130000-0001" })
         _ = try await made.run(AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:a")],
                                                band: .init(lower: 6550, upper: 6575, unit: "Angstrom")))
         let code = try await state.analysisCodeAnswer(.init(analysis: fit.id, run: "20261109-130000-0001"))

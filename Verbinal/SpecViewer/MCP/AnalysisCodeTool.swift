@@ -80,10 +80,10 @@ extension AppState {
             throw ToolFailureReason.invalidArgument("\(args.analysis) runs on this Mac: its code is Verbinal's own, in Swift.")
         }
         if let runID = args.run {
-            guard specViewer.projects.open != nil else {
+            guard projectSession.projects.open != nil else {
                 throw ToolFailureReason.notOpen("No project is open: a run is read from the open one (list_projects).")
             }
-            guard specViewer.projects.open?.project.runs.contains(where: { $0.id == runID && $0.analysis == args.analysis }) == true else {
+            guard projectSession.projects.open?.project.runs.contains(where: { $0.id == runID && $0.analysis == args.analysis }) == true else {
                 throw ToolFailureReason.invalidArgument("No run \(runID) of \(args.analysis) in the open project: list_analysis_runs lists them.")
             }
         }

@@ -37,22 +37,22 @@ final class SpecTargetSizeTests: XCTestCase {
         try state.marks.add(line, to: target)
         defer { try? state.marks.remove("targets-1", from: target) }
         let name = "Targets_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
-                                    cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261112-140000-0001" })
+                                    cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261112-140000-0001" })
         _ = try await runner.run(AnalysisRequest(analysis: SpectrumAnalyses.fitLineProfile.id,
                                                  inputs: [.init(identity: url.path, name: "vega.csv", checksum: "sha256:a")],
                                                  band: .init(lower: 6550, upper: 6650, unit: "Angstrom")))
         // A member not on this Mac, with its Locate…; and the Project tab (plan 67 4b).
-        state.specViewer.projectMissing = [SpecProject.Source(id: "gone", identity: "/nowhere/gone.csv", name: "gone.csv", choice: "")]
+        state.projectSession.projectMissing = [SpecProject.Source(id: "gone", identity: "/nowhere/gone.csv", name: "gone.csv", choice: "")]
         let added = try XCTUnwrap(state.specViewer.sources.first)
-        state.specViewer.assistantNote = .init(what: .added(added.id), name: "vega.csv")
+        state.projectSession.assistantNote = .init(what: .added(added.id), name: "vega.csv")
         var problems: [String] = []
-        let views: [(SpecViewerModel.DetailPane, AnalysisInspectorModel.Part?)] = [(.spectrum, nil), (.analyses, .analysis), (.analyses, .runs),
+        let views: [(RemoteAnalysisModel.DetailPane, AnalysisInspectorModel.Part?)] = [(.spectrum, nil), (.analyses, .analysis), (.analyses, .runs),
                                                                                    (.project, nil)]
         for (pane, part) in views {
-            state.specViewer.detailPane = pane
+            state.remoteAnalysis.detailPane = pane
             if let part { state.analyses.inspector.part = part }
             if pane == .analyses { state.analyses.inspector.chosen = SpectrumAnalyses.normalizeContinuum.id }
             let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1162, height: 878), styleMask: [.titled],
@@ -83,12 +83,12 @@ final class SpecTargetSizeTests: XCTestCase {
         let state = AppState()
         state.currentMode = .specViewer
         let name = "Empty_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac, adding: false)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: false)
         defer {
-            state.specViewer.closeProject()
+            state.projectSession.closeProject()
             try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name))
         }
-        XCTAssertEqual(state.specViewer.detailPane, .project)
+        XCTAssertEqual(state.remoteAnalysis.detailPane, .project)
         let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1162, height: 878), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -125,7 +125,7 @@ final class SpecTargetSizeTests: XCTestCase {
         try Data(text.utf8).write(to: url)
         _ = await state.specViewer.open(url)
         state.specViewer.display.band = 6550...6650
-        state.specViewer.detailPane = .analyses
+        state.remoteAnalysis.detailPane = .analyses
         state.analyses.inspector.chosen = SpectrumAnalyses.fitLineProfile.id
         for width in [900.0, 1162, 1400] {
             let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: width, height: 878), styleMask: [.titled],

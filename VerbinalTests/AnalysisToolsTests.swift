@@ -141,25 +141,25 @@ final class AnalysisToolsTests: XCTestCase {
         let url = try spectrumFile()
         let opened = await viewer.open(url)
         _ = try XCTUnwrap(opened)
-        XCTAssertNil(viewer.projects.open)
-        XCTAssertEqual(AnalysisInspector.missing(normalize, viewer, state.analyses.inspector, [:]),
+        XCTAssertNil(state.projectSession.projects.open)
+        XCTAssertEqual(AnalysisInspector.missing(normalize, viewer, state.analyses.inspector, [:], projects: state.projectSession.projects),
                        "Create or open a project to keep this run in.")
-        let before = viewer.projects.entries.count
+        let before = state.projectSession.projects.entries.count
         do {
             _ = try await state.prepareAnalysis(normalize, [:])
             XCTFail("refused: no project open")
         } catch let failure as ToolFailureReason {
             XCTAssertTrue(failure.message.hasPrefix("No project is open: a run is kept in one"), failure.message)
         }
-        XCTAssertNil(viewer.projects.open, "none was made")
-        XCTAssertEqual(viewer.projects.entries.count, before)
+        XCTAssertNil(state.projectSession.projects.open, "none was made")
+        XCTAssertEqual(state.projectSession.projects.entries.count, before)
 
         // A project that holds it, closed: the refusal names it.
         let name = "Halpha-\(UUID().uuidString.prefix(6))"
-        try await viewer.createProject(named: name, in: .mac, adding: true)
-        let entry = try XCTUnwrap(viewer.projects.open?.entry)
-        viewer.closeProject()
-        defer { try? FileManager.default.removeItem(atPath: (viewer.projects.location(of: entry) as NSString).deletingLastPathComponent) }
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
+        let entry = try XCTUnwrap(state.projectSession.projects.open?.entry)
+        state.projectSession.closeProject()
+        defer { try? FileManager.default.removeItem(atPath: (state.projectSession.projects.location(of: entry) as NSString).deletingLastPathComponent) }
         let reopened = await viewer.open(url)   // closing the project closed its spectra
         _ = try XCTUnwrap(reopened)
         do {
@@ -170,8 +170,8 @@ final class AnalysisToolsTests: XCTestCase {
         }
 
         // Opened, with its spectrum, the form has nothing more to ask.
-        _ = try await viewer.openProject(entry) { _ in url }
-        XCTAssertNil(AnalysisInspector.missing(normalize, viewer, state.analyses.inspector, [:]))
+        _ = try await state.projectSession.openProject(entry) { _ in url }
+        XCTAssertNil(AnalysisInspector.missing(normalize, viewer, state.analyses.inspector, [:], projects: state.projectSession.projects))
     }
 
     /// QA 2026-11-14: a check that already says what its call refuses is not
@@ -222,10 +222,10 @@ final class AnalysisToolsTests: XCTestCase {
     func testTheProjectsRunsAreListedAndOneIsReadWhole() async throws {
         let state = AppState()
         let name = "Runs_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
-                                    cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261109-120000-0001" })
+                                    cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261109-120000-0001" })
         let source = AnalysisInput(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:a")
         let outcome = try await runner.run(AnalysisRequest(analysis: fit.id, inputs: [source],
                                                            band: .init(lower: 6550, upper: 6575, unit: "Angstrom")))

@@ -18,14 +18,16 @@ struct SpecViewerRootView: View {
     @State private var confirmingCopy = false
     @State private var confirmingRemoval = false
     private var model: SpecViewerModel { appState.specViewer }
+    /// The project at work, which the panes and the bar show (plan 69: Remote Analysis's).
+    private var session: SpecProjectSession { appState.projectSession }
 
     var body: some View {
         Group {
             // A project open shows its layout, even empty, to add to (plan 67 4b).
-            if model.showsLayout {
+            if session.showsLayout {
                 HSplitView {
-                    SpecSourcesList(model: model, problem: projectProblem, actions: projectActions,
-                                    list: SpecProjectListActions(model: model, undo: undoManager))
+                    SpecSourcesList(model: model, session: session, problem: projectProblem, actions: projectActions,
+                                    list: SpecProjectListActions(session: session, undo: undoManager))
                         .frame(minWidth: 170, idealWidth: 210, maxWidth: 300)
                     plotPane
                         .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
@@ -44,13 +46,13 @@ struct SpecViewerRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { problemBanner }
-        .uiPresented("Add to the Project?", .confirmation, item: Bindable(model).pendingAdd)
+        .uiPresented("Add to the Project?", .confirmation, item: Bindable(session).pendingAdd)
         // The question each button answers is the one shown (`presenting`): the dialog's dismissal clears
         // what is asked before a button's action runs — Add found nothing to add (seen live, 2026-11-13).
-        .confirmationDialog(addQuestion, isPresented: Binding(get: { model.pendingAdd != nil }, set: { if !$0 { model.cancelAdd() } }),
-                            titleVisibility: .visible, presenting: model.pendingAdd) { pending in
-            Button("Add") { Task { await model.confirm(pending) } }
-            Button("Cancel", role: .cancel) { model.cancelAdd() }
+        .confirmationDialog(addQuestion, isPresented: Binding(get: { session.pendingAdd != nil }, set: { if !$0 { session.cancelAdd() } }),
+                            titleVisibility: .visible, presenting: session.pendingAdd) { pending in
+            Button("Add") { Task { await session.confirm(pending) } }
+            Button("Cancel", role: .cancel) { session.cancelAdd() }
         } message: { _ in
             Text("The project refers to the file where it is: nothing is moved or copied.")
         }
@@ -70,35 +72,35 @@ struct SpecViewerRootView: View {
                 AnalysisExportView(run: run, descriptor: descriptor) { appState.analyses.inspector.exporting = nil }
             }
         }
-        .uiPresented("New Project", .sheet, isPresented: Bindable(model).newProjectPresented)
-        .sheet(isPresented: Bindable(model).newProjectPresented) { SpecNewProjectSheet(model: model) { model.newProjectPresented = false } }
+        .uiPresented("New Project", .sheet, isPresented: Bindable(appState.remoteAnalysis).newProjectPresented)
+        .sheet(isPresented: Bindable(appState.remoteAnalysis).newProjectPresented) { SpecNewProjectSheet(session: session) { appState.remoteAnalysis.newProjectPresented = false } }
         .uiPresented("Copy the Project to Your CANFAR Storage?", .confirmation, isPresented: $confirmingCopy)
         .confirmationDialog(String(localized: "Copy the Project to Your CANFAR Storage?"), isPresented: $confirmingCopy) {
-            Button("Copy") { projectTask { try await model.copyProjectToStorage($0) } }
+            Button("Copy") { projectTask { try await session.copyProjectToStorage($0) } }
         } message: {
-            Text("It is copied to \(StorageProjectPlace.folder)/\(SpecProjectStore.keptName(model.projects.open?.entry.name ?? ""))/ and opened from there, on any Mac you sign in on. The copy on this Mac stays until you remove it.")
+            Text("It is copied to \(StorageProjectPlace.folder)/\(SpecProjectStore.keptName(session.projects.open?.entry.name ?? ""))/ and opened from there, on any Mac you sign in on. The copy on this Mac stays until you remove it.")
         }
-        .uiPresented("Delete the Project?", .confirmation, item: Bindable(model).deletionAsked)
-        .confirmationDialog(model.deletionAsked.map { String(localized: "Delete the Project “\($0.title)”?") } ?? "",
-                            isPresented: Binding(get: { model.deletionAsked != nil }, set: { if !$0 { model.deletionAsked = nil } }),
-                            titleVisibility: .visible, presenting: model.deletionAsked) { deletion in
+        .uiPresented("Delete the Project?", .confirmation, item: Bindable(session).deletionAsked)
+        .confirmationDialog(session.deletionAsked.map { String(localized: "Delete the Project “\($0.title)”?") } ?? "",
+                            isPresented: Binding(get: { session.deletionAsked != nil }, set: { if !$0 { session.deletionAsked = nil } }),
+                            titleVisibility: .visible, presenting: session.deletionAsked) { deletion in
             Button(deletion.runs == 0 ? String(localized: "Delete Project") : String(localized: "Delete Project and Its Runs"), role: .destructive) {
                 Task {
-                    do { try await model.deleteProject(deletion.entry) } catch { projectProblem = Problem(error).message }
+                    do { try await session.deleteProject(deletion.entry) } catch { projectProblem = Problem(error).message }
                 }
             }
         } message: { deletion in
             Text(Self.deletionSaid(deletion))
         }
-        .uiPresented("Delete the File?", .confirmation, item: Bindable(model).fileDeletionAsked)
-        .confirmationDialog(model.fileDeletionAsked.map { String(localized: "Delete \($0.name)?") } ?? "",
-                            isPresented: Binding(get: { model.fileDeletionAsked != nil }, set: { if !$0 { model.fileDeletionAsked = nil } }),
-                            titleVisibility: .visible, presenting: model.fileDeletionAsked) { deletion in
+        .uiPresented("Delete the File?", .confirmation, item: Bindable(session).fileDeletionAsked)
+        .confirmationDialog(session.fileDeletionAsked.map { String(localized: "Delete \($0.name)?") } ?? "",
+                            isPresented: Binding(get: { session.fileDeletionAsked != nil }, set: { if !$0 { session.fileDeletionAsked = nil } }),
+                            titleVisibility: .visible, presenting: session.fileDeletionAsked) { deletion in
             switch deletion.owner {
             case .mac:
                 Button("Move to Trash", role: .destructive) {
                     Task {
-                        do { try await model.trash(deletion) } catch { projectProblem = Problem(error).message }
+                        do { try await session.trash(deletion) } catch { projectProblem = Problem(error).message }
                     }
                 }
             case .research(let key):
@@ -114,8 +116,8 @@ struct SpecViewerRootView: View {
             Button("Remove", role: .destructive) {
                 // The copy's own name: one named before names were kept as storage takes them differs.
                 projectTask { _ in
-                    guard let copy = model.projects.macCopyOfOpen else { return }
-                    try await model.projects.removeFromMac(copy.name)
+                    guard let copy = session.projects.macCopyOfOpen else { return }
+                    try await session.projects.removeFromMac(copy.name)
                 }
             }
         } message: {
@@ -200,11 +202,11 @@ struct SpecViewerRootView: View {
     /// the Inspector, the CANFAR chip at its top (plan 55 2.4, 2.6).
     private var detail: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Picker("Side pane", selection: Bindable(model).detailPane) {
-                Text("Source").tag(SpecViewerModel.DetailPane.spectrum)
-                Text("Analyses").tag(SpecViewerModel.DetailPane.analyses)
-                if model.projects.open != nil {
-                    Text("Project").tag(SpecViewerModel.DetailPane.project)
+            Picker("Side pane", selection: Bindable(appState.remoteAnalysis).detailPane) {
+                Text("Source").tag(RemoteAnalysisModel.DetailPane.spectrum)
+                Text("Analyses").tag(RemoteAnalysisModel.DetailPane.analyses)
+                if session.projects.open != nil {
+                    Text("Project").tag(RemoteAnalysisModel.DetailPane.project)
                 }
             }
             .pickerStyle(.segmented)
@@ -212,12 +214,12 @@ struct SpecViewerRootView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .pointable("spec.detailPane")
-            if model.detailPane == .analyses {
+            if appState.remoteAnalysis.detailPane == .analyses {
                 CanfarChip { appState.remoteAnalysis.getReadyPresented = true }
                     .padding(.horizontal, 10)
                 AnalysisInspector()
-            } else if model.detailPane == .project {
-                SpecProjectPane(model: model, delete: projectActions.delete)
+            } else if appState.remoteAnalysis.detailPane == .project {
+                SpecProjectPane(session: session, delete: projectActions.delete)
             } else if let image = model.selectedImage {
                 SpecItemFacts.image(image)
             } else if let photometry = model.selectedPhotometry {
@@ -245,7 +247,7 @@ struct SpecViewerRootView: View {
 
     /// What another screen would add to the project open, asked (plan 67 4b decision 3).
     private var addQuestion: String {
-        guard let pending = model.pendingAdd, let open = model.projects.open else { return "" }
+        guard let pending = session.pendingAdd, let open = session.projects.open else { return "" }
         return String(localized: "Add \(pending.name) to “\(open.project.title)”?")
     }
 
@@ -253,7 +255,7 @@ struct SpecViewerRootView: View {
     private var marks: SpecMarkActions { SpecMarkActions(marks: appState.marks, viewer: model, undo: undoManager) }
 
     private var projectActions: SpecProjectActions {
-        SpecProjectActions(new: { model.newProjectPresented = true }, open: { openProject($0) },
+        SpecProjectActions(new: { appState.remoteAnalysis.newProjectPresented = true }, open: { openProject($0) },
                            copyToStorage: { confirmingCopy = true }, removeMacCopy: { confirmingRemoval = true },
                            delete: { askToDeleteProject() })
     }
@@ -263,7 +265,7 @@ struct SpecViewerRootView: View {
     private func askToDeleteProject() {
         projectProblem = nil
         Task {
-            do { try await model.askToDeleteProject() } catch { projectProblem = Problem(error).message }
+            do { try await session.askToDeleteProject() } catch { projectProblem = Problem(error).message }
         }
     }
 
@@ -279,7 +281,7 @@ struct SpecViewerRootView: View {
     }
 
     /// Who deletes a file, and which other projects refer to it (plan 67 D2).
-    private static func fileDeletionSaid(_ deletion: SpecViewerModel.FileDeletion) -> String {
+    private static func fileDeletionSaid(_ deletion: SpecProjectSession.FileDeletion) -> String {
         let who: String = switch deletion.owner {
         case .mac: String(localized: "Only this Mac has it: it goes to the Trash, and out of this project.")
         case .research: String(localized: "Research keeps it: it is deleted there, by Research's rules — never its last copy without asking.")
@@ -292,7 +294,7 @@ struct SpecViewerRootView: View {
 
     /// `work` on the open project's name; what went wrong, said in the bar.
     private func projectTask(_ work: @escaping (String) async throws -> Void) {
-        guard let name = model.projects.open?.entry.name else { return }
+        guard let name = session.projects.open?.entry.name else { return }
         projectProblem = nil
         Task {
             do { try await work(name) } catch { projectProblem = Problem(error).message }
@@ -304,7 +306,7 @@ struct SpecViewerRootView: View {
         projectProblem = nil
         Task {
             do {
-                try await model.openProject(entry) { await appState.locate($0) }
+                try await session.openProject(entry) { await appState.locate($0) }
             } catch {
                 projectProblem = Problem(error).message
             }
@@ -317,7 +319,7 @@ struct SpecViewerRootView: View {
     private var emptyState: some View {
         VStack(spacing: 0) {
             if projectProblem != nil {
-                SpecProjectBar(model: model, problem: projectProblem, actions: projectActions)
+                SpecProjectBar(session: session, problem: projectProblem, actions: projectActions)
                     .frame(maxWidth: 420)
                 Divider()
             }
@@ -325,10 +327,10 @@ struct SpecViewerRootView: View {
                              message: "Open or drop a spectrum — a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table — or, for the analyses, an image or photometry.",
                              recents: model.recentFiles, openRecent: { model.openRecent($0) }) {
                 HStack(spacing: 10) {
-                    Button("New Project…") { model.newProjectPresented = true }
+                    Button("New Project…") { appState.remoteAnalysis.newProjectPresented = true }
                         .buttonStyle(.borderedProminent)
                         .pointable("spec.newProject", opens: "New Project")
-                    SpecOpenProjectMenu(model: model, open: { openProject($0) })
+                    SpecOpenProjectMenu(session: session, open: { openProject($0) })
                         .fixedSize()
                         .pointable("spec.emptyProjectMenu")
                     Button("Open…") { Task { await model.openWithPicker() } }
@@ -373,13 +375,14 @@ struct SpecViewerRootView: View {
 /// one selected is shown.
 private struct SpecSourcesList: View {
     @Bindable var model: SpecViewerModel
+    let session: SpecProjectSession
     let problem: String?
     let actions: SpecProjectActions
     let list: SpecProjectListActions
 
     var body: some View {
         VStack(spacing: 0) {
-            SpecProjectBar(model: model, problem: problem, actions: actions)
+            SpecProjectBar(session: session, problem: problem, actions: actions)
             Divider()
             List(selection: $model.selectedID) {
                 if !model.sources.isEmpty {
@@ -409,9 +412,9 @@ private struct SpecSourcesList: View {
                         Self.header("Photometry")
                     }
                 }
-                if !model.projectMissing.isEmpty {
+                if !session.projectMissing.isEmpty {
                     Section {
-                        ForEach(model.projectMissing) { entry in missingRow(entry) }
+                        ForEach(session.projectMissing) { entry in missingRow(entry) }
                     } header: {
                         Self.header("Not on This Mac")
                     }
@@ -420,7 +423,7 @@ private struct SpecSourcesList: View {
             .listStyle(.sidebar)
             Divider()
             HStack {
-                if model.projects.open != nil {
+                if session.projects.open != nil {
                     // Bordered, at the regular size: a borderless pull-down is 16 points high whatever its frame (plan 59 3.4).
                     SpecAddSourceMenu()
                         .menuStyle(.button)
@@ -480,11 +483,11 @@ private struct SpecSourcesList: View {
         .help(file.lastPathComponent)
         .tag(id)
         .contextMenu {
-            if model.projects.open != nil {
+            if session.projects.open != nil {
                 Button("Remove from Project") { list.remove(id) }
                 // Its own action, apart, with its words (D2): the file itself, by its owner.
                 Divider()
-                Button("Delete…", role: .destructive) { Task { await model.askToDeleteFile(id) } }
+                Button("Delete…", role: .destructive) { Task { await session.askToDeleteFile(id) } }
             } else {
                 Button("Close") { model.close(id) }
             }

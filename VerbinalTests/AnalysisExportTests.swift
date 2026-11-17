@@ -19,10 +19,10 @@ final class AnalysisExportTests: XCTestCase {
 
     private func project(_ state: AppState) async throws -> (name: String, run: AnalysisRun) {
         let name = "Export_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         let engine = FixtureEngine(kind: .canfar)
         let runner = AnalysisRunner(catalog: .standard, engines: [engine],
-                                    cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261109-150000-0001" })
+                                    cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261109-150000-0001" })
         let outcome = try await runner.run(AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:a")],
                                                            band: .init(lower: 6550, upper: 6575, unit: "Angstrom")))
         return (name, outcome.run)

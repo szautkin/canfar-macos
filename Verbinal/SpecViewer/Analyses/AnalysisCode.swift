@@ -108,7 +108,7 @@ extension AppState {
     func analysisCode(_ analysis: String, run given: AnalysisRun? = nil, runID: String? = nil) async -> AnalysisCode? {
         guard let descriptor = analyses.runner.catalog[analysis], descriptor.engine.kind == .canfar,
               let package = AnalysisPackage.bundled() else { return nil }
-        let projects = specViewer.projects
+        let projects = projectSession.projects
         var run = given
         if run == nil, let runID { run = await projects.run(id: runID) }
         let kept = run.flatMap { found in projects.open?.project.runs.contains { $0.id == found.id } == true ? projects.open?.entry : nil }

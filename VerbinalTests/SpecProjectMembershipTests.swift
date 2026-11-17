@@ -29,8 +29,9 @@ final class SpecProjectMembershipTests: XCTestCase {
         SpecProjectStore(mac: MacProjectPlace(root: folder.appendingPathComponent("mac")), persistence: nil)
     }
 
-    private func viewer(_ store: SpecProjectStore) -> SpecViewerModel {
-        SpecViewerModel(identity: { FileIdentity.key($0) }, projects: store)
+    /// Remote Analysis over a workspace of its own, its projects in `store`.
+    private func remote(_ store: SpecProjectStore) -> RemoteAnalysisModel {
+        RemoteAnalysisModel(workspace: SpecViewerModel(identity: { FileIdentity.key($0) }), projects: store)
     }
 
     private func spectrumFile(_ name: String, in sub: String? = nil) throws -> URL {
@@ -45,8 +46,8 @@ final class SpecProjectMembershipTests: XCTestCase {
     }
 
     /// The project's entries as the viewer would save them now.
-    private func members(_ model: SpecViewerModel) throws -> [SpecProject.Source] {
-        model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources
+    private func members(_ session: SpecProjectSession) throws -> [SpecProject.Source] {
+        session.projectSnapshot(of: try XCTUnwrap(session.projects.open?.project)).sources
     }
 
     private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
@@ -63,14 +64,16 @@ final class SpecProjectMembershipTests: XCTestCase {
     /// Plan 67 4b: a project open shows the main layout, even with nothing
     /// in it yet; the start screen is for no project and nothing open.
     func testAProjectOpenShowsTheLayoutEvenEmpty() async throws {
-        let model = viewer(store())
-        XCTAssertFalse(model.showsLayout, "no project, nothing open: the start screen")
-        try await model.createProject(named: "Empty", in: .mac, adding: false)
+        let tile = remote(store())
+        let session = tile.session
+        let model = tile.session.workspace
+        XCTAssertFalse(session.showsLayout, "no project, nothing open: the start screen")
+        try await session.createProject(named: "Empty", in: .mac, adding: false)
         XCTAssertTrue(model.isEmpty)
-        XCTAssertTrue(model.showsLayout, "its layout, to add to")
-        XCTAssertEqual(model.detailPane, .project, "an empty project shows itself in the side pane")
-        model.closeProject()
-        XCTAssertFalse(model.showsLayout)
+        XCTAssertTrue(session.showsLayout, "its layout, to add to")
+        XCTAssertEqual(tile.detailPane, .project, "an empty project shows itself in the side pane")
+        session.closeProject()
+        XCTAssertFalse(session.showsLayout)
     }
 
     /// "Remove from Project" takes the reference out and never the file;
@@ -78,25 +81,27 @@ final class SpecProjectMembershipTests: XCTestCase {
     /// was said of it — not a new one.
     func testRemovingFromAProjectKeepsTheFileAndUndoPutsTheSameEntryBack() async throws {
         let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
-        let model = viewer(store())
+        let tile = remote(store())
+        let session = tile.session
+        let model = tile.session.workspace
         _ = await model.open(a)
         let openedB = await model.open(b)
         let bID = try XCTUnwrap(openedB?.id)
         model.setFacts(SourceFacts(medium: .air), of: bID)
-        try await model.createProject(named: "Two stars", in: .mac, adding: true)
-        let entryB = try XCTUnwrap(try members(model).first { $0.name == "b.csv" })
+        try await session.createProject(named: "Two stars", in: .mac, adding: true)
+        let entryB = try XCTUnwrap(try members(session).first { $0.name == "b.csv" })
 
-        let removed = try XCTUnwrap(model.removeFromProject(bID))
+        let removed = try XCTUnwrap(session.removeFromProject(bID))
         XCTAssertTrue(FileManager.default.fileExists(atPath: b.path), "the file stays")
         XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"])
-        XCTAssertEqual(try members(model).map(\.name), ["a.csv"], "out of the project")
+        XCTAssertEqual(try members(session).map(\.name), ["a.csv"], "out of the project")
 
-        await model.restore(removed)
-        let back = try members(model).first { $0.name == "b.csv" }
+        await session.restore(removed)
+        let back = try members(session).first { $0.name == "b.csv" }
         XCTAssertEqual(back?.id, entryB.id, "the same entry, not a new one")
         XCTAssertEqual(back?.facts, SourceFacts(medium: .air), "what was said of it, back with it")
         XCTAssertEqual(model.selected?.url.lastPathComponent, "b.csv", "shown again")
-        XCTAssertTrue(model.showsLayout)
+        XCTAssertTrue(session.showsLayout)
     }
 
     /// 4b decision 1: a new project starts empty. What is open goes in only
@@ -104,19 +109,21 @@ final class SpecProjectMembershipTests: XCTestCase {
     func testANewProjectTakesWhatIsOpenOnlyWhenThePersonSaysSo() async throws {
         let a = try spectrumFile("a.csv")
         let store = store()
-        let model = viewer(store)
+        let tile = remote(store)
+        let session = tile.session
+        let model = tile.session.workspace
         _ = await model.open(a)
-        try await model.createProject(named: "Empty start", in: .mac, adding: false)
+        try await session.createProject(named: "Empty start", in: .mac, adding: false)
         XCTAssertTrue(model.isEmpty, "the quick look closed: it starts empty")
         XCTAssertEqual(store.open?.project.sources, [])
-        XCTAssertEqual(try members(model), [])
+        XCTAssertEqual(try members(session), [])
         XCTAssertTrue(FileManager.default.fileExists(atPath: a.path), "its file where it was")
 
-        model.closeProject()
+        session.closeProject()
         _ = await model.open(a)
-        try await model.createProject(named: "With a", in: .mac, adding: true)
+        try await session.createProject(named: "With a", in: .mac, adding: true)
         XCTAssertEqual(store.open?.project.sources.map(\.name), ["a.csv"], "added, as the person said")
-        XCTAssertEqual(model.detailPane, .spectrum, "a project with something in it shows it")
+        XCTAssertEqual(tile.detailPane, .spectrum, "a project with something in it shows it")
     }
 
     /// 4b decision 3: opened from another screen — Research, Search, Storage,
@@ -125,29 +132,30 @@ final class SpecProjectMembershipTests: XCTestCase {
     func testOpeningFromAnotherScreenWhileAProjectIsOpenAsksFirst() async throws {
         let state = AppState()
         let model = state.specViewer
+        let session = state.projectSession
         let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
         await state.openInSpecViewer(a).value
         XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"], "no project: opened at once")
-        XCTAssertNil(model.pendingAdd)
+        XCTAssertNil(session.pendingAdd)
 
-        try await model.createProject(named: "Asks \(UUID().uuidString.prefix(6))", in: .mac, adding: true)
-        defer { model.closeProject() }
+        try await session.createProject(named: "Asks \(UUID().uuidString.prefix(6))", in: .mac, adding: true)
+        defer { session.closeProject() }
         await state.openInSpecViewer(b).value
-        XCTAssertEqual(model.pendingAdd?.name, "b.csv", "asked first")
+        XCTAssertEqual(session.pendingAdd?.name, "b.csv", "asked first")
         XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"], "nothing goes in unasked")
         XCTAssertEqual(state.currentMode, .specViewer, "asked where the person sees it")
-        model.cancelAdd()
-        XCTAssertNil(model.pendingAdd)
-        XCTAssertEqual(try members(model).map(\.name), ["a.csv"])
+        session.cancelAdd()
+        XCTAssertNil(session.pendingAdd)
+        XCTAssertEqual(try members(session).map(\.name), ["a.csv"])
 
         await state.openInSpecViewer(b).value
-        await model.confirmAdd()
-        XCTAssertNil(model.pendingAdd)
-        XCTAssertEqual(try members(model).map(\.name), ["a.csv", "b.csv"], "added, as the person said")
+        await session.confirmAdd()
+        XCTAssertNil(session.pendingAdd)
+        XCTAssertEqual(try members(session).map(\.name), ["a.csv", "b.csv"], "added, as the person said")
         XCTAssertEqual(model.selected?.url.lastPathComponent, "b.csv")
 
         await state.openInSpecViewer(a).value
-        XCTAssertNil(model.pendingAdd, "one in the project already is shown, not asked about")
+        XCTAssertNil(session.pendingAdd, "one in the project already is shown, not asked about")
         XCTAssertEqual(model.selected?.url.lastPathComponent, "a.csv")
     }
 
@@ -158,25 +166,27 @@ final class SpecProjectMembershipTests: XCTestCase {
     /// a viewer change saved after never takes either back.
     func testATitleAndNotesAreTheProjectsOwnAndItsFolderStays() async throws {
         let store = store()
-        let model = viewer(store)
-        try await model.createProject(named: "First", in: .mac, adding: false)
-        model.closeProject()
-        try await model.createProject(named: "Second", in: .mac, adding: false)
+        let tile = remote(store)
+        let session = tile.session
+        let model = tile.session.workspace
+        try await session.createProject(named: "First", in: .mac, adding: false)
+        session.closeProject()
+        try await session.createProject(named: "Second", in: .mac, adding: false)
 
         // A viewer change waiting to be saved while the title changes.
         model.display.redshift = 0.2
-        try await model.retitleProject("Second, CO 2–1")
+        try await session.retitleProject("Second, CO 2–1")
         XCTAssertEqual(store.open?.project.title, "Second, CO 2–1")
         XCTAssertEqual(store.open?.entry.name, "Second", "D1: the folder stays as made")
         do {
-            try await model.retitleProject("first")
+            try await session.retitleProject("first")
             XCTFail("D6: one title, one project")
         } catch {
             XCTAssertTrue(Problem(error).message.contains("Name it “first "), Problem(error).message)
         }
         XCTAssertEqual(store.open?.project.title, "Second, CO 2–1", "unchanged")
-        try await model.retitleProject("second, co 2–1")
-        await model.setProjectNotes("Observed in 2024, CO 2–1.")
+        try await session.retitleProject("second, co 2–1")
+        await session.setProjectNotes("Observed in 2024, CO 2–1.")
 
         var saved = await store.file(of: .init(name: "Second", place: .mac))
         for _ in 0..<60 where saved?.project.view.redshift != 0.2 {
@@ -202,7 +212,7 @@ final class SpecProjectMembershipTests: XCTestCase {
 
         await store.refresh()
         XCTAssertEqual(store.title(of: .init(name: "First", place: .mac)), "First", "Open Project names projects by their titles")
-        model.closeProject()
+        session.closeProject()
         XCTAssertEqual(store.title(of: .init(name: "Second", place: .mac)), "Merged from the laptop")
     }
 
@@ -213,36 +223,38 @@ final class SpecProjectMembershipTests: XCTestCase {
     func testAMemberNotFoundIsLocatedAsTheSameEntry() async throws {
         let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
         let store = store()
-        let model = viewer(store)
+        let tile = remote(store)
+        let session = tile.session
+        let model = tile.session.workspace
         _ = await model.open(a)
         let openedB = await model.open(b)
         model.setFacts(SourceFacts(medium: .air), of: try XCTUnwrap(openedB?.id))
-        try await model.createProject(named: "Moved", in: .mac, adding: true)
-        let entryB = try XCTUnwrap(try members(model).first { $0.name == "b.csv" })
-        model.closeProject()
+        try await session.createProject(named: "Moved", in: .mac, adding: true)
+        let entryB = try XCTUnwrap(try members(session).first { $0.name == "b.csv" })
+        session.closeProject()
 
         let moved = try spectrumFile("b.csv", in: "elsewhere")
         try FileManager.default.removeItem(at: b)
-        _ = try await model.openProject(.init(name: "Moved", place: .mac)) { source in
+        _ = try await session.openProject(.init(name: "Moved", place: .mac)) { source in
             let url = URL(fileURLWithPath: source.identity)
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
-        let missing = try XCTUnwrap(model.projectMissing.first)
+        let missing = try XCTUnwrap(session.projectMissing.first)
         XCTAssertEqual(missing.id, entryB.id)
 
         let unreadable = folder.appendingPathComponent("nothing.csv")
         try Data("not a table".utf8).write(to: unreadable)
-        let refused = await model.locate(missing, at: unreadable)
+        let refused = await session.locate(missing, at: unreadable)
         XCTAssertFalse(refused)
-        XCTAssertEqual(model.projectMissing.map(\.id), [entryB.id], "still missing")
+        XCTAssertEqual(session.projectMissing.map(\.id), [entryB.id], "still missing")
 
-        let found = await model.locate(missing, at: moved)
+        let found = await session.locate(missing, at: moved)
         XCTAssertTrue(found)
-        XCTAssertEqual(model.projectMissing, [])
-        let back = try XCTUnwrap(try members(model).first { $0.name == "b.csv" })
+        XCTAssertEqual(session.projectMissing, [])
+        let back = try XCTUnwrap(try members(session).first { $0.name == "b.csv" })
         XCTAssertEqual(back.id, entryB.id, "the same entry")
         XCTAssertEqual(back.facts, SourceFacts(medium: .air))
-        XCTAssertEqual(try members(model).count, 2)
+        XCTAssertEqual(try members(session).count, 2)
     }
 
     // MARK: - Assistants
@@ -262,8 +274,9 @@ final class SpecProjectMembershipTests: XCTestCase {
         let kept = state.researchModel.observationStore.save(record)
         defer { state.researchModel.observationStore.remove(kept) }
         let model = state.specViewer
-        try await model.createProject(named: "Assistant adds \(UUID().uuidString.prefix(6))", in: .mac, adding: false)
-        defer { model.closeProject() }
+        let session = state.projectSession
+        try await session.createProject(named: "Assistant adds \(UUID().uuidString.prefix(6))", in: .mac, adding: false)
+        defer { session.closeProject() }
 
         let args = #""downloaded_observation_id":"\#(kept.publisherID)","file":"\#(spectrum.lastPathComponent)""#
         let asked = try await call(state, "open_spectrum", "{\(args)}")
@@ -273,9 +286,9 @@ final class SpecProjectMembershipTests: XCTestCase {
 
         let added = try await call(state, "open_spectrum", #"{\#(args),"addToProject":true}"#)
         XCTAssertTrue(added.ok, added.text)
-        XCTAssertEqual(try members(model).map(\.name), [spectrum.lastPathComponent])
-        XCTAssertEqual(model.assistantNote?.name, spectrum.lastPathComponent, "the bar says so")
-        XCTAssertEqual(model.assistantNote?.what, .added(try XCTUnwrap(model.sources.first?.id)))
+        XCTAssertEqual(try members(session).map(\.name), [spectrum.lastPathComponent])
+        XCTAssertEqual(session.assistantNote?.name, spectrum.lastPathComponent, "the bar says so")
+        XCTAssertEqual(session.assistantNote?.what, .added(try XCTUnwrap(model.sources.first?.id)))
 
         let other = try spectrumFile("c.csv")
         do {
@@ -284,7 +297,7 @@ final class SpecProjectMembershipTests: XCTestCase {
         } catch {
             XCTAssertTrue("\(error.localizedDescription)".contains("addToProject"), error.localizedDescription)
         }
-        XCTAssertEqual(try members(model).count, 1)
+        XCTAssertEqual(try members(session).count, 1)
     }
 
     /// An assistant's new project starts empty unless its call adds what is

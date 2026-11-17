@@ -12,6 +12,21 @@ import Foundation
 @Observable
 @MainActor
 final class RemoteAnalysisModel {
+    /// The open project, and the workspace it opens into: Spec Viewer's
+    /// until the tile has its own (phase 5).
+    let session: SpecProjectSession
+    /// What the side pane shows: the source and its marks, the analyses (plan
+    /// 55 2.6), or the project open — its title, notes and place (plan 67 4b).
+    enum DetailPane: String, CaseIterable, Sendable { case spectrum, analyses, project }
+    var detailPane = DetailPane.spectrum
+    /// New Project… is showing — the person's menu, or an assistant's `open_ui`.
+    var newProjectPresented = false
     /// Get Ready for Analyses is showing — from the CANFAR chip or Settings (plan 55 2.4).
     var getReadyPresented = false
+
+    /// `projects` nil: the person's own, kept where they say.
+    init(workspace: SpecViewerModel, projects: SpecProjectStore? = nil) {
+        session = SpecProjectSession(projects: projects ?? SpecProjectStore(), workspace: workspace)
+        session.tile = self
+    }
 }

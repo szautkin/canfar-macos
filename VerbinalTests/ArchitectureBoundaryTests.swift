@@ -30,17 +30,21 @@ final class ArchitectureBoundaryTests: XCTestCase {
     /// What each viewer file names of them today (plan 69 phase 0, 2026-11-17). Shrink only: a name
     /// added fails, and so does one no longer said — take it off, so the list says where the work is.
     static let allowed: [String: Set<String>] = [
-        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["AnalysisInspectorModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectAddRefusal", "projects"],
+        // `projectSession`, `remoteAnalysis`, `RemoteAnalysisModel`: the project and the side pane it already named, at their
+        // new address (phase 4); they leave with the tools' split in phase 7.
+        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["AnalysisInspectorModel", "RemoteAnalysisModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectAddRefusal", "projectSession", "projects", "remoteAnalysis"],
         "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift": ["makeAnalysisAppliers", "makeProjectMemberAppliers", "makeSpecProjectAppliers"],
         "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["Analyses", "resultOverlay"],
         "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart", "analysis", "list_analysis_runs"],
-        "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "analysesPart"],
-        "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift": ["projects"],
-        "Verbinal/SpecViewer/ViewModels/SpecViewerModel.swift": ["SpecProject", "SpecProjectStore", "analyses", "newProjectPresented", "projectMayHaveChanged", "projectMissing", "projectSave", "projectSourceIDs", "projects"],
+        // `RemoteAnalysisModel`: the side pane's choice, which `get_spec_view` already said, at its new address (phase 4).
+        "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "RemoteAnalysisModel", "analysesPart"],
+        // `projectSession`: the project it already asked about, at its new address (phase 4); routing stops asking in phase 5.
+        "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift": ["projectSession", "projects"],
         "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["analyses"],
-        // `remoteAnalysis`: the Get Ready sheet's flag, which the root named on the viewer's model, at its new
-        // address (phase 3); it leaves with the root's analysis panes in phase 5.
-        "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectTask", "projects", "remoteAnalysis", "resultOverlay"],
+        // `remoteAnalysis`, `RemoteAnalysisModel`, `SpecProjectSession`, `projectSession`: the Get Ready flag (phase 3), the
+        // side pane and the project (phase 4) the root already named, at their new address; they leave with the root's
+        // analysis and project panes in phase 5.
+        "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "RemoteAnalysisModel", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectSession", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectSession", "projectTask", "projects", "remoteAnalysis", "resultOverlay"],
     ]
 
     /// Each Swift file under `folder`, by its path from the repository's root, comments left out.

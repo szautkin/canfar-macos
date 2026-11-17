@@ -20,15 +20,15 @@ import UniformTypeIdentifiers
 @MainActor
 final class SpecViewerModel {
     private(set) var sources: [SpecSource] = [] {
-        didSet { projectMayHaveChanged() }
+        didSet { changed() }
     }
     /// The images open (plan 55 2.10): sources of the photometry analyses.
     private(set) var images: [SpecImage] = [] {
-        didSet { projectMayHaveChanged() }
+        didSet { changed() }
     }
     /// The photometry tables open: SEDs' flux points.
     private(set) var photometry: [SpecPhotometry] = [] {
-        didSet { projectMayHaveChanged() }
+        didSet { changed() }
     }
     var selectedID: SpecSource.ID? {
         didSet {
@@ -39,38 +39,18 @@ final class SpecViewerModel {
                 if let unit = display.spectralUnit, unit.dimension == .velocity, !velocityChoices.contains(unit) { display.spectralUnit = nil }
                 refreshPlot()
             }
-            projectMayHaveChanged()
+            changed()
         }
     }
     /// The file being read now: one at a time, as the viewers do.
     let document = Machine<DocumentMachine>(.empty)
     /// How the selected spectrum is shown.
     var display = SpecDisplay() {
-        didSet { projectMayHaveChanged() }
+        didSet { changed() }
     }
-    /// The projects, and the one open (plan 55 tier 1.3).
-    let projects: SpecProjectStore
-    /// Sources of the open project this Mac could not open: kept in it.
-    var projectMissing: [SpecProject.Source] = []
-    /// New Project… is showing — the person's menu, or an assistant's `open_ui`.
-    var newProjectPresented = false
-    /// A file another screen would add to the open project: the person is
-    /// asked first (plan 67 4b decision 3).
-    var pendingAdd: PendingAdd?
-    /// What Delete Project… would remove, while the person is asked (plan 67 D2).
-    var deletionAsked: SpecProjectStore.Deletion?
-    /// A file's Delete…, while the person is asked: who deletes it, and the other projects that refer to it.
-    var fileDeletionAsked: FileDeletion?
-    /// Sends a file to the Trash: the Finder's, or a test's own.
-    @ObservationIgnored var trashFile: @MainActor (URL) async throws -> Void = { try await SpecViewerModel.moveToTrash($0) }
-    /// The last source an assistant added to the open project or took out
-    /// of it: the bar says so, with the way back.
-    var assistantNote: AssistantNote?
-    /// Each source's id in the open project.
-    @ObservationIgnored var projectSourceIDs: [SpecSource.ID: String] = [:]
-    /// The save waiting for the edits to settle; a project being opened is not saved.
-    @ObservationIgnored var projectSave: Task<Void, Never>?
-    @ObservationIgnored var loadingProject = false
+    /// Told of every change to what is open, selected or shown: whoever
+    /// keeps them — a project — listens (plan 69). The workspace knows no one.
+    @ObservationIgnored var changed: @MainActor () -> Void = {}
     /// The selected spectrum on its way to the plot (plan 38: one state,
     /// never "preparing" and failed at once, never preparing for ever).
     enum PlotState: Equatable {
@@ -105,11 +85,9 @@ final class SpecViewerModel {
     /// `recentFiles` nil: the viewer's own list. (A default argument is read
     /// outside the main actor, where `RecentFiles.spectra` is not.)
     init(recentFiles: RecentFiles? = nil,
-         identity: (@MainActor (URL) -> String)? = nil,
-         projects: SpecProjectStore? = nil) {
+         identity: (@MainActor (URL) -> String)? = nil) {
         self.recentFiles = recentFiles ?? .spectra
         self.identity = identity ?? { FileOrigins.shared.identity(of: $0) }
-        self.projects = projects ?? SpecProjectStore()
     }
 
     /// The spectrum shown: the one selected — none while an image or
@@ -304,6 +282,13 @@ final class SpecViewerModel {
 
     // MARK: - Sources
 
+    /// Whether `url` is open here now.
+    func isOpen(_ url: URL) -> Bool {
+        let file = url.standardizedFileURL
+        return sources.contains { $0.url.standardizedFileURL == file } || images.contains { $0.url.standardizedFileURL == file }
+            || photometry.contains { $0.url.standardizedFileURL == file }
+    }
+
     /// Shows another of a source's spectra (an ESPaDOnS variant).
     func choose(_ choiceID: String, of sourceID: SpecSource.ID) {
         guard let index = sources.firstIndex(where: { $0.id == sourceID }),
@@ -358,11 +343,6 @@ final class SpecViewerModel {
 
     /// What a drag on the plot does (plan 55 tier 1.4).
     var plotTool = SpecPlotTool.move
-
-    /// What the side pane shows: the source and its marks, the analyses (plan
-    /// 55 2.6), or the project open — its title, notes and place (plan 67 4b).
-    enum DetailPane: String, CaseIterable, Sendable { case spectrum, analyses, project }
-    var detailPane = DetailPane.spectrum
 
     /// The selected source's spectrum, as read: what the chart shows (plan 69).
     var selectedSpectrum: Spectrum1D? { selected?.spectrum }

@@ -399,7 +399,7 @@ struct GetReadySheet: View {
         if inspector.chosen.flatMap({ id in ready.first { $0.id == id } }) == nil {
             inspector.chosen = ready.first?.id
         }
-        appState.specViewer.detailPane = .analyses
+        appState.remoteAnalysis.detailPane = .analyses
         appState.navigateTo(.specViewer)
         close()
     }

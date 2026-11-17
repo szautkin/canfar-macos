@@ -111,7 +111,7 @@ extension AppState {
     /// Every analysis an assistant runs comes through here: the panel shows
     /// it under way and says whose it is, as it does the person's own.
     private func runForAssistant(_ request: AnalysisToolRequest) async throws -> Analyses.Ran {
-        if agentsService.followAgentActivity { specViewer.detailPane = .analyses }
+        if agentsService.followAgentActivity { remoteAnalysis.detailPane = .analyses }
         return try await analyses.inspector.run(forAssistant: request.request.analysis) { [analyses] in
             try await analyses.run(request.request, rerun: request.rerun)
         }
@@ -149,7 +149,7 @@ extension AppState {
         guard setup.sources.count == 1, let source = analysisWorkspace.sources.first(where: { $0.id == setup.sources[0].id }) else {
             return (setup, [])
         }
-        let taken = await AnalysisInspector.fromRuns(setup.descriptor, for: source, band: setup.band, in: analysisWorkspace)
+        let taken = await AnalysisInspector.fromRuns(setup.descriptor, for: source, band: setup.band, in: projectSession.projects)
             .filter { args[$0.parameter] == nil }
         guard !taken.isEmpty else { return (setup, []) }
         var parameters = setup.parameters
@@ -280,7 +280,7 @@ extension AppState {
             entries.append(AnalysisTools.entry(descriptor, await runner.availability(of: descriptor)))
         }
         let kept: String
-        if let open = specViewer.projects.open {
+        if let open = projectSession.projects.open {
             kept = "In the project “\(open.entry.name)” (\(open.entry.place == .storage ? "your CANFAR storage" : "this Mac")): runs/<id>/run.json."
         } else {
             kept = "No project is open, and a run needs one: it is kept there, and none is made for it (plan 67). open_project opens one; create_project with addOpen true makes one of what is open."
@@ -289,7 +289,7 @@ extension AppState {
     }
 
     func analysisRunsListing() -> ListAnalysisRunsTool.Output {
-        guard let open = specViewer.projects.open else {
+        guard let open = projectSession.projects.open else {
             return .init(project: nil, runs: [], note: "No project is open: runs are kept in one (open_project; create_project with addOpen true).")
         }
         let iso = ISO8601DateFormatter()
@@ -321,7 +321,7 @@ extension AppState {
     }
 
     func analysisRun(_ args: GetAnalysisRunTool.Args) async throws -> AnalysisTools.Run {
-        let store = specViewer.projects
+        let store = projectSession.projects
         guard store.open != nil else {
             throw ToolFailureReason.notOpen("No project is open: runs are read from the open one (list_projects).")
         }

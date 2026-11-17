@@ -55,7 +55,7 @@ extension AppState {
     func makeDeleteProjectTool() -> DeleteProjectTool {
         DeleteProjectTool { [weak self] args in
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
-            let store = await MainActor.run { self.specViewer.projects }
+            let store = await MainActor.run { self.projectSession.projects }
             await store.refresh()
             let entries = await MainActor.run { store.entries }
             let matching = entries.filter { SpecProjectTools.names($0.name, args.name) && (args.place == nil || $0.place.rawValue == args.place) }
@@ -73,8 +73,8 @@ extension AppState {
             kind: "delete_project",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                let model = await MainActor.run { self.specViewer }
-                try await model.deleteProject(.init(name: request.name, place: request.place))
+                let session = await MainActor.run { self.projectSession }
+                try await session.deleteProject(.init(name: request.name, place: request.place))
                 return AutoAppliedAck.Extra(note: "Deleted, with its runs; the files it referred to stay where they are")
             },
             activity: activity)

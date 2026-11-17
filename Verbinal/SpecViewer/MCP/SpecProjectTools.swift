@@ -88,8 +88,8 @@ enum SpecProjectTools {
     }
 
     @MainActor
-    static func listing(_ model: SpecViewerModel) -> Listing {
-        let store = model.projects
+    static func listing(_ session: SpecProjectSession) -> Listing {
+        let store = session.projects
         let status: String = switch store.status {
         case .idle, .saved: "saved"
         case .saving: "saving"
@@ -109,9 +109,9 @@ enum SpecProjectTools {
                                         place: open.entry.place.rawValue,
                                         location: store.location(of: open.entry),
                                         created: open.project.created.formatted(.iso8601), rev: open.rev, status: status,
-                                        sources: (model.sources.map(\.url) + model.images.map(\.url) + model.photometry.map(\.url))
+                                        sources: (session.workspace.sources.map(\.url) + session.workspace.images.map(\.url) + session.workspace.photometry.map(\.url))
                                             .map(\.lastPathComponent),
-                                        missing: model.projectMissing.map(\.name), runs: open.project.runs.count)
+                                        missing: session.projectMissing.map(\.name), runs: open.project.runs.count)
                        })
     }
 }
@@ -248,12 +248,12 @@ extension AppState {
     func makeSpecProjectTools() -> [any AITool] {
         let places: @Sendable () async -> SpecProjectTools.Places = { [weak self] in
             guard let self else { return .none }
-            return await SpecProjectTools.places(self.specViewer.projects)
+            return await SpecProjectTools.places(self.projectSession.projects)
         }
         return [ListSpecProjectsTool { [weak self] in
             guard let self else { return SpecProjectTools.Listing(storage: "signedOut", storageNote: nil, projects: [], open: nil) }
-            await self.specViewer.projects.refresh()
-            return await SpecProjectTools.listing(self.specViewer)
+            await self.projectSession.projects.refresh()
+            return await SpecProjectTools.listing(self.projectSession)
         },
                 CreateSpecProjectTool(places: places), CopySpecProjectToStorageTool(places: places),
                 RemoveSpecProjectFromMacTool(places: places), makeOpenSpecProjectTool(), makeCloseSpecProjectTool()]
@@ -267,12 +267,12 @@ extension AppState {
             kind: "create_project",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                let model = await MainActor.run { self.specViewer }
-                await model.projects.refresh()
-                try await model.createProject(named: request.name, in: request.place, adding: request.addOpen == true)
+                let session = await MainActor.run { self.projectSession }
+                await session.projects.refresh()
+                try await session.createProject(named: request.name, in: request.place, adding: request.addOpen == true)
                 return await MainActor.run {
-                    guard let open = model.projects.open else { return AutoAppliedAck.Extra() }
-                    let location = model.projects.location(of: open.entry)
+                    guard let open = session.projects.open else { return AutoAppliedAck.Extra() }
+                    let location = session.projects.location(of: open.entry)
                     self.navigateTo(.specViewer)
                     return request.place == .mac ? AutoAppliedAck.Extra(file: location)
                         : AutoAppliedAck.Extra(note: "Written to your CANFAR storage at \(location)")
@@ -283,7 +283,7 @@ extension AppState {
             kind: "copy_project_to_storage",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                try await self.specViewer.copyProjectToStorage(request.name)
+                try await self.projectSession.copyProjectToStorage(request.name)
                 return AutoAppliedAck.Extra(note: "Copied to your CANFAR storage at \(StorageProjectPlace.path(request.name)); the copy on this Mac stays")
             },
             activity: activity),
@@ -291,7 +291,7 @@ extension AppState {
             kind: "remove_project_from_mac",
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                try await self.specViewer.projects.removeFromMac(request.name)
+                try await self.projectSession.projects.removeFromMac(request.name)
                 return AutoAppliedAck.Extra(note: "Removed from this Mac; it stays in your CANFAR storage at \(StorageProjectPlace.path(request.name))")
             },
             activity: activity)]
@@ -313,9 +313,9 @@ extension AppState {
             }
             """#)) { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            let model = await MainActor.run { self.specViewer }
-            await model.projects.refresh()
-            let entries = await MainActor.run { model.projects.entries }
+            let session = await MainActor.run { self.projectSession }
+            await session.projects.refresh()
+            let entries = await MainActor.run { session.projects.entries }
             let matching = entries.filter { SpecProjectTools.names($0.name, args.name)
                 && (args.place == nil || $0.place.rawValue == args.place) }
             guard let entry = matching.first else {
@@ -326,14 +326,14 @@ extension AppState {
                 return .failure(.invalidArgument("Two projects are named “\(entry.name)”: give place \"storage\" or \"mac\""))
             }
             do {
-                try await model.openProject(entry) { [weak self] in await self?.locate($0) }
+                try await session.openProject(entry) { [weak self] in await self?.locate($0) }
             } catch {
                 return .failure(.backendError(Problem(error).message))
             }
             return await MainActor.run {
                 self.navigateTo(.specViewer)
                 self.logSpec("open_project", "Opened the Spec Viewer project “\(entry.name)”")
-                return .success(SpecProjectTools.listing(model))
+                return .success(SpecProjectTools.listing(session))
             }
         }
     }
@@ -345,10 +345,10 @@ extension AppState {
             schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)) { [weak self] _ in
             guard let self else { return .failure(.backendError("App state unavailable")) }
             return await MainActor.run {
-                guard let open = self.specViewer.projects.open else { return .failure(.notOpen("No project is open")) }
-                self.specViewer.closeProject()
+                guard let open = self.projectSession.projects.open else { return .failure(.notOpen("No project is open")) }
+                self.projectSession.closeProject()
                 self.logSpec("close_project", "Closed the Spec Viewer project “\(open.entry.name)”")
-                return .success(SpecProjectTools.listing(self.specViewer))
+                return .success(SpecProjectTools.listing(self.projectSession))
             }
         }
     }

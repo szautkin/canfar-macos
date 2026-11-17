@@ -19,10 +19,10 @@ final class AnalysisResultActionsTests: XCTestCase {
     func testARunIsKeptInTheOpenProjectsFolderAndOnlyThere() async throws {
         let state = AppState()
         let name = "Kept_\(UUID().uuidString.prefix(6))"
-        try await state.specViewer.createProject(named: name, in: .mac, adding: true)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
-                                    cache: ProjectRunLog(projects: state.specViewer.projects), newRunID: { "20261109-140000-0001" })
+                                    cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261109-140000-0001" })
         let outcome = try await runner.run(AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:a")],
                                                            band: .init(lower: 6550, upper: 6575, unit: "Angstrom")))
 
@@ -33,7 +33,7 @@ final class AnalysisResultActionsTests: XCTestCase {
                       "the folder Show in Finder opens holds the run's record")
         XCTAssertEqual(AnalysisRunPlace.storage(project: "Verbinal-Analysis/HD 1").runFolder("r1"), "Verbinal-Analysis/HD 1/runs/r1")
 
-        state.specViewer.closeProject()
+        state.projectSession.closeProject()
         XCTAssertNil(state.place(of: outcome.run), "not the open project's: no folder to show")
     }
 }

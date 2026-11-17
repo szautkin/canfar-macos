@@ -34,7 +34,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     private func project(_ state: AppState, adding: Bool) async throws -> String {
         let name = "OnScreen_\(UUID().uuidString.prefix(6))"
         names.append(name)
-        try await state.specViewer.createProject(named: name, in: .mac, adding: adding)
+        try await state.projectSession.createProject(named: name, in: .mac, adding: adding)
         return name
     }
 
@@ -55,7 +55,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         let spectrum = try FITSTestFixtures.writeSpectrumTable()
         defer { try? FileManager.default.removeItem(at: spectrum) }
         _ = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .research
         let window = window(state)
         defer { window.close() }
@@ -64,7 +64,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         await state.open(spectrum, in: .spec).value
         try await wait { window.attachedSheet != nil }
         XCTAssertEqual(state.currentMode, .specViewer)
-        XCTAssertNotNil(state.specViewer.pendingAdd, "asked")
+        XCTAssertNotNil(state.projectSession.pendingAdd, "asked")
         let sheet = try XCTUnwrap(window.attachedSheet, "the question is not on screen: nothing the person can answer")
         let add = textOf(sheet).contains { $0.hasPrefix("Add ") }
         XCTAssertTrue(add, "it names the file: \(textOf(sheet))")
@@ -81,9 +81,9 @@ final class SpecProjectOnScreenTests: XCTestCase {
     func testATitleTypedInTheProjectTabRenamesTheProject() async throws {
         let state = AppState()
         let name = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .specViewer
-        XCTAssertEqual(state.specViewer.detailPane, .project)
+        XCTAssertEqual(state.remoteAnalysis.detailPane, .project)
         let window = window(state)
         defer { window.close() }
         try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
@@ -94,9 +94,9 @@ final class SpecProjectOnScreenTests: XCTestCase {
         editor.insertText("Renamed \(name)", replacementRange: editor.selectedRange())
         try await Task.sleep(for: .milliseconds(200))
         editor.insertNewline(nil)
-        try await wait { state.specViewer.projects.open?.project.title != name }
-        XCTAssertEqual(state.specViewer.projects.open?.project.title, "Renamed \(name)")
-        XCTAssertEqual(state.specViewer.projects.open?.entry.name, name, "D1: its folder stays")
+        try await wait { state.projectSession.projects.open?.project.title != name }
+        XCTAssertEqual(state.projectSession.projects.open?.project.title, "Renamed \(name)")
+        XCTAssertEqual(state.projectSession.projects.open?.entry.name, name, "D1: its folder stays")
     }
 
     /// A title typed and left for another tab of the side pane renames the
@@ -107,7 +107,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     func testATitleTypedAndLeftForAnotherTabRenamesTheProject() async throws {
         let state = AppState()
         let name = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
@@ -118,9 +118,9 @@ final class SpecProjectOnScreenTests: XCTestCase {
         editor.selectAll(nil)
         editor.insertText("Left \(name)", replacementRange: editor.selectedRange())
         try await Task.sleep(for: .milliseconds(200))
-        state.specViewer.detailPane = .spectrum
-        try await wait { state.specViewer.projects.open?.project.title != name }
-        XCTAssertEqual(state.specViewer.projects.open?.project.title, "Left \(name)")
+        state.remoteAnalysis.detailPane = .spectrum
+        try await wait { state.projectSession.projects.open?.project.title != name }
+        XCTAssertEqual(state.projectSession.projects.open?.project.title, "Left \(name)")
     }
 
     /// The side pane's tabs stay where they are, whichever is shown, in a
@@ -130,7 +130,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     func testTheSidePanesTabsStayPutInAnEmptyProject() async throws {
         let state = AppState()
         _ = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
@@ -142,8 +142,8 @@ final class SpecProjectOnScreenTests: XCTestCase {
                 defer { try? FileManager.default.removeItem(at: url) }
                 _ = await state.specViewer.open(url)
             }
-            for pane in [SpecViewerModel.DetailPane.spectrum, .analyses, .project, .spectrum] {
-                state.specViewer.detailPane = pane
+            for pane in [RemoteAnalysisModel.DetailPane.spectrum, .analyses, .project, .spectrum] {
+                state.remoteAnalysis.detailPane = pane
                 // Where they settle: read until two reads agree (a fixed wait read a frame mid-layout under load).
                 var frame: NSRect?
                 var last: NSRect?
@@ -176,12 +176,12 @@ final class SpecProjectOnScreenTests: XCTestCase {
             try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
             defer { try? FileManager.default.removeItem(at: file) }
             _ = await state.specViewer.open(file)
-            defer { state.specViewer.closeProject() }
+            defer { state.projectSession.closeProject() }
             var done = false
             let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 480, height: 420), styleMask: [.titled],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SpecNewProjectSheet(model: state.specViewer) { done = true }.environment(state))
+            window.contentView = NSHostingView(rootView: SpecNewProjectSheet(session: state.projectSession) { done = true }.environment(state))
             window.orderFrontRegardless()
             defer { window.close() }
             let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
@@ -191,10 +191,10 @@ final class SpecProjectOnScreenTests: XCTestCase {
             XCTAssertTrue(textOf(question).contains { $0.contains("Add what is open to “\(name)”?") }, "\(textOf(question))")
             let button = try XCTUnwrap(buttons(in: question).first { $0.title == answer }, "no \(answer): \(textOf(question))")
             button.performClick(nil)
-            try await wait { state.specViewer.projects.open != nil && done }
+            try await wait { state.projectSession.projects.open != nil && done }
             XCTAssertTrue(done, "\(answer): the sheet closes")
-            XCTAssertEqual(state.specViewer.projects.open?.project.title, name, answer)
-            let held = state.specViewer.projectSnapshot(of: try XCTUnwrap(state.specViewer.projects.open?.project)).sources.map(\.name)
+            XCTAssertEqual(state.projectSession.projects.open?.project.title, name, answer)
+            let held = state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.map(\.name)
             XCTAssertEqual(held, answer == "Add" ? [file.lastPathComponent] : [], answer)
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "\(answer): its file stays")
         }
@@ -210,22 +210,22 @@ final class SpecProjectOnScreenTests: XCTestCase {
         let source = await model.open(file)
         let opened = try XCTUnwrap(source)
         _ = try await project(state, adding: true)
-        defer { model.closeProject() }
-        let entry = try XCTUnwrap(model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first)
+        defer { state.projectSession.closeProject() }
+        let entry = try XCTUnwrap(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.first)
         let undo = UndoManager()
-        SpecProjectListActions(model: model, undo: undo).remove(opened.id)
+        SpecProjectListActions(session: state.projectSession, undo: undo).remove(opened.id)
         XCTAssertTrue(model.isEmpty)
         XCTAssertEqual(undo.undoActionName, String(localized: "Remove from Project"))
         undo.undo()
         try await wait { !model.isEmpty }
-        XCTAssertEqual(model.projectSnapshot(of: try XCTUnwrap(model.projects.open?.project)).sources.first?.id, entry.id)
+        XCTAssertEqual(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources.first?.id, entry.id)
     }
 
     /// Notes typed, then the tab left before the save's pause: kept.
     func testNotesTypedAndLeftAreKept() async throws {
         let state = AppState()
         _ = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
@@ -234,9 +234,9 @@ final class SpecProjectOnScreenTests: XCTestCase {
         XCTAssertTrue(window.makeFirstResponder(notes))
         notes.insertText("Observed in 2024.", replacementRange: notes.selectedRange())
         try await Task.sleep(for: .milliseconds(100))
-        state.specViewer.detailPane = .analyses
-        try await wait { state.specViewer.projects.open?.project.notes != "" }
-        XCTAssertEqual(state.specViewer.projects.open?.project.notes, "Observed in 2024.")
+        state.remoteAnalysis.detailPane = .analyses
+        try await wait { state.projectSession.projects.open?.project.notes != "" }
+        XCTAssertEqual(state.projectSession.projects.open?.project.notes, "Observed in 2024.")
     }
 
     /// The bar's line on what an assistant did: Remove from Project and Put
@@ -249,10 +249,10 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let model = state.specViewer
         _ = try await project(state, adding: false)
-        defer { model.closeProject() }
+        defer { state.projectSession.closeProject() }
         let item = await model.openItem(file, by: .assistant)
         let added = try XCTUnwrap(item)
-        model.assistantNote = .init(what: .added(added.id), name: file.lastPathComponent)
+        state.projectSession.assistantNote = .init(what: .added(added.id), name: file.lastPathComponent)
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
@@ -260,16 +260,16 @@ final class SpecProjectOnScreenTests: XCTestCase {
         try await press("spec.added.remove", in: source)
         try await wait { model.isEmpty }
         XCTAssertTrue(model.isEmpty, "Remove from Project took it out")
-        XCTAssertNil(model.assistantNote)
+        XCTAssertNil(state.projectSession.assistantNote)
 
         let reopened = await model.openItem(file, by: .assistant)
         let again = try XCTUnwrap(reopened)
-        let removed = try XCTUnwrap(model.removeFromProject(again.id))
-        model.assistantNote = .init(what: .removed(removed), name: file.lastPathComponent)
+        let removed = try XCTUnwrap(state.projectSession.removeFromProject(again.id))
+        state.projectSession.assistantNote = .init(what: .removed(removed), name: file.lastPathComponent)
         try await press("spec.removed.putBack", in: source)
         try await wait { !model.isEmpty }
         XCTAssertEqual(model.sources.map(\.url), [file], "Put It Back")
-        XCTAssertNil(model.assistantNote)
+        XCTAssertNil(state.projectSession.assistantNote)
     }
 
     /// The Project tab follows a title and notes changed elsewhere — by an
@@ -279,21 +279,20 @@ final class SpecProjectOnScreenTests: XCTestCase {
     func testTheProjectTabFollowsAChangeMadeElsewhereAndNeverWritesItBack() async throws {
         let state = AppState()
         let name = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
         try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
-        let model = state.specViewer
-        try await model.retitleProject("\(name) elsewhere")
-        await model.setProjectNotes("Said elsewhere.")
+        try await state.projectSession.retitleProject("\(name) elsewhere")
+        await state.projectSession.setProjectNotes("Said elsewhere.")
         try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == "\(name) elsewhere" } }
         XCTAssertTrue(textFields(in: window.contentView!).contains { $0.stringValue == "\(name) elsewhere" }, "the title shown follows")
         XCTAssertTrue(textViews(in: window.contentView!).contains { !$0.isFieldEditor && $0.string == "Said elsewhere." }, "the notes shown follow")
-        model.detailPane = .spectrum
+        state.remoteAnalysis.detailPane = .spectrum
         try await Task.sleep(for: .milliseconds(1200))
-        XCTAssertEqual(model.projects.open?.project.title, "\(name) elsewhere", "leaving the tab wrote the old title back")
-        XCTAssertEqual(model.projects.open?.project.notes, "Said elsewhere.", "leaving the tab wrote the old notes back")
+        XCTAssertEqual(state.projectSession.projects.open?.project.title, "\(name) elsewhere", "leaving the tab wrote the old title back")
+        XCTAssertEqual(state.projectSession.projects.open?.project.notes, "Said elsewhere.", "leaving the tab wrote the old notes back")
     }
 
     /// The notes show the focus as the title's field does (the person,
@@ -302,7 +301,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     func testTheNotesShowTheFocus() async throws {
         let state = AppState()
         let name = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
@@ -338,9 +337,9 @@ final class SpecProjectOnScreenTests: XCTestCase {
         try await AXReadable.require()
         let state = AppState()
         _ = try await project(state, adding: false)
-        defer { state.specViewer.closeProject() }
+        defer { state.projectSession.closeProject() }
         let long = "jcmth20260506_00030_01_reduced001_obs_000.fits"
-        state.specViewer.assistantNote = .init(what: .added(UUID()), name: long)
+        state.projectSession.assistantNote = .init(what: .added(UUID()), name: long)
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
@@ -366,13 +365,13 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         _ = await state.specViewer.open(file)
         let name = try await project(state, adding: true)
-        state.specViewer.detailPane = .project
+        state.remoteAnalysis.detailPane = .project
         state.currentMode = .specViewer
         let window = window(state)
-        defer { window.close(); state.specViewer.closeProject() }
+        defer { window.close(); state.projectSession.closeProject() }
         // What the Project tab's Delete Project… and the project menu's call (its button's hint: SpecTargetSizeTests).
         try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
-        try await state.specViewer.askToDeleteProject()
+        try await state.projectSession.askToDeleteProject()
         try await wait { window.attachedSheet != nil }
         let question = try XCTUnwrap(window.attachedSheet, "Delete Project… did not ask")
         let said = textOf(question)
@@ -382,8 +381,8 @@ final class SpecProjectOnScreenTests: XCTestCase {
         delete.performClick(nil)
         let kept = MacProjectPlace.standard.root.appendingPathComponent(name).path
         // Closed first, then deleted: wait for the deletion, not the closing.
-        try await wait { state.specViewer.projects.open == nil && !FileManager.default.fileExists(atPath: kept) }
-        XCTAssertNil(state.specViewer.projects.open)
+        try await wait { state.projectSession.projects.open == nil && !FileManager.default.fileExists(atPath: kept) }
+        XCTAssertNil(state.projectSession.projects.open)
         XCTAssertFalse(FileManager.default.fileExists(atPath: MacProjectPlace.standard.root.appendingPathComponent(name).path), "deleted")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the file it referred to stays")
     }
@@ -397,16 +396,16 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let model = state.specViewer
         var trashed: [URL] = []
-        model.trashFile = { trashed.append($0) }
+        state.projectSession.trashFile = { trashed.append($0) }
         let opened = await model.open(file)
         let id = try XCTUnwrap(opened?.id)
         _ = try await project(state, adding: true)
-        defer { model.closeProject() }
+        defer { state.projectSession.closeProject() }
         state.currentMode = .specViewer
         let window = window(state)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(400))
-        await model.askToDeleteFile(id)
+        await state.projectSession.askToDeleteFile(id)
         try await wait { window.attachedSheet != nil }
         let question = try XCTUnwrap(window.attachedSheet, "Delete… did not ask")
         let said = textOf(question)
