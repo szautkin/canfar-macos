@@ -1,0 +1,301 @@
+# Plan 69 — Remote Analysis, its own tile; Spec Viewer, a viewer
+
+Branch `1_4_3`. The person, 2026-11-15: the analyses' scope under Spec Viewer is not what was meant — "the
+goal of the feature was to build a visualizer first thing and a set of recipes for analyses, let user see
+those, copy from original, make tweaks, and run them again". So:
+
+1. a new tile, **Remote Analysis**, holds all the analysis work now under Spec Viewer;
+2. **Spec Viewer** is only a viewer: no analysis of any kind, a very flexible visualization tool;
+3. a careful refactor — **no new features, only rearrangement** — by DRY, orthogonality, SOLID and ETC
+   (*The Pragmatic Programmer*); subagents do the moves, the chief reviews each and runs the gates.
+
+Decided the same day:
+
+- **D1 — inputs.** Remote Analysis shows the *same plot component* as Spec Viewer: sources, the plot with
+  its band, a run's result drawn over it. One plot engine, two tiles.
+- **D2 — projects.** Remote Analysis **owns projects** wholly. Spec Viewer opens files; it has no project
+  menu, no project bar, no "Add to the project?".
+
+## What is there now (mapped 2026-11-15, 9ff76ea2)
+
+90 Swift files under `Verbinal/SpecViewer/`: Analyses 32 (6.5k lines), MCP 19 (4.0k), Projects 11 (2.3k),
+Views 12, Models 11, ViewModels 4, Services 1; the kit's `SpecAnalysis` (3.3k) is already apart and clean.
+The ten seams, hardest first:
+
+1. **The viewer's open list is the project's member list.** Every `didSet` of `SpecViewerModel`
+   (sources, images, photometry, selectedID, display) saves the project; `openProject`/`closeAll` drive the
+   viewer's open and close; `projectMissing`, `projectSourceIDs`, `assistantNote`, `pendingAdd`… live on the
+   viewer model.
+2. **The viewer model owns the project store, which is the analyses' run store** (`ProjectRunLog`,
+   `keepFailed`, `products`, `workplace` all go through `specViewer.projects`).
+3. **Band and unit for runs sit on the viewer model** (`selectedBand`, `runSpectralUnit`, `inRunUnit`), and
+   analyses write `display.band`, `selectedID`, `plotTool` directly.
+4. **The result overlay is made from analysis types and gated on the viewer's pane**, and drawn inside the
+   plot layer.
+5. **`SpecViewerRootView` hosts the analysis pane and its three sheets** (Get Ready, Analysis Code, Export).
+6. **`AppState.openSources(of:in: SpecViewerModel)`**: the analyses' one view of "what is open", passed a
+   whole viewer model in ten places.
+7. **MCP**: one entry point registers viewer, project, analysis and compute-env tools; `get/set_spec_view`
+   carry `panel`/`analysesPart`; `open_spectrum` opens run products and enforces membership.
+8. **Every route into the viewer checks `specViewer.projects.open`** (routing, cube spectra, tools).
+9. **Small cross-references**: the viewer uses `AnalysisTools.number` and `AnalysisDescriptor.DataKind`;
+   analyses use `SpecSourceFactsSection.frame`, `SpecAxisNames`, `SetSpectrumFactsTool`.
+10. **Repository paths** to `Verbinal/SpecViewer/Analyses/…` in project.yml, three tests and a README.
+
+## Where it goes
+
+Four parts, each knowing only what is under it:
+
+```
+Verbinal/SpectrumCharts/    the plot component and what it draws: views, SpecDisplay, SpecPlotData,
+                            axis names, line overlay, marks' spans, the figure. Takes values and a small
+                            interface — never a viewer model, never an analysis type.
+Verbinal/SpecWorkspace/     "spectra open, one selected, shown so": today's SpecViewerModel without projects
+                            and analyses — sources, selection, units, range, band, plot state, facts, keys.
+                            A class; each tile has its own instance.
+Verbinal/SpecViewer/        the viewer tile: root view, sources list, source pane, marks, export, its tools.
+                            Uses SpecWorkspace + SpectrumCharts. Names no project and no analysis.
+Verbinal/RemoteAnalysis/    the new tile: Analyses/, Projects/, MCP/, Views/, Resources/, tests/.
+                            Uses SpecWorkspace + SpectrumCharts + the kit's SpecAnalysis + Remote Compute.
+```
+
+- **Two workspaces, one class.** `appState.specViewer` (the viewer's) and `appState.remoteAnalysis.workspace`.
+  A file opened in Spec Viewer is not in a project; a project opened in Remote Analysis does not change
+  what Spec Viewer shows. Seam 8 goes away for the viewer: nothing asks, nothing refuses.
+- **Projects watch a workspace, they are not in it** (seam 1). The workspace says "something changed" through
+  one hook; a `ProjectSession` in Remote Analysis holds the store, the missing members, the ids, the
+  assistant's note, the pending add, and saves. Dependency inverted: workspace knows no project.
+- **Analyses read a workspace through one narrow view** (seams 3, 6): the run's band and unit become an
+  extension in Remote Analysis over the workspace's `band` and `shownSpectralUnit`.
+- **The plot draws a plain overlay** (seam 4): a line, a tinted stretch, a label. Remote Analysis makes one
+  from a run; the plot knows nothing of runs.
+- **Remote Analysis's screen is today's Spec Viewer layout**: project bar and sources at the left, the plot,
+  the pane with Analyses · Project (and the source's facts, which a run needs said). Spec Viewer's is the
+  same without the project bar and those panes. The shared pieces (sources list, plot pane, source detail)
+  are one view each, composed twice.
+- **What must not change, so what is kept still reads:** analysis ids (`spec_*`) and versions, run records,
+  the project file (`apps.spec`: its view and its runs), `Verbinal-Analysis/`, `Spec Projects/`,
+  `.verbinal/analysis/`, proposal and change kinds, UserDefaults keys. (The outward map lists each.)
+
+## What the outward map found (2026-11-17)
+
+- **Guardrails that will hold the split, already there:**
+  - `CodeQualityGuardrailTests.areaFolders` checks each tool lives in its area's folder (area `spectra` →
+    `SpecViewer`, `Marks`) and that a store is made once.
+  - `AgentToolCatalogParityTests` checks each tool has an `AIGuideCatalog` area. Area `spectra`, titled
+    "Spec Viewer", holds 36 named tools plus the 7 analyses' tools (43).
+  - `EveryScreenNamedTests`, `ViewerLayoutTests` (three tests) and `RemoteComputeScreenTests` run over
+    `AppMode.allCases`: a new mode is checked for named controls and layout without being asked.
+  - `scripts/manual-coverage.py` holds every menu item, shortcut and sheet to a row of
+    `docs/manual/COVERAGE.md` and a heading of the manual, in English and French.
+  - `AnalysisParityGuardrailTests` reads `docs/agent-ui-parity.md`; `AnalysisCatalogTests` writes and checks
+    chapter 17's generated table.
+- **File budgets** (`CodeQualityGuardrailTests.overBudget`, shrink only):
+  - `ContentView.swift` is at 673 of 679 lines, and a mode costs it two `case`s.
+  - `AppState.swift` is at 728 of 737.
+  - Both must lose lines before the tile is added: the mode-to-view switch and the new tile's property go to
+    their own files.
+- **What a tile touches:**
+  - `AppMode` (case and title);
+  - `ContentView` (two switches);
+  - `LandingView` (tile and `home.<mode>`);
+  - `VerbinalApp` (Go menu; Spec Viewer is ⌘9);
+  - `NavigateToTool` (its enum and description);
+  - `AppState+UIScreens` (the screen's name);
+  - `AppState+Presentations`: "New Project", "Get Ready for Analyses" and "Analysis Code" are registered
+    with screen `specViewer`.
+  - The Features sheet lists no viewer tile.
+- **iOS** excludes `SpecViewer/**` and `**/MCP/**`; the new folders `RemoteAnalysis/`, `SpecWorkspace/`
+  and `SpectrumCharts/` must be excluded too while Spec Viewer is Mac only.
+- **Stored names that must not change**, or kept data stops reading:
+  - folders `Spec Projects` (this Mac), `Verbinal-Analysis` (storage) and `.verbinal/analysis`;
+  - the project file's items `"app": "spec"` and its `apps.spec` (view and runs);
+  - run records;
+  - analysis ids `spec_*`;
+  - proposal kind `run_analysis`;
+  - AppStorage keys `analysisExport.what`, `analysisExport.format`, `analysisRunsExport.format`;
+  - marks' `viewer: "spec"`, which belongs to the viewer.
+- **Control ids:** 28 `spec.analyses.*`, 4 `spec.project*`, 4 `spec.newProject*`, 8
+  `aiCompute.analyses.*`.
+- **Words:**
+  - 23 strings name Spec Viewer, 7 of them of analyses, projects or runs (for example "Run an analysis
+    again from Spec Viewer", "Sign in to run Spec Viewer's analyses on CANFAR").
+  - Chapter 17 and mentions in chapters 00, 02, 03, 05 and 09 and appendix a.
+  - Three rows of `COVERAGE.md`; the `mkdocs.yml` navigation.
+- **Tests:** 40 files touch the viewer, projects or analyses. Most construct `AppState()`; those that read
+  `state.specViewer.projects` or `state.analyses` with the viewer's workspace get a mechanical change of
+  address in phases 3–5, never of expectation.
+
+## Review of the draft (2026-11-17)
+
+- **Phase 0 extends the guardrails there are**, rather than adding one beside them:
+  - an area `analysis`, titled "Remote Analysis", with folder `RemoteAnalysis`, in `areaFolders` and
+    `AIGuideCatalog`;
+  - one small boundary test for imports: no viewer or plot file names a project or analysis type, with an
+    allowlist that only shrinks.
+- **Phase 5 starts by making room**: ContentView's mode switch to its own file, the new tile's state in an
+  `AppState` extension. Only then is the mode added.
+- **What the person will see change**, which is the decided rearrangement and not a new feature, so QA
+  knows to expect it:
+  - Spec Viewer has no project menu, no Analyses or Project pane, and never asks "Add to the project?".
+  - Every "Open in Spec Viewer" from Search, Research, Storage and the Cube Viewer opens the file there,
+    plainly.
+  - A project's sources come in through Remote Analysis's Add Source, as they do today.
+- **Kept out of plan 69**: the person's aim behind it — recipes seen, copied, changed and run again, and run
+  as a headless job on any image that has the packages. Today's Show Code with "Open in Remote Compute"
+  is part of that already. The rest is new features, for a plan after the split, once the tile stands
+  on its own.
+
+## Decisions (the person, 2026-11-17)
+
+- **D3 — separate apps, separate tools, modular, following the other apps' pattern.**
+  - Remote Analysis has its own tools in its own `MCP/` folder and its own catalogue area ("Remote
+    Analysis", `analysis`), as FITS, Cube and Spec Viewer each have theirs (`get_fits_view`,
+    `get_cube_view`, `get_spec_view`…). Spec Viewer's tools act on Spec Viewer only.
+  - **What moves as it is**, names unchanged: the analyses' tools (`spec_*`, `list_analyses`,
+    `check_analysis`, `set_analysis_form`, runs, code, export, package, compute environment) and the
+    projects' tools (`list_projects`, `open_project`, `create_project`, `add_to_project`,
+    `remove_from_project`, `update_project`, `delete_project`, …).
+  - **What Remote Analysis gets as its own twins**, for the controls its screen shares with Spec Viewer
+    (choosing a source and its spectrum, units, range, band, picture):
+    - `get_analysis_view`, `set_analysis_view` and `get_analysis_image`;
+    - `set_spec_view`'s `panel` (analyses, project) and `analysesPart` become `set_analysis_view`'s `part`.
+    - Each pair is two tool definitions over **one** implementation, the workspace's (DRY).
+  - **What leaves a viewer tool for the tile it belongs to:**
+    - `open_spectrum`'s `addToProject` goes: a project's member is added with `add_to_project`;
+    - its `run` and `product` (a run's product as a source, D5) go to `add_to_project`.
+  - The final names are reviewed with the tool phase; nothing an assistant could call disappears without
+    its twin.
+- **D4 — control ids: renamed to the tile's prefix** (explained to the person; "yes", 2026-11-17).
+  - Controls carry stable ids that `list_ui_targets` reports and `point_at_ui`, `select_ui`, `open_ui`
+    take. Every screen has its own prefix (`home.`, `search.`, `portal.`, `storage.`, `compute.`,
+    `fits.`, `spec.`); sheets have theirs (`analysisCode.`, `getReady.`, `analysisExport.`,
+    `analysisRunsExport.`).
+  - Today 28 `spec.analyses.*` and about ten `spec.project*` / `spec.newProject*` ids name controls that
+    will be in Remote Analysis.
+  - **Who relies on them:**
+    - assistants find ids afresh each time with `list_ui_targets`, so a rename does not break one;
+    - two tests name six of them (`SpecTargetSizeTests`, `SpecProjectOnScreenTests`);
+    - plans 59 and 69 as history;
+    - no shipped workflow or guide, and nothing stored that this code reads. The person's own guide
+      tools, if they name one, would need it changed.
+  - Kept, Remote Analysis's screen would list `spec.*` ids for controls that are not in Spec Viewer:
+    misleading to assistants and to QA.
+  - **Decided: renamed to `analysis.*`** (`analysis.run`, `analysis.project.title`,
+    `analysis.newProject`, …) in the phase the controls move. The sheets' prefixes stay. The two tests
+    follow the rename (a moved name, not a bent expectation).
+- **D5 — a run's product**: in Remote Analysis it is "Open as a Source", added to the project as now.
+- **D6 — the landing screen.**
+  - **Remote Analysis's tile is in the first row, after Storage** (it needs CANFAR). Search moves to the
+    first row's right end.
+  - Rows:
+    - 1: Portal, Remote Compute, Storage, Remote Analysis, Search.
+    - 2: Research, FITS Viewer, Cube Viewer, Spec Viewer, Workflows.
+    - 3: Addons, AI Guide, AI Assistant.
+  - Today the tiles flow in one grid of 3 to 5 columns by the window's width, so "rows" hold only at five.
+  - **Responsive** (the person: "just in 2 columns if really narrow? responsive please"):
+    - each row is its own group, starting a new line;
+    - the columns follow the width, from 5 down to **2** (today 3);
+    - a group wraps within itself when narrower than its tiles.
+  - A first-party addon's own tile sits in row 3 with Addons, and AI Guide shows only when its switch is
+    on, as now.
+  - A layout test at five, three and two columns holds the groups' order and that none starts mid-row.
+  - **Go menu**: Remote Analysis with Portal and Storage (`navigateOrPromptLogin`). No shortcut: ⌘0–⌘9
+    are all taken. Remote Compute has no Go entry today; that is noted, not changed here.
+- **D7 — Remote Analysis is locked; Spec Viewer is open.**
+  - `AppMode.remoteAnalysis.requiresAuthentication`: the tile shows the lock and a tap asks for sign-in,
+    as Portal, Remote Compute and Storage do.
+  - Consequence, by this decision: a project kept on this Mac (made while signed out) is reached only
+    signed in.
+- **Shared chart components ("from the common shared")**: the plot, its overview, its toolbar, the
+  figure, the display state and the overlay are **one module both tiles use**, as `Verbinal/Marks/` is
+  for FITS, Cube and Spec. It is named `Verbinal/SpectrumCharts/` and holds no viewer, project or
+  analysis type.
+  - It is not in `shared/VerbinalKit`: the kit is UI-free and builds for iOS, and the plot needs AppKit
+    (cursors, the figure).
+  - Its pure parts are already in the kit (`PlotAxis`, `SeriesEnvelope`) and stay there.
+
+## Order of work
+
+Each phase leaves every gate green (kit, app, iOS; the recipes on CANFAR when their folder moves) and is
+reviewed before the next. Behaviour does not change until phase 5; phases 1–4 only move dependencies.
+
+0. **Guardrails** (see the review): the `analysis` area and folder, and the boundary test with today's
+   offenders allowlisted. It is shown failing on a line taken off the allowlist.
+1. **The small cross-references** (seams 9, 10):
+   - `number` to a neutral formatter;
+   - the item kind to a neutral type the descriptor aliases;
+   - `frame`'s wording and `SpecAxisNames` to where both read them;
+   - tests read the recipes' folder from one constant.
+2. **The plot as a component** (seam 4):
+   - its views take a small interface and values;
+   - the overlay is plain;
+   - `SpecResultOverlay.make` and `AppState.resultOverlay` stay with the analyses.
+3. **Analyses off the viewer model** (seams 3, 5, 6):
+   - `selectedBand`, `runSpectralUnit`, `inRunUnit`, `getReadyPresented` and `DetailPane.analyses` leave it;
+   - the analyses take "the workspace" as one value, not `appState.specViewer`.
+4. **Projects off the viewer model** (seams 1, 2, 8):
+   - the change hook;
+   - `ProjectSession`;
+   - the gating of opens read from the session, not the model.
+5. **The tile.**
+   - Make room (ContentView, AppState).
+   - `AppMode.remoteAnalysis`, locked (D7); the landing rows and the Go menu (D6); its root view built
+     from the shared pieces, with its own workspace; the controls' ids renamed (D4).
+   - Analyses, projects and presentations pointed at it.
+   - Spec Viewer's root loses the panes, sheets and project UI; routing into the viewer stops asking.
+   - QA handout for plan 69 (see QA).
+6. **The folders.**
+   - `Verbinal/RemoteAnalysis/…`, `Verbinal/SpecWorkspace/`, `Verbinal/SpectrumCharts/`.
+   - project.yml, with the iOS excludes; the Python resource and its tests; `xcodegen generate`.
+   - The recipes run once on CANFAR from their new place.
+7. **The tools** (seam 7, D3):
+   - registration split by tile, each in its own `MCP/` folder;
+   - the `analysis` area; Remote Analysis's view twins over the one workspace implementation;
+   - `open_spectrum`'s project and product arguments to `add_to_project`;
+   - `navigate_to`, `list_apps`, `get_current_view`;
+   - screens and presentations named for their tile.
+8. **The words:**
+   - the manual (en, fr): chapter 17 split in two; COVERAGE.md; mkdocs;
+   - the parity document;
+   - the 7 strings, with their French;
+   - READMEs.
+   - The boundary allowlist is empty.
+
+## Who moves the code, and how
+
+- **Move, do not rewrite.** A function keeps its body; what changes is where it lives and what it is handed.
+  A behaviour change found on the way is reported, not made.
+- **One phase at a time, one working tree**, reviewed and gated before the next. Whether a phase is moved by
+  the chief or by agents is the person's call per phase. On 2026-11-17 the person said: not by agents for
+  now.
+- **Tests stay as they are** unless a moved name forces a mechanical change; an expectation is never bent.
+  New tests only where a seam gets an interface.
+- **The gates, every one, no warning**, before a phase is called done.
+  - `xcodegen generate` for a new or moved file.
+  - Never touch `Localizable.xcstrings` beyond keys the phase needs.
+  - Commit on the person's word.
+
+## QA
+
+Live checks are not the developer's (the person, 2026-11-17): the person's QA agents run them from a
+handout.
+
+- **[QA handout 70](./70-qa-spec-analyses.md)** is the baseline. It covers today's analyses, plan 68's
+  fixes and the 2026-11-14 report's items, on the person's storage project 16293-2422. Its results are
+  wanted *before* phase 5, so the split is checked against a known-good pass.
+- **Handout 71**, written with phase 5:
+  - handout 70's parts A–E, run in Remote Analysis;
+  - Spec Viewer's own cases (open from each route, units, velocity axes, marks, smoothing, export), with no
+    project or analysis anywhere in it;
+  - the tile itself: locked signed out, the landing rows (D6), the Go menu, `navigate_to`, `list_apps`;
+  - kept data still reading: a project made before the split opens with its runs.
+- **Handout 72**, with phases 7–8: the tools by tile (D3), the manual's chapters, French.
+
+## Status
+
+- **2026-11-15.** D1, D2 decided. The inside mapped.
+- **2026-11-17.** D3–D7 and the shared chart module decided (D4: rename to `analysis.*`; D6: responsive
+  rows, down to two columns). The outward map finished by hand: the agent stopped on usage limits and left notes, which
+  were checked here. Draft reviewed; D6 and D7 added; QA moved to handouts (70 written). Nothing moved in
+  the code.
