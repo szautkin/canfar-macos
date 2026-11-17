@@ -220,8 +220,15 @@ Verbinal/RemoteAnalysis/    the new tile: Analyses/, Projects/, MCP/, Views/, Re
 Each phase leaves every gate green (kit, app, iOS; the recipes on CANFAR when their folder moves) and is
 reviewed before the next. Behaviour does not change until phase 5; phases 1–4 only move dependencies.
 
-0. **Guardrails** (see the review): the `analysis` area and folder, and the boundary test with today's
-   offenders allowlisted. It is shown failing on a line taken off the allowlist.
+0. **The boundary test** (`ArchitectureBoundaryTests`).
+   - No viewer file names an analysis or project type or state: Spec Viewer's files today, and
+     `SpecWorkspace/` and `SpectrumCharts/` once they exist.
+   - Today's offenders are an allowlist, file by file and name by name. It may only shrink: a new name
+     fails, and so does one no longer used.
+   - It is shown failing on a name taken off the allowlist.
+   - The `analysis` area and folder in `areaFolders` and `AIGuideCatalog` come with phase 7, when the
+     tools move. Made now, they would fail "tools live in their area" while the tools still sit in
+     `SpecViewer/`.
 1. **The small cross-references** (seams 9, 10):
    - `number` to a neutral formatter;
    - the item kind to a neutral type the descriptor aliases;
@@ -299,3 +306,6 @@ handout.
   rows, down to two columns). The outward map finished by hand: the agent stopped on usage limits and left notes, which
   were checked here. Draft reviewed; D6 and D7 added; QA moved to handouts (70 written). Nothing moved in
   the code.
+- **2026-11-17, phase 0 done:** `ArchitectureBoundaryTests` — 14 viewer files name analyses or projects
+  today, listed name by name; shown failing both ways (a name taken off, a name no longer said). The
+  area split is phase 7's.

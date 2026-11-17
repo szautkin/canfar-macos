@@ -1,0 +1,98 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import XCTest
+
+/// Plan 69: Spec Viewer is a viewer, and Remote Analysis has the analyses and
+/// the projects. The viewer's files — Spec Viewer's, and the workspace and
+/// charts both tiles use — name no analysis and no project: what they name of
+/// either today is listed here, file by file, and the list may only shrink.
+final class ArchitectureBoundaryTests: XCTestCase {
+    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+
+    /// The viewer's folders: Spec Viewer, and what both tiles share.
+    static let viewerFolders = ["Verbinal/SpecViewer", "Verbinal/SpecWorkspace", "Verbinal/SpectrumCharts"]
+
+    /// What is the analyses' and the projects' while it still sits in Spec Viewer's folder: not the viewer.
+    static let analysisSide = try! NSRegularExpression(pattern: #"""
+        ^Verbinal/SpecViewer/(Analyses|Projects)/|^Verbinal/SpecViewer/MCP/(Analysis\w*|AppState\+AnalysisTools|ComputeEnvTools|SuggestAnalysisImagesTool|SpecProjectTools|ProjectMemberTools|DeleteProjectTool)\.swift$
+        """#.trimmingCharacters(in: .whitespacesAndNewlines))
+
+    /// The names only Remote Analysis may say: the analyses' and the projects' types and state, a
+    /// name inside an identifier too (`makeAnalysisTools`).
+    static let remoteAnalysisNames = try! NSRegularExpression(pattern: #"""
+        \w*([Aa]nalys|SpecProject|ProjectRunLog|ProjectPlace|ProjectSession|ProjectMember|DeleteProject|project[A-Z]|newProject|[Gg]etReady|CanfarEngine|CanfarChip|ComputeEnvironment|ComputeAnalyses|[Rr]esultOverlay)\w*|\bprojects\b
+        """#.trimmingCharacters(in: .whitespacesAndNewlines))
+
+    /// What each viewer file names of them today (plan 69 phase 0, 2026-11-17). Shrink only: a name
+    /// added fails, and so does one no longer said — take it off, so the list says where the work is.
+    static let allowed: [String: Set<String>] = [
+        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["AnalysisDescriptor", "AnalysisInspectorModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectAddRefusal", "projects"],
+        "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift": ["makeAnalysisAppliers", "makeProjectMemberAppliers", "makeSpecProjectAppliers"],
+        "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["Analyses", "resultOverlay"],
+        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart", "analysis", "list_analysis_runs"],
+        "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "analysesPart"],
+        "Verbinal/SpecViewer/Models/SpecItems.swift": ["AnalysisDescriptor"],
+        "Verbinal/SpecViewer/Models/SpecResultOverlay.swift": ["Analyses", "AnalysisDescriptor", "AnalysisRun", "SpecResultOverlay", "analyses", "analysis", "resultOverlay"],
+        "Verbinal/SpecViewer/Models/SpecSourceKeys.swift": ["AnalysisDescriptor"],
+        "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift": ["projects"],
+        "Verbinal/SpecViewer/ViewModels/SpecViewerModel.swift": ["AnalysisBand", "SpecProject", "SpecProjectStore", "analyses", "getReadyPresented", "newProjectPresented", "projectMayHaveChanged", "projectMissing", "projectSave", "projectSourceIDs", "projects"],
+        "Verbinal/SpecViewer/Views/Plot/SpectrumPlotView.swift": ["SpecResultOverlay"],
+        "Verbinal/SpecViewer/Views/SpecFigure.swift": ["SpecResultOverlay"],
+        "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["AnalysisTools", "analyses"],
+        "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectTask", "projects", "resultOverlay"],
+    ]
+
+    /// Each viewer file's Swift, comments left out, and what it names of Remote Analysis's.
+    static func viewerNames() -> [String: Set<String>] {
+        var found: [String: Set<String>] = [:]
+        for folder in viewerFolders {
+            let base = root.appendingPathComponent(folder)
+            let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
+                .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+            for url in files {
+                let path = String(url.path.dropFirst(root.path.count + 1))
+                guard analysisSide.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) == nil,
+                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                let code = text.split(separator: "\n", omittingEmptySubsequences: false)
+                    .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? String(line) }
+                    .joined(separator: "\n")
+                let names = Set(remoteAnalysisNames.matches(in: code, range: NSRange(code.startIndex..., in: code))
+                    .compactMap { Range($0.range, in: code).map { String(code[$0]) } })
+                if !names.isEmpty { found[path] = names }
+            }
+        }
+        return found
+    }
+
+    func testTheViewerNamesNoAnalysisAndNoProject() {
+        let found = Self.viewerNames()
+        var added: [String] = [], gone: [String] = []
+        for (path, names) in found.sorted(by: { $0.key < $1.key }) {
+            let more = names.subtracting(Self.allowed[path] ?? [])
+            if !more.isEmpty { added.append("\(path): \(more.sorted().joined(separator: ", "))") }
+        }
+        for (path, names) in Self.allowed.sorted(by: { $0.key < $1.key }) {
+            let unused = names.subtracting(found[path] ?? [])
+            if !unused.isEmpty { gone.append("\(path): \(unused.sorted().joined(separator: ", "))") }
+        }
+        let now = found.sorted { $0.key < $1.key }
+            .map { "        \"\($0.key)\": [\($0.value.sorted().map { "\"\($0)\"" }.joined(separator: ", "))]," }
+            .joined(separator: "\n")
+        XCTAssertEqual(added, [], "a viewer file names an analysis or a project: it belongs to Remote Analysis (plan 69).\nWhat the viewer names now:\n\(now)")
+        XCTAssertEqual(gone, [], "no longer named: take it off `allowed`, which only shrinks.\nWhat the viewer names now:\n\(now)")
+    }
+
+    /// The scan finds what it looks for: the analyses' own files are full of it.
+    func testTheScanFindsTheNames() throws {
+        let inspector = Self.root.appendingPathComponent("Verbinal/SpecViewer/Analyses/AnalysisInspector.swift")
+        let text = try String(contentsOf: inspector, encoding: .utf8)
+        XCTAssertGreaterThan(Self.remoteAnalysisNames.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 20)
+        let tool = "Verbinal/SpecViewer/MCP/AnalysisFormTool.swift", viewer = "Verbinal/SpecViewer/Views/SpecViewerRootView.swift"
+        XCTAssertNotNil(Self.analysisSide.firstMatch(in: tool, range: NSRange(tool.startIndex..., in: tool)), "an analysis tool is not the viewer")
+        XCTAssertNil(Self.analysisSide.firstMatch(in: viewer, range: NSRange(viewer.startIndex..., in: viewer)), "the viewer's root is")
+    }
+}
