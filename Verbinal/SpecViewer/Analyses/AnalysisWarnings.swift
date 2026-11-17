@@ -71,7 +71,7 @@ enum AnalysisWarnings {
             }
         case ("spec_stack_epochs", "partialOverlap"):
             if let lower = note.number("lower"), let upper = note.number("upper"), let lost = share("lost") {
-                let from = AnalysisTools.number(lower), to = AnalysisTools.number(upper)
+                let from = NumberText.said(lower), to = NumberText.said(upper)
                 return String(localized: "The spectra cover different stretches: the stack is where all of them do, from \(from) to \(to); \(lost) of one is left out.")
             }
         case ("spec_stack_epochs", "notScaled"):
@@ -170,7 +170,7 @@ enum AnalysisWarnings {
             }
         case ("spec_baseline", "emptyWindow"):
             if let lower = note.number("lower"), let upper = note.number("upper") {
-                let from = AnalysisTools.number(lower), to = AnalysisTools.number(upper)
+                let from = NumberText.said(lower), to = NumberText.said(upper)
                 return String(localized: "The window \(from)–\(to) holds none of the spectrum's channels: nothing is left out for it.")
             }
         case ("spec_baseline", "curvedWithoutWindows"):

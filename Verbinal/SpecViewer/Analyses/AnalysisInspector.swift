@@ -447,7 +447,7 @@ struct AnalysisInspector: View {
         if descriptor.inputs.band == .required {
             LabeledContent("Band") {
                 if let (band, unit) = selected {
-                    Text("\(AnalysisTools.number(band.lowerBound))–\(AnalysisTools.number(band.upperBound)) \(unit.label)")
+                    Text("\(NumberText.said(band.lowerBound))–\(NumberText.said(band.upperBound)) \(unit.label)")
                 } else {
                     HStack(spacing: 6) {
                         Text("Needed").foregroundStyle(.secondary)
@@ -467,7 +467,7 @@ struct AnalysisInspector: View {
                 .help(selected == nil ? String(localized: "Select a band on the plot to run on it alone") : "")
                 .pointable("spec.analyses.bandChoice")
                 if let (band, unit) = selected {
-                    Text("Selected: \(AnalysisTools.number(band.lowerBound))–\(AnalysisTools.number(band.upperBound)) \(unit.label)")
+                    Text("Selected: \(NumberText.said(band.lowerBound))–\(NumberText.said(band.upperBound)) \(unit.label)")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     selectButton

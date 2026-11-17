@@ -31,7 +31,7 @@ extension SpecViewerModel {
     }
 
     /// What a source open is: a spectrum, an image or photometry.
-    func kind(of id: UUID) -> AnalysisDescriptor.DataKind? {
+    func kind(of id: UUID) -> SourceKind? {
         if sources.contains(where: { $0.id == id }) { return .spectrum }
         if images.contains(where: { $0.id == id }) { return .image }
         if photometry.contains(where: { $0.id == id }) { return .photometry }
@@ -40,8 +40,8 @@ extension SpecViewerModel {
 
     /// The source `key` names, of one of `kinds`. Refused, as a tool says
     /// it: none open by that key, several, or one of another kind — said.
-    func source(named key: String, of kinds: Set<AnalysisDescriptor.DataKind> = Set(AnalysisDescriptor.DataKind.allCases))
-        throws(ToolFailureReason) -> (id: UUID, title: String, kind: AnalysisDescriptor.DataKind) {
+    func source(named key: String, of kinds: Set<SourceKind> = Set(SourceKind.allCases))
+        throws(ToolFailureReason) -> (id: UUID, title: String, kind: SourceKind) {
         switch SourceKey.resolve(key, among: keyCandidates) {
         case .failure(.none):
             throw .unknownTarget("No source “\(key)” is open in Spec Viewer: get_spec_view lists them")

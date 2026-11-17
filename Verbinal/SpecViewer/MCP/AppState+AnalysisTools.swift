@@ -266,7 +266,7 @@ extension AppState {
             call: AnalysisToolCall(tool: id, arguments: setup.toolArguments(in: viewer)))
         // A band given high to low is taken low first, and that is said (QA 2026-11-14: it was turned round unsaid).
         if case .array(let edges)? = given["band"], edges.count == 2, let a = Self.number(edges[0]), let b = Self.number(edges[1]), a > b {
-            output.note = "band was given high to low, [\(AnalysisTools.number(a)), \(AnalysisTools.number(b))]: taken low first, as `call` has it."
+            output.note = "band was given high to low, [\(NumberText.said(a)), \(NumberText.said(b))]: taken low first, as `call` has it."
         }
         // What an earlier run of the source gives, for what was not given (plan 68 T5): in `call` too, as the tool takes it.
         if !taken.isEmpty { output.fromRuns = taken.map { .init(parameter: $0.parameter, value: $0.value, run: $0.run) } }

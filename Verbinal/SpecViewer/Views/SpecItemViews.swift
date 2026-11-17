@@ -221,16 +221,16 @@ struct SpecItemFacts: View {
         ]
         if let filter = facts.filter { rows.append((String(localized: "Filter"), filter)) }
         if let observed = facts.observed { rows.append((String(localized: "Observed"), observed)) }
-        if let exposure = facts.exposureSeconds { rows.append((String(localized: "Exposure"), "\(AnalysisTools.number(exposure)) s")) }
+        if let exposure = facts.exposureSeconds { rows.append((String(localized: "Exposure"), "\(NumberText.said(exposure)) s")) }
         if let instrument = [facts.telescope, facts.instrument].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty {
             rows.append((String(localized: "Instrument"), instrument))
         }
         if let ra = facts.centreRA, let dec = facts.centreDec {
-            rows.append((String(localized: "Centre"), "\(AnalysisTools.number(ra))°, \(AnalysisTools.number(dec))°"))
+            rows.append((String(localized: "Centre"), "\(NumberText.said(ra))°, \(NumberText.said(dec))°"))
         } else {
             rows.append((String(localized: "Sky position"), String(localized: "None: it has no celestial WCS")))
         }
-        if let scale = facts.pixelScale { rows.append((String(localized: "Pixel"), "\(AnalysisTools.number(scale))″")) }
+        if let scale = facts.pixelScale { rows.append((String(localized: "Pixel"), "\(NumberText.said(scale))″")) }
         return SpecItemFacts(rows: rows, title: image.title, file: image.url.lastPathComponent)
     }
 

@@ -30,19 +30,17 @@ final class ArchitectureBoundaryTests: XCTestCase {
     /// What each viewer file names of them today (plan 69 phase 0, 2026-11-17). Shrink only: a name
     /// added fails, and so does one no longer said — take it off, so the list says where the work is.
     static let allowed: [String: Set<String>] = [
-        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["AnalysisDescriptor", "AnalysisInspectorModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectAddRefusal", "projects"],
+        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["AnalysisInspectorModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectAddRefusal", "projects"],
         "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift": ["makeAnalysisAppliers", "makeProjectMemberAppliers", "makeSpecProjectAppliers"],
         "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["Analyses", "resultOverlay"],
         "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart", "analysis", "list_analysis_runs"],
         "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "analysesPart"],
-        "Verbinal/SpecViewer/Models/SpecItems.swift": ["AnalysisDescriptor"],
         "Verbinal/SpecViewer/Models/SpecResultOverlay.swift": ["Analyses", "AnalysisDescriptor", "AnalysisRun", "SpecResultOverlay", "analyses", "analysis", "resultOverlay"],
-        "Verbinal/SpecViewer/Models/SpecSourceKeys.swift": ["AnalysisDescriptor"],
         "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift": ["projects"],
         "Verbinal/SpecViewer/ViewModels/SpecViewerModel.swift": ["AnalysisBand", "SpecProject", "SpecProjectStore", "analyses", "getReadyPresented", "newProjectPresented", "projectMayHaveChanged", "projectMissing", "projectSave", "projectSourceIDs", "projects"],
         "Verbinal/SpecViewer/Views/Plot/SpectrumPlotView.swift": ["SpecResultOverlay"],
         "Verbinal/SpecViewer/Views/SpecFigure.swift": ["SpecResultOverlay"],
-        "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["AnalysisTools", "analyses"],
+        "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["analyses"],
         "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectTask", "projects", "resultOverlay"],
     ]
 

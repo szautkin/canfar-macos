@@ -255,7 +255,7 @@ extension AppState {
         // The source the rest meets: the one named, else the one selected.
         var target = model.selected
         if let key = args.source {
-            let found: (id: UUID, title: String, kind: AnalysisDescriptor.DataKind)
+            let found: (id: UUID, title: String, kind: SourceKind)
             do throws(ToolFailureReason) { found = try model.source(named: key) } catch { return error.message }
             target = model.sources.first { $0.id == found.id }
             changes.append { model.selectedID = found.id }

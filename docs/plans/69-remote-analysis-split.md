@@ -232,15 +232,19 @@ reviewed before the next. Behaviour does not change until phase 5; phases 1–4 
 1. **The small cross-references** (seams 9, 10):
    - `number` to a neutral formatter;
    - the item kind to a neutral type the descriptor aliases;
-   - `frame`'s wording and `SpecAxisNames` to where both read them;
    - tests read the recipes' folder from one constant.
+   - (`SpecAxisNames` and `frame`'s wording go with phases 2 and 3, where both tiles read them.)
 2. **The plot as a component** (seam 4):
    - its views take a small interface and values;
    - the overlay is plain;
-   - `SpecResultOverlay.make` and `AppState.resultOverlay` stay with the analyses.
+   - `SpecResultOverlay.make` and `AppState.resultOverlay` stay with the analyses;
+   - `SpecAxisNames` (the axis's names, read by the toolbar, the plot's frame, the figure and the analyses)
+     moves with the plot to `SpectrumCharts/`.
 3. **Analyses off the viewer model** (seams 3, 5, 6):
    - `selectedBand`, `runSpectralUnit`, `inRunUnit`, `getReadyPresented` and `DetailPane.analyses` leave it;
-   - the analyses take "the workspace" as one value, not `appState.specViewer`.
+   - the analyses take "the workspace" as one value, not `appState.specViewer`;
+   - a source's facts — the frame's wording (`SpecSourceFactsSection.frame`) and `SetSpectrumFactsTool` —
+     are the workspace's, read by both tiles.
 4. **Projects off the viewer model** (seams 1, 2, 8):
    - the change hook;
    - `ProjectSession`;
@@ -309,3 +313,13 @@ handout.
 - **2026-11-17, phase 0 done:** `ArchitectureBoundaryTests` — 14 viewer files name analyses or projects
   today, listed name by name; shown failing both ways (a name taken off, a name no longer said). The
   area split is phase 7's.
+- **2026-11-17, phase 1 done:**
+  - `NumberText.said` (app helper) replaces `AnalysisTools.number`;
+  - the kit's `SourceKind`, which `AnalysisDescriptor.DataKind` aliases, so stored values and the
+    descriptors are unchanged;
+  - the kit's tests read the recipes through `RecipesFolder`.
+  - Three viewer files came off the boundary list (`SpecItems`, `SpecSourceKeys`, `SpecItemViews`'
+    `AnalysisTools`), so 11 remain.
+  - The axis names and the frame's wording moved to phases 2 and 3: their shared home is made there.
+  - Gates: kit 589 + 74; app 2750, the 50 on-screen tests that skipped on a locked screen rerun and
+    passing; iOS builds.

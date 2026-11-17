@@ -96,7 +96,7 @@ struct AnalysisTool: JSONWriteTool {
     func plan(_ args: [String: JSONValue], context: AIToolContext) async throws -> ProposalPlan {
         let request = try await prepare(descriptor, args)
         let sources = request.inputs.map(\.name).joined(separator: ", ")
-        let band = request.band.map { " over \(AnalysisTools.number($0.lower))–\(AnalysisTools.number($0.upper)) \($0.unit)" } ?? ""
+        let band = request.band.map { " over \(NumberText.said($0.lower))–\(NumberText.said($0.upper)) \($0.unit)" } ?? ""
         return try ProposalPlan.encoding(kind: Self.proposalKind,
                                          summary: "Run \(descriptor.title) on \(sources)\(band).\(AnalysisTools.said(fromRuns: request.fromRuns))\(AnalysisTools.said(request.cautions ?? []))",
                                          payload: request)
@@ -228,12 +228,12 @@ enum AnalysisTools {
     static func sentence(_ outcome: AnalysisOutcome) -> String {
         let run = outcome.run
         let values = run.envelope.values.sorted { $0.key < $1.key }.map { name, measured in
-            let sigma = measured.sigma.map { " ± \(number($0))" } ?? ""
+            let sigma = measured.sigma.map { " ± \(NumberText.said($0))" } ?? ""
             let unit = measured.unit.map { " \($0)" } ?? ""
             // Every digit, and as the person reads it: to the digits its σ holds (plan 59 A7).
             let shown = measured.sigma == nil ? "" : " (\(MeasuredText.said(measured.value, sigma: measured.sigma))"
                 + (MeasuredText.unit(measured.unit).isEmpty ? "" : " \(MeasuredText.unit(measured.unit))") + ")"
-            return "\(name) = \(number(measured.value))\(sigma)\(unit)\(shown)"
+            return "\(name) = \(NumberText.said(measured.value))\(sigma)\(unit)\(shown)"
         } + run.envelope.texts.sorted { $0.key < $1.key }.map { "\($0.key) = \($0.value)" }
         var said = "\(run.analysis) run \(run.id)\(outcome.reused ? " (an earlier run with the same data and parameters, answered again)" : ""): "
             + values.joined(separator: "; ") + "."
@@ -247,11 +247,6 @@ enum AnalysisTools {
             said += " Products: " + run.envelope.products.values.sorted().joined(separator: ", ") + "."
         }
         return said
-    }
-
-    /// A number as a person reads it: six significant figures.
-    static func number(_ value: Double) -> String {
-        value == 0 ? "0" : String(format: "%.6g", value)
     }
 }
 

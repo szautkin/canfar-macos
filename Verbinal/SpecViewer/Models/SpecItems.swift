@@ -70,7 +70,7 @@ enum SpecItem: Equatable {
         }
     }
 
-    var kind: AnalysisDescriptor.DataKind {
+    var kind: SourceKind {
         switch self {
         case .spectrum: .spectrum
         case .image: .image

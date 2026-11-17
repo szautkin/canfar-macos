@@ -117,7 +117,7 @@ struct AnalysisParameterField: View {
         case .missing: String(localized: "Needed.")
         case .notA: String(localized: "Not a value it takes.")
         case .outOfRange(let lower, let upper):
-            String(localized: "From \(AnalysisTools.number(lower)) to \(AnalysisTools.number(upper)).")
+            String(localized: "From \(NumberText.said(lower)) to \(NumberText.said(upper)).")
         case .notAnOption: String(localized: "Not one of its choices.")
         case .tooMany(let max): String(localized: "At most \(max).")
         case .unknown: String(localized: "Not one of its values.")
@@ -193,12 +193,12 @@ struct AnalysisParameterField: View {
 
     static func text(_ value: JSONValue?) -> String {
         func number(_ item: JSONValue) -> String? {
-            if case .double(let number) = item { return AnalysisTools.number(number) }
+            if case .double(let number) = item { return NumberText.said(number) }
             if case .int(let number) = item { return "\(number)" }
             return nil
         }
         switch value {
-        case .double(let number)?: return AnalysisTools.number(number)
+        case .double(let number)?: return NumberText.said(number)
         case .int(let number)?: return "\(number)"
         case .array(let items)?: return items.compactMap { item -> String? in
             // A range: its two ends.

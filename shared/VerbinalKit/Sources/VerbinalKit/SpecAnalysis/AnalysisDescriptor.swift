@@ -264,25 +264,8 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         }
     }
 
-    /// What a source is (plan 55 2.10): Spec Viewer's three kinds.
-    public enum DataKind: String, Sendable, Codable, CaseIterable {
-        /// A spectrum, as the viewer reads it.
-        case spectrum
-        /// An image: a FITS file with its header and WCS.
-        case image
-        /// A table of flux points, an SED's: band, wavelength or frequency,
-        /// flux density, σ.
-        case photometry
-
-        /// What one is called, and several, in a sentence.
-        public var said: (one: String, several: String) {
-            switch self {
-            case .spectrum: ("spectrum", "spectra")
-            case .image: ("image", "images")
-            case .photometry: ("photometry table", "photometry tables")
-            }
-        }
-    }
+    /// What a source is: the kit's `SourceKind`, a viewer's word the analyses take (plan 69).
+    public typealias DataKind = SourceKind
 
     public enum Need: String, Sendable, Codable {
         case none, optional, required

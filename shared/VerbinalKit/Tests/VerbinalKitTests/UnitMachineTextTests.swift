@@ -21,10 +21,7 @@ final class UnitMachineTextTests: XCTestCase {
         let spectral: [Spectral]
     }
 
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Verbinal/SpecViewer/Analyses/tests/fixtures/unit_texts.json")
+    private static let fixture = RecipesFolder.url("tests/fixtures/unit_texts.json")
 
     private func fixture() throws -> Fixture {
         guard FileManager.default.fileExists(atPath: Self.fixture.path) else {

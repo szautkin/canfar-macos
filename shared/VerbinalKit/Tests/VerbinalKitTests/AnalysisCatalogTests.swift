@@ -222,8 +222,7 @@ final class AnalysisCatalogTests: XCTestCase {
     /// A CANFAR descriptor names its packages; `requirements.json`, shipped
     /// with the recipes, alone says their versions (one list, DRY).
     func testEveryPackageACanfarAnalysisNeedsIsInTheRecipesRequirements() throws {
-        let requirements = Self.repository.appendingPathComponent(
-            "Verbinal/SpecViewer/Analyses/Resources/verbinal_analysis/requirements.json")
+        let requirements = RecipesFolder.url("Resources/verbinal_analysis/requirements.json")
         guard FileManager.default.fileExists(atPath: requirements.path) else {
             throw XCTSkip("the recipes are not beside this checkout of the kit")
         }
@@ -239,7 +238,7 @@ final class AnalysisCatalogTests: XCTestCase {
     /// version and needing what it says: the descriptor and the recipe
     /// cannot drift apart.
     func testEveryCanfarAnalysisHasItsRecipeOfItsVersionNeedingWhatItSays() throws {
-        let recipes = Self.repository.appendingPathComponent("Verbinal/SpecViewer/Analyses/Resources/verbinal_analysis/recipes")
+        let recipes = RecipesFolder.url("Resources/verbinal_analysis/recipes")
         guard FileManager.default.fileExists(atPath: recipes.path) else {
             throw XCTSkip("the recipes are not beside this checkout of the kit")
         }
@@ -269,11 +268,8 @@ final class AnalysisCatalogTests: XCTestCase {
         }
     }
 
-    /// The repository's root, from this file: Tests/VerbinalKitTests/ in shared/VerbinalKit/.
-    private static let repository = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent()
+    /// The repository's root: said once, in `RecipesFolder`.
+    private static let repository = RecipesFolder.repository
 
     /// The app shows a descriptor's texts by looking each one up as a key,
     /// which the string extraction cannot see: this is what keeps a new
