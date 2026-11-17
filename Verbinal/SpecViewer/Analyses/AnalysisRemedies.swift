@@ -26,7 +26,7 @@ enum AnalysisRemedies {
     @discardableResult
     static func apply(_ remedy: AnalysisRemedy, to descriptor: AnalysisDescriptor, in state: AppState) -> Bool {
         let model = state.analyses.inspector
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         model.follow(viewer.shownSpectralUnit)
         for (name, value) in (remedy.set ?? [:]).sorted(by: { $0.key < $1.key }) {
             guard let parameter = descriptor.parameter(name) else { continue }

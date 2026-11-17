@@ -99,7 +99,7 @@ struct AnalysisRunsSection: View {
                         Text(entry.finishedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
                     }
                     .font(.callout)
-                    Text(Self.told(entry, in: appState.specViewer)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                    Text(Self.told(entry, in: appState.analysisWorkspace)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 }
                 .contentShape(Rectangle())
             }
@@ -141,7 +141,7 @@ struct AnalysisRunsSection: View {
                     }
                     .font(.callout)
                     // What tells it from the others: its sources and one value (plan 59 2.9, U9).
-                    let told = Self.told(entry, in: appState.specViewer)
+                    let told = Self.told(entry, in: appState.analysisWorkspace)
                     if !told.isEmpty {
                         Text(told).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }

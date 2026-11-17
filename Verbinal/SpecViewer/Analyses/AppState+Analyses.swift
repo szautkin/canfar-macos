@@ -140,10 +140,10 @@ extension AppState {
             guard let spectrum = analysisSpectrum(input) else { throw notOpen }
             return .spectrum(spectrum)
         case .photometry:
-            guard let table = specViewer.photometry.first(where: { $0.identity == input.identity }) else { throw notOpen }
+            guard let table = analysisWorkspace.photometry.first(where: { $0.identity == input.identity }) else { throw notOpen }
             return .photometry(table.table)
         case .image:
-            guard let image = specViewer.images.first(where: { $0.identity == input.identity }) else { throw notOpen }
+            guard let image = analysisWorkspace.images.first(where: { $0.identity == input.identity }) else { throw notOpen }
             if input.identity.hasPrefix("vos:") {
                 return .image(file: image.url, storagePath: String(input.identity.dropFirst(4)), archiveURL: nil)
             }
@@ -166,7 +166,7 @@ extension AppState {
     /// the person said of it (plan 59 M4) — what its cache key holds, even
     /// when the person has said otherwise since.
     func analysisSpectrum(_ input: AnalysisInput) -> Spectrum1D? {
-        let matches = specViewer.sources.filter { $0.identity == input.identity }
+        let matches = analysisWorkspace.sources.filter { $0.identity == input.identity }
         let source = matches.first { input.choice == nil || $0.chosen == input.choice } ?? matches.first
         guard let source else { return nil }
         let asRead = input.choice.flatMap { choice in source.choices.first { $0.id == choice }?.spectrum } ?? source.asRead

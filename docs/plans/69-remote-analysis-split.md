@@ -241,14 +241,16 @@ reviewed before the next. Behaviour does not change until phase 5; phases 1–4 
    - `SpecAxisNames` (the axis's names, read by the toolbar, the plot's frame, the figure and the analyses)
      moves with the plot to `SpectrumCharts/`.
 3. **Analyses off the viewer model** (seams 3, 5, 6):
-   - `selectedBand`, `runSpectralUnit`, `inRunUnit`, `getReadyPresented` and `DetailPane.analyses` leave it;
+   - `selectedBand`, `runSpectralUnit`, `inRunUnit` and `getReadyPresented` leave it;
    - the analyses take "the workspace" as one value, not `appState.specViewer`;
-   - a source's facts — the frame's wording (`SpecSourceFactsSection.frame`) and `SetSpectrumFactsTool` —
-     are the workspace's, read by both tiles.
+   - a source's facts' wording (the medium's, the frame's) is the workspace's, read by both tiles.
+   - (`DetailPane` goes with phase 4: opening and closing a project set it. `SetSpectrumFactsTool` goes
+     with phase 7: Remote Analysis's remedies will name its own twin, D3.)
 4. **Projects off the viewer model** (seams 1, 2, 8):
    - the change hook;
    - `ProjectSession`;
-   - the gating of opens read from the session, not the model.
+   - the gating of opens read from the session, not the model;
+   - the side pane's choice (`DetailPane`) and New Project's flag, to `RemoteAnalysisModel`.
 5. **The tile.**
    - Make room (ContentView, AppState).
    - `AppMode.remoteAnalysis`, locked (D7); the landing rows and the Go menu (D6); its root view built
@@ -341,3 +343,19 @@ handout.
     allowlist. Shown failing on a planted line.
   - Eight viewer files remain on the boundary list. `SpectrumCharts/**` is excluded from iOS.
   - Gates: app 2751 (one skipped, as always); iOS builds; the kit unchanged since phase 1.
+- **2026-11-17, phase 3:** the analyses off the viewer model.
+  - **`AppState.analysisWorkspace`** is the one place the analyses find their workspace: Spec Viewer's
+    now, Remote Analysis's own from phase 5. 32 lines that reached `specViewer` go through it. Left as
+    they are: `specViewer.projects` (phase 4), `detailPane` and `newProjectPresented` (phase 4), and
+    `navigateTo(.specViewer)` (phase 5).
+  - **The run's band and unit** (`selectedBand`, `runSpectralUnit`, `inRunUnit`) are the analyses'
+    reading of the axis: an extension on the analysis side (`Analyses/AnalysisWorkspace.swift`).
+  - **`RemoteAnalysisModel`** (on `AppState` as `remoteAnalysis`) is the tile's own state as it leaves
+    the viewer model. It holds the Get Ready flag now; it gains the pane and New Project in phase 4,
+    and its workspace in phase 5.
+  - **`Verbinal/SpecWorkspace/`** begins with a source's wording (`Spectrum1D.Medium.said`,
+    `SourceFacts.Frame.said`), out of the Source pane's views. It is excluded from iOS.
+  - **Boundary list:** the viewer model came off two names (`AnalysisBand`, `getReadyPresented`). The
+    root view gained one, `remoteAnalysis`: the Get Ready flag it already named, at its new address.
+    It is commented in the list and leaves in phase 5 with the root's analysis panes.
+  - Gates: app 2751 (one skipped, as always); iOS builds; the kit unchanged.

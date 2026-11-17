@@ -54,8 +54,10 @@ struct SpecViewerRootView: View {
         } message: { _ in
             Text("The project refers to the file where it is: nothing is moved or copied.")
         }
-        .uiPresented("Get Ready for Analyses", .sheet, isPresented: Bindable(model).getReadyPresented)
-        .sheet(isPresented: Bindable(model).getReadyPresented) { GetReadySheet { model.getReadyPresented = false } }
+        .uiPresented("Get Ready for Analyses", .sheet, isPresented: Bindable(appState.remoteAnalysis).getReadyPresented)
+        .sheet(isPresented: Bindable(appState.remoteAnalysis).getReadyPresented) {
+            GetReadySheet { appState.remoteAnalysis.getReadyPresented = false }
+        }
         .uiPresented("Analysis Code", .sheet, isPresented: Binding(get: { appState.analyses.inspector.code != nil },
                                                                     set: { if !$0 { appState.analyses.inspector.code = nil } }))
         .sheet(item: Bindable(appState.analyses.inspector).code) { request in
@@ -211,7 +213,7 @@ struct SpecViewerRootView: View {
             .padding(.vertical, 6)
             .pointable("spec.detailPane")
             if model.detailPane == .analyses {
-                CanfarChip { model.getReadyPresented = true }
+                CanfarChip { appState.remoteAnalysis.getReadyPresented = true }
                     .padding(.horizontal, 10)
                 AnalysisInspector()
             } else if model.detailPane == .project {

@@ -44,7 +44,7 @@ enum AnalysisRunLoading {
     private static func load(_ analysis: String, inputs: [AnalysisInput], band: AnalysisBand?, parameters: [String: JSONValue],
                              unit: String?, into state: AppState) -> Loaded? {
         guard let descriptor = state.analyses.runner.catalog[analysis] else { return nil }
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let open = AppState.openSources(of: descriptor.inputs.data, in: viewer)
         let found = inputs.compactMap { input in
             open.first { $0.identity == input.identity && (input.choice == nil || $0.choice == input.choice) }

@@ -26,7 +26,7 @@ extension AppState {
             self?.specViewer.newProjectPresented = true
         })
         presentations.register(openable: .init(name: "Get Ready for Analyses", screen: AppMode.specViewer.rawValue) { [weak self] in
-            self?.specViewer.getReadyPresented = true
+            self?.remoteAnalysis.getReadyPresented = true
         })
         // Show Code: the analysis chosen in the Inspector, else the first; the run shown with it.
         presentations.register(openable: .init(name: "Analysis Code", screen: AppMode.specViewer.rawValue) { [weak self] in

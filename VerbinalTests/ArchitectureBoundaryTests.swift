@@ -36,9 +36,11 @@ final class ArchitectureBoundaryTests: XCTestCase {
         "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart", "analysis", "list_analysis_runs"],
         "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "analysesPart"],
         "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift": ["projects"],
-        "Verbinal/SpecViewer/ViewModels/SpecViewerModel.swift": ["AnalysisBand", "SpecProject", "SpecProjectStore", "analyses", "getReadyPresented", "newProjectPresented", "projectMayHaveChanged", "projectMissing", "projectSave", "projectSourceIDs", "projects"],
+        "Verbinal/SpecViewer/ViewModels/SpecViewerModel.swift": ["SpecProject", "SpecProjectStore", "analyses", "newProjectPresented", "projectMayHaveChanged", "projectMissing", "projectSave", "projectSourceIDs", "projects"],
         "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["analyses"],
-        "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectTask", "projects", "resultOverlay"],
+        // `remoteAnalysis`: the Get Ready sheet's flag, which the root named on the viewer's model, at its new
+        // address (phase 3); it leaves with the root's analysis panes in phase 5.
+        "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectTask", "projects", "remoteAnalysis", "resultOverlay"],
     ]
 
     /// Each Swift file under `folder`, by its path from the repository's root, comments left out.

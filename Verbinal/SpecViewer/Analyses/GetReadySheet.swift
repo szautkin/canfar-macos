@@ -336,7 +336,7 @@ struct GetReadySheet: View {
                         Text(String(localized: "Blocked here: \(ComputeAnalysesSection.blockedSaid(blocked))."))
                             .foregroundStyle(.orange)
                     }
-                    Text(Self.next(Self.nextStep(appState.specViewer, ready: ready)))
+                    Text(Self.next(Self.nextStep(appState.analysisWorkspace, ready: ready)))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

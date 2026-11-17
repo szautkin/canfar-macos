@@ -365,7 +365,7 @@ struct AnalysisResultView: View {
     }
 
     /// The run's sources as the person tells them apart (plan 59 2.2).
-    private var names: [String] { AnalysisResultOf.names(run, in: appState.specViewer) }
+    private var names: [String] { AnalysisResultOf.names(run, in: appState.analysisWorkspace) }
 
     private var rows: [(label: String, measured: AnalysisEnvelope.Measured, said: String)] {
         Self.rows(run, descriptor, names: names)
@@ -476,7 +476,7 @@ struct AnalysisResultView: View {
                         Text(row.unit).foregroundStyle(.secondary)
                     }
                 }
-                if let own = appState.specViewer.selected?.spectrum?.spectralUnit.label {
+                if let own = appState.analysisWorkspace.selected?.spectrum?.spectralUnit.label {
                     heading(String(localized: "In the spectrum's own unit, \(own)"), first: false)
                 }
             }
@@ -511,7 +511,7 @@ struct AnalysisResultView: View {
     /// The run's values on the velocity axis shown, when the axis is one and
     /// the run is of the spectrum shown.
     private var velocity: (SpectralUnit, [(label: String, said: String, unit: String)])? {
-        let viewer = appState.specViewer
+        let viewer = appState.analysisWorkspace
         guard let unit = viewer.shownSpectralUnit, unit.dimension == .velocity, let spectrum = viewer.selected,
               run.inputs.first?.identity == spectrum.identity else { return nil }
         return (unit, Self.velocityRows(run, descriptor, velocity: unit, fluxUnit: spectrum.spectrum?.fluxUnit.label ?? "", names: names))

@@ -96,16 +96,8 @@ struct SpecSourceFactsSection: View {
         switch name {
         case .medium: Spectrum1D.Medium(rawValue: value)?.said ?? value
         case .spectralUnit: SpectralUnit.unit(withID: value)?.label ?? value
-        case .frame: frame(SourceFacts.Frame(rawValue: value))
+        case .frame: (SourceFacts.Frame(rawValue: value) ?? .observed).said
         case .magnitudes: value
-        }
-    }
-
-    static func frame(_ frame: SourceFacts.Frame?) -> String {
-        switch frame {
-        case .observed?, nil: String(localized: "As observed")
-        case .heliocentric?: String(localized: "Heliocentric")
-        case .barycentric?: String(localized: "Barycentric")
         }
     }
 

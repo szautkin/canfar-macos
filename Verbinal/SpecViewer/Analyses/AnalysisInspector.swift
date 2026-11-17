@@ -229,7 +229,7 @@ struct AnalysisInspector: View {
 
     @ViewBuilder
     private func form(_ descriptor: AnalysisDescriptor, _ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
-        let viewer = appState.specViewer
+        let viewer = appState.analysisWorkspace
         let problems = model.problems(of: descriptor)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -275,7 +275,7 @@ struct AnalysisInspector: View {
 
     /// The selected spectrum's marks, which a baseline's windows are suggested from.
     private var marks: [Mark] {
-        appState.specViewer.markTarget.map { appState.marks.marks(on: $0) } ?? []
+        appState.analysisWorkspace.markTarget.map { appState.marks.marks(on: $0) } ?? []
     }
 
     /// Where a suggested value came from, under its field.
@@ -295,7 +295,7 @@ struct AnalysisInspector: View {
     /// and the last failure (plan 59 3.1).
     @ViewBuilder
     private func footer(_ descriptor: AnalysisDescriptor, _ analyses: Analyses, _ model: AnalysisInspectorModel) -> some View {
-        let viewer = appState.specViewer
+        let viewer = appState.analysisWorkspace
         let availability = analyses.availabilityNow(of: descriptor)
         let problems = model.problems(of: descriptor)
         let cautions = model.cautions(of: Self.setup(descriptor, appState))
@@ -504,7 +504,7 @@ struct AnalysisInspector: View {
                     }
             }
             if case .blocked(let block) = availability, block != .signedOut {
-                Button("Get Ready…") { appState.specViewer.getReadyPresented = true }
+                Button("Get Ready…") { appState.remoteAnalysis.getReadyPresented = true }
                     .controlSize(.small)
                     .pointable("spec.analyses.getReady", opens: "Get Ready for Analyses")
             }
@@ -545,7 +545,7 @@ struct AnalysisInspector: View {
     /// sources ticked; the band selected; the values set — typed, never as a
     /// tool's arguments.
     static func setup(_ descriptor: AnalysisDescriptor, _ state: AppState) -> AnalysisSetup {
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let model = state.analyses.inspector
         let inputs = descriptor.inputs
         let open = AppState.openSources(of: inputs.data, in: viewer)
@@ -573,7 +573,7 @@ struct AnalysisInspector: View {
     /// form lacks, else the core's refusal.
     static func request(_ descriptor: AnalysisDescriptor, _ state: AppState) async throws -> AnalysisRequest {
         let model = state.analyses.inspector
-        if let missing = missing(descriptor, state.specViewer, model, model.problems(of: descriptor)) ?? refused(descriptor, state) {
+        if let missing = missing(descriptor, state.analysisWorkspace, model, model.problems(of: descriptor)) ?? refused(descriptor, state) {
             throw Problem(.refused, missing, retry: false)
         }
         return try await state.analysisRequest(setup(descriptor, state))

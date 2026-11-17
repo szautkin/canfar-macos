@@ -116,7 +116,7 @@ extension AppState {
     /// then the values typed.
     @MainActor
     func setAnalysisForm(_ args: SetAnalysisFormTool.Args) async throws -> SetAnalysisFormTool.Output {
-        let viewer = specViewer
+        let viewer = analysisWorkspace
         let model = analyses.inspector
         let catalog = analyses.runner.catalog
         var missing: [String]?
@@ -207,7 +207,7 @@ extension AppState {
 
     @MainActor
     private static func formOutput(_ descriptor: AnalysisDescriptor?, missing: [String]?, in state: AppState) -> SetAnalysisFormTool.Output {
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let model = state.analyses.inspector
         let unit = viewer.shownSpectralUnit
         guard let descriptor else {

@@ -83,7 +83,7 @@ struct AnalysisResultOf: View {
             var words: [String] = []
             if let medium = facts.medium { words.append(medium.said) }
             if let unit = facts.spectralUnit { words.append(SpectralUnit.unit(withID: unit)?.label ?? unit) }
-            if let frame = facts.frame { words.append(SpecSourceFactsSection.frame(frame)) }
+            if let frame = facts.frame { words.append(frame.said) }
             if facts.magnitudes == .ab { words.append(String(localized: "AB magnitudes")) }
             return "\(name): \(words.joined(separator: ", "))"
         }.joined(separator: "; ")

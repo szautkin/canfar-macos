@@ -54,8 +54,6 @@ final class SpecViewerModel {
     var projectMissing: [SpecProject.Source] = []
     /// New Project… is showing — the person's menu, or an assistant's `open_ui`.
     var newProjectPresented = false
-    /// Get Ready for Analyses is showing — from the CANFAR chip or Settings (plan 55 2.4).
-    var getReadyPresented = false
     /// A file another screen would add to the open project: the person is
     /// asked first (plan 67 4b decision 3).
     var pendingAdd: PendingAdd?
@@ -368,28 +366,6 @@ final class SpecViewerModel {
 
     /// The selected source's spectrum, as read: what the chart shows (plan 69).
     var selectedSpectrum: Spectrum1D? { selected?.spectrum }
-
-    /// The band selected, as a run takes it: in the unit runs are set up in.
-    var selectedBand: AnalysisBand? {
-        guard let band = display.band, let range = inRunUnit(band), let unit = runSpectralUnit else { return nil }
-        return AnalysisBand(lower: range.lowerBound, upper: range.upperBound, unit: unit.machine)
-    }
-
-    /// The unit a run is set up in — its band, its spectral parameters, the
-    /// form's fields: the unit shown, but on a velocity axis the spectrum's
-    /// own, as a velocity is of one rest and a run keeps no rest (plan 64 D6).
-    var runSpectralUnit: SpectralUnit? {
-        guard let shown = shownSpectralUnit else { return nil }
-        return shown.dimension == .velocity ? selected?.spectrum?.spectralUnit : shown
-    }
-
-    /// `range` of the axis shown, in the unit runs are set up in.
-    func inRunUnit(_ range: ClosedRange<Double>) -> ClosedRange<Double>? {
-        guard let shown = shownSpectralUnit, let unit = runSpectralUnit else { return nil }
-        guard let a = SpectralUnit.convert(range.lowerBound, from: shown, to: unit),
-              let b = SpectralUnit.convert(range.upperBound, from: shown, to: unit) else { return nil }
-        return min(a, b)...max(a, b)
-    }
 
     /// Where the selected source's marks are kept: with its file (`MarkStore`).
     var markTarget: MarkStore.Target? { selected.map { MarkStore.Target(file: $0.url, hdu: nil) } }

@@ -112,14 +112,3 @@ struct SpecSourceDetail<Extra: View>: View {
     }
 
 }
-
-extension Spectrum1D.Medium {
-    /// Where the wavelengths are measured, as the person reads it.
-    var said: String {
-        switch self {
-        case .vacuum: String(localized: "In vacuum")
-        case .air: String(localized: "In air")
-        case .unknown: String(localized: "Air or vacuum: not said")
-        }
-    }
-}

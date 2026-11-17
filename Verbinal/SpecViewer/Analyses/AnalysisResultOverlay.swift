@@ -60,7 +60,7 @@ extension AppState {
     /// looking at the source, and a result whose panel they cannot see is
     /// not drawn on its plot, nor on `get_spec_image`'s.
     var resultOverlay: SpecPlotOverlay? {
-        let viewer = specViewer
+        let viewer = analysisWorkspace
         guard viewer.detailPane == .analyses,
               let run = analyses.inspector.shown, let descriptor = analyses.runner.catalog[run.analysis],
               let source = viewer.selected, let spectral = viewer.shownSpectralUnit, let flux = viewer.shownFluxUnit else { return nil }

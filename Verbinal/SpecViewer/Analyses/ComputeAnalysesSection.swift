@@ -54,7 +54,7 @@ struct ComputeAnalysesSection: View {
                     // The sheet is Spec Viewer's: the main window shows it.
                     appState.appWindows?.showMain()
                     appState.navigateTo(.specViewer)
-                    appState.specViewer.getReadyPresented = true
+                    appState.remoteAnalysis.getReadyPresented = true
                 }
                 .disabled(appState.username.isEmpty)
                 .help("Images suggested for the analyses, what each lacks, and one button to get ready — in Spec Viewer")
