@@ -35,29 +35,32 @@ final class ArchitectureBoundaryTests: XCTestCase {
         "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["Analyses", "resultOverlay"],
         "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart", "analysis", "list_analysis_runs"],
         "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "analysesPart"],
-        "Verbinal/SpecViewer/Models/SpecResultOverlay.swift": ["Analyses", "AnalysisDescriptor", "AnalysisRun", "SpecResultOverlay", "analyses", "analysis", "resultOverlay"],
         "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift": ["projects"],
         "Verbinal/SpecViewer/ViewModels/SpecViewerModel.swift": ["AnalysisBand", "SpecProject", "SpecProjectStore", "analyses", "getReadyPresented", "newProjectPresented", "projectMayHaveChanged", "projectMissing", "projectSave", "projectSourceIDs", "projects"],
-        "Verbinal/SpecViewer/Views/Plot/SpectrumPlotView.swift": ["SpecResultOverlay"],
-        "Verbinal/SpecViewer/Views/SpecFigure.swift": ["SpecResultOverlay"],
         "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["analyses"],
         "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectTask", "projects", "resultOverlay"],
     ]
+
+    /// Each Swift file under `folder`, by its path from the repository's root, comments left out.
+    static func swiftFiles(in folder: String) -> [(path: String, code: String)] {
+        let base = root.appendingPathComponent(folder)
+        let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        return files.compactMap { url in
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            let code = text.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? String(line) }
+                .joined(separator: "\n")
+            return (String(url.path.dropFirst(root.path.count + 1)), code)
+        }.sorted { $0.path < $1.path }
+    }
 
     /// Each viewer file's Swift, comments left out, and what it names of Remote Analysis's.
     static func viewerNames() -> [String: Set<String>] {
         var found: [String: Set<String>] = [:]
         for folder in viewerFolders {
-            let base = root.appendingPathComponent(folder)
-            let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
-                .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
-            for url in files {
-                let path = String(url.path.dropFirst(root.path.count + 1))
-                guard analysisSide.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) == nil,
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
-                let code = text.split(separator: "\n", omittingEmptySubsequences: false)
-                    .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? String(line) }
-                    .joined(separator: "\n")
+            for (path, code) in swiftFiles(in: folder)
+            where analysisSide.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) == nil {
                 let names = Set(remoteAnalysisNames.matches(in: code, range: NSRange(code.startIndex..., in: code))
                     .compactMap { Range($0.range, in: code).map { String(code[$0]) } })
                 if !names.isEmpty { found[path] = names }
@@ -82,6 +85,26 @@ final class ArchitectureBoundaryTests: XCTestCase {
             .joined(separator: "\n")
         XCTAssertEqual(added, [], "a viewer file names an analysis or a project: it belongs to Remote Analysis (plan 69).\nWhat the viewer names now:\n\(now)")
         XCTAssertEqual(gone, [], "no longer named: take it off `allowed`, which only shrinks.\nWhat the viewer names now:\n\(now)")
+    }
+
+    /// What the chart may not name (plan 69 phase 2): a tile's model, the app's state, a
+    /// source of a tile's list, a tile's control ids. It takes a `SpectrumChartModel` and values.
+    static let tileNames = try! NSRegularExpression(pattern: #"""
+        \b(SpecViewerModel|RemoteAnalysis\w*|AppState|appState|SpecSource|SpecImage|SpecPhotometry|SpecItem)\b|"spec\.
+        """#.trimmingCharacters(in: .whitespacesAndNewlines))
+
+    /// The chart is below both tiles: it names neither, nor an analysis or a project. No allowlist.
+    func testTheChartNamesNoTileAndNoAnalysis() {
+        var found: [String] = []
+        for (path, code) in Self.swiftFiles(in: "Verbinal/SpectrumCharts") {
+            let names = [Self.tileNames, Self.remoteAnalysisNames].flatMap { pattern in
+                pattern.matches(in: code, range: NSRange(code.startIndex..., in: code))
+                    .compactMap { Range($0.range, in: code).map { String(code[$0]) } }
+            }
+            if !names.isEmpty { found.append("\(path): \(Set(names).sorted().joined(separator: ", "))") }
+        }
+        XCTAssertFalse(Self.swiftFiles(in: "Verbinal/SpectrumCharts").isEmpty, "the chart's folder is there")
+        XCTAssertEqual(found, [], "the chart takes a SpectrumChartModel and values (plan 69)")
     }
 
     /// The scan finds what it looks for: the analyses' own files are full of it.

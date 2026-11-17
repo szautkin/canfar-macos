@@ -229,7 +229,7 @@ extension AppState {
         var changes: [@MainActor () -> Void] = []
 
         if let text = args.tool {
-            guard let tool = SpecViewerModel.PlotTool(rawValue: text) else { return "tool is move, band or line" }
+            guard let tool = SpecPlotTool(rawValue: text) else { return "tool is move, band or line" }
             changes.append { model.plotTool = tool }
         }
         if let text = args.panel {
@@ -305,7 +305,7 @@ extension AppState {
         }
         if let text = args.fluxUnit {
             if Self.isFile(text) { changes.append { model.setFluxUnit(nil) } } else {
-                let choices = SpecViewerModel.fluxUnitChoices(of: source.spectrum)
+                let choices = SpecDisplay.fluxUnitChoices(of: source.spectrum)
                 guard let unit = choices.first(where: { $0.label == text }) ?? FluxUnit.parse(text).flatMap({ parsed in choices.first { $0 == parsed } })
                 else { return "“\(text)” is not a unit this flux converts to: \(choices.map(\.label).joined(separator: ", "))" }
                 changes.append { model.setFluxUnit(unit == choices.first ? nil : unit) }

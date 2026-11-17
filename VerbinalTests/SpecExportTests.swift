@@ -124,10 +124,10 @@ final class SpecExportTests: XCTestCase {
         let picture = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, keepsBand: true)
         XCTAssertEqual(picture.display.band, 6560...6565, "the viewer's picture: what the screen shows")
 
-        let overlay = SpecResultOverlay(label: "Fit line profile: Model", x: [6550, 6560, 6570], y: [1, 2, 1], band: 6550...6570,
-                                        said: "Fit line profile · hd12345.fits · run 20261113-010523-c95a")
-        let shown = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, result: overlay, keepsBand: true)
-        XCTAssertEqual(shown.result, overlay)
+        let overlay = SpecPlotOverlay(label: "Fit line profile: Model", x: [6550, 6560, 6570], y: [1, 2, 1], band: 6550...6570,
+                                      said: "Fit line profile · hd12345.fits · run 20261113-010523-c95a")
+        let shown = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, overlay: overlay, keepsBand: true)
+        XCTAssertEqual(shown.overlay, overlay)
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: shown.legend)["Result"], overlay.said, "every trace on the plate is named")
     }
 
@@ -179,7 +179,7 @@ final class SpecExportTests: XCTestCase {
         XCTAssertEqual(SpecPlotFrame.temperatureName("TR*"), "Radiation temperature TR*")
         XCTAssertEqual(SpecPlotFrame.temperatureName(nil), "Temperature", "a scale the file does not say is not guessed")
         // Its flux menu said it had "no physical unit": K is one, and no flux (seen on screen, 2026-11-13).
-        let help = SpecPlotToolbar.fluxHelp(try XCTUnwrap(FluxUnit.parse("K")), convertible: false)
+        let help = SpecPlotHelp.flux(try XCTUnwrap(FluxUnit.parse("K")), convertible: false)
         XCTAssertTrue(help.hasPrefix("A temperature in K") && !help.contains("no physical unit"), help)
     }
 

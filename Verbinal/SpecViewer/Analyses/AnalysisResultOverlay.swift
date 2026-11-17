@@ -10,32 +10,14 @@ import VerbinalKit
 /// The shown result on the spectrum (plan 59 2.7, U4, A8): a fit was drawn
 /// in the side pane only, and the plot did not show the band it was of.
 /// While a result is on show and its source selected, its model and its
-/// band are drawn over the data, in the units shown, with a key entry.
-struct SpecResultOverlay: Equatable, Sendable {
-    /// The key's words: "Fit line profile: model".
-    let label: String
-    /// The series, in the spectral and flux units shown.
-    let x: [Double]
-    let y: [Double]
-    /// The run's band, in the spectral unit shown; nil for the whole spectrum.
-    let band: ClosedRange<Double>?
-    /// What it is, for a figure's legend (plan 61 T2): the analysis, its
-    /// sources by name, its run — every trace on a plate named.
-    let said: String
-
-    /// Whether any of it is in `range` of the axis (all of it when nil):
-    /// its key says nothing of what is out of sight (plan 61 T2).
-    func isInView(_ range: ClosedRange<Double>?) -> Bool {
-        guard let range else { return true }
-        if let band, band.overlaps(range) { return true }
-        return x.contains { range.contains($0) }
-    }
-
+/// band are drawn over the data, in the units shown, with a key entry. The
+/// plot takes it as a plain overlay (plan 69).
+extension SpecPlotOverlay {
     /// `run`'s overlay on `source` shown in `spectral` and `flux`; nil when
     /// its analysis draws none, or the run is not of this source.
     @MainActor
     static func make(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor, on source: SpecSource,
-                     spectral: SpectralUnit, flux: FluxUnit) -> SpecResultOverlay? {
+                     spectral: SpectralUnit, flux: FluxUnit) -> SpecPlotOverlay? {
         guard run.inputs.first?.identity == source.identity, let spectrum = source.spectrum else { return nil }
         let units = Self.units(run, descriptor, spectrum)
         var x: [Double] = [], y: [Double] = []
@@ -52,8 +34,8 @@ struct SpecResultOverlay: Equatable, Sendable {
         let title = Analyses.said(descriptor.title)
         let output = descriptor.outputs.first { $0.name == descriptor.overlay }.map { Analyses.said($0.title) }
         let sources = run.inputs.map(\.name).joined(separator: ", ")
-        return SpecResultOverlay(label: output.map { "\(title): \($0)" } ?? title, x: x, y: y, band: band,
-                                 said: String(localized: "\(title) · \(sources) · run \(run.id)"))
+        return SpecPlotOverlay(label: output.map { "\(title): \($0)" } ?? title, x: x, y: y, band: band,
+                               said: String(localized: "\(title) · \(sources) · run \(run.id)"))
     }
 
     /// The units a run's series are in: those its values say, else the
@@ -77,11 +59,11 @@ extension AppState {
     /// pane owns it (plan 61 T2): with the Source pane chosen, the person is
     /// looking at the source, and a result whose panel they cannot see is
     /// not drawn on its plot, nor on `get_spec_image`'s.
-    var resultOverlay: SpecResultOverlay? {
+    var resultOverlay: SpecPlotOverlay? {
         let viewer = specViewer
         guard viewer.detailPane == .analyses,
               let run = analyses.inspector.shown, let descriptor = analyses.runner.catalog[run.analysis],
               let source = viewer.selected, let spectral = viewer.shownSpectralUnit, let flux = viewer.shownFluxUnit else { return nil }
-        return SpecResultOverlay.make(run, descriptor, on: source, spectral: spectral, flux: flux)
+        return SpecPlotOverlay.make(run, descriptor, on: source, spectral: spectral, flux: flux)
     }
 }

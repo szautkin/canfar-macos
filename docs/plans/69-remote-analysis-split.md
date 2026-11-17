@@ -323,3 +323,21 @@ handout.
   - The axis names and the frame's wording moved to phases 2 and 3: their shared home is made there.
   - Gates: kit 589 + 74; app 2750, the 50 on-screen tests that skipped on a locked screen rerun and
     passing; iOS builds.
+- **2026-11-17, phase 2 done:** `Verbinal/SpectrumCharts/`, the chart both tiles show.
+  - **The interface, `SpectrumChartModel`:** `display`, `plotTool` (`SpecPlotTool`), `selectedSpectrum`
+    and `refreshPlot()`. The axis and the view follow from these in one extension: the units shown and
+    their choices, the full range, the unit setters, zoom, pan, fit, show, centre, the line overlay and a
+    velocity from a mark. The viewer model lost 167 lines and conforms.
+  - **Moved with history:** the plot, overview, brush, frame, toolbar, figure, `SpecDisplay` and
+    `SpecPlotData`, the line overlay, the marks' filter and spans, and the axis names.
+  - **The views are generic over the interface** and take their screen's id prefix (`idPrefix`). Spec
+    Viewer passes "spec", so every id is as it was; Remote Analysis will pass "analysis" (D4).
+  - **The overlay is plain**, `SpecPlotOverlay`. Making one from a run, and `AppState.resultOverlay`,
+    are the analyses' (`Analyses/AnalysisResultOverlay.swift`).
+  - **The figure's factory is the viewer's** (`SpecFigure+Make.swift`, from the viewer's source and the
+    export's region); it goes to the workspace in phase 3.
+  - **Guardrail:** `testTheChartNamesNoTileAndNoAnalysis`: the chart names no tile model, no
+    `AppState`, no source of a tile's list, no `"spec.` id and no analysis or project, with no
+    allowlist. Shown failing on a planted line.
+  - Eight viewer files remain on the boundary list. `SpectrumCharts/**` is excluded from iOS.
+  - Gates: app 2751 (one skipped, as always); iOS builds; the kit unchanged since phase 1.

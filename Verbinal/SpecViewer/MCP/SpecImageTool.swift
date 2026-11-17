@@ -40,7 +40,7 @@ extension AppState {
                 let plate: SpecFigure
                 do {
                     plate = try SpecFigure.make(model: model, region: .view, marks: marks, style: style,
-                                                result: self.resultOverlay, keepsBand: true)
+                                                overlay: self.resultOverlay, keepsBand: true)
                 } catch let problem as SpecExportProblem {
                     throw ToolFailureReason.notOpen(problem.message)
                 }

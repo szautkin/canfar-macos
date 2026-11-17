@@ -201,12 +201,12 @@ final class AnalysisRunLoadingTests: XCTestCase {
                                                           values: ["centre_1": .init(value: 6560, sigma: 0.1, unit: "Angstrom"),
                                                                    "amplitude_1": .init(value: 2, sigma: 0.1, unit: "Jy")],
                                                           series: ["model": .init(x: [6550, 6560, 6570], y: [1, 3, 1])]))
-        let overlay = try XCTUnwrap(SpecResultOverlay.make(made, fit, on: a, spectral: .nanometres, flux: .milliJansky))
+        let overlay = try XCTUnwrap(SpecPlotOverlay.make(made, fit, on: a, spectral: .nanometres, flux: .milliJansky))
         for (x, expected) in zip(overlay.x, [655.0, 656.0, 657.0]) { XCTAssertEqual(x, expected, accuracy: 1e-9) }
         for (y, expected) in zip(overlay.y, [1000.0, 3000.0, 1000.0]) { XCTAssertEqual(y, expected, accuracy: 1e-6) }
         XCTAssertEqual(overlay.band.map { [$0.lowerBound.rounded(), $0.upperBound.rounded()] }, [655, 657])
         XCTAssertEqual(overlay.label, "Fit line profile: Model")
-        XCTAssertNil(SpecResultOverlay.make(made, fit, on: viewer.sources[1], spectral: .angstroms, flux: .jansky),
+        XCTAssertNil(SpecPlotOverlay.make(made, fit, on: viewer.sources[1], spectral: .angstroms, flux: .jansky),
                      "not over another source")
 
         state.analyses.inspector.show(made)
@@ -249,7 +249,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
         XCTAssertTrue(overlay.isInView(band.upperBound - 0.01...band.upperBound + 50), "a part of it is enough")
         XCTAssertFalse(overlay.isInView(band.upperBound + 10...band.upperBound + 30), "its key says nothing of what is out of sight")
         XCTAssertTrue(overlay.isInView(nil), "the whole spectrum shown")
-        let seriesOnly = SpecResultOverlay(label: "x", x: [10, 11], y: [1, 1], band: nil, said: "")
+        let seriesOnly = SpecPlotOverlay(label: "x", x: [10, 11], y: [1, 1], band: nil, said: "")
         XCTAssertTrue(seriesOnly.isInView(10.5...20))
         XCTAssertFalse(seriesOnly.isInView(12...20))
 

@@ -4,56 +4,13 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import SwiftUI
 import VerbinalKit
 
-/// A spectrum as a publication figure (plan 55 tier 1.4): the plot as the
-/// viewer draws it, over the stretch chosen, with its marks, on the plate
-/// every viewer's figure has (`FigurePlate`) — whose legend says what of
-/// the spectrum it is — in the figure style every viewer has, with Spec
-/// Viewer's own choices of it (`FigureStyle.Keys.spec`).
-struct SpecFigure: View {
-    let data: SpecPlotData
-    let display: SpecDisplay
-    let marks: [Mark]
-    /// The listed lines drawn over it (plan 55 tier 1.2).
-    var listedLines: [SpecLineOverlay.Placed] = []
-    /// The result on show, over it, as the screen draws it (plan 59 2.7).
-    var result: SpecResultOverlay?
-    let title: String
-    let lines: [String]
-    let file: String
-    let made: String
-    let legend: [(String, String)]
-    /// Where the spectrum came from, in one line (plan 56).
-    let source: String?
-    let style: FigureStyle
-
-    /// The plot's size on the plate, in points; PNG 2× and 4× scale it.
-    static let plotSize = CGSize(width: 720, height: 430)
-
-    var body: some View {
-        FigurePlate(title: title, lines: lines, file: file, made: made, legend: legend, source: source, ink: style.ink,
-                    annotate: style.annotate, width: Self.plotSize.width) { plot }
-            .environment(\.colorScheme, style.theme == .dark ? .dark : .light)
-    }
-
-    /// Drawn at the plate's size over the text scale, then scaled up: the
-    /// axis labels grow with the text, and the plot keeps its place.
-    @ViewBuilder
-    private var plot: some View {
-        let scale = max(0.5, style.scale)
-        let size = CGSize(width: Self.plotSize.width / scale, height: Self.plotSize.height / scale)
-        if let frame = SpecPlotFrame(data: data, display: display, size: size) {
-            SpectrumPlotLayer(frame: frame, token: data.token, display: display, marks: marks, ownFluxUnit: data.ownFluxUnit,
-                              lines: listedLines, result: result, look: .figure(style))
-                .frame(width: size.width, height: size.height)
-                .scaleEffect(scale, anchor: .topLeading)
-                .frame(width: Self.plotSize.width, height: Self.plotSize.height, alignment: .topLeading)
-        }
-    }
-
+/// The figure of what the viewer shows: its source's title, file and
+/// choice, the export's region — what the chart's `SpecFigure` is given
+/// (plan 69: the figure draws; the viewer says what it is of).
+extension SpecFigure {
     /// The figure of `region` of what the viewer shows — or why there is none.
     /// An export leaves the band selected out: a selection is working state,
     /// not content. The viewer's own picture (`get_spec_image`) keeps it, as
@@ -61,7 +18,7 @@ struct SpecFigure: View {
     /// over it, named in the legend (plan 61 T2).
     @MainActor
     static func make(model: SpecViewerModel, region: SpecExportRegion, marks: [Mark], style: FigureStyle,
-                     result: SpecResultOverlay? = nil, keepsBand: Bool = false)
+                     overlay: SpecPlotOverlay? = nil, keepsBand: Bool = false)
         throws(SpecExportProblem) -> SpecFigure {
         guard let source = model.selected, let data = model.plot, data.sourceID == source.id else {
             throw SpecExportProblem(message: String(localized: "The plot is not ready yet"))
@@ -98,18 +55,17 @@ struct SpecFigure: View {
         }
         let shownMarks = style.marks ? marks : []
         if !shownMarks.isEmpty { legend.append((String(localized: "Marks"), "\(shownMarks.count)")) }
-        let overlay = model.lineOverlay(in: spectrum.spectralUnit)
+        let listed = model.lineOverlay(in: spectrum.spectralUnit)
         if !display.lineLists.isEmpty {
             let titles = SpectralLineLists.all.filter { display.lineLists.contains($0.id) }.map(\.localizedTitle)
             legend.append((String(localized: "Lines"), titles.joined(separator: ", ")))
             legend.append((String(localized: "Redshift"), "z = \(display.redshift.formatted(.number.precision(.fractionLength(0...6))))"))
         }
-        if let result { legend.append((String(localized: "Result"), result.said)) }
+        if let overlay { legend.append((String(localized: "Result"), overlay.said)) }
         let instrument = [o.telescope, o.instrument].compactMap { $0 }.joined(separator: " · ")
-        return SpecFigure(data: data, display: display, marks: shownMarks, listedLines: overlay.lines, result: result,
+        return SpecFigure(data: data, display: display, marks: shownMarks, listedLines: listed.lines, overlay: overlay,
                           title: source.title, lines: instrument.isEmpty ? [] : [instrument], file: source.url.lastPathComponent,
                           made: FigureAttribution.made(), legend: legend,
                           source: ObservationSource.of(source.url, program: o.program)?.line, style: style)
     }
 }
-

@@ -46,6 +46,12 @@ struct SpecDisplay: Equatable {
     static let spectralUnits: [SpectralUnit] = [
         .angstroms, .nanometres, .micrometres, .perCentimetre, .gigahertz, .megahertz, .kiloElectronVolts,
     ]
+
+    /// Flux units `spectrum` can be shown in: its own, and the ones it converts to.
+    static func fluxUnitChoices(of spectrum: Spectrum1D?) -> [FluxUnit] {
+        guard let own = spectrum?.fluxUnit else { return [] }
+        return [own] + FluxUnit.displayUnits.filter { $0 != own && own.converts(to: $0) }
+    }
 }
 
 /// A spectrum ready to draw in the display's units: per segment, the

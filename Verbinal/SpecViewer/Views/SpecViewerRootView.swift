@@ -158,22 +158,27 @@ struct SpecViewerRootView: View {
         }
     }
 
+    /// Spec Viewer's controls' ids: `spec.fit`, `spec.plot` (plan 69 D4).
+    static let idPrefix = "spec"
+
     /// The plot, its units over it and the whole spectrum under it.
     private var spectrumPane: some View {
         let actions = marks
         let list = actions.list
         return VStack(spacing: 0) {
-            SpecPlotToolbar(model: model, markBand: model.display.band == nil ? nil : { actions.markBand() },
+            SpecPlotToolbar(model: model, idPrefix: Self.idPrefix, markBand: model.display.band == nil ? nil : { actions.markBand() },
                             export: model.plot == nil ? nil : { exporting = true })
             Divider()
             switch model.plotState {
             case .ready(let plot) where plot.sourceID == model.selected?.id:
-                SpectrumPlotView(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected,
+                SpectrumPlotView(model: model, data: plot, idPrefix: Self.idPrefix, title: model.selected?.title ?? "",
+                                 marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected,
                                  markLine: { actions.markLine(at: $0, text: $1) }, removeMark: { actions.remove($0) },
-                                 result: appState.resultOverlay)
+                                 overlay: appState.resultOverlay)
                     .padding(.trailing, 4)
                 Divider()
-                SpectrumOverview(model: model, data: plot, marks: list.all, dimmed: list.dimmed, selectedMark: actions.selected)
+                SpectrumOverview(model: model, data: plot, idPrefix: Self.idPrefix, marks: list.all, dimmed: list.dimmed,
+                                 selectedMark: actions.selected)
             case .unavailable(let why):
                 ContentUnavailableView {
                     Label(why, systemImage: "chart.xyaxis.line")

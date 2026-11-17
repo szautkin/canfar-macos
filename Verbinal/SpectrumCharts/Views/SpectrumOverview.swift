@@ -14,16 +14,18 @@ import VerbinalKit
 /// draw a new one; a click centres the window there; a double-click shows
 /// it all. The pointer says which (Norman: signifiers). VoiceOver adjusts
 /// it a step at a time.
-struct SpectrumOverview: View {
-    @Bindable var model: SpecViewerModel
+struct SpectrumOverview<Model: SpectrumChartModel>: View {
+    @Bindable var model: Model
     let data: SpecPlotData
+    /// The screen's prefix for the strip's id: "spec" makes `spec.overview` (plan 69 D4).
+    let idPrefix: String
     var marks: [Mark] = []
     var dimmed: Set<String> = []
     var selectedMark: String?
     @State private var grip: OverviewBrush.Grip?
     @State private var moved = false
 
-    static let height: CGFloat = 48
+    static var height: CGFloat { 48 }
 
     var body: some View {
         GeometryReader { geometry in
@@ -47,7 +49,7 @@ struct SpectrumOverview: View {
             @unknown default: break
             }
         }
-        .pointable("spec.overview")
+        .pointable("\(idPrefix).overview")
     }
 
     private var shownDescription: String {

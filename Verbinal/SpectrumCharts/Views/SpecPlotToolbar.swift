@@ -13,8 +13,10 @@ import VerbinalKit
 /// control in sight (Norman: visibility; Nielsen: recognition rather than
 /// recall). Units are a display choice; a measurement is made on the data
 /// in its own units.
-struct SpecPlotToolbar: View {
-    @Bindable var model: SpecViewerModel
+struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
+    @Bindable var model: Model
+    /// The screen's prefix for its controls' ids: "spec" makes `spec.fit` (plan 69 D4).
+    let idPrefix: String
     /// Keeps the band selected as a mark (plan 55 tier 1.4).
     var markBand: (() -> Void)?
     /// Opens Export: a figure or the data, whole or a stretch.
@@ -50,11 +52,11 @@ struct SpecPlotToolbar: View {
         fluxMenu
         Toggle(isOn: $model.display.showUncertainty) { Text("±1σ") }
             .toggleStyle(.button)
-            .disabled(!(model.selected?.spectrum?.hasUncertainty ?? false))
+            .disabled(!(model.selectedSpectrum?.hasUncertainty ?? false))
             .help(Text("Show the ±1σ band from the file's uncertainty"))
-            .pointable("spec.uncertainty")
+            .pointable("\(idPrefix).uncertainty")
         smoothMenu
-        if (model.selected?.spectrum?.segments.count ?? 0) > 1 { ordersKey }
+        if (model.selectedSpectrum?.segments.count ?? 0) > 1 { ordersKey }
         linesMenu
         redshiftField
     }
@@ -78,13 +80,13 @@ struct SpecPlotToolbar: View {
                     .buttonStyle(.bordered)
                     .fixedSize()
                     .help(Text("Keep this band as a mark on the spectrum"))
-                    .pointable("spec.markBand")
+                    .pointable("\(idPrefix).markBand")
             }
             Button("Clear Band") { model.display.band = nil }
                 .buttonStyle(.bordered)
                 .fixedSize()
                 .help(Text("Let the band go: nothing is selected"))
-                .pointable("spec.clearBand")
+                .pointable("\(idPrefix).clearBand")
         }
     }
 
@@ -95,24 +97,24 @@ struct SpecPlotToolbar: View {
             Button("Auto Flux") { model.display.yRange = nil }
                 .fixedSize()
                 .help(Text("The flux range chosen from what is in view (⌥-scroll zooms the flux)"))
-                .pointable("spec.autoFlux")
+                .pointable("\(idPrefix).autoFlux")
         }
         HStack(spacing: 2) {
             Button { model.zoomOut() } label: { Image(systemName: "minus.magnifyingglass").hitArea() }
                 .disabled(!model.canZoomOut)
                 .help(Text("Zoom out (⌘−)"))
                 .accessibilityLabel(Text("Zoom Out"))
-                .pointable("spec.zoomOut")
+                .pointable("\(idPrefix).zoomOut")
             Button { model.zoomIn() } label: { Image(systemName: "plus.magnifyingglass").hitArea() }
                 .help(Text("Zoom in (⌘+)"))
                 .accessibilityLabel(Text("Zoom In"))
-                .pointable("spec.zoomIn")
+                .pointable("\(idPrefix).zoomIn")
         }
         Button("Fit") { model.fit() }
             .fixedSize()
             .disabled(!model.canZoomOut && model.display.yRange == nil)
             .help(Text("Show the whole spectrum (⌥⌘0, or double-click the plot)"))
-            .pointable("spec.fit")
+            .pointable("\(idPrefix).fit")
     }
 
     /// Export and how to work the plot.
@@ -123,7 +125,7 @@ struct SpecPlotToolbar: View {
                 .labelStyle(.iconOnly)
                 .help(Text("Export a figure or the data — all of the spectrum, the view, the band selected or around a mark"))
                 .accessibilityLabel(Text("Export…"))
-                .pointable("spec.export", opens: "Export Spectrum")
+                .pointable("\(idPrefix).export", opens: "Export Spectrum")
         }
         Button { showingHelp.toggle() } label: { Image(systemName: "questionmark.circle").hitArea() }
             .buttonStyle(.borderless)
@@ -131,7 +133,7 @@ struct SpecPlotToolbar: View {
             .accessibilityLabel(Text("How to Work the Plot"))
             .uiPresented("How to Work the Plot", .popover, isPresented: $showingHelp)
             .popover(isPresented: $showingHelp, arrowEdge: .bottom) { SpecPlotHelp() }
-            .pointable("spec.help", opens: "How to Work the Plot")
+            .pointable("\(idPrefix).help", opens: "How to Work the Plot")
     }
 
     /// Smoothing for the eye (plan 66 P3): a weak line seen through the
@@ -158,13 +160,13 @@ struct SpecPlotToolbar: View {
         .fixedSize()
         .accessibilityLabel(Text("Smoothing"))
         .help(Text("Smooth what the plot draws, to see a weak line through the noise; σ is the smoothed one's. Runs and the data exported take the spectrum as read."))
-        .pointable("spec.smooth")
+        .pointable("\(idPrefix).smooth")
     }
 
     /// The line lists laid over the spectrum, and air or vacuum (plan 55 tier 1.2).
     private var linesMenu: some View {
         let shown = model.display.lineLists
-        let fileMedium = model.selected?.spectrum?.medium
+        let fileMedium = model.selectedSpectrum?.medium
         return Menu {
             ForEach(SpectralLineLists.all) { list in
                 MenuChoice(list.localizedTitle, on: shown.contains(list.id)) {
@@ -188,7 +190,7 @@ struct SpecPlotToolbar: View {
         .fixedSize()
         .help(Text("Lay known lines over the spectrum, at the redshift z; right-click one to keep it as a mark"))
         .accessibilityLabel(Text("Line lists"))
-        .pointable("spec.lines")
+        .pointable("\(idPrefix).lines")
     }
 
     /// The redshift the lists are drawn at: typed, or stepped.
@@ -207,7 +209,7 @@ struct SpecPlotToolbar: View {
                 .accessibilityLabel(Text("Redshift, a step at a time"))
         }
         .disabled(model.display.lineLists.isEmpty)
-        .pointable("spec.redshift")
+        .pointable("\(idPrefix).redshift")
         .padding(1)
         .contentShape(Rectangle())
         .help(model.display.lineLists.isEmpty
@@ -235,14 +237,14 @@ struct SpecPlotToolbar: View {
             picker(long: false)
         }
         .help(Text("What a drag on the plot does: move along the spectrum, select a band, or mark a line with a click (Esc goes back to Move)"))
-        .pointable("spec.tool")
+        .pointable("\(idPrefix).tool")
     }
 
     private func picker(long: Bool) -> some View {
         Picker(selection: $model.plotTool) {
-            Text("Move").tag(SpecViewerModel.PlotTool.move)
-            (long ? Text("Select Band") : Text("Band")).tag(SpecViewerModel.PlotTool.band)
-            (long ? Text("Mark Line") : Text("Line")).tag(SpecViewerModel.PlotTool.line)
+            Text("Move").tag(SpecPlotTool.move)
+            (long ? Text("Select Band") : Text("Band")).tag(SpecPlotTool.band)
+            (long ? Text("Mark Line") : Text("Line")).tag(SpecPlotTool.line)
         } label: {
             Text("Drag")
         }
@@ -254,7 +256,7 @@ struct SpecPlotToolbar: View {
 
     private var spectralMenu: some View {
         Menu {
-            if let own = model.selected?.spectrum?.spectralUnit {
+            if let own = model.selectedSpectrum?.spectralUnit {
                 MenuChoice(String(localized: "\(own.label) — as the file"), on: model.shownSpectralUnit == own) { model.setSpectralUnit(nil) }
             }
             Divider()
@@ -277,7 +279,7 @@ struct SpecPlotToolbar: View {
         .fixedSize()
         .accessibilityLabel(Text("Spectral unit"))
         .help(Text(model.shownSpectralUnit.map(SpecAxisNames.title) ?? String(localized: "The spectral axis's unit")))
-        .pointable("spec.spectralUnit")
+        .pointable("\(idPrefix).spectralUnit")
     }
 
     private var fluxMenu: some View {
@@ -292,21 +294,11 @@ struct SpecPlotToolbar: View {
         .fixedSize()
         .disabled(model.fluxUnitChoices.count < 2)
         .accessibilityLabel(Text("Flux unit"))
-        .pointable("spec.fluxUnit")
+        .pointable("\(idPrefix).fluxUnit")
         // A disabled menu says why and what to do (plan 59 3.2, U8): on the container, as a disabled control says nothing.
         .padding(1)
         .contentShape(Rectangle())
-        .help(Text(Self.fluxHelp(model.shownFluxUnit, convertible: model.fluxUnitChoices.count >= 2)))
-    }
-
-    /// What the flux menu says: its unit, or why it offers no other — a
-    /// relative flux has no physical unit; a temperature is no flux (plan 64).
-    static func fluxHelp(_ unit: FluxUnit?, convertible: Bool) -> String {
-        if convertible { return String(localized: "The flux axis's unit") }
-        if let unit, unit.isTemperature {
-            return String(localized: "A temperature in \(unit.label): it is not shown as a flux, which would need the telescope's beam and efficiencies.")
-        }
-        return String(localized: "This flux is \(unit?.label ?? "relative"): it has no physical unit to be shown in another. A calibrated spectrum can be.")
+        .help(Text(SpecPlotHelp.flux(model.shownFluxUnit, convertible: model.fluxUnitChoices.count >= 2)))
     }
 
     private func bandText(_ band: ClosedRange<Double>, _ unit: SpectralUnit) -> String {
@@ -349,5 +341,15 @@ struct SpecPlotHelp: View {
         }
         .padding(16)
         .frame(width: 440)
+    }
+
+    /// What the flux menu says: its unit, or why it offers no other — a
+    /// relative flux has no physical unit; a temperature is no flux (plan 64).
+    static func flux(_ unit: FluxUnit?, convertible: Bool) -> String {
+        if convertible { return String(localized: "The flux axis's unit") }
+        if let unit, unit.isTemperature {
+            return String(localized: "A temperature in \(unit.label): it is not shown as a flux, which would need the telescope's beam and efficiencies.")
+        }
+        return String(localized: "This flux is \(unit?.label ?? "relative"): it has no physical unit to be shown in another. A calibrated spectrum can be.")
     }
 }

@@ -358,37 +358,16 @@ final class SpecViewerModel {
 
     // MARK: - The plot
 
-    /// What a drag on the plot does (plan 55 tier 1.4): the tools are in
-    /// sight, so nobody has to know ⌘-drag or the right-click.
-    enum PlotTool: String, CaseIterable, Sendable { case move, band, line }
-    var plotTool = PlotTool.move
+    /// What a drag on the plot does (plan 55 tier 1.4).
+    var plotTool = SpecPlotTool.move
 
     /// What the side pane shows: the source and its marks, the analyses (plan
     /// 55 2.6), or the project open — its title, notes and place (plan 67 4b).
     enum DetailPane: String, CaseIterable, Sendable { case spectrum, analyses, project }
     var detailPane = DetailPane.spectrum
 
-    /// Each press of Zoom In or Zoom Out, ⌘+ or ⌘−.
-    static let zoomStep = 1.5
-
-    /// Zooms around the middle of what is in view.
-    func zoomIn() { zoomAroundMiddle(by: 1 / Self.zoomStep) }
-    func zoomOut() { zoomAroundMiddle(by: Self.zoomStep) }
-    /// Zoomed in: there is more to show.
-    var canZoomOut: Bool { display.xRange != nil }
-
-    private func zoomAroundMiddle(by factor: Double) {
-        guard let range = display.xRange ?? shownFullRange else { return }
-        zoom(by: factor, around: (range.lowerBound + range.upperBound) / 2)
-    }
-
-    /// The lines of the lists shown, where they fall in `unit` — the plot's,
-    /// which a unit just chosen reaches a moment later (plan 55 tier 1.2).
-    func lineOverlay(in unit: SpectralUnit) -> SpecLineOverlay {
-        guard !display.lineLists.isEmpty else { return .none }
-        let medium = SpecLineOverlay.medium(chosen: display.lineMedium, file: selected?.spectrum?.medium)
-        return .make(lists: display.lineLists, redshift: display.redshift, medium: medium, unit: unit)
-    }
+    /// The selected source's spectrum, as read: what the chart shows (plan 69).
+    var selectedSpectrum: Spectrum1D? { selected?.spectrum }
 
     /// The band selected, as a run takes it: in the unit runs are set up in.
     var selectedBand: AnalysisBand? {
@@ -412,69 +391,8 @@ final class SpecViewerModel {
         return min(a, b)...max(a, b)
     }
 
-    /// The velocity axes the selected spectrum can be shown on (plan 64):
-    /// from the rest its file names, in its convention and frames.
-    var velocityChoices: [SpectralUnit] {
-        guard let spectrum = selected?.spectrum else { return [] }
-        let fromLine = display.velocityLine.map {
-            SpectralUnit.velocityChoices(for: spectrum, line: (name: $0.name, metres: $0.metres))
-        } ?? []
-        return SpectralUnit.velocityChoices(for: spectrum) + fromLine
-    }
-
-    /// Shows the axis as velocities from `mark`, a line the person marked
-    /// (plan 65): its place is the rest, in the spectrum's own medium. False
-    /// for a mark that is no line on a spectrum.
-    @discardableResult
-    func useVelocity(from mark: Mark) -> Bool {
-        guard mark.kind == .line, mark.anchor.space == .spectral, mark.anchor.x > 0, let spectrum = selected?.spectrum else { return false }
-        let name = mark.text.isEmpty ? String(localized: "the marked line") : mark.text
-        display.velocityLine = SpecDisplay.VelocityLine(name: name, metres: mark.anchor.x)
-        guard let unit = SpectralUnit.velocityChoices(for: spectrum, line: (name: name, metres: mark.anchor.x)).first else { return false }
-        setSpectralUnit(unit)
-        return true
-    }
-
-    /// The units the selected spectrum is shown in.
-    var shownSpectralUnit: SpectralUnit? { display.spectralUnit ?? selected?.spectrum?.spectralUnit }
-    /// The flux unit chosen, when the selected spectrum converts to it, else
-    /// its own: a choice made for one source (mJy for an HST spectrum) does
-    /// not strand another it cannot apply to (a normalized one).
-    var shownFluxUnit: FluxUnit? {
-        guard let own = selected?.spectrum?.fluxUnit else { return nil }
-        if let chosen = display.fluxUnit, own.converts(to: chosen) { return chosen }
-        return own
-    }
-
-    /// The whole spectral axis in the shown unit — from the spectrum, not
-    /// the prepared plot, which lags a unit change while it is made again.
-    var shownFullRange: ClosedRange<Double>? {
-        guard let spectrum = selected?.spectrum, let range = spectrum.spectralRange, let unit = shownSpectralUnit,
-              let a = SpectralUnit.convert(range.lowerBound, from: spectrum.spectralUnit, to: unit),
-              let b = SpectralUnit.convert(range.upperBound, from: spectrum.spectralUnit, to: unit) else { return nil }
-        return min(a, b)...max(a, b)
-    }
-
-    /// Flux units the selected spectrum can be shown in: its own, and the
-    /// ones it converts to.
-    var fluxUnitChoices: [FluxUnit] { Self.fluxUnitChoices(of: selected?.spectrum) }
-
-    /// Flux units `spectrum` can be shown in: its own, and the ones it converts to.
-    static func fluxUnitChoices(of spectrum: Spectrum1D?) -> [FluxUnit] {
-        guard let own = spectrum?.fluxUnit else { return [] }
-        return [own] + FluxUnit.displayUnits.filter { $0 != own && own.converts(to: $0) }
-    }
-
     /// Where the selected source's marks are kept: with its file (`MarkStore`).
     var markTarget: MarkStore.Target? { selected.map { MarkStore.Target(file: $0.url, hdu: nil) } }
-
-    /// Centres the view on a place given as a wavelength in metres (a
-    /// mark), keeping the span shown; the whole spectrum stays the whole.
-    func centre(onMetres metres: Double) {
-        guard let unit = shownSpectralUnit, let x = unit.value(fromMetres: metres), let range = display.xRange else { return }
-        let half = (range.upperBound - range.lowerBound) / 2
-        show((x - half)...(x + half))
-    }
 
     /// Prepares the selected spectrum again even in the same units: what it
     /// is has changed — a fact said of it (plan 59 M4).
@@ -508,85 +426,8 @@ final class SpecViewerModel {
                 ?? .unavailable(String(localized: "This spectrum cannot be shown in \(spectral.label) and \(flux.label)."))
         }
     }
-
-    /// Shows the spectral axis in `unit` (nil: the spectrum's own), keeping
-    /// what is in view: the range and the band move with the unit.
-    func setSpectralUnit(_ unit: SpectralUnit?) {
-        guard let from = shownSpectralUnit else { return }
-        let to = unit ?? selected?.spectrum?.spectralUnit ?? from
-        func convert(_ range: ClosedRange<Double>?) -> ClosedRange<Double>? {
-            guard let range, let a = SpectralUnit.convert(range.lowerBound, from: from, to: to),
-                  let b = SpectralUnit.convert(range.upperBound, from: from, to: to) else { return nil }
-            return min(a, b)...max(a, b)
-        }
-        display.xRange = convert(display.xRange)
-        display.band = convert(display.band)
-        display.spectralUnit = unit
-        refreshPlot()
-    }
-
-    /// Smooths what the plot draws (plan 66 P3), off the main actor: the
-    /// last choice wins. The spectrum, runs and exports stay as read.
-    func setSmoothing(_ smoothing: SpectrumSmoothing) {
-        guard smoothing != display.smoothing else { return }
-        display.smoothing = smoothing
-        refreshPlot()
-    }
-
-    /// Shows the flux in `unit` (nil: the spectrum's own); the flux range starts afresh.
-    func setFluxUnit(_ unit: FluxUnit?) {
-        display.fluxUnit = unit
-        display.yRange = nil
-        refreshPlot()
-    }
-
-    /// The whole spectrum, its flux range chosen afresh.
-    func fit() {
-        display.xRange = nil
-        display.yRange = nil
-    }
-
-    /// Zooms the spectral axis by `factor` (below 1 is in) around `x`.
-    func zoom(by factor: Double, around x: Double) {
-        guard let full = shownFullRange else { return }
-        let range = display.xRange ?? full
-        let span = (range.upperBound - range.lowerBound) * factor
-        let minimum = (full.upperBound - full.lowerBound) * 1e-6
-        guard span > minimum else { return }
-        if span >= full.upperBound - full.lowerBound { display.xRange = nil; return }
-        let share = (x - range.lowerBound) / (range.upperBound - range.lowerBound)
-        let low = x - share * span
-        display.xRange = clamped(low...(low + span), within: full)
-    }
-
-    /// Zooms the flux axis by `factor` (below 1 is in) around `y`, from
-    /// `shown` — the range on screen, which is the automatic one until the
-    /// person sets their own.
-    func zoomFlux(by factor: Double, around y: Double, shown: ClosedRange<Double>) {
-        let span = (shown.upperBound - shown.lowerBound) * factor
-        guard span.isFinite, span > 0 else { return }
-        let share = (y - shown.lowerBound) / (shown.upperBound - shown.lowerBound)
-        let low = y - share * span
-        display.yRange = low...(low + span)
-    }
-
-    /// Moves the view along the spectral axis by `fraction` of what is in view.
-    func pan(by fraction: Double) {
-        guard let full = shownFullRange, let range = display.xRange else { return }
-        let shift = (range.upperBound - range.lowerBound) * fraction
-        display.xRange = clamped((range.lowerBound + shift)...(range.upperBound + shift), within: full)
-    }
-
-    /// Shows `range` of the spectral axis; nil or all of it is the whole.
-    func show(_ range: ClosedRange<Double>?) {
-        guard let full = shownFullRange, let range else { display.xRange = nil; return }
-        display.xRange = range.lowerBound <= full.lowerBound && range.upperBound >= full.upperBound
-            ? nil : clamped(range, within: full)
-    }
-
-    private func clamped(_ range: ClosedRange<Double>, within full: ClosedRange<Double>) -> ClosedRange<Double> {
-        let span = min(range.upperBound - range.lowerBound, full.upperBound - full.lowerBound)
-        let low = min(max(range.lowerBound, full.lowerBound), full.upperBound - span)
-        return low...(low + span)
-    }
 }
+
+/// The viewer shows its selected spectrum in the shared chart (plan 69):
+/// the axis, the zoom and the pan are the chart's.
+extension SpecViewerModel: SpectrumChartModel {}
