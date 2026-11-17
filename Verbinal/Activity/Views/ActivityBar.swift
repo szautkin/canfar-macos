@@ -142,6 +142,7 @@ struct ActivityList: View {
         case .succeeded: return "checkmark.circle.fill"
         case .failed: return "exclamationmark.octagon.fill"
         case .cancelled: return "xmark.circle"
+        case .refused: return "hand.raised.circle"
         }
     }
 
@@ -151,6 +152,7 @@ struct ActivityList: View {
         case .succeeded: return .green
         case .failed: return .red
         case .cancelled: return .orange
+        case .refused: return .secondary
         }
     }
 }

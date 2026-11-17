@@ -314,6 +314,9 @@ final class TaskHandle {
     /// It was given up on.
     func abandon() { complete(.cancelled, nil) }
 
+    /// It was given what it cannot take, and this is why: no failure.
+    func refuse(_ why: String) { complete(.refused, why) }
+
     private func complete(_ progress: TaskProgress, _ message: String?) {
         guard !finished else { return }
         finished = true

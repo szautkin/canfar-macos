@@ -323,7 +323,12 @@ final class AnalysisInspectorModel {
                 shownByAssistant = runningForAssistant != nil
             case .failure(let error):
                 let problem = Self.problem(error)
-                if problem.kind == .cancelled { activity?.abandon() } else { activity?.fail(problem.message) }
+                // Refused — what it was given, or cannot run now — is no failure on the bar (QA 2026-11-17).
+                switch problem.kind {
+                case .cancelled: activity?.abandon()
+                case .refused: activity?.refuse(problem.message)
+                default: activity?.fail(problem.message)
+                }
                 if problem.kind != .cancelled, let analysis {
                     var details: String?
                     if case .failed(_, _, let log)? = error as? AnalysisFailure { details = log }

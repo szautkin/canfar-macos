@@ -105,6 +105,15 @@ struct AnalysisTool: JSONWriteTool {
 
 /// The analyses' read tools, and the answer an analysis gives.
 enum AnalysisTools {
+    /// What an assistant's run that did not run comes back as (QA 2026-11-17):
+    /// a refused input — checked before sending, or by the recipe — is the
+    /// call's argument refused, said as a refusal checked before sending is;
+    /// anything else, the failure in words.
+    static func applyError(_ failure: AnalysisFailure) -> ProposalApplyError {
+        if case .invalidInput(let input, let why) = failure { return .refused(argument: input, why: why) }
+        return .backendError(failure.english)
+    }
+
     struct Listing: Encodable, Sendable {
         let analyses: [Entry]
         /// Where runs are kept now: the open project, or nowhere lasting.

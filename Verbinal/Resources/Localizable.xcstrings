@@ -1790,12 +1790,12 @@
         }
       }
     },
-    "Every run of an analysis side by side, one row each: to compare lines or epochs" : {
+    "Every finished run of an analysis side by side, one row each: to compare lines or epochs" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toutes les exécutions d’une analyse côte à côte, une ligne chacune : pour comparer des raies ou des époques"
+            "value" : "Toutes les exécutions terminées d’une analyse côte à côte, une ligne chacune : pour comparer des raies ou des époques"
           }
         }
       }

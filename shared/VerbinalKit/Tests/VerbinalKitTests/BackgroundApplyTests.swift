@@ -20,13 +20,14 @@ final class BackgroundApplyTests: XCTestCase {
         }
     }
 
-    private func dispatch(applyTakes seconds: Double, fails: Bool = false, jobs: ApplyJobRegistry,
+    private func dispatch(applyTakes seconds: Double, fails: Bool = false, refuses: Bool = false, jobs: ApplyJobRegistry,
                           store: InMemoryProposalStore) async -> ToolResult {
         let hook = AutoApplyHook(
             shouldAutoApply: { _, _ in true },
             apply: { id in
                 try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 if fails { throw ProposalApplyError.backendError("disk full") }
+                if refuses { throw ProposalApplyError.refused(argument: "exclude", why: "None of the windows holds any of it.") }
                 _ = await store.markApplied(id, by: .person)
                 return Data(#"{"id":"new-1"}"#.utf8)
             })
@@ -70,6 +71,18 @@ final class BackgroundApplyTests: XCTestCase {
         let job = await jobs.job(id)
         XCTAssertEqual(job?.status, .failed)
         XCTAssertTrue(job?.message?.contains("disk full") ?? false)
+    }
+
+    /// QA 2026-11-17, item 1: a refusal that comes after the inline wait is
+    /// reported as one — the argument and why — not as a failed job.
+    func testALongApplyThatIsRefusedIsReportedRefusedNotFailed() async throws {
+        let jobs = ApplyJobRegistry()
+        let body = try object(await dispatch(applyTakes: 0.3, refuses: true, jobs: jobs, store: InMemoryProposalStore()))
+        let id = try XCTUnwrap(UUID(uuidString: body["jobId"] as? String ?? ""))
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let job = await jobs.job(id)
+        XCTAssertEqual(job?.status, .refused)
+        XCTAssertEqual(job?.message, "exclude: None of the windows holds any of it.")
     }
 
     func testAChangeCanBeClaimedForApplyingOnlyOnce() async {

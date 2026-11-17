@@ -93,6 +93,10 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(ActivitySummary.line([task("a"), task("b"), task("c", .failed)]), "2 tasks running")
         XCTAssertNil(ActivitySummary.failures([task("a"), task("b", .succeeded)]), "no permanent zero")
         XCTAssertEqual(ActivitySummary.failures([task("a", .failed), task("b", .cancelled)]), "2 failed")
+        // QA 2026-11-17, item 1: what was refused did not go wrong — it was given what it cannot take.
+        XCTAssertNil(ActivitySummary.failures([task("a", .refused, message: "exclude: no window holds it")]), "a refusal is no failure")
+        XCTAssertFalse(task("a", .refused).wentWrong)
+        XCTAssertTrue(task("a", .refused).isFinished)
     }
 
     func testARowGivesAFailuresReasonOrHowLongItTook() {
@@ -100,6 +104,8 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(ActivitySummary.describe(task("x", .failed, message: "quota exceeded"), now: now).detail, "quota exceeded")
         XCTAssertEqual(ActivitySummary.describe(task("x", .failed), now: now).detail, "failed, no reason given")
         XCTAssertEqual(ActivitySummary.describe(task("x", .cancelled), now: now).detail, "abandoned before it finished")
+        XCTAssertEqual(ActivitySummary.describe(task("x", .refused, message: "exclude: no window holds it"), now: now).detail,
+                       "exclude: no window holds it")
         XCTAssertEqual(ActivitySummary.describe(task("x", .succeeded, message: "Deleted 3 items", seconds: 4), now: now).detail,
                        "Deleted 3 items · 4s")
         XCTAssertEqual(ActivitySummary.describe(task("x", stage: "Uploading"), now: now).detail, "Uploading · 3m 7s")

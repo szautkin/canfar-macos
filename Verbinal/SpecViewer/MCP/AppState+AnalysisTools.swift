@@ -100,7 +100,7 @@ extension AppState {
                                                 note: AnalysisTools.sentence(ran.outcome) + AnalysisTools.said(fromRuns: request.fromRuns)
                                                     + AnalysisTools.said(request.cautions ?? []))
                 } catch let failure as AnalysisFailure {
-                    throw ProposalApplyError.backendError(failure.english)
+                    throw AnalysisTools.applyError(failure)
                 } catch let problem as Problem {
                     throw ProposalApplyError.backendError(problem.message)
                 }

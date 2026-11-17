@@ -100,6 +100,8 @@ enum ActivitySummary {
         case .cancelled:
             // Not "cancelled": nobody chose this — a path returned early or a window closed.
             detail = String(localized: "abandoned before it finished")
+        case .refused:
+            detail = task.message.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "refused, no reason given")
         case .succeeded:
             detail = task.message.flatMap { $0.isEmpty ? nil : "\($0) · \(took)" } ?? took
         case .running:

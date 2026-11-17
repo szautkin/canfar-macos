@@ -29,7 +29,7 @@ struct AnalysisRunsSection: View {
                     if !open.project.runs.isEmpty {
                         Button("Export All Runs…") { exportingAll = true }
                             .controlSize(.small)
-                            .help("Every run of an analysis side by side, one row each: to compare lines or epochs")
+                            .help("Every finished run of an analysis side by side, one row each: to compare lines or epochs")
                             .pointable("spec.analyses.runs.exportAll", opens: "Export All Runs")
                     }
                 }

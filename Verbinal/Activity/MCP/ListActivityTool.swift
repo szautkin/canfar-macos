@@ -35,7 +35,8 @@ struct ListActivityTool: JSONReadTool {
         let startedBy: String
         /// It repeats a task of the same name that failed.
         let again: Bool
-        /// running, paused, succeeded, failed or cancelled (abandoned before it finished).
+        /// running, paused, succeeded, failed, refused (given what it cannot take; `message` says why) or cancelled
+        /// (abandoned before it finished).
         let status: String
         let stage: String?
         /// How far it has got, when it counts: `done` of `total` (plan 40).

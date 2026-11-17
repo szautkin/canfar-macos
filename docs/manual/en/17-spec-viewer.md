@@ -324,7 +324,7 @@ you choose an image with the runner and stop the session (see [Remote Compute](1
 Each run is kept in the project, in `runs/<id>/`: its request, the spectra it ran on, its result and
 `run.json`, its record. **Runs** lists them, a failed one too, each with what it found, such as a
 line's centre. Choose one to read it in **Result**; **Delete Run…** deletes it and its products;
-**Export All Runs…** writes every run of an analysis as one table, a row each. **Run** always runs:
+**Export All Runs…** writes every finished run of an analysis as one table, a row each. **Run** always runs:
 an earlier run of the same spectra and values stays in **Runs**, beside the new one.
 
 ### What the file does not say

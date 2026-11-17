@@ -383,6 +383,37 @@ final class AIToolRouterTests: XCTestCase {
         XCTAssertEqual(calls, 0, "apply must not run when hook says no")
     }
 
+    /// QA 2026-11-17, item 1: a recipe that refused its input (handout 70 D2,
+    /// a window holding none of the spectrum) came back to the assistant as
+    /// a crashed job. A refusal is an invalidArgument that names the
+    /// argument and says why, as a refusal checked before sending is; its
+    /// proposal is withdrawn, as a failure's is.
+    func testAnAutoApplyRefusalAnswersInvalidArgumentNamingTheArgument() async {
+        actor Seen { var id: UUID?; func see(_ id: UUID) { self.id = id } }
+        let seen = Seen()
+        let store = InMemoryProposalStore()
+        let hook = AutoApplyHook(
+            shouldAutoApply: { _, _ in true },
+            apply: { id in
+                await seen.see(id)
+                throw ProposalApplyError.refused(argument: "exclude", why: "None of the windows holds any of the spectrum's channels.")
+            })
+        let router = AIToolRouter(tools: [WriteSentinelTool()], auditSink: CapturingAuditSink(), autoApplyHook: hook)
+        let result = await router.dispatch(name: "write_sentinel", rawArguments: Data("{}".utf8),
+                                           context: ctx(.external(clientID: "trusted"), proposals: store,
+                                                        budget: ProposalBudget(limit: 8)))
+        guard case .failed(.invalidArgument(let message)) = result else {
+            return XCTFail("a refusal is an invalidArgument, not a crash: got \(result)")
+        }
+        XCTAssertTrue(message.hasPrefix("exclude: None of the windows holds any of the spectrum's channels."), message)
+        let id = await seen.id
+        XCTAssertTrue(message.contains("proposal \(id?.uuidString ?? "-")"), message)
+        if let id {
+            let state = await store.state(id)
+            XCTAssertEqual(state, .withdrawn, "nothing waits in Pending")
+        }
+    }
+
     func testAutoApplyHookFailureWithdrawsProposal() async {
         let store = InMemoryProposalStore()
         let counter = ApplyCallCounter()

@@ -374,7 +374,7 @@ Chaque exécution est gardée dans le projet, dans `runs/<id>/` : sa demande, le
 elle a tourné, son résultat et `run.json`, son relevé. **Exécutions** les liste, une qui a échoué aussi,
 chacune avec ce qu’elle a trouvé, comme le centre d’une raie. Choisissez-en une pour la lire dans
 **Résultat** ; **Supprimer l’exécution…** la supprime avec ses produits ; **Exporter toutes les
-exécutions…** écrit toutes les exécutions d’une analyse en un tableau, une ligne chacune. **Exécuter**
+exécutions…** écrit toutes les exécutions terminées d’une analyse en un tableau, une ligne chacune. **Exécuter**
 exécute toujours : une exécution antérieure des mêmes spectres et valeurs reste dans **Exécutions**, à
 côté de la nouvelle.
 

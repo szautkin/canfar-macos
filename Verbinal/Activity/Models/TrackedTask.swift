@@ -38,6 +38,9 @@ enum TaskProgress: String, Codable, Sendable {
     case failed
     /// It ended without anyone saying how: the work was abandoned.
     case cancelled
+    /// It was given what it cannot take, and said why (QA 2026-11-17): the
+    /// reason is its message. Nothing went wrong, so it counts as no failure.
+    case refused
 }
 
 /// One piece of slow work, as the activity bar shows it.

@@ -96,7 +96,7 @@ struct ExportAnalysisTableTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "export_analysis_table",
-        description: "Every run of one analysis in the open Spec Viewer project, one row each, oldest first — the run, when it finished, its sources and band, every value it ran with, then each value with its σ and unit (`centre_1`, `centre_1_sigma`, `centre_1_unit`…) — as Export All Runs writes them: to compare lines or epochs. `format` ecsv (the default) or csv. `to`: \"project\" (the default — `products/<analysis>_runs.ecsv` in the project, in the person's CANFAR storage when it is there) or \"mac\" (Downloads). Proposal-gated; its kind is where it writes. Once applied, the answer's `file` says where it is.",
+        description: "Every finished run of one analysis in the open Spec Viewer project, one row each, oldest first (a failed run has no values to write) — the run, when it finished, its sources and band, every value it ran with, then each value with its σ and unit (`centre_1`, `centre_1_sigma`, `centre_1_unit`…) — as Export All Runs writes them: to compare lines or epochs. `format` ecsv (the default) or csv. `to`: \"project\" (the default — `products/<analysis>_runs.ecsv` in the project, in the person's CANFAR storage when it is there) or \"mac\" (Downloads). Proposal-gated; its kind is where it writes. Once applied, the answer's `file` says where it is.",
         schema: #"""
         {
           "type": "object",
@@ -123,7 +123,7 @@ struct ExportAnalysisTableTool: JSONWriteTool {
         let request = AnalysisTableExportRequest(analysis: args.analysis, format: format, to: to, place: to == .mac ? "mac" : kept)
         let into = to == .mac ? "to Downloads" : (kept == "storage" ? "into the project in your CANFAR storage" : "into the project on this Mac")
         return try ProposalPlan.encoding(kind: "export_analysis_table",
-                                         summary: "Export every run of \(args.analysis) as \(format.uppercased()) \(into)",
+                                         summary: "Export every finished run of \(args.analysis) as \(format.uppercased()) \(into)",
                                          payload: request)
     }
 }

@@ -15,6 +15,8 @@ public actor ApplyJobRegistry {
 
     public enum Status: String, Sendable, Codable {
         case running, succeeded, failed
+        /// It was given what it cannot take; `message` names the argument and says why.
+        case refused
     }
 
     public struct Job: Sendable, Equatable {
@@ -60,6 +62,12 @@ public actor ApplyJobRegistry {
 
     public func fail(_ id: UUID, message: String) {
         jobs[id]?.status = .failed
+        jobs[id]?.message = message
+        jobs[id]?.finished = now()
+    }
+
+    public func refuse(_ id: UUID, message: String) {
+        jobs[id]?.status = .refused
         jobs[id]?.message = message
         jobs[id]?.finished = now()
     }

@@ -59,7 +59,7 @@ every run, its id and values; for a slow or failed reply, its `logToken`.
 | C2 | With the CO band still selected on the cube's axis, `check_analysis(analysis: "spec_normalize_continuum", source: <Betelgeuse>)`: no `bandLeftSelected` caution and no "Use this band" — the CO window holds none of the star. |
 | C3 | On the cube, axis LSRK, the band [-14.33, 49.39] selected and `check_analysis(analysis: "spec_baseline", exclude: [[-14.33, 49.39]])`: no `bandLeftSelected`. With a narrower `exclude`, [[0, 20]]: the caution is said. |
 | C4 | Betelgeuse, choice **UnNormalized** (`set_spec_view choice: "hdu0/1"`), axis nm, band [656.0, 656.7] (Hα): `check_analysis(analysis: "spec_line_moments")` says `notOnZero` — the band's ends at about the continuum, not zero — before any run. Choice **Normalized**: `normalizedFlux` only, not both. On the Baseline product's CO band: neither. |
-| C5 | `check_analysis(analysis: "spec_stack_epochs", sources: [<Betelgeuse>, <JCMT cube>])`: `availability: refused`, the problem "These spectra share no stretch of the axis: … covers 369.9–1048.1 nm, and … covers 230.425–230.661 GHz." |
+| C5 | `check_analysis(analysis: "spec_stack_epochs", sources: [<Betelgeuse>, <JCMT cube>])`: `availability: refused`, the problem "These spectra share no stretch of the axis: … covers 369.936–1048.1 nm, and … covers 230.425–230.661 GHz." |
 | C6 | `check_analysis(analysis: "spec_radial_velocity", sources: [<Betelgeuse>, <velocity cut>])`: refused, "… is on a velocity axis and … is not". Its `notInFrame` caution offers "Use them as they are" and **no** "Leave it out" (one would remain, and it takes two). |
 | C7 | `check_analysis(analysis: "spec_line_moments", band: [49.39, -14.33])`: the band taken low first, and `note` says it was given high to low. |
 | C8 | On screen, the Inspector's cautions above Run for C2–C6 match `check_analysis`'s, in the same order. |
@@ -92,3 +92,36 @@ every run, its id and values; for a slow or failed reply, its `logToken`.
 
 A table of every case with its result, the run ids made, and the build's `buildCommit`. The runs made stay in
 the project; list them so the person can delete them if they choose.
+
+## Report (2026-11-17) and what it changed
+
+The pass is [qa-spec-analyses-2026-11-17.txt](./qa-spec-analyses-2026-11-17.txt): build `9ff76ea2`, project
+16293-2422. **A, B, C and E pass; D1 and D3–D7 pass.** It is plan 69's baseline.
+
+- **D2 — a recipe's refusal answered the assistant as a crash (fixed).**
+  - The recipe refused the window rightly, but the run's applier turned every `AnalysisFailure` into a
+    `backendError`, so the assistant read a crashed job and the activity bar said "1 failed".
+  - Now a refused input, whether checked before sending or by the recipe, is
+    `ProposalApplyError.refused(argument:why:)`.
+  - The router answers it as `invalidArgument`, "exclude: … Nothing waits in Pending (proposal …)",
+    as A10's refusal is, and withdraws the proposal.
+  - A job still applying when its call answered reads `refused` in `get_job_status`.
+  - The run's task ends `refused`, with the sentence, and is no failure on the bar.
+  - The same holds for every recipe `InvalidInput`.
+  - Tests:
+    - `AIToolRouterTests.testAnAutoApplyRefusalAnswersInvalidArgumentNamingTheArgument`;
+    - `BackgroundApplyTests.testALongApplyThatIsRefusedIsReportedRefusedNotFailed`;
+    - `AnalysisInspectorTests.testARecipesRefusalEndsItsTaskRefusedAndAnswersTheInput`;
+    - each shown failing before the fix.
+- **Export All Runs says "finished"** in its tool description, its proposal's summary, its help and the
+  manual (en, fr). A failed run has no values to write.
+- **C5's range reads 369.936–1048.1 nm** above; the handout had rounded it.
+- **Left as they are, as the report says:** D2's warning in the spectrum's unit (T1); a km/s window's
+  float noise in the call; the display is the contract.
+- **Still to run (handout 71):**
+  - D8: a spectrum as observed, with its site, from CADC.
+  - D9: the warnings on a French Mac.
+- **For the person:** the SPIRou product does not carry the source's "why" for its frame ("BERV 7.690 km/s
+  not applied"). That why is the reader's reason about the source file. The product is a new file whose
+  frame the reader reads afresh, so carrying it over would be new behaviour, not a fix.
+

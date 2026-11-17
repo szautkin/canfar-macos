@@ -349,6 +349,14 @@ public actor AIToolRouter {
                                 let extra = try await hook.apply(proposal.id)
                                 await jobs.succeed(proposal.id, result: extra)
                                 return AutoApplyRace.applied(extra)
+                            } catch let refusal as ProposalApplyError {
+                                // Given what it cannot take — a recipe's refusal — is no failed job (QA 2026-11-17).
+                                guard case .refused = refusal else {
+                                    await jobs.fail(proposal.id, message: "\(refusal)")
+                                    return AutoApplyRace.failed("\(refusal)")
+                                }
+                                await jobs.refuse(proposal.id, message: refusal.message)
+                                return AutoApplyRace.refused(refusal.message)
                             } catch {
                                 await jobs.fail(proposal.id, message: "\(error)")
                                 return AutoApplyRace.failed("\(error)")
@@ -376,6 +384,16 @@ public actor AIToolRouter {
                         // Its id, for withdraw_proposal and the log (QA 2026-10-15, Q11).
                         return .failed(.backendError(
                             "auto-apply failed, and nothing waits in Pending (proposal \(proposal.id.uuidString)): \(message)"))
+                    case .refused(let said):
+                        // As a refusal checked before anything is sent: the argument named, and why. Withdrawn, as a
+                        // failure is, so it cannot wait in Pending to be refused again.
+                        _ = await context.proposals.withdraw(proposal.id)
+                        emitAudit(name: name, args: rawArguments, context: context,
+                                  outcome: .failed(tag: "autoApplyRefused"),
+                                  verbClass: meta.verbClass,
+                                  durationMS: msSince(started))
+                        return .failed(.invalidArgument(
+                            "\(said) Nothing waits in Pending (proposal \(proposal.id.uuidString))."))
                     case .stillApplying:
                         emitAudit(name: name, args: rawArguments, context: context,
                                   outcome: .proposed(proposal.id),
@@ -469,6 +487,8 @@ private final class DeadlineFlag: @unchecked Sendable {
 private enum AutoApplyRace: Sendable {
     case applied(Data?)
     case failed(String)
+    /// The argument named and why: the applier's refusal.
+    case refused(String)
     case stillApplying
 }
 

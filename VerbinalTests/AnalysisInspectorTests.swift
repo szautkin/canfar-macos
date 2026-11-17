@@ -215,6 +215,32 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(AnalysisInspector.elapsed(Date(timeIntervalSince1970: 0), Date(timeIntervalSince1970: 65)), "1:05")
     }
 
+    /// QA 2026-11-17, item 1: a recipe that refused its input showed
+    /// "1 failed" on the activity bar and answered the assistant as a crash.
+    /// Its task ends refused, with the sentence, and is no failure; the
+    /// assistant's answer names the input.
+    func testARecipesRefusalEndsItsTaskRefusedAndAnswersTheInput() async throws {
+        let why = "None of the windows (300–310) holds any of the spectrum's channels."
+        XCTAssertEqual(AnalysisTools.applyError(.invalidInput(input: "exclude", why: why)), .refused(argument: "exclude", why: why))
+        XCTAssertEqual(AnalysisTools.applyError(.failed(code: "recipeFailed", text: "It stopped.", details: nil)),
+                       .backendError("It stopped."), "a failure stays a failure")
+
+        let model = AnalysisInspectorModel()
+        let tasks = TaskRegistry()
+        model.tasks = tasks
+        model.chosen = fit.id
+        let engine = FixtureEngine(kind: .canfar, answer: { _ in throw AnalysisFailure.invalidInput(input: "exclude", why: why) })
+        let runner = AnalysisRunner(catalog: .standard, engines: [engine], newRunID: { "r1" })
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
+                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
+        model.start { Analyses.Ran(outcome: try await runner.run(request)) }
+        for _ in 0..<200 where tasks.tasks.last?.isFinished != true { try await Task.sleep(for: .milliseconds(10)) }
+        let task = try XCTUnwrap(tasks.tasks.last)
+        XCTAssertEqual(task.progress, .refused)
+        XCTAssertEqual(task.message, why)
+        XCTAssertNil(ActivitySummary.failures(tasks.tasks), "the bar says no failure")
+    }
+
     /// A run started by a tool showed nothing in the panel (the person,
     /// 2026-11-10): it is chosen, said to be an assistant's while it goes,
     /// and its result is the one shown, marked as theirs.

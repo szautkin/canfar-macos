@@ -65,12 +65,16 @@ public enum ProposalApplyError: Error, Equatable {
     case noApplierForKind(String)
     /// Applier ran but reported a typed failure.
     case backendError(String)
+    /// The applier was given what it cannot take: the call's `argument`, and
+    /// why, one sentence (QA 2026-11-17: a recipe's refusal is no crash).
+    case refused(argument: String, why: String)
 
     /// The failure in words, as the proposal keeps it.
     public var message: String {
         switch self {
         case .noApplierForKind(let kind): return "no handler for kind '\(kind)'"
         case .backendError(let message): return message
+        case .refused(let argument, let why): return "\(argument): \(why)"
         }
     }
 }

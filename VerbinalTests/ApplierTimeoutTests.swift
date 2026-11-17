@@ -40,7 +40,7 @@ final class ApplierTimeoutTests: XCTestCase {
             case .backendError(let msg):
                 XCTAssertTrue(msg.contains("slow_op"), "label must appear in the message; got: \(msg)")
                 XCTAssertTrue(msg.contains("deadline"), "deadline language must appear; got: \(msg)")
-            case .noApplierForKind:
+            case .noApplierForKind, .refused:
                 XCTFail("wrong typed case: \(pa)")
             }
         } catch {

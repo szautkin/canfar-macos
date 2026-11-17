@@ -139,6 +139,7 @@ enum SessionLogLine {
         case .succeeded: line = "\(task.label) succeeded in \(time(task.elapsed()))\(task.message.map { ": \($0)" } ?? "")."
         case .failed: line = "\(task.label) failed after \(time(task.elapsed())): \(task.message ?? "no reason given")."
         case .cancelled: line = "\(task.label) was abandoned after \(time(task.elapsed()))."
+        case .refused: line = "\(task.label) was refused after \(time(task.elapsed())): \(task.message ?? "no reason given")."
         }
         var entry = Self.entry(.task, at: at, line)
         entry.who = who

@@ -1,0 +1,129 @@
+Spec Viewer analyses — handout 70, for the dev team
+===================================================
+
+Verbinal 1.4.2, build 9ff76ea2. Session F0FF2783-AA28-43B4-B8F5-BBEC0CF90014.
+Project 16293-2422 in CANFAR storage. Recipes verbinal_analysis 1.5.0.
+Handout: docs/plans/70-qa-spec-analyses.md. Nothing was deleted.
+
+A, B, C and E pass. D1 and D3–D7 pass. D2 passes as a measurement and fails
+as an answer to the assistant. D8 and D9 were not run. One change, then two
+checks that are still open.
+
+
+1. A recipe that refuses an input comes back as a backend error
+----------------------------------------------------------------
+
+D2, the window alone. Betelgeuse Normalized, the whole spectrum, axis Å,
+spec_baseline order 1, exclude [[3000, 3100]]. The recipe did what T1 asks:
+it refused, and no run was kept. The assistant was told the job had crashed.
+
+  backendError: auto-apply failed, and nothing waits in Pending
+  (proposal 94A24F67-556D-47E9-A715-772BD70F3F7B):
+  backendError("None of the windows (300–310) holds any of the spectrum's
+  channels, which run from 369.936 to 1048.1: fitted through the line, it
+  would be no baseline. Give the windows over its lines.")
+
+logToken 221. The status bar then read "1 failed".
+
+The recipe is right. spec_baseline.py raises
+
+  InvalidInput("exclude", "None of the windows (300–310) …")
+
+runner.py writes status invalidInput with problem.input "exclude".
+AnalysisRunner throws AnalysisFailure.invalidInput(input: "exclude", why: …).
+That is where the name is dropped, and where the kind changes:
+
+  AnalysisFailure.english (AnalysisRequest.swift) returns only `why`.
+  Its comment says the sentence already names the input. This one does not.
+
+  The run applier (AppState+AnalysisTools.swift, kind run_analysis) catches
+  every AnalysisFailure and throws ProposalApplyError.backendError(english).
+
+  AIToolRouter.swift, the auto-apply failure, wraps whatever that threw as
+  ToolFailureReason.backendError, and AgentActivityStore records the job
+  failed. A refusal and a crash are the same answer.
+
+A refusal checked before anything is sent is already the other kind. A10,
+shape "voigt" on Baseline, came back invalidArgument and named order and
+exclude (logToken 76). D2 should come back the same way: invalidArgument,
+the input `exclude`, and the sentence. It should not be a failed job.
+
+The same hole is every recipe InvalidInput, not only this window: line
+moments' band, clip, rms and baselineChannels, normalize's method and
+spacing, stack's sources. Each one is an invalidInput in the envelope and
+a backendError once an assistant ran it.
+
+
+2. Still to run
+---------------
+
+D8, T6's live check. Not found, so not failed. A Baseline product should
+offer the barycentric and LSRK axes of a source whose frame is left "as
+observed" and whose site was read. What was opened:
+
+  ESPaDOnS i products already in the project — alreadyCorrected heliocentric.
+  1121260o.fits.fz — a CCD image, not a spectrum. Taken out of the project;
+    the file is still on disk.
+  HST STIS oezt010e0_x1d — no alreadyCorrected, but the frame is observed
+    (taken), no latitude or longitude, no velocity axes. Taken out; its
+    8 marks were left on the file.
+  SPIRou 2362486e.fits, Gl251 — no alreadyCorrected. The frame is observed
+    (taken) because its BERV, 7.690 km/s, is not applied. velocityAxes is
+    empty on the source and on the product of run 20261117-144412-c726.
+    The product also drops the "why" the source had. It does not meet the
+    case, and a frame was not set on it to force one.
+
+D7 did the other half: the Betelgeuse product of 20261117-143833-3c51
+carries mjd, exposure, latitude and longitude, and the source's object and
+heliocentric frame. That source was already corrected, so it does not show
+the axes T6 adds.
+
+D9, T8. The Mac is English, and a language change waits, so it was not
+made. emptyWindow, notOnZero and curvedWithoutWindows are String(localized:)
+in AnalysisWarnings.swift. They have not been read on a French Mac.
+
+
+Not this
+--------
+
+D2's warning names 300–310, not 3000–3100. That is T1. The windows are
+kept in Å (parametersUnit Angstrom, the Set row "Leave out 6555 – 6570 Å",
+Show Code converts with astropy). The warning's lower and upper are in the
+spectrum's unit, nm, and the text is "The window 300–310 holds none of the
+spectrum's channels: nothing is left out for it." Run 20261117-143833-3c51.
+Do not change the warning to repeat the typed Å numbers.
+
+A window typed in km/s comes back in the call with about 1e-11 km/s of
+float noise (−12 → −12.000000000010825). The field shows what was typed.
+The run's record is in GHz, as T7 says. A6, C3, C7 and E1's remedies all
+do this. The display is the contract.
+
+C5 prints 369.936–1048.1 nm. The handout had rounded the low end to 369.9.
+
+Export All Runs says "every run" (AnalysisExportTool.swift) and writes
+finished runs only. The failed Baseline 20261114-184226-84b0 is in the
+project list and absent from products/spec_baseline_runs.csv, because a
+failed entry has no AnalysisRun to read (AnalysisRunRemoval.analysisRuns).
+Eight finished Baseline rows, parameters_unit immediately after exclude.
+Say "finished" in the summary, or leave it.
+
+
+Runs this pass added
+--------------------
+
+Keep until you delete them.
+
+  20261117-143042-21cb   line moments, baselineChannels 6137
+  20261117-143235-ddc5   line moments, baselineChannels null
+  20261117-143314-4a04   line moments on the cube
+  20261117-143833-3c51   Betelgeuse baseline, two windows
+  20261117-144004-a25f   cube baseline, km/s window
+  20261117-144056-286b   cube baseline, order 3
+  20261117-144412-c726   SPIRou Gl251 baseline (the D8 search)
+  20261117-144509-a6bc   two-component fit, poorFit; remedies not run
+
+D1, E2, E3 and E5 reused earlier runs and made none.
+
+Added to the project, and still there: the Betelgeuse product of
+20261117-143833-3c51, SPIRou 2362486e.fits, and its baseline product.
+The CSV is in the project's products/, not a spectrum source.
