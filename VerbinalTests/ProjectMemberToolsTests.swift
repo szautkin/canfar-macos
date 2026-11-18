@@ -187,7 +187,7 @@ final class ProjectMemberToolsTests: XCTestCase {
         }
         let plan = try await tool.plan(.init(title: "\(name) CO", notes: "Observed in 2024."), context: context)
         XCTAssertEqual(plan.summary, "Rename the project “\(name)” to “\(name) CO”, and change its notes")
-        let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+        let applier = try XCTUnwrap(state.makeRemoteAnalysisAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
             .first { $0.kind == "update_project" } as? any ResultReportingApplier)
         let proposal = PendingProposal(toolName: "update_project", kind: plan.kind, summary: plan.summary, payload: plan.payload,
                                        origin: .external(clientID: "t"))

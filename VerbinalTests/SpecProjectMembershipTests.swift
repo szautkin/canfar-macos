@@ -263,8 +263,10 @@ final class SpecProjectMembershipTests: XCTestCase {
     /// Changed by plan 69 (the person, 2026-11-17). Before, `open_spectrum`
     /// with a project open was refused unless its call added the file. Now it
     /// opens in Spec Viewer, to look at, and the project keeps what it had;
-    /// with `addToProject` it adds it too, and the bar says who did; the
-    /// open-by-viewer route only opens.
+    /// `add_to_project` with `source` adds it, as Spec Viewer's Add to Project
+    /// does — with what was said of it (phase 7: it was `open_spectrum`'s
+    /// `addToProject`) — and the bar says who did; the open-by-viewer route
+    /// only opens.
     func testAnAssistantAddsToAnOpenProjectOnlyAsItsCallSays() async throws {
         let state = AppState()
         let spectrum = try FITSTestFixtures.writeSpectrumTable()
@@ -287,11 +289,18 @@ final class SpecProjectMembershipTests: XCTestCase {
         XCTAssertEqual(model.sources.count, 1, "opened in Spec Viewer, to look at")
         XCTAssertEqual(try members(session), [], "nothing goes in unasked")
 
-        let added = try await call(state, "open_spectrum", #"{\#(args),"addToProject":true}"#)
+        let said = try await call(state, "set_spectrum_facts", #"{"source":"\#(spectrum.lastPathComponent)","medium":"air"}"#)
+        XCTAssertTrue(said.ok, said.text)
+        let added = try await call(state, "add_to_project", #"{"source":"\#(spectrum.lastPathComponent)"}"#)
         XCTAssertTrue(added.ok, added.text)
         XCTAssertEqual(try members(session).map(\.name), [spectrum.lastPathComponent])
         XCTAssertEqual(session.assistantNote?.name, spectrum.lastPathComponent, "the bar says so")
-        XCTAssertEqual(session.assistantNote?.what, .added(try XCTUnwrap(state.analysisWorkspace.sources.first?.id)))
+        let inProject = try XCTUnwrap(state.analysisWorkspace.sources.first)
+        XCTAssertEqual(session.assistantNote?.what, .added(inProject.id))
+        XCTAssertEqual(inProject.facts.medium, .air, "with what was said of it in Spec Viewer")
+        let twice = try await call(state, "add_to_project", #"{"source":"\#(spectrum.lastPathComponent)"}"#)
+        XCTAssertFalse(twice.ok)
+        XCTAssertTrue(twice.text.contains("already"), twice.text)
 
         let other = try spectrumFile("c.csv")
         _ = try await state.openForAgent(other, in: .spec)

@@ -48,7 +48,8 @@ final class AnalysisToolsTests: XCTestCase {
             XCTAssertTrue(tools.contains { $0.name == name }, name)
         }
         XCTAssertEqual(ChangeCatalog.kind(ofTool: fit.id), .allocationSessions)
-        XCTAssertEqual(AIGuideCatalog.categoryID(forTool: fit.id), "spectra")
+        // Changed by plan 69 phase 7: the analyses are Remote Analysis's, in its area (D3).
+        XCTAssertEqual(AIGuideCatalog.categoryID(forTool: fit.id), "analysis")
     }
 
     func testACallIsTheSpectrumShownAndItsBandAndIsRefusedByNameBeforeAnythingIsAsked() async throws {

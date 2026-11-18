@@ -256,6 +256,7 @@ extension AppState {
         appliers.append(contentsOf: makeCutoutAppliers(activity: activity))
         appliers.append(contentsOf: makeSessionLogAppliers(activity: activity))
         appliers.append(contentsOf: makeSpecViewerAppliers(activity: activity))
+        appliers.append(contentsOf: makeRemoteAnalysisAppliers(activity: activity))
 
         // Recent-searches writes — mutate the live store inside the
         // hoisted search model (same instance the side panel renders).

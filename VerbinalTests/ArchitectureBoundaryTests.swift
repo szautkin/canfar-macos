@@ -16,12 +16,6 @@ final class ArchitectureBoundaryTests: XCTestCase {
     /// The viewer's folders: Spec Viewer, and what both tiles share.
     static let viewerFolders = ["Verbinal/SpecViewer", "Verbinal/SpecWorkspace", "Verbinal/SpectrumCharts"]
 
-    /// What is the analyses' and the projects' while it still sits in Spec Viewer's folder: not the viewer.
-    /// Their tools, until they move to Remote Analysis's `MCP/` in phase 7 (the rest moved in phase 6).
-    static let analysisSide = try! NSRegularExpression(pattern: #"""
-        ^Verbinal/SpecViewer/MCP/(Analysis\w*|AppState\+AnalysisTools|ComputeEnvTools|SuggestAnalysisImagesTool|SpecProjectTools|ProjectMemberTools|DeleteProjectTool)\.swift$
-        """#.trimmingCharacters(in: .whitespacesAndNewlines))
-
     /// The names only Remote Analysis may say: the analyses' and the projects' types and state, a
     /// name inside an identifier too (`makeAnalysisTools`).
     static let remoteAnalysisNames = try! NSRegularExpression(pattern: #"""
@@ -31,18 +25,13 @@ final class ArchitectureBoundaryTests: XCTestCase {
     /// What each viewer file names of them today (plan 69 phase 0, 2026-11-17). Shrink only: a name
     /// added fails, and so does one no longer said — take it off, so the list says where the work is.
     static let allowed: [String: Set<String>] = [
-        // `projectSession`, `RemoteAnalysisModel`: the project and the side pane it already named, at their new address
-        // (phase 4); they leave with the tools' split in phase 7.
-        // `makeAnalysisViewTools`, `set_analysis_view`, "Remote Analysis": the twins registered with the viewer's tools, and
-        // set_spec_view's refusal of a pane naming its twin (phase 5); the registration splits in phase 7.
-        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["Analysis", "AnalysisInspectorModel", "RemoteAnalysisModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeAnalysisViewTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectSession", "projects", "set_analysis_view"],
-        "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift": ["makeAnalysisAppliers", "makeProjectMemberAppliers", "makeSpecProjectAppliers"],
+        // The side pane and the Analyses part, which the one view implementation still steers and says for
+        // Remote Analysis's twins (phases 4–5), and set_spec_view's refusal of them naming its twin: they become the
+        // twins' own in phase 7's next step.
+        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["Analysis", "AnalysisInspectorModel", "RemoteAnalysisModel", "analyses", "analysesPart", "analysis", "projectSession", "projects", "set_analysis_view"],
         "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["resultOverlay"],
-        // `RemoteAnalysisModel`: the side pane's choice, which the one snapshot says for `get_analysis_view` (phases 4–5);
-        // it splits with the tools in phase 7.
         "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "RemoteAnalysisModel", "analysesPart"],
-        // "Remote Analysis": open_spectrum's addToProject saying where it adds (phase 5); it moves to add_to_project in phase 7.
-        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["Analysis", "analyses", "analysesPart", "list_analysis_runs"],
+        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart"],
         "Verbinal/SpecWorkspace/Views/SpecItemViews.swift": ["analyses"],
     ]
 
@@ -64,8 +53,7 @@ final class ArchitectureBoundaryTests: XCTestCase {
     static func viewerNames() -> [String: Set<String>] {
         var found: [String: Set<String>] = [:]
         for folder in viewerFolders {
-            for (path, code) in swiftFiles(in: folder)
-            where analysisSide.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) == nil {
+            for (path, code) in swiftFiles(in: folder) {
                 let names = Set(remoteAnalysisNames.matches(in: code, range: NSRange(code.startIndex..., in: code))
                     .compactMap { Range($0.range, in: code).map { String(code[$0]) } })
                 if !names.isEmpty { found[path] = names }
@@ -117,8 +105,9 @@ final class ArchitectureBoundaryTests: XCTestCase {
         let inspector = Self.root.appendingPathComponent("Verbinal/RemoteAnalysis/Analyses/AnalysisInspector.swift")
         let text = try String(contentsOf: inspector, encoding: .utf8)
         XCTAssertGreaterThan(Self.remoteAnalysisNames.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 20)
-        let tool = "Verbinal/SpecViewer/MCP/AnalysisFormTool.swift", viewer = "Verbinal/SpecViewer/Views/SpecViewerRootView.swift"
-        XCTAssertNotNil(Self.analysisSide.firstMatch(in: tool, range: NSRange(tool.startIndex..., in: tool)), "an analysis tool is not the viewer")
-        XCTAssertNil(Self.analysisSide.firstMatch(in: viewer, range: NSRange(viewer.startIndex..., in: viewer)), "the viewer's root is")
+        // Every analysis and project file is Remote Analysis's (plan 69 phases 6, 7): none is in a viewer's folder.
+        let scanned = Self.viewerFolders.flatMap { Self.swiftFiles(in: $0).map(\.path) }
+        XCTAssertTrue(scanned.contains("Verbinal/SpecViewer/Views/SpecViewerRootView.swift"), "the viewer's root is scanned")
+        XCTAssertFalse(scanned.contains { $0.contains("/Analyses/") || $0.contains("/Projects/") || $0.contains("AnalysisFormTool") })
     }
 }

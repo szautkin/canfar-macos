@@ -128,32 +128,40 @@ final class SpecRunProductTests: XCTestCase {
         XCTAssertEqual(source.choices.count, 3)
     }
 
-    /// An assistant opens it by its run and product — changed by plan 69: in
-    /// Spec Viewer, to look at, and into the project too with addToProject; a
-    /// table of values, an unknown run, no project: refused, each saying why.
-    func testAnAssistantOpensARunsSpectrumByItsRunAndProduct() async throws {
+    /// An assistant adds it by its run and product — changed by plan 69 phase 7: `add_to_project` with
+    /// `run` is Open as a Source's twin, into the project at once (D5), and one there already is
+    /// selected; `open_spectrum` opens files, never a run. A table of values, an unknown run, two ways of
+    /// naming the file, no project: refused, each saying why.
+    func testAnAssistantAddsARunsSpectrumByItsRunAndProduct() async throws {
         let state = AppState()
         _ = try await project(state)
-        let looked = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001","product":"table"}"#)
-        XCTAssertTrue(looked.ok, looked.text)
-        let shown = try await self.opened(state.specViewer, named: "20261114-150000-0001_table.ecsv")
-        XCTAssertEqual(shown.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"], "its one spectrum product, named or not")
-        XCTAssertNil(state.analysisWorkspace.sources.first { $0.url.lastPathComponent == "20261114-150000-0001_table.ecsv" },
-                     "looked at, not added")
+        let looked = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001"}"#)
+        XCTAssertFalse(looked.ok, "Spec Viewer opens files, not runs: \(looked.text)")
 
-        let opened = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001","addToProject":true}"#)
-        XCTAssertTrue(opened.ok, opened.text)
+        let added = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001","product":"table"}"#)
+        XCTAssertTrue(added.ok, added.text)
         let source = try await self.opened(state.analysisWorkspace, named: "20261114-150000-0001_table.ecsv")
         XCTAssertEqual(source.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"], "added to the project")
+        XCTAssertEqual(state.projectSession.assistantNote?.what, .added(source.id), "the bar says who added it")
+        XCTAssertTrue(state.specViewer.sources.isEmpty, "Spec Viewer is in no project")
 
-        let values = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0002","product":"profile","addToProject":true}"#)
+        let again = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001"}"#)
+        XCTAssertTrue(again.ok, "its one spectrum product, named or not: \(again.text)")
+        XCTAssertEqual(state.analysisWorkspace.sources.filter { $0.url.lastPathComponent == "20261114-150000-0001_table.ecsv" }.count, 1,
+                       "there already: selected, not added again")
+        XCTAssertEqual(state.analysisWorkspace.selectedID, source.id)
+
+        let values = try await call(state, "add_to_project", #"{"run":"20261114-150000-0002","product":"profile"}"#)
         XCTAssertFalse(values.ok)
         XCTAssertTrue(values.text.contains("no spectrum"), values.text)
-        let unknown = try await call(state, "open_spectrum", #"{"run":"20990101-000000-0000","addToProject":true}"#)
+        let unknown = try await call(state, "add_to_project", #"{"run":"20990101-000000-0000"}"#)
         XCTAssertFalse(unknown.ok)
         XCTAssertTrue(unknown.text.contains("list_analysis_runs"), unknown.text)
+        let both = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001","path":"/tmp/a.csv"}"#)
+        XCTAssertFalse(both.ok)
+        XCTAssertTrue(both.text.contains("one of"), both.text)
         state.projectSession.closeProject()
-        let closed = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001"}"#)
+        let closed = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001"}"#)
         XCTAssertFalse(closed.ok)
         XCTAssertTrue(closed.text.contains("No project is open"), closed.text)
     }

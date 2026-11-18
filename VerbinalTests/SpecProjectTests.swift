@@ -487,7 +487,7 @@ final class SpecProjectTests: XCTestCase {
 
         // Applied: written where the person approved, and said.
         _ = await state.analysisWorkspace.open(try spectrumFile("a.csv"))
-        let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+        let applier = try XCTUnwrap(state.makeRemoteAnalysisAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
             .first { $0.kind == "create_project" } as? any ResultReportingApplier)
         let extra = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal(inStorage)))
         // The title as typed; its folder as storage takes a name (plan 67; seen live, the tool gave the folder's form as the title).
@@ -660,7 +660,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(ChangeCatalog.kind(ofTool: "remove_project_from_mac"), .removeFilesOnMac)
         XCTAssertTrue(ChangeKind.removeFilesOnMac.isDestructive, "it waits unless the person allows removals")
 
-        let appliers = state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+        let appliers = state.makeRemoteAnalysisAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
         func apply(_ plan: ProposalPlan) async throws -> AutoAppliedAck.Extra {
             let applier = try XCTUnwrap(appliers.first { $0.kind == plan.kind } as? any ResultReportingApplier, plan.kind)
             let proposal = PendingProposal(toolName: plan.kind, kind: plan.kind, summary: plan.summary, payload: plan.payload,

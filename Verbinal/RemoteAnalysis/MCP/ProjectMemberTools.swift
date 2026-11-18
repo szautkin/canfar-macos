@@ -26,11 +26,17 @@ enum ProjectMemberTools {
     }
 
     struct AddArgs: Decodable, Sendable {
-        let path: String?
-        let downloaded_observation_id: String?
-        let file: String?
+        var path: String? = nil
+        var downloaded_observation_id: String? = nil
+        var file: String? = nil
         /// A member not on this Mac, by name: the file given is where it is now (the person's Locate…).
-        let missing: String?
+        var missing: String? = nil
+        /// A source open in Spec Viewer, with what was said of it and its choice: its Add to Project (plan 69).
+        var source: String? = nil
+        /// A run of the open project, by its id: its product that is a spectrum, Open as a Source (plan 69 D5).
+        var run: String? = nil
+        /// With `run`: which of its products, by its name (`table`) or its file's; its one spectrum product when absent.
+        var product: String? = nil
     }
 
     struct RemoveArgs: Decodable, Sendable { let source: String }
@@ -117,13 +123,15 @@ extension AppState {
          makeDeleteProjectApplier(activity: activity)]
     }
 
-    /// `add_to_project`: a file into the project open, as Add Source does —
-    /// or, with `missing`, a member not on this Mac found where it is now.
+    /// `add_to_project`: a file into the project open, as Add Source does; a
+    /// source open in Spec Viewer, as its Add to Project does; a run's
+    /// product, as Open as a Source does — or, with `missing`, a member not on
+    /// this Mac found where it is now.
     func makeAddToProjectTool() -> LiveViewTool<ProjectMemberTools.AddArgs, SpecProjectTools.Listing> {
         let store = researchModel.observationStore
         return LiveViewTool(definition: .withStaticSchema(
             name: "add_to_project",
-            description: "Add a file to the project open, as the person's Add Source does: a spectrum, an image or a photometry table, by `path` (an absolute local path) or `downloaded_observation_id` (a Research record: its main file, or `file` by name). The project refers to it where it is: nothing is moved or copied. It is shown, and the person's bar says you added it, with Remove from Project. With `missing` (the name of a member list_projects gives as `open.missing`), the file given is that member, found where it is now — the person's Locate…: the same entry, shown as it was kept. Tell the person what you add. Live-applied; no proposal.",
+            description: "Add a file to the project open in Remote Analysis: a spectrum, an image or a photometry table. Give one of: `path` (an absolute local path) or `downloaded_observation_id` (a Research record: its main file, or `file` by name), as the person's Add Source does; `source`, a source open in Spec Viewer (get_spec_view lists them), with what was said of it and the spectrum chosen, as Spec Viewer's Add to Project does; or `run` (a run of the open project, list_analysis_runs), its product that is a spectrum — Stack epochs' stack and each epoch, Normalize continuum's normalized spectrum, the spectrum and its continuum — as Open as a Source does, `product` naming one by its name or file when the run kept several (one in the project already is selected). The project refers to it where it is: nothing is moved or copied. It is shown, and the person's bar says you added it, with Remove from Project. With `missing` (the name of a member list_projects gives as `open.missing`), the file given by `path` or `downloaded_observation_id` is that member, found where it is now — the person's Locate…: the same entry, shown as it was kept. Tell the person what you add. Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
@@ -131,7 +139,10 @@ extension AppState {
                 "path": { "type": "string", "minLength": 1 },
                 "downloaded_observation_id": { "type": "string" },
                 "file": { "type": "string", "minLength": 1 },
-                "missing": { "type": "string", "minLength": 1 }
+                "missing": { "type": "string", "minLength": 1 },
+                "source": { "type": "string", "minLength": 1, "description": "A source open in Spec Viewer — \#(SpecViewerTools.sourceKeyRule)." },
+                "run": { "type": "string", "minLength": 1, "description": "A run of the open project, by its id: its product that is a spectrum." },
+                "product": { "type": "string", "minLength": 1, "description": "With `run`: which product, by its name (\"table\") or its file's." }
               },
               "additionalProperties": false
             }
@@ -141,9 +152,9 @@ extension AppState {
             guard let project = await MainActor.run(body: { session.projects.open?.project.title }) else {
                 return .failure(.notOpen("No project is open: open_project or create_project first; open_spectrum opens a file in Spec Viewer, to look at"))
             }
-            guard args.path != nil || args.downloaded_observation_id != nil else {
-                return .failure(.invalidArgument("Give `path` or `downloaded_observation_id`"))
-            }
+            if let refused = Self.addRefusal(args) { return .failure(refused) }
+            if let run = args.run { return await self.addRunProduct(run, product: args.product, to: project) }
+            if let key = args.source { return await self.addFromSpecViewer(key, to: project) }
             let url: URL
             do {
                 url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
@@ -178,6 +189,97 @@ extension AppState {
                 return .success(SpecProjectTools.listing(session))
             }
         }
+    }
+
+    /// What `add_to_project` refuses before it reads anything: one way of
+    /// naming the file, and each argument with the one it goes with.
+    nonisolated static func addRefusal(_ args: ProjectMemberTools.AddArgs) -> ToolFailureReason? {
+        let ways = [args.path, args.downloaded_observation_id, args.source, args.run].compactMap(\.self).count
+        guard ways == 1 else {
+            return .invalidArgument("Give one of `path`, `downloaded_observation_id`, `source` (a source open in Spec Viewer) or `run`")
+        }
+        if args.file != nil, args.downloaded_observation_id == nil { return .invalidArgument(fileNeedsRecord) }
+        if args.product != nil, args.run == nil { return .invalidArgument("`product` is a run's: give `run` with it") }
+        if args.missing != nil, args.path == nil, args.downloaded_observation_id == nil {
+            return .invalidArgument("`missing` is found by `path` or `downloaded_observation_id`: where the file is now")
+        }
+        return nil
+    }
+
+    /// A source open in Spec Viewer into the project, as its Add to Project
+    /// does: one implementation, `AppState.addToProject` (plan 69).
+    private func addFromSpecViewer(_ key: String, to project: String) async -> Result<SpecProjectTools.Listing, ToolFailureReason> {
+        let file: SpecSourceFile
+        do throws(ToolFailureReason) {
+            let found = try specViewer.source(named: key)
+            guard let made = specViewer.sourceFile(found.id) else { throw .unknownTarget("No source “\(key)” is open in Spec Viewer") }
+            file = made
+        } catch {
+            return .failure(error)
+        }
+        navigateTo(.remoteAnalysis)
+        let item: SpecItem
+        do throws(AddToProjectRefusal) {
+            item = try await addToProject(file, by: .assistant)
+        } catch {
+            return .failure(.invalidArgument(error.message))
+        }
+        saidAdded(item.id, file.url.lastPathComponent)
+        logSpec("add_to_project", "Added \(file.url.lastPathComponent), open in Spec Viewer, to the project “\(project)”")
+        return .success(SpecProjectTools.listing(projectSession))
+    }
+
+    /// Run `id`'s product that is a spectrum into the project, as Open as a
+    /// Source does (plan 69 D5); one in it already is selected.
+    private func addRunProduct(_ id: String, product: String?, to project: String) async -> Result<SpecProjectTools.Listing, ToolFailureReason> {
+        let chosen: (path: String, run: AnalysisRun)
+        do {
+            chosen = try await runProduct(run: id, product: product)
+        } catch let failure as ToolFailureReason {
+            return .failure(failure)
+        } catch { return .failure(.backendError("\(error)")) }
+        navigateTo(.remoteAnalysis)
+        let name = (chosen.path as NSString).lastPathComponent
+        do {
+            if let added = try await openProduct(chosen.path, of: chosen.run, by: .assistant) {
+                saidAdded(added.id, name)
+                logSpec("add_to_project", "Added \(name), run \(id)'s product, to the project “\(project)”")
+            } else {
+                logSpec("add_to_project", "Showed \(name), run \(id)'s product, in the project “\(project)” already")
+            }
+        } catch {
+            return .failure(.invalidArgument(Problem(error).message))
+        }
+        return .success(SpecProjectTools.listing(projectSession))
+    }
+
+    /// Run `id`'s product that is a spectrum (plan 66 piece 0): `product` by
+    /// its name or its file's, else its one spectrum product.
+    func runProduct(run id: String, product: String?) async throws -> (path: String, run: AnalysisRun) {
+        guard let open = projectSession.projects.open else {
+            throw ToolFailureReason.notOpen("No project is open: a run's products are its project's (open_project)")
+        }
+        guard let run = await projectSession.projects.run(id: id) else {
+            throw ToolFailureReason.invalidArgument("No run \(id) in “\(open.project.title)”: list_analysis_runs lists them")
+        }
+        let products = run.envelope.products.sorted { $0.key < $1.key }
+        let spectra = products.filter { !productSpectra($0.key, of: run).isEmpty }
+        let named = product.map { wanted in products.first { $0.key == wanted || ($0.value as NSString).lastPathComponent == wanted } }
+        guard let chosen = named ?? (spectra.count == 1 ? spectra.first : nil) else {
+            let all = products.map { "\($0.key) (\(($0.value as NSString).lastPathComponent))" }.joined(separator: ", ")
+            throw ToolFailureReason.invalidArgument(products.isEmpty ? "Run \(id) kept no product"
+                : "Run \(id)'s products: \(all) — `product` names the one to add")
+        }
+        guard !productSpectra(chosen.key, of: run).isEmpty else {
+            throw ToolFailureReason.invalidArgument("\((chosen.value as NSString).lastPathComponent) holds no spectrum: a table of values (get_analysis_run gives them)")
+        }
+        return (chosen.value, run)
+    }
+
+    /// The bar says an assistant added `id` to the project open.
+    func saidAdded(_ id: UUID, _ name: String) {
+        guard projectSession.projects.open != nil else { return }
+        projectSession.assistantNote = .init(what: .added(id), name: name)
     }
 
     /// `remove_from_project`: a member out of the project open — the

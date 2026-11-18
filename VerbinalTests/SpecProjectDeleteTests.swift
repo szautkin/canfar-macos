@@ -220,7 +220,7 @@ final class SpecProjectDeleteTests: XCTestCase {
         XCTAssertEqual(ChangeCatalog.kind(of: proposal), .removeFilesOnMac)
         XCTAssertTrue(ChangeCatalog.kindByCall.contains("delete_project"))
 
-        let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+        let applier = try XCTUnwrap(state.makeRemoteAnalysisAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
             .first { $0.kind == "delete_project" } as? any ResultReportingApplier)
         _ = try await applier.applyReturningResult(proposal)
         XCTAssertNil(state.projectSession.projects.open, "the open one closed first")

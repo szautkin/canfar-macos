@@ -13,9 +13,7 @@ extension AppState {
     func makeSpecViewerTools() -> [any AITool] {
         [makeOpenSpectrumTool(), makeGetSpecViewTool(), makeSetSpecViewTool(), makeGetSpectrumTool(), makeCloseSpectrumTool(),
          makeSetSpectrumFactsTool(),
-         ExportSpectrumTool(), makeListLineListsTool(), makeGetSpecImageTool()] + makeSpecMarkTools() + makeSpecProjectTools()
-            + makeProjectMemberTools()
-            + makeComputeEnvTools() + makeAnalysisTools() + makeAnalysisViewTools()
+         ExportSpectrumTool(), makeListLineListsTool(), makeGetSpecImageTool()] + makeSpecMarkTools()
     }
 
     func specSnapshot() -> SpecViewSnapshot { snapshot(of: specScreen) }
@@ -40,15 +38,11 @@ extension AppState {
         let store = researchModel.observationStore
         return SpecViewerTools.open { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer, mark: args.mark, add: args.addToProject) }
+            if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer, mark: args.mark) }
             if args.mark != nil { return .failure(.invalidArgument("`mark` is a cube's: give fromViewer \"cube\" with it")) }
             let url: URL
             do {
-                if let run = args.run {
-                    url = try await self.productFile(run: run, product: args.product)
-                } else {
-                    url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
-                }
+                url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
             } catch let failure as ToolFailureReason {
                 return .failure(failure)
             } catch { return .failure(.backendError("\(error)")) }
@@ -76,17 +70,6 @@ extension AppState {
                 }
                 if let unknown { return .failure(unknown) }
             }
-            // Into Remote Analysis's project too — the file, what was said of it, the spectrum chosen — as Spec
-            // Viewer's Add to Project (plan 69); one in it already stays.
-            if args.addToProject == true, let file = await MainActor.run(body: { self.specViewer.sourceFile(item.id) }),
-               await MainActor.run(body: { !self.projectSession.workspace.isOpen(url) }) {
-                do throws(AddToProjectRefusal) {
-                    let added = try await self.addToProject(file, by: .assistant)
-                    await MainActor.run { self.saidAdded(added.id, url.lastPathComponent) }
-                } catch {
-                    return .failure(.invalidArgument(error.message))
-                }
-            }
             return await MainActor.run {
                 // An image or photometry (plan 55 2.10): listed beside the spectra.
                 if case .spectrum = item {
@@ -111,17 +94,10 @@ extension AppState {
         return .invalidArgument("\(url.lastPathComponent)'s magnitudes do not say their system: call open_spectrum again with magnitudes \"AB\" if the person says they are AB. Vega magnitudes are not taken.")
     }
 
-    /// The bar says an assistant added `id` to the project open.
-    func saidAdded(_ id: UUID, _ name: String) {
-        guard projectSession.projects.open != nil else { return }
-        projectSession.assistantNote = .init(what: .added(id), name: name)
-    }
-
     /// `open_spectrum` from another viewer: the FITS Viewer's table on show,
     /// or the Cube Viewer's probe — what their buttons send.
-    private func openSpectrum(fromViewer viewer: String, mark markID: String?, add: Bool?) async -> Result<SpecViewSnapshot, ToolFailureReason> {
+    private func openSpectrum(fromViewer viewer: String, mark markID: String?) async -> Result<SpecViewSnapshot, ToolFailureReason> {
         if markID != nil, viewer != "cube" { return .failure(.invalidArgument("`mark` is a cube's: fromViewer \"cube\"")) }
-        let before = Set(specViewer.sources.map(\.id))
         switch viewer {
         case "fits":
             guard let tab = fitsTabHost.activeTab, tab.table?.spectrum != nil, let url = tab.fileURL else {
@@ -144,39 +120,7 @@ extension AppState {
         default:
             return .failure(.invalidArgument("fromViewer is \"fits\" or \"cube\""))
         }
-        // Into Remote Analysis's project too, as Spec Viewer's Add to Project (plan 69): the file and the spectrum sent.
-        if add == true, let sent = specViewer.selected, let file = specViewer.sourceFile(sent.id), !before.contains(sent.id) {
-            do throws(AddToProjectRefusal) {
-                let added = try await addToProject(file, by: .assistant)
-                saidAdded(added.id, sent.title)
-            } catch {
-                return .failure(.invalidArgument(error.message))
-            }
-        }
         return .success(specSnapshot())
-    }
-
-    /// Run `id`'s product that is a spectrum, as a file here (plan 66 piece
-    /// 0): `product` by its name or its file's, else its one spectrum product.
-    func productFile(run id: String, product: String?) async throws -> URL {
-        guard let open = projectSession.projects.open else {
-            throw ToolFailureReason.notOpen("No project is open: a run's products are its project's (open_project)")
-        }
-        guard let run = await projectSession.projects.run(id: id) else {
-            throw ToolFailureReason.invalidArgument("No run \(id) in “\(open.project.title)”: list_analysis_runs lists them")
-        }
-        let products = run.envelope.products.sorted { $0.key < $1.key }
-        let spectra = products.filter { !productSpectra($0.key, of: run).isEmpty }
-        let named = product.map { wanted in products.first { $0.key == wanted || ($0.value as NSString).lastPathComponent == wanted } }
-        guard let chosen = named ?? (spectra.count == 1 ? spectra.first : nil) else {
-            let all = products.map { "\($0.key) (\(($0.value as NSString).lastPathComponent))" }.joined(separator: ", ")
-            throw ToolFailureReason.invalidArgument(products.isEmpty ? "Run \(id) kept no product"
-                : "Run \(id)'s products: \(all) — `product` names the one to open")
-        }
-        guard !productSpectra(chosen.key, of: run).isEmpty else {
-            throw ToolFailureReason.invalidArgument("\((chosen.value as NSString).lastPathComponent) holds no spectrum: a table of values (get_analysis_run gives them)")
-        }
-        do { return try await productFile(chosen.value, of: run) } catch { throw ToolFailureReason.invalidArgument(Problem(error).message) }
     }
 
     /// The file named, readable here: a local path the app may read, or a

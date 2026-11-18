@@ -352,6 +352,7 @@ extension AppState {
         tools.append(makeShowCubeSpectrumTool())
         tools.append(makeGetCubeChannelProfileTool())
         tools += makeSpecViewerTools()
+        tools += makeRemoteAnalysisTools()
         tools.append(makeSetCubeTransferTool())
         tools.append(makeSwitchCubeTabTool())
         tools.append(makeListOpenTabsTool())

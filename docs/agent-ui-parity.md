@@ -182,8 +182,8 @@ every later agent is told; **read** = pure data.
 | Project menu ▸ Remove the Copy on This Mac…; the bar's Remove It… | `remove_project_from_mac` `name` (only a copy whose project is in storage) | write (proposal, a removal) |
 | Project menu ▸ Close Project | `close_project` | live |
 | Project menu ▸ Delete Project…; Project tab ▸ Delete Project… (what goes, what stays) | `delete_project` `name`, `place` (the summary says what goes) | write (proposal, a removal by place) |
-| Add Source ▾ ▸ From This Mac… / From Research / From Storage; a file dropped on the viewer | `add_to_project` `path` or `downloaded_observation_id` (+ `file`); `open_spectrum` `addToProject: true` | live; the bar says who added it |
-| Another screen's Open In Spec Viewer with a project open; its question Add b.fits to “…”? — Add / Cancel | `open_spectrum` `addToProject: true` (without it, refused) | live |
+| Add Source ▾ ▸ From This Mac… / From Research / From Storage; a file dropped on Remote Analysis | `add_to_project` `path` or `downloaded_observation_id` (+ `file`) | live; the bar says who added it |
+| Spec Viewer's Add to Project (a source's pane and its row's menu, signed in) ▸ Add to “…”, Open Project with It, New Project with It… (plan 69) | `add_to_project` `source` (what was said of it and its choice go with it); `open_project`; `create_project` | live |
 | A source's menu ▸ Delete… (who deletes it, the other projects that refer to it) — Move to Trash / Show in Research / Show in Storage | the person's: a file only this Mac has is never trashed by an assistant; Research's and Storage's own tools (`remove_research_file_from_mac`, `delete_vospace_node`) delete theirs | — |
 | A source's menu ▸ Remove from Project (Undo) | `remove_from_project` `source` (`close_spectrum` refuses in a project) | live; the bar says who, with Put It Back |
 | Not on This Mac ▸ Locate… / Remove from Project | `add_to_project` `missing` with the file; `remove_from_project` `source` (its name) | live |
@@ -211,7 +211,7 @@ every later agent is told; **read** = pure data.
 | Its Remove…, Remove Older Versions… | `remove_analysis_package` (`version`) | destructive (`removeFromStorage`, waits unless allowed) |
 | A run's Delete Run… | `delete_analysis_run` | destructive (`removeFromStorage` or `removeFilesOnMac`, waits unless allowed) |
 | A result's Show in Storage, a product's Show and Save a Copy… | `show_storage_folder` with `list_analysis_runs`' record folder; `download_vospace_file` | live / write |
-| A product's Open in Spec Viewer (a stack, a normalized spectrum: plan 66 piece 0); the Source pane's Made by | `open_spectrum` `run`, `product` (with `addToProject` in a project); `get_spec_view` `sources[].madeBy` | live / read |
+| A product's Open as a Source (a stack, a normalized spectrum: plan 66 piece 0, plan 69 D5); the Source pane's Made by | `add_to_project` `run`, `product`; `get_analysis_view` `sources[].madeBy` | live / read |
 | ±1σ | `set_spec_view` `showUncertainty` | live |
 | Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
 | Close (a source's menu) | `close_spectrum` | live |

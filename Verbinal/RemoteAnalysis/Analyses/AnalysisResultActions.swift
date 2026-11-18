@@ -124,15 +124,17 @@ extension AppState {
 
     /// Opens `run`'s product at `path` as a source of the project open (plan
     /// 69 D5): its spectra, the project referring to it where it is; one in
-    /// it already is shown.
-    func openProduct(_ path: String, of run: AnalysisRun) async throws {
+    /// it already is shown. The person's Open as a Source, and `add_to_project`'s
+    /// `run`: what it added, or nil when it was there.
+    @discardableResult
+    func openProduct(_ path: String, of run: AnalysisRun, by: MadeBy = .person) async throws -> SpecItem? {
         let url = try await productFile(path, of: run)
         if projectSession.workspace.isOpen(url) {
             await projectSession.workspace.openItem(url)
-            return
+            return nil
         }
         do throws(AddToProjectRefusal) {
-            try await addToProject(SpecSourceFile(url: url), by: .person)
+            return try await addToProject(SpecSourceFile(url: url), by: by)
         } catch {
             throw Problem(.refused, error.message, retry: false)
         }
