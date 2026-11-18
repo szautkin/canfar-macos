@@ -22,14 +22,9 @@ final class ArchitectureBoundaryTests: XCTestCase {
         \w*([Aa]nalys|SpecProject|ProjectRunLog|ProjectPlace|ProjectSession|ProjectMember|DeleteProject|project[A-Z]|newProject|[Gg]etReady|CanfarEngine|CanfarChip|ComputeEnvironment|ComputeAnalyses|[Rr]esultOverlay)\w*|\bprojects\b
         """#.trimmingCharacters(in: .whitespacesAndNewlines))
 
-    /// What each viewer file names of them today (plan 69 phase 0, 2026-11-17). Shrink only: a name
-    /// added fails, and so does one no longer said — take it off, so the list says where the work is.
-    static let allowed: [String: Set<String>] = [
-        // Words, not names: open_spectrum's and get_spectrum's descriptions, and the image pane's string, say "the
-        // analyses"; their wording is phase 8's, with the manual's.
-        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses"],
-        "Verbinal/SpecWorkspace/Views/SpecItemViews.swift": ["analyses"],
-    ]
+    /// What each viewer file names of them (plan 69 phase 0, 2026-11-17): nothing since phase 8. Shrink
+    /// only: a name added fails, and so does one no longer said.
+    static let allowed: [String: Set<String>] = [:]
 
     /// Each Swift file under `folder`, by its path from the repository's root, comments left out.
     static func swiftFiles(in folder: String) -> [(path: String, code: String)] {

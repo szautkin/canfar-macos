@@ -26,7 +26,7 @@ chapter, in both languages.
 | `fitsViewer` | FITS Viewer | 04-fits-viewer.md | |
 | `cubeViewer` | Cube Viewer | 05-cube-viewer.md | |
 | `specViewer` | Spec Viewer | 17-spec-viewer.md | |
-| `remoteAnalysis` | Remote Analysis | 17-spec-viewer.md | Analyses |
+| `remoteAnalysis` | Remote Analysis | 18-remote-analysis.md | |
 | `portal` | Portal | 06-portal-sessions.md | |
 | `storage` | Storage | 09-storage.md | |
 | `remoteCompute` | Remote Compute | 10-remote-compute.md | |
@@ -104,6 +104,7 @@ screen. Areas that are about assistants only point at the AI chapter.
 | `FITS viewer` | — | 04-fits-viewer.md | Marks |
 | `Cube viewer` | — | 05-cube-viewer.md | Marks |
 | `Spec Viewer` | — | 17-spec-viewer.md | The plot |
+| `Remote Analysis` | — | 18-remote-analysis.md | Analyses |
 | `Portal / sessions` | — | 06-portal-sessions.md | Launching a session |
 | `Image discovery` | — | 08-image-discovery.md | Finding the image that has your packages |
 | `Remote Compute` | — | 10-remote-compute.md | Running code |

@@ -29,7 +29,8 @@ later; until then, their repositories describe them.
 14. [Settings](14-settings.md): every setting.
 15. [Privacy and your data](15-privacy.md): what is kept where, and what leaves your Mac.
 16. [Troubleshooting](16-troubleshooting.md): when something does not work.
-17. [Spec Viewer](17-spec-viewer.md): spectra, and what is measured from them.
+17. [Spec Viewer](17-spec-viewer.md): spectra, opened and looked at.
+18. [Remote Analysis](18-remote-analysis.md): projects, and the analyses run on CANFAR.
 
 Appendices: [Keyboard shortcuts and menus](a-shortcuts-and-menus.md) · [Glossary](b-glossary.md).
 

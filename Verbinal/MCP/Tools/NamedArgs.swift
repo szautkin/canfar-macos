@@ -32,4 +32,12 @@ struct NamedArgs<Inner: Decodable & Sendable>: Decodable, Sendable {
         guard case .object(let schema) = definition.inputSchema, case .object(let properties)? = schema["properties"] else { return [] }
         return names.subtracting(properties.keys).sorted()
     }
+
+    /// Why `definition`'s tool refuses this call: an argument it does not take, named; nil when it takes them all.
+    func refusal(by definition: AIToolDefinition) -> ToolFailureReason? {
+        let unknown = unknown(to: definition)
+        guard !unknown.isEmpty else { return nil }
+        let said = unknown.map { "`\($0)`" }.joined(separator: ", ")
+        return .invalidArgument("\(definition.name) takes no \(said): list_apps says which screen's tools take what")
+    }
 }

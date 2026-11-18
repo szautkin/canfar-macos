@@ -300,7 +300,7 @@ struct RemoteComputeView: View {
                 Button("Copy Code") { PlatformClipboard.copy(run.code) }
                 Button("Run Again") { Task { await model.runAgain() } }
                     .disabled(!model.canRun || run.purpose != nil)
-                    .help(run.purpose == nil ? Text("Send this code again") : Text("Run an analysis again from Spec Viewer, which keeps each run"))
+                    .help(run.purpose == nil ? Text("Send this code again") : Text("Run an analysis again from Remote Analysis, which keeps each run"))
             }
             labelled("Code") { Text(run.code) }
             switch model.output {

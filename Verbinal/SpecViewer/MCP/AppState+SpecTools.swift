@@ -33,9 +33,12 @@ extension AppState {
         agentsService.activityStore.append(.live(kind: tool, summary: summary, origin: .external(clientID: tool)))
     }
 
-    func makeOpenSpectrumTool() -> LiveViewTool<SpecViewerTools.OpenArgs, SpecViewSnapshot> {
+    func makeOpenSpectrumTool() -> LiveViewTool<NamedArgs<SpecViewerTools.OpenArgs>, SpecViewSnapshot> {
         let store = researchModel.observationStore
-        return SpecViewerTools.open { [weak self] args in
+        return SpecViewerTools.open { [weak self] named, definition in
+            // An argument it does not take — `addToProject`, `run`, before plan 69 — refused, never ignored.
+            if let refused = named.refusal(by: definition) { return .failure(refused) }
+            let args = named.args
             guard let self else { return .failure(.backendError("App state unavailable")) }
             if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer, mark: args.mark) }
             if args.mark != nil { return .failure(.invalidArgument("`mark` is a cube's: give fromViewer \"cube\" with it")) }
@@ -186,11 +189,7 @@ extension AppState {
     ) -> LiveViewTool<NamedArgs<Args>, Answer> {
         LiveViewTool(definition: definition) { [weak self] named in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            let unknown = named.unknown(to: definition)
-            guard unknown.isEmpty else {
-                let said = unknown.map { "`\($0)`" }.joined(separator: ", ")
-                return .failure(.invalidArgument("\(definition.name) takes no \(said): list_apps says which screen's tools take what"))
-            }
+            if let refused = named.refusal(by: definition) { return .failure(refused) }
             let args = view(named.args)
             let (problem, steered): (String?, WorkspaceScreen) = await MainActor.run {
                 let steered = screen(self)

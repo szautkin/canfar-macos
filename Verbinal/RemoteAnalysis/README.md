@@ -9,7 +9,8 @@ in a workspace of its own (`Verbinal/SpecWorkspace/`), shows the chart Spec View
 - `Analyses/` — the analyses' Swift: the Inspector, the runs and their results, the CANFAR engine, Get
   Ready, and the deploying of the package below.
 - `Projects/` — the projects: their store, the session at work over the workspace, their panes.
-- `MCP/` — its tools; the analyses' and the projects' come from Spec Viewer's folder in plan 69 phase 7.
+- `MCP/` — its tools, in its own area (`analysis`): its projects', the analyses', and its screen's twins
+  of Spec Viewer's (`get_analysis_view`, `get_analysis_spectrum`…), over the one implementation.
 - `Resources/verbinal_analysis/` and `tests/` — the package, below.
 
 ## Analyses on CANFAR: `verbinal_analysis`

@@ -12,5 +12,5 @@ no project.
 - `Views/` — the panes both screens are made of: the sources list, the plot pane and the source pane,
   with their parts. Their control ids take the screen's prefix (`controlIDPrefix`).
 
-It names no analysis and no project but what `ArchitectureBoundaryTests` still lists, a list that only
-shrinks. The chart it shows is `Verbinal/SpectrumCharts/`.
+It names no analysis and no project (`ArchitectureBoundaryTests`). The chart it shows is
+`Verbinal/SpectrumCharts/`.

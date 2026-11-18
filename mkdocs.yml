@@ -104,6 +104,7 @@ nav:
           - en/15-privacy.md
           - en/16-troubleshooting.md
           - en/17-spec-viewer.md
+          - en/18-remote-analysis.md
           - en/a-shortcuts-and-menus.md
           - en/b-glossary.md
   - Français:
@@ -125,5 +126,6 @@ nav:
           - fr/15-privacy.md
           - fr/16-troubleshooting.md
           - fr/17-spec-viewer.md
+          - fr/18-remote-analysis.md
           - fr/a-shortcuts-and-menus.md
           - fr/b-glossary.md

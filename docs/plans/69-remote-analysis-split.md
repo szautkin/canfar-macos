@@ -577,3 +577,39 @@ handout.
     unchanged since phase 6. **The 57 on-screen tests skipped:** the screen locked during the run,
     and they skipped again when rerun. None of them calls a tool this phase changed, and no view
     changed. They are to run on an unlocked screen before phase 8 is called done.
+- **2026-11-17, phase 8:** the words.
+  - **The manual, in English and French:**
+    - chapter 17 is Spec Viewer, a viewer: opening, sources, what was read, what the file does not say,
+      a new **Into a project** (Add to Project), the plot, lines, marks, export;
+    - chapter 18, new, is Remote Analysis: its screen, projects, its sources (Add Source, Remove,
+      Delete…), the analyses, and the generated table, which the kit's test now reads there;
+    - the contents and mkdocs list both;
+    - Home's tile table has Remote Analysis and Spec Viewer, in D6's rows, and says how the rows wrap;
+    - COVERAGE points `remoteAnalysis` and the parity document's new area at chapter 18.
+  - **The parity document:** Remote Analysis has its own section, with the projects' and the analyses'
+    rows. Rows the split made untrue are corrected: the start screen's project items, `close_spectrum`
+    in a project, and Spec Viewer's Open….
+  - **Strings, with their French:**
+    - The seven that gave the analyses to Spec Viewer now say Remote Analysis, or CANFAR.
+    - "Sign in to run Spec Viewer's analyses on CANFAR." became the Inspector's own, "Sign in to run
+      CANFAR analyses."
+    - The image pane's text no longer names a screen or the analyses.
+    - The export's refusal says "No spectrum is selected".
+    - Phase 5's French said "Spec Viewer" for the Visionneuse Spec in two places: corrected.
+  - **`open_spectrum` refuses an argument it does not take** (`NamedArgs`, as the set tools do). An
+    assistant that still sends `addToProject` is told so, rather than told it opened, with nothing
+    added.
+  - **The boundary list is empty:** no viewer file names an analysis or a project. The last two words
+    were in Spec Viewer's tool descriptions; they are reworded.
+  - **READMEs:** Spec Viewer's, Remote Analysis's and the workspace's say where each tool and piece is.
+  - **QA:** [handout 72](./72-qa-remote-analysis-tools.md), for the tools by tile, `add_to_project`, the
+    twins, the panes, the recipes from their new place, and the words.
+  - **Left, for the person:**
+    - the manual's Home picture shows the tiles before D6;
+    - an ECSV that Remote Analysis exports says `written_by: Verbinal Spec Viewer`. It is written data,
+      so it is left as it is;
+    - the workspace's names (`SpecViewerModel`, `SpecViewerTools`), as phase 7 says.
+  - **Gates:**
+    - app 2756, none failing, no warning; kit 591 + 74; iOS builds; the manual covers the app.
+    - The 77 on-screen tests skipped again: the screen is still locked. None calls a tool or shows a
+      string these phases changed. They are to run on an unlocked screen, which closes plan 69.

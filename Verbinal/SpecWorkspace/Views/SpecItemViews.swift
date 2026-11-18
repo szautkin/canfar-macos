@@ -178,7 +178,7 @@ struct SpecImagePane: View {
         ContentUnavailableView {
             Label(image.title, systemImage: "photo")
         } description: {
-            Text("An image for the photometry analyses. Spec Viewer draws images in photometry mode, to come; FITS Viewer shows it now.")
+            Text("An image, a source for photometry. Images are drawn here in photometry mode, to come; FITS Viewer shows it now.")
         } actions: {
             Button("Open in FITS Viewer") { appState.open(image.url, in: .astronomy(.fits)) }
                 .pointable("\(idPrefix).image.openInFITS")

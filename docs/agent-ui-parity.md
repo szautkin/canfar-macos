@@ -174,10 +174,26 @@ every later agent is told; **read** = pure data.
 | ? How to Work the Plot | `open_ui` / `close_ui` "How to Work the Plot"; the gestures are in the manual | live |
 | Export… ▸ Figure (whole, view, band, around a mark; PNG 2×, 4×, PDF) | `export_spectrum` `what: "figure"`, `region`, `mark`, `range`, `format`, `scale` | write (proposal) |
 | Export… ▸ Data (ECSV, CSV; units shown or the file's) | `export_spectrum` `what: "data"`, `format`, `units` | write (proposal) |
+| ±1σ | `set_spec_view` `showUncertainty` | live |
+| Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
+| Close (a source's menu) | `close_spectrum` | live |
+| ⌘-drag a band, then Mark Band; right-click ▸ Mark a Line Here | `annotate_spectrum` (`kind` line, band, callout, text; `x`, `to`, `unit`) | live |
+| Mark Line tool, a click on the plot | `annotate_spectrum` `kind: "line"` | live |
+| The Marks list: a mark's place and words, in order along the axis | `list_spectrum_annotations` | read |
+| Filter marks… (words, kind, whose); In other sources | `list_spectrum_annotations` `query`, `kind`, `author`, `allSources`; `set_spec_view` `markFilter`, `clearMarkFilter` to show the person | read / live |
+| The list's ‹ › (previous, next mark along the spectrum) | `set_spec_view` `stepMark` (next, previous) | live |
+| Rename a mark, pick it out, its bin; right-click ▸ Remove | `update_annotation`, `select_annotation`, `remove_annotation`, `clear_annotations` with `viewer: "spec"` | live |
+| ⌘Z / ⇧⌘Z on the person's marks | — the person's own: an assistant's changes are not on their undo stack; `remove_annotation` / `annotate_spectrum` change marks | — |
+
+## Remote Analysis
+
+Locked until the person signs in (plan 69). Its plot, lines, marks and Export are Spec Viewer's, on its own sources, through the twins in its rows below.
+
+| UI interaction | Tool | Kind |
+|---|---|---|
 | The project bar: the project open, its title, where it is kept, saved | `list_projects` (`open`: `title`, `name` (its folder), `notes`, `created`, `location`, `rev`, `status`, `sources`, `missing`, `runs`; each project's `title`; `storage`, `storageNote`) | read |
-| Start screen ▸ New Project…; Project menu ▸ New Project… (title; kept in CANFAR storage or on this Mac); its question Add what is open? — Add / Start Empty | `create_project` `name`, `place`, `addOpen` | write (proposal; kind by place) |
-| Start screen ▸ Open Project ▾; Project menu ▸ Open Project ▸ a project (by title) | `open_project` `name`, `place` | live |
-| Start screen ▸ Open… (a file without a project) | `open_spectrum` (no project open) | live |
+| Remote Analysis's empty screen ▸ New Project…; Project menu ▸ New Project… (title; kept in CANFAR storage or on this Mac); its question Add what is open? — Add / Start Empty | `create_project` `name`, `place`, `addOpen` | write (proposal; kind by place) |
+| Its empty screen ▸ Open Project ▾; Project menu ▸ Open Project ▸ a project (by title) | `open_project` `name`, `place` | live |
 | Project menu ▸ Copy to CANFAR Storage… | `copy_project_to_storage` `name` | write (proposal, adds to storage) |
 | Project menu ▸ Remove the Copy on This Mac…; the bar's Remove It… | `remove_project_from_mac` `name` (only a copy whose project is in storage) | write (proposal, a removal) |
 | Project menu ▸ Close Project | `close_project` | live |
@@ -185,7 +201,7 @@ every later agent is told; **read** = pure data.
 | Add Source ▾ ▸ From This Mac… / From Research / From Storage; a file dropped on Remote Analysis | `add_to_project` `path` or `downloaded_observation_id` (+ `file`) | live; the bar says who added it |
 | Spec Viewer's Add to Project (a source's pane and its row's menu, signed in) ▸ Add to “…”, Open Project with It, New Project with It… (plan 69) | `add_to_project` `source` (what was said of it and its choice go with it); `open_project`; `create_project` | live |
 | A source's menu ▸ Delete… (who deletes it, the other projects that refer to it) — Move to Trash / Show in Research / Show in Storage | the person's: a file only this Mac has is never trashed by an assistant; Research's and Storage's own tools (`remove_research_file_from_mac`, `delete_vospace_node`) delete theirs | — |
-| A source's menu ▸ Remove from Project (Undo) | `remove_from_project` `source` (`close_spectrum` refuses in a project) | live; the bar says who, with Put It Back |
+| A source's menu ▸ Remove from Project (Undo) | `remove_from_project` `source` (`close_spectrum` is Spec Viewer's: it never takes a file out of a project) | live; the bar says who, with Put It Back |
 | Not on This Mac ▸ Locate… / Remove from Project | `add_to_project` `missing` with the file; `remove_from_project` `source` (its name) | live |
 | The bar's An assistant added / removed … — Remove from Project / Put It Back / OK | what the assistant did, said; its way back is the person's | — |
 | Remote Analysis's side pane ▸ Project | `set_analysis_view` `panel: "project"` | live |
@@ -213,16 +229,6 @@ every later agent is told; **read** = pure data.
 | A run's Delete Run… | `delete_analysis_run` | destructive (`removeFromStorage` or `removeFilesOnMac`, waits unless allowed) |
 | A result's Show in Storage, a product's Show and Save a Copy… | `show_storage_folder` with `list_analysis_runs`' record folder; `download_vospace_file` | live / write |
 | A product's Open as a Source (a stack, a normalized spectrum: plan 66 piece 0, plan 69 D5); the Source pane's Made by | `add_to_project` `run`, `product`; `get_analysis_view` `sources[].madeBy` | live / read |
-| ±1σ | `set_spec_view` `showUncertainty` | live |
-| Read the spectrum's values | `get_spectrum` (binned; `range`, `maxPoints`, `units`) | read |
-| Close (a source's menu) | `close_spectrum` | live |
-| ⌘-drag a band, then Mark Band; right-click ▸ Mark a Line Here | `annotate_spectrum` (`kind` line, band, callout, text; `x`, `to`, `unit`) | live |
-| Mark Line tool, a click on the plot | `annotate_spectrum` `kind: "line"` | live |
-| The Marks list: a mark's place and words, in order along the axis | `list_spectrum_annotations` | read |
-| Filter marks… (words, kind, whose); In other sources | `list_spectrum_annotations` `query`, `kind`, `author`, `allSources`; `set_spec_view` `markFilter`, `clearMarkFilter` to show the person | read / live |
-| The list's ‹ › (previous, next mark along the spectrum) | `set_spec_view` `stepMark` (next, previous) | live |
-| Rename a mark, pick it out, its bin; right-click ▸ Remove | `update_annotation`, `select_annotation`, `remove_annotation`, `clear_annotations` with `viewer: "spec"` | live |
-| ⌘Z / ⇧⌘Z on the person's marks | — the person's own: an assistant's changes are not on their undo stack; `remove_annotation` / `annotate_spectrum` change marks | — |
 
 ## Portal / sessions
 

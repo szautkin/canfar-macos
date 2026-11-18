@@ -55,15 +55,20 @@ L’accueil est l’écran où Verbinal s’ouvre. Chaque tuile ouvre une partie
 | **Portail** | Vos sessions CANFAR, le formulaire de lancement et les tâches en lot. [Chapitre 6](06-portal-sessions.md) | oui |
 | **Calcul à distance** | Une session sur CANFAR qui exécute votre code. [Chapitre 10](10-remote-compute.md) | oui |
 | **Stockage** | Vos fichiers VOSpace. [Chapitre 9](09-storage.md) | oui |
+| **Analyse à distance** | Les projets, et les analyses exécutées sur CANFAR. [Chapitre 18](18-remote-analysis.md) | oui |
 | **Rechercher** | L’archive du CADC. [Chapitre 2](02-search.md) | — |
 | **Recherche** | Les observations que vous gardez, avec vos notes. [Chapitre 3](03-research.md) | — |
 | **Visionneuse FITS** | Les images et spectres FITS. [Chapitre 4](04-fits-viewer.md) | — |
 | **Visionneuse Cube** | Les cubes spectraux en 3D. [Chapitre 5](05-cube-viewer.md) | — |
-| **Extensions** | Le Mac App Store, pour trouver des extensions de Verbinal | — |
+| **Visionneuse Spec** | Les spectres, la photométrie et les SED, à regarder. [Chapitre 17](17-spec-viewer.md) | — |
 | **Flux de travail** | Des protocoles de recherche pas à pas. [Chapitre 11](11-workflows.md) | — |
+| **Extensions** | Le Mac App Store, pour trouver des extensions de Verbinal | — |
 | **Guide IA** | Ce qui est dit à chaque assistant IA. [Chapitre 13](13-ai-guide.md) | — |
 | **Assistant IA** | La configuration qui connecte un assistant IA. [Chapitre 12](12-ai-assistant.md) | — |
 
+- Les tuiles sont en trois rangées, chacune sur une ligne à elle : ce qui demande votre compte et
+  Rechercher, puis Recherche, les visionneuses et Flux de travail, puis les extensions et les assistants. Dans une fenêtre
+  étroite, une rangée passe à la ligne, jusqu’à deux colonnes.
 - Tant que vous n’êtes pas connecté, les tuiles qui demandent un compte indiquent **Verrouillé**.
   Cliquez sur l’une d’elles, connectez-vous, et Verbinal vous y conduit.
 - Quand une extension comme Verbinal Pi (calepins) est installée, sa propre tuile remplace

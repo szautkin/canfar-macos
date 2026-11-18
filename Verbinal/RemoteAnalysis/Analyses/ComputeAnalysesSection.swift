@@ -57,7 +57,7 @@ struct ComputeAnalysesSection: View {
                     appState.remoteAnalysis.getReadyPresented = true
                 }
                 .disabled(appState.username.isEmpty)
-                .help("Images suggested for the analyses, what each lacks, and one button to get ready — in Spec Viewer")
+                .help("Images suggested for the analyses, what each lacks, and one button to get ready — in Remote Analysis")
                 .pointable("aiCompute.analyses.getReady", opens: "Get Ready for Analyses")
                 Button("Verify Now") { verify() }
                     .disabled(verifying.isWorking || state == .checking || !config.isConfigured || appState.username.isEmpty)
@@ -67,7 +67,7 @@ struct ComputeAnalysesSection: View {
         } header: {
             Text("Analyses")
         } footer: {
-            Text("Spec Viewer's CANFAR analyses run on this image, with your allocation. The first one checks it too, in the same request. The analyses on this Mac need none of this.")
+            Text("Remote Analysis's CANFAR analyses run on this image, with your allocation. The first one checks it too, in the same request. The analyses on this Mac need none of this.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -83,10 +83,10 @@ struct ComputeAnalysesSection: View {
     @ViewBuilder
     private func summary(_ state: ComputeEnvironment.State, signedIn: Bool, configured: Bool) -> some View {
         if !signedIn {
-            Label("Sign in to run Spec Viewer's analyses on CANFAR.", systemImage: "person.crop.circle.badge.questionmark")
+            Label("Sign in to run CANFAR analyses.", systemImage: "person.crop.circle.badge.questionmark")
                 .foregroundStyle(.secondary)
         } else if !configured {
-            Label("Choose a compute image above for Spec Viewer's analyses.", systemImage: "shippingbox")
+            Label("Choose a compute image above for the CANFAR analyses.", systemImage: "shippingbox")
                 .foregroundStyle(.secondary)
         } else {
             switch state {
@@ -102,7 +102,7 @@ struct ComputeAnalysesSection: View {
                 let catalog = appState.analyses.runner.catalog
                 let blocked = report.blocked(catalog.analyses(.canfar))
                 if blocked.analyses == 0 {
-                    Label(String(localized: "Ready for Spec Viewer analyses — verified \(Self.when(report.verifiedAt))"),
+                    Label(String(localized: "Ready for CANFAR analyses — verified \(Self.when(report.verifiedAt))"),
                           systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {

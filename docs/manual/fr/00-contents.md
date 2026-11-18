@@ -31,7 +31,8 @@ plus tard ; en attendant, leurs dépôts les décrivent.
 14. [Réglages](14-settings.md) : chaque réglage.
 15. [Confidentialité et vos données](15-privacy.md) : ce qui est gardé où, et ce qui quitte votre Mac.
 16. [Dépannage](16-troubleshooting.md) : quand quelque chose ne fonctionne pas.
-17. [Visionneuse Spec](17-spec-viewer.md) : les spectres, et ce qu’on en mesure.
+17. [Visionneuse Spec](17-spec-viewer.md) : les spectres, ouverts et regardés.
+18. [Analyse à distance](18-remote-analysis.md) : les projets, et les analyses exécutées sur CANFAR.
 
 Annexes : [Raccourcis clavier et menus](a-shortcuts-and-menus.md) · [Glossaire](b-glossary.md).
 

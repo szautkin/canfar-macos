@@ -51,15 +51,20 @@ Home is where Verbinal opens. Each tile opens a part of the app:
 | **Portal** | Your CANFAR sessions, the launch form and batch jobs. [Chapter 6](06-portal-sessions.md) | yes |
 | **Remote Compute** | A session on CANFAR that runs your code. [Chapter 10](10-remote-compute.md) | yes |
 | **Storage** | Your VOSpace files. [Chapter 9](09-storage.md) | yes |
+| **Remote Analysis** | Projects, and the analyses run on CANFAR. [Chapter 18](18-remote-analysis.md) | yes |
 | **Search** | The CADC archive. [Chapter 2](02-search.md) | — |
 | **Research** | The observations you keep, with your notes. [Chapter 3](03-research.md) | — |
 | **FITS Viewer** | FITS images and spectra. [Chapter 4](04-fits-viewer.md) | — |
 | **Cube Viewer** | Spectral cubes in 3D. [Chapter 5](05-cube-viewer.md) | — |
-| **Addons** | The Mac App Store, to find Verbinal add-ons | — |
+| **Spec Viewer** | Spectra, photometry and SEDs, to look at. [Chapter 17](17-spec-viewer.md) | — |
 | **Workflows** | Step-by-step research protocols. [Chapter 11](11-workflows.md) | — |
+| **Addons** | The Mac App Store, to find Verbinal add-ons | — |
 | **AI Guide** | What every AI assistant is told. [Chapter 13](13-ai-guide.md) | — |
 | **AI Assistant** | The setup that connects an AI assistant. [Chapter 12](12-ai-assistant.md) | — |
 
+- The tiles are in three rows, each on a line of its own: what needs your account and Search, then
+  Research, the viewers and Workflows, then the add-ons and the assistants. In a narrow window a row wraps, down
+  to two columns.
 - While you are signed out, the tiles that need an account say **Locked**. Click one, sign in, and
   Verbinal takes you there.
 - When an add-on such as Verbinal Pi (notebooks) is installed, its own tile takes the place of

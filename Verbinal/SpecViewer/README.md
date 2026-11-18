@@ -6,7 +6,8 @@ everyone, like the FITS and Cube viewers. Projects and analyses are Remote Analy
 
 - `Views/` — the screen, `SpecViewerRootView`, composed of the workspace's panes.
 - `Services/` — the Cube Viewer's spectra, sent here.
-- `MCP/` — its tools; and, until plan 69 phase 7, the analyses' and the projects'.
+- `MCP/` — its tools, and the one implementation that Remote Analysis's twins of them share: each
+  takes a screen (`WorkspaceScreen`), a workspace and its mode.
 
 What is not here, and why:
 

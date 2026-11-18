@@ -280,14 +280,14 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertEqual(untranslated, [], "add their French to Localizable.xcstrings")
     }
 
-    /// The manual's chapter 17 holds the catalogue's table, in English and in
+    /// The manual's chapter 18, Remote Analysis, holds the catalogue's table, in English and in
     /// French, as the app says it (plan 59): a descriptor changed and its
     /// chapter not is a failure. `VERBINAL_WRITE_MANUAL=1` writes the tables.
     func testTheManualChaptersHoldTheCataloguesTable() throws {
         let french = try Self.french()
         let languages: [(String, (String) -> String)] = [("en", { $0 }), ("fr", { french[$0] ?? $0 })]
         for (language, localize) in languages {
-            let url = Self.repository.appendingPathComponent("docs/manual/\(language)/17-spec-viewer.md")
+            let url = Self.repository.appendingPathComponent("docs/manual/\(language)/18-remote-analysis.md")
             let chapter = try String(contentsOf: url, encoding: .utf8)
             let table = AnalysisSchema.manualTable(.standard, localize: localize)
             let expected = try XCTUnwrap(AnalysisSchema.replacingManualTable(in: chapter, with: table),

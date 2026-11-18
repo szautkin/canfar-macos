@@ -232,7 +232,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ne contient aucun spectre, image ni photométrie que Spec Viewer sache lire"
+            "value" : "%@ ne contient aucun spectre, image ni photométrie que la Visionneuse Spec sache lire"
           }
         }
       }
@@ -850,12 +850,12 @@
         }
       }
     },
-    "An image for the photometry analyses. Spec Viewer draws images in photometry mode, to come; FITS Viewer shows it now." : {
+    "An image, a source for photometry. Images are drawn here in photometry mode, to come; FITS Viewer shows it now." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une image pour les analyses de photométrie. Spec Viewer affichera les images dans le mode photométrie, à venir ; FITS Viewer la montre dès maintenant."
+            "value" : "Une image, une source pour la photométrie. Les images seront affichées ici dans le mode photométrie, à venir ; la Visionneuse FITS la montre dès maintenant."
           }
         }
       }
@@ -885,7 +885,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Des analyses de spectres, d’images et de photométrie, exécutées sur CANFAR et gardées dans un projet. Commencez-en un, ou ouvrez-en un fait auparavant ; ajoutez-y ses sources ici, ou depuis Spec Viewer avec Ajouter au projet."
+            "value" : "Des analyses de spectres, d’images et de photométrie, exécutées sur CANFAR et gardées dans un projet. Commencez-en un, ou ouvrez-en un fait auparavant ; ajoutez-y ses sources ici, ou depuis la Visionneuse Spec avec Ajouter au projet."
           }
         }
       }
@@ -1366,6 +1366,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérifie sur votre session de calcul, qui exécute %@ maintenant."
+          }
+        }
+      }
+    },
+    "Choose a compute image above for the CANFAR analyses." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez ci-dessus une image de calcul pour les analyses CANFAR."
           }
         }
       }
@@ -2290,6 +2300,16 @@
         }
       }
     },
+    "Images suggested for the analyses, what each lacks, and one button to get ready — in Remote Analysis" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les images suggérées pour les analyses, ce qui manque à chacune, et un bouton pour se préparer — dans Analyse à distance"
+          }
+        }
+      }
+    },
     "In the project open in Remote Analysis: show it there" : {
       "localizations" : {
         "fr" : {
@@ -3040,6 +3060,16 @@
         }
       }
     },
+    "No spectrum is selected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun spectre n’est sélectionné"
+          }
+        }
+      }
+    },
     "None: as observed" : {
       "localizations" : {
         "fr" : {
@@ -3750,6 +3780,16 @@
         }
       }
     },
+    "Remote Analysis's CANFAR analyses run on this image, with your allocation. The first one checks it too, in the same request. The analyses on this Mac need none of this." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les analyses CANFAR d’Analyse à distance s’exécutent sur cette image, avec votre allocation. La première la vérifie aussi, dans la même requête. Les analyses sur ce Mac n’ont besoin de rien de tout cela."
+          }
+        }
+      }
+    },
     "Remove from Project" : {
       "localizations" : {
         "fr" : {
@@ -3856,6 +3896,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Longueur d'onde au repos (Å)"
+          }
+        }
+      }
+    },
+    "Run an analysis again from Remote Analysis, which keeps each run" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancez une analyse depuis Analyse à distance, qui garde chaque exécution"
           }
         }
       }
@@ -4880,12 +4930,12 @@
         }
       }
     },
-    "The recipe as it runs, and every file of the package, read-only — in Spec Viewer" : {
+    "The recipe as it runs, and every file of the package, read-only — in Remote Analysis" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La recette telle qu’elle s’exécute, et chaque fichier du paquet, en lecture seule — dans la Visionneuse Spec"
+            "value" : "La recette telle qu’elle s’exécute, et chaque fichier du paquet, en lecture seule — dans Analyse à distance"
           }
         }
       }
@@ -10534,17 +10584,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisir"
-          }
-        }
-      }
-    },
-    "Choose a compute image above for Spec Viewer's analyses." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez ci-dessus une image de calcul pour les analyses de la Visionneuse Spec."
           }
         }
       }
@@ -17799,17 +17838,6 @@
         }
       }
     },
-    "Images suggested for the analyses, what each lacks, and one button to get ready — in Spec Viewer" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les images suggérées pour les analyses, ce qui manque à chacune, et un bouton pour se préparer — dans la Visionneuse Spec"
-          }
-        }
-      }
-    },
     "Images the platform's catalogue does not list — a colleague's build, a tag not yet picked up. Uses the registry and credentials of Settings ▸ Image Discovery." : {
       "localizations" : {
         "fr" : {
@@ -21972,17 +22000,6 @@
         }
       }
     },
-    "No spectrum is open in Spec Viewer" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun spectre n'est ouvert dans Spec Viewer"
-          }
-        }
-      }
-    },
     "No Spectrum Yet" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -25358,23 +25375,11 @@
       }
     },
     "Ready for CANFAR analyses — verified %@" : {
-      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prête pour les analyses CANFAR — vérifiée %@"
-          }
-        }
-      }
-    },
-    "Ready for Spec Viewer analyses — verified %@" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prête pour les analyses de la Visionneuse Spec — vérifiée %@"
           }
         }
       }
@@ -27288,16 +27293,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exécuter de nouveau"
-          }
-        }
-      }
-    },
-    "Run an analysis again from Spec Viewer, which keeps each run" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relancez une analyse depuis la Visionneuse Spec, qui garde chaque exécution"
           }
         }
       }
@@ -29482,17 +29477,6 @@
         }
       }
     },
-    "Sign in to run Spec Viewer's analyses on CANFAR." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connectez-vous pour lancer les analyses de la Visionneuse Spec sur CANFAR."
-          }
-        }
-      }
-    },
     "Sign in to see what Verbinal keeps in your storage." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -29887,16 +29871,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visionneuse Spec"
-          }
-        }
-      }
-    },
-    "Spec Viewer's CANFAR analyses run on this image, with your allocation. The first one checks it too, in the same request. The analyses on this Mac need none of this." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les analyses CANFAR de la Visionneuse Spec s'exécutent sur cette image, avec votre allocation. La première la vérifie aussi, dans la même requête. Les analyses sur ce Mac n'ont besoin de rien de tout cela."
           }
         }
       }

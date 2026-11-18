@@ -128,7 +128,7 @@ enum SpecExport {
     static func table(_ region: SpecExportRegion, model: SpecViewerModel, marks: [Mark], format: SpectrumTable.Format,
                       asFile: Bool) throws(SpecExportProblem) -> (text: String, name: String, points: Int) {
         guard let source = model.selected, let own = source.spectrum, let shownUnit = model.shownSpectralUnit else {
-            throw SpecExportProblem(message: String(localized: "No spectrum is open in Spec Viewer"))
+            throw SpecExportProblem(message: String(localized: "No spectrum is selected"))
         }
         let shownRange = try range(region, model: model, marks: marks)
         var spectrum = own

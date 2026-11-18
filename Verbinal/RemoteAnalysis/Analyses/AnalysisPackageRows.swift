@@ -46,7 +46,7 @@ struct AnalysisPackageRows: View {
                         appState.navigateTo(.remoteAnalysis)
                         appState.analyses.inspector.showCode(analysis)
                     }
-                    .help("The recipe as it runs, and every file of the package, read-only — in Spec Viewer")
+                    .help("The recipe as it runs, and every file of the package, read-only — in Remote Analysis")
                     .pointable("aiCompute.analyses.code.show", opens: "Analysis Code")
                     if let found = survey.value, found.here != .none {
                         Button("Remove…") { removing = [deployer.version] }
