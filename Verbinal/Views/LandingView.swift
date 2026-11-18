@@ -124,6 +124,8 @@ struct LandingView: View {
 
     static let tileWidth: CGFloat = 200
     static let gutter: CGFloat = 20
+    /// The narrowest the landing gets: two tiles side by side, with a gutter's margin each side.
+    static let narrowestWidth = 2 * tileWidth + 3 * gutter
     /// The most tiles on a line.
     static let mostColumns = 4
 

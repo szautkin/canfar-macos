@@ -67,7 +67,8 @@ L’accueil est l’écran où Verbinal s’ouvre. Chaque tuile ouvre une partie
 | **Assistant IA** | La configuration qui connecte un assistant IA. [Chapitre 12](12-ai-assistant.md) | — |
 
 - Les tuiles sont quatre par ligne, dans l’ordre du tableau : trois dans une fenêtre plus étroite, puis
-  deux.
+  deux. L’accueil laisse la fenêtre se réduire à la largeur de deux tuiles ; tout autre écran l’élargit de
+  nouveau à la place qu’il lui faut.
 - Tant que vous n’êtes pas connecté, les tuiles qui demandent un compte indiquent **Verrouillé**.
   Cliquez sur l’une d’elles, connectez-vous, et Verbinal vous y conduit.
 - Quand une extension comme Verbinal Pi (calepins) est installée, sa propre tuile remplace

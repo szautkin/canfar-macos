@@ -31,7 +31,7 @@ struct VerbinalApp: App {
                 .uiWindowPlace(.main)
                 .environment(appState)
                 .environment(\.locale, appState.locale)
-                .frame(minWidth: 900, minHeight: 600)
+                .mainWindowMinimum(appState)
                 .task { NotificationService.requestPermissionIfNeeded() }
         }
         .defaultSize(width: 1200, height: 800)

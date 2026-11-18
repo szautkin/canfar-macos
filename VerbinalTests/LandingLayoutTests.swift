@@ -22,7 +22,19 @@ final class LandingLayoutTests: XCTestCase {
         XCTAssertEqual(LandingView.columnCount(390), 2, "an iPhone: two at the least")
         XCTAssertEqual(LandingView.columnCount(0), 2, "the first layout pass")
         let four = 4 * LandingView.tileWidth + 3 * LandingView.gutter
-        XCTAssertLessThanOrEqual(four, 900, "a Mac window, 900 points at the least, has four")
+        XCTAssertLessThanOrEqual(four, MainWindowSize.minWidth, "a window as narrow as other screens allow has four")
+    }
+
+    /// The window narrows on the landing far enough to show three, then two (the person, 2026-11-18: "I
+    /// cannot make the viewport smaller"); every other screen keeps its 900 points.
+    func testTheLandingsWindowNarrowsToTwoTiles() {
+        let narrowest = MainWindowSize.minWidth(.landing)
+        XCTAssertEqual(LandingView.columnCount(narrowest), 2)
+        XCTAssertEqual(LandingView.columnCount(3 * LandingView.tileWidth + 2 * LandingView.gutter), 3)
+        XCTAssertLessThan(narrowest, 3 * LandingView.tileWidth + 2 * LandingView.gutter, "narrow enough for two")
+        for mode in AppMode.allCases where mode != .landing {
+            XCTAssertEqual(MainWindowSize.minWidth(mode), 900, "\(mode)")
+        }
     }
 
     func testTheTilesFlowInOrderFillingEachLine() {

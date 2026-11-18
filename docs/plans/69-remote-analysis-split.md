@@ -633,3 +633,8 @@ handout.
     line of its own.
   - The squeezing and the even wrap of the commit before are gone. `LandingLayoutTests` holds the flow,
     and it was seen rendered at 885 and 700 points.
+  - Then (the person: "I cannot make the viewport smaller… always just 4 tiles"): the window's minimum of
+    900 points held four. The minimum now follows the screen on show (`MainWindowSize`,
+    `mainWindowMinimum`): Home's is two tiles' width, 460 points; every other screen keeps 900, and
+    leaving a narrow Home widens the window to it. A real window was driven through it: 460 on Home,
+    900 on Search.
