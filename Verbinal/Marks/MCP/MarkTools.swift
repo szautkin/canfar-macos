@@ -286,7 +286,7 @@ enum MarkTools {
             "target": { "type": "string", "description": "The cube's path. Defaults to the cube on screen." }
     """#
 
-    static let viewerProperty = #""viewer": { "type": "string", "enum": ["fits", "cube", "spec"], "description": "Which viewer's marks: fits (the default), cube, or spec (Spec Viewer)." }"#
+    static let viewerProperty = #""viewer": { "type": "string", "enum": ["fits", "cube", "spec"], "description": "Which viewer's marks: fits (the default), cube, or spec (a spectrum's, in Spec Viewer or Remote Analysis)." }"#
 }
 
 /// A mark tool: its schema and what it does. Every mark tool is a live

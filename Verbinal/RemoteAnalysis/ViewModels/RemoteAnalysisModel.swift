@@ -27,7 +27,8 @@ final class RemoteAnalysisModel {
     var getReadyPresented = false
 
     /// How its tools' refusals name it (plan 69).
-    static let names = SpecViewerModel.Names(screen: "Remote Analysis", viewTool: "get_analysis_view")
+    static let names = SpecViewerModel.Names(screen: "Remote Analysis", viewTool: "get_analysis_view",
+                                             markTool: "annotate_analysis_spectrum")
 
     /// `workspace` nil: one of its own; `projects` nil: the person's own, kept where they say.
     init(workspace: SpecViewerModel? = nil, projects: SpecProjectStore? = nil) {

@@ -188,12 +188,13 @@ every later agent is told; **read** = pure data.
 | A source's menu ▸ Remove from Project (Undo) | `remove_from_project` `source` (`close_spectrum` refuses in a project) | live; the bar says who, with Put It Back |
 | Not on This Mac ▸ Locate… / Remove from Project | `add_to_project` `missing` with the file; `remove_from_project` `source` (its name) | live |
 | The bar's An assistant added / removed … — Remove from Project / Put It Back / OK | what the assistant did, said; its way back is the person's | — |
-| Side pane ▸ Project tab | `set_spec_view` `panel: "project"` | live |
+| Remote Analysis's side pane ▸ Project | `set_analysis_view` `panel: "project"` | live |
 | Project tab ▸ Title, Notes (renamed when left; a title another project has refused) | `update_project` `title`, `notes` | write (proposal, notes and saved things) |
 | Settings ▸ AI Compute ▸ Analyses: ready, blocked by what, or not checked; Packages (each one's version and where it came from; the known answers) | `get_compute_env` (`state`, `requirements`, `knownAnswers`, `analyses`) | read |
 | Settings ▸ AI Compute ▸ Analyses ▸ Verify Now | `verify_compute_env` | write (proposal, uses the allocation) |
 | Get Ready for Analyses ▸ 1 Image: the images suggested, ranked, the person's own always listed, each with what its package list lacks | `suggest_analysis_images` | read |
-| The side pane's Spectrum · Analyses; the Analyses pane's parts Analysis · Result · Runs (plan 59 3.1) | `set_spec_view` `panel` (`spectrum`, `analyses`), `analysesPart` (`analysis`, `result`, `runs`); `get_spec_view` `display.panel`, `display.analysesPart` | live / read |
+| Remote Analysis's side pane: Source · Analyses · Project; the Analyses pane's parts Analysis · Result · Runs (plan 59 3.1, plan 69) | `set_analysis_view` `panel` (`spectrum`, `analyses`, `project`), `analysesPart` (`analysis`, `result`, `runs`); `get_analysis_view` `panel`, `analysesPart` beside the view | live / read |
+| Remote Analysis's plot, its values, its marks and its Export, as Spec Viewer's (plan 69 D3) | the twins `get_analysis_spectrum`, `annotate_analysis_spectrum`, `list_analysis_spectrum_annotations`, `export_analysis_spectrum`, `get_analysis_image`; the shared mark tools with `viewer: "spec"` and `target` the file | live / read / write (proposal) |
 | The Inspector's Analyses list: each analysis, its engine, and whether it can run now and why not | `list_analyses` | read |
 | The Inspector's Analyses list ▸ choosing one (its row; the list folds to it), Other Analyses… (the list open again) | `set_analysis_form` `analysis`, `listOpen` | live |
 | The Inspector ▸ an analysis ▸ its form: typing a value (spectral ones in the unit shown, km/s too), the Band row (The whole spectrum / This band), ticking the sources | `set_analysis_form` `values` (a JSON value or the text typed; null its default), `band` (`whole`, `selected`), `sources`; with nothing, it answers the form — each value set, suggested (and from which run) or default, the cautions, what Run waits for, and `call`, what Run would send | live |

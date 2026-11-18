@@ -25,13 +25,9 @@ final class ArchitectureBoundaryTests: XCTestCase {
     /// What each viewer file names of them today (plan 69 phase 0, 2026-11-17). Shrink only: a name
     /// added fails, and so does one no longer said — take it off, so the list says where the work is.
     static let allowed: [String: Set<String>] = [
-        // The side pane and the Analyses part, which the one view implementation still steers and says for
-        // Remote Analysis's twins (phases 4–5), and set_spec_view's refusal of them naming its twin: they become the
-        // twins' own in phase 7's next step.
-        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["Analysis", "AnalysisInspectorModel", "RemoteAnalysisModel", "analyses", "analysesPart", "analysis", "projectSession", "projects", "set_analysis_view"],
-        "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["resultOverlay"],
-        "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "RemoteAnalysisModel", "analysesPart"],
-        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart"],
+        // Words, not names: open_spectrum's and get_spectrum's descriptions, and the image pane's string, say "the
+        // analyses"; their wording is phase 8's, with the manual's.
+        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses"],
         "Verbinal/SpecWorkspace/Views/SpecItemViews.swift": ["analyses"],
     ]
 

@@ -87,7 +87,9 @@ final class SpecViewerModel {
     struct Names: Sendable {
         let screen: String
         let viewTool: String
-        static let specViewer = Names(screen: "Spec Viewer", viewTool: "get_spec_view")
+        /// The tool that marks its spectra.
+        let markTool: String
+        static let specViewer = Names(screen: "Spec Viewer", viewTool: "get_spec_view", markTool: "annotate_spectrum")
     }
     let names: Names
 

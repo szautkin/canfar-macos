@@ -56,6 +56,30 @@ enum SpecMarkTools {
         let elsewhere: [Found]?
     }
 
+    /// `annotate_spectrum`'s schema, which its twin shares (plan 69 D3).
+    static let annotateSchema = #"""
+        {
+          "type": "object",
+          "required": ["x"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["line", "band", "callout", "text"], "description": "Default line." },
+            "x": { "type": "number" },
+            "to": { "type": "number", "description": "A band's other end." },
+            "unit": { "type": "string" },
+            "flux": { "type": "number" },
+            "text": { "type": "string" },
+            "colour": { "type": "string", "description": "#rrggbb." },
+            \#(SpecViewerTools.sourceSchema)
+          },
+          "additionalProperties": false
+        }
+        """#
+
+    static let annotateDefinition = AIToolDefinition.withStaticSchema(
+        name: "annotate_spectrum",
+        description: "Mark a spectrum in Spec Viewer: a `line` at a feature (\"Hα\"), a `band` over a stretch of the axis (x to `to`: a line's window, a continuum window), or a `callout` / `text` label at a place and `flux`. `x` (and `to`) are in `unit` — the unit shown when omitted, else any spectral unit (Å, nm, µm, GHz, cm-1…); the mark is kept as a wavelength with the file, so it stays on its feature whatever unit is shown next. A label's `flux` is in the file's own flux unit. Shown as an assistant's. Change its words or look, pick it out, remove or clear marks with the shared mark tools and `viewer: \"spec\"`. Live-applied; no proposal.",
+        schema: annotateSchema)
+
     static func placed(_ mark: Mark, unit: SpectralUnit) -> Placed? {
         guard let span = SpectralMarks.span(of: mark, in: unit) else { return nil }
         let at = mark.kind == .band ? [span.lowerBound, span.upperBound] : [span.lowerBound]
@@ -65,40 +89,27 @@ enum SpecMarkTools {
 }
 
 extension AppState {
-    func makeSpecMarkTools() -> [any AITool] { [makeAnnotateSpectrumTool(), makeListSpectrumAnnotationsTool()] }
+    func makeSpecMarkTools() -> [any AITool] {
+        [makeAnnotate(SpecMarkTools.annotateDefinition) { $0.specScreen }, makeListMarks(GetSpecMarksTool.specDefinition) { $0.specScreen }]
+    }
 
-    func makeAnnotateSpectrumTool() -> LiveViewTool<SpecMarkTools.AnnotateArgs, SpecMarkTools.Change> {
-        LiveViewTool(definition: .withStaticSchema(
-            name: "annotate_spectrum",
-            description: "Mark a spectrum in Spec Viewer: a `line` at a feature (\"Hα\"), a `band` over a stretch of the axis (x to `to`: a line's window, a continuum window), or a `callout` / `text` label at a place and `flux`. `x` (and `to`) are in `unit` — the unit shown when omitted, else any spectral unit (Å, nm, µm, GHz, cm-1…); the mark is kept as a wavelength with the file, so it stays on its feature whatever unit is shown next. A label's `flux` is in the file's own flux unit. Shown as an assistant's. Change its words or look, pick it out, remove or clear marks with the shared mark tools and `viewer: \"spec\"`. Live-applied; no proposal.",
-            schema: #"""
-            {
-              "type": "object",
-              "required": ["x"],
-              "properties": {
-                "kind": { "type": "string", "enum": ["line", "band", "callout", "text"], "description": "Default line." },
-                "x": { "type": "number" },
-                "to": { "type": "number", "description": "A band's other end." },
-                "unit": { "type": "string" },
-                "flux": { "type": "number" },
-                "text": { "type": "string" },
-                "colour": { "type": "string", "description": "#rrggbb." },
-                \#(SpecViewerTools.sourceSchema)
-              },
-              "additionalProperties": false
-            }
-            """#)) { [weak self] args in
+    /// Marks a spectrum of `screen`'s workspace (plan 69: twins, one implementation).
+    func makeAnnotate(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen)
+        -> LiveViewTool<SpecMarkTools.AnnotateArgs, SpecMarkTools.Change> {
+        LiveViewTool(definition: definition) { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            return await MainActor.run { self.annotateSpectrum(args) }
+            return await MainActor.run { self.annotateSpectrum(args, on: screen(self), tool: definition.name) }
         }
     }
 
-    private func annotateSpectrum(_ args: SpecMarkTools.AnnotateArgs) -> Result<SpecMarkTools.Change, ToolFailureReason> {
+    private func annotateSpectrum(_ args: SpecMarkTools.AnnotateArgs, on screen: WorkspaceScreen, tool: String)
+        -> Result<SpecMarkTools.Change, ToolFailureReason> {
+        let model = screen.workspace
         if let key = args.source {
-            do { specViewer.selectedID = try specViewer.spectrum(named: key).id } catch { return .failure(error) }
+            do { model.selectedID = try model.spectrum(named: key).id } catch { return .failure(error) }
         }
-        guard let target = specViewer.markTarget, let shown = specViewer.shownSpectralUnit else {
-            return .failure(.notOpen("No spectrum is open in Spec Viewer"))
+        guard let target = model.markTarget, let shown = model.shownSpectralUnit else {
+            return .failure(.notOpen("No spectrum is open in \(screen.name)"))
         }
         let unit: SpectralUnit
         if let text = args.unit {
@@ -133,23 +144,24 @@ extension AppState {
         do { try marks.add(mark, to: target) } catch {
             return .failure(.invalidArgument(error.message))
         }
-        agentsService.activityStore.append(.live(kind: "annotate_spectrum", summary: "Marked \(text.isEmpty ? kind.rawValue : text)",
-                                                 origin: .external(clientID: "annotate_spectrum")))
+        agentsService.activityStore.append(.live(kind: tool, summary: "Marked \(text.isEmpty ? kind.rawValue : text)",
+                                                 origin: .external(clientID: tool)))
         guard let placed = SpecMarkTools.placed(mark, unit: shown) else { return .failure(.backendError("the mark has no place")) }
         return .success(.init(applied: true, file: target.file, mark: placed))
     }
 
-    func makeListSpectrumAnnotationsTool() -> GetSpecMarksTool {
-        GetSpecMarksTool { [weak self] args in
+    /// The marks of a source of `screen`'s workspace (plan 69: twins, one implementation).
+    func makeListMarks(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen) -> GetSpecMarksTool {
+        GetSpecMarksTool(definition: definition) { [weak self] args in
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
-            return try await MainActor.run { try self.listSpectrumAnnotations(args) }
+            return try await MainActor.run { try self.listSpectrumAnnotations(args, on: screen(self)) }
         }
     }
 
-    private func listSpectrumAnnotations(_ args: SpecMarkTools.ListArgs) throws -> SpecMarkTools.Listing {
-        let model = specViewer
+    private func listSpectrumAnnotations(_ args: SpecMarkTools.ListArgs, on screen: WorkspaceScreen) throws -> SpecMarkTools.Listing {
+        let model = screen.workspace
         let source = try args.source.map { key throws(ToolFailureReason) in try model.spectrum(named: key) } ?? model.selected
-        guard let source else { throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer") }
+        guard let source else { throw ToolFailureReason.notOpen("No spectrum is open in \(screen.name)") }
         var unit = (source.id == model.selected?.id ? model.shownSpectralUnit : source.spectrum?.spectralUnit) ?? .angstroms
         if let text = args.unit {
             guard let named = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
@@ -180,10 +192,12 @@ extension AppState {
 struct GetSpecMarksTool: JSONReadTool {
     typealias Args = SpecMarkTools.ListArgs
     typealias Output = SpecMarkTools.Listing
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "list_spectrum_annotations",
-        description: "The marks on a Spec Viewer source in order along its axis — lines, bands and labels, each with its id, words, place (a band's two ends) in `unit` (the unit shown when omitted), and whose it is; `total` counts them all. Look for some, as the Marks list's search does: `query` (words of a label or a place — \"Hα\", \"Ha\" and \"H alpha\" all find Hα, \"656\" what is at 656 nm), `kind` (lines, bands, labels), `author` (mine: the person's; assistant). `allSources` also looks in the other sources open (`elsewhere`). Steer what the person sees with set_spec_view's `markFilter` and `stepMark`. Read-only.",
-        schema: #"""
+    /// `list_spectrum_annotations`'s, or its twin `list_analysis_spectrum_annotations`'s (plan 69 D3).
+    var definition = Self.specDefinition
+    let read: @Sendable (Args) async throws -> Output
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await read(args) }
+
+    static let schema = #"""
         {
           "type": "object",
           "properties": {
@@ -196,7 +210,10 @@ struct GetSpecMarksTool: JSONReadTool {
           },
           "additionalProperties": false
         }
-        """#)
-    let read: @Sendable (Args) async throws -> Output
-    func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await read(args) }
+        """#
+
+    static let specDefinition = AIToolDefinition.withStaticSchema(
+        name: "list_spectrum_annotations",
+        description: "The marks on a Spec Viewer source in order along its axis — lines, bands and labels, each with its id, words, place (a band's two ends) in `unit` (the unit shown when omitted), and whose it is; `total` counts them all. Look for some, as the Marks list's search does: `query` (words of a label or a place — \"Hα\", \"Ha\" and \"H alpha\" all find Hα, \"656\" what is at 656 nm), `kind` (lines, bands, labels), `author` (mine: the person's; assistant). `allSources` also looks in the other sources open (`elsewhere`). Steer what the person sees with set_spec_view's `markFilter` and `stepMark`. Read-only.",
+        schema: schema)
 }

@@ -19,10 +19,9 @@ extension AppState {
     func specSnapshot() -> SpecViewSnapshot { snapshot(of: specScreen) }
 
     /// What `screen` shows, as its view tool answers (plan 69: one answer for
-    /// both screens) — its panes when it has them.
+    /// both screens; a screen's own parts its twin lays beside it).
     func snapshot(of screen: WorkspaceScreen) -> SpecViewSnapshot {
-        SpecViewSnapshot(screen.workspace, onScreen: currentMode == screen.mode, marks: marks(of: screen),
-                         panel: screen.tile?.detailPane, analysesPart: screen.tile == nil ? nil : analyses.inspector.part)
+        SpecViewSnapshot(screen.workspace, onScreen: currentMode == screen.mode, marks: marks(of: screen))
     }
 
     /// The marks' actions, for an assistant: no undo — the person's ⌘Z is theirs.
@@ -155,28 +154,49 @@ extension AppState {
         }
     }
 
-    func makeGetSpecViewTool() -> GetSpecViewTool { makeGetView(GetSpecViewTool.specDefinition) { $0.specScreen } }
-
-    func makeSetSpecViewTool() -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
-        makeSetView(SpecViewerTools.setDefinition) { $0.specScreen }
+    func makeGetSpecViewTool() -> GetViewTool<SpecViewSnapshot> {
+        makeGetView(SpecViewerTools.getDefinition) { $0.snapshot(of: $0.specScreen) }
     }
 
-    /// A view tool of `screen`'s: what it shows (plan 69: twins, one implementation).
-    func makeGetView(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen) -> GetSpecViewTool {
-        GetSpecViewTool(definition: definition) { [weak self] in
+    func makeSetSpecViewTool() -> LiveViewTool<NamedArgs<SpecViewerTools.SetArgs>, SpecViewSnapshot> {
+        makeSetView(SpecViewerTools.setDefinition, { $0.specScreen }, view: { $0 }, answer: { $0.snapshot(of: $1) })
+    }
+
+    /// A view tool of a screen's: what it shows, `answer` (plan 69: twins, one implementation).
+    func makeGetView<Answer: Encodable & Sendable>(_ definition: AIToolDefinition,
+                                                   _ answer: @escaping @MainActor (AppState) -> Answer) -> GetViewTool<Answer> {
+        GetViewTool(definition: definition) { [weak self] in
             let state = self
-            return await MainActor.run { state.map { $0.snapshot(of: screen($0)) } ?? SpecViewSnapshot(SpecViewerModel(), onScreen: false) }
+            guard let answered = await MainActor.run(body: { state.map(answer) }) else {
+                throw ToolFailureReason.backendError("App state unavailable")
+            }
+            return answered
         }
     }
 
-    /// A view tool of `screen`'s: it steers it as the person does.
-    func makeSetView(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen)
-        -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
-        LiveViewTool(definition: definition) { [weak self] args in
+    /// A view tool of `screen`'s: it steers it as the person does (plan 69: twins, one
+    /// implementation). `view`: what of its arguments the workspace takes; `more`: what
+    /// its screen has beyond the workspace, checked before anything changes — why not, or
+    /// nil; `answer`: what it answers. An argument its schema does not have is refused.
+    func makeSetView<Args: Decodable & Sendable, Answer: Encodable & Sendable>(
+        _ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen,
+        view: @escaping @Sendable (Args) -> SpecViewerTools.SetArgs,
+        more: @escaping @MainActor (AppState, Args, inout ScreenChange) -> String? = { _, _, _ in nil },
+        answer: @escaping @MainActor (AppState, WorkspaceScreen) -> Answer
+    ) -> LiveViewTool<NamedArgs<Args>, Answer> {
+        LiveViewTool(definition: definition) { [weak self] named in
             guard let self else { return .failure(.backendError("App state unavailable")) }
+            let unknown = named.unknown(to: definition)
+            guard unknown.isEmpty else {
+                let said = unknown.map { "`\($0)`" }.joined(separator: ", ")
+                return .failure(.invalidArgument("\(definition.name) takes no \(said): list_apps says which screen's tools take what"))
+            }
+            let args = view(named.args)
             let (problem, steered): (String?, WorkspaceScreen) = await MainActor.run {
                 let steered = screen(self)
-                if let problem = self.applyView(args, on: steered) { return (problem, steered) }
+                var extra = ScreenChange()
+                if let problem = more(self, named.args, &extra) { return (problem, steered) }
+                if let problem = self.applyView(args, on: steered, more: extra) { return (problem, steered) }
                 if args.reveal == true { self.navigateTo(steered.mode) }
                 self.logSpec(definition.name, "Changed \(steered.name)'s view")
                 return (nil, steered)
@@ -184,7 +204,7 @@ extension AppState {
             if let problem { return .failure(.invalidArgument(problem)) }
             // Answered once what it changed is drawn: a picture taken straight after shows it (live, 2026-11-14).
             await steered.workspace.plotDrawn()
-            return await MainActor.run { .success(self.snapshot(of: steered)) }
+            return await MainActor.run { .success(answer(self, steered)) }
         }
     }
 
@@ -192,29 +212,16 @@ extension AppState {
     /// argument is checked against the state it would meet — the source it
     /// selects, that source's units — and only then does anything change, one
     /// argument group after another. Why not, when a value is not one it has.
-    private func applyView(_ args: SpecViewerTools.SetArgs, on screen: WorkspaceScreen) -> String? {
+    private func applyView(_ args: SpecViewerTools.SetArgs, on screen: WorkspaceScreen, more: ScreenChange) -> String? {
         let model = screen.workspace
-        let tile = screen.tile
         var changes: [@MainActor () -> Void] = []
 
         if let text = args.tool {
             guard let tool = SpecPlotTool(rawValue: text) else { return "tool is move, band or line" }
             changes.append { model.plotTool = tool }
         }
-        // The side pane and the Analyses part are Remote Analysis's (plan 69): Spec Viewer has neither.
-        if args.panel != nil || args.analysesPart != nil, tile == nil {
-            return "panel and analysesPart are Remote Analysis's: set_analysis_view steers them"
-        }
-        if let text = args.panel, let tile {
-            guard let panel = RemoteAnalysisModel.DetailPane(rawValue: text) else { return "panel is spectrum, analyses or project" }
-            if panel == .project, projectSession.projects.open == nil { return "No project is open: the project panel shows the one open" }
-            changes.append { tile.detailPane = panel }
-        }
-        if let text = args.analysesPart {
-            guard let part = AnalysisInspectorModel.Part(rawValue: text) else { return "analysesPart is analysis, result or runs" }
-            let inspector = analyses.inspector
-            changes.append { inspector.part = part }
-        }
+        // What the screen has beyond its workspace, its own twin checked (plan 69 D3).
+        changes += more.apply
         if args.clearMarkFilter == true { changes.append { model.display.markFilter = SpecMarkFilter() } }
         if let f = args.markFilter {
             var filter = SpecMarkFilter()
@@ -234,7 +241,7 @@ extension AppState {
             changes.append { model.selectedID = found.id }
         }
         guard let source = target else {
-            guard args.choice == nil, !hasSpecViewChange(args) else { return "No spectrum is open in Spec Viewer" }
+            guard args.choice == nil, !hasSpecViewChange(args) else { return "No spectrum is open in \(screen.name)" }
             changes.forEach { $0() }
             return nil
         }
@@ -255,7 +262,7 @@ extension AppState {
                 changes.append { model.setSpectralUnit(unit) }
             } else {
                 guard let unit = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
-                    return "“\(text)” is no spectral unit: one of \(SpectralUnit.all.map(\.label).joined(separator: ", ")), a velocity axis (get_spec_view's velocityAxes), or \"file\""
+                    return "“\(text)” is no spectral unit: one of \(SpectralUnit.all.map(\.label).joined(separator: ", ")), a velocity axis (\(model.names.viewTool)'s velocityAxes), or \"file\""
                 }
                 changes.append { model.setSpectralUnit(unit) }
             }
@@ -272,7 +279,7 @@ extension AppState {
                 if let mark = lines.first(where: { $0.id == wanted }) ?? lines.first(where: { $0.text.caseInsensitiveCompare(wanted) == .orderedSame }),
                    model.useVelocity(from: mark) { return }
                 let names = lines.map { $0.text.isEmpty ? $0.id : "\($0.text) (\($0.id))" }
-                velocityRefused = names.isEmpty ? "\(source.title) has no line mark: mark the line first (annotate_spectrum)"
+                velocityRefused = names.isEmpty ? "\(source.title) has no line mark: mark the line first (\(model.names.markTool))"
                     : "No line mark “\(key)” on \(source.title): \(names.joined(separator: ", "))"
             }
         }
@@ -335,16 +342,14 @@ extension AppState {
         // Every argument holds: apply them, in order. A mark to step to is only
         // known once the source and the filter are what they will be; none, and
         // all is put back as it was.
-        let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, pane: tile?.detailPane,
-                      chosen: source.chosen, part: analyses.inspector.part)
+        let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, chosen: source.chosen)
         changes.forEach { $0() }
         func putBack() {
             model.selectedID = before.selected
             model.choose(before.chosen, of: source.id)
             model.display = before.display
             model.plotTool = before.tool
-            if let pane = before.pane { tile?.detailPane = pane }
-            analyses.inspector.part = before.part
+            more.putBack()
             model.refreshPlot()
         }
         if let refused = velocityRefused {
@@ -393,13 +398,17 @@ extension AppState {
             || [a.fit, a.autoFlux, a.clearBand, a.showUncertainty].contains { $0 != nil }
     }
 
-    func makeGetSpectrumTool() -> GetSpectrumTool {
-        GetSpectrumTool { [weak self] args in
+    func makeGetSpectrumTool() -> GetSpectrumTool { makeGetSpectrum(GetSpectrumTool.specDefinition) { $0.specScreen } }
+
+    /// A source's values, of `screen`'s workspace (plan 69: twins, one implementation).
+    func makeGetSpectrum(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen) -> GetSpectrumTool {
+        GetSpectrumTool(definition: definition) { [weak self] args in
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             return try await MainActor.run {
-                let model = self.specViewer
+                let read = screen(self)
+                let model = read.workspace
                 guard let source = try args.source.map({ key throws(ToolFailureReason) in try model.spectrum(named: key) }) ?? model.selected else {
-                    throw ToolFailureReason.notOpen("No spectrum is open in Spec Viewer")
+                    throw ToolFailureReason.notOpen("No spectrum is open in \(read.name)")
                 }
                 guard var spectrum = source.spectrum else { throw ToolFailureReason.notOpen("\(source.title) holds no spectrum") }
                 if args.units != "file", source.id == model.selected?.id, let plot = model.plot, plot.sourceID == source.id {

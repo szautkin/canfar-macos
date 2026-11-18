@@ -20,10 +20,10 @@ extension AppState {
         let target: MarkStore.Target
         var fits: FITSViewerModel?
         var cube: CubeViewerModel?
-        /// Spec Viewer shows the file (plan 55).
-        var spec = false
+        /// The screen that shows the spectrum's file: Spec Viewer's, or Remote Analysis's (plans 55, 69).
+        var spec: WorkspaceScreen?
 
-        var isOnScreen: Bool { fits != nil || cube != nil || spec }
+        var isOnScreen: Bool { fits != nil || cube != nil || spec != nil }
     }
 
     /// `target` or the file on screen in the viewer; for FITS, `hdu` or the
@@ -62,13 +62,13 @@ extension AppState {
                 throw ToolFailureReason.invalidArgument("hdu and allHdus are for FITS marks — a spectrum's marks are on its file")
             }
             if let named {
-                let open = specViewer.sources.contains { $0.url.standardizedFileURL == named.standardizedFileURL }
-                return ResolvedMarkTarget(viewer: .spec, target: .init(file: named, hdu: nil), spec: open)
+                let showing = workspaceScreens.first { $0.workspace.sources.contains { $0.url.standardizedFileURL == named.standardizedFileURL } }
+                return ResolvedMarkTarget(viewer: .spec, target: .init(file: named, hdu: nil), spec: showing)
             }
-            guard let source = specViewer.selected else {
-                throw ToolFailureReason.notOpen("no spectrum is open in Spec Viewer — open one, or name a `target` file")
+            guard let screen = workspaceScreens.first(where: { $0.workspace.selected != nil }), let source = screen.workspace.selected else {
+                throw ToolFailureReason.notOpen("no spectrum is open in Spec Viewer or Remote Analysis — open one, or name a `target` file")
             }
-            return ResolvedMarkTarget(viewer: .spec, target: .init(file: source.url, hdu: nil), spec: true)
+            return ResolvedMarkTarget(viewer: .spec, target: .init(file: source.url, hdu: nil), spec: screen)
         }
     }
 
@@ -312,9 +312,9 @@ extension AppState {
                 } else if let cube = resolved.cube {
                     cube.centreSlice(onVoxel: mark.anchor.x, mark.anchor.y, channel: Int(mark.anchor.z.rounded()))
                     self.navigateTo(.cubeViewer)
-                } else if resolved.spec {
-                    self.specViewer.centre(onMetres: mark.anchor.x)
-                    self.navigateTo(.specViewer)
+                } else if let screen = resolved.spec {
+                    screen.workspace.centre(onMetres: mark.anchor.x)
+                    self.navigateTo(screen.mode)
                 }
                 return MarkChange(applied: true, file: target.file, hdu: target.hdu, mark: MarkView(mark))
             }

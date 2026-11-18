@@ -45,13 +45,15 @@ final class SpecViewerToolsTests: XCTestCase {
 
     /// Plan 59 3.6 (Q8): live, a valid `panel` with a bad `fluxUnit` failed,
     /// and the panel had changed. Every argument is checked, then all apply —
-    /// on Remote Analysis's twin, whose panes they are since plan 69 (D3);
-    /// Spec Viewer's own refuses a pane, naming it.
+    /// on Remote Analysis's twin, whose panes they are since plan 69 (D3).
+    /// Spec Viewer's own refuses a pane as an argument it does not take —
+    /// changed by plan 69 phase 7: it named the twin while the one
+    /// implementation knew the panes; now the twin's alone do.
     func testSetViewAppliesAllOrNothing() async throws {
         let state = try await opened()
         let onViewer = try await call(state, "set_spec_view", #"{"panel":"analyses"}"#)
         XCTAssertFalse(onViewer.ok)
-        XCTAssertTrue(onViewer.text.contains("set_analysis_view"), onViewer.text)
+        XCTAssertTrue(onViewer.text.contains("takes no `panel`"), onViewer.text)
         _ = await state.analysisWorkspace.open(folder.appendingPathComponent("star.csv"))
         let viewer = state.analysisWorkspace
         XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum)
@@ -75,7 +77,8 @@ final class SpecViewerToolsTests: XCTestCase {
             XCTAssertEqual(AIGuideCatalog.categoryID(forTool: name), "spectra", name)
         }
         // Remote Analysis's twins, in its own area (plan 69 D3).
-        for name in ["get_analysis_view", "set_analysis_view", "get_analysis_image", "set_analysis_source_facts"] {
+        for name in ["get_analysis_view", "set_analysis_view", "get_analysis_image", "set_analysis_source_facts",
+                     "get_analysis_spectrum", "annotate_analysis_spectrum", "list_analysis_spectrum_annotations", "export_analysis_spectrum"] {
             XCTAssertTrue(names.contains(name), name)
             XCTAssertEqual(AIGuideCatalog.categoryID(forTool: name), "analysis", name)
         }

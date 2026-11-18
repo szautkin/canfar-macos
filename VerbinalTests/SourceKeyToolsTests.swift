@@ -110,6 +110,17 @@ final class SourceKeyToolsTests: XCTestCase {
             XCTAssertEqual(set.ok, expected != nil, "set_analysis_view “\(key)”: \(set.text)")
             if let expected { XCTAssertEqual(set.body["selected"] as? String, expected.uuidString, "set_analysis_view “\(key)”") }
 
+            let values = try await call(state, "get_analysis_spectrum", ["source": .string(key)])
+            XCTAssertEqual(values.ok, expected != nil, "get_analysis_spectrum “\(key)”: \(values.text)")
+            if let expected { XCTAssertEqual(values.body["source"] as? String, expected.uuidString, "get_analysis_spectrum “\(key)”") }
+
+            let marks = try await call(state, "list_analysis_spectrum_annotations", ["source": .string(key)])
+            XCTAssertEqual(marks.ok, expected != nil, "list_analysis_spectrum_annotations “\(key)”: \(marks.text)")
+            if let expected {
+                let path = state.analysisWorkspace.sources.first { $0.id == expected }?.url.path
+                XCTAssertEqual(marks.body["file"] as? String, path, "list_analysis_spectrum_annotations “\(key)”")
+            }
+
             let checked = try await call(state, "check_analysis", ["analysis": .string("spec_normalize_continuum"), "source": .string(key)])
             XCTAssertEqual(checked.ok, expected != nil, "check_analysis “\(key)”: \(checked.text)")
             if let expected {

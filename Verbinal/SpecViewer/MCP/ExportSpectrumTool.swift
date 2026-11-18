@@ -29,10 +29,17 @@ struct ExportSpectrumTool: JSONWriteTool {
     }
     typealias Payload = SpecExportRequest
 
-    let definition = AIToolDefinition.withStaticSchema(
+    /// `export_spectrum`'s, or its twin `export_analysis_spectrum`'s (plan 69 D3): its proposal's kind too.
+    var definition = Self.specDefinition
+    /// The screen whose selected source it exports, as its summary says it.
+    var screen = SpecViewerModel.Names.specViewer.screen
+
+    static let specDefinition = AIToolDefinition.withStaticSchema(
         name: "export_spectrum",
         description: "Export Spec Viewer's selected source (select another with set_spec_view `source`) as the Export sheet does, to the person's Downloads. `what`: \"figure\" (the default — the plot as the viewer draws it, its units, ±1σ band and marks, on an annotated plate in the style last chosen in Spec Viewer's Export sheet; `format` png or pdf, `scale` the PNG's multiplier 1–4, default 2; `marks`, `dark`, `annotate` override the style) or \"data\" (a table of the points: `format` ecsv — astropy reads its units and the header says where the spectrum came from — or csv; in the units shown, or the file's own with `units: \"file\"`). `region`: \"whole\" (the default), \"view\" (what the plot shows), \"band\" (the band selected), \"mark\" (around the mark `mark`, by id: a band's width again on each side, ±0.5 % of a line's wavelength), or \"range\" (`range` [low, high] in the unit shown). Proposal-gated; once applied, the answer's `file` is the path it wrote.",
-        schema: #"""
+        schema: schema)
+
+    static let schema = #"""
         {
           "type": "object",
           "properties": {
@@ -50,7 +57,6 @@ struct ExportSpectrumTool: JSONWriteTool {
           "additionalProperties": false
         }
         """#
-    )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         guard let what = SpecExportRequest.What(rawValue: args.what ?? "figure") else {
@@ -71,8 +77,8 @@ struct ExportSpectrumTool: JSONWriteTool {
         request.format = format
         let of = request.region == "whole" ? "the whole spectrum" : "the spectrum's \(request.region)"
         return try ProposalPlan.encoding(
-            kind: "export_spectrum",
-            summary: "Export \(of) in Spec Viewer as \(format.uppercased()) to Downloads",
+            kind: definition.name,
+            summary: "Export \(of) in \(screen) as \(format.uppercased()) to Downloads",
             payload: request)
     }
 }
@@ -83,7 +89,7 @@ struct ExportSpectrumTool: JSONWriteTool {
 @MainActor
 func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, marks: [Mark]) throws(SpecExportProblem) -> URL {
     guard let source = model.selected, let unit = model.shownSpectralUnit else {
-        throw SpecExportProblem(message: "No spectrum is open in Spec Viewer")
+        throw SpecExportProblem(message: "No spectrum is open in \(model.names.screen)")
     }
     let region = try request.exportRegion()
     switch request.what {
@@ -110,19 +116,26 @@ func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, 
 extension AppState {
     /// What Spec Viewer's proposals do once the person allows them.
     func makeSpecViewerAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
-        [ResultApplier<SpecExportRequest>(
-            kind: "export_spectrum",
+        [makeExportApplier(kind: ExportSpectrumTool.specDefinition.name, activity: activity) { $0.specScreen }]
+    }
+
+    /// An export, of `screen`'s selected source, once the person allows it (plan 69: twins, one implementation).
+    func makeExportApplier(kind: String, activity: AgentActivityStore,
+                           _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen) -> any ProposalApplier {
+        ResultApplier<SpecExportRequest>(
+            kind: kind,
             run: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 return try await MainActor.run {
-                    let actions = self.specMarks
-                    do {
-                        return try exportSpectrumHeadless(model: self.specViewer, request: request, marks: actions.list.shown).path
+                    let shown = screen(self)
+                    do throws(SpecExportProblem) {
+                        return try exportSpectrumHeadless(model: shown.workspace, request: request,
+                                                          marks: self.marks(of: shown).list.shown).path
                     } catch {
-                        throw ProposalApplyError.backendError((error as? SpecExportProblem)?.message ?? "\(error)")
+                        throw ProposalApplyError.backendError(error.message)
                     }
                 }
             },
-            activity: activity)]
+            activity: activity)
     }
 }

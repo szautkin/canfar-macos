@@ -50,9 +50,6 @@ enum SpecViewerTools {
         var smooth: String? = nil
         let zoom: String?
         let tool: String?
-        let panel: String?
-        /// The Analyses pane's part (plan 59 3.1): analysis, result or runs.
-        let analysesPart: String?
         let markFilter: MarkFilterArgs?
         let clearMarkFilter: Bool?
         let stepMark: String?
@@ -176,15 +173,18 @@ enum SpecViewerTools {
     }
 }
 
-/// `get_spec_view`: what Spec Viewer shows.
-struct GetSpecViewTool: JSONReadTool {
+/// A view tool: what a screen shows — `get_spec_view`, or its twin
+/// `get_analysis_view` with that screen's own parts beside it (plan 69 D3).
+struct GetViewTool<Output: Encodable & Sendable>: JSONReadTool {
     typealias Args = EmptyArgs
-    /// `get_spec_view`'s, or its twin `get_analysis_view`'s (plan 69 D3).
     let definition: AIToolDefinition
-    let snapshot: @Sendable () async -> SpecViewSnapshot
-    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> SpecViewSnapshot { await snapshot() }
+    let snapshot: @Sendable () async throws -> Output
+    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { try await snapshot() }
+}
 
-    static let specDefinition = AIToolDefinition.withStaticSchema(
+extension SpecViewerTools {
+    /// `get_spec_view`: what Spec Viewer shows.
+    static let getDefinition = AIToolDefinition.withStaticSchema(
         name: "get_spec_view",
         description: "What Spec Viewer shows: whether it is on screen, the images open (`images`: each one's header facts — size, object, filter, time, exposure, centre, pixel scale) and the photometry tables (`photometry`: each band's point and σ), `selected` and `selectedKind` (spectrum, image or photometry), the spectra open (`sources`, each with its choices, how it was read, its units, size, range, air or vacuum, a velocity correction already applied, and every assumption made), the one selected, and the display — units, the range and flux range shown, the band selected, the ±1σ band, the smoothing the plot is drawn with (`smoothing`, `smoothed`), what a drag on the plot does (`tool`), the Marks list's filter, and the line lists drawn (`lineLists`, `redshift`, `lineMedium`) — and `marks`: the selected source's count, how many the filter lets through, and the one picked out. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
@@ -194,10 +194,12 @@ struct GetSpecViewTool: JSONReadTool {
 struct GetSpectrumTool: JSONReadTool {
     typealias Args = SpecViewerTools.SpectrumArgs
     typealias Output = SpecViewerTools.SpectrumOutput
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "get_spectrum",
-        description: "A Spec Viewer source's values, binned to at most `maxPoints` (default 500, up to 5000) — never more — over `range` [low, high] of its spectral axis or all of it: segment by segment (one per echelle order) while `maxPoints` is at least the number of segments in range, else one list across them by place on the axis, said by `merged: true`. Each bin is the mean of its measured points, with the mean's σ. `units`: \"display\" (the default: the units shown, for the selected source) or \"file\". For numbers to reason with — measurements come from the analyses, which work on the data itself. Never smoothed: the plot's smoothing is the view's (get_spec_view's `smoothing`). Read-only.",
-        schema: #"""
+    /// `get_spectrum`'s, or its twin `get_analysis_spectrum`'s (plan 69 D3).
+    var definition = Self.specDefinition
+    let read: @Sendable (Args) async throws -> Output
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await read(args) }
+
+    static let schema = #"""
         {
           "type": "object",
           "properties": {
@@ -208,9 +210,12 @@ struct GetSpectrumTool: JSONReadTool {
           },
           "additionalProperties": false
         }
-        """#)
-    let read: @Sendable (Args) async throws -> Output
-    func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await read(args) }
+        """#
+
+    static let specDefinition = AIToolDefinition.withStaticSchema(
+        name: "get_spectrum",
+        description: "A Spec Viewer source's values, binned to at most `maxPoints` (default 500, up to 5000) — never more — over `range` [low, high] of its spectral axis or all of it: segment by segment (one per echelle order) while `maxPoints` is at least the number of segments in range, else one list across them by place on the axis, said by `merged: true`. Each bin is the mean of its measured points, with the mean's σ. `units`: \"display\" (the default: the units shown, for the selected source) or \"file\". For numbers to reason with — measurements come from the analyses, which work on the data itself. Never smoothed: the plot's smoothing is the view's (get_spec_view's `smoothing`). Read-only.",
+        schema: schema)
 }
 
 /// `list_line_lists`: the lists Spec Viewer lays over a spectrum.

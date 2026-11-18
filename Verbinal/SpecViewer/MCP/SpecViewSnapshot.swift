@@ -62,11 +62,6 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         var smoothed: String?
         /// What a drag on the plot does: "move", "band" or "line".
         let tool: String
-        /// What the side pane shows: "spectrum" (the source, its marks) or "analyses" (the Inspector).
-        /// Remote Analysis's side pane; nil on Spec Viewer, which has none.
-        let panel: String?
-        /// The Analyses pane's part: "analysis", "result" or "runs" (plan 59 3.1).
-        let analysesPart: String?
         let markFilter: MarkFilter
         /// The line lists drawn, by id; the z they are drawn at; air or vacuum.
         let lineLists: [String]
@@ -148,8 +143,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     let marks: Marks?
 
     @MainActor
-    init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil,
-         panel: RemoteAnalysisModel.DetailPane? = nil, analysesPart: AnalysisInspectorModel.Part? = nil) {
+    init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil) {
         self.onScreen = onScreen
         sources = model.sources.map(Self.source)
         images = model.images.map {
@@ -174,7 +168,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
                           range: d.xRange.map { [$0.lowerBound, $0.upperBound] },
                           fluxRange: d.yRange.map { [$0.lowerBound, $0.upperBound] },
                           band: d.band.map { [$0.lowerBound, $0.upperBound] }, showUncertainty: d.showUncertainty,
-                          tool: model.plotTool.rawValue, panel: panel?.rawValue, analysesPart: analysesPart?.rawValue,
+                          tool: model.plotTool.rawValue,
                           markFilter: MarkFilter(text: d.markFilter.text, kind: d.markFilter.kind.rawValue,
                                                  author: d.markFilter.author.rawValue, active: d.markFilter.isActive),
                           lineLists: d.lineLists, redshift: d.redshift,

@@ -31,12 +31,12 @@ extension AppState {
     }
 
     /// `screen`'s plot as its picture tool draws it (plan 69 D3: twins, one
-    /// drawing): on Remote Analysis, the result on show over it.
-    func picture(of screen: WorkspaceScreen, maxSide: Int) throws -> ViewerPicture {
+    /// drawing), with what its screen draws over it — on Remote Analysis, the
+    /// result on show.
+    func picture(of screen: WorkspaceScreen, maxSide: Int, overlay: SpecPlotOverlay? = nil) throws -> ViewerPicture {
         let model = screen.workspace
         guard let source = model.selected else { throw ToolFailureReason.notOpen("No spectrum is open in \(screen.name)") }
         let marks = self.marks(of: screen).list.shown
-        let overlay = screen.tile == nil ? nil : self.resultOverlay
         // The person's look, always legible: an opaque page, its legend and marks.
         var style = FigureStyle.stored(keys: .spec)
         style.transparent = false

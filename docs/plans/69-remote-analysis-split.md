@@ -325,8 +325,9 @@ reviewed before the next. Behaviour does not change until phase 5; phases 1–4 
        `WorkspaceScreen`, as the view twins do: `get_analysis_spectrum`,
        `annotate_analysis_spectrum`, `list_analysis_spectrum_annotations`,
        `export_analysis_spectrum`.
-       - The export twin proposes the same kind, `export_spectrum`, its payload naming the screen, so
-         the person's permission for exports covers both and the change log reads the same.
+       - The export twin is a proposal of its own kind, applied by the one applier over its screen.
+         The person's permission is by change kind, files on this Mac, which covers both (built so: the
+         draft had one proposal kind with the screen in its payload).
        - The shared mark tools already take a source's file as `target`.
        - Remote Analysis has no Close: Remove from Project is `remove_from_project`. So there is no
          close twin.
@@ -532,3 +533,47 @@ handout.
     the person to decide.
   - Gates: app 2753 (one skipped, as always); kit 591 (one skipped, as always) + 74; iOS builds; the
     manual covers the app.
+- **2026-11-17, phase 7 done:** the tools, as designed above.
+  - **7a, the move (`7aa1563e`):**
+    - the 11 tool files are in `RemoteAnalysis/MCP/`, gathered by `makeRemoteAnalysisTools` and its
+      appliers;
+    - the area is `analysis`;
+    - `add_to_project` takes `source` and `run` (with `product`);
+    - `open_spectrum` opens to look.
+  - **7b, the twins:**
+    - `get_analysis_spectrum`, `annotate_analysis_spectrum`, `list_analysis_spectrum_annotations` and
+      `export_analysis_spectrum`, over the one implementation each takes a screen with.
+    - The shared mark tools work on the screen that shows a spectrum's file, the one on show first:
+      picking out a mark centres that screen and shows it.
+  - **The panes are the twin's own:**
+    - `WorkspaceScreen` is the workspace and the mode, nothing of Remote Analysis's. It moved beside the
+      shared implementation, in Spec Viewer's `MCP/`, which Remote Analysis's twins call.
+    - The one set implementation takes what a screen has beyond its workspace as a checked change
+      (`ScreenChange`). Remote Analysis's twin checks its panes, applies them with the rest and puts
+      them back with it.
+    - `get_analysis_view` and `set_analysis_view` answer the one view with `panel` and `analysesPart`
+      beside it, at the top: they were in `display` until now.
+    - The picture takes its overlay from its caller.
+  - **An argument a set tool's schema does not have is refused** (`NamedArgs`), as a value it does not
+    have is, rather than doing the rest. So `set_spec_view` refuses `panel` as an argument it does not
+    take, and no longer names its twin: naming it was the coupling this phase removed. The phase 5
+    test of that wording changed, marked.
+  - **Refusals name their screen and its tools:** "No spectrum is open in Remote Analysis", "mark the
+    line first (annotate_analysis_spectrum)", "a velocity axis (get_analysis_view's velocityAxes)".
+  - **`get_current_view`** lists the modes from `AppMode`, so Remote Analysis, Remote Compute and
+    Workflows are named. `list_apps` and `describe_app app:` read the catalogue, so they list the
+    `analysis` area by themselves.
+  - **Boundary list:** two files, each with one word, "analyses", in a sentence: open_spectrum's and
+    get_spectrum's descriptions and the image pane's string. Their wording is phase 8's.
+  - **Left as it is, for the person:** the shared implementation and the names both tiles use keep
+    their Spec Viewer names and folder: `SpecViewerModel`, `SpecViewerTools`' argument types and
+    schemas, the make functions in `SpecViewer/MCP/`. Moving them to `SpecWorkspace/` under workspace
+    names is a rename of 124 uses (`SpecViewerModel` 96,
+    `SpecViewerTools` 28).
+  - **Parity document:** the rows for Add to Project, Open as a Source, the panes and the twins.
+  - **Tests:** `AnalysisViewTwinsTests` (values, marks, panes, export on Remote Analysis's own
+    workspace); `SourceKeyToolsTests` holds the new twins to the one rule.
+  - **Gates:** app 2756, none failing, no warning; iOS builds; the manual covers the app; the kit
+    unchanged since phase 6. **The 57 on-screen tests skipped:** the screen locked during the run,
+    and they skipped again when rerun. None of them calls a tool this phase changed, and no view
+    changed. They are to run on an unlocked screen before phase 8 is called done.

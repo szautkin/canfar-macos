@@ -19,5 +19,6 @@ extension AppState {
     func makeRemoteAnalysisAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
         makeSpecProjectAppliers(activity: activity) + makeProjectMemberAppliers(activity: activity)
             + makeComputeEnvAppliers(activity: activity) + makeAnalysisAppliers(activity: activity)
+            + makeAnalysisViewAppliers(activity: activity)
     }
 }
