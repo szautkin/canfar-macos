@@ -16,7 +16,7 @@ enum RecipesFolder {
         .deletingLastPathComponent()
 
     /// The folder, from the repository's root.
-    static let path = "Verbinal/SpecViewer/Analyses"
+    static let path = "Verbinal/RemoteAnalysis"
 
     /// `relative` in it: "Resources/verbinal_analysis/recipes", "tests/fixtures/unit_texts.json".
     static func url(_ relative: String) -> URL {

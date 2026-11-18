@@ -17,8 +17,9 @@ final class ArchitectureBoundaryTests: XCTestCase {
     static let viewerFolders = ["Verbinal/SpecViewer", "Verbinal/SpecWorkspace", "Verbinal/SpectrumCharts"]
 
     /// What is the analyses' and the projects' while it still sits in Spec Viewer's folder: not the viewer.
+    /// Their tools, until they move to Remote Analysis's `MCP/` in phase 7 (the rest moved in phase 6).
     static let analysisSide = try! NSRegularExpression(pattern: #"""
-        ^Verbinal/SpecViewer/(Analyses|Projects)/|^Verbinal/SpecViewer/MCP/(Analysis\w*|AppState\+AnalysisTools|ComputeEnvTools|SuggestAnalysisImagesTool|SpecProjectTools|ProjectMemberTools|DeleteProjectTool)\.swift$
+        ^Verbinal/SpecViewer/MCP/(Analysis\w*|AppState\+AnalysisTools|ComputeEnvTools|SuggestAnalysisImagesTool|SpecProjectTools|ProjectMemberTools|DeleteProjectTool)\.swift$
         """#.trimmingCharacters(in: .whitespacesAndNewlines))
 
     /// The names only Remote Analysis may say: the analyses' and the projects' types and state, a
@@ -42,7 +43,7 @@ final class ArchitectureBoundaryTests: XCTestCase {
         "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "RemoteAnalysisModel", "analysesPart"],
         // "Remote Analysis": open_spectrum's addToProject saying where it adds (phase 5); it moves to add_to_project in phase 7.
         "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["Analysis", "analyses", "analysesPart", "list_analysis_runs"],
-        "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["analyses"],
+        "Verbinal/SpecWorkspace/Views/SpecItemViews.swift": ["analyses"],
     ]
 
     /// Each Swift file under `folder`, by its path from the repository's root, comments left out.
@@ -113,7 +114,7 @@ final class ArchitectureBoundaryTests: XCTestCase {
 
     /// The scan finds what it looks for: the analyses' own files are full of it.
     func testTheScanFindsTheNames() throws {
-        let inspector = Self.root.appendingPathComponent("Verbinal/SpecViewer/Analyses/AnalysisInspector.swift")
+        let inspector = Self.root.appendingPathComponent("Verbinal/RemoteAnalysis/Analyses/AnalysisInspector.swift")
         let text = try String(contentsOf: inspector, encoding: .utf8)
         XCTAssertGreaterThan(Self.remoteAnalysisNames.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 20)
         let tool = "Verbinal/SpecViewer/MCP/AnalysisFormTool.swift", viewer = "Verbinal/SpecViewer/Views/SpecViewerRootView.swift"

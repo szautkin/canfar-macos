@@ -314,6 +314,33 @@ reviewed before the next. Behaviour does not change until phase 5; phases 1–4 
    - `open_spectrum`'s project and product arguments to `add_to_project`;
    - `navigate_to`, `list_apps`, `get_current_view`;
    - screens and presentations named for their tile.
+   - **Design (2026-11-17), before the code:**
+     - **The move.** The analyses' and the projects' 11 tool files go to `RemoteAnalysis/MCP/`. A
+       `makeRemoteAnalysisTools()` and `makeRemoteAnalysisAppliers` beside Spec Viewer's are gathered
+       by the app's registry, as each tile's are. Their area becomes `analysis`, the analyses' own tools
+       too, so `list_apps` and `describe_app app:` list them under Remote Analysis by themselves.
+     - **What phase 5 left an assistant short of** on Remote Analysis's screen, where the person has it:
+       a source's values, its marks (the plot's menu, the Marks list) and Export. Before the split, the
+       one workspace made these reachable. They come back as twins over one implementation taking a
+       `WorkspaceScreen`, as the view twins do: `get_analysis_spectrum`,
+       `annotate_analysis_spectrum`, `list_analysis_spectrum_annotations`,
+       `export_analysis_spectrum`.
+       - The export twin proposes the same kind, `export_spectrum`, its payload naming the screen, so
+         the person's permission for exports covers both and the change log reads the same.
+       - The shared mark tools already take a source's file as `target`.
+       - Remote Analysis has no Close: Remove from Project is `remove_from_project`. So there is no
+         close twin.
+     - **Into a project from Spec Viewer, by the tool the button is:** `add_to_project` takes `source`
+       (a source open in Spec Viewer, with what was said of it and its choice), the Add to Project
+       button's own path through `AppState.addToProject`. It also takes `run` and `product`, Open as a
+       Source (D5). `open_spectrum` loses `addToProject`, `run` and `product`: it opens to look,
+       naming no project and no run.
+     - **The snapshot names no pane:** `get_analysis_view`'s panes are the twin's own, laid beside the
+       one view's answer, and the image twin hands the overlay in. The registration and the snapshot
+       leave the boundary list.
+     - `get_current_view`'s list of modes is made from `AppMode`, so it names Remote Analysis and
+       stays whole. Screens (`AppMode.key`) and presentations (phase 5) are named for their tile
+       already.
 8. **The words:**
    - the manual (en, fr): chapter 17 split in two; COVERAGE.md; mkdocs;
    - the parity document;
@@ -482,3 +509,26 @@ handout.
   - **Gates:** app 2753 (one skipped, as always), with the on-screen tests run on an unlocked screen;
     iOS builds; the manual covers the app; the kit unchanged.
   - **QA:** [handout 71](./71-qa-remote-analysis.md).
+- **2026-11-17, phase 6 done:** the folders, every file moved with `git mv`, no line of code changed.
+  - **`Verbinal/RemoteAnalysis/`:** `Analyses/` (the Swift), `Projects/`, `ViewModels/`
+    (`RemoteAnalysisModel`), and `Resources/verbinal_analysis/` with `tests/` beside it as before, so
+    the tests find the package by the same relative path. The package's README is the tile's, with
+    its folders on top.
+  - **`Verbinal/SpecWorkspace/`:** what both screens use. That is the workspace (`SpecViewerModel` and
+    its extensions, the marks' actions), the sources' models, and the source pane's views, which the
+    shared panes are made of (detail, facts, marks, the SED, export and the figure's factory).
+  - **`Verbinal/SpecViewer/`** keeps its root view, the Cube Viewer's route and its `MCP/` (the
+    analyses' and the projects' tools leave in phase 7). Its README says so.
+  - **Paths:** project.yml (the package's folder resource and the excludes), the kit's
+    `RecipesFolder`, one app test's fixture, and the boundary test. The boundary test's "analysis side
+    in Spec Viewer's folder" is down to the tools.
+  - **The recipes from their new place:**
+    - the app bundles `verbinal_analysis` from it (`AnalysisPackageBundleTests`);
+    - the kit's tests read the recipes, their requirements and fixtures there, and none skipped;
+    - every Python file is a rename, byte for byte.
+    - The run on CANFAR waits for Verbinal: the person's QA has it, and this session's connection to
+      it is down. Handout 72 runs the analyses from this build.
+  - The workspace class keeps its name, `SpecViewerModel`: renaming it is 96 uses in 49 files, for
+    the person to decide.
+  - Gates: app 2753 (one skipped, as always); kit 591 (one skipped, as always) + 74; iOS builds; the
+    manual covers the app.

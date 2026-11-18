@@ -45,7 +45,7 @@ final class ComputeEnvironmentTests: XCTestCase {
     func testAWrongKnownAnswerBlamesWhatItsCaseSaysAsTheRunnerJudgesIt() throws {
         struct Fixture: Decodable { let needs: [String]; let cases: [JSONValue]; let unusable: [String]; let recipesWrong: [String] }
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Verbinal/SpecViewer/Analyses/tests/fixtures/known_answer_blame.json")
+            .appendingPathComponent("Verbinal/RemoteAnalysis/tests/fixtures/known_answer_blame.json")
         let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
         guard case .object(var check) = try JSONDecoder().decode(JSONValue.self, from: Data(Self.liveCheck.utf8)) else {
             return XCTFail("the live check is an object")

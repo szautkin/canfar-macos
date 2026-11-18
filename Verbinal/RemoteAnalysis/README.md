@@ -1,4 +1,18 @@
-# Analyses on CANFAR: `verbinal_analysis`
+# Remote Analysis
+
+The tile (plan 69): projects, and the analyses run on CANFAR, locked until the person signs in. It works
+in a workspace of its own (`Verbinal/SpecWorkspace/`), shows the chart Spec Viewer shows
+(`Verbinal/SpectrumCharts/`), and runs on the person's Remote Compute session.
+
+- `ViewModels/` — `RemoteAnalysisModel`: its workspace, the project session over it, the side pane.
+- `Views/` — the screen, its sheets and dialogs, and Add to Project, which Spec Viewer shows.
+- `Analyses/` — the analyses' Swift: the Inspector, the runs and their results, the CANFAR engine, Get
+  Ready, and the deploying of the package below.
+- `Projects/` — the projects: their store, the session at work over the workspace, their panes.
+- `MCP/` — its tools; the analyses' and the projects' come from Spec Viewer's folder in plan 69 phase 7.
+- `Resources/verbinal_analysis/` and `tests/` — the package, below.
+
+## Analyses on CANFAR: `verbinal_analysis`
 
 The Python package Verbinal deploys to the person's CANFAR home
 (`~/.verbinal/analysis/<version>/`) and runs on their Remote Compute session
@@ -27,7 +41,7 @@ is reported, never a traceback.
 writing bytecode into the bundle:
 
 ```sh
-cd Verbinal/SpecViewer/Analyses && python3 -I -B -m unittest discover -s tests -t tests
+cd Verbinal/RemoteAnalysis && python3 -I -B -m unittest discover -s tests -t tests
 ```
 
 The known answers that need numpy, astropy, specutils and photutils run
