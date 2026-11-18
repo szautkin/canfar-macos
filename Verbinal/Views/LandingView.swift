@@ -119,7 +119,7 @@ struct LandingView: View {
     enum Tile: String, CaseIterable {
         case portal, remoteCompute, storage, remoteAnalysis, search
         case research, fitsViewer, cubeViewer, specViewer, workflows
-        case addons, aiGuide, aiAssistant
+        case aiGuide, aiAssistant, addons
     }
 
     static let tileWidth: CGFloat = 200
@@ -131,12 +131,12 @@ struct LandingView: View {
 
     /// The rows, in order (plan 69 D6). Remote Compute, Remote Analysis, the AI
     /// Guide and the AI Assistant are the Mac's; the AI Guide shows when its
-    /// switch is on (Settings ▸ MCP Clients).
+    /// switch is on (Settings ▸ MCP Clients). Addons is last (the person, 2026-11-18).
     static func rows(aiGuide: Bool) -> [[Tile]] {
         #if os(macOS)
         [[.portal, .remoteCompute, .storage, .remoteAnalysis, .search],
          [.research, .fitsViewer, .cubeViewer, .specViewer, .workflows],
-         [.addons] + (aiGuide ? [.aiGuide] : []) + [.aiAssistant]]
+         (aiGuide ? [.aiGuide] : []) + [.aiAssistant, .addons]]
         #else
         [[.portal, .storage, .search], [.research, .fitsViewer, .cubeViewer, .specViewer, .workflows], [.addons]]
         #endif

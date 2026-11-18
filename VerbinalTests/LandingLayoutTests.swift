@@ -47,5 +47,9 @@ final class LandingLayoutTests: XCTestCase {
         XCTAssertEqual(LandingView.lines(withGuide, columns: 4).map(\.count), [4, 4, 4, 1], "the last line shorter")
         XCTAssertEqual(LandingView.lines(withGuide, columns: 4).flatMap { $0 }, withGuide)
         XCTAssertEqual(LandingView.lines([Int](), columns: 4), [])
+        // Addons is the last tile (the person, 2026-11-18), the AI Guide's shown or not.
+        XCTAssertEqual(tiles.last, .addons)
+        XCTAssertEqual(withGuide.last, .addons)
+        XCTAssertEqual(withGuide.suffix(3), [.aiGuide, .aiAssistant, .addons])
     }
 }

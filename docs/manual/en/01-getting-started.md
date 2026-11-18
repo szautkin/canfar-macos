@@ -58,9 +58,9 @@ Home is where Verbinal opens. Each tile opens a part of the app:
 | **Cube Viewer** | Spectral cubes in 3D. [Chapter 5](05-cube-viewer.md) | — |
 | **Spec Viewer** | Spectra, photometry and SEDs, to look at. [Chapter 17](17-spec-viewer.md) | — |
 | **Workflows** | Step-by-step research protocols. [Chapter 11](11-workflows.md) | — |
-| **Addons** | The Mac App Store, to find Verbinal add-ons | — |
 | **AI Guide** | What every AI assistant is told. [Chapter 13](13-ai-guide.md) | — |
 | **AI Assistant** | The setup that connects an AI assistant. [Chapter 12](12-ai-assistant.md) | — |
+| **Addons** | The Mac App Store, to find Verbinal add-ons | — |
 
 - The tiles are four to a line, in the table's order: three in a narrower window, then two. Home lets
   the window narrow to two tiles' width; any other screen widens it again to the room it needs.

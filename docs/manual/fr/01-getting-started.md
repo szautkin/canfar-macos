@@ -62,9 +62,9 @@ L’accueil est l’écran où Verbinal s’ouvre. Chaque tuile ouvre une partie
 | **Visionneuse Cube** | Les cubes spectraux en 3D. [Chapitre 5](05-cube-viewer.md) | — |
 | **Visionneuse Spec** | Les spectres, la photométrie et les SED, à regarder. [Chapitre 17](17-spec-viewer.md) | — |
 | **Flux de travail** | Des protocoles de recherche pas à pas. [Chapitre 11](11-workflows.md) | — |
-| **Extensions** | Le Mac App Store, pour trouver des extensions de Verbinal | — |
 | **Guide IA** | Ce qui est dit à chaque assistant IA. [Chapitre 13](13-ai-guide.md) | — |
 | **Assistant IA** | La configuration qui connecte un assistant IA. [Chapitre 12](12-ai-assistant.md) | — |
+| **Extensions** | Le Mac App Store, pour trouver des extensions de Verbinal | — |
 
 - Les tuiles sont quatre par ligne, dans l’ordre du tableau : trois dans une fenêtre plus étroite, puis
   deux. L’accueil laisse la fenêtre se réduire à la largeur de deux tuiles ; tout autre écran l’élargit de
