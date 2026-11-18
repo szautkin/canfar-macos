@@ -30,21 +30,19 @@ final class ArchitectureBoundaryTests: XCTestCase {
     /// What each viewer file names of them today (plan 69 phase 0, 2026-11-17). Shrink only: a name
     /// added fails, and so does one no longer said — take it off, so the list says where the work is.
     static let allowed: [String: Set<String>] = [
-        // `projectSession`, `remoteAnalysis`, `RemoteAnalysisModel`: the project and the side pane it already named, at their
-        // new address (phase 4); they leave with the tools' split in phase 7.
-        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["AnalysisInspectorModel", "RemoteAnalysisModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectAddRefusal", "projectSession", "projects", "remoteAnalysis"],
+        // `projectSession`, `RemoteAnalysisModel`: the project and the side pane it already named, at their new address
+        // (phase 4); they leave with the tools' split in phase 7.
+        // `makeAnalysisViewTools`, `set_analysis_view`, "Remote Analysis": the twins registered with the viewer's tools, and
+        // set_spec_view's refusal of a pane naming its twin (phase 5); the registration splits in phase 7.
+        "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift": ["Analysis", "AnalysisInspectorModel", "RemoteAnalysisModel", "analyses", "analysesPart", "analysis", "get_analysis_run", "list_analysis_runs", "makeAnalysisTools", "makeAnalysisViewTools", "makeProjectMemberTools", "makeSpecProjectTools", "projectSession", "projects", "set_analysis_view"],
         "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift": ["makeAnalysisAppliers", "makeProjectMemberAppliers", "makeSpecProjectAppliers"],
-        "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["Analyses", "resultOverlay"],
-        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["analyses", "analysesPart", "analysis", "list_analysis_runs"],
-        // `RemoteAnalysisModel`: the side pane's choice, which `get_spec_view` already said, at its new address (phase 4).
+        "Verbinal/SpecViewer/MCP/SpecImageTool.swift": ["resultOverlay"],
+        // `RemoteAnalysisModel`: the side pane's choice, which the one snapshot says for `get_analysis_view` (phases 4–5);
+        // it splits with the tools in phase 7.
         "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift": ["AnalysisInspectorModel", "RemoteAnalysisModel", "analysesPart"],
-        // `projectSession`: the project it already asked about, at its new address (phase 4); routing stops asking in phase 5.
-        "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift": ["projectSession", "projects"],
+        // "Remote Analysis": open_spectrum's addToProject saying where it adds (phase 5); it moves to add_to_project in phase 7.
+        "Verbinal/SpecViewer/MCP/SpecViewerTools.swift": ["Analysis", "analyses", "analysesPart", "list_analysis_runs"],
         "Verbinal/SpecViewer/Views/SpecItemViews.swift": ["analyses"],
-        // `remoteAnalysis`, `RemoteAnalysisModel`, `SpecProjectSession`, `projectSession`: the Get Ready flag (phase 3), the
-        // side pane and the project (phase 4) the root already named, at their new address; they leave with the root's
-        // analysis and project panes in phase 5.
-        "Verbinal/SpecViewer/Views/SpecViewerRootView.swift": ["Analyses", "Analysis", "AnalysisCodeSheet", "AnalysisExportView", "AnalysisInspector", "CanfarChip", "GetReadySheet", "RemoteAnalysisModel", "SpecProject", "SpecProjectActions", "SpecProjectBar", "SpecProjectListActions", "SpecProjectPane", "SpecProjectSession", "SpecProjectStore", "StorageProjectPlace", "analyses", "analysis", "askToDeleteProject", "getReadyPresented", "newProject", "newProjectPresented", "projectActions", "projectMissing", "projectProblem", "projectSession", "projectTask", "projects", "remoteAnalysis", "resultOverlay"],
     ]
 
     /// Each Swift file under `folder`, by its path from the repository's root, comments left out.

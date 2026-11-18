@@ -60,7 +60,7 @@ final class AnalysisToolsTests: XCTestCase {
             guard case .notOpen = failure else { return XCTFail("\(failure)") }
         }
         let url = try spectrumFile()
-        let opened = await state.specViewer.open(url)
+        let opened = await state.analysisWorkspace.open(url)
         _ = try XCTUnwrap(opened)
 
         // A parameter the analysis does not take, a band it needs: refused by name.
@@ -95,7 +95,7 @@ final class AnalysisToolsTests: XCTestCase {
     /// is asked, alike by the tool, by check_analysis and by the form.
     func testARunThatCanFindNothingIsRefusedBeforeItIsSent() async throws {
         let state = AppState()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let radio = folder.appendingPathComponent("co.csv")
         var text = "frequency [GHz],flux [K],err\n"
         for step in 0...40 { text += "\(230.5 + Double(step) / 1000),\(step == 20 ? 1.2 : 0.01),0.005\n" }
@@ -136,7 +136,7 @@ final class AnalysisToolsTests: XCTestCase {
     /// hold the spectrum — before signing in is asked for.
     func testARunNeedsAnOpenProjectAndNoneIsMadeForIt() async throws {
         let state = AppState()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let normalize = SpectrumAnalyses.normalizeContinuum
         let url = try spectrumFile()
         let opened = await viewer.open(url)
@@ -179,7 +179,7 @@ final class AnalysisToolsTests: XCTestCase {
     /// — it was turned round unsaid.
     func testACheckIsReadyOnlyWhenItsCallWouldRunAndABandRunsLowFirst() async throws {
         let state = AppState()
-        let opened = await state.specViewer.open(try spectrumFile())
+        let opened = await state.analysisWorkspace.open(try spectrumFile())
         _ = try XCTUnwrap(opened)
         let fit = SpectrumAnalyses.fitLineProfile
         let refused = try await state.checkAnalysis(["analysis": .string(fit.id), "band": .array([.int(6550), .int(6575)]),

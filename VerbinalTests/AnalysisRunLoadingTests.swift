@@ -32,7 +32,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
             for step in 0...40 { text += "\(6540 + step),\(step == 20 ? 3 : 1),0.1\n" }
             let url = folder.appendingPathComponent("\(name).csv")
             if !FileManager.default.fileExists(atPath: url.path) { try Data(text.utf8).write(to: url) }
-            _ = await state.specViewer.openItem(url)
+            _ = await state.analysisWorkspace.openItem(url)
         }
         return state
     }
@@ -55,7 +55,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
 
     func testARunComesBackInTheFormAsItRan() async throws {
         let state = try await opened()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let a = viewer.sources[0]
         viewer.selectedID = viewer.sources[1].id
         let loaded = AnalysisRunLoading.load(try run(of: a, in: state), into: state)
@@ -78,17 +78,17 @@ final class AnalysisRunLoadingTests: XCTestCase {
 
     func testASourceNoLongerOpenIsSaid() async throws {
         let state = try await opened()
-        let a = state.specViewer.sources[0]
+        let a = state.analysisWorkspace.sources[0]
         let made = try run(of: a, in: state)
-        state.specViewer.close(a.id)
+        state.analysisWorkspace.close(a.id)
         XCTAssertEqual(AnalysisRunLoading.load(made, into: state)?.missing, ["a.csv"])
     }
 
     func testItsToolCallIsTheFormsRun() async throws {
         let state = try await opened()
-        let a = state.specViewer.sources[0]
+        let a = state.analysisWorkspace.sources[0]
         let made = try run(of: a, in: state)
-        let call = AnalysisRunLoading.toolCall(made, of: fit, in: state.specViewer)
+        let call = AnalysisRunLoading.toolCall(made, of: fit, in: state.analysisWorkspace)
         XCTAssertEqual(call.tool, fit.id)
         XCTAssertEqual(call.arguments["source"], .string(a.identity), "by identity: the one key rule takes it")
         let byTool = try state.analysisSetup(fit, call.arguments)
@@ -104,21 +104,21 @@ final class AnalysisRunLoadingTests: XCTestCase {
     /// its band or what was set; now it says what it is of.
     func testAResultSaysWhatItIsOfAndNamesEachSourcesValue() async throws {
         let state = try await opened()
-        var made = try run(of: state.specViewer.sources[0], in: state)
+        var made = try run(of: state.analysisWorkspace.sources[0], in: state)
         XCTAssertEqual(AnalysisResultOf.band(made.band), "6550–6570 Å")
         XCTAssertEqual(AnalysisResultOf.band(nil), "The whole spectrum")
         XCTAssertEqual(AnalysisResultOf.set(made, fit), "Components 2", "only what differs from its default")
-        XCTAssertEqual(AnalysisResultOf.names(made, in: state.specViewer), ["a.csv · Text table"])
+        XCTAssertEqual(AnalysisResultOf.names(made, in: state.analysisWorkspace), ["a.csv · Text table"])
 
         let velocity = SpectrumAnalyses.radialVelocity
-        let request = AnalysisRequest(analysis: velocity.id, inputs: state.specViewer.sources.map {
+        let request = AnalysisRequest(analysis: velocity.id, inputs: state.analysisWorkspace.sources.map {
             AnalysisInput(identity: $0.identity, name: $0.url.lastPathComponent, choice: $0.chosen, checksum: "sha256:x",
                           facts: $0.url.lastPathComponent == "b.csv" ? SourceFacts(medium: .air) : nil)
         })
         made = AnalysisRun(call: try state.analyses.runner.call(for: request), cacheKey: nil, startedAt: Date(), finishedAt: Date(),
                            envelope: AnalysisEnvelope(analysis: velocity.id, version: velocity.version,
                                                       values: ["rv_2": .init(value: 2.93655, sigma: 0.122352, unit: "km / s")]))
-        let names = AnalysisResultOf.names(made, in: state.specViewer)
+        let names = AnalysisResultOf.names(made, in: state.analysisWorkspace)
         XCTAssertEqual(AnalysisResultView.rows(made, velocity, names: names).first?.label, "Velocity · b.csv · Text table")
         XCTAssertEqual(AnalysisResultView.rows(made, velocity, names: names).first?.said, "2.94 ± 0.12")
         XCTAssertEqual(AnalysisResultOf.said(made, names: names), "b.csv · Text table: In air")
@@ -127,7 +127,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
     /// Plan 59 2.9 (U9): the runs list showed a name and a time only.
     func testARunsRowTellsItsSourceAndOneValueAndOneKeptBeforeStillReads() async throws {
         let state = try await opened()
-        let a = state.specViewer.sources[0]
+        let a = state.analysisWorkspace.sources[0]
         var made = try run(of: a, in: state)
         made = AnalysisRun(call: try state.analyses.runner.call(for: AnalysisRequest(
             analysis: fit.id, inputs: made.inputs, band: made.band, parameters: made.parameters)),
@@ -136,14 +136,14 @@ final class AnalysisRunLoadingTests: XCTestCase {
                                                       values: ["centre_1": .init(value: 6563.0213, sigma: 0.0301, unit: "Angstrom")]))
         let entry = SpecProject.Run(made)
         XCTAssertEqual(entry.telling?.key, "centre_1")
-        XCTAssertEqual(AnalysisRunsSection.told(entry, in: state.specViewer), "a.csv · Text table — Centre 6563.021 ± 0.030 Å")
+        XCTAssertEqual(AnalysisRunsSection.told(entry, in: state.analysisWorkspace), "a.csv · Text table — Centre 6563.021 ± 0.030 Å")
 
         let before = #"{"id": "r0", "analysis": "spec_fit_line_profile", "version": "1.0.0", "engine": "canfar", "finishedAt": "2026-11-11T10:00:00Z", "sources": ["/x/gone.fits"]}"#
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let old = try decoder.decode(SpecProject.Run.self, from: Data(before.utf8))
         XCTAssertNil(old.telling)
-        XCTAssertEqual(AnalysisRunsSection.told(old, in: state.specViewer), "gone.fits", "by its sources alone")
+        XCTAssertEqual(AnalysisRunsSection.told(old, in: state.analysisWorkspace), "gone.fits", "by its sources alone")
     }
 
     /// Plan 59 2.6 (U7): a failed run was in no list, and its line went with
@@ -151,7 +151,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
     /// loads into the form; the Inspector keeps it under Run, with its Details.
     func testAFailedRunIsKeptInSightAndItsRequestLoadsIntoTheForm() async throws {
         let state = try await opened()
-        let a = state.specViewer.sources[0]
+        let a = state.analysisWorkspace.sources[0]
         let failing = FixtureEngine(kind: .canfar, answer: { _ in
             throw AnalysisFailure.failed(code: "recipeFailed", text: "The analysis stopped: ValueError.", details: "Traceback: bad unit")
         })
@@ -172,11 +172,11 @@ final class AnalysisRunLoadingTests: XCTestCase {
 
         let entry = try XCTUnwrap(kept.first)
         XCTAssertEqual(entry.failure, .init(code: "recipeFailed", text: "The analysis stopped: ValueError."))
-        XCTAssertTrue(AnalysisRunsSection.told(entry, in: state.specViewer).contains("failed: The analysis stopped: ValueError."))
+        XCTAssertTrue(AnalysisRunsSection.told(entry, in: state.analysisWorkspace).contains("failed: The analysis stopped: ValueError."))
         XCTAssertEqual(state.failedCall(entry)?.arguments["components"], .int(2), "the tool's call asks it again")
-        state.specViewer.selectedID = state.specViewer.sources[1].id
+        state.analysisWorkspace.selectedID = state.analysisWorkspace.sources[1].id
         XCTAssertEqual(AnalysisRunLoading.load(entry, into: state)?.missing, [])
-        XCTAssertEqual(state.specViewer.selected?.id, a.id)
+        XCTAssertEqual(state.analysisWorkspace.selected?.id, a.id)
         XCTAssertEqual(state.analyses.inspector.parameters(of: fit.id), ["components": .int(2)])
 
         let blocked = FixtureEngine(kind: .canfar, availability: .blocked(.signedOut))
@@ -192,7 +192,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
     /// the source it is of.
     func testTheResultsModelLandsOnTheDataInTheUnitsShown() async throws {
         let state = try await opened()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let a = viewer.sources[0]
         let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: a.identity, name: "a.csv", choice: a.chosen)],
                                       band: .init(lower: 6550, upper: 6570, unit: "Angstrom"))
@@ -224,7 +224,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
     /// is in view; and a figure names it, its sources and its run.
     func testAResultIsOnThePlotOnlyWhileTheAnalysesPaneShows() async throws {
         let state = try await opened()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let a = viewer.sources[0]
         let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: a.identity, name: "a.csv", choice: a.chosen)],
                                       band: .init(lower: 6550, upper: 6570, unit: "Angstrom"))
@@ -261,7 +261,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
     /// Pressed on the result, or called from get_analysis_run: the same run.
     func testAWarningsRemedyPressedOrCalledGivesTheSameRun() async throws {
         let pressed = try await opened(), called = try await opened()
-        let made = try run(of: pressed.specViewer.sources[0], in: pressed)
+        let made = try run(of: pressed.analysisWorkspace.sources[0], in: pressed)
         let remedy = try XCTUnwrap(made.envelope.warnings.first?.remedies?.first)
 
         AnalysisRunLoading.load(made, into: pressed)
@@ -269,9 +269,9 @@ final class AnalysisRunLoadingTests: XCTestCase {
         let byButton = AnalysisInspector.setup(fit, pressed)
 
         let answer = AnalysisTools.Run(made, withSeries: false, record: nil,
-                                       call: AnalysisRunLoading.toolCall(made, of: fit, in: called.specViewer),
-                                       remedies: { AnalysisRemedies.calls($0, for: AnalysisRunLoading.setup(made, of: self.fit, in: called.specViewer),
-                                                                          in: called.specViewer) })
+                                       call: AnalysisRunLoading.toolCall(made, of: fit, in: called.analysisWorkspace),
+                                       remedies: { AnalysisRemedies.calls($0, for: AnalysisRunLoading.setup(made, of: self.fit, in: called.analysisWorkspace),
+                                                                          in: called.analysisWorkspace) })
         let calls = try XCTUnwrap(answer.warnings.first?.remedies.first?.calls)
         XCTAssertEqual(answer.warnings.first?.remedies.first?.text, "Fit 3 components and run again")
         let byTool = try called.analysisSetup(fit, try XCTUnwrap(calls.last).arguments)

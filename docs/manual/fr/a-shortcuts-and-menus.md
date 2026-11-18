@@ -43,10 +43,11 @@ Ils fonctionnent dans la Visionneuse FITS.
 | **Flux de travail** | |
 | **Portail** | ⌘5 |
 | **Stockage** | ⌘6 |
+| **Analyse à distance** | |
 | **Guide IA** | ⌘7 |
 | **Découverte d'images…** | ⌘8 |
 
-Portail et Stockage demandent d’abord de se connecter quand vous ne l’êtes pas.
+Portail, Stockage et Analyse à distance demandent d’abord de se connecter quand vous ne l’êtes pas.
 
 ### Aide
 

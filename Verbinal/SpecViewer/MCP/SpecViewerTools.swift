@@ -111,7 +111,7 @@ enum SpecViewerTools {
     static func open(_ perform: @escaping @Sendable (OpenArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<OpenArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
             name: "open_spectrum",
-            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder), `downloaded_observation_id` (a Research record: its main file, or `file`, any of its files on this Mac by name — list_downloaded_observations `files` — as Research's Open In does), or `fromViewer`: \"fits\" opens the FITS Viewer's table on show (its Open in Spec Viewer button), \"cube\" sends the Cube Viewer's spectrum probe on the cube's spectral axis (its Send to Spec Viewer), or with `mark` (a circle's or box's id, list_cube_annotations) the mean spectrum of the spaxels inside it, blanked ones left out, in the cube's unit (the mark's Send Its Spectrum to Spec Viewer; a cube held in memory only). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), separate flux, wavelength and blaze images (CFHT SPIRou `e` files: each fibre divided by its blaze, the default, and as extracted), 1D images with a wavelength WCS, cubes of one pointing along a spectral axis (JCMT ACSIS: frequency as written, σ from VARIANCE), and CSV or ECSV tables — also an image (a FITS file with a 2D image, not a spectrum: its header's facts) or a photometry table (a band column, flux densities or AB magnitudes: an SED), each a source of the analyses, listed apart in `images` and `photometry` (plan 55 2.10); a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. `run` (a run of the open project, list_analysis_runs) opens the product it kept that is a spectrum — Stack epochs' stack and each epoch, Normalize continuum's normalized spectrum, the spectrum and its continuum — as the person's Open in Spec Viewer does, `product` naming one by its name or file when the run kept several; it says the run that made it (`madeBy`). A file already open is selected, not opened again. While a project is open (list_projects `open`), Spec Viewer shows its members only: a file not in it yet opens only with `addToProject: true`, which adds it — say so to the person; the bar names you as who added it. `medium`, `spectralUnit`, `frame` and `magnitudes` say what the file does not, as set_spectrum_facts does, once it is open. Answers the view, with what was read, every assumption made (a unit the file did not say) and whose each fact is. Live-applied; no proposal.",
+            description: "Open a spectrum in Spec Viewer AND bring the person's window to it. Give `path` (an absolute local path, e.g. from list_local_folder), `downloaded_observation_id` (a Research record: its main file, or `file`, any of its files on this Mac by name — list_downloaded_observations `files` — as Research's Open In does), or `fromViewer`: \"fits\" opens the FITS Viewer's table on show (its Open in Spec Viewer button), \"cube\" sends the Cube Viewer's spectrum probe on the cube's spectral axis (its Send to Spec Viewer), or with `mark` (a circle's or box's id, list_cube_annotations) the mean spectrum of the spaxels inside it, blanked ones left out, in the cube's unit (the mark's Send Its Spectrum to Spec Viewer; a cube held in memory only). Reads FITS tables (HST _x1d, JWST x1d, SDSS), images of rows (CFHT ESPaDOnS), separate flux, wavelength and blaze images (CFHT SPIRou `e` files: each fibre divided by its blaze, the default, and as extracted), 1D images with a wavelength WCS, cubes of one pointing along a spectral axis (JCMT ACSIS: frequency as written, σ from VARIANCE), and CSV or ECSV tables — also an image (a FITS file with a 2D image, not a spectrum: its header's facts) or a photometry table (a band column, flux densities or AB magnitudes: an SED), each a source of the analyses, listed apart in `images` and `photometry` (plan 55 2.10); a file with several spectra (an ESPaDOnS product's four) opens on the first — `choice` picks another by id or name. `run` (a run of the open project, list_analysis_runs) opens the product it kept that is a spectrum — Stack epochs' stack and each epoch, Normalize continuum's normalized spectrum, the spectrum and its continuum — to look at, `product` naming one by its name or file when the run kept several; it says the run that made it (`madeBy`). A file already open is selected, not opened again. Spec Viewer is in no project (plan 69): `addToProject: true` also adds the file to the project open in Remote Analysis, as Spec Viewer's Add to Project does — say so to the person; its bar names you as who added it (add_to_project does the same by `path`). `medium`, `spectralUnit`, `frame` and `magnitudes` say what the file does not, as set_spectrum_facts does, once it is open. Answers the view, with what was read, every assumption made (a unit the file did not say) and whose each fact is. Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",
@@ -122,7 +122,7 @@ enum SpecViewerTools {
                 "fromViewer": { "type": "string", "enum": ["fits", "cube"], "description": "The FITS Viewer's table on show, or the Cube Viewer's spectrum probe." },
                 "mark": { "type": "string", "description": "With fromViewer \"cube\": a circle or box mark's id; its region's mean spectrum is sent." },
                 "choice": { "type": "string", "description": "Which of the file's spectra to show, by id or name (e.g. \"UnNormalized\")." },
-                "addToProject": { "type": "boolean", "description": "With a project open: add the file to it. Without it, a file not in the project is refused." },
+                "addToProject": { "type": "boolean", "description": "Also add the file to the project open in Remote Analysis; refused with none open." },
                 "run": { "type": "string", "description": "A run of the open project, by its id: opens its product that is a spectrum." },
                 "product": { "type": "string", "description": "With `run`: which product, by its name (\"table\") or its file's." },
                 \#(SetSpectrumFactsTool.factsSchema)
@@ -132,15 +132,9 @@ enum SpecViewerTools {
             """#), perform: perform)
     }
 
-    static func get(_ snapshot: @escaping @Sendable () async -> SpecViewSnapshot) -> GetSpecViewTool {
-        GetSpecViewTool(snapshot: snapshot)
-    }
-
-    static func set(_ perform: @escaping @Sendable (SetArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<SetArgs, SpecViewSnapshot> {
-        LiveViewTool(definition: .withStaticSchema(
-            name: "set_spec_view",
-            description: "Steer Spec Viewer as the person does — every control over and on its plot. All optional: `source` selects a source; `choice` shows another of its spectra; `spectralUnit` (Å, nm, µm, cm-1, GHz, MHz, keV… or \"file\") and `fluxUnit` (Jy, mJy, erg s⁻¹ cm⁻² Å⁻¹, AB mag… — one the flux converts to — or \"file\") change only what is shown, never the data; `range` [low, high] shows that stretch of the spectral axis in the shown unit, `fit` all of it; `fluxRange` [low, high] fixes the flux shown, `autoFlux` gives it back; `band` [low, high] selects a band (the ⌘-drag), `clearBand` clears it; `showUncertainty` the ±1σ band; `smooth` what the plot draws smoothed, for the eye — \"none\", \"hanning\" (¼ ½ ¼), \"boxcar3\", \"boxcar5\" or \"boxcar9\" (channels), \"gaussian2\", \"gaussian3\", \"gaussian5\" or \"gaussian10\" (FWHM in channels): the cursor's σ is the smoothed one's, and runs, the data exported and get_spectrum take the spectrum as read; `zoom` \"in\" or \"out\" around the middle of the view (the toolbar's magnifiers, ⌘+ and ⌘−); `tool` what a drag on the plot does for the person — \"move\", \"band\" (Select Band) or \"line\" (Mark Line); `panel` what the side pane shows — \"spectrum\" (the source and its marks), \"analyses\" (the Inspector) or \"project\" (the project open: its title, notes and where it is kept), and `analysesPart` which of its parts: \"analysis\" (the analyses, the chosen one's form, Run at its foot), \"result\" (the result on show) or \"runs\" (the project's runs); `markFilter` the Marks list's search the person sees — `text` (words of a label or a place), `kind`, `author` — and the plot shows the rest faint, `clearMarkFilter` clears it; `stepMark` \"next\" or \"previous\" picks out the next mark the filter lets through along the axis and brings it into view (the list's ‹ ›); `lineLists` the line lists laid over the spectrum by id (list_line_lists; [] hides them), `redshift` the z they are drawn at, `lineMedium` \"air\", \"vacuum\" or \"file\" (the spectrum's, else vacuum). `reveal` brings the window to Spec Viewer. Answers the view, with the marks' count. Live-applied; no proposal.",
-            schema: #"""
+    /// `set_spec_view`'s properties, with `more` — another screen's own, its twin's (plan 69 D3): one schema.
+    static func setSchema(more: String = "") -> String {
+        #"""
             {
               "type": "object",
               "properties": {
@@ -158,8 +152,7 @@ enum SpecViewerTools {
                 "smooth": { "type": "string", "enum": ["none", "hanning", "boxcar3", "boxcar5", "boxcar9", "gaussian2", "gaussian3", "gaussian5", "gaussian10"] },
                 "zoom": { "type": "string", "enum": ["in", "out"] },
                 "tool": { "type": "string", "enum": ["move", "band", "line"] },
-                "panel": { "type": "string", "enum": ["spectrum", "analyses", "project"] },
-                "analysesPart": { "type": "string", "enum": ["analysis", "result", "runs"] },
+                \#(more)
                 \#(markFilterSchema),
                 "clearMarkFilter": { "type": "boolean" },
                 "stepMark": { "type": "string", "enum": ["next", "previous"] },
@@ -171,8 +164,13 @@ enum SpecViewerTools {
               },
               "additionalProperties": false
             }
-            """#), perform: perform)
+            """#
     }
+
+    static let setDefinition = AIToolDefinition.withStaticSchema(
+        name: "set_spec_view",
+        description: "Steer Spec Viewer as the person does — every control over and on its plot. All optional: `source` selects a source; `choice` shows another of its spectra; `spectralUnit` (Å, nm, µm, cm-1, GHz, MHz, keV… or \"file\") and `fluxUnit` (Jy, mJy, erg s⁻¹ cm⁻² Å⁻¹, AB mag… — one the flux converts to — or \"file\") change only what is shown, never the data; `range` [low, high] shows that stretch of the spectral axis in the shown unit, `fit` all of it; `fluxRange` [low, high] fixes the flux shown, `autoFlux` gives it back; `band` [low, high] selects a band (the ⌘-drag), `clearBand` clears it; `showUncertainty` the ±1σ band; `smooth` what the plot draws smoothed, for the eye — \"none\", \"hanning\" (¼ ½ ¼), \"boxcar3\", \"boxcar5\" or \"boxcar9\" (channels), \"gaussian2\", \"gaussian3\", \"gaussian5\" or \"gaussian10\" (FWHM in channels): the cursor's σ is the smoothed one's, and runs, the data exported and get_spectrum take the spectrum as read; `zoom` \"in\" or \"out\" around the middle of the view (the toolbar's magnifiers, ⌘+ and ⌘−); `tool` what a drag on the plot does for the person — \"move\", \"band\" (Select Band) or \"line\" (Mark Line); `markFilter` the Marks list's search the person sees — `text` (words of a label or a place), `kind`, `author` — and the plot shows the rest faint, `clearMarkFilter` clears it; `stepMark` \"next\" or \"previous\" picks out the next mark the filter lets through along the axis and brings it into view (the list's ‹ ›); `lineLists` the line lists laid over the spectrum by id (list_line_lists; [] hides them), `redshift` the z they are drawn at, `lineMedium` \"air\", \"vacuum\" or \"file\" (the spectrum's, else vacuum). `reveal` brings the window to Spec Viewer. Answers the view, with the marks' count. Live-applied; no proposal.",
+        schema: setSchema())
 
     static func close(_ perform: @escaping @Sendable (SourceArgs) async -> Result<SpecViewSnapshot, ToolFailureReason>) -> LiveViewTool<SourceArgs, SpecViewSnapshot> {
         LiveViewTool(definition: .withStaticSchema(
@@ -191,12 +189,15 @@ enum SpecViewerTools {
 /// `get_spec_view`: what Spec Viewer shows.
 struct GetSpecViewTool: JSONReadTool {
     typealias Args = EmptyArgs
-    let definition = AIToolDefinition.withStaticSchema(
+    /// `get_spec_view`'s, or its twin `get_analysis_view`'s (plan 69 D3).
+    let definition: AIToolDefinition
+    let snapshot: @Sendable () async -> SpecViewSnapshot
+    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> SpecViewSnapshot { await snapshot() }
+
+    static let specDefinition = AIToolDefinition.withStaticSchema(
         name: "get_spec_view",
         description: "What Spec Viewer shows: whether it is on screen, the images open (`images`: each one's header facts — size, object, filter, time, exposure, centre, pixel scale) and the photometry tables (`photometry`: each band's point and σ), `selected` and `selectedKind` (spectrum, image or photometry), the spectra open (`sources`, each with its choices, how it was read, its units, size, range, air or vacuum, a velocity correction already applied, and every assumption made), the one selected, and the display — units, the range and flux range shown, the band selected, the ±1σ band, the smoothing the plot is drawn with (`smoothing`, `smoothed`), what a drag on the plot does (`tool`), the Marks list's filter, and the line lists drawn (`lineLists`, `redshift`, `lineMedium`) — and `marks`: the selected source's count, how many the filter lets through, and the one picked out. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
-    let snapshot: @Sendable () async -> SpecViewSnapshot
-    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> SpecViewSnapshot { await snapshot() }
 }
 
 /// `get_spectrum`: a source's values, binned.

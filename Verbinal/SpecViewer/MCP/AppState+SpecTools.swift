@@ -15,16 +15,22 @@ extension AppState {
          makeSetSpectrumFactsTool(),
          ExportSpectrumTool(), makeListLineListsTool(), makeGetSpecImageTool()] + makeSpecMarkTools() + makeSpecProjectTools()
             + makeProjectMemberTools()
-            + makeComputeEnvTools() + makeAnalysisTools()
+            + makeComputeEnvTools() + makeAnalysisTools() + makeAnalysisViewTools()
     }
 
-    func specSnapshot() -> SpecViewSnapshot {
-        SpecViewSnapshot(specViewer, onScreen: currentMode == .specViewer, marks: specMarks, panel: remoteAnalysis.detailPane,
-                         analysesPart: analyses.inspector.part)
+    func specSnapshot() -> SpecViewSnapshot { snapshot(of: specScreen) }
+
+    /// What `screen` shows, as its view tool answers (plan 69: one answer for
+    /// both screens) — its panes when it has them.
+    func snapshot(of screen: WorkspaceScreen) -> SpecViewSnapshot {
+        SpecViewSnapshot(screen.workspace, onScreen: currentMode == screen.mode, marks: marks(of: screen),
+                         panel: screen.tile?.detailPane, analysesPart: screen.tile == nil ? nil : analyses.inspector.part)
     }
 
     /// The marks' actions, for an assistant: no undo — the person's ⌘Z is theirs.
-    var specMarks: SpecMarkActions { SpecMarkActions(marks: marks, viewer: specViewer) }
+    var specMarks: SpecMarkActions { marks(of: specScreen) }
+
+    func marks(of screen: WorkspaceScreen) -> SpecMarkActions { SpecMarkActions(marks: marks, viewer: screen.workspace) }
 
     func logSpec(_ tool: String, _ summary: String) {
         agentsService.activityStore.append(.live(kind: tool, summary: summary, origin: .external(clientID: tool)))
@@ -50,36 +56,44 @@ extension AppState {
             do throws(SourceFacts.Problem) { said = try SourceFacts().changing(args.facts.changes) } catch {
                 return .failure(.invalidArgument(error.english))
             }
-            let wasOpen = await MainActor.run { self.specViewer.isOpen(url) }
-            if let refused = await MainActor.run(body: { self.projectAddRefusal(url.lastPathComponent, open: wasOpen, add: args.addToProject) }) {
-                return .failure(refused)
-            }
             await MainActor.run { self.navigateTo(.specViewer) }
             if let refused = await self.readRefusal(url, said: said) { return .failure(refused) }
             guard let item = await self.specViewer.openItem(url, said: said, by: .assistant) else {
                 let why = await MainActor.run { self.specViewer.document.state.problem?.message }
                 return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
             }
-            if !wasOpen { await MainActor.run { self.saidAdded(item.id, url.lastPathComponent) } }
             // A file open already keeps its facts until said: say them now. One said of the wrong kind is refused, it open.
             if !args.facts.isEmpty, let problem = await MainActor.run(body: { self.sayFacts(args.facts, of: item.id) }) {
                 return .failure(problem)
             }
-            guard case .spectrum(let source) = item else {
-                // An image or photometry (plan 55 2.10): listed beside the spectra.
-                return await MainActor.run {
-                    self.logSpec("open_spectrum", "Opened \(url.lastPathComponent) in Spec Viewer, as \(item.kind.said.one)")
-                    return .success(self.specSnapshot())
+            if case .spectrum(let source) = item, let choice = args.choice {
+                let unknown: ToolFailureReason? = await MainActor.run {
+                    guard let match = Self.choice(choice, in: source) else {
+                        return .invalidArgument("No spectrum “\(choice)” in \(url.lastPathComponent): \(source.choices.map(\.name).joined(separator: ", "))")
+                    }
+                    self.specViewer.choose(match, of: source.id)
+                    return nil
+                }
+                if let unknown { return .failure(unknown) }
+            }
+            // Into Remote Analysis's project too — the file, what was said of it, the spectrum chosen — as Spec
+            // Viewer's Add to Project (plan 69); one in it already stays.
+            if args.addToProject == true, let file = await MainActor.run(body: { self.specViewer.sourceFile(item.id) }),
+               await MainActor.run(body: { !self.projectSession.workspace.isOpen(url) }) {
+                do throws(AddToProjectRefusal) {
+                    let added = try await self.addToProject(file, by: .assistant)
+                    await MainActor.run { self.saidAdded(added.id, url.lastPathComponent) }
+                } catch {
+                    return .failure(.invalidArgument(error.message))
                 }
             }
             return await MainActor.run {
-                if let choice = args.choice {
-                    guard let match = Self.choice(choice, in: source) else {
-                        return .failure(.invalidArgument("No spectrum “\(choice)” in \(url.lastPathComponent): \(source.choices.map(\.name).joined(separator: ", "))"))
-                    }
-                    self.specViewer.choose(match, of: source.id)
+                // An image or photometry (plan 55 2.10): listed beside the spectra.
+                if case .spectrum = item {
+                    self.logSpec("open_spectrum", "Opened \(url.lastPathComponent) in Spec Viewer")
+                } else {
+                    self.logSpec("open_spectrum", "Opened \(url.lastPathComponent) in Spec Viewer, as \(item.kind.said.one)")
                 }
-                self.logSpec("open_spectrum", "Opened \(url.lastPathComponent) in Spec Viewer")
                 return .success(self.specSnapshot())
             }
         }
@@ -87,21 +101,14 @@ extension AppState {
 
     /// Why `url` would not open, as a tool says it — with the fact that
     /// would open it, when there is one — or nil when it would.
-    func readRefusal(_ url: URL, said: SourceFacts) async -> ToolFailureReason? {
-        guard await MainActor.run(body: { !specViewer.sources.contains { $0.url == url } && !specViewer.photometry.contains { $0.url == url } }),
+    /// `model`: the workspace it would open in — Spec Viewer's, or Remote Analysis's for a project.
+    func readRefusal(_ url: URL, said: SourceFacts, in model: SpecViewerModel? = nil) async -> ToolFailureReason? {
+        let model = model ?? specViewer
+        guard await MainActor.run(body: { !model.sources.contains { $0.url == url } && !model.photometry.contains { $0.url == url } }),
               case .failure(let refused) = await SpecViewerModel.readItem(url, said: said) else { return nil }
         guard refused.remedy?.magnitudes == .ab else { return nil }
         // Its way out first: a tool's message is clipped at 200 characters.
         return .invalidArgument("\(url.lastPathComponent)'s magnitudes do not say their system: call open_spectrum again with magnitudes \"AB\" if the person says they are AB. Vega magnitudes are not taken.")
-    }
-
-    /// Why an assistant's open would not go into the project open: its call
-    /// did not say to add `name` (plan 67 4b decision 3). Nil with no
-    /// project open, or `name` open already.
-    func projectAddRefusal(_ name: String, open: Bool, add: Bool?) -> ToolFailureReason? {
-        guard let project = projectSession.projects.open, !open, add != true else { return nil }
-        // Its way out first: a tool's message is clipped at 200 characters.
-        return .invalidArgument("addToProject true adds \(name) to the project open, “\(project.project.title)”, which it is not in; or close_project first.")
     }
 
     /// The bar says an assistant added `id` to the project open.
@@ -120,8 +127,7 @@ extension AppState {
             guard let tab = fitsTabHost.activeTab, tab.table?.spectrum != nil, let url = tab.fileURL else {
                 return .failure(.notOpen("The FITS Viewer shows no table with a spectrum"))
             }
-            if let refused = projectAddRefusal(url.lastPathComponent, open: specViewer.isOpen(url), add: add) { return .failure(refused) }
-            await openInSpecViewer(url, choiceID: "hdu\(tab.selectedHDUIndex)", asking: false).value
+            await openInSpecViewer(url, choiceID: "hdu\(tab.selectedHDUIndex)").value
             logSpec("open_spectrum", "Opened \(url.lastPathComponent) from the FITS Viewer in Spec Viewer")
         case "cube":
             var mark: Mark?
@@ -132,14 +138,21 @@ extension AppState {
                 }
                 mark = found
             }
-            if let refused = projectAddRefusal("the cube's spectrum", open: false, add: add) { return .failure(refused) }
-            if let why = await sendCubeSpectrumToSpecViewer(mark: mark, asking: false) { return .failure(.notOpen(why)) }
+            if let why = await sendCubeSpectrumToSpecViewer(mark: mark) { return .failure(.notOpen(why)) }
             logSpec("open_spectrum", mark == nil ? "Sent the Cube Viewer's spectrum probe to Spec Viewer"
                     : "Sent a cube region's mean spectrum to Spec Viewer")
         default:
             return .failure(.invalidArgument("fromViewer is \"fits\" or \"cube\""))
         }
-        if let added = specViewer.sources.first(where: { !before.contains($0.id) }) { saidAdded(added.id, added.title) }
+        // Into Remote Analysis's project too, as Spec Viewer's Add to Project (plan 69): the file and the spectrum sent.
+        if add == true, let sent = specViewer.selected, let file = specViewer.sourceFile(sent.id), !before.contains(sent.id) {
+            do throws(AddToProjectRefusal) {
+                let added = try await addToProject(file, by: .assistant)
+                saidAdded(added.id, sent.title)
+            } catch {
+                return .failure(.invalidArgument(error.message))
+            }
+        }
         return .success(specSnapshot())
     }
 
@@ -198,43 +211,57 @@ extension AppState {
         }
     }
 
-    func makeGetSpecViewTool() -> GetSpecViewTool {
-        SpecViewerTools.get { [weak self] in
+    func makeGetSpecViewTool() -> GetSpecViewTool { makeGetView(GetSpecViewTool.specDefinition) { $0.specScreen } }
+
+    func makeSetSpecViewTool() -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
+        makeSetView(SpecViewerTools.setDefinition) { $0.specScreen }
+    }
+
+    /// A view tool of `screen`'s: what it shows (plan 69: twins, one implementation).
+    func makeGetView(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen) -> GetSpecViewTool {
+        GetSpecViewTool(definition: definition) { [weak self] in
             let state = self
-            return await MainActor.run { state?.specSnapshot() ?? SpecViewSnapshot(SpecViewerModel(), onScreen: false) }
+            return await MainActor.run { state.map { $0.snapshot(of: screen($0)) } ?? SpecViewSnapshot(SpecViewerModel(), onScreen: false) }
         }
     }
 
-    func makeSetSpecViewTool() -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
-        SpecViewerTools.set { [weak self] args in
+    /// A view tool of `screen`'s: it steers it as the person does.
+    func makeSetView(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen)
+        -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
+        LiveViewTool(definition: definition) { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            let problem: String? = await MainActor.run {
-                if let problem = self.applySpecView(args) { return problem }
-                if args.reveal == true { self.navigateTo(.specViewer) }
-                self.logSpec("set_spec_view", "Changed Spec Viewer's view")
-                return nil
+            let (problem, steered): (String?, WorkspaceScreen) = await MainActor.run {
+                let steered = screen(self)
+                if let problem = self.applyView(args, on: steered) { return (problem, steered) }
+                if args.reveal == true { self.navigateTo(steered.mode) }
+                self.logSpec(definition.name, "Changed \(steered.name)'s view")
+                return (nil, steered)
             }
             if let problem { return .failure(.invalidArgument(problem)) }
             // Answered once what it changed is drawn: a picture taken straight after shows it (live, 2026-11-14).
-            await self.specViewer.plotDrawn()
-            return await MainActor.run { .success(self.specSnapshot()) }
+            await steered.workspace.plotDrawn()
+            return await MainActor.run { .success(self.snapshot(of: steered)) }
         }
     }
 
-    /// Applies `args` to Spec Viewer, all or nothing (plan 59 3.6, Q8): every
+    /// Applies `args` to `screen`, all or nothing (plan 59 3.6, Q8): every
     /// argument is checked against the state it would meet — the source it
     /// selects, that source's units — and only then does anything change, one
     /// argument group after another. Why not, when a value is not one it has.
-    private func applySpecView(_ args: SpecViewerTools.SetArgs) -> String? {
-        let model = specViewer
-        let tile = remoteAnalysis
+    private func applyView(_ args: SpecViewerTools.SetArgs, on screen: WorkspaceScreen) -> String? {
+        let model = screen.workspace
+        let tile = screen.tile
         var changes: [@MainActor () -> Void] = []
 
         if let text = args.tool {
             guard let tool = SpecPlotTool(rawValue: text) else { return "tool is move, band or line" }
             changes.append { model.plotTool = tool }
         }
-        if let text = args.panel {
+        // The side pane and the Analyses part are Remote Analysis's (plan 69): Spec Viewer has neither.
+        if args.panel != nil || args.analysesPart != nil, tile == nil {
+            return "panel and analysesPart are Remote Analysis's: set_analysis_view steers them"
+        }
+        if let text = args.panel, let tile {
             guard let panel = RemoteAnalysisModel.DetailPane(rawValue: text) else { return "panel is spectrum, analyses or project" }
             if panel == .project, projectSession.projects.open == nil { return "No project is open: the project panel shows the one open" }
             changes.append { tile.detailPane = panel }
@@ -295,8 +322,8 @@ extension AppState {
         var velocityRefused: String?
         if let key = args.velocityFrom {
             guard args.spectralUnit == nil else { return "velocityFrom and spectralUnit each choose the axis: give one" }
-            changes.append { [specMarks] in
-                let lines = specMarks.list.all.filter { $0.kind == .line }
+            changes.append { [screenMarks = marks(of: screen)] in
+                let lines = screenMarks.list.all.filter { $0.kind == .line }
                 let wanted = key.trimmingCharacters(in: .whitespaces)
                 if let mark = lines.first(where: { $0.id == wanted }) ?? lines.first(where: { $0.text.caseInsensitiveCompare(wanted) == .orderedSame }),
                    model.useVelocity(from: mark) { return }
@@ -364,7 +391,7 @@ extension AppState {
         // Every argument holds: apply them, in order. A mark to step to is only
         // known once the source and the filter are what they will be; none, and
         // all is put back as it was.
-        let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, pane: tile.detailPane,
+        let before = (selected: model.selectedID, display: model.display, tool: model.plotTool, pane: tile?.detailPane,
                       chosen: source.chosen, part: analyses.inspector.part)
         changes.forEach { $0() }
         func putBack() {
@@ -372,7 +399,7 @@ extension AppState {
             model.choose(before.chosen, of: source.id)
             model.display = before.display
             model.plotTool = before.tool
-            tile.detailPane = before.pane
+            if let pane = before.pane { tile?.detailPane = pane }
             analyses.inspector.part = before.part
             model.refreshPlot()
         }
@@ -380,7 +407,7 @@ extension AppState {
             putBack()
             return refused
         }
-        if let step = args.stepMark, specMarks.step(forward: step == "next") == nil {
+        if let step = args.stepMark, marks(of: screen).step(forward: step == "next") == nil {
             putBack()
             return model.display.markFilter.isActive || args.markFilter != nil ? "No mark on \(source.title) matches the filter" : "\(source.title) has no marks"
         }
@@ -467,11 +494,6 @@ extension AppState {
                     }
                 }
                 guard let source = named ?? selected else { return .failure(.notOpen("Nothing is open in Spec Viewer")) }
-                // In a project, what is shown is what it holds: taking one out is the project's own act,
-                // as the person's menu there has only Remove from Project (plan 67 D2).
-                if let project = self.projectSession.projects.open {
-                    return .failure(.invalidArgument("\(source.title) is in the project open, “\(project.project.title)”: remove_from_project takes it out, and the person sees who did."))
-                }
                 model.close(source.id)
                 self.logSpec("close_spectrum", "Closed \(source.title) in Spec Viewer")
                 return .success(self.specSnapshot())

@@ -247,6 +247,16 @@
         }
       }
     },
+    "%@ is in the project “%@” already." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ est déjà dans le projet « %2$@ »."
+          }
+        }
+      }
+    },
     "%@ is normalized: its continuum is at 1, and Line moments measures a line on a zero baseline." : {
       "localizations" : {
         "fr" : {
@@ -750,6 +760,36 @@
         }
       }
     },
+    "Add this file to a Remote Analysis project, to run analyses on it: it refers to the file where it is" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter ce fichier à un projet d’Analyse à distance, pour y exécuter des analyses : il désigne le fichier là où il est"
+          }
+        }
+      }
+    },
+    "Add to Project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter au projet"
+          }
+        }
+      }
+    },
+    "Add to “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter à « %@ »"
+          }
+        }
+      }
+    },
     "Add what is open to “%@”?" : {
       "localizations" : {
         "fr" : {
@@ -826,6 +866,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un ordre %lld sans fenêtres de raie peut suivre une raie large : donnez les fenêtres, ou baissez l'ordre."
+          }
+        }
+      }
+    },
+    "Analyse spectra on CANFAR, in projects" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyser des spectres sur CANFAR, en projets"
+          }
+        }
+      }
+    },
+    "Analyses of spectra, images and photometry, run on CANFAR and kept in a project. Start one, or open one made before; add its sources here, or from Spec Viewer with Add to Project." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des analyses de spectres, d’images et de photométrie, exécutées sur CANFAR et gardées dans un projet. Commencez-en un, ou ouvrez-en un fait auparavant ; ajoutez-y ses sources ici, ou depuis Spec Viewer avec Ajouter au projet."
           }
         }
       }
@@ -2230,6 +2290,16 @@
         }
       }
     },
+    "In the project open in Remote Analysis: show it there" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans le projet ouvert dans Analyse à distance : l’y afficher"
+          }
+        }
+      }
+    },
     "In the spectrum's own unit, %@" : {
       "localizations" : {
         "fr" : {
@@ -2256,6 +2326,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans votre stockage, tel que cette version de Verbinal l’a. Chaque exécution vérifie chaque fichier d’après son manifeste."
+          }
+        }
+      }
+    },
+    "In “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans « %@ »"
           }
         }
       }
@@ -2850,6 +2930,16 @@
         }
       }
     },
+    "New Project with It…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau projet avec lui…"
+          }
+        }
+      }
+    },
     "Next-best redshifts" : {
       "localizations" : {
         "fr" : {
@@ -2886,6 +2976,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun projet n’est ouvert"
+          }
+        }
+      }
+    },
+    "No project is open in Remote Analysis." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun projet n’est ouvert dans Analyse à distance."
           }
         }
       }
@@ -3220,6 +3320,16 @@
         }
       }
     },
+    "Open as a Source" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir comme source"
+          }
+        }
+      }
+    },
     "Open in Remote Compute" : {
       "localizations" : {
         "fr" : {
@@ -3240,12 +3350,22 @@
         }
       }
     },
-    "Open or drop a spectrum — a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table — or, for the analyses, an image or photometry." : {
+    "Open or drop a spectrum — a FITS table such as an _x1d, a one-dimensional image, an ESPaDOnS product, or a CSV or ECSV table — an image, or photometry." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrez ou déposez un spectre — une table FITS comme un _x1d, une image à une dimension, un produit ESPaDOnS, ou une table CSV ou ECSV — ou, pour les analyses, une image ou de la photométrie."
+            "value" : "Ouvrez ou déposez un spectre — une table FITS comme un _x1d, une image à une dimension, un produit ESPaDOnS, ou une table CSV ou ECSV — une image, ou de la photométrie."
+          }
+        }
+      }
+    },
+    "Open Project with It" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir un projet avec lui"
           }
         }
       }
@@ -3276,16 +3396,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez d’abord les spectres : Ouvrir… sous les sources."
-          }
-        }
-      }
-    },
-    "Opens a file without a project, to look at it: the analyses need a project" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvre un fichier sans projet, pour le regarder : les analyses demandent un projet"
           }
         }
       }
@@ -3610,12 +3720,32 @@
         }
       }
     },
+    "refused, no reason given" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "refusé, sans raison donnée"
+          }
+        }
+      }
+    },
     "relativistic" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "relativiste"
+          }
+        }
+      }
+    },
+    "Remote Analysis" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyse à distance"
           }
         }
       }

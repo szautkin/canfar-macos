@@ -17,6 +17,7 @@ import VerbinalKit
 /// PNG or PDF; the data as ECSV (astropy) or CSV, in the units shown or the
 /// file's, with a look at what is written.
 struct SpecExportView: View {
+    @Environment(\.controlIDPrefix) private var idPrefix
     let model: SpecViewerModel
     /// The marks shown on the plot (the filter's), and the one picked out.
     let marks: [Mark]
@@ -53,7 +54,7 @@ struct SpecExportView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .pointable("spec.export.what")
+            .pointable("\(idPrefix).export.what")
             regionPicker
             if isFigure { figureControls } else { dataControls }
             if let message {
@@ -93,7 +94,7 @@ struct SpecExportView: View {
                 Text("Around \(MarkSummary.title(mark))").tag(SpecExportRegion.mark(selectedMark))
             }
         }
-        .pointable("spec.export.region")
+        .pointable("\(idPrefix).export.region")
     }
 
     private func stretch(_ range: ClosedRange<Double>) -> String {
@@ -138,12 +139,12 @@ struct SpecExportView: View {
             Text("ECSV — astropy reads its units").tag(SpectrumTable.Format.ecsv.rawValue)
             Text("CSV").tag(SpectrumTable.Format.csv.rawValue)
         }
-        .pointable("spec.export.format")
+        .pointable("\(idPrefix).export.format")
         Picker("Units", selection: $asFile) {
             Text("As shown, \(unitsText(shown: true))").tag(false)
             Text("As the file, \(unitsText(shown: false))").tag(true)
         }
-        .pointable("spec.export.units")
+        .pointable("\(idPrefix).export.units")
         if model.display.smoothing != .none {
             Text("The data are written as read, not smoothed as the plot is.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -161,7 +162,7 @@ struct SpecExportView: View {
             Button("Save…") { saveTable() }
                 .buttonStyle(.borderedProminent)
                 .disabled(tablePreview.isEmpty)
-                .pointable("spec.export.saveData", opens: "Save Spectrum")
+                .pointable("\(idPrefix).export.saveData", opens: "Save Spectrum")
             Spacer()
         }
     }

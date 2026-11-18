@@ -486,7 +486,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertNotNil(ChangeCatalog.toolRule("create_project", permissions: ChangePermissions()))
 
         // Applied: written where the person approved, and said.
-        _ = await state.specViewer.open(try spectrumFile("a.csv"))
+        _ = await state.analysisWorkspace.open(try spectrumFile("a.csv"))
         let applier = try XCTUnwrap(state.makeSpecViewerAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
             .first { $0.kind == "create_project" } as? any ResultReportingApplier)
         let extra = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal(inStorage)))
@@ -509,12 +509,12 @@ final class SpecProjectTests: XCTestCase {
     func testAnAssistantOpensAndClosesAProjectAsThePersonsMenuDoes() async throws {
         let state = AppState()
         let name = "Aa two \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
-        _ = await state.specViewer.open(try spectrumFile("a.csv"))
+        _ = await state.analysisWorkspace.open(try spectrumFile("a.csv"))
         try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         let closed = try await call(state, "close_project", "{}")
         XCTAssertTrue(closed.ok, closed.text)
         XCTAssertTrue(closed.body["open"] == nil, closed.text)
-        XCTAssertTrue(state.specViewer.sources.isEmpty, "its spectra closed with it")
+        XCTAssertTrue(state.analysisWorkspace.sources.isEmpty, "its spectra closed with it")
         let again = try await call(state, "close_project", "{}")
         XCTAssertFalse(again.ok, "nothing open to close")
 
@@ -528,7 +528,8 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(shown["name"] as? String, kept, "asked for as named, found as kept")
         XCTAssertEqual(shown["place"] as? String, "mac")
         XCTAssertEqual(shown["sources"] as? [String], ["a.csv"])
-        XCTAssertEqual(state.currentMode, .specViewer, "shown where the person can see it")
+        // Changed by plan 69: a project is Remote Analysis's, and shown there.
+        XCTAssertEqual(state.currentMode, .remoteAnalysis, "shown where the person can see it")
         state.projectSession.closeProject()
     }
 

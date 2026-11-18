@@ -44,18 +44,24 @@ final class SpecViewerToolsTests: XCTestCase {
     }
 
     /// Plan 59 3.6 (Q8): live, a valid `panel` with a bad `fluxUnit` failed,
-    /// and the panel had changed. Every argument is checked, then all apply.
-    func testSetSpecViewAppliesAllOrNothing() async throws {
+    /// and the panel had changed. Every argument is checked, then all apply —
+    /// on Remote Analysis's twin, whose panes they are since plan 69 (D3);
+    /// Spec Viewer's own refuses a pane, naming it.
+    func testSetViewAppliesAllOrNothing() async throws {
         let state = try await opened()
-        let viewer = state.specViewer
+        let onViewer = try await call(state, "set_spec_view", #"{"panel":"analyses"}"#)
+        XCTAssertFalse(onViewer.ok)
+        XCTAssertTrue(onViewer.text.contains("set_analysis_view"), onViewer.text)
+        _ = await state.analysisWorkspace.open(folder.appendingPathComponent("star.csv"))
+        let viewer = state.analysisWorkspace
         XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum)
-        let refused = try await call(state, "set_spec_view", #"{"panel":"analyses","fluxUnit":"furlongs","range":[5100,5200],"tool":"band"}"#)
+        let refused = try await call(state, "set_analysis_view", #"{"panel":"analyses","fluxUnit":"furlongs","range":[5100,5200],"tool":"band"}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertTrue(refused.text.contains("furlongs"), refused.text)
         XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum, "nothing changed")
         XCTAssertNil(viewer.display.xRange)
         XCTAssertEqual(viewer.plotTool, .move)
-        let applied = try await call(state, "set_spec_view", #"{"panel":"analyses","fluxUnit":"mJy","range":[5100,5200],"tool":"band"}"#)
+        let applied = try await call(state, "set_analysis_view", #"{"panel":"analyses","fluxUnit":"mJy","range":[5100,5200],"tool":"band"}"#)
         XCTAssertTrue(applied.ok, applied.text)
         XCTAssertEqual(state.remoteAnalysis.detailPane, .analyses)
         XCTAssertEqual(viewer.plotTool, .band)
@@ -67,6 +73,11 @@ final class SpecViewerToolsTests: XCTestCase {
         for name in ["open_spectrum", "get_spec_view", "set_spec_view", "get_spectrum", "close_spectrum"] {
             XCTAssertTrue(names.contains(name), name)
             XCTAssertEqual(AIGuideCatalog.categoryID(forTool: name), "spectra", name)
+        }
+        // Remote Analysis's twins, in its own area (plan 69 D3).
+        for name in ["get_analysis_view", "set_analysis_view", "get_analysis_image", "set_analysis_source_facts"] {
+            XCTAssertTrue(names.contains(name), name)
+            XCTAssertEqual(AIGuideCatalog.categoryID(forTool: name), "analysis", name)
         }
     }
 

@@ -17,7 +17,7 @@ struct AnalysisInspector: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let resultPlace = "spec.analyses.result"
+    private static let resultPlace = "analysis.result"
 
     var body: some View {
         let analyses = appState.analyses
@@ -42,7 +42,7 @@ struct AnalysisInspector: View {
             Spacer(minLength: 0)
             Button("Cancel") { model.cancel() }
                 .controlSize(.small)
-                .pointable("spec.analyses.assistantRun.cancel")
+                .pointable("analysis.assistantRun.cancel")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -62,7 +62,7 @@ struct AnalysisInspector: View {
             .labelsHidden()
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .pointable("spec.analyses.part")
+            .pointable("analysis.part")
             Divider()
             switch model.part {
             case .analysis: analysisPart(analyses, model)
@@ -112,7 +112,7 @@ struct AnalysisInspector: View {
         }
         .buttonStyle(ChoiceRowStyle(chosen: true))
         .help("Choose another analysis")
-        .pointable("spec.analyses.chosen")
+        .pointable("analysis.chosen")
     }
 
     @ViewBuilder
@@ -171,7 +171,7 @@ struct AnalysisInspector: View {
                 Text("More analyses run on CANFAR.").foregroundStyle(.secondary)
                 Button("Sign In") { appState.showLoginSheet = true }
                     .buttonStyle(.link)
-                    .pointable("spec.analyses.signIn")
+                    .pointable("analysis.signIn")
             }
             .font(.callout)
         } else if !canfar.isEmpty {
@@ -242,7 +242,7 @@ struct AnalysisInspector: View {
                         }
                         .controlSize(.small)
                         .help("The recipe as it runs, read-only; a run's request, and the run as Python")
-                        .pointable("spec.analyses.showCode")
+                        .pointable("analysis.showCode")
                     }
                 }
                 Text(Analyses.said(descriptor.method)).font(.caption).foregroundStyle(.secondary)
@@ -306,7 +306,7 @@ struct AnalysisInspector: View {
                     AnalysisNotesBlock(notes: cautions.enumerated().map { index, caution in
                         .init(id: "\(index).\(caution.code).\(caution.source ?? "")", text: Analyses.said(caution, analysis: descriptor.id),
                               remedies: caution.remedies)
-                    }, analysis: descriptor.id, place: "spec.analyses.caution") { remedy in
+                    }, analysis: descriptor.id, place: "analysis.caution") { remedy in
                         if AnalysisRemedies.apply(remedy, to: descriptor, in: appState) { run(descriptor) }
                     }
                 }
@@ -319,13 +319,13 @@ struct AnalysisInspector: View {
             if let missing = Self.missing(descriptor, viewer, model, problems, projects: appState.projectSession.projects) ?? refused {
                 Text(missing).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .pointable("spec.analyses.refused")
+                    .pointable("analysis.refused")
             }
             // Plan 67 D3: Run waits for a project; making one is here, opening one is the project menu's.
             if appState.projectSession.projects.open == nil, viewer.selected != nil {
                 Button("New Project…") { appState.remoteAnalysis.newProjectPresented = true }
                     .controlSize(.small)
-                    .pointable("spec.analyses.newProject", opens: "New Project")
+                    .pointable("analysis.inspector.newProject", opens: "New Project")
             }
             switch model.running {
             case .working:
@@ -340,7 +340,7 @@ struct AnalysisInspector: View {
                     }
                 }
                 .font(.callout)
-                .pointable("spec.analyses.progress")
+                .pointable("analysis.progress")
             default:
                 EmptyView()
             }
@@ -357,7 +357,7 @@ struct AnalysisInspector: View {
                             .frame(maxHeight: 160)
                         }
                         .font(.caption)
-                        .pointable("spec.analyses.failure.details")
+                        .pointable("analysis.failure.details")
                     }
                 }
             }
@@ -403,7 +403,7 @@ struct AnalysisInspector: View {
                     }
                     .toggleStyle(.checkbox)
                     .help(source.url.lastPathComponent)
-                    .pointable("spec.analyses.source.\(source.id.uuidString.prefix(8))")
+                    .pointable("analysis.source.\(source.id.uuidString.prefix(8))")
                 }
             }
         }
@@ -443,7 +443,7 @@ struct AnalysisInspector: View {
         let selectButton = Button("Select Band") { viewer.plotTool = .band }
             .controlSize(.small)
             .help("Drag over the plot to select the band, or ⌘-drag with any tool")
-            .pointable("spec.analyses.selectBand")
+            .pointable("analysis.selectBand")
         if descriptor.inputs.band == .required {
             LabeledContent("Band") {
                 if let (band, unit) = selected {
@@ -465,7 +465,7 @@ struct AnalysisInspector: View {
                 .pickerStyle(.segmented)
                 .disabled(selected == nil && !model.usesBand(descriptor))
                 .help(selected == nil ? String(localized: "Select a band on the plot to run on it alone") : "")
-                .pointable("spec.analyses.bandChoice")
+                .pointable("analysis.bandChoice")
                 if let (band, unit) = selected {
                     Text("Selected: \(NumberText.said(band.lowerBound))–\(NumberText.said(band.upperBound)) \(unit.label)")
                         .font(.caption).foregroundStyle(.secondary)
@@ -483,12 +483,12 @@ struct AnalysisInspector: View {
                 // The banner says who is running it, and holds its Cancel.
             } else if model.running.isWorking {
                 Button("Cancel") { model.cancel() }
-                    .pointable("spec.analyses.cancel")
+                    .pointable("analysis.cancel")
             } else {
                 Button("Run") { run(descriptor) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!ready || availability != .ready)
-                    .pointable("spec.analyses.run")
+                    .pointable("analysis.run")
             }
             if descriptor.engine.kind == .canfar {
                 // The image the session runs while there is one — it keeps what it
@@ -506,7 +506,7 @@ struct AnalysisInspector: View {
             if case .blocked(let block) = availability, block != .signedOut {
                 Button("Get Ready…") { appState.remoteAnalysis.getReadyPresented = true }
                     .controlSize(.small)
-                    .pointable("spec.analyses.getReady", opens: "Get Ready for Analyses")
+                    .pointable("analysis.getReady", opens: "Get Ready for Analyses")
             }
         }
     }

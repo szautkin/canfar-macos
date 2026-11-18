@@ -169,7 +169,7 @@ extension AppState {
             for key in keys {
                 let found = try viewer.source(named: key, of: [inputs.data])
                 guard open.contains(where: { $0.id == found.id }) else {
-                    throw ToolFailureReason.unknownTarget("“\(key)” is not one of the sources it takes: get_spec_view lists them.")
+                    throw ToolFailureReason.unknownTarget("“\(key)” is not one of the sources it takes: get_analysis_view lists them.")
                 }
                 ids.append(found.id)
             }

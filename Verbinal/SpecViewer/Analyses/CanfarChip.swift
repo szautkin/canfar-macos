@@ -38,7 +38,7 @@ struct CanfarChip: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .help(help)
-            .pointable("spec.canfar", opens: "Get Ready for Analyses")
+            .pointable("analysis.canfar", opens: "Get Ready for Analyses")
             .task {
                 if !appState.remoteComputeModel.hasRead { await appState.remoteComputeModel.refresh(quiet: true) }
             }

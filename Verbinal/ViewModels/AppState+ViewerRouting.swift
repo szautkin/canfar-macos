@@ -33,24 +33,19 @@ extension AppState {
 
     /// Opens `url` in Spec Viewer and brings it up, showing the spectrum
     /// `choiceID` when the file offers it (a FITS table's `hdu<n>`) — from
-    /// another viewer's button (plan 55 tier 1.5). While a project is open,
-    /// a file not in it yet goes in on the person's word: they are asked
-    /// (plan 67 4b decision 3). `asking` false: an assistant's call said so.
+    /// another viewer's button (plan 55 tier 1.5). Spec Viewer is a viewer,
+    /// in no project: nothing is asked (plan 69). A project takes the file from
+    /// there, by Add to Project.
     #if os(macOS)
     @discardableResult
-    func openInSpecViewer(_ url: URL, choiceID: String? = nil, asking: Bool = true) -> Task<Void, Never> {
+    func openInSpecViewer(_ url: URL, choiceID: String? = nil) -> Task<Void, Never> {
         navigateTo(.specViewer)
         let viewer = specViewer
-        let open: @MainActor () async -> Void = {
+        return Task {
             guard let source = await viewer.open(url), let choiceID,
                   source.choices.contains(where: { $0.id == choiceID }) else { return }
             viewer.choose(choiceID, of: source.id)
         }
-        if asking, projectSession.projects.open != nil, !viewer.isOpen(url) {
-            projectSession.askToAdd(url.lastPathComponent, add: open)
-            return Task {}
-        }
-        return Task { await open() }
     }
     #endif
 
@@ -175,10 +170,6 @@ extension AppState {
         if let viewer { chosen = viewer } else { chosen = await fileViewer(for: url) }
         switch chosen {
         case .spec?:
-            // Into an open project only as open_spectrum's addToProject says (plan 67 4b decision 3).
-            if let project = projectSession.projects.open, !specViewer.isOpen(url) {
-                throw AstronomyOpenError(message: "\(name) is not in the project open, “\(project.project.title)”: open_spectrum with addToProject true adds it; or close_project first.")
-            }
             navigateTo(.specViewer)
             guard await specViewer.openItem(url) != nil else {
                 throw AstronomyOpenError(message: specViewer.document.state.problem?.message

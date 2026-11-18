@@ -59,7 +59,7 @@ final class SpecRunProductTests: XCTestCase {
     private func project(_ state: AppState, in place: SpecProjectPlace = .mac) async throws -> (run: AnalysisRun, path: String) {
         let a = folder.appendingPathComponent("a.csv")
         try Data("wavelength [nm],flux\n656.1,1\n656.2,2\n656.3,1\n".utf8).write(to: a)
-        _ = await state.specViewer.open(a)
+        _ = await state.analysisWorkspace.open(a)
         let name = "Products_\(UUID().uuidString.prefix(6))"
         made.append(name)
         try await state.projectSession.createProject(named: name, in: place, adding: true)
@@ -78,28 +78,26 @@ final class SpecRunProductTests: XCTestCase {
         return (run, path)
     }
 
-    private func opened(_ state: AppState, named name: String) async throws -> SpecSource {
+    private func opened(_ workspace: SpecViewerModel, named name: String) async throws -> SpecSource {
         for _ in 0..<200 {
-            if let source = state.specViewer.sources.first(where: { $0.url.lastPathComponent == name }) { return source }
+            if let source = workspace.sources.first(where: { $0.url.lastPathComponent == name }) { return source }
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("\(name) never opened")
         throw CancellationError()
     }
 
-    /// Open in Spec Viewer: asked first, as any file going into the project
-    /// open; then the stack and each epoch, the stack shown, saying the run
-    /// that made it — to the person and to an assistant alike.
-    func testARunsSpectrumOpensAskedFirstAndSaysTheRunThatMadeIt() async throws {
+    /// Changed by plan 69 D5. Before, Open in Spec Viewer asked first, as any
+    /// file going into the project open. Now Open as a Source puts it in the
+    /// project at once — the person chose it there: the stack and each epoch,
+    /// the stack shown, saying the run that made it, to the person and to an
+    /// assistant alike.
+    func testARunsSpectrumOpensAsASourceAndSaysTheRunThatMadeIt() async throws {
         let state = AppState()
         let (run, path) = try await project(state)
         try await state.openProduct(path, of: run)
-        let pending = try XCTUnwrap(state.projectSession.pendingAdd, "asked first")
-        XCTAssertEqual(pending.name, (path as NSString).lastPathComponent, "the run's product, by its name")
-        XCTAssertNil(state.specViewer.sources.first { $0.url.lastPathComponent == pending.name }, "nothing goes in unasked")
-
-        await state.projectSession.confirm(pending)
-        let source = try await opened(state, named: pending.name)
+        XCTAssertNil(state.projectSession.pendingAdd, "nothing asked")
+        let source = try await opened(state.analysisWorkspace, named: (path as NSString).lastPathComponent)
         XCTAssertEqual(source.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"])
         XCTAssertEqual(source.chosen, "flux", "the stack shown")
         XCTAssertEqual(source.spectrum?.provenance.run?.run, run.id)
@@ -110,7 +108,7 @@ final class SpecRunProductTests: XCTestCase {
         XCTAssertTrue(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources
             .contains { $0.identity == source.identity }, "in the project now")
 
-        let view = try await call(state, "get_spec_view", "{}")
+        let view = try await call(state, "get_analysis_view", "{}")
         let sources = try XCTUnwrap(view.body["sources"] as? [[String: Any]])
         XCTAssertEqual(sources.first { $0["identity"] as? String == source.identity }?["madeBy"] as? String,
                        "Stack epochs, run 20261114-150000-0001, from 1525350i.fits, 1573200i.fits")
@@ -124,27 +122,29 @@ final class SpecRunProductTests: XCTestCase {
         await state.projectSession.projects.refresh()
         let (run, path) = try await project(state, in: .storage)
         try await state.openProduct(path, of: run)
-        await state.projectSession.confirm(try XCTUnwrap(state.projectSession.pendingAdd))
-        let source = try await opened(state, named: (path as NSString).lastPathComponent)
+        let source = try await opened(state.analysisWorkspace, named: (path as NSString).lastPathComponent)
         let entry = try XCTUnwrap(state.projectSession.projects.open?.entry)
         XCTAssertEqual(source.identity, "vos:\(StorageProjectPlace.folder)/\(entry.name)/\(path)")
         XCTAssertEqual(source.choices.count, 3)
     }
 
-    /// An assistant opens it by its run and product, into the project only
-    /// with addToProject; a table of values, an unknown run, no project:
-    /// refused, each saying why.
+    /// An assistant opens it by its run and product — changed by plan 69: in
+    /// Spec Viewer, to look at, and into the project too with addToProject; a
+    /// table of values, an unknown run, no project: refused, each saying why.
     func testAnAssistantOpensARunsSpectrumByItsRunAndProduct() async throws {
         let state = AppState()
         _ = try await project(state)
-        let refused = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001","product":"table"}"#)
-        XCTAssertFalse(refused.ok)
-        XCTAssertTrue(refused.text.contains("addToProject"), refused.text)
+        let looked = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001","product":"table"}"#)
+        XCTAssertTrue(looked.ok, looked.text)
+        let shown = try await self.opened(state.specViewer, named: "20261114-150000-0001_table.ecsv")
+        XCTAssertEqual(shown.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"], "its one spectrum product, named or not")
+        XCTAssertNil(state.analysisWorkspace.sources.first { $0.url.lastPathComponent == "20261114-150000-0001_table.ecsv" },
+                     "looked at, not added")
 
         let opened = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001","addToProject":true}"#)
         XCTAssertTrue(opened.ok, opened.text)
-        let source = try await self.opened(state, named: "20261114-150000-0001_table.ecsv")
-        XCTAssertEqual(source.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"], "its one spectrum product, named or not")
+        let source = try await self.opened(state.analysisWorkspace, named: "20261114-150000-0001_table.ecsv")
+        XCTAssertEqual(source.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"], "added to the project")
 
         let values = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0002","product":"profile","addToProject":true}"#)
         XCTAssertFalse(values.ok)

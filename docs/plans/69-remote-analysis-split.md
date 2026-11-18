@@ -275,6 +275,35 @@ reviewed before the next. Behaviour does not change until phase 5; phases 1–4 
    - Analyses, projects and presentations pointed at it.
    - Spec Viewer's root loses the panes, sheets and project UI; routing into the viewer stops asking.
    - QA handout for plan 69 (see QA).
+   - **Decided with the person (2026-11-17), before the code:**
+     - **A file reaches a project from Spec Viewer.** "Open in Spec Viewer", from any screen, opens the
+       file there and never asks.
+       - The selected source has **Add to Project**: a button in its pane and an item in its row's
+         menu, shown only when signed in, since Remote Analysis is locked.
+       - It adds to the open project. With none open, it lists the projects to open with it, and **New
+         Project with It…**.
+       - The project opens in Remote Analysis, holding the file.
+       - Assistants already do the same with `add_to_project` (by `path`), `open_project` and
+         `create_project`. The button and the tool share one implementation.
+     - **Remote Analysis's Add Source:**
+       - From This Mac… adds at once, as now.
+       - From Research and From Storage take the person there. The file opens in Spec Viewer to be
+         looked at, and Add to Project adds it.
+     - **Delete…** of a source's file was only ever offered in a project, so it stays in Remote
+       Analysis. Spec Viewer's rows keep Close and Show in Finder. (The person said either was fine;
+       adding Delete… to Spec Viewer would be a new feature.)
+     - **The view tools come with the tile, not in phase 7.** The tile's band, source and pane are its
+       own, so an assistant needs `get_analysis_view`, `set_analysis_view` and `get_analysis_image` the
+       day it exists. They are twins over one implementation taking a workspace. `set_spec_view` and
+       `get_spec_view` lose `panel` and `analysesPart` to them.
+     - **Ids:** in Remote Analysis's screen, the shared pieces get the prefix `analysis`. The
+       analyses' and projects' own ids go `spec.analyses.X` → `analysis.X`, `spec.project…` →
+       `analysis.project…`, `spec.newProject…` → `analysis.newProject…`, and `spec.canfar`,
+       `spec.added.…`, `spec.removed.…` and `spec.removeMacCopy` → `analysis.…`.
+       `spec.analyses.newProject` → `analysis.inspector.newProject`, apart from the empty state's.
+     - Steps, compiled between, committed once green: make room → the mode, tile, rows and Go menu → the
+       tile's own workspace → the shared pieces and the two roots → ids → presentations and routing →
+       Add to Project → the view twins → tests → handout 71.
 6. **The folders.**
    - `Verbinal/RemoteAnalysis/…`, `Verbinal/SpecWorkspace/`, `Verbinal/SpectrumCharts/`.
    - project.yml, with the iOS excludes; the Python resource and its tests; `xcodegen generate`.
@@ -402,3 +431,54 @@ handout.
   - **For phase 5:** a file's Delete… also works with no project open (it closes the source). Whether
     Spec Viewer keeps it, without the "other projects" note, is a question for that phase.
   - Gates: app 2751 (one skipped, as always); iOS builds; the kit unchanged.
+- **2026-11-17, phase 5 done:** Remote Analysis, its own tile.
+  - **The tile:**
+    - `AppMode.remoteAnalysis`, locked; `AppMode.toolbarTitle`, which makes ContentView room (661 lines,
+      its ceiling lowered).
+    - The landing rows as data (`LandingView.rows`, `columnCount`: 5 down to 2, each row its own
+      grid); the Go menu; `navigate_to`.
+  - **Its own workspace:** `RemoteAnalysisModel` makes one, named for its tools' refusals
+    (`SpecViewerModel.Names`). `analysisWorkspace` and the project session are over it, so Spec
+    Viewer's workspace is in no project.
+  - **Two roots from shared panes:**
+    - `SpecWorkspace/Views/SpecWorkspacePanes.swift`: the sources list, plot pane, source pane, problem
+      banner and opening.
+    - `SpecViewerRootView<SourceAction>` is a viewer. `RemoteAnalysisRootView` and its sheets
+      (`RemoteAnalysisSheets`) hold the project bar, the panes and every project and analysis dialog.
+    - `controlIDPrefix` in the environment gives each screen its ids. D4's renames are made.
+  - **Add to Project** (`AddToProjectMenu`, given to Spec Viewer by ContentView) and
+    `AppState.addToProject(SpecSourceFile)`: the file, what was said of it and its choice, the one
+    implementation of the button, `add_to_project`, `open_spectrum`'s `addToProject` and Open as a
+    Source (D5).
+  - **Routing never asks:** "Open in Spec Viewer", the Cube Viewer's spectrum and an assistant's open
+    go to Spec Viewer plainly. `close_spectrum` no longer refuses in a project.
+  - **The twins** (area `analysis`, `RemoteAnalysis/MCP/`): `get_analysis_view`, `set_analysis_view`,
+    `get_analysis_image` and `set_analysis_source_facts`, over `WorkspaceScreen`. Remedies name the
+    facts twin. `set_spec_view` and `get_spec_view` lose the panes, and their schema takes the twin's
+    from outside.
+  - **Messages** name the screen they are of: the analyses' and the projects' say Remote Analysis and
+    its tools.
+  - **Strings:** 15 added with their French, 2 no longer said removed, and "refused, no reason given"
+    from the QA fix added too. COVERAGE has a row for the screen and for the Go menu; chapter 17
+    has a note in both languages (its split is phase 8's).
+  - **Boundary list:** six files remain (from eight). Spec Viewer's root and the Cube Viewer's route
+    name nothing of either now. The registration of the twins and `open_spectrum`'s `addToProject`
+    wording are commented, until phase 7.
+  - **Tests:** receivers moved to Remote Analysis's workspace and tools, never an expectation. The
+    decided changes have new expectations, each test saying "Changed by plan 69":
+    - opening from another screen never asks (`SpecProjectMembershipTests`,
+      `SpecProjectOnScreenTests`);
+    - Open as a Source adds at once (`SpecRunProductTests`);
+    - `open_spectrum` opens to look at, `addToProject` also adds;
+    - `close_spectrum` leaves the project;
+    - opening a project shows Remote Analysis;
+    - the create proposal names Remote Analysis.
+    - `SpecTargetSizeTests` checks each screen apart; `SourceKeyToolsTests` holds each screen's tools to
+      the one rule. On-screen project tests host `RemoteAnalysisRootView` itself, as Remote Compute's do.
+  - **Seen once, not explained:** while two analysis tests named a source open only in Spec Viewer,
+    their refusal surfaced as Cocoa error 260 on `…/AgentSessions/` (the test run's support folder)
+    instead. Gone once the tests were addressed; nothing in the analysis tools lets a log write fail a
+    call. To look into if it is seen again.
+  - **Gates:** app 2753 (one skipped, as always), with the on-screen tests run on an unlocked screen;
+    iOS builds; the manual covers the app; the kit unchanged.
+  - **QA:** [handout 71](./71-qa-remote-analysis.md).

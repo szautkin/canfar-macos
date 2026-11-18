@@ -30,7 +30,7 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
     @Bindable var model: Model
     let data: SpecPlotData
     /// The screen's prefix for the plot's id: "spec" makes `spec.plot` (plan 69 D4).
-    let idPrefix: String
+    @Environment(\.controlIDPrefix) private var idPrefix
     /// What the plot is of when the file names no object: the source's title.
     var title: String = ""
     /// The source's marks on its spectral axis (plan 55 tier 1.4).

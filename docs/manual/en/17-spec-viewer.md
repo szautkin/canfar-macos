@@ -60,6 +60,11 @@ and **Source** says so. **Spectrum** chooses which one is shown.
 
 ## Projects
 
+> **Remote Analysis.** Projects and the analyses are in **Remote Analysis**, a tile of their own on
+> the home screen, locked until you sign in. Spec Viewer is for looking: a file you look at there goes
+> into a project with **Add to Project**, in its Source pane or its row's menu. Remote Analysis shows a
+> project's sources as Spec Viewer shows its own; what follows describes its screen.
+
 A project keeps spectra worked on together — images and photometry tables too — and how they are
 shown: their units, the line lists and z, and the one selected. It saves itself as you change them. It
 refers to each file where it is: nothing is moved or copied into it, and taking a file out of it never
@@ -247,6 +252,11 @@ FITS and Cube viewers do:
 When you keep your results in CANFAR storage, exports go there too (Settings ▸ Storage).
 
 ## Analyses
+
+> **Remote Analysis.** Projects and the analyses are in **Remote Analysis**, a tile of their own on
+> the home screen, locked until you sign in. Spec Viewer is for looking: a file you look at there goes
+> into a project with **Add to Project**, in its Source pane or its row's menu. Remote Analysis shows a
+> project's sources as Spec Viewer shows its own; what follows describes its screen.
 
 An analysis measures something from the spectra open, and says how far to trust it. Each runs on
 CANFAR: Verbinal's analysis code, on the compute image you choose, in your compute session and on your

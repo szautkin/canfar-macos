@@ -94,163 +94,195 @@ struct LandingView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Adaptive column count, clamped to [3, 5] by available width —
-            // mirrors Windows 1.3.0's UpdateTileColumns. Each tile is 200pt
-            // wide with 20pt gutters; the clamp also covers the first layout
-            // pass, where the measured width can still be 0.
-            let tileColumnCount = min(5, max(3, Int((availableWidth + 20) / (200 + 20))))
-            let tileColumns = Array(
-                repeating: GridItem(.fixed(200), spacing: 20),
-                count: tileColumnCount
-            )
-
-            LazyVGrid(columns: tileColumns, spacing: 20) {
-                // As on Verbinal for Windows: the account's own screens first
-                // (Portal, Remote Compute, Storage — locked until sign-in; a
-                // tap remembers the destination and opens the login sheet),
-                // then the archive, the viewers, the notebook and workflows,
-                // and the AI Guide and AI Assistant last.
-                LandingTile(
-                    icon: "desktopcomputer",
-                    fallbackIcon: "display",
-                    title: "Portal",
-                    subtitle: "Manage sessions & data",
-                    locked: !appState.isAuthenticated
-                ) {
-                    navigateOrPromptLogin(.portal)
-                }
-                .pointable("home.portal")
-
-                #if os(macOS)
-                // Remote Compute — the compute session an assistant's run_code
-                // uses, its runs, and a box to run code yourself. Needs the
-                // CADC session, like Portal and Storage.
-                LandingTile(
-                    icon: "cpu",
-                    fallbackIcon: "cpu",
-                    title: "Remote Compute",
-                    subtitle: "Run code on your CANFAR session",
-                    locked: !appState.isAuthenticated
-                ) {
-                    navigateOrPromptLogin(.remoteCompute)
-                }
-                .pointable("home.remoteCompute")
-                #endif
-
-                LandingTile(
-                    icon: "externaldrive.fill",
-                    fallbackIcon: "externaldrive.fill",
-                    title: "Storage",
-                    subtitle: "Browse VOSpace files",
-                    locked: !appState.isAuthenticated
-                ) {
-                    navigateOrPromptLogin(.storage)
-                }
-                .pointable("home.storage")
-
-                LandingTile(
-                    icon: "scope",
-                    fallbackIcon: "magnifyingglass.circle.fill",
-                    title: "Search",
-                    subtitle: "Explore the CADC archive"
-                ) {
-                    appState.navigateTo(.search)
-                }
-                .pointable("home.search")
-
-                LandingTile(
-                    icon: "tray.full.fill",
-                    fallbackIcon: "tray.full.fill",
-                    title: "Research",
-                    subtitle: "Downloaded observations"
-                ) {
-                    appState.navigateTo(.research)
-                }
-                .pointable("home.research")
-
-                LandingTile(
-                    icon: "star.circle.fill",
-                    fallbackIcon: "star.circle.fill",
-                    title: "FITS Viewer",
-                    subtitle: "View astronomical images"
-                ) {
-                    appState.navigateTo(.fitsViewer)
-                }
-                .pointable("home.fitsViewer")
-
-                LandingTile(
-                    icon: "cube.transparent.fill",
-                    fallbackIcon: "cube.fill",
-                    title: "Cube Viewer",
-                    subtitle: "Explore 3D spectral cubes"
-                ) {
-                    appState.navigateTo(.cubeViewer)
-                }
-                .pointable("home.cubeViewer")
-
-                LandingTile(
-                    icon: "chart.xyaxis.line",
-                    fallbackIcon: "waveform.path.ecg",
-                    title: "Spec Viewer",
-                    subtitle: "Spectra, photometry & SEDs"
-                ) {
-                    appState.navigateTo(.specViewer)
-                }
-                .pointable("home.specViewer")
-
-                // The addon slot, where Windows has its Notebook tile.
-                //  - Installed first-party addons get their own tile (e.g.
-                //    Notebook when Verbinal Pi is present).
-                //  - With no addons installed, we show a single generic
-                //    "Addons" placeholder that sends the user to the App Store
-                //    catalog — avoids the graveyard-grid UX where every
-                //    unknown addon claims its own dim tile.
-                addonSlot
-
-                LandingTile(
-                    icon: "checklist",
-                    fallbackIcon: "checklist",
-                    title: "Workflows",
-                    subtitle: "Follow reusable research protocols"
-                ) {
-                    appState.navigateTo(.workflows)
-                }
-                .pointable("home.workflows")
-
-                #if os(macOS)
-                // AI Guide — inspect/re-tune the MCP tool surface the agent
-                // sees, and author custom instruction tools. macOS-only: the
-                // MCP server (and its tools) exist only on the desktop build.
-                // Hidden when the user turns it off in Settings ▸ MCP Clients.
-                if showAIGuideTile {
-                    LandingTile(
-                        icon: "wand.and.stars",
-                        fallbackIcon: "sparkles",
-                        title: "AI Guide",
-                        subtitle: "Tune the agent's tools"
-                    ) {
-                        appState.navigateTo(.aiGuide)
+            // The tiles in rows (plan 69 D6): the account's screens — locked
+            // until sign-in; a tap remembers the destination and opens the
+            // login sheet — then the archive and the viewers, then the addons
+            // and the assistant. Each row starts a line of its own and wraps
+            // within itself; the columns follow the width, from five down to two.
+            let columns = Array(repeating: GridItem(.fixed(Self.tileWidth), spacing: Self.gutter),
+                                count: Self.columnCount(availableWidth))
+            VStack(spacing: Self.gutter) {
+                ForEach(Self.rows(aiGuide: showAIGuideTile), id: \.self) { row in
+                    LazyVGrid(columns: columns, spacing: Self.gutter) {
+                        ForEach(row, id: \.self) { tile($0) }
                     }
-                    .pointable("home.aiGuide")
                 }
-
-                // AI Assistant — the newcomer-framed entry point to the MCP
-                // setup wizard. Always shown (macOS-only); distinct from the
-                // AI Guide tile, which presumes the agent is already connected.
-                // Opening it presents the guided "Connect your AI agent" sheet.
-                LandingTile(
-                    icon: "robot",
-                    fallbackIcon: "sparkles",
-                    title: "AI Assistant",
-                    subtitle: "Connect Claude to drive Verbinal"
-                ) {
-                    appState.activeSheet = .mcpSetupWizard
-                }
-                .pointable("home.aiAssistant")
-                #endif
             }
 
             Spacer()
+        }
+    }
+
+    // MARK: - The tiles
+
+    /// A tile on the launchpad, by what it opens.
+    enum Tile: String, CaseIterable {
+        case portal, remoteCompute, storage, remoteAnalysis, search
+        case research, fitsViewer, cubeViewer, specViewer, workflows
+        case addons, aiGuide, aiAssistant
+    }
+
+    static let tileWidth: CGFloat = 200
+    static let gutter: CGFloat = 20
+
+    /// The rows, in order (plan 69 D6). Remote Compute, Remote Analysis, the AI
+    /// Guide and the AI Assistant are the Mac's; the AI Guide shows when its
+    /// switch is on (Settings ▸ MCP Clients).
+    static func rows(aiGuide: Bool) -> [[Tile]] {
+        #if os(macOS)
+        [[.portal, .remoteCompute, .storage, .remoteAnalysis, .search],
+         [.research, .fitsViewer, .cubeViewer, .specViewer, .workflows],
+         [.addons] + (aiGuide ? [.aiGuide] : []) + [.aiAssistant]]
+        #else
+        [[.portal, .storage, .search], [.research, .fitsViewer, .cubeViewer, .specViewer, .workflows], [.addons]]
+        #endif
+    }
+
+    /// Columns for `width`: as many 200-point tiles with their gutters as fit,
+    /// from five down to two — the first layout pass, where the width can
+    /// still be 0, takes two.
+    static func columnCount(_ width: CGFloat) -> Int {
+        min(5, max(2, Int((width + gutter) / (tileWidth + gutter))))
+    }
+
+    @ViewBuilder
+    private func tile(_ tile: Tile) -> some View {
+        switch tile {
+        case .portal:
+            LandingTile(
+                icon: "desktopcomputer",
+                fallbackIcon: "display",
+                title: "Portal",
+                subtitle: "Manage sessions & data",
+                locked: !appState.isAuthenticated
+            ) {
+                navigateOrPromptLogin(.portal)
+            }
+            .pointable("home.portal")
+        case .remoteCompute:
+            #if os(macOS)
+            LandingTile(
+                icon: "cpu",
+                fallbackIcon: "cpu",
+                title: "Remote Compute",
+                subtitle: "Run code on your CANFAR session",
+                locked: !appState.isAuthenticated
+            ) {
+                navigateOrPromptLogin(.remoteCompute)
+            }
+            .pointable("home.remoteCompute")
+            #endif
+        case .storage:
+            LandingTile(
+                icon: "externaldrive.fill",
+                fallbackIcon: "externaldrive.fill",
+                title: "Storage",
+                subtitle: "Browse VOSpace files",
+                locked: !appState.isAuthenticated
+            ) {
+                navigateOrPromptLogin(.storage)
+            }
+            .pointable("home.storage")
+        case .remoteAnalysis:
+            #if os(macOS)
+            // The analyses and their projects, run on CANFAR (plan 69): it needs the CADC session.
+            LandingTile(
+                icon: "function",
+                fallbackIcon: "sum",
+                title: "Remote Analysis",
+                subtitle: "Analyse spectra on CANFAR, in projects",
+                locked: !appState.isAuthenticated
+            ) {
+                navigateOrPromptLogin(.remoteAnalysis)
+            }
+            .pointable("home.remoteAnalysis")
+            #endif
+        case .search:
+            LandingTile(
+                icon: "scope",
+                fallbackIcon: "magnifyingglass.circle.fill",
+                title: "Search",
+                subtitle: "Explore the CADC archive"
+            ) {
+                appState.navigateTo(.search)
+            }
+            .pointable("home.search")
+        case .research:
+            LandingTile(
+                icon: "tray.full.fill",
+                fallbackIcon: "tray.full.fill",
+                title: "Research",
+                subtitle: "Downloaded observations"
+            ) {
+                appState.navigateTo(.research)
+            }
+            .pointable("home.research")
+        case .fitsViewer:
+            LandingTile(
+                icon: "star.circle.fill",
+                fallbackIcon: "star.circle.fill",
+                title: "FITS Viewer",
+                subtitle: "View astronomical images"
+            ) {
+                appState.navigateTo(.fitsViewer)
+            }
+            .pointable("home.fitsViewer")
+        case .cubeViewer:
+            LandingTile(
+                icon: "cube.transparent.fill",
+                fallbackIcon: "cube.fill",
+                title: "Cube Viewer",
+                subtitle: "Explore 3D spectral cubes"
+            ) {
+                appState.navigateTo(.cubeViewer)
+            }
+            .pointable("home.cubeViewer")
+        case .specViewer:
+            LandingTile(
+                icon: "chart.xyaxis.line",
+                fallbackIcon: "waveform.path.ecg",
+                title: "Spec Viewer",
+                subtitle: "Spectra, photometry & SEDs"
+            ) {
+                appState.navigateTo(.specViewer)
+            }
+            .pointable("home.specViewer")
+        case .workflows:
+            LandingTile(
+                icon: "checklist",
+                fallbackIcon: "checklist",
+                title: "Workflows",
+                subtitle: "Follow reusable research protocols"
+            ) {
+                appState.navigateTo(.workflows)
+            }
+            .pointable("home.workflows")
+        case .addons:
+            addonSlot
+        case .aiGuide:
+            #if os(macOS)
+            LandingTile(
+                icon: "wand.and.stars",
+                fallbackIcon: "sparkles",
+                title: "AI Guide",
+                subtitle: "Tune the agent's tools"
+            ) {
+                appState.navigateTo(.aiGuide)
+            }
+            .pointable("home.aiGuide")
+            #endif
+        case .aiAssistant:
+            #if os(macOS)
+            LandingTile(
+                icon: "robot",
+                fallbackIcon: "sparkles",
+                title: "AI Assistant",
+                subtitle: "Connect Claude to drive Verbinal"
+            ) {
+                appState.activeSheet = .mcpSetupWizard
+            }
+            .pointable("home.aiAssistant")
+            #endif
         }
     }
 

@@ -16,14 +16,16 @@ enum AppMode: String, CaseIterable, Equatable {
     case cubeViewer
     /// Spectra, photometry and SEDs (plan 55). Open to everyone, like the viewers.
     case specViewer
+    /// The analyses and their projects, run on CANFAR (plan 69): locked until sign-in.
+    case remoteAnalysis
     case aiGuide
     case workflows
     case remoteCompute
 
-    /// Portal, Storage and Remote Compute require a CADC session; all other modes are open.
+    /// Portal, Storage, Remote Compute and Remote Analysis require a CADC session; all other modes are open.
     var requiresAuthentication: Bool {
         switch self {
-        case .portal, .storage, .remoteCompute: return true
+        case .portal, .storage, .remoteCompute, .remoteAnalysis: return true
         default: return false
         }
     }
@@ -44,9 +46,29 @@ enum AppMode: String, CaseIterable, Equatable {
         case .fitsViewer:    return "FITS Viewer"
         case .cubeViewer:    return "Cube Viewer"
         case .specViewer:    return "Spec Viewer"
+        case .remoteAnalysis: return "Remote Analysis"
         case .aiGuide:       return "AI Guide"
         case .workflows:     return "Workflows"
         case .remoteCompute: return "Remote Compute"
+        }
+    }
+
+    /// Its title on the mode toolbar, in the person's language; nil for the
+    /// screens with toolbars of their own (Landing, Portal). Each goes through
+    /// String(localized:), or the chrome stays English under a French override.
+    var toolbarTitle: String? {
+        switch self {
+        case .landing, .portal: nil
+        case .search: String(localized: "Search")
+        case .research: String(localized: "Research")
+        case .storage: String(localized: "Storage")
+        case .fitsViewer: String(localized: "FITS Viewer")
+        case .cubeViewer: String(localized: "Cube Viewer")
+        case .specViewer: String(localized: "Spec Viewer")
+        case .remoteAnalysis: String(localized: "Remote Analysis")
+        case .aiGuide: String(localized: "AI Guide")
+        case .remoteCompute: String(localized: "Remote Compute")
+        case .workflows: String(localized: "Wf_PageTitle")
         }
     }
 }

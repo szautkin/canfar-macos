@@ -64,9 +64,7 @@ enum SetSpectrumFactsTool {
         return arguments
     }
 
-    static func make(_ perform: @escaping @Sendable (Args) async -> Result<SpecViewSnapshot, ToolFailureReason>)
-        -> LiveViewTool<Args, SpecViewSnapshot> {
-        LiveViewTool(definition: .withStaticSchema(
+    static let definition = AIToolDefinition.withStaticSchema(
             name: name,
             description: "Say of a Spec Viewer source what its file does not say, or says otherwise — as the Source pane's menus do: `medium` (air or vacuum), `spectralUnit` (the unit its axis is in, when Verbinal guessed it), `frame` (the frame its axis is already in), `magnitudes` (a photometry table's: AB). Each given back to the file's with \"file\". What you say is yours, the assistant's: shown as an assistant said it, with the robot — never as the person's — kept with the project, sent with every run and part of its cache key, so a run on it is never taken for one on what the file said. Answers the view (`sources[].facts`: each fact's value, whose it is — read, taken, said or overridden — and `by`, who said it: person or assistant). Live-applied; no proposal.",
             schema: #"""
@@ -78,16 +76,22 @@ enum SetSpectrumFactsTool {
               },
               "additionalProperties": false
             }
-            """#), perform: perform)
-    }
+            """#)
 }
 
 extension AppState {
     func makeSetSpectrumFactsTool() -> LiveViewTool<SetSpectrumFactsTool.Args, SpecViewSnapshot> {
-        SetSpectrumFactsTool.make { [weak self] args in
+        makeSetFacts(SetSpectrumFactsTool.definition) { $0.specScreen }
+    }
+
+    /// A facts tool of `screen`'s: the Source pane's menus, said by an assistant (plan 69 D3: twins).
+    func makeSetFacts(_ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen)
+        -> LiveViewTool<SetSpectrumFactsTool.Args, SpecViewSnapshot> {
+        LiveViewTool(definition: definition) { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
             return await MainActor.run {
-                let model = self.specViewer
+                let steered = screen(self)
+                let model = steered.workspace
                 let id: UUID
                 if let key = args.source {
                     do throws(ToolFailureReason) {
@@ -98,21 +102,21 @@ extension AppState {
                 } else if let selected = model.selected?.id ?? model.selectedPhotometry?.id {
                     id = selected
                 } else {
-                    return .failure(.notOpen("No spectrum or photometry is open in Spec Viewer"))
+                    return .failure(.notOpen("No spectrum or photometry is open in \(steered.name)"))
                 }
-                if let problem = self.sayFacts(args.facts, of: id) { return .failure(problem) }
+                if let problem = self.sayFacts(args.facts, of: id, in: model) { return .failure(problem) }
                 let title = model.sources.first { $0.id == id }?.title ?? model.photometry.first { $0.id == id }?.title ?? ""
-                self.logSpec(SetSpectrumFactsTool.name, "Said of \(title): \(Self.said(args.facts))")
-                return .success(self.specSnapshot())
+                self.logSpec(definition.name, "Said of \(title): \(Self.said(args.facts))")
+                return .success(self.snapshot(of: steered))
             }
         }
     }
 
     /// Says `facts` of the source `id`, as the tools give them; why not, when
     /// one is not a value of its fact, or not a fact of its kind.
-    func sayFacts(_ facts: SetSpectrumFactsTool.Facts, of id: UUID) -> ToolFailureReason? {
-        let model = specViewer
-        guard let now = model.facts(of: id) else { return .notOpen("That source is not open in Spec Viewer") }
+    func sayFacts(_ facts: SetSpectrumFactsTool.Facts, of id: UUID, in workspace: SpecViewerModel? = nil) -> ToolFailureReason? {
+        let model = workspace ?? specViewer
+        guard let now = model.facts(of: id) else { return .notOpen("That source is not open there") }
         let isPhotometry = model.photometry.contains { $0.id == id }
         if isPhotometry, facts.medium != nil || facts.spectralUnit != nil || facts.frame != nil {
             return .invalidArgument("A photometry table takes only `magnitudes`")

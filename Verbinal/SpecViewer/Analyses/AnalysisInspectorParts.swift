@@ -42,7 +42,7 @@ struct AnalysisParameterField: View {
                 Text(Self.said(problem)).font(.caption).foregroundStyle(.orange)
             }
         }
-        .pointable("spec.analyses.parameter.\(parameter.name)")
+        .pointable("analysis.parameter.\(parameter.name)")
         .onAppear { show(value) }
         .onChange(of: revision) { _, _ in show(value) }
     }
@@ -228,7 +228,7 @@ struct AnalysisResultView: View {
                     }
                     .controlSize(.small)
                     .help("This run as Python, its request and its record")
-                    .pointable("spec.analyses.result.showCode")
+                    .pointable("analysis.result.showCode")
                 }
             }
             Text(String(localized: "\(Analyses.said(descriptor.title)) · \(run.finishedAt.formatted(date: .abbreviated, time: .shortened)) · run \(run.id)"))
@@ -247,7 +247,7 @@ struct AnalysisResultView: View {
             AnalysisNotesBlock(notes: run.envelope.warnings.enumerated().map { index, warning in
                 .init(id: "\(index).\(warning.code)", text: AnalysisWarnings.said(warning, analysis: descriptor.id, names: names),
                       remedies: warning.remedies ?? [])
-            }, analysis: descriptor.id, place: "spec.analyses.result.warning") { remedy in
+            }, analysis: descriptor.id, place: "analysis.result.warning") { remedy in
                 apply(remedy)
             }
             values
@@ -299,26 +299,26 @@ struct AnalysisResultView: View {
             }
         }
         .help("This run's sources, band and values back in the form above, to change and run")
-        .pointable("spec.analyses.result.changeAndRunAgain")
+        .pointable("analysis.result.changeAndRunAgain")
     }
 
     @ViewBuilder
     private var otherActions: some View {
         Button(copied ? "Copied" : "Copy Values") { copied = appState.copyValues(of: run) }
             .help("Each value with its σ and unit, tab-separated: a spreadsheet pastes them as a table")
-            .pointable("spec.analyses.result.copyValues")
+            .pointable("analysis.result.copyValues")
         Button("Export…") { appState.analyses.inspector.exporting = run }
             .help("A figure of the data, the model and the residuals, or the values: into the project, or onto this Mac")
-            .pointable("spec.analyses.result.export", opens: "Export Result")
+            .pointable("analysis.result.export", opens: "Export Result")
         switch appState.place(of: run) {
         case .storage?:
             Button("Show in Storage") { appState.show(of: run) }
                 .help("The run's folder: its request, its spectrum, its result and its record")
-                .pointable("spec.analyses.result.showInStorage")
+                .pointable("analysis.result.showInStorage")
         case .mac?:
             Button("Show in Finder") { appState.show(of: run) }
                 .help("The run's record, in its project on this Mac")
-                .pointable("spec.analyses.result.showInFinder")
+                .pointable("analysis.result.showInFinder")
         case nil:
             EmptyView()
         }
@@ -336,20 +336,20 @@ struct AnalysisResultView: View {
             if let place = appState.place(of: run) {
                 HStack(spacing: 8) {
                     if !appState.productSpectra(key, of: run).isEmpty {
-                        Button("Open in Spec Viewer") {
+                        Button("Open as a Source") {
                             Task {
                                 do { try await appState.openProduct(path, of: run) } catch { problem = Problem(error).message }
                             }
                         }
                         .help(Text("Open it as a source: its spectra, the one the run made first; the project refers to it where it is"))
-                        .pointable("spec.analyses.result.openProduct")
+                        .pointable("analysis.result.openProduct")
                     }
                     Button("Save a Copy…") {
                         Task {
                             do { _ = try await appState.saveCopy(of: path, of: run) } catch { problem = Problem(error).message }
                         }
                     }
-                    .pointable("spec.analyses.result.saveProduct", opens: "Save a Copy")
+                    .pointable("analysis.result.saveProduct", opens: "Save a Copy")
                     Group {
                         if case .storage = place {
                             Button("Show in Storage") { appState.show(path, of: run) }
@@ -357,7 +357,7 @@ struct AnalysisResultView: View {
                             Button("Show in Finder") { appState.show(path, of: run) }
                         }
                     }
-                    .pointable("spec.analyses.result.showProduct")
+                    .pointable("analysis.result.showProduct")
                 }
                 .controlSize(.small)
             }

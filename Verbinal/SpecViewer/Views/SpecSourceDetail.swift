@@ -12,6 +12,7 @@ import VerbinalKit
 /// assumption in sight (plan 55: provenance) — and, when the file offers
 /// several, which spectrum is shown.
 struct SpecSourceDetail<Extra: View>: View {
+    @Environment(\.controlIDPrefix) private var idPrefix
     let source: SpecSource
     /// A row of `extra` brought into sight when it changes — the mark
     /// picked out on the plot or stepped to.
@@ -60,7 +61,7 @@ struct SpecSourceDetail<Extra: View>: View {
             ForEach(source.choices) { Text($0.name).tag($0.id) }
         }
         .frame(maxWidth: 420)
-        .pointable("spec.choice")
+        .pointable("\(idPrefix).choice")
     }
 
     private func facts(_ spectrum: Spectrum1D) -> some View {

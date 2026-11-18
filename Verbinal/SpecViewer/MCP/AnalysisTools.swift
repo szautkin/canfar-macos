@@ -76,7 +76,7 @@ struct AnalysisTool: JSONWriteTool {
             common["sources"] = .object([
                 "type": .string("array"), "items": .object(["type": .string("string")]),
                 "minItems": .int(count.lowerBound), "maxItems": .int(count.upperBound),
-                "description": .string("Its \(said) — it takes \(takes) — by id, title or file name, as get_spec_view lists them. Without it, those open in Spec Viewer, as many as it takes."),
+                "description": .string("Its \(said) — it takes \(takes) — by id, title or file name, as get_analysis_view lists them. Without it, those open in Spec Viewer, as many as it takes."),
             ])
         }
         return common

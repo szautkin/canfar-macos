@@ -45,7 +45,7 @@ enum SpecProjectTools {
     struct CreateArgs: Decodable, Sendable {
         let name: String
         let place: String?
-        /// Adds what is open in Spec Viewer; else it starts empty (plan 67 4b decision 1).
+        /// Adds what is open in Remote Analysis; else it starts empty (plan 67 4b decision 1).
         var addOpen: Bool? = nil
     }
     /// The proposal: its place settled when it was made, so the person
@@ -144,7 +144,7 @@ struct CreateSpecProjectTool: JSONWriteTool {
           "properties": {
             "name": { "type": "string", "minLength": 1, "description": "Its title, kept as typed. Its folder is the title as CANFAR storage takes a name — spaces, accents, / : ; [ ] and the like become _ (\"NGC 6720 North\" in NGC_6720_North) — with the time added when that folder is taken. A title like another project's, whatever its case, is refused, with one offered." },
             "place": { "type": "string", "enum": ["storage", "mac"] },
-            "addOpen": { "type": "boolean", "description": "Add what is open in Spec Viewer now. Without it, what is open closes; its files stay where they are." }
+            "addOpen": { "type": "boolean", "description": "Add what is open in Remote Analysis now. Without it, what is open closes; its files stay where they are." }
           },
           "additionalProperties": false
         }
@@ -170,7 +170,7 @@ struct CreateSpecProjectTool: JSONWriteTool {
         let adding = args.addOpen == true
         return try ProposalPlan.encoding(
             kind: "create_project",
-            summary: "Create the Spec Viewer project “\(title)” \(where_), \(adding ? "with what is open in Spec Viewer" : "empty")",
+            summary: "Create the project “\(title)” \(where_), \(adding ? "with what is open in Remote Analysis" : "empty")",
             payload: SpecProjectTools.CreateRequest(name: title, place: place, addOpen: adding ? true : nil))
     }
 }
@@ -273,7 +273,7 @@ extension AppState {
                 return await MainActor.run {
                     guard let open = session.projects.open else { return AutoAppliedAck.Extra() }
                     let location = session.projects.location(of: open.entry)
-                    self.navigateTo(.specViewer)
+                    self.navigateTo(.remoteAnalysis)
                     return request.place == .mac ? AutoAppliedAck.Extra(file: location)
                         : AutoAppliedAck.Extra(note: "Written to your CANFAR storage at \(location)")
                 }
@@ -331,7 +331,7 @@ extension AppState {
                 return .failure(.backendError(Problem(error).message))
             }
             return await MainActor.run {
-                self.navigateTo(.specViewer)
+                self.navigateTo(.remoteAnalysis)
                 self.logSpec("open_project", "Opened the Spec Viewer project “\(entry.name)”")
                 return .success(SpecProjectTools.listing(session))
             }

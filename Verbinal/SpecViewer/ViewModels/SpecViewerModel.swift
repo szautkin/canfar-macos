@@ -82,12 +82,22 @@ final class SpecViewerModel {
     /// Says which file a source is, for marks, projects and tools.
     @ObservationIgnored private let identity: @MainActor (URL) -> String
 
+    /// The screen that shows it and the tool that lists its sources, as a
+    /// tool's refusal names them (plan 69): Spec Viewer's, or Remote Analysis's.
+    struct Names: Sendable {
+        let screen: String
+        let viewTool: String
+        static let specViewer = Names(screen: "Spec Viewer", viewTool: "get_spec_view")
+    }
+    let names: Names
+
     /// `recentFiles` nil: the viewer's own list. (A default argument is read
     /// outside the main actor, where `RecentFiles.spectra` is not.)
     init(recentFiles: RecentFiles? = nil,
-         identity: (@MainActor (URL) -> String)? = nil) {
+         identity: (@MainActor (URL) -> String)? = nil, names: Names = .specViewer) {
         self.recentFiles = recentFiles ?? .spectra
         self.identity = identity ?? { FileOrigins.shared.identity(of: $0) }
+        self.names = names
     }
 
     /// The spectrum shown: the one selected — none while an image or

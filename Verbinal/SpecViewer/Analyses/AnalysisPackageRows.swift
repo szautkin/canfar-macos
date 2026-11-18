@@ -43,7 +43,7 @@ struct AnalysisPackageRows: View {
                         // The sheet is Spec Viewer's: the main window shows it.
                         guard let analysis = appState.analyses.runner.catalog.analyses(.canfar).first?.id else { return }
                         appState.appWindows?.showMain()
-                        appState.navigateTo(.specViewer)
+                        appState.navigateTo(.remoteAnalysis)
                         appState.analyses.inspector.showCode(analysis)
                     }
                     .help("The recipe as it runs, and every file of the package, read-only — in Spec Viewer")

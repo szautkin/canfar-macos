@@ -44,11 +44,11 @@ extension SpecViewerModel {
         throws(ToolFailureReason) -> (id: UUID, title: String, kind: SourceKind) {
         switch SourceKey.resolve(key, among: keyCandidates) {
         case .failure(.none):
-            throw .unknownTarget("No source “\(key)” is open in Spec Viewer: get_spec_view lists them")
+            throw .unknownTarget("No source “\(key)” is open in \(names.screen): \(names.viewTool) lists them")
         case .failure(let problem):
             throw .invalidArgument(problem.english)
         case .success(let found):
-            guard let kind = kind(of: found.id) else { throw .unknownTarget("No source “\(key)” is open in Spec Viewer") }
+            guard let kind = kind(of: found.id) else { throw .unknownTarget("No source “\(key)” is open in \(names.screen)") }
             guard kinds.contains(kind) else {
                 let wanted = kinds.sorted { $0.rawValue < $1.rawValue }.map(\.said.one).joined(separator: " or ")
                 throw .invalidArgument("“\(key)” is \(kind == .image ? "an" : "a") \(kind.said.one), not \(wanted.hasPrefix("i") ? "an" : "a") \(wanted)")
@@ -61,7 +61,7 @@ extension SpecViewerModel {
     func spectrum(named key: String) throws(ToolFailureReason) -> SpecSource {
         let found = try source(named: key, of: [.spectrum])
         guard let spectrum = sources.first(where: { $0.id == found.id }) else {
-            throw .unknownTarget("No spectrum “\(key)” is open in Spec Viewer")
+            throw .unknownTarget("No spectrum “\(key)” is open in \(names.screen)")
         }
         return spectrum
     }

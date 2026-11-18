@@ -22,14 +22,14 @@ extension AppState {
         presentations.register(openable: .init(name: "Batch Jobs", screen: AppMode.portal.rawValue) { [weak self] in
             self?.headlessMonitor?.detailPresented = true
         })
-        presentations.register(openable: .init(name: "New Project", screen: AppMode.specViewer.rawValue) { [weak self] in
+        presentations.register(openable: .init(name: "New Project", screen: AppMode.remoteAnalysis.rawValue) { [weak self] in
             self?.remoteAnalysis.newProjectPresented = true
         })
-        presentations.register(openable: .init(name: "Get Ready for Analyses", screen: AppMode.specViewer.rawValue) { [weak self] in
+        presentations.register(openable: .init(name: "Get Ready for Analyses", screen: AppMode.remoteAnalysis.rawValue) { [weak self] in
             self?.remoteAnalysis.getReadyPresented = true
         })
         // Show Code: the analysis chosen in the Inspector, else the first; the run shown with it.
-        presentations.register(openable: .init(name: "Analysis Code", screen: AppMode.specViewer.rawValue) { [weak self] in
+        presentations.register(openable: .init(name: "Analysis Code", screen: AppMode.remoteAnalysis.rawValue) { [weak self] in
             guard let self, let analysis = self.analyses.inspector.chosen ?? self.analyses.runner.catalog.analyses(.canfar).first?.id
             else { return }
             self.analyses.inspector.showCode(analysis)

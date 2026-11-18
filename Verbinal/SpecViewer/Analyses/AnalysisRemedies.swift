@@ -63,7 +63,7 @@ enum AnalysisRemedies {
         var calls: [AnalysisToolCall] = []
         for change in remedy.facts ?? [] {
             guard let id = viewer.sourceID(identity: change.source) else { continue }
-            calls.append(AnalysisToolCall(tool: SetSpectrumFactsTool.name,
+            calls.append(AnalysisToolCall(tool: AnalysisViewTools.setFacts.name,
                                           arguments: SetSpectrumFactsTool.arguments(source: id, change.facts)))
         }
         var arguments = setup.toolArguments(in: viewer)

@@ -16,7 +16,7 @@ import VerbinalKit
 struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
     @Bindable var model: Model
     /// The screen's prefix for its controls' ids: "spec" makes `spec.fit` (plan 69 D4).
-    let idPrefix: String
+    @Environment(\.controlIDPrefix) private var idPrefix
     /// Keeps the band selected as a mark (plan 55 tier 1.4).
     var markBand: (() -> Void)?
     /// Opens Export: a figure or the data, whole or a stretch.

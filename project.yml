@@ -173,6 +173,8 @@ targets:
           - "SpectrumCharts/**"
           # The spectra open, one selected, shown so: what both tiles work in (plan 69).
           - "SpecWorkspace/**"
+          # Remote Analysis, its tile (plan 69): Mac only, like the analyses.
+          - "RemoteAnalysis/**"
           # What only those use: cutouts (of Research's records), the image
           # catalogue (over Image Discovery), its Settings tab (its service
           # stays: AI Compute tests a registry login with it), and the facts

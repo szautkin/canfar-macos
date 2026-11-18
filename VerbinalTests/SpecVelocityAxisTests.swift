@@ -97,9 +97,10 @@ final class SpecVelocityAxisTests: XCTestCase {
     // MARK: - The form in the unit shown (plan 68 D2, T7)
 
     /// An app with the CO 2–1 spectrum selected on its first velocity axis (radio, LSRK).
+    /// The CO line on its LSRK axis, in the analyses' workspace (plan 69: Remote Analysis's).
     private func onVelocity() async throws -> (state: AppState, lsrk: SpectralUnit) {
         let state = AppState()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         _ = viewer.add(try co21(), id: "co", name: "co.fits", from: URL(fileURLWithPath: "/tmp/co21-\(UUID().uuidString).fits"))
         viewer.selectedID = viewer.sources.last?.id
         for _ in 0..<200 where viewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
@@ -123,7 +124,7 @@ final class SpecVelocityAxisTests: XCTestCase {
         let (state, lsrk) = try await onVelocity()
         let baseline = SpectrumAnalyses.baseline
         let model = state.analyses.inspector
-        model.follow(state.specViewer.shownSpectralUnit)
+        model.follow(state.analysisWorkspace.shownSpectralUnit)
         model.set(AnalysisParameterField.ranges("-12 – 20"), for: try XCTUnwrap(baseline.parameter("exclude")), in: baseline.id)
         let setup = AnalysisInspector.setup(baseline, state)
         XCTAssertEqual(setup.parametersUnit, "GHz")
@@ -159,7 +160,7 @@ final class SpecVelocityAxisTests: XCTestCase {
     func testARunLoadedBackShowsItsWindowsInTheUnitShown() async throws {
         let (state, lsrk) = try await onVelocity()
         let baseline = SpectrumAnalyses.baseline
-        let source = try XCTUnwrap(state.specViewer.selected)
+        let source = try XCTUnwrap(state.analysisWorkspace.selected)
         let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-184828-0fe6" })
             .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: source.identity, name: "co.fits")],
                                        parameters: ["exclude": .array([.array([.double(230.533), .double(230.537)])])],
@@ -175,7 +176,7 @@ final class SpecVelocityAxisTests: XCTestCase {
         XCTAssertEqual(again[0], 230.533, accuracy: 1e-9)
         XCTAssertEqual(again[1], 230.537, accuracy: 1e-9)
         // As an assistant would make it again: in the unit shown, as a tool takes it.
-        let call2 = AnalysisRunLoading.toolCall(run, of: baseline, in: state.specViewer)
+        let call2 = AnalysisRunLoading.toolCall(run, of: baseline, in: state.analysisWorkspace)
         let toolWindow = try XCTUnwrap(windows(call2.arguments["exclude"]).first)
         XCTAssertEqual(toolWindow[0], shown[0], accuracy: 1e-9)
     }
@@ -184,7 +185,7 @@ final class SpecVelocityAxisTests: XCTestCase {
     /// shown, along the axis — on "This band", only the marks inside it.
     func testLeaveOutIsSuggestedFromTheBandMarksInsideTheBand() async throws {
         let (state, lsrk) = try await onVelocity()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let baseline = SpectrumAnalyses.baseline
         let model = state.analyses.inspector
         let exclude = try XCTUnwrap(baseline.parameter("exclude"))

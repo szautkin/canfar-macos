@@ -30,7 +30,8 @@ final class AnalysisParityGuardrailTests: XCTestCase {
 
     /// Spectra with errors (a, b, c), one without (bare), and one normalized without (norm), 6550–6580 Å,
     /// none saying air or vacuum.
-    private func opened(_ names: [String] = ["a", "b", "c", "bare"]) async throws -> AppState {
+    /// `viewer`: in Spec Viewer, for its own tools; else in Remote Analysis's workspace, the analyses'.
+    private func opened(_ names: [String] = ["a", "b", "c", "bare"], viewer: Bool = false) async throws -> AppState {
         let state = AppState()
         for name in names {
             let bare = name == "bare" || name == "norm"
@@ -39,7 +40,8 @@ final class AnalysisParityGuardrailTests: XCTestCase {
             for step in 0...30 { text += "\(6550 + step),\(1 + (step == 15 ? 1 : 0))" + (bare ? "\n" : ",0.1\n") }
             let url = folder.appendingPathComponent("\(name).csv")
             try Data(text.utf8).write(to: url)
-            _ = await state.specViewer.openItem(url)
+            // The analyses' sources: Remote Analysis's workspace (plan 69).
+            _ = await (viewer ? state.specViewer : state.analysisWorkspace).openItem(url)
         }
         return state
     }
@@ -77,11 +79,11 @@ final class AnalysisParityGuardrailTests: XCTestCase {
     func testTheFormAndCheckAnalysisSayTheSameCautionsInTheSameOrder() async throws {
         // The last, selected for an analysis of one, is normalized and has no errors (plan 68 T2).
         let state = try await opened(["a", "b", "c", "bare", "norm"])
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         // a in vacuum and heliocentric, b in air and barycentric, the rest saying nothing: every check meets its case —
         // media mixed and unknown among known, frames mixed, some not to be put in one, and (correction off) corrections mixed.
         for (key, medium, frame) in [("a.csv", "vacuum", "heliocentric"), ("b.csv", "air", "barycentric")] {
-            let said = try await call(state, "set_spectrum_facts", ["source": .string(key), "medium": .string(medium), "frame": .string(frame)])
+            let said = try await call(state, "set_analysis_source_facts", ["source": .string(key), "medium": .string(medium), "frame": .string(frame)])
             XCTAssertTrue(said.ok, said.text)
         }
         let velocity = SpectrumAnalyses.radialVelocity
@@ -130,17 +132,17 @@ final class AnalysisParityGuardrailTests: XCTestCase {
             (.band, fit, { _ in AnalysisRemedy(code: "narrow", text: "", band: .band(band)) }),
             (.band, SpectrumAnalyses.normalizeContinuum, { _ in AnalysisRemedy(code: "useWholeSpectrum", text: "", band: .whole) }),
             (.fact, fit, { state in
-                AnalysisRemedy(code: "inAir", text: "", facts: [.init(source: state.specViewer.sources[1].identity, facts: SourceFacts(medium: .air))])
+                AnalysisRemedy(code: "inAir", text: "", facts: [.init(source: state.analysisWorkspace.sources[1].identity, facts: SourceFacts(medium: .air))])
             }),
-            (.leaveOut, stack, { state in AnalysisRemedy(code: "leaveOut", text: "", leaveOut: [state.specViewer.sources[0].identity]) }),
+            (.leaveOut, stack, { state in AnalysisRemedy(code: "leaveOut", text: "", leaveOut: [state.analysisWorkspace.sources[0].identity]) }),
             (.runAgain, fit, { _ in AnalysisRemedy(code: "moreComponents", text: "", set: ["components": .int(2)], run: true) }),
         ]
         var covered: Set<AnalysisRemedy.Kind> = []
         for (kind, descriptor, make) in cases {
             let pressed = try await opened(["a", "b", "c"]), called = try await opened(["a", "b", "c"])
             for state in [pressed, called] {
-                state.specViewer.selectedID = state.specViewer.sources[1].id
-                state.specViewer.display.band = 6552...6578
+                state.analysisWorkspace.selectedID = state.analysisWorkspace.sources[1].id
+                state.analysisWorkspace.display.band = 6552...6578
                 state.analyses.inspector.chosen = descriptor.id
             }
             let remedy = make(pressed)
@@ -154,7 +156,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
             let byButton = AnalysisInspector.setup(descriptor, pressed)
 
             // The tool form, made from the setup before it was applied.
-            let calls = AnalysisRemedies.calls(remedy, for: AnalysisInspector.setup(descriptor, called), in: called.specViewer)
+            let calls = AnalysisRemedies.calls(remedy, for: AnalysisInspector.setup(descriptor, called), in: called.analysisWorkspace)
             XCTAssertEqual(calls.last?.tool, descriptor.id, "\(kind): the last call runs the analysis")
             for step in calls.dropLast() {
                 let made = try await call(called, step.tool, step.arguments)
@@ -175,9 +177,14 @@ final class AnalysisParityGuardrailTests: XCTestCase {
     // MARK: - Source facts (M4)
 
     func testEveryFactHasItsControlAndSetSpectrumFactsTakesIt() async throws {
-        let state = try await opened(["a"])
+        let state = try await opened(["a"], viewer: true)
         let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == SetSpectrumFactsTool.name })
         guard case .object(let schema) = tool.definition.inputSchema, case .object(let properties)? = schema["properties"] else {
+            return XCTFail("no properties")
+        }
+        // Remote Analysis's twin takes each fact too (plan 69 D3).
+        let twin = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == AnalysisViewTools.setFacts.name })
+        guard case .object(let twinSchema) = twin.definition.inputSchema, case .object(let twinProperties)? = twinSchema["properties"] else {
             return XCTFail("no properties")
         }
         let open = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "open_spectrum" })
@@ -187,6 +194,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         let source = state.specViewer.sources[0]
         for name in SourceFacts.Name.allCases {
             XCTAssertNotNil(properties[name.rawValue], "set_spectrum_facts takes no \(name)")
+            XCTAssertNotNil(twinProperties[name.rawValue], "set_analysis_source_facts takes no \(name)")
             XCTAssertNotNil(openProperties[name.rawValue], "open_spectrum takes no \(name)")
             let values = SpecSourceFactsSection.values(name, of: source)
             XCTAssertFalse(values.isEmpty, "the Source pane has no values for \(name)")
@@ -212,22 +220,22 @@ final class AnalysisParityGuardrailTests: XCTestCase {
     /// after is theirs.
     func testAFactAnAssistantSaysIsTheAssistantsAndKeptSo() async throws {
         let state = try await opened(["a"])
-        let said = try await call(state, SetSpectrumFactsTool.name, ["medium": .string("vacuum")])
+        let said = try await call(state, AnalysisViewTools.setFacts.name, ["medium": .string("vacuum")])
         XCTAssertTrue(said.ok, said.text)
-        let view = try await call(state, "get_spec_view", [:])
+        let view = try await call(state, "get_analysis_view", [:])
         let medium = (((view.body["sources"] as? [[String: Any]])?.first?["facts"] as? [[String: Any]]) ?? [])
             .first { $0["name"] as? String == "medium" }
         XCTAssertEqual(medium?["origin"] as? String, "said")
         XCTAssertEqual(medium?["by"] as? String, "assistant")
-        let shown = try XCTUnwrap(state.specViewer.sources[0].shownFacts.first { $0.name == .medium })
+        let shown = try XCTUnwrap(state.analysisWorkspace.sources[0].shownFacts.first { $0.name == .medium })
         XCTAssertEqual(SpecSourceFactsSection.whose(shown), String(localized: "An assistant said"))
         let kept = state.projectSession.projectSnapshot(of: SpecProject(title: "authors", created: Date())).sources.first
         XCTAssertEqual(kept?.authors[.medium], .assistant, "kept with the project as the assistant's")
 
-        let source = state.specViewer.sources[0]
-        state.specViewer.setFacts(SpecSourceFactsSection.facts(source.facts, .medium, .said("air")), of: source.id)
-        XCTAssertEqual(state.specViewer.sources[0].factsBy[.medium], .person, "changed by the person: theirs")
-        let mine = try XCTUnwrap(state.specViewer.sources[0].shownFacts.first { $0.name == .medium })
+        let source = state.analysisWorkspace.sources[0]
+        state.analysisWorkspace.setFacts(SpecSourceFactsSection.facts(source.facts, .medium, .said("air")), of: source.id)
+        XCTAssertEqual(state.analysisWorkspace.sources[0].factsBy[.medium], .person, "changed by the person: theirs")
+        let mine = try XCTUnwrap(state.analysisWorkspace.sources[0].shownFacts.first { $0.name == .medium })
         XCTAssertEqual(SpecSourceFactsSection.whose(mine), String(localized: "You said"))
     }
 
@@ -278,7 +286,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         XCTAssertNotNil((sends?["arguments"] as? [String: Any])?["exclude"])
         XCTAssertEqual(state.analyses.inspector.running.isWorking, false, "never runs")
 
-        state.specViewer.display.band = 6552...6578
+        state.analysisWorkspace.display.band = 6552...6578
         said = try await call(state, SetAnalysisFormTool.name, ["band": .string("selected"), "values": .object(["order": .null])])
         XCTAssertTrue(model.usesBand(baseline), "This band")
         XCTAssertEqual(said.body["band"] as? String, "selected")
@@ -300,7 +308,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         let said = try await call(state, SetAnalysisFormTool.name, ["analysis": .string(stack.id),
                                                                      "sources": .array([.string("c.csv"), .string("a.csv")])])
         XCTAssertTrue(said.ok, said.text)
-        let open = AppState.openSources(of: .spectrum, in: state.specViewer)
+        let open = AppState.openSources(of: .spectrum, in: state.analysisWorkspace)
         let ticked = state.analyses.inspector.sources(of: stack.id, among: open.map(\.id), upTo: stack.inputs.count.upperBound)
         XCTAssertEqual(ticked.compactMap { id in open.first { $0.id == id }?.url.lastPathComponent }, ["a.csv", "c.csv"], "in the list's order")
         XCTAssertEqual((said.body["sources"] as? [String])?.count, 2)
@@ -311,7 +319,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         let state = try await opened(["a"])
         let folder = try await AnalysisInspectorTests.openProject(state)
         defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
-        let source = try XCTUnwrap(state.specViewer.selected)
+        let source = try XCTUnwrap(state.analysisWorkspace.selected)
         let baseline = SpectrumAnalyses.baseline
         let made = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-200000-0abc" })
             .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: source.identity, name: "a.csv", choice: source.chosen)],

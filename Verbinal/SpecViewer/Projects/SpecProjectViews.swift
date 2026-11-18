@@ -45,7 +45,7 @@ struct SpecProjectBar: View {
                 SpecProjectMenu(session: session, actions: actions) { Image(systemName: "ellipsis.circle") }
                     .iconMenu()
                     .accessibilityLabel(Text("Project"))
-                    .pointable("spec.projectMenu")
+                    .pointable("analysis.projectMenu")
             }
             if let problem {
                 Text(problem).font(.caption2).foregroundStyle(.red).lineLimit(3)
@@ -75,14 +75,14 @@ struct SpecProjectBar: View {
                     Text("A copy is on this Mac too.").font(.caption2).foregroundStyle(.secondary)
                     Button("Remove It…", action: actions.removeMacCopy)
                         .buttonStyle(.borderless).font(.caption2)
-                        .pointable("spec.removeMacCopy", opens: "Remove the Copy on This Mac?")
+                        .pointable("analysis.removeMacCopy", opens: "Remove the Copy on This Mac?")
                 }
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .task { await store.refresh() }
-        .pointableArea("spec.project", label: String(localized: "Project"))
+        .pointableArea("analysis.project", label: String(localized: "Project"))
     }
 
     private func statusLine(_ store: SpecProjectStore) -> String? {
@@ -125,7 +125,7 @@ struct SpecAssistantNoteLine: View {
                         Text("Remove from Project").hitArea()
                     }
                     .help(Text("Its file stays where it is"))
-                    .pointable("spec.added.remove")
+                    .pointable("analysis.added.remove")
                 case .removed(let removed):
                     Button {
                         session.assistantNote = nil
@@ -134,10 +134,10 @@ struct SpecAssistantNoteLine: View {
                         Text("Put It Back").hitArea()
                     }
                     .help(Text("The same entry, as it was"))
-                    .pointable("spec.removed.putBack")
+                    .pointable("analysis.removed.putBack")
                 }
                 Button { session.assistantNote = nil } label: { Text("OK").hitArea() }
-                    .pointable("spec.added.ok")
+                    .pointable("analysis.added.ok")
             }
             .buttonStyle(.borderless).font(.caption2)
             .padding(.leading, 20)
@@ -243,7 +243,7 @@ struct SpecNewProjectSheet: View {
             TextField("Name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { create() }
-                .pointable("spec.newProject.name")
+                .pointable("analysis.newProject.name")
             let kept = SpecProjectStore.keptName(name)
             if !kept.isEmpty, kept != name.trimmingCharacters(in: .whitespacesAndNewlines) {
                 Text(String(localized: "Kept as “\(kept)”: CANFAR storage takes no spaces or accents in a name."))
@@ -255,7 +255,7 @@ struct SpecNewProjectSheet: View {
             }
             .pickerStyle(.radioGroup)
             .disabled(store.storage != .available)
-            .pointable("spec.newProject.place")
+            .pointable("analysis.newProject.place")
             Group {
                 if let why = store.storageUnavailable {
                     Text(why)
@@ -283,7 +283,7 @@ struct SpecNewProjectSheet: View {
                 Button("Create") { create() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(working || SpecProjectStore.problem(with: name) != nil)
-                    .pointable("spec.newProject.create")
+                    .pointable("analysis.newProject.create")
             }
         }
         .padding(20)

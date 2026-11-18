@@ -30,7 +30,7 @@ struct AnalysisRunsSection: View {
                         Button("Export All Runs…") { exportingAll = true }
                             .controlSize(.small)
                             .help("Every finished run of an analysis side by side, one row each: to compare lines or epochs")
-                            .pointable("spec.analyses.runs.exportAll", opens: "Export All Runs")
+                            .pointable("analysis.runs.exportAll", opens: "Export All Runs")
                     }
                 }
                 if open.project.runs.isEmpty {
@@ -115,7 +115,7 @@ struct AnalysisRunsSection: View {
             }
             .iconMenu()
             .accessibilityLabel(Text("Actions of this run"))
-            .pointable("spec.analyses.runs.actions.\(entry.id)")
+            .pointable("analysis.runs.actions.\(entry.id)")
         }
     }
 
@@ -173,7 +173,7 @@ struct AnalysisRunsSection: View {
             .iconMenu()
             .help("This run: its result, its code, its values, Export…, its folder, Delete Run…")
             .accessibilityLabel(Text("Actions of this run"))
-            .pointable("spec.analyses.runs.actions.\(entry.id)")
+            .pointable("analysis.runs.actions.\(entry.id)")
         }
     }
 

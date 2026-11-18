@@ -39,7 +39,7 @@ struct SpecProjectPane: View {
                                 .strokeBorder(notesFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.secondary.opacity(0.35),
                                               lineWidth: notesFocused ? 3 : 1)
                             TextEditor(text: $notes)
-                                .textEditorName(String(localized: "Notes"), pointable: "spec.project.notes")
+                                .textEditorName(String(localized: "Notes"), pointable: "analysis.project.notes")
                                 .focused($notesFocused)
                                 .font(.callout)
                                 .scrollContentBackground(.hidden)
@@ -71,7 +71,7 @@ struct SpecProjectPane: View {
                     Divider()
                     Button("Delete Project…", role: .destructive, action: delete)
                         .help(Text("Deletes the project and its runs; the files it refers to stay"))
-                        .pointable("spec.project.delete", opens: "Delete the Project?")
+                        .pointable("analysis.project.delete", opens: "Delete the Project?")
                 }
                 .padding(10)
             }
@@ -110,12 +110,12 @@ struct SpecProjectPane: View {
                 .onSubmit { commitTitle() }
                 // Left for another field: renamed, as the person typed it (seen live, 2026-11-13: it was dropped).
                 .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
-                .pointable("spec.project.title")
+                .pointable("analysis.project.title")
             if title != open.project.title {
                 HStack(spacing: 8) {
                     Button("Rename") { commitTitle() }
                         .disabled(renaming || SpecProjectStore.problem(with: title) != nil)
-                        .pointable("spec.project.rename")
+                        .pointable("analysis.project.rename")
                     Button("Revert") { title = open.project.title; problem = nil }
                     Spacer()
                 }
@@ -155,17 +155,17 @@ struct SpecProjectPane: View {
     }
 }
 
-/// Add Source ▾ (plan 67 4b): a file from this Mac goes in at once — the
-/// person chose it here; one opened from Research or Storage is asked
-/// about there.
+/// Add Source ▾ (plan 67 4b, plan 69): a file from this Mac goes in at once
+/// — the person chose it here; one from Research or Storage opens in Spec
+/// Viewer, to be looked at, and its Add to Project adds it.
 struct SpecAddSourceMenu: View {
     @Environment(AppState.self) private var appState
     /// Its hint id: the list's, or the empty plot's.
-    var id = "spec.addSource"
+    var id = "analysis.addSource"
 
     var body: some View {
         Menu {
-            Button("From This Mac…") { Task { await appState.specViewer.openWithPicker() } }
+            Button("From This Mac…") { Task { await appState.projectSession.workspace.openWithPicker() } }
             Button("From Research") { appState.navigateTo(.research) }
             Button("From Storage") { appState.navigateTo(.storage) }
         } label: {

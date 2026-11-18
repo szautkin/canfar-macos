@@ -6,15 +6,17 @@
 
 import Foundation
 
-/// Remote Analysis's own state (plan 69): what leaves Spec Viewer's model
-/// for the tile the analyses and the projects belong to. Shown inside Spec
-/// Viewer's screen until the tile is made (phase 5).
+/// Remote Analysis, the tile (plan 69): its own workspace — the spectra a
+/// project opens — the project at work over it, and what its screen shows.
+/// Spec Viewer's workspace is another: a file looked at there is in no
+/// project until the person adds it.
 @Observable
 @MainActor
 final class RemoteAnalysisModel {
-    /// The open project, and the workspace it opens into: Spec Viewer's
-    /// until the tile has its own (phase 5).
+    /// The open project, and the workspace it opens into.
     let session: SpecProjectSession
+    /// The spectra open here: the project's.
+    var workspace: SpecViewerModel { session.workspace }
     /// What the side pane shows: the source and its marks, the analyses (plan
     /// 55 2.6), or the project open — its title, notes and place (plan 67 4b).
     enum DetailPane: String, CaseIterable, Sendable { case spectrum, analyses, project }
@@ -24,9 +26,12 @@ final class RemoteAnalysisModel {
     /// Get Ready for Analyses is showing — from the CANFAR chip or Settings (plan 55 2.4).
     var getReadyPresented = false
 
-    /// `projects` nil: the person's own, kept where they say.
-    init(workspace: SpecViewerModel, projects: SpecProjectStore? = nil) {
-        session = SpecProjectSession(projects: projects ?? SpecProjectStore(), workspace: workspace)
+    /// How its tools' refusals name it (plan 69).
+    static let names = SpecViewerModel.Names(screen: "Remote Analysis", viewTool: "get_analysis_view")
+
+    /// `workspace` nil: one of its own; `projects` nil: the person's own, kept where they say.
+    init(workspace: SpecViewerModel? = nil, projects: SpecProjectStore? = nil) {
+        session = SpecProjectSession(projects: projects ?? SpecProjectStore(), workspace: workspace ?? SpecViewerModel(names: Self.names))
         session.tile = self
     }
 }

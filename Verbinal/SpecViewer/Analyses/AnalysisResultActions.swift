@@ -122,10 +122,19 @@ extension AppState {
         }
     }
 
-    /// Opens `run`'s product at `path` in Spec Viewer, as its spectra: asked
-    /// first to go into the project open, as any file is (plan 67).
+    /// Opens `run`'s product at `path` as a source of the project open (plan
+    /// 69 D5): its spectra, the project referring to it where it is; one in
+    /// it already is shown.
     func openProduct(_ path: String, of run: AnalysisRun) async throws {
         let url = try await productFile(path, of: run)
-        openInSpecViewer(url)
+        if projectSession.workspace.isOpen(url) {
+            await projectSession.workspace.openItem(url)
+            return
+        }
+        do throws(AddToProjectRefusal) {
+            try await addToProject(SpecSourceFile(url: url), by: .person)
+        } catch {
+            throw Problem(.refused, error.message, retry: false)
+        }
     }
 }

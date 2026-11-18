@@ -11,9 +11,8 @@ import VerbinalKit
 /// the analyses read a workspace through this one view, so which workspace
 /// is said in one place.
 extension AppState {
-    /// The workspace the analyses work in: Spec Viewer's today; Remote
-    /// Analysis's own once it is a tile (plan 69 phase 5).
-    var analysisWorkspace: SpecViewerModel { specViewer }
+    /// The workspace the analyses work in: Remote Analysis's own (plan 69).
+    var analysisWorkspace: SpecViewerModel { remoteAnalysis.workspace }
 
     /// The project at work: the one place the app finds it (plan 69).
     var projectSession: SpecProjectSession { remoteAnalysis.session }

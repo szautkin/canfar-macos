@@ -139,7 +139,7 @@ extension AppState {
             guard let self else { return .failure(.backendError("App state unavailable")) }
             let session = await MainActor.run { self.projectSession }
             guard let project = await MainActor.run(body: { session.projects.open?.project.title }) else {
-                return .failure(.notOpen("No project is open: open_project or create_project first; open_spectrum opens a file without one"))
+                return .failure(.notOpen("No project is open: open_project or create_project first; open_spectrum opens a file in Spec Viewer, to look at"))
             }
             guard args.path != nil || args.downloaded_observation_id != nil else {
                 return .failure(.invalidArgument("Give `path` or `downloaded_observation_id`"))
@@ -150,7 +150,7 @@ extension AppState {
             } catch let failure as ToolFailureReason {
                 return .failure(failure)
             } catch { return .failure(.backendError("\(error)")) }
-            await MainActor.run { self.navigateTo(.specViewer) }
+            await MainActor.run { self.navigateTo(.remoteAnalysis) }
             if let name = args.missing {
                 guard let entry = await MainActor.run(body: { session.projectMissing.first { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.id == name } }) else {
                     let missing = await MainActor.run { session.projectMissing.map(\.name) }
@@ -165,13 +165,12 @@ extension AppState {
                     return .success(SpecProjectTools.listing(session))
                 }
             }
-            if await MainActor.run(body: { session.workspace.isOpen(url) }) {
-                return .failure(.invalidArgument("\(url.lastPathComponent) is in the project “\(project)” already"))
-            }
-            if let refused = await self.readRefusal(url, said: SourceFacts()) { return .failure(refused) }
-            guard let item = await session.workspace.openItem(url, by: .assistant) else {
-                let why = await MainActor.run { session.workspace.document.state.problem?.message }
-                return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
+            if let refused = await self.readRefusal(url, said: SourceFacts(), in: session.workspace) { return .failure(refused) }
+            let item: SpecItem
+            do throws(AddToProjectRefusal) {
+                item = try await self.addToProject(SpecSourceFile(url: url), by: .assistant)
+            } catch {
+                return .failure(.invalidArgument(error.message))
             }
             return await MainActor.run {
                 self.saidAdded(item.id, url.lastPathComponent)

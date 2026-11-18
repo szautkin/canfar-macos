@@ -53,7 +53,7 @@ struct ComputeAnalysesSection: View {
                 Button("Get Ready for Analyses…") {
                     // The sheet is Spec Viewer's: the main window shows it.
                     appState.appWindows?.showMain()
-                    appState.navigateTo(.specViewer)
+                    appState.navigateTo(.remoteAnalysis)
                     appState.remoteAnalysis.getReadyPresented = true
                 }
                 .disabled(appState.username.isEmpty)

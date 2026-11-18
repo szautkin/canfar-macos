@@ -36,16 +36,23 @@ final class SourceKeyToolsTests: XCTestCase {
     private static let spectrumText = "wavelength [Angstrom],flux [Jy],err\n6550,1,0.1\n6560,2,0.1\n6570,1,0.1\n6580,1,0.1\n"
 
     /// vega.csv (spectrum 0), two star.csv in two folders (1 and 2), and photometry sed.csv.
-    private func opened() async throws -> (AppState, vega: UUID, starA: UUID, starB: UUID, sed: UUID) {
+    private typealias IDs = (vega: UUID, starA: UUID, starB: UUID, sed: UUID)
+
+    /// The same files open in Spec Viewer and in Remote Analysis's workspace
+    /// (plan 69): each tool names a source of its own screen, by the one rule.
+    private func opened() async throws -> (AppState, viewer: IDs, analysis: IDs) {
         let state = AppState()
-        let viewer = state.specViewer
+        return (state, try await open(in: state.specViewer), try await open(in: state.analysisWorkspace))
+    }
+
+    private func open(in viewer: SpecViewerModel) async throws -> IDs {
         for path in ["x/vega.csv", "y/star.csv", "z/star.csv"] {
             _ = await viewer.openItem(try file(path, Self.spectrumText))
         }
         _ = await viewer.openItem(try file("sed.csv", "band,wavelength [um],flux [mJy]\nJ,1.235,20.1\nW1,3.4,12.5\n"))
         XCTAssertEqual(viewer.sources.count, 3)
         XCTAssertEqual(viewer.photometry.count, 1)
-        return (state, viewer.sources[0].id, viewer.sources[1].id, viewer.sources[2].id, viewer.photometry[0].id)
+        return (viewer.sources[0].id, viewer.sources[1].id, viewer.sources[2].id, viewer.photometry[0].id)
     }
 
     private func call(_ state: AppState, _ name: String, _ args: [String: JSONValue]) async throws -> (ok: Bool, body: [String: Any], text: String) {
@@ -58,8 +65,8 @@ final class SourceKeyToolsTests: XCTestCase {
     }
 
     /// Each key, and the source it names; nil: refused.
-    private func table(_ ids: (vega: UUID, starA: UUID, starB: UUID, sed: UUID), state: AppState) -> [(String, UUID?)] {
-        let starA = state.specViewer.sources.first { $0.id == ids.starA }!
+    private func table(_ ids: IDs, in workspace: SpecViewerModel) -> [(String, UUID?)] {
+        let starA = workspace.sources.first { $0.id == ids.starA }!
         return [
             ("0", ids.vega), ("2", ids.starB),
             ("VEGA.CSV", ids.vega), ("Vega.csv", ids.vega),
@@ -72,9 +79,8 @@ final class SourceKeyToolsTests: XCTestCase {
     }
 
     func testEveryToolThatTakesASourceNamesItByOneRule() async throws {
-        let (state, vega, starA, starB, sed) = try await opened()
-        let keys = table((vega, starA, starB, sed), state: state)
-        for (key, expected) in keys {
+        let (state, ids, inAnalysis) = try await opened()
+        for (key, expected) in table(ids, in: state.specViewer) {
             // set_spec_view selects it.
             let set = try await call(state, "set_spec_view", ["source": .string(key)])
             XCTAssertEqual(set.ok, expected != nil, "set_spec_view “\(key)”: \(set.text)")
@@ -91,17 +97,31 @@ final class SourceKeyToolsTests: XCTestCase {
                 XCTAssertEqual(marks.body["file"] as? String, path, "list_spectrum_annotations “\(key)”")
             }
 
+            let said = try await call(state, "set_spectrum_facts", ["source": .string(key), "medium": .string("air")])
+            XCTAssertEqual(said.ok, expected != nil, "set_spectrum_facts “\(key)”: \(said.text)")
+            if let expected {
+                XCTAssertEqual(state.specViewer.sources.filter { $0.facts.medium == .air }.map(\.id), [expected], "set_spectrum_facts “\(key)”")
+                _ = try await call(state, "set_spectrum_facts", ["source": .string(expected.uuidString), "medium": .string("file")])
+            }
+        }
+        // Remote Analysis's tools, of its own sources, by the same rule (plan 69 D3).
+        for (key, expected) in table(inAnalysis, in: state.analysisWorkspace) {
+            let set = try await call(state, "set_analysis_view", ["source": .string(key)])
+            XCTAssertEqual(set.ok, expected != nil, "set_analysis_view “\(key)”: \(set.text)")
+            if let expected { XCTAssertEqual(set.body["selected"] as? String, expected.uuidString, "set_analysis_view “\(key)”") }
+
             let checked = try await call(state, "check_analysis", ["analysis": .string("spec_normalize_continuum"), "source": .string(key)])
             XCTAssertEqual(checked.ok, expected != nil, "check_analysis “\(key)”: \(checked.text)")
             if let expected {
                 XCTAssertEqual((checked.body["sources"] as? [[String: Any]])?.first?["id"] as? String, expected.uuidString, "check_analysis “\(key)”")
             }
 
-            let said = try await call(state, "set_spectrum_facts", ["source": .string(key), "medium": .string("air")])
-            XCTAssertEqual(said.ok, expected != nil, "set_spectrum_facts “\(key)”: \(said.text)")
+            let said = try await call(state, "set_analysis_source_facts", ["source": .string(key), "medium": .string("air")])
+            XCTAssertEqual(said.ok, expected != nil, "set_analysis_source_facts “\(key)”: \(said.text)")
             if let expected {
-                XCTAssertEqual(state.specViewer.sources.filter { $0.facts.medium == .air }.map(\.id), [expected], "set_spectrum_facts “\(key)”")
-                _ = try await call(state, "set_spectrum_facts", ["source": .string(expected.uuidString), "medium": .string("file")])
+                XCTAssertEqual(state.analysisWorkspace.sources.filter { $0.facts.medium == .air }.map(\.id), [expected],
+                               "set_analysis_source_facts “\(key)”")
+                _ = try await call(state, "set_analysis_source_facts", ["source": .string(expected.uuidString), "medium": .string("file")])
             }
 
             for descriptor in [SpectrumAnalyses.normalizeContinuum, SpectrumAnalyses.fitLineProfile] {
@@ -114,7 +134,7 @@ final class SourceKeyToolsTests: XCTestCase {
             }
             do {
                 let chosen = try state.analysisSources(SpectrumAnalyses.stackEpochs, ["sources": .array([.string(key), .string("1")])])
-                XCTAssertEqual(chosen.map(\.id), expected.map { [$0, starA] }, "spec_stack_epochs “\(key)”")
+                XCTAssertEqual(chosen.map(\.id), expected.map { [$0, inAnalysis.starA] }, "spec_stack_epochs “\(key)”")
             } catch {
                 XCTAssertNil(expected, "spec_stack_epochs “\(key)”: \(error)")
             }
@@ -122,21 +142,21 @@ final class SourceKeyToolsTests: XCTestCase {
     }
 
     func testAKeyTwoSourcesShareIsRefusedNamingBoth() async throws {
-        let (state, _, starA, starB, _) = try await opened()
+        let (state, ids, inAnalysis) = try await opened()
         let set = try await call(state, "set_spec_view", ["source": .string("STAR.csv")])
         XCTAssertFalse(set.ok)
-        for id in [starA, starB] {
+        for id in [ids.starA, ids.starB] {
             XCTAssertTrue(set.text.contains(String(id.uuidString.prefix(8))), "names each: \(set.text)")
         }
         XCTAssertThrowsError(try state.analysisSources(SpectrumAnalyses.normalizeContinuum, ["source": .string("star.csv")])) {
-            XCTAssertTrue("\($0)".contains(String(starB.uuidString.prefix(8))), "\($0)")
+            XCTAssertTrue("\($0)".contains(String(inAnalysis.starB.uuidString.prefix(8))), "\($0)")
         }
     }
 
     func testAKeyOfAnotherKindIsRefusedSayingWhatItIs() async throws {
-        let (state, _, _, _, sed) = try await opened()
+        let (state, ids, _) = try await opened()
         let selected = try await call(state, "set_spec_view", ["source": .string("sed")])
-        XCTAssertEqual(selected.body["selected"] as? String, sed.uuidString, "set_spec_view selects any kind")
+        XCTAssertEqual(selected.body["selected"] as? String, ids.sed.uuidString, "set_spec_view selects any kind")
         let values = try await call(state, "get_spectrum", ["source": .string("sed")])
         XCTAssertFalse(values.ok)
         XCTAssertTrue(values.text.contains("photometry"), values.text)

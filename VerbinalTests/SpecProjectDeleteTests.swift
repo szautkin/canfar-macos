@@ -203,7 +203,7 @@ final class SpecProjectDeleteTests: XCTestCase {
     func testAnAssistantsDeleteIsARemovalByPlaceAndSaysWhatGoes() async throws {
         let state = AppState()
         let name = "Del_\(UUID().uuidString.prefix(6))"
-        _ = await state.specViewer.open(try spectrumFile("a.csv"))
+        _ = await state.analysisWorkspace.open(try spectrumFile("a.csv"))
         try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "delete_project" } as? DeleteProjectTool)

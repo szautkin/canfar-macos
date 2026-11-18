@@ -71,6 +71,12 @@ tel qu’observé : sa BERV n’est pas appliquée, et **Source** le dit.
 
 ## Les projets
 
+> **Analyse à distance.** Les projets et les analyses sont dans **Analyse à distance**, une tuile à
+> part sur l’écran d’accueil, verrouillée tant que vous n’êtes pas connecté. Spec Viewer sert à
+> regarder : un fichier que vous y regardez va dans un projet avec **Ajouter au projet**, dans son
+> volet Source ou le menu de sa ligne. Analyse à distance montre les sources d’un projet comme Spec
+> Viewer montre les siennes ; ce qui suit décrit son écran.
+
 Un projet garde des spectres étudiés ensemble — et aussi des images et des tables de photométrie —,
 et la façon dont ils sont affichés : leurs unités, les listes de raies et z, et celui qui est
 sélectionné. Il s’enregistre à mesure que vous les changez. Il renvoie à chaque fichier là où il est :
@@ -285,6 +291,12 @@ partie, comme le font les visionneuses FITS et de cubes :
 Quand vous gardez vos résultats dans le stockage CANFAR, les exports y vont aussi (Réglages ▸ Stockage).
 
 ## Analyses
+
+> **Analyse à distance.** Les projets et les analyses sont dans **Analyse à distance**, une tuile à
+> part sur l’écran d’accueil, verrouillée tant que vous n’êtes pas connecté. Spec Viewer sert à
+> regarder : un fichier que vous y regardez va dans un projet avec **Ajouter au projet**, dans son
+> volet Source ou le menu de sa ligne. Analyse à distance montre les sources d’un projet comme Spec
+> Viewer montre les siennes ; ce qui suit décrit son écran.
 
 Une analyse mesure quelque chose sur les spectres ouverts, et dit à quel point s’y fier. Chacune
 s’exécute sur CANFAR : le code d’analyse de Verbinal, sur l’image de calcul que vous choisissez, dans

@@ -57,3 +57,37 @@ extension AppState {
         return url
     }
 }
+
+/// Why a file was not added to the project open, in a sentence.
+struct AddToProjectRefusal: Error, Equatable {
+    let message: String
+}
+
+extension AppState {
+    /// `file` into the project open, with what was said of it and the
+    /// spectrum chosen (plan 69): it opens in Remote Analysis's workspace,
+    /// which the project saves — what Add Source, Spec Viewer's Add to Project
+    /// and `add_to_project` do. The project refers to the file where it is:
+    /// nothing is moved or copied.
+    @discardableResult
+    func addToProject(_ file: SpecSourceFile, by: MadeBy) async throws(AddToProjectRefusal) -> SpecItem {
+        let session = projectSession
+        let url = file.url
+        guard let project = session.projects.open?.project.title else {
+            throw AddToProjectRefusal(message: String(localized: "No project is open in Remote Analysis."))
+        }
+        if session.workspace.isOpen(url) {
+            throw AddToProjectRefusal(message: String(localized: "\(url.lastPathComponent) is in the project “\(project)” already."))
+        }
+        guard let item = await session.workspace.openItem(url, said: file.said, by: by) else {
+            throw AddToProjectRefusal(message: session.workspace.document.state.problem?.message
+                ?? String(localized: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
+        }
+        if let choice = file.choice, case .spectrum(let source) = item, source.chosen != choice,
+           source.choices.contains(where: { $0.id == choice }) {
+            session.workspace.choose(choice, of: source.id)
+        }
+        return item
+    }
+}
+

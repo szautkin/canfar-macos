@@ -316,27 +316,9 @@ struct ContentView: View {
             makeLandingToolbar(showAbout: $showAbout)
         case .portal:
             makePortalToolbar(showAbout: $showAbout)
-        case .search:
-            // Titles are plain Strings rendered via Text(title) — they must
-            // go through String(localized:) or the chrome stays English
-            // under a French language override (Storage → Stockage, etc.).
-            makeModeToolbar(title: String(localized: "Search"), showAbout: $showAbout)
-        case .research:
-            makeModeToolbar(title: String(localized: "Research"), showAbout: $showAbout)
-        case .storage:
-            makeModeToolbar(title: String(localized: "Storage"), showAbout: $showAbout)
-        case .fitsViewer:
-            makeModeToolbar(title: String(localized: "FITS Viewer"), showAbout: $showAbout)
-        case .cubeViewer:
-            makeModeToolbar(title: String(localized: "Cube Viewer"), showAbout: $showAbout)
-        case .specViewer:
-            makeModeToolbar(title: String(localized: "Spec Viewer"), showAbout: $showAbout)
-        case .aiGuide:
-            makeModeToolbar(title: String(localized: "AI Guide"), showAbout: $showAbout)
-        case .remoteCompute:
-            makeModeToolbar(title: String(localized: "Remote Compute"), showAbout: $showAbout)
-        case .workflows:
-            makeModeToolbar(title: String(localized: "Wf_PageTitle"), showAbout: $showAbout)
+        default:
+            // The mode's own title, in the person's language (`AppMode.toolbarTitle`).
+            makeModeToolbar(title: appState.currentMode.toolbarTitle ?? "", showAbout: $showAbout)
         }
     }
     #endif
@@ -389,9 +371,16 @@ struct ContentView: View {
                 #endif
             case .specViewer:
                 #if os(macOS)
-                SpecViewerRootView()
+                // A file looked at goes into a Remote Analysis project from here (plan 69): the app joins the two.
+                SpecViewerRootView { source, inMenu in AddToProjectMenu(file: source, inMenu: inMenu) }
                 #else
                 iOSMacOnlyPlaceholder(feature: "Spec Viewer")
+                #endif
+            case .remoteAnalysis:
+                #if os(macOS)
+                if appState.isAuthenticated { RemoteAnalysisRootView() } else { loginRequiredView(for: .remoteAnalysis) }
+                #else
+                iOSMacOnlyPlaceholder(feature: "Remote Analysis")
                 #endif
             case .aiGuide:
                 #if os(macOS)

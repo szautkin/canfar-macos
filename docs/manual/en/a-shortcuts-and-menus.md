@@ -43,10 +43,11 @@ These work in the FITS Viewer.
 | **Workflows** | |
 | **Portal** | ⌘5 |
 | **Storage** | ⌘6 |
+| **Remote Analysis** | |
 | **AI Guide** | ⌘7 |
 | **Image Discovery…** | ⌘8 |
 
-Portal and Storage ask you to sign in first when you are signed out.
+Portal, Storage and Remote Analysis ask you to sign in first when you are signed out.
 
 ### Help
 

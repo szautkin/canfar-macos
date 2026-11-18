@@ -202,13 +202,13 @@ extension AppState {
             for key in named {
                 let found = try analysisWorkspace.source(named: key, of: [kind])
                 guard let source = open.first(where: { $0.id == found.id }) else {
-                    throw .unknownTarget("No \(kind.said.one) “\(key)” is open in Spec Viewer: get_spec_view lists them.")
+                    throw .unknownTarget("No \(kind.said.one) “\(key)” is open in Remote Analysis: get_analysis_view lists them.")
                 }
                 chosen.append(source)
             }
         } else if kind == .spectrum, inputs.count.upperBound == 1 {
             guard let selected = analysisWorkspace.selected, let shown = open.first(where: { $0.id == selected.id }) else {
-                throw .notOpen("No spectrum is open in Spec Viewer: open_spectrum opens one.")
+                throw .notOpen("No spectrum is open in Remote Analysis: add_to_project adds one to the project open.")
             }
             chosen = [shown]
         } else {
@@ -218,7 +218,7 @@ extension AppState {
             let count = inputs.count
             let needed = count.lowerBound == count.upperBound ? "\(count.lowerBound)" : "from \(count.lowerBound) to \(count.upperBound)"
             let said = count.upperBound == 1 ? kind.said.one : kind.said.several
-            throw .invalidArgument("\(descriptor.title) takes \(needed) \(said); \(chosen.count) \(named.isEmpty ? "open in Spec Viewer" : "named"). open_spectrum opens more.")
+            throw .invalidArgument("\(descriptor.title) takes \(needed) \(said); \(chosen.count) \(named.isEmpty ? "open in Remote Analysis" : "named"). add_to_project adds more.")
         }
         return chosen
     }

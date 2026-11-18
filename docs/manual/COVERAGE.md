@@ -26,6 +26,7 @@ chapter, in both languages.
 | `fitsViewer` | FITS Viewer | 04-fits-viewer.md | |
 | `cubeViewer` | Cube Viewer | 05-cube-viewer.md | |
 | `specViewer` | Spec Viewer | 17-spec-viewer.md | |
+| `remoteAnalysis` | Remote Analysis | 17-spec-viewer.md | Analyses |
 | `portal` | Portal | 06-portal-sessions.md | |
 | `storage` | Storage | 09-storage.md | |
 | `remoteCompute` | Remote Compute | 10-remote-compute.md | |
@@ -74,6 +75,7 @@ chapter, in both languages.
 | `Workflows` | Workflows | a-shortcuts-and-menus.md | Go |
 | `Portal` | Portal | a-shortcuts-and-menus.md | Go |
 | `Storage` | Storage | a-shortcuts-and-menus.md | Go |
+| `Remote Analysis` | Remote Analysis | a-shortcuts-and-menus.md | Go |
 | `AI Guide` | AI Guide | a-shortcuts-and-menus.md | Go |
 | `Image Discovery…` | Image Discovery… | a-shortcuts-and-menus.md | Go |
 | `Zoom In` | Zoom In | a-shortcuts-and-menus.md | View |

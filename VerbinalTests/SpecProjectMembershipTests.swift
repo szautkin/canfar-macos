@@ -126,37 +126,38 @@ final class SpecProjectMembershipTests: XCTestCase {
         XCTAssertEqual(tile.detailPane, .spectrum, "a project with something in it shows it")
     }
 
-    /// 4b decision 3: opened from another screen — Research, Search, Storage,
-    /// the FITS Viewer — while a project is open, the person is asked first;
-    /// with none open it opens at once, as before.
-    func testOpeningFromAnotherScreenWhileAProjectIsOpenAsksFirst() async throws {
+    /// Changed by plan 69 (the person, 2026-11-17). Before, opened from
+    /// another screen while a project was open, the person was asked first.
+    /// Now Spec Viewer is a viewer, in no project: a file opens there at once,
+    /// to be looked at, and the project keeps what it had; Add to Project adds
+    /// it — the file, what was said of it — and one in already is refused so.
+    func testOpeningFromAnotherScreenOpensInSpecViewerAndAddToProjectAddsIt() async throws {
         let state = AppState()
-        let model = state.specViewer
+        let viewer = state.specViewer
         let session = state.projectSession
         let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
-        await state.openInSpecViewer(a).value
-        XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"], "no project: opened at once")
-        XCTAssertNil(session.pendingAdd)
-
-        try await session.createProject(named: "Asks \(UUID().uuidString.prefix(6))", in: .mac, adding: true)
+        _ = await state.analysisWorkspace.open(a)
+        try await session.createProject(named: "Adds \(UUID().uuidString.prefix(6))", in: .mac, adding: true)
         defer { session.closeProject() }
         await state.openInSpecViewer(b).value
-        XCTAssertEqual(session.pendingAdd?.name, "b.csv", "asked first")
-        XCTAssertEqual(model.sources.map { $0.url.lastPathComponent }, ["a.csv"], "nothing goes in unasked")
-        XCTAssertEqual(state.currentMode, .specViewer, "asked where the person sees it")
-        session.cancelAdd()
-        XCTAssertNil(session.pendingAdd)
-        XCTAssertEqual(try members(session).map(\.name), ["a.csv"])
+        XCTAssertNil(session.pendingAdd, "never asked")
+        XCTAssertEqual(viewer.sources.map { $0.url.lastPathComponent }, ["b.csv"], "opened at once, to look at")
+        XCTAssertEqual(state.currentMode, .specViewer)
+        XCTAssertEqual(try members(session).map(\.name), ["a.csv"], "the project as it was")
 
-        await state.openInSpecViewer(b).value
-        await session.confirmAdd()
-        XCTAssertNil(session.pendingAdd)
+        let source = try XCTUnwrap(viewer.selected)
+        viewer.setFacts(SpecSourceFactsSection.facts(source.facts, .medium, .said("vacuum")), of: source.id)
+        let file = try XCTUnwrap(viewer.sourceFile(source.id))
+        try await state.addToProject(file, by: .person)
         XCTAssertEqual(try members(session).map(\.name), ["a.csv", "b.csv"], "added, as the person said")
-        XCTAssertEqual(model.selected?.url.lastPathComponent, "b.csv")
-
-        await state.openInSpecViewer(a).value
-        XCTAssertNil(session.pendingAdd, "one in the project already is shown, not asked about")
-        XCTAssertEqual(model.selected?.url.lastPathComponent, "a.csv")
+        XCTAssertEqual(state.analysisWorkspace.sources.first { $0.url.lastPathComponent == "b.csv" }?.facts.medium, .vacuum,
+                       "what was said of it goes with it")
+        do {
+            try await state.addToProject(file, by: .person)
+            XCTFail("in already")
+        } catch {
+            XCTAssertTrue(error.message.contains("already"), error.message)
+        }
     }
 
     // MARK: - Its title and notes (D1, D6)
@@ -259,9 +260,11 @@ final class SpecProjectMembershipTests: XCTestCase {
 
     // MARK: - Assistants
 
-    /// 4b decision 3, for assistants: `open_spectrum` adds to an open project
-    /// only when its call says so, and the bar says who added it; the
-    /// open-by-viewer tools never add.
+    /// Changed by plan 69 (the person, 2026-11-17). Before, `open_spectrum`
+    /// with a project open was refused unless its call added the file. Now it
+    /// opens in Spec Viewer, to look at, and the project keeps what it had;
+    /// with `addToProject` it adds it too, and the bar says who did; the
+    /// open-by-viewer route only opens.
     func testAnAssistantAddsToAnOpenProjectOnlyAsItsCallSays() async throws {
         let state = AppState()
         let spectrum = try FITSTestFixtures.writeSpectrumTable()
@@ -279,25 +282,21 @@ final class SpecProjectMembershipTests: XCTestCase {
         defer { session.closeProject() }
 
         let args = #""downloaded_observation_id":"\#(kept.publisherID)","file":"\#(spectrum.lastPathComponent)""#
-        let asked = try await call(state, "open_spectrum", "{\(args)}")
-        XCTAssertFalse(asked.ok)
-        XCTAssertTrue(asked.text.contains("addToProject"), asked.text)
-        XCTAssertTrue(model.isEmpty, "nothing goes in unasked")
+        let looked = try await call(state, "open_spectrum", "{\(args)}")
+        XCTAssertTrue(looked.ok, looked.text)
+        XCTAssertEqual(model.sources.count, 1, "opened in Spec Viewer, to look at")
+        XCTAssertEqual(try members(session), [], "nothing goes in unasked")
 
         let added = try await call(state, "open_spectrum", #"{\#(args),"addToProject":true}"#)
         XCTAssertTrue(added.ok, added.text)
         XCTAssertEqual(try members(session).map(\.name), [spectrum.lastPathComponent])
         XCTAssertEqual(session.assistantNote?.name, spectrum.lastPathComponent, "the bar says so")
-        XCTAssertEqual(session.assistantNote?.what, .added(try XCTUnwrap(model.sources.first?.id)))
+        XCTAssertEqual(session.assistantNote?.what, .added(try XCTUnwrap(state.analysisWorkspace.sources.first?.id)))
 
         let other = try spectrumFile("c.csv")
-        do {
-            _ = try await state.openForAgent(other, in: .spec)
-            XCTFail("into an open project only by open_spectrum's addToProject")
-        } catch {
-            XCTAssertTrue("\(error.localizedDescription)".contains("addToProject"), error.localizedDescription)
-        }
-        XCTAssertEqual(try members(session).count, 1)
+        _ = try await state.openForAgent(other, in: .spec)
+        XCTAssertTrue(model.isOpen(other), "opened in Spec Viewer")
+        XCTAssertEqual(try members(session).count, 1, "and only there")
     }
 
     /// An assistant's new project starts empty unless its call adds what is
@@ -309,7 +308,8 @@ final class SpecProjectMembershipTests: XCTestCase {
         XCTAssertTrue(empty.summary.contains("empty"), empty.summary)
         XCTAssertNil(try JSONDecoder().decode(SpecProjectTools.CreateRequest.self, from: empty.payload).addOpen)
         let adding = try await tool.plan(.init(name: "Full", place: "mac", addOpen: true), context: context)
-        XCTAssertTrue(adding.summary.contains("with what is open in Spec Viewer"), adding.summary)
+        // A project is Remote Analysis's since plan 69: what is open there.
+        XCTAssertTrue(adding.summary.contains("with what is open in Remote Analysis"), adding.summary)
         XCTAssertEqual(try JSONDecoder().decode(SpecProjectTools.CreateRequest.self, from: adding.payload).addOpen, true)
     }
 }

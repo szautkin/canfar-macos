@@ -37,7 +37,7 @@ final class AnalysisSourcesTests: XCTestCase {
 
     func testSourcesAreThoseNamedElseThoseOpenOfTheKind() async throws {
         let state = AppState()
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         let several = descriptor(.spectrum, count: 2...5)
         XCTAssertThrowsError(try state.analysisSources(descriptor(.photometry, count: 1...1), [:])) { error in
             XCTAssertTrue("\(error)".contains("takes 1 photometry table"), "\(error)")

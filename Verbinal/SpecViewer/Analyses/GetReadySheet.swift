@@ -400,7 +400,7 @@ struct GetReadySheet: View {
             inspector.chosen = ready.first?.id
         }
         appState.remoteAnalysis.detailPane = .analyses
-        appState.navigateTo(.specViewer)
+        appState.navigateTo(.remoteAnalysis)
         close()
     }
 

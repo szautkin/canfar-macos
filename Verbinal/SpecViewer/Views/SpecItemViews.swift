@@ -12,6 +12,7 @@ import VerbinalKit
 /// with its σ, on log axes, the band named beside its point. A point at or
 /// below zero has no place on a log axis: it is counted, not drawn.
 struct SpecPhotometryPlot: View {
+    @Environment(\.controlIDPrefix) private var idPrefix
     let photometry: SpecPhotometry
 
     private var drawn: [PhotometryTable.Point] { photometry.table.points.filter { $0.flux > 0 && $0.spectral > 0 } }
@@ -40,7 +41,7 @@ struct SpecPhotometryPlot: View {
             }
         }
         .padding(.bottom, 8)
-        .pointableArea("spec.sed", label: String(localized: "SED"))
+        .pointableArea("\(idPrefix).sed", label: String(localized: "SED"))
     }
 
     /// The SED on its log axes, each band named above its point or, where
@@ -169,6 +170,7 @@ struct SpecPhotometryPlot: View {
 /// An image, until photometry mode's image pane draws it (5.1): what it is,
 /// and FITS Viewer to look at it — never a dead end.
 struct SpecImagePane: View {
+    @Environment(\.controlIDPrefix) private var idPrefix
     @Environment(AppState.self) private var appState
     let image: SpecImage
 
@@ -179,7 +181,7 @@ struct SpecImagePane: View {
             Text("An image for the photometry analyses. Spec Viewer draws images in photometry mode, to come; FITS Viewer shows it now.")
         } actions: {
             Button("Open in FITS Viewer") { appState.open(image.url, in: .astronomy(.fits)) }
-                .pointable("spec.image.openInFITS")
+                .pointable("\(idPrefix).image.openInFITS")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

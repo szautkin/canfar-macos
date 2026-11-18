@@ -40,7 +40,7 @@ struct NavigateToTool: AITool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "navigate_to",
-        description: "Switch the user's window to a specific app section: landing (dashboard / home), search (CADC archive search form), research (downloaded observations + notes), portal (sessions dashboard), storage (VOSpace browser), fitsViewer (the FITS viewer; open a file via `open_fits_file` first), cubeViewer (the 3D spectral-cube viewer; open a cube via `open_cube` first), specViewer (Spec Viewer: spectra, photometry and SEDs, and what is measured from them), aiGuide, workflows, remoteCompute (the Remote Compute screen: the compute session, its runs, and a box to run code; needs sign-in). Live-applied; use deliberately to keep the user oriented.",
+        description: "Switch the user's window to a specific app section: landing (dashboard / home), search (CADC archive search form), research (downloaded observations + notes), portal (sessions dashboard), storage (VOSpace browser), fitsViewer (the FITS viewer; open a file via `open_fits_file` first), cubeViewer (the 3D spectral-cube viewer; open a cube via `open_cube` first), specViewer (Spec Viewer: spectra, photometry and SEDs, to look at), remoteAnalysis (Remote Analysis: the analyses run on CANFAR, in projects; needs sign-in), aiGuide, workflows, remoteCompute (the Remote Compute screen: the compute session, its runs, and a box to run code; needs sign-in). Live-applied; use deliberately to keep the user oriented.",
         schema: #"""
         {
           "type": "object",
@@ -48,7 +48,7 @@ struct NavigateToTool: AITool {
           "properties": {
             "mode": {
               "type": "string",
-              "enum": ["landing", "search", "research", "portal", "storage", "fitsViewer", "cubeViewer", "specViewer", "aiGuide", "workflows", "remoteCompute"]
+              "enum": ["landing", "search", "research", "portal", "storage", "fitsViewer", "cubeViewer", "specViewer", "remoteAnalysis", "aiGuide", "workflows", "remoteCompute"]
             }
           },
           "additionalProperties": false

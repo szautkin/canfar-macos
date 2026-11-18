@@ -18,7 +18,7 @@ struct SpectrumOverview<Model: SpectrumChartModel>: View {
     @Bindable var model: Model
     let data: SpecPlotData
     /// The screen's prefix for the strip's id: "spec" makes `spec.overview` (plan 69 D4).
-    let idPrefix: String
+    @Environment(\.controlIDPrefix) private var idPrefix
     var marks: [Mark] = []
     var dimmed: Set<String> = []
     var selectedMark: String?

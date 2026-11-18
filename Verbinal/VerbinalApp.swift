@@ -108,6 +108,11 @@ struct VerbinalApp: App {
                 }
                 .keyboardShortcut("6", modifiers: .command)
 
+                // Locked like Portal and Storage (plan 69 D6, D7); ⌘0–⌘9 are all taken.
+                Button("Remote Analysis") {
+                    appState.navigateOrPromptLogin(.remoteAnalysis)
+                }
+
                 Divider()
 
                 // AI features. The AI Guide route exists independent of the

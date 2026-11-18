@@ -87,7 +87,7 @@ final class ProjectMemberToolsTests: XCTestCase {
     func testAnAssistantAddsAndRemovesAndTheBarSaysEach() async throws {
         let state = AppState()
         let (id, file) = try record(state)
-        let model = state.specViewer
+        let model = state.analysisWorkspace
         let none = try await call(state, "add_to_project", #"{"downloaded_observation_id":"\#(id)"}"#)
         XCTAssertFalse(none.ok, "no project open")
         XCTAssertTrue(none.text.contains("open_project"), none.text)
@@ -119,7 +119,7 @@ final class ProjectMemberToolsTests: XCTestCase {
     /// found where it is now; remove_from_project takes a missing one out.
     func testAnAssistantLocatesOrRemovesAMemberNotOnThisMac() async throws {
         let state = AppState()
-        let model = state.specViewer
+        let model = state.analysisWorkspace
         let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
         _ = await model.open(a)
         _ = await model.open(b)
@@ -149,17 +149,21 @@ final class ProjectMemberToolsTests: XCTestCase {
         XCTAssertEqual(state.projectSession.projectMissing, [])
     }
 
-    /// In a project, close_spectrum would take a member out unsaid: it points
-    /// at remove_from_project, as the person's menu there has only that.
-    func testClosingASpectrumInAProjectIsRemovingItAndSaidSo() async throws {
+    /// Changed by plan 69 (the person, 2026-11-17: Spec Viewer is a viewer,
+    /// in no project). Before, close_spectrum in a project was refused, as it
+    /// would take a member out unsaid. Now it closes Spec Viewer's source, and
+    /// the project keeps its member: remove_from_project takes one out.
+    func testClosingASpectrumInSpecViewerLeavesTheProjectAsItIs() async throws {
         let state = AppState()
-        _ = await state.specViewer.open(try spectrumFile("a.csv"))
+        let file = try spectrumFile("a.csv")
+        _ = await state.specViewer.open(file)
+        _ = await state.analysisWorkspace.open(file)
         _ = try await project(state, adding: true)
         defer { state.projectSession.closeProject() }
         let closed = try await call(state, "close_spectrum", #"{"source":"a.csv"}"#)
-        XCTAssertFalse(closed.ok)
-        XCTAssertTrue(closed.text.contains("remove_from_project"), closed.text)
-        XCTAssertEqual(try members(state), ["a.csv"])
+        XCTAssertTrue(closed.ok, closed.text)
+        XCTAssertTrue(state.specViewer.isEmpty, "closed where it was looked at")
+        XCTAssertEqual(try members(state), ["a.csv"], "the project keeps it")
     }
 
     // MARK: - Its title and notes
@@ -215,12 +219,12 @@ final class ProjectMemberToolsTests: XCTestCase {
     /// set_spec_view's panel "project": the Project tab, while one is open.
     func testTheProjectTabIsAPanelWhileAProjectIsOpen() async throws {
         let state = AppState()
-        let refused = try await call(state, "set_spec_view", #"{"panel":"project"}"#)
+        let refused = try await call(state, "set_analysis_view", #"{"panel":"project"}"#)
         XCTAssertFalse(refused.ok)
         _ = try await project(state)
         defer { state.projectSession.closeProject() }
         state.remoteAnalysis.detailPane = .spectrum
-        let shown = try await call(state, "set_spec_view", #"{"panel":"project"}"#)
+        let shown = try await call(state, "set_analysis_view", #"{"panel":"project"}"#)
         XCTAssertTrue(shown.ok, shown.text)
         XCTAssertEqual(state.remoteAnalysis.detailPane, .project)
     }

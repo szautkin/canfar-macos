@@ -35,7 +35,7 @@ extension AppState {
     /// The probe's spectrum — or, with `mark`, its circle's or box's mean
     /// spectrum — sent to Spec Viewer and shown there; why not, when it
     /// cannot be. With a project open, the person is asked first.
-    func sendCubeSpectrumToSpecViewer(mark: Mark? = nil, asking: Bool = true) async -> String? {
+    func sendCubeSpectrumToSpecViewer(mark: Mark? = nil) async -> String? {
         let cube = cubeViewer
         let axis: SpectralWCS
         switch cubeSpectralAxis() {
@@ -83,11 +83,6 @@ extension AppState {
         }
         let viewer = specViewer
         navigateTo(.specViewer)
-        // Into an open project on the person's word (plan 67 4b decision 3); `asking` false: an assistant's call said so.
-        if asking, projectSession.projects.open != nil, !viewer.sources.contains(where: { $0.url == url && $0.choices.contains { $0.id == id } }) {
-            projectSession.askToAdd(name) { viewer.add(spectrum, id: id, name: name, from: url) }
-            return nil
-        }
         viewer.add(spectrum, id: id, name: name, from: url)
         return nil
     }

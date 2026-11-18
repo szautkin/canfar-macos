@@ -32,8 +32,9 @@ final class MenuChoiceTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 120, y: top, width: 900, height: 160), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SpecPlotToolbar(model: model, idPrefix: "spec").frame(width: 900, height: 160)
-            .uiWindowPlace(.main))
+        // Spec Viewer's ids, as its screen sets them (plan 69: the chart says its screen's).
+        window.contentView = NSHostingView(rootView: SpecPlotToolbar(model: model).frame(width: 900, height: 160)
+            .environment(\.controlIDPrefix, "spec").uiWindowPlace(.main))
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         let source = AXElementSource(screenName: { _, _, _ in "specViewer" })

@@ -88,7 +88,7 @@ final class SpecSmoothingTests: XCTestCase {
     /// sheet says so, and a figure says it is smoothed.
     func testRunsAndExportsTakeTheSpectrumAsReadAndAFigureSaysItIsSmoothed() async throws {
         let state = AppState()
-        let model = state.specViewer
+        let model = state.analysisWorkspace
         let url = try file()
         _ = await model.open(url)
         _ = try await smoothed(model, .none)

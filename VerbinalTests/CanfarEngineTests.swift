@@ -466,7 +466,7 @@ final class CanfarEngineTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("analysis-\(UUID().uuidString).csv")
         try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        let source = try await XCTUnwrapAsync(await state.specViewer.open(url))
+        let source = try await XCTUnwrapAsync(await state.analysisWorkspace.open(url))
         XCTAssertEqual(state.analysisSpectrum(.init(identity: source.identity, name: url.lastPathComponent))?.pointCount, 3)
         XCTAssertNil(state.analysisSpectrum(.init(identity: "caom:HST/none/x.fits", name: "x.fits")), "not open, not sent")
         XCTAssertEqual(state.analysisWorkplace, .mac, "no project in storage: a scratch folder of its own")

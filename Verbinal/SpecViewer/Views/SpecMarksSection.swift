@@ -15,6 +15,7 @@ import VerbinalKit
 /// keeps it), a click picks it out, its bin removes it — ⌘Z takes any of
 /// it back. Words looked for also find the marks of the other sources open.
 struct SpecMarksSection: View {
+    @Environment(\.controlIDPrefix) private var idPrefix
     @Binding var filter: SpecMarkFilter
     let list: SpecMarkList
     let unit: SpectralUnit
@@ -41,7 +42,7 @@ struct SpecMarksSection: View {
                     Text("No marks here match.").font(.caption).foregroundStyle(.secondary)
                     Button("Clear Filter") { filter = SpecMarkFilter() }
                         .buttonStyle(.link).font(.caption)
-                        .pointable("spec.marks.clearFilter")
+                        .pointable("\(idPrefix).marks.clearFilter")
                 }
             }
             ForEach(list.shown) { mark in
@@ -54,7 +55,7 @@ struct SpecMarksSection: View {
         }
         .padding(12)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
-        .pointableArea("spec.marks", label: String(localized: "Marks"))
+        .pointableArea("\(idPrefix).marks", label: String(localized: "Marks"))
     }
 
     private var header: some View {
@@ -69,11 +70,11 @@ struct SpecMarksSection: View {
                 Button { step(false) } label: { Image(systemName: "chevron.left").hitArea() }
                     .help(Text("The mark before, along the spectrum"))
                     .accessibilityLabel(Text("Previous Mark"))
-                    .pointable("spec.marks.previous")
+                    .pointable("\(idPrefix).marks.previous")
                 Button { step(true) } label: { Image(systemName: "chevron.right").hitArea() }
                     .help(Text("The next mark along the spectrum"))
                     .accessibilityLabel(Text("Next Mark"))
-                    .pointable("spec.marks.next")
+                    .pointable("\(idPrefix).marks.next")
             }
         }
         .buttonStyle(.borderless)
@@ -86,12 +87,12 @@ struct SpecMarksSection: View {
                 .textFieldStyle(.roundedBorder)
                 .help(Text("Words of a label or a place: “Hα”, “Ha” and “H alpha” find Hα; “656” finds what is at 656 nm"))
                 .onExitCommand { filter.text = "" }
-                .pointable("spec.marks.filter")
+                .pointable("\(idPrefix).marks.filter")
             if !filter.text.isEmpty {
                 Button { filter.text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(Text("Clear the words"))
-                    .pointable("spec.marks.clearWords")
+                    .pointable("\(idPrefix).marks.clearWords")
             }
             Menu {
                 Picker(selection: $filter.kind) {
@@ -116,7 +117,7 @@ struct SpecMarksSection: View {
             .iconMenu()
             .help(Text("Show only lines, bands or labels; only yours or the assistant's"))
             .accessibilityLabel(Text("Filter by kind or whose"))
-            .pointable("spec.marks.filterMenu")
+            .pointable("\(idPrefix).marks.filterMenu")
         }
         .controlSize(.small)
     }
@@ -148,6 +149,7 @@ struct SpecMarksSection: View {
 }
 
 private struct SpecMarkRow: View {
+    @Environment(\.controlIDPrefix) private var idPrefix
     let mark: Mark
     let detail: String
     let selected: Bool
@@ -177,7 +179,7 @@ private struct SpecMarkRow: View {
                     .buttonStyle(.borderless)
                     .help(Text("Show the axis as velocities from this line"))
                     .accessibilityLabel(Text("Velocity from this line"))
-                    .pointable("spec.marks.velocity.\(mark.id)")
+                    .pointable("\(idPrefix).marks.velocity.\(mark.id)")
             }
             Button(role: .destructive, action: remove) { Image(systemName: "trash").hitArea() }
                 .buttonStyle(.borderless)

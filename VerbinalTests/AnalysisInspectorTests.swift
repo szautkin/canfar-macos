@@ -134,8 +134,8 @@ final class AnalysisInspectorTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("whole-\(UUID().uuidString).csv")
         try Data("wavelength [Angstrom],flux,err\n6500,1,0.1\n6600,2,0.1\n6700,1,0.1\n".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        _ = await state.specViewer.open(url)
-        state.specViewer.display.band = 6550...6650
+        _ = await state.analysisWorkspace.open(url)
+        state.analysisWorkspace.display.band = 6550...6650
         let normalize = SpectrumAnalyses.normalizeContinuum
         let model = state.analyses.inspector
 
@@ -347,8 +347,8 @@ final class AnalysisInspectorTests: XCTestCase {
         for descriptor in [fit, SpectrumAnalyses.stackEpochs] {
             said.append(await Self.refusal(of: descriptor, state))
         }
-        _ = await state.specViewer.open(url)
-        state.specViewer.display.band = 6550...6650
+        _ = await state.analysisWorkspace.open(url)
+        state.analysisWorkspace.display.band = 6550...6650
         said.append(await Self.refusal(of: SpectrumAnalyses.normalizeContinuum, state))   // no project: plan 67 D3
         let project = try await Self.openProject(state)
         defer { try? FileManager.default.removeItem(at: project) }
@@ -446,7 +446,7 @@ final class AnalysisInspectorTests: XCTestCase {
         defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
         let bare = try Self.lineFile(errors: false)
         defer { try? FileManager.default.removeItem(at: bare) }
-        let viewer = state.specViewer
+        let viewer = state.analysisWorkspace
         _ = await viewer.open(bare)
         let made = try await Self.keepBaseline(of: try XCTUnwrap(viewer.selected), id: "20261114-184828-0fe6", state)
         let product = FileManager.default.temporaryDirectory.appendingPathComponent("\(made.id)_baseline-\(UUID().uuidString).ecsv")

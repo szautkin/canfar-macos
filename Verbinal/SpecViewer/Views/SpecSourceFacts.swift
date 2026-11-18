@@ -14,6 +14,7 @@ import VerbinalKit
 /// kept with the project and sent with every run; `set_spectrum_facts` says
 /// the same.
 struct SpecSourceFactsSection: View {
+    @Environment(\.controlIDPrefix) private var idPrefix
     let source: SpecSource
     let say: (SourceFacts) -> Void
 
@@ -59,7 +60,7 @@ struct SpecSourceFactsSection: View {
         }
         .labelsHidden()
         .frame(maxWidth: 260, alignment: .leading)
-        .pointable("spec.source.fact.\(fact.name.rawValue)")
+        .pointable("\(idPrefix).source.fact.\(fact.name.rawValue)")
     }
 
     /// The menu's first item: what the file says, or that it does not.

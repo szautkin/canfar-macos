@@ -39,7 +39,7 @@ final class CodeQualityGuardrailTests: XCTestCase {
     static let areaFolders: [String: Set<String>] = [
         "search": ["Search"], "queries": ["Search"],
         "research": ["Research"], "downloads": ["Research"],
-        "fits": ["FITSViewer", "Marks"], "cube": ["CubeViewer", "Marks"], "spectra": ["SpecViewer", "Marks"],
+        "fits": ["FITSViewer", "Marks"], "cube": ["CubeViewer", "Marks"], "spectra": ["SpecViewer", "Marks"], "analysis": ["RemoteAnalysis"],
         "storage": ["Storage", "StorageSync"],
         "headless": ["BatchJobs", "JobHistory"],
         "discovery": ["ImageDiscovery", "RegistryImages", "CanfarImages"],
@@ -81,7 +81,7 @@ final class CodeQualityGuardrailTests: XCTestCase {
         "Verbinal/Search/MCP/SearchControlTools.swift": 704,
         "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift": 665,
         "Verbinal/Services/AgentsService.swift": 660,
-        "Verbinal/Views/ContentView.swift": 679,
+        "Verbinal/Views/ContentView.swift": 662,
         "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift": 661,
         "Verbinal/Storage/MCP/VOSpaceWriteTools.swift": 639,
         "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift": 622,
