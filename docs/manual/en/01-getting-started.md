@@ -62,9 +62,7 @@ Home is where Verbinal opens. Each tile opens a part of the app:
 | **AI Guide** | What every AI assistant is told. [Chapter 13](13-ai-guide.md) | — |
 | **AI Assistant** | The setup that connects an AI assistant. [Chapter 12](12-ai-assistant.md) | — |
 
-- The tiles are in three rows, each on a line of its own: what needs your account and Search, then
-  Research, the viewers and Workflows, then the add-ons and the assistants. In a narrow window a row wraps, down
-  to two columns.
+- The tiles are four to a line, in the table's order: three in a narrower window, then two.
 - While you are signed out, the tiles that need an account say **Locked**. Click one, sign in, and
   Verbinal takes you there.
 - When an add-on such as Verbinal Pi (notebooks) is installed, its own tile takes the place of

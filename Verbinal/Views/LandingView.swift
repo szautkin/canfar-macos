@@ -94,25 +94,20 @@ struct LandingView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // The tiles in rows (plan 69 D6): the account's screens — locked
+            // The tiles in order (plan 69 D6): the account's screens — locked
             // until sign-in; a tap remembers the destination and opens the
             // login sheet — then the archive and the viewers, then the addons
-            // and the assistant. Each row starts a line of its own: five
-            // across at any Mac window's width, the tiles narrowing; only
-            // where five cannot fit does a row wrap, into even, centred lines.
-            let layout = Self.layout(availableWidth)
-            VStack(spacing: Self.rowGap) {
-                ForEach(Self.rows(aiGuide: showAIGuideTile), id: \.self) { row in
-                    VStack(spacing: Self.gutter) {
-                        ForEach(Self.lines(row, columns: layout.columns), id: \.self) { line in
-                            HStack(spacing: Self.gutter) {
-                                ForEach(line, id: \.self) { tile($0) }
-                            }
-                        }
+            // and the assistant. They flow as a wrapping flex box does, at
+            // full size: four to a line, three in a narrower window, then
+            // two (the person, 2026-11-18); a last short line is centred.
+            VStack(spacing: Self.gutter) {
+                ForEach(Self.lines(Self.tiles(aiGuide: showAIGuideTile), columns: Self.columnCount(availableWidth)),
+                        id: \.self) { line in
+                    HStack(spacing: Self.gutter) {
+                        ForEach(line, id: \.self) { tile($0) }
                     }
                 }
             }
-            .environment(\.landingTileWidth, layout.tileWidth)
 
             Spacer()
         }
@@ -127,14 +122,10 @@ struct LandingView: View {
         case addons, aiGuide, aiAssistant
     }
 
-    /// A tile's width when there is room; the narrowest it gets before a row wraps.
     static let tileWidth: CGFloat = 200
-    static let narrowestTile: CGFloat = 150
-    /// Between tiles, and between a row's lines; between rows, a little more, so each row reads as one.
-    static let gutter: CGFloat = 16
-    static let rowGap: CGFloat = 28
-    /// The launchpad's own margin at each side.
-    static let margin: CGFloat = 16
+    static let gutter: CGFloat = 20
+    /// The most tiles on a line.
+    static let mostColumns = 4
 
     /// The rows, in order (plan 69 D6). Remote Compute, Remote Analysis, the AI
     /// Guide and the AI Assistant are the Mac's; the AI Guide shows when its
@@ -149,31 +140,20 @@ struct LandingView: View {
         #endif
     }
 
-    /// The tiles' width and how many go on a line, for `width`: five, as wide
-    /// as fits up to 200 points; where five would be narrower than 150 points,
-    /// as many 150-point tiles as fit, two at the least — the first layout
-    /// pass, where the width can still be 0, takes two. A Mac window has five.
-    static func layout(_ width: CGFloat) -> (columns: Int, tileWidth: CGFloat) {
-        let usable = width - 2 * margin
-        let fiveWide = ((usable - 4 * gutter) / 5).rounded(.down)
-        if fiveWide >= narrowestTile { return (5, min(tileWidth, fiveWide)) }
-        return (min(5, max(2, Int((usable + gutter) / (narrowestTile + gutter)))), narrowestTile)
+    /// Every tile, in the rows' order, as they flow.
+    static func tiles(aiGuide: Bool) -> [Tile] { rows(aiGuide: aiGuide).flatMap { $0 } }
+
+    /// Tiles on a line for `width`: as many full-size tiles with their gutters
+    /// as fit, four at most, two at the least — the first layout pass, where
+    /// the width can still be 0, takes two.
+    static func columnCount(_ width: CGFloat) -> Int {
+        min(mostColumns, max(2, Int((width + gutter) / (tileWidth + gutter))))
     }
 
-    /// `row` cut into lines of at most `columns`, as even as they can be, the
-    /// longer first: five on four columns are three and two, never four and
-    /// one left alone.
-    static func lines<Item>(_ row: [Item], columns: Int) -> [[Item]] {
-        guard !row.isEmpty else { return [] }
-        let count = (row.count + columns - 1) / max(1, columns)
-        let shortest = row.count / count, longer = row.count % count
-        var lines: [[Item]] = [], start = 0
-        for index in 0..<count {
-            let length = shortest + (index < longer ? 1 : 0)
-            lines.append(Array(row[start..<start + length]))
-            start += length
-        }
-        return lines
+    /// `tiles` in lines of `columns`, filled in order as a wrapping flex box
+    /// fills them; the last may be shorter.
+    static func lines<Item>(_ tiles: [Item], columns: Int) -> [[Item]] {
+        stride(from: 0, to: tiles.count, by: max(1, columns)).map { Array(tiles[$0..<min($0 + columns, tiles.count)]) }
     }
 
     @ViewBuilder
@@ -416,8 +396,6 @@ private struct LandingTile: View {
 
     @State private var isHovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The launchpad's tile width, which narrows to keep five across (plan 69 D6).
-    @Environment(\.landingTileWidth) private var width
 
     var body: some View {
         // Locked tiles carry the tooltip and announce their state to
@@ -452,7 +430,6 @@ private struct LandingTile: View {
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.8)
                     .truncationMode(.tail)
                     .frame(height: 56)
 
@@ -471,7 +448,7 @@ private struct LandingTile: View {
             // 16pt insets top and bottom.
             .padding(.horizontal, 16)
             .padding(.vertical, 16)
-            .frame(width: width, height: 212)
+            .frame(width: LandingView.tileWidth, height: 212)
             .opacity(dashedBorder || locked ? 0.7 : 1.0)
             .background(
                 RoundedRectangle(cornerRadius: 16)
@@ -544,9 +521,4 @@ private struct LandingTile: View {
         #endif
         return fallbackIcon
     }
-}
-
-extension EnvironmentValues {
-    /// The width of a launchpad tile, set by the launchpad for the width it has.
-    @Entry var landingTileWidth: CGFloat = 200
 }

@@ -7,44 +7,33 @@
 import XCTest
 @testable import Verbinal
 
-/// The launchpad's rows (plan 69 D6): five across at any Mac window's width,
-/// the tiles narrowing; a row wraps only where five cannot fit, into even,
-/// centred lines. Seen on screen, 2026-11-18: at about 880 points a row of
-/// five broke into four and one, Search alone on its line.
+/// The launchpad's tiles (plan 69 D6) flow as a wrapping flex box does, at
+/// full size: four to a line, three in a narrower window, then two (the
+/// person, 2026-11-18, after rows of five broke into four and one, and then
+/// were squeezed to keep five).
 @MainActor
 final class LandingLayoutTests: XCTestCase {
-    func testAMacWindowAlwaysHasFiveAcross() {
-        for width: CGFloat in [880, 900, 1000, 1100, 1600] {
-            let layout = LandingView.layout(width)
-            XCTAssertEqual(layout.columns, 5, "\(width)")
-            XCTAssertGreaterThanOrEqual(layout.tileWidth, LandingView.narrowestTile, "\(width)")
-            XCTAssertLessThanOrEqual(layout.tileWidth, LandingView.tileWidth, "\(width)")
-            let row = 5 * layout.tileWidth + 4 * LandingView.gutter + 2 * LandingView.margin
-            XCTAssertLessThanOrEqual(row, width, "five fit in \(width)")
+    func testFourToALineThenThreeThenTwo() {
+        for width: CGFloat in [880, 885, 900, 1200, 2400] {
+            XCTAssertEqual(LandingView.columnCount(width), 4, "\(width): four, never more")
         }
-        XCTAssertEqual(LandingView.layout(1600).tileWidth, LandingView.tileWidth, "full size when there is room")
+        XCTAssertEqual(LandingView.columnCount(700), 3)
+        XCTAssertEqual(LandingView.columnCount(500), 2)
+        XCTAssertEqual(LandingView.columnCount(390), 2, "an iPhone: two at the least")
+        XCTAssertEqual(LandingView.columnCount(0), 2, "the first layout pass")
+        let four = 4 * LandingView.tileWidth + 3 * LandingView.gutter
+        XCTAssertLessThanOrEqual(four, 900, "a Mac window, 900 points at the least, has four")
     }
 
-    func testANarrowScreenTakesFewerColumnsDownToTwo() {
-        XCTAssertEqual(LandingView.layout(390).columns, 2, "an iPhone")
-        XCTAssertEqual(LandingView.layout(0).columns, 2, "the first layout pass")
-        XCTAssertEqual(LandingView.layout(720).columns, 4)
-    }
-
-    func testARowWrapsIntoEvenLinesNeverOneLeftAlone() {
-        let five = Array(1...5)
-        XCTAssertEqual(LandingView.lines(five, columns: 5), [five])
-        XCTAssertEqual(LandingView.lines(five, columns: 4), [[1, 2, 3], [4, 5]])
-        XCTAssertEqual(LandingView.lines(five, columns: 3), [[1, 2, 3], [4, 5]])
-        XCTAssertEqual(LandingView.lines(five, columns: 2), [[1, 2], [3, 4], [5]])
-        XCTAssertEqual(LandingView.lines([1, 2, 3], columns: 4), [[1, 2, 3]])
+    func testTheTilesFlowInOrderFillingEachLine() {
+        let tiles = LandingView.tiles(aiGuide: false)
+        XCTAssertEqual(tiles, LandingView.rows(aiGuide: false).flatMap { $0 }, "the rows' order")
+        XCTAssertEqual(LandingView.lines(tiles, columns: 4).map(\.count), [4, 4, 4], "the default twelve: three full lines")
+        XCTAssertEqual(LandingView.lines(tiles, columns: 3).map(\.count), [3, 3, 3, 3])
+        XCTAssertEqual(LandingView.lines(tiles, columns: 2).map(\.count), [2, 2, 2, 2, 2, 2])
+        let withGuide = LandingView.tiles(aiGuide: true)
+        XCTAssertEqual(LandingView.lines(withGuide, columns: 4).map(\.count), [4, 4, 4, 1], "the last line shorter")
+        XCTAssertEqual(LandingView.lines(withGuide, columns: 4).flatMap { $0 }, withGuide)
         XCTAssertEqual(LandingView.lines([Int](), columns: 4), [])
-        for row in LandingView.rows(aiGuide: true) + LandingView.rows(aiGuide: false) {
-            for columns in 2...5 {
-                let lines = LandingView.lines(row, columns: columns)
-                XCTAssertEqual(lines.flatMap { $0 }, row, "every tile, in order")
-                XCTAssertLessThanOrEqual((lines.map(\.count).max() ?? 0) - (lines.map(\.count).min() ?? 0), 1, "even")
-            }
-        }
     }
 }

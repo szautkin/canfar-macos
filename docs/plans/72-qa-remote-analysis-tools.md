@@ -36,7 +36,7 @@ and, for a slow or failed reply, its `logToken`. For every run, give its id.
 |---|---|
 | A1 | `list_apps`: an area "Remote Analysis" (`analysis`) holds the projects' tools (`list_projects`, `open_project`, `create_project`, `add_to_project`…), the analyses' (`list_analyses`, `check_analysis`, `set_analysis_form`, `list_analysis_runs`, each `spec_*`…), `get_compute_env`, and the twins. "Spec Viewer" (`spectra`) holds `open_spectrum`, `get_spec_view`, `set_spec_view`, `get_spectrum`, `close_spectrum`, `set_spectrum_facts`, `annotate_spectrum`, `list_spectrum_annotations`, `export_spectrum`, `list_line_lists`, `find_spectrum_files`, `get_spec_image`, and no analysis or project tool. |
 | A2 | `describe_app` with `app: "analysis"` lists the same tools, each with its summary. |
-| A0 | **(person)** The landing screen at the window's narrowest and at a wide width: each row's tiles side by side on one line, five, five, then the last row centred; no tile alone on a line. `capture_view` of each. |
+| A0 | **(person)** The landing screen: the tiles at full size, four to a line in the table's order (three full lines with the AI Guide tile off), at the window's narrowest and at a wide width alike. `capture_view` of each. |
 | A3 | `get_current_view`'s description lists every mode, `remoteAnalysis`, `remoteCompute` and `workflows` among them. With Remote Analysis on screen, its `mode` is `remoteAnalysis`. |
 
 ## B — Into a project, by `add_to_project`

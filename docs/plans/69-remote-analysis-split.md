@@ -625,3 +625,11 @@ handout.
     commit.
   - Gates: app 2759, one skipped (as always), **the on-screen tests run on an unlocked screen and all
     passing**; iOS builds. Plan 69 is closed.
+- **2026-11-18, the landing as a flex box (the person: "you squeezed them but I want a responsive wrap
+  like flex… default 4 tiles in a row, … three … then two"):**
+  - The tiles keep their full size and flow in order as a wrapping flex box does: four to a line, three
+    in a narrower window, then two.
+  - The default twelve make three full lines; with the AI Guide tile, the thirteenth is centred on a
+    line of its own.
+  - The squeezing and the even wrap of the commit before are gone. `LandingLayoutTests` holds the flow,
+    and it was seen rendered at 885 and 700 points.
