@@ -613,3 +613,15 @@ handout.
     - app 2756, none failing, no warning; kit 591 + 74; iOS builds; the manual covers the app.
     - The 77 on-screen tests skipped again: the screen is still locked. None calls a tool or shows a
       string these phases changed. They are to run on an unlocked screen, which closes plan 69.
+- **2026-11-18, the landing's rows, after the person saw them:**
+  - At about 885 points, a row of five broke into four and one, Search alone on its line, "not a nice
+    layout".
+  - Now a row keeps its five across at any Mac window's width, the tiles narrowing from 200 to 150
+    points; the title may shrink to four fifths for a long word.
+  - Only where five cannot fit (an iPhone, a narrow iPad) does a row wrap, into even, centred lines:
+    three and two, never four and one.
+  - The rows stand a little further apart than a row's lines.
+  - `LandingLayoutTests` holds this. It was seen rendered at 885, 1200 and 420 points before the
+    commit.
+  - Gates: app 2759, one skipped (as always), **the on-screen tests run on an unlocked screen and all
+    passing**; iOS builds. Plan 69 is closed.
