@@ -71,7 +71,7 @@ struct OpenDownloadedObservationTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         do {
             let result = try await open(args.downloaded_observation_id)

@@ -235,7 +235,7 @@ struct SetSearchFormTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         let outcome = await apply(args)
         if let message = outcome.error {
@@ -450,7 +450,7 @@ struct SelectSearchTabTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if let message = await select(args.tab) {
             return .failed(.invalidArgument(message))
@@ -512,7 +512,7 @@ struct QuickSearchTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         let outcome = await run(args.columnID, args.value)
         if let message = outcome.error {

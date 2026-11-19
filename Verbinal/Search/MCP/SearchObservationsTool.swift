@@ -52,7 +52,7 @@ struct SearchObservationsTool: JSONReadTool {
             "target":    { "type": "string",  "description": "Target name; resolved server-side to RA/Dec." },
             "ra":        { "type": "number",  "description": "RA in degrees (J2000)." },
             "dec":       { "type": "number",  "description": "Dec in degrees (J2000)." },
-            "radiusDeg": { "type": "number",  "description": "Cone-search radius in degrees. Default 0.05° (~3 arcmin)." },
+            "radiusDeg": { "type": "number",  "exclusiveMinimum": 0, "maximum": 90, "description": "Cone-search radius in degrees, above 0 and at most 90 (CADC's widest cone). Default 0.05° (~3 arcmin)." },
             "maxRec":    { "type": "integer", "minimum": 1, "maximum": 1000,
                            "description": "Hard cap 1000. Defaults to 100." }
           },
@@ -69,9 +69,21 @@ struct SearchObservationsTool: JSONReadTool {
     /// identifier by meaning; without it, the archive's own tables are known.
     var schema: @Sendable () async -> TapSchema? = { nil }
 
+    /// The most rows a call returns.
+    static let maxRec = 1000
+
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        let maxRec = min(max(args.maxRec ?? 100, 1), 1000)
-        let checked = ADQLIdentifier.ensure(try await composeADQL(args, maxRec: maxRec), schema: await schema())
+        let maxRec = min(max(args.maxRec ?? 100, 1), Self.maxRec)
+        let adql = try await composeADQL(args, maxRec: maxRec)
+        let schema = await schema()
+        // What the checker is sure CADC would refuse is not sent, as from the form and the
+        // editor (QA L13): a radius of −1 or 180 went to CADC, which answered HTTP 500 and was
+        // asked again three times (plan 74 S-B3).
+        let problems = ADQLValidator.problems(in: adql, schema: schema)
+        guard problems.isEmpty else {
+            throw ToolFailureReason.invalidArgument("Not sent: \(problems.map(\.summary).joined(separator: "; "))")
+        }
+        let checked = ADQLIdentifier.ensure(adql, schema: schema)
         let result = try await runQuery(checked.adql, maxRec)
         let column = result.headers.firstIndex { ResultIdentifier.of(header: $0) == .product }
         return Output(
@@ -93,12 +105,24 @@ struct SearchObservationsTool: JSONReadTool {
         if let adql = args.adql, !adql.isEmpty {
             return adql
         }
+        // The cone's numbers, before a name is resolved or anything is sent (plan 74 S-B3):
+        // radius 0 ran, and −1 and 180 went to CADC.
         let radius = args.radiusDeg ?? 0.05
+        guard ADQL.isSearchRadius(radius) else {
+            throw ToolFailureReason.invalidArgument(
+                "radiusDeg is above 0 and at most \(Int(ADQL.maxSearchRadius)) degrees, CADC's widest cone, not \(radius): for more of the sky, give `adql` without a cone")
+        }
+        if let r = args.ra, !(r.isFinite && (0..<360).contains(r)) {
+            throw ToolFailureReason.invalidArgument("ra is in degrees from 0 to below 360, not \(r)")
+        }
+        if let d = args.dec, !(d.isFinite && (-90...90).contains(d)) {
+            throw ToolFailureReason.invalidArgument("dec is in degrees from −90 to 90, not \(d)")
+        }
         let ra: Double
         let dec: Double
         if let r = args.ra, let d = args.dec {
             ra = r; dec = d
-        } else if let target = args.target, !target.isEmpty {
+        } else if let target = args.target?.trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty {
             do {
                 let coords = try await resolveTarget(target)
                 ra = coords.ra

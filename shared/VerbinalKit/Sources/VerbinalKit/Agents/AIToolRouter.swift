@@ -52,7 +52,7 @@ public actor AIToolRouter {
     /// bar, in the app — and is told when it ends (plan 30 L).
     /// A call carrying on past its answer: shown, then told how it ended —
     /// nil when it succeeded, else why it failed.
-    private let onCarryOn: (@Sendable (_ tool: String, _ origin: String) async -> (@Sendable (_ failure: String?) async -> Void))?
+    private let onCarryOn: (@Sendable (_ tool: String, _ origin: String, _ called: Date) async -> (@Sendable (_ failure: String?) async -> Void))?
     /// The longest an assistant waits for an answer: `RequestTimeout.answer`.
     private let answerWait: TimeInterval
     /// A read's answer that came after its caller stopped waiting, for the
@@ -70,7 +70,7 @@ public actor AIToolRouter {
         onDispatchStart: (@Sendable (_ toolName: String, _ originLabel: String) -> Void)? = nil,
         applyJobs: ApplyJobRegistry = ApplyJobRegistry(),
         autoApplyInlineWait: TimeInterval = 40,
-        onCarryOn: (@Sendable (_ tool: String, _ origin: String) async -> (@Sendable (_ failure: String?) async -> Void))? = nil,
+        onCarryOn: (@Sendable (_ tool: String, _ origin: String, _ called: Date) async -> (@Sendable (_ failure: String?) async -> Void))? = nil,
         answerWait: TimeInterval = RequestTimeout.answer,
         decisions: DecisionLog = .shared
     ) {
@@ -197,18 +197,25 @@ public actor AIToolRouter {
         let deadlineHit = DeadlineFlag()
         // What an assistant's call sets going is the assistant's (plan 17 A1).
         let initiator: Initiator = context.origin == .user ? .person : .assistant
-        // A change's `why` is the router's, not the tool's: taken off before
-        // the tool checks its arguments, and made the call's cause, with the
-        // session and the call, for whatever the call records (plan 23 K).
-        let (arguments, why) = verbClass.proposesChange ? Cause.take(from: rawArguments) : (rawArguments, nil)
+        // A `why` is the router's, not the tool's: taken off before the tool
+        // checks its arguments, and made the call's cause, with the session
+        // and the call, for whatever the call records (plan 23 K). Every
+        // write publishes it; a view change may give one too, kept the same —
+        // it was refused as an unknown argument, and the change with it
+        // (plan 74 S-5). A read's is refused, saying why.
+        let (arguments, why) = verbClass.takesWhy ? Cause.take(from: rawArguments) : (rawArguments, nil)
         let cause = Cause(why: why, session: context.session, call: context.requestID)
+        // When the call began: the activity bar's task for a call carrying on
+        // counts from here, not from when its answer was given up (plan 74 S-4).
+        let called = Date()
         // The assistant has its answer within `answerWait` (45 s); the work
         // carries on past it — not cut off — and shows on the activity bar
         // until it ends (plan 30 L). Waiting for the person is not work.
         let wait = verbClass == .sessionControl ? .infinity : answerWait
-        // A read asked again: its late answer, or the one still running (plan 58 E).
+        // A read asked again: its late answer, or the one still running (plan 58 E) —
+        // whatever its why.
         let isRead = verbClass == .read
-        let key = LateAnswers.Key(tool: name, arguments: rawArguments)
+        let key = LateAnswers.Key(tool: name, arguments: arguments)
         if isRead {
             if let kept = lateAnswers.answer(for: key) { return kept }
             if !lateAnswers.begin(key) {
@@ -228,7 +235,7 @@ public actor AIToolRouter {
                 late.set()
                 let detail = self.decisions.deadlineReached(name, after: wait)
                 if let onCarryOn = self.onCarryOn {
-                    Task { await carried.begin(await onCarryOn(name, origin)) }
+                    Task { await carried.begin(await onCarryOn(name, origin, called)) }
                 }
                 let next = isRead
                     ? "ask again with the same arguments within \(Int(LateAnswers.keep / 60)) minutes for its answer"
@@ -284,6 +291,15 @@ public actor AIToolRouter {
                       outcome: outcome, verbClass: meta.verbClass,
                       durationMS: msSince(started))
             return .failed(.unknownTarget(name))
+        }
+
+        // A read given a why: its own sentence, not "unknown argument(s) ["why"]" (plan 74 S-5).
+        if !meta.verbClass.takesWhy, ToolInputSchema.properties(tool.definition.inputSchema)?[Cause.argumentName] == nil,
+           ToolInputSchema.argumentObject(in: rawArguments)?[Cause.argumentName] != nil {
+            emitAudit(name: name, args: rawArguments, context: context,
+                      outcome: .failed(tag: "invalidArgument"), verbClass: meta.verbClass,
+                      durationMS: msSince(started))
+            return .failed(.invalidArgument("\(name): `why` is for a change, and \(name) changes nothing — call it without one"))
         }
 
         let arguments: Data

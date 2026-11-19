@@ -53,7 +53,7 @@ extension AppState {
             guard let self else { return Self.closedCubeView() }
             return await MainActor.run {
                 let model = self.cubeViewer
-                guard model.isLoaded else { return Self.closedCubeView().with(model.document.state) }
+                guard model.isLoaded else { return Self.closedCubeView().with(model.document.state, nothingOpen: GetCubeViewTool.Output.nothingOpen) }
                 return GetCubeViewTool.Output(
                     isOpen: true, state: "open",
                     fileName: model.fileName,

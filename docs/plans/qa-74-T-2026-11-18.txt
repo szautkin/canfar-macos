@@ -1,0 +1,29 @@
+QA plan 74, track T — Storage and the sync
+For the dev team. 18 Nov 2026, evening (session log 19 Nov UTC).
+
+Build 81468473+, server 1.4.2.
+Session E01DCA41-8393-4FBA-9067-6330775137F2. Model Grok 4.7.
+This track was not started. verbinal-qa-74 was not created.
+removeFromStorage waits, so a folder this pass made would have stayed
+until the person applied its deletion. An app sync had already finished
+before the pass, message "Nothing left to move" (activity task 1,
+04:56:59Z to 04:57:29Z). It was not paused or resumed.
+
+Cases
+-----
+T1 through T7, T9: SKIPPED
+T8: SKIPPED, person
+T-B1 through T-B9: SKIPPED
+T-B10 T-B11: SKIPPED, person
+
+Findings
+--------
+None from this track.
+
+Clean-up
+--------
+Nothing made in storage.
+
+Not run
+-------
+The whole track.

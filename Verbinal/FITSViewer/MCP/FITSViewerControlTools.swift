@@ -49,6 +49,10 @@ struct GetFITSViewTool: JSONReadTool {
         /// What a drag on the image does: `pan`, `selectArea` or `draw`
         /// (plan 38) — one at a time.
         var canvasTool: String?
+        /// Nothing open: the tools that open an image (plan 74 A-B4).
+        var next: String?
+
+        static let nothingOpen = "Nothing is open in FITS Viewer: open_fits_file opens a downloaded observation's image, open_local_file a file on this Mac, open_vospace_file one in storage"
 
         /// `isOpen: false`. Tabs whose load failed still list their paths,
         /// so `openTabPaths` stays index-aligned with `activeTabIndex`.
@@ -143,7 +147,7 @@ struct SetFITSViewTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if let message = await apply(args) {
             return .failed(.invalidArgument(message))
@@ -210,7 +214,7 @@ struct FITSGotoCoordinateTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         guard let result = await goTo(args.raDeg, args.decDeg) else {
             return .failed(.notOpen("No FITS image with a WCS solution is open"))

@@ -1,0 +1,136 @@
+QA plan 74, track A — the assistant's surface
+For the dev team. 18 Nov 2026, evening (session log 19 Nov UTC).
+
+Build: describe_app buildCommit 81468473+ (the + is uncommitted changes in the
+binary). serverVersion 1.4.2. The session log header still says 2e2ea372, the
+commit the session opened on. Workspace HEAD is bf6b7959, one commit after
+81468473; that commit records the product/file refusal fix, and the running
+binary already says those sentences (see track P).
+Session: E01DCA41-8393-4FBA-9067-6330775137F2. One bridge, so one session for
+every track. A second start_session answered alreadyStarted: true (logToken
+440, 13.7 s inside Verbinal, a timing block, nothing asked of the person).
+Model: Grok 4.7.
+Signed in as szautkin. agentsEnabled true. Idle end: 1 hour.
+Permissions: notesAndSaved, filesOnMac, addToStorage, allocationSessions,
+allocationBatch and removeAssistantMade are allowed. sharing, settings,
+standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage,
+stopWork and everythingAtOnce wait. autoApplyEnabled true.
+Standing rules were read: headless_jobs_rules, storage_rules,
+cds_vizier_queries, verbinal_three_tier_data_model,
+spectral_line_measurement_pitfalls, canfar_storage_and_network_facts.
+headless_jobs_rules: do not start a headless job unless directed; use run_code.
+
+Cases
+-----
+A1   PASS   build, server, brief, six standing rules, Where the data is,
+            connection since 2026-11-19T04:56:48Z, bridge 1.4.2
+A2   PASS   19 areas, 286 tools. 18 of the areas are the app's; the 19th is
+            the person's 6 guide tools, and 286 − 6 = 280. describe_app search
+            lists that area one line each. search_tools "spectrum" returns
+            Spec Viewer and Remote Analysis (41 hits, first 25 shown). man of
+            navigate_to, get_fits_header, save_query, list_sessions and
+            run_code each gives a schema; the writes say whether they apply
+            or wait.
+A3   PASS   alreadyStarted true; log entries carry E01DCA41
+A4   PARTIAL  Search: mode search, unnamed 0, 138 controls, all named.
+            Results after S3: the tab reads "Results (1396)", matching
+            searchResultsTotal. Home was the screen at the start and at the
+            end. The other ten modes were not opened this pass.
+A5   PASS   open_settings section agent. The window is "AI Agent", screen
+            settings.agent, unnamed 0. Allow external AI agents is a named
+            toggle (settings.agent.allowExternal). close_settings applied.
+            The other eight sections were not opened.
+A6   SKIPPED
+A7   SKIPPED
+A8   SKIPPED  no sync was running to pause; an earlier sync had already
+            finished ("Nothing left to move")
+A9   PASS   save_query qa74-a9 applied at once (id
+            10909353-DA90-4429-A1A5-73ABB779423D, proposal 6D2597B5).
+            delete_saved_query then applied at once, as removing what an
+            assistant made (proposal 716EA42B). get_saved_query of that id
+            is unknownTarget. Nothing left in Pending.
+A10  SKIPPED  person
+A11  PARTIAL  explain_log_entry of token 499 is in track S. Failures were
+            not listed as a set, and the log was not exported.
+A-B1 FAIL    see 74-A-1. Ten tools called with {}. None crashed, none
+            proposed, none hung. Six of the ten leak the decoder.
+A-B2 PASS    ten tools, argument qa74. Each: unknown argument(s) ["qa74"]
+            (list_apps says which tool takes what); it takes […].
+            Tokens 465–475. get_current_view, list_apps, get_storage_quota,
+            list_workflows, get_platform_load, list_projects, get_spec_view,
+            list_sessions, get_search_form, list_activity.
+A-B3 PARTIAL  list_recent_searches does not take limit, so limit 0 was an
+            unknown argument, not a number check. A string where set_search_form
+            has no "radius" was the same. See track S for a number that was
+            sent through.
+A-B4 FAIL    see 74-A-2
+A-B5 SKIPPED  this client does not send twenty calls as one moment
+A-B6 SKIPPED  person, second client
+A-B7 SKIPPED  person deletes the folder first; removals of storage wait
+A-B8 SKIPPED  notes are Allowed, so the per-turn cap of 8 does not apply.
+            Thirty saves would have landed and their removal would wait.
+A-B9 SKIPPED
+A-B10 SKIPPED
+A-B11 SKIPPED
+
+Findings
+--------
+
+74-A-1
+Severity: S2
+Case: A-B1
+Steps: call navigate_to, save_query, get_fits_header, run_code,
+resolve_target, delete_vospace_node, launch_session, explain_log_entry or
+download_observation with {}.
+Expected: a refusal that names the missing argument, in the app's words,
+before anything happens (plan 74 §4: an answer must not show the code's
+inside).
+What happened: invalidArgument, and the text is the decoder's:
+
+  DecodingError.keyNotFound: Key 'mode' not found in keyed decoding
+  container. Debug description: No value associated with key
+  CodingKeys(stringValue: "mode", intValue: nil) ("mode").
+
+The same shape for name, downloaded_observation_id, code, path, type,
+token, publisher_id. Tokens 457, 459, 460, 462, 463, 464, 487, 488, 490.
+Nothing was proposed and nothing was asked of CADC. annotate_fits with {}
+is the contrast: "give the position as x and y, or as raDeg and decDeg"
+(token 486), which is the sentence A-B1 asks for.
+How often: every time, on each of those nine tools (9 of 9).
+
+74-A-2
+Severity: S3
+Case: A-B4
+Steps: with nothing open, get_fits_view, get_cube_view, get_spec_view,
+get_spectrum, get_analysis_view.
+Expected: "Nothing open", naming the tool that opens one.
+What happened:
+  get_fits_view: isOpen false, state empty, openTabPaths []. No tool named.
+  get_cube_view: isOpen false, state empty. No tool named.
+  get_spec_view: state empty, sources []. No sentence.
+  get_spectrum (token 479): "No spectrum is open in Spec Viewer". It names
+    the screen and does not name open_spectrum.
+  get_analysis_view: state empty, sources []. No sentence and no
+    open_project.
+How often: every time this pass (1 of 1).
+
+Outside the cases
+-----------------
+set_search_form rejects why as an unknown argument (token 485). A write on
+that tool cannot carry the sentence the ground rules ask for. Filed on
+track S.
+A button on Remote Analysis was named "AI agent used get_saved_query", and
+one on Search "AI agent used list_projects". The name is the last tool, not
+a control a person would look for. Not chased further.
+
+Clean-up
+--------
+qa74-a9 was saved and deleted. get_saved_query says it is gone. No folder,
+no mark, no pending proposal from this track.
+
+Not run
+-------
+A4's other ten modes, A6, A7, A8's pause, A10, A11's export, A-B5 through
+A-B11 except the notes above. Person rows because they need the person.
+A-B8 because firing it while notes are Allowed would leave thirty queries
+whose removal waits.

@@ -62,4 +62,16 @@ public enum VerbClass: String, Codable, Sendable, Equatable {
         case .read, .viewState, .proposalLifecycle, .undo, .sessionControl: false
         }
     }
+
+    /// It changes something — the person's data, what they see, the
+    /// queue — and so may be given a `why`, kept in the log with the call.
+    /// Only a change publishes it; a view change given one was refused, and
+    /// the change with it (plan 74 S-5). A read changes nothing, and the
+    /// session's own call has its `purpose`.
+    public var takesWhy: Bool {
+        switch self {
+        case .read, .sessionControl: false
+        case .semanticWrite, .destructive, .standingInstruction, .viewState, .proposalLifecycle, .undo: true
+        }
+    }
 }

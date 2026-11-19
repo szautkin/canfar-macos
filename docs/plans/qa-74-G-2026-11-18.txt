@@ -1,0 +1,31 @@
+QA plan 74, track G — the Mac app
+For the dev team. 18 Nov 2026, evening (session log 19 Nov UTC).
+
+Build 81468473+, server 1.4.2.
+Session E01DCA41-8393-4FBA-9067-6330775137F2. Model Grok 4.7.
+The person's instructions for this session are to use only Verbinal and
+its tools. This track is the menus, the window size, sign-in, language,
+VoiceOver and the displays, and almost all of it is marked for the person.
+It was not started.
+
+Settings ▸ AI Agent was opened and closed as track A5. The section is
+named, unnamed 0, and Allow external AI agents is the toggle
+settings.agent.allowExternal. The other sections, the menus and the
+window sizes were not walked.
+
+Cases
+-----
+G1 through G9: SKIPPED, person, except the AI Agent section in A5
+G-B1 through G-B7: SKIPPED, person
+
+Findings
+--------
+None from this track.
+
+Clean-up
+--------
+Settings was closed. The window was put back on Home.
+
+Not run
+-------
+The whole track, apart from the one Settings section recorded in track A.

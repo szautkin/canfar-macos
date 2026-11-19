@@ -92,7 +92,7 @@ struct SetADQLEditorTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if args.adql != nil && args.generateFromForm == true {
             return .failed(.invalidArgument("Pass `adql` or `generateFromForm`, not both"))

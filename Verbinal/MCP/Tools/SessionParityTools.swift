@@ -157,7 +157,7 @@ struct OpenSessionTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         switch await open(args.id) {
         case .rejected(let message):

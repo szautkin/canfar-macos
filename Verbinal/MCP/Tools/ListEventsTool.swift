@@ -63,7 +63,7 @@ struct ListEventsTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         guard let log = context.eventLog else {
             // No event log wired — return an empty result rather than

@@ -150,7 +150,44 @@ public enum ToolInputSchema {
             let way = path.isEmpty ? " (list_apps says which tool takes what)" : ""
             return .refused("unknown argument(s)\(at) \(unknown.sorted())\(way); it takes \(Array(props.keys).sorted())")
         }
+        // What the schema requires, named before the tool decodes (plan 74 A-B1): a call with
+        // `{}` answered in the decoder's words, "DecodingError.keyNotFound … CodingKeys(…)".
+        let missing = requiredNames(schema).filter { canonical[$0] == nil }
+        guard missing.isEmpty else {
+            let named = missing.map { name in
+                "`\(path.isEmpty ? name : "\(path).\(name)")`" + (props[name].flatMap(hint).map { " (\($0))" } ?? "")
+            }
+            return .refused(named.count == 1 ? "\(named[0]) is required" : "\(named.joined(separator: ", ")) are required")
+        }
         return .value(.object(canonical), changed: changed)
+    }
+
+    /// What `schema` requires, in its order.
+    public static func requiredNames(_ schema: JSONValue) -> [String] {
+        schema.objectValue?["required"]?.arrayValue?.compactMap(\.stringValue) ?? []
+    }
+
+    /// What an argument is, in a few words: the values it takes, else its
+    /// description's first sentence, else its type.
+    static func hint(_ schema: JSONValue) -> String? {
+        guard let object = schema.objectValue else { return nil }
+        if let values = object["enum"]?.arrayValue?.compactMap(\.stringValue), !values.isEmpty {
+            let shown = values.prefix(12).joined(separator: ", ")
+            return "one of \(shown)\(values.count > 12 ? ", …" : "")"
+        }
+        if let description = object["description"]?.stringValue, !description.isEmpty {
+            let sentence = description.components(separatedBy: ". ").first ?? description
+            return sentence.count > 140 ? String(sentence.prefix(139)) + "…" : sentence
+        }
+        switch object["type"]?.stringValue {
+        case "string": return "a string"
+        case "number": return "a number"
+        case "integer": return "a whole number"
+        case "boolean": return "true or false"
+        case "array": return "a list"
+        case "object": return "an object"
+        default: return nil
+        }
     }
 
     public static func propertyNames(_ schema: JSONValue) -> [String] {

@@ -17,6 +17,11 @@ struct ADQLProblem: Sendable, Equatable {
         case unknownBareColumn(column: String)
         /// `reference` names `column`, which every table in `tables` has.
         case ambiguous(reference: String, column: String, tables: [String])
+        /// Something after `;`: a query is one SELECT (plan 74 S-B6: `; DROP TABLE x`
+        /// was read as a column "DROP").
+        case secondStatement
+        /// A circle's radius CADC refuses: at most 0, or above 90 degrees (plan 74 S-B3).
+        case circleRadius(String)
     }
 
     /// Character offsets of the offending text.
@@ -33,6 +38,8 @@ struct ADQLProblem: Sendable, Equatable {
         case .unknownColumn(let t, let c): return "\(t) has no column \"\(c)\""
         case .unknownBareColumn(let c): return "no table here has a column \"\(c)\""
         case .ambiguous(let r, let c, let ts): return "\(r) is ambiguous — \(c) is in \(ts.joined(separator: " and "))"
+        case .secondStatement: return "a second statement after \";\" — a query is one SELECT"
+        case .circleRadius(let r): return "a circle's radius is above 0 and at most 90 degrees, not \(r)"
         }
     }
 
@@ -49,6 +56,8 @@ struct ADQLProblem: Sendable, Equatable {
         case .unknownBareColumn(let c): text = String(localized: "no table here has a column \"\(c)\"")
         case .ambiguous(let r, let c, let ts):
             text = String(localized: "\(r) is ambiguous — \(c) is in \(ts.joined(separator: ", "))")
+        case .secondStatement: text = String(localized: "a second statement after “;” — a query is one SELECT")
+        case .circleRadius(let r): text = String(localized: "a circle's radius is above 0 and at most 90 degrees, not \(r)")
         }
         return fix.map { String(localized: "\(text) — write \($0)") } ?? text
     }
@@ -83,9 +92,18 @@ enum ADQLValidator {
     /// this can be sure about", not "valid". Without a schema only the
     /// dialect rules apply.
     static func problems(in adql: String, schema: TapSchema?) -> [ADQLProblem] {
-        let tokens = tokenize(masked(adql))
-        var problems = dialectProblems(tokens)
-        guard let schema, !schema.isEmpty else { return problems }
+        var tokens = tokenize(masked(adql))
+        var problems: [ADQLProblem] = []
+        // One statement: what follows `;` is refused as itself, and not read as this query's
+        // columns ("caom2.Plane has no column "DROP"", plan 74 S-B6). A `;` that ends it is left.
+        if let end = tokens.firstIndex(where: { $0.text == ";" }) {
+            if let next = tokens[(end + 1)...].first(where: { $0.text != ";" }), let last = tokens.last {
+                problems.append(ADQLProblem(range: next.range.lowerBound..<last.range.upperBound, kind: .secondStatement, fix: nil))
+            }
+            tokens = Array(tokens[..<end])
+        }
+        problems += dialectProblems(tokens) + radiusProblems(tokens)
+        guard let schema, !schema.isEmpty else { return problems.sorted { $0.range.lowerBound < $1.range.lowerBound } }
 
         let from = fromEntries(tokens)
         let unknownTables = from.compactMap { entry -> ADQLProblem? in
@@ -94,7 +112,7 @@ enum ADQLValidator {
                                fix: nearest(entry.written, in: schema.tables.map(\.name)))
         }
         // Columns of a table that does not exist are noise.
-        guard unknownTables.isEmpty else { return problems + unknownTables }
+        guard unknownTables.isEmpty else { return (problems + unknownTables).sorted { $0.range.lowerBound < $1.range.lowerBound } }
 
         for reference in tokens where reference.parts.count >= 2 && !from.contains(where: { $0.range == reference.range }) {
             let qualifier = reference.parts.dropLast().joined(separator: ".")
@@ -208,6 +226,42 @@ enum ADQLValidator {
             return ADQLProblem(range: tokens[i].range.lowerBound..<tokens[i + 1].range.upperBound,
                                kind: .limit, fix: "SELECT TOP \(tokens[i + 1].text)")
         }
+    }
+
+    /// A `CIRCLE(…)` whose radius — its last argument, a number written out —
+    /// CADC refuses: at most 0, or above 90 degrees. CADC answered that as
+    /// HTTP 500, a failure of its own, and was asked again three times (plan
+    /// 74 S-B3). A radius that is an expression or a column is left alone.
+    private static func radiusProblems(_ tokens: [Token]) -> [ADQLProblem] {
+        var problems: [ADQLProblem] = []
+        for i in tokens.indices where same(tokens[i].text, "circle") && i + 1 < tokens.count && tokens[i + 1].text == "(" {
+            var arguments: [[Token]] = [[]]
+            var depth = 1
+            var j = i + 2
+            while j < tokens.count, depth > 0 {
+                switch tokens[j].text {
+                case "(": depth += 1; arguments[arguments.count - 1].append(tokens[j])
+                case ")": depth -= 1; if depth > 0 { arguments[arguments.count - 1].append(tokens[j]) }
+                case "," where depth == 1: arguments.append([])
+                default: arguments[arguments.count - 1].append(tokens[j])
+                }
+                j += 1
+            }
+            // CIRCLE('ICRS', ra, dec, r) or CIRCLE(ra, dec, r); the frame's literal is blanked.
+            guard depth == 0, arguments.count >= 3, let radius = arguments.last, let first = radius.first, let last = radius.last
+            else { continue }
+            let written = radius.map(\.text).joined()
+            guard let value = Double(written), !ADQL.isSearchRadius(value) else { continue }
+            problems.append(ADQLProblem(range: first.range.lowerBound..<last.range.upperBound, kind: .circleRadius(written), fix: nil))
+        }
+        return problems
+    }
+
+    /// The rows a query asks for: its `TOP n`; nil without one.
+    static func top(_ adql: String) -> Int? {
+        let tokens = tokenize(masked(adql))
+        guard let at = tokens.firstIndex(where: { same($0.text, "top") }), at + 1 < tokens.count else { return nil }
+        return Int(tokens[at + 1].text)
     }
 
     /// The closest known name, when exactly one is close: another case, a

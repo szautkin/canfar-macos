@@ -33,24 +33,31 @@ struct AgentActivitySnackbar: View {
     @ViewBuilder
     private func content(_ banner: AgentLiveActivity.Banner) -> some View {
         HStack(spacing: 10) {
-            Image.agentRobot
-                .foregroundStyle(.tint)
-                .font(.callout.weight(.semibold))
-                .symbolEffect(.pulse, options: .repeating, isActive: true)
+            // What it says is one element, and its button another: combined, the banner
+            // was a button named "AI agent used get_saved_query" (plan 74 track A).
+            HStack(spacing: 10) {
+                Image.agentRobot
+                    .foregroundStyle(.tint)
+                    .font(.callout.weight(.semibold))
+                    .symbolEffect(.pulse, options: .repeating, isActive: true)
 
-            VStack(alignment: .leading, spacing: 1) {
-                // Generic on purpose (Windows `MainWindow_AgentWorking`
-                // parity) — the user cares that *an AI agent* is driving
-                // the app, not which client binary. The specific client
-                // stays available in the proposals history / audit log.
-                Text("AI agent is working…")
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                Text(subtitle(banner))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    // Generic on purpose (Windows `MainWindow_AgentWorking`
+                    // parity) — the user cares that *an AI agent* is driving
+                    // the app, not which client binary. The specific client
+                    // stays available in the proposals history / audit log.
+                    Text("AI agent is working…")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Text(subtitle(banner))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(
+                format: String(localized: "AI agent used %@"), banner.latestTool))
 
             Button {
                 live.dismiss()
@@ -68,9 +75,7 @@ struct AgentActivitySnackbar: View {
         .overlay(Capsule().strokeBorder(.quaternary))
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         .padding(.top, 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(String(
-            format: String(localized: "AI agent used %@"), banner.latestTool))
+        .accessibilityElement(children: .contain)
     }
 
     private func subtitle(_ banner: AgentLiveActivity.Banner) -> String {

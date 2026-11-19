@@ -66,16 +66,17 @@ final class TaskRegistry {
     /// cause's, or `why` — the rule, when the app starts work of its own
     /// (plan 23 K).
     /// Work its owner can pause gives `pausing`; work that begins paused —
-    /// paused before, and still — says by whom (`pausedBy`).
+    /// paused before, and still — says by whom (`pausedBy`). Work already under
+    /// way when it is shown gives when it began (`started`).
     func begin(_ kind: TaskKind, _ label: String, by initiator: Initiator = Initiator.current,
                why: String? = nil, cause: Cause = Cause.current,
-               pausing: Pausing? = nil, pausedBy: PauseMark? = nil) -> TaskHandle {
+               pausing: Pausing? = nil, pausedBy: PauseMark? = nil, started: Date = Date()) -> TaskHandle {
         nextID += 1
         let again = tasks.contains { $0.label == label && $0.progress == .failed }
         var cause = cause
         if let why { cause.why = Cause.clip(why) }
         var task = TrackedTask(id: nextID, kind: kind, label: label, startedBy: initiator, cause: cause,
-                               isAgain: again, started: Date())
+                               isAgain: again, started: started)
         task.canPause = pausing != nil
         if let pausing { self.pausing[nextID] = pausing }
         if let pausedBy {

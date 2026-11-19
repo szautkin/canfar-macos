@@ -203,6 +203,14 @@ final class SearchFormModel {
             formState: formState,
             resolverCoords: resolverCoords
         )
+        // What is typed can make a query CADC refuses: a Radius of 180, or "M31 180deg", went
+        // out and was answered HTTP 500 (plan 74 S-B3). The query is the form's own, so the
+        // dialect's rules only, not the schema's.
+        let problems = ADQLValidator.problems(in: query, schema: nil)
+        guard problems.isEmpty else {
+            self.query.fail(Problem(.refused, problems.map(\.localizedSummary).joined(separator: "; "), retry: false))
+            return .refused(String(localized: "Not sent: \(problems.map(\.summary).joined(separator: "; "))"))
+        }
 
         let outcome = await runQuery(query)
         // Only a search that ran is worth finding again.

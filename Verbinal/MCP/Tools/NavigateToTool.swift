@@ -64,7 +64,7 @@ struct NavigateToTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         guard let mode = Self.mode(from: args.mode) else {
             return .failed(.invalidArgument("unknown mode '\(args.mode)'"))

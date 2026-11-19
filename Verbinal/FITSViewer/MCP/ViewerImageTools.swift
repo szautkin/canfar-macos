@@ -68,7 +68,7 @@ struct ViewerImageTool: AITool {
         do {
             args = try JSONDecoder().decode(ViewerImageArgs.self, from: arguments.isEmpty ? Data("{}".utf8) : arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         do {
             let picture = try await picture(args.side)

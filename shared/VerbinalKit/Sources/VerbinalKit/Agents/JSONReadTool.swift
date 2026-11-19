@@ -67,7 +67,7 @@ extension JSONReadTool {
             let object = arguments.isNullOrEmpty ? Data("{}".utf8) : arguments
             args = try JSONDecoder().decode(Args.self, from: object)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         do {
             // The deadline-exceeded message names the offending tool
@@ -98,7 +98,7 @@ public struct EmptyArgs: Codable, Sendable {
 
 extension ToolFailureReason: Error {}
 
-private extension Data {
+extension Data {
     /// True when the bytes are missing, empty, or the literal `null`.
     var isNullOrEmpty: Bool {
         if isEmpty { return true }

@@ -209,6 +209,12 @@ extension AppState {
                 datePreset = nil
             }
 
+            // A cone CADC searches, or 0 for the default (plan 74 S-B3): a radius below 0
+            // cleared the field unsaid, and above 90 went to CADC to be refused.
+            if let v = args.searchRadius, v != 0, !ADQL.isSearchRadius(v) {
+                return .init(error: "searchRadius is above 0 and at most \(Int(ADQL.maxSearchRadius)) degrees, not \(v) (0 clears it to the default 1′)")
+            }
+
             let model = self.searchModel
             let targetTouched: Bool = await MainActor.run {
                 let state = model.formState

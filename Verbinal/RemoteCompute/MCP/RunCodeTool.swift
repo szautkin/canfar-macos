@@ -192,7 +192,7 @@ struct RunCodeOutputTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do { args = try JSONDecoder().decode(Args.self, from: arguments) }
-        catch { return .failed(.invalidArgument("\(error)")) }
+        catch { return .failed(.invalidArgument(ArgumentProblem.said(error))) }
         let id = args.execution_id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { return .failed(.invalidArgument("execution_id is required")) }
         do {

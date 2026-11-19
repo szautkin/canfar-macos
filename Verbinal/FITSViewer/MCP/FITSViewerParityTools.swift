@@ -52,7 +52,7 @@ struct SelectHDUTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if let message = await select(args.hduIndex) {
             return .failed(.invalidArgument(message))
@@ -168,7 +168,7 @@ struct StartBlinkTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if let interval = args.intervalSeconds, !(0.5...5).contains(interval) {
             return .failed(.invalidArgument("intervalSeconds must be 0.5–5"))
@@ -232,7 +232,7 @@ struct SetBlinkTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if args.paused == nil && args.intervalSeconds == nil && args.show == nil {
             return .failed(.invalidArgument("Nothing to do — pass paused, intervalSeconds, or show"))
@@ -397,7 +397,7 @@ struct SetTabSyncTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if args.linkCrosshair == nil && args.syncZoom == nil {
             return .failed(.invalidArgument("Nothing to do — pass linkCrosshair and/or syncZoom"))

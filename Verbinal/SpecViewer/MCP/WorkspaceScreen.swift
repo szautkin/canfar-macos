@@ -17,6 +17,11 @@ struct WorkspaceScreen {
 
     /// Its name, as answers say it: "Spec Viewer", "Remote Analysis".
     var name: String { mode.title }
+
+    /// No spectrum open, and the tools that open one, as the screen's own
+    /// tools say it (plan 74 A-B4: "No spectrum is open in Spec Viewer" named
+    /// the screen and not the way to it).
+    let nothingOpen: String
 }
 
 /// What a screen steers beyond its workspace (plan 69 D3), its own twin's to
@@ -29,5 +34,7 @@ struct ScreenChange {
 
 extension AppState {
     /// Spec Viewer, as its tools steer it.
-    var specScreen: WorkspaceScreen { WorkspaceScreen(workspace: specViewer, mode: .specViewer) }
+    var specScreen: WorkspaceScreen {
+        WorkspaceScreen(workspace: specViewer, mode: .specViewer, nothingOpen: "No spectrum is open in Spec Viewer: open_spectrum opens one — a path, a Research record or the FITS Viewer's table — and open_vospace_file with viewer \"spec\" one in storage")
+    }
 }

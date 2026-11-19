@@ -43,7 +43,7 @@ final class AnswerWaitTests: XCTestCase {
         let ran = Ran()
         let router = AIToolRouter(
             tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(),
-            onCarryOn: { tool, _ in ran.carry(tool); return { failure in ran.end(failure == nil) } },
+            onCarryOn: { tool, _, _ in ran.carry(tool); return { failure in ran.end(failure == nil) } },
             answerWait: 0.15)
         let started = Date()
         let result = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8),
@@ -62,11 +62,26 @@ final class AnswerWaitTests: XCTestCase {
         XCTAssertEqual(ran.ended, [true], "and told when it ended")
     }
 
+    /// The work carried on is shown from when it was called, not from when its answer
+    /// was given up: a task begun at 45 s read 74 s when the archive gave up at 120 (plan 74 S-4).
+    func testWorkCarriedOnIsShownFromWhenItWasCalled() async throws {
+        let ran = Ran()
+        let called = Ends()
+        let router = AIToolRouter(
+            tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(),
+            onCarryOn: { _, _, since in called.end("\(Date().timeIntervalSince(since))"); return { _ in } },
+            answerWait: 0.3)
+        _ = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
+        try await Task.sleep(for: .milliseconds(500))
+        let waited = try XCTUnwrap(called.failures.first.flatMap { $0 }.flatMap(Double.init))
+        XCTAssertGreaterThanOrEqual(waited, 0.3, "the call began before its answer was given up")
+    }
+
     func testAQuickAnswerIsNotCarriedOn() async throws {
         let ran = Ran()
         let router = AIToolRouter(
             tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(),
-            onCarryOn: { tool, _ in ran.carry(tool); return { failure in ran.end(failure == nil) } },
+            onCarryOn: { tool, _, _ in ran.carry(tool); return { failure in ran.end(failure == nil) } },
             answerWait: 5)
         let result = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8),
                                            context: AIToolContext(origin: .external(clientID: "t"),
@@ -100,7 +115,7 @@ final class AnswerWaitTests: XCTestCase {
         let ends = Ends()
         let router = AIToolRouter(
             tools: [FailingSlowTool()], auditSink: CapturingAuditSink(),
-            onCarryOn: { _, _ in { failure in ends.end(failure) } },
+            onCarryOn: { _, _, _ in { failure in ends.end(failure) } },
             answerWait: 0.1)
         _ = await router.dispatch(name: "slowFail", rawArguments: Data("{}".utf8),
                                   context: AIToolContext(origin: .external(clientID: "t"),

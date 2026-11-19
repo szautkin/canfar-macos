@@ -7,6 +7,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 final class ADQLValidatorTests: XCTestCase {
@@ -239,6 +240,132 @@ final class ADQLValidatorTests: XCTestCase {
         ] {
             XCTAssertEqual(problems(adql), [], adql)
         }
+    }
+
+    // MARK: - Plan 74 track S
+
+    /// "SELECT … ; DROP TABLE x" was read as a column "DROP" (S-B6): what follows `;` is
+    /// refused as itself, and not read as this query's.
+    func testASecondStatementIsRefusedAsOne() throws {
+        let adql = "SELECT TOP 1 Plane.planeID FROM caom2.Plane; DROP TABLE x"
+        let found = problems(adql)
+        XCTAssertEqual(found.map(\.kind), [.secondStatement], "\(found.map(\.summary))")
+        XCTAssertEqual(try XCTUnwrap(found.first).text(in: adql), "DROP TABLE x")
+        XCTAssertEqual(ADQLValidator.problems(in: adql, schema: nil).map(\.kind), [.secondStatement], "without the schema too")
+        XCTAssertEqual(problems("SELECT TOP 1 Plane.planeID FROM caom2.Plane;"), [], "a ; that ends it is left")
+        XCTAssertEqual(problems("SELECT TOP 1 Plane.planeID FROM caom2.Plane WHERE Plane.planeID = 'a;b'"), [], "nor one in a literal")
+    }
+
+    /// A radius CADC refuses — it answered HTTP 500 and was asked again three times (S-B3) —
+    /// in a CIRCLE written out, in degrees.
+    func testACircleRadiusCADCRefusesIsCaught() throws {
+        func radius(_ r: String) -> [ADQLProblem.Kind] {
+            ADQLValidator.problems(in: "SELECT TOP 2 Plane.planeID FROM caom2.Plane WHERE 1 = INTERSECTS(CIRCLE('ICRS', 10.68479292, 41.269065, \(r)), Plane.position_bounds)",
+                                   schema: nil).map(\.kind)
+        }
+        XCTAssertEqual(radius("0.0"), [.circleRadius("0.0")])
+        XCTAssertEqual(radius("-1"), [.circleRadius("-1")])
+        XCTAssertEqual(radius("180"), [.circleRadius("180")])
+        XCTAssertEqual(radius("1e-3"), [])
+        XCTAssertEqual(radius("0.05"), [])
+        XCTAssertEqual(radius("90"), [], "CADC's widest")
+        XCTAssertEqual(radius("0.5/60"), [], "an expression is left alone")
+        XCTAssertEqual(radius("Plane.size"), [], "and a column")
+        XCTAssertEqual(ADQLValidator.problems(in: "SELECT TOP 2 a FROM t WHERE 1 = CONTAINS(POINT(a, b), CIRCLE(1, 2, 100))", schema: nil)
+                        .map(\.kind), [.circleRadius("100")], "the frame left out")
+        let adql = "SELECT TOP 2 Plane.planeID FROM caom2.Plane WHERE 1 = INTERSECTS(CIRCLE('ICRS', 1, 2, -1), Plane.position_bounds)"
+        XCTAssertEqual(try XCTUnwrap(ADQLValidator.problems(in: adql, schema: nil).first).summary,
+                       "a circle's radius is above 0 and at most 90 degrees, not -1")
+    }
+
+    /// What TOP asks for, for the row cap a check states (S-B6).
+    func testTopIsReadAndTheRowCapSaid() {
+        XCTAssertEqual(ADQLValidator.top("SELECT TOP 10000000 Plane.publisherID FROM caom2.Plane"), 10_000_000)
+        XCTAssertNil(ADQLValidator.top("SELECT Plane.publisherID FROM caom2.Plane"))
+        XCTAssertNil(ValidateADQLQueryTool.rowCap(top: 1000, search: 30000), "what both return")
+        XCTAssertEqual(ValidateADQLQueryTool.rowCap(top: 5000, search: 30000),
+                       "TOP 5000: search_observations returns at most 1000 rows (maxRec); Search keeps all 5000")
+        XCTAssertEqual(ValidateADQLQueryTool.rowCap(top: 10_000_000, search: 30000),
+                       "TOP 10000000 is more than a search returns: Search keeps at most 30000 rows, search_observations at most 1000 (maxRec)")
+    }
+
+    /// The Search form's query, from what is typed: a radius CADC refuses is not sent.
+    @MainActor
+    func testTheFormDoesNotSendARadiusCADCRefuses() async {
+        MockURLProtocol.requestHandler = { request in
+            XCTFail("nothing is sent: \(request)")
+            return (HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let model = SearchFormModel(tapClient: TAPClient(session: MockURLProtocol.mockSession()))
+        model.formState.target = "10.68 41.27 180deg"
+        guard case .refused(let why) = await model.executeSearch() else { return XCTFail("refused") }
+        XCTAssertTrue(why.contains("at most 90 degrees, not 180"), why)
+    }
+}
+
+/// `search_observations` and `resolve_target` (plan 74 track S): what CADC must refuse is never sent.
+final class SearchToolRefusalTests: XCTestCase {
+    final class Sent: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _queries: [String] = []
+        var queries: [String] { lock.withLock { _queries } }
+        func add(_ adql: String) { lock.withLock { _queries.append(adql) } }
+    }
+
+    private func tool(_ sent: Sent) -> SearchObservationsTool {
+        SearchObservationsTool(runQuery: { adql, _ in sent.add(adql); return (["a"], []) },
+                               resolveTarget: { _ in (10.68479292, 41.269065) })
+    }
+
+    private func call(_ json: String, _ sent: Sent) async -> String {
+        let router = AIToolRouter(tools: [tool(sent)], auditSink: CapturingAuditSink())
+        let result = await router.dispatch(name: "search_observations", rawArguments: Data(json.utf8),
+                                           context: AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
+                                                                  budget: ProposalBudget(limit: 9)))
+        if case .data = result { return "ran" }
+        return "\(result)"
+    }
+
+    /// −1 and 180 went to CADC, which answered HTTP 500 and was asked again; 0 ran (S-B3).
+    func testARadiusCADCRefusesIsNeverSent() async {
+        let sent = Sent()
+        for radius in ["-1", "0", "180", "90.5"] {
+            let said = await call(#"{"target":"M31","radiusDeg":\#(radius),"maxRec":2}"#, sent)
+            XCTAssertTrue(said.contains("radiusDeg is above 0 and at most 90 degrees"), said)
+        }
+        let viaADQL = await call(#"{"adql":"SELECT TOP 2 Plane.planeID FROM caom2.Plane WHERE 1 = INTERSECTS(CIRCLE('ICRS', 1, 2, -1), Plane.position_bounds)"}"#, sent)
+        XCTAssertTrue(viaADQL.contains("Not sent: a circle's radius is above 0 and at most 90 degrees, not -1"), viaADQL)
+        XCTAssertEqual(sent.queries, [], "nothing went to CADC")
+        let good = await call(#"{"target":"M31","radiusDeg":90,"maxRec":2}"#, sent)
+        XCTAssertEqual(good, "ran")
+        XCTAssertTrue(sent.queries.first?.contains("CIRCLE('ICRS', 10.68479292, 41.269065, 90.0)") ?? false, "\(sent.queries)")
+    }
+
+    func testAPositionOffTheSkyIsRefused() async {
+        let sent = Sent()
+        let dec = await call(#"{"ra":10,"dec":91}"#, sent)
+        XCTAssertTrue(dec.contains("dec is in degrees from −90 to 90, not 91"), dec)
+        let ra = await call(#"{"ra":360,"dec":0}"#, sent)
+        XCTAssertTrue(ra.contains("ra is in degrees from 0 to below 360, not 360"), ra)
+        XCTAssertEqual(sent.queries, [])
+    }
+
+    /// An empty name was sent to the resolver, which answered HTTP 425 (S-B1).
+    func testAnEmptyNameIsNotAskedOfTheResolver() async throws {
+        let asked = Sent()
+        let tool = ResolveTargetTool(resolve: { name, _ in
+            asked.add(name)
+            throw ToolFailureReason.targetNotResolved(name)
+        })
+        for name in ["", "   "] {
+            let result = await tool.invoke(arguments: Data(#"{"name":"\#(name)"}"#.utf8),
+                                           context: AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
+                                                                  budget: ProposalBudget(limit: 9)))
+            guard case .failed(.invalidArgument(let why)) = result else { return XCTFail("\(result)") }
+            XCTAssertEqual(why, "name is empty: give a target's name, as M31 or NGC 1234")
+        }
+        XCTAssertEqual(asked.queries, [])
     }
 }
 

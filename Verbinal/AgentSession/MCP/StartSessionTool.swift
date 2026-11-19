@@ -63,7 +63,7 @@ struct StartSessionTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         guard let session = context.session else {
             return .failed(.invalidArgument("start_session is for an assistant connected to Verbinal over MCP"))

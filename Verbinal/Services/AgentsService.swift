@@ -93,12 +93,11 @@ final class AgentsService {
         resolvedKinds[proposal.id] ?? ChangeCatalog.kind(of: proposal)
     }
 
-    /// A call still working past its answer, on the activity bar until it
-    /// ends: the assistant was told it carries on, and the person sees it
-    /// (plan 30 L).
-    nonisolated static let carryOn: @Sendable (String, String) async -> (@Sendable (String?) async -> Void) = { tool, _ in
+    /// A call still working past its answer, on the activity bar until it ends (plan 30 L),
+    /// timed from when it was made: begun at 45 s, it read 74 s of 120 (plan 74 S-4).
+    nonisolated static let carryOn: @Sendable (String, String, Date) async -> (@Sendable (String?) async -> Void) = { tool, _, called in
         let task = await MainActor.run {
-            TaskRegistry.shared.begin(.answer, String(localized: "Answering \(tool) for an assistant"))
+            TaskRegistry.shared.begin(.answer, String(localized: "Answering \(tool) for an assistant"), started: called)
         }
         // How it ended, in its own words: "the CADC archive search did not answer in time…".
         return { failure in

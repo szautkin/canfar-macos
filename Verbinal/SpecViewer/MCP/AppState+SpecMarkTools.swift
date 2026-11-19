@@ -109,7 +109,7 @@ extension AppState {
             do { model.selectedID = try model.spectrum(named: key).id } catch { return .failure(error) }
         }
         guard let target = model.markTarget, let shown = model.shownSpectralUnit else {
-            return .failure(.notOpen("No spectrum is open in \(screen.name)"))
+            return .failure(.notOpen(screen.nothingOpen))
         }
         let unit: SpectralUnit
         if let text = args.unit {
@@ -161,7 +161,7 @@ extension AppState {
     private func listSpectrumAnnotations(_ args: SpecMarkTools.ListArgs, on screen: WorkspaceScreen) throws -> SpecMarkTools.Listing {
         let model = screen.workspace
         let source = try args.source.map { key throws(ToolFailureReason) in try model.spectrum(named: key) } ?? model.selected
-        guard let source else { throw ToolFailureReason.notOpen("No spectrum is open in \(screen.name)") }
+        guard let source else { throw ToolFailureReason.notOpen(screen.nothingOpen) }
         var unit = (source.id == model.selected?.id ? model.shownSpectralUnit : source.spectrum?.spectralUnit) ?? .angstroms
         if let text = args.unit {
             guard let named = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {

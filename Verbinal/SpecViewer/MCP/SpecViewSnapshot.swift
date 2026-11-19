@@ -107,6 +107,8 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     let onScreen: Bool
     var state: String?
     var problem: String?
+    /// Nothing open — no spectrum, image or table: the tools that open one (plan 74 A-B4).
+    var next: String?
     let sources: [Source]
     /// The images open (plan 55 2.10): sources of the photometry analyses.
     let images: [Image]
@@ -143,7 +145,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     let marks: Marks?
 
     @MainActor
-    init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil) {
+    init(_ model: SpecViewerModel, onScreen: Bool, marks actions: SpecMarkActions? = nil, nothingOpen: String? = nil) {
         self.onScreen = onScreen
         sources = model.sources.map(Self.source)
         images = model.images.map {
@@ -183,6 +185,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         }
         state = model.document.state.stateName
         problem = model.document.state.problem?.message
+        if model.sources.isEmpty, model.images.isEmpty, model.photometry.isEmpty { next = nothingOpen }
     }
 
     private static func source(_ s: SpecSource) -> Source {

@@ -158,12 +158,23 @@ struct ValidateADQLQueryTool: JSONReadTool {
         let problems: [ProblemView]
         /// Its publisher ID as it would run: there, added, or why not (plan 54 D2).
         let identifier: IdentifierReport
+        /// A `TOP n` above what a search returns, and what each returns (plan 74 S-B6:
+        /// TOP 10000000 was valid, and the cap unsaid).
+        let rows: String?
+    }
+
+    /// What a search returns of `top` rows, when it is fewer.
+    static func rowCap(top: Int?, search: Int = TAPConfig.maxRecords) -> String? {
+        guard let top, top > SearchObservationsTool.maxRec else { return nil }
+        return top > search
+            ? "TOP \(top) is more than a search returns: Search keeps at most \(search) rows, search_observations at most \(SearchObservationsTool.maxRec) (maxRec)"
+            : "TOP \(top): search_observations returns at most \(SearchObservationsTool.maxRec) rows (maxRec); Search keeps all \(top)"
     }
 
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "validate_adql_query",
-        description: "Check an ADQL query against the archive's own schema WITHOUT running it — the check the ADQL editor runs as the user types: LIMIT (ADQL writes SELECT TOP n), unknown tables, columns a table does not have, and the qualifier CADC rejects as ambiguous (`Plane.obsID` when both joined tables have obsID). Each problem quotes the text and, when there is one obvious answer, what to write. `valid: true` means nothing could be shown wrong — not a promise the query is right; subqueries and functions are left alone rather than guessed at. `identifier` says what a run would do about its publisher ID: there already, `added` (the select item), or a `note` on why its rows have none, with the `join` that gives them one.",
+        description: "Check an ADQL query against the archive's own schema WITHOUT running it — the check the ADQL editor runs as the user types: LIMIT (ADQL writes SELECT TOP n), unknown tables, columns a table does not have, the qualifier CADC rejects as ambiguous (`Plane.obsID` when both joined tables have obsID), a second statement after `;` (a query is one SELECT), and a CIRCLE radius CADC refuses (above 0 and at most 90 degrees). `rows` says when a `TOP n` is more than a search returns. Each problem quotes the text and, when there is one obvious answer, what to write. `valid: true` means nothing could be shown wrong — not a promise the query is right; subqueries and functions are left alone rather than guessed at. `identifier` says what a run would do about its publisher ID: there already, `added` (the select item), or a `note` on why its rows have none, with the `join` that gives them one.",
         schema: #"""
         {
           "type": "object",
@@ -189,6 +200,7 @@ struct ValidateADQLQueryTool: JSONReadTool {
                 ProblemView(text: $0.text(in: args.adql), message: $0.message, fix: $0.fix,
                             start: $0.range.lowerBound, end: $0.range.upperBound)
             },
-            identifier: IdentifierReport(ADQLIdentifier.ensure(args.adql, schema: schema)))
+            identifier: IdentifierReport(ADQLIdentifier.ensure(args.adql, schema: schema)),
+            rows: Self.rowCap(top: ADQLValidator.top(args.adql)))
     }
 }

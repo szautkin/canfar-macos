@@ -12,6 +12,10 @@ mirrors, Portal's cards and GPUs, pausing work, Connected Assistants, endpoints 
 tools now, in 18 areas, besides the person's own guide tools.
 **Related:** [the user manual](../manual/en/00-contents.md) · [agent ↔ UI parity](../agent-ui-parity.md) ·
 handouts [72](./72-qa-remote-analysis-tools.md) and [71](./71-qa-remote-analysis.md) for Remote Analysis in depth.
+**Status:** first pass 2026-11-18 on `81468473+` (reports `qa-74-<track>-2026-11-18.txt`): A, S and X
+partly run, P's two refusals checked, the other tracks not started. Its findings — 74-A-1, 74-A-2, 74-S-1 to
+74-S-5, and the activity banner's name — were fixed on 2026-11-19, in the commit that adds this line. Every
+track is still to run.
 
 The aim of this pass is to **find as many bugs as possible**, not only to confirm that features work. Each
 track has two tables: **Works** (the feature does what the manual says) and **Break it** (inputs, orders
@@ -551,6 +555,12 @@ Each was fixed; each has been known to come back.
 | An expired session did not ask to sign in | G5 |
 | Home could not narrow below 900 points; tiles squeezed instead of wrapping | G3 |
 | A figure began on the band or the mark, not the view; it left the band out and dropped close labels | V7 |
+| A call with `{}` was answered in the decoder's words, "DecodingError.keyNotFound … CodingKeys" (74-A-1) | A-B1 |
+| A viewer's read with nothing open said "empty" and not what opens one (74-A-2) | A-B4 |
+| A radius of 0 ran; −1 and 180 went to CADC, answered 500 and asked three times (74-S-1, S-2) | S-B3 |
+| `SELECT … ; DROP TABLE x` was read as a column "DROP" (74-S-3) | S-B6 |
+| A view change given a `why` was refused, and the change with it (74-S-5) | Z3 |
+| The activity banner was a button named "AI agent used get_saved_query" | Z1 |
 
 ## 7. The report
 

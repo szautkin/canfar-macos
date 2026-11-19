@@ -17,7 +17,8 @@ right with your recent searches and saved queries.
 2. **Resolver**: which service turns names into positions: **ALL** (the default), **SIMBAD**, **NED**,
    **VIZIER**, or **NONE** to search the name as written in the archive.
 3. **Radius**: the cone around the target, in degrees, or as `5'` or `30 arcsec`. Empty, it is 1′. A
-   radius typed after the target (`M101 0.2deg`) wins.
+   radius typed after the target (`M101 0.2deg`) wins. The archive searches cones of up to 90°; a wider
+   one is not sent, and the search says so.
 4. **Search** (⌘↩) runs the search; **Reset** beside it clears every field and filter.
 5. **Recent Searches**: every search you run, to load again.
 6. **Saved Queries**: the queries you saved, to run or load.
@@ -146,7 +147,9 @@ the form.
 3. **Save Query** keeps it in **Saved Queries**.
 
 Verbinal checks the query as you type, against the archive's tables and columns, and lists the problems
-under it; click a problem to select it in the query. **Execute** waits until they are fixed.
+under it; click a problem to select it in the query. It also catches a second statement after `;` (a
+query is one `SELECT`) and a `CIRCLE` whose radius is not above 0 and at most 90 degrees. **Execute**
+waits until they are fixed.
 
 Every row of a query of products has its publisher ID, the identifier that previews, details and
 downloads use. When your query does not select it, **Execute** adds it, as

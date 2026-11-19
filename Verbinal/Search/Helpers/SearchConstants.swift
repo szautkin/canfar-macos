@@ -129,6 +129,16 @@ enum ADQL {
 
     static let defaultSearchRadius = 1.0 / 60.0
 
+    /// The widest cone CADC searches, degrees: "radius must not be greater
+    /// than 90 degrees or less than 0", answered as HTTP 500 and asked again
+    /// three times (plan 74 S-B3). A radius is above 0 and at most this.
+    static let maxSearchRadius = 90.0
+
+    /// Whether `degrees` is a cone CADC searches.
+    static func isSearchRadius(_ degrees: Double) -> Bool {
+        degrees.isFinite && degrees > 0 && degrees <= maxSearchRadius
+    }
+
     static let pixelScaleFactors: [String: Double] = [
         "arcsec": 1,
         "arcmin": 60,

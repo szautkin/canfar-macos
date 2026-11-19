@@ -93,7 +93,7 @@ struct SetSearchConstraintsTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         var patch = SetSearchFormTool.Args()
         patch.bands = args.bands
@@ -148,7 +148,7 @@ struct ExecuteADQLQueryTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         var patch = SetADQLEditorTool.Args()
         patch.adql = args.adql
@@ -205,7 +205,7 @@ struct LoadRecentSearchTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if args.index == nil && args.recentSearchID == nil {
             return .failed(.invalidArgument("provide index or recentSearchID"))
@@ -259,7 +259,7 @@ struct RunSavedQueryTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if args.name == nil && args.savedQueryID == nil {
             return .failed(.invalidArgument("provide name or savedQueryID"))

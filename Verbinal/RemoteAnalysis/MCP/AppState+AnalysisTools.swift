@@ -208,7 +208,7 @@ extension AppState {
             }
         } else if kind == .spectrum, inputs.count.upperBound == 1 {
             guard let selected = analysisWorkspace.selected, let shown = open.first(where: { $0.id == selected.id }) else {
-                throw .notOpen("No spectrum is open in Remote Analysis: add_to_project adds one to the project open.")
+                throw .notOpen(analysisScreen.nothingOpen)
             }
             chosen = [shown]
         } else {

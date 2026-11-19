@@ -29,7 +29,7 @@ struct LiveActionTool<Args: Decodable & Sendable>: AITool {
                 .trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? Data("{}".utf8) : arguments
             args = try JSONDecoder().decode(Args.self, from: object)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if let reason = await perform(args) {
             return .failed(.invalidArgument(reason))
@@ -60,7 +60,7 @@ struct LiveViewTool<Args: Decodable & Sendable, Output: Encodable & Sendable>: A
                 .trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? Data("{}".utf8) : arguments
             args = try JSONDecoder().decode(Args.self, from: object)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         switch await perform(args) {
         case .failure(let reason): return .failed(reason)

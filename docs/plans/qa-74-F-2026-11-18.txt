@@ -1,0 +1,25 @@
+QA plan 74, track F — FITS Viewer
+For the dev team. 18 Nov 2026, evening (session log 19 Nov UTC).
+
+Build 81468473+, server 1.4.2.
+Session E01DCA41-8393-4FBA-9067-6330775137F2. Model Grok 4.7.
+This track was not started. get_fits_view with nothing open is track A,
+finding 74-A-2. No image was opened.
+
+Cases
+-----
+F1 through F12: SKIPPED
+F-B1 through F-B7, F-B9, F-B10, F-B11: SKIPPED
+F-B8 F-B12: SKIPPED, person
+
+Findings
+--------
+None from this track.
+
+Clean-up
+--------
+Nothing made. No tab left open.
+
+Not run
+-------
+The whole track.

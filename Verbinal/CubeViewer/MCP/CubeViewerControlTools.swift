@@ -61,6 +61,10 @@ struct GetCubeViewTool: JSONReadTool {
         let opacityCurve: [[Double]]?
         /// Volume-mode orbit camera pose.
         let camera: Camera?
+        /// Nothing open: the tools that open a cube (plan 74 A-B4).
+        var next: String?
+
+        static let nothingOpen = "Nothing is open in Cube Viewer: open_cube opens a downloaded observation as a cube, open_local_file a file on this Mac, open_vospace_file with viewer \"cube\" one in storage"
 
         struct Camera: Encodable, Sendable {
             let azimuthDeg: Double
@@ -289,7 +293,7 @@ struct SetCubeViewTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if let message = await apply(args) {
             return .failed(.invalidArgument(message))
@@ -407,7 +411,7 @@ struct SetCubeCameraTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         switch await apply(args) {
         case .rejected(let message):

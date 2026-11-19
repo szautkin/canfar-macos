@@ -94,7 +94,7 @@ struct GetPreviewImageTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("get_preview_image: \(error)"))
+            return .failed(.invalidArgument("get_preview_image: \(ArgumentProblem.said(error))"))
         }
         let publisherID: String
         do {
@@ -102,7 +102,7 @@ struct GetPreviewImageTool: AITool {
         } catch let reason as ToolFailureReason {
             return .failed(reason)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         // Clamp to the MCP-safe cap so a caller-supplied max_bytes can't push
         // the base64 response past the ~1 MB client limit.

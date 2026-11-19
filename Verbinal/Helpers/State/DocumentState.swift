@@ -60,18 +60,22 @@ enum DocumentMachine: StateMachine {
 
 /// An assistant's answer that carries a viewer tab's document state
 /// (plan 38): `state`, and `problem` when it failed — the same fields in
-/// every viewer's answer.
+/// every viewer's answer — and, when nothing is open, `next`: the tool
+/// that opens something (plan 74 A-B4: "empty", and no way on).
 protocol DocumentStateReporting {
     var state: String? { get set }
     var problem: String? { get set }
+    var next: String? { get set }
 }
 
 extension DocumentStateReporting {
-    /// The same answer, saying `document`'s state.
-    func with(_ document: DocumentState) -> Self {
+    /// The same answer, saying `document`'s state, and `nothingOpen` when
+    /// it is empty.
+    func with(_ document: DocumentState, nothingOpen: String? = nil) -> Self {
         var answer = self
         answer.state = document.stateName
         answer.problem = document.problem?.message
+        answer.next = document == .empty ? nothingOpen : nil
         return answer
     }
 }

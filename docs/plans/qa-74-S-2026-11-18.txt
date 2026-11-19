@@ -1,0 +1,137 @@
+QA plan 74, track S — Search, ADQL and catalogues
+For the dev team. 18 Nov 2026, evening (session log 19 Nov UTC).
+
+Build 81468473+ (uncommitted changes), server 1.4.2.
+Session E01DCA41-8393-4FBA-9067-6330775137F2. Model Grok 4.7.
+Permissions as track A. Search was left on SN 2023ixf, collection HST,
+1396 rows. No saved query remains.
+
+Cases
+-----
+S1   PARTIAL  resolve_target M101: ra 210.8022671, dec 54.34895, service
+            ned(ned.ipac.caltech.edu), token 484. "  M31  " comes back as
+            M31 (padding trimmed), token 491. A name CADC cannot place was
+            not found this pass: SDSS J010013.02+280225.8 also resolved
+            through NED (token 483). qa74-not-a-star did not resolve; Sesame
+            at CDS was asked and the answer still says it did not resolve
+            (token 501).
+S2   PARTIAL  set_search_form target SN 2023ixf, searchRadius 0.02,
+            collections HST, execute true. executed true, resultCount 1396,
+            token 507, the archive answered in 9.0 s. get_current_view
+            searchResultsTotal 1396, searchResultsFiltered 1396. The tab
+            reads "Results (1396)". The step-by-step narrowing (instrument
+            after collection, a cleared upstream choice) was not run.
+S3   PASS   the same call is run_search's form path for "SN 2023ixf", HST.
+            Timing block present.
+S4   SKIPPED
+S5   SKIPPED
+S6   SKIPPED  an SDSS query was started and did not finish; see 74-S-4
+S7   SKIPPED
+S8   PARTIAL  validate_adql_query of a missing table: valid false, "no table
+            caom2.NoSuchTable" (token 506). TOP 10000000 of Plane.publisherID
+            came back valid true, problems [], with no row cap stated.
+            The form's Generate from Form and an execute were not run.
+S9   PASS   vizier_cone_search V/50/catalog at Vega, 60 arcsec, maxRec 3.
+            rowCount 1, HR 7001, 3Alp Lyr, sep_arcsec 0.4578.
+            servedBy "CfA (vizier.cfa.harvard.edu)". tried: both CDS
+            addresses timed out at 15 s (URLError -1001). Token 528, 30.8 s.
+            check_catalogue_mirrors was not called.
+S10  SKIPPED
+S11  SKIPPED
+S12  SKIPPED
+S13  PASS   qa74-a9 was the only saved query this pass, and it was deleted
+            (track A). No recent search was renamed.
+S-B1 PARTIAL  "" and qa74-not-a-star: targetNotResolved, naming NED, SIMBAD
+            and VizieR, and "pass ra+dec". "  M31  " trimmed. The rest of
+            the text list in §5 was not sent. Empty string: the resolver
+            answered HTTP 425, and the verdict says retry no (token 489).
+S-B2 SKIPPED
+S-B3 FAIL    see 74-S-1 and 74-S-2
+S-B4 SKIPPED
+S-B5 SKIPPED
+S-B6 FAIL    see 74-S-3. A missing table is refused clearly (S8).
+S-B7 SKIPPED
+S-B8 SKIPPED
+S-B9 SKIPPED
+S-B10 SKIPPED  person
+S-B11 SKIPPED  person, and settings wait
+
+Findings
+--------
+
+74-S-1
+Severity: S2
+Case: S-B3
+Steps: search_observations target M31, radiusDeg -1, and the same with
+radiusDeg 180, maxRec small.
+Expected: -1 refused; 180 refused or capped, and the reply says which.
+Nothing sent that CADC must reject.
+What happened: both went to CADC. CADC answered HTTP 500,
+"ERROR: radius must not be greater than 90 degrees or less than 0".
+Verbinal called that a failure on CADC's side and asked again, three
+times, then said retry later. Tokens 499 and 500, each about 3.1 s.
+explain_log_entry 499: attempt 2 after 300 ms, attempt 3 after 600 ms,
+then not asked again because 3 attempts were made. The verdict's "retry
+later" does not match the error, which is the radius.
+How often: every time (2 of 2).
+
+74-S-2
+Severity: S2
+Case: S-B3
+Steps: search_observations target M31, radiusDeg 0, maxRec 2.
+Expected: radius 0 refused.
+What happened: it ran. adqlExecuted contains
+CIRCLE('ICRS', 10.68479292, 41.269065, 0.0). Two JCMT SCUBA-2 rows came
+back. Token 504, 0.1 s, HTTP 200.
+How often: once (1 of 1).
+
+74-S-3
+Severity: S2
+Case: S-B6
+Steps: validate_adql_query with
+SELECT TOP 1 Plane.publisherID FROM caom2.Plane; DROP TABLE x
+Expected: refused as a second statement, and nothing but a SELECT considered.
+What happened: valid false, problems one entry, message
+"caom2.Plane has no column \"DROP\"". The semicolon is not what the
+refusal is about. It was validate only; the statement was not executed.
+How often: once (1 of 1).
+
+74-S-4
+Severity: S3
+Case: S6, the attempt
+Steps: search_observations with an ADQL TOP 1 of an SDSS publisher id.
+Expected: a timing block while it waits, and a result or a refusal. A
+give-up should match the time it waited.
+What happened: at 45 s the call returned that the archive had not answered
+and the work carries on (token 511, retry later). list_activity task 2
+then finished failed at 74 s, message "CADC's archive is not answering —
+no reply in 2 minutes. Try again later." The task's own seconds are 74,
+and the service timeout on the 45 s reply was 120. "2 minutes" is not the
+time that passed.
+How often: once (1 of 1).
+
+74-S-5
+Severity: S3
+Case: outside the rows; the ground rule that every write carries a why
+Steps: set_search_form with a why.
+Expected: the why kept with the change, or a sentence that this tool does
+not take one.
+What happened: unknown argument ["why"], and the form was not changed
+(token 485). The same call without why executed (token 507).
+How often: every time a why is sent (1 of 1).
+
+Also, validate of SELECT TOP 10000000 Plane.publisherID FROM caom2.Plane
+returned valid true and did not mention a row cap (S-B6 asks that the cap
+be stated). Filed here rather than as its own number: if there is no cap,
+the plan's expected line and the tool disagree, and that still wants a
+decision.
+
+Clean-up
+--------
+No qa74 query, recent name, or export left. The live Search form is the
+SN 2023ixf / HST search, 1396 rows.
+
+Not run
+-------
+S4, S5, S6's atCADC read, S7, S10, S11, S12, S-B2, S-B4, S-B5, S-B7, S-B8,
+S-B9, and the two person rows.

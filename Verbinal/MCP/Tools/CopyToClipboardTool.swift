@@ -49,7 +49,7 @@ struct CopyToClipboardTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments.isEmpty ? Data("{}".utf8) : arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         let given = [args.text, args.publisherId, args.downloadedObservationId].compactMap { $0 }
         guard given.count == 1 else {

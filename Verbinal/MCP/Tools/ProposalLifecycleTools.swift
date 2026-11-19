@@ -125,7 +125,7 @@ struct GetProposalStateTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         guard let raw = args.resolvedID else {
             return .failed(.invalidArgument("pass id or proposalId"))
@@ -188,7 +188,7 @@ struct WithdrawProposalTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         guard let uuid = UUID(uuidString: args.id) else {
             return .failed(.invalidArgument("id is not a UUID"))

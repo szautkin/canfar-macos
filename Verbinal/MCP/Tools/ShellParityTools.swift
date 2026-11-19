@@ -106,7 +106,7 @@ struct RequestFolderAccessTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         if case .external = context.origin {
             let body = Output(
@@ -191,7 +191,7 @@ struct OpenLocalFileTool: AITool {
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         let viewer = args.viewer?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let viewer, !["fits", "cube"].contains(viewer) {

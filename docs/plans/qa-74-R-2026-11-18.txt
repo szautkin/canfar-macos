@@ -1,0 +1,155 @@
+Track R — Research, downloads, cutouts, notes, Move To
+Build: 81468473+ (describe_app; the session log header still says 2e2ea372, the commit at session open)
+Server: 1.4.2 (19)
+Session: E01DCA41-8393-4FBA-9067-6330775137F2
+When: 19 November 2026, morning, after the night pass of tracks A, S, X and P
+Model: Grok 4.7
+Signed in as szautkin. autoApplyEnabled true. followAgentActivity on.
+Allowed at once: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade.
+Waiting for the person: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+
+What this pass added is named below. Nothing already in Research was deleted. export_research_bundle was not called: it has no id filter and would bundle the whole archive.
+
+R1  PASS
+Save and download of one small DAO file.
+save_observation_to_research of ivo://cadc.nrc.ca/DAO?dao_r122_1990_001457/dao_r122_1990_001457 (R CrB 10830A, McKellar, contentLength 11520) applied, proposal 8345E751, logToken 589, and created Research id 652D1C61-92A9-4606-B094-4445A7EB30C0.
+download_observation of the same publisher applied, proposal DBCE39E5, logToken 594, and returned that same id. DataLink and cadc-data both HTTP 200.
+get_downloaded_observation: downloaded true, fileExists true, fileSize 11520, localPath ~/Downloads/dao_r122_1990_001457.fits. Activity task 7, "Download dao_r122_1990_001457", succeeded in about a second, started by the assistant.
+
+R2  PARTIAL
+The record was in the Research list with its file and places.
+show_research_observation of 652D1C61 returned applied true and no body. A capture of the Research window was not taken. The FITS Viewer was brought to the front afterwards, so "the row is selected on screen" was not confirmed.
+
+R3  PASS
+A note on the R CrB record: text "QA plan 74 R3 note on the R CrB spectrum.", rating 4, tags qa74 and dao. get_observation_notes (it takes publisher_id; id is refused, logToken 629) read that back.
+The tool has no quality argument. Rating is 0 to 5.
+A bulk note on the two Vega records (proposal D0542FC2) applied. Each record kept its own text and rating: 000646 rating 3, 000647 rating 1. The screen was not captured.
+
+R4  PASS
+get_cutout_options on the R CrB publisher, logToken 631: one file, cutBy local, CIRCLE and POLYGON, wholeFileBytes 11520, a suggested circle, suggestedBytes 5760, a small footprint near RA 237.14 Dec 28.16.
+show_cutout_editor, logToken 634: shown true, warning "Part of that region is outside the footprint; the cutout will be trimmed to it."
+download_cutout of a 0.01 degree circle, cutBy local, proposal 20C3112C, logToken 638, applied. New record D220648B-BC72-419E-B25F-1E653CCE616B, 8640 bytes, cutoutSummary "r 36″ @ 237.14341°, +28.15660°", naming the original publisher. A separate record, not a replacement of 652D1C61.
+While the editor was open, a second cutout of the suggested region (r 2.08′) was written: dao_r122_1990_001457.cutout-bba99975.fits, Research id 095EE4C7-C83F-4658-B989-3BE38DB014E9. The session log attributes it to the person (token 662, tool make_cutout, 13:25:08Z) and the upload to storage to the person (token 665). This pass did not call a tool that writes that file.
+
+R5  PASS
+download_observations_bulk of the two Vega publishers, proposal B77EE273, logToken 609, 1.2 s. Both succeeded: 78219BF3-1808-4EA3-9306-E6D4BB3A6C8E (dao_r122_1990_000646, VEGA) and 23009CF8-96EE-4B58-B0D7-7EBA52DCCE41 (dao_r122_1990_000647, VEGA). Six HTTP 200s.
+
+R6  PARTIAL
+move_research_files was not called.
+Within about a second of each download, places became both and storagePath was Verbinal-Results/research/<filename>. That is the folder the plan says a copy should land in. The copy was made by the storage sync, not by Move To.
+show_move_to on 652D1C61, to storage, keepCopy true: the file was already in both places, keepOnly true, button "Remove from This Mac", does "remove from mac", warning "The copy on this Mac is removed; the one in your storage stays." That matches the tool description for the both-places case. The button was not pressed. get_move_to_view later: open false. close_ui target "front" did not name a section; the FITS Viewer was already in front.
+
+R7  NOT FINISHED
+remove_research_file_from_mac on the Moon record (see R-B7) was proposed and then withdrawn. remove_research_file_from_storage was not called. The round trip was not done.
+
+R8  SKIPPED
+export_research_bundle exports the whole archive. It was not called.
+
+R9  DONE FOR THE MAC COPIES
+delete_downloaded_observation with deleteFile true applied at once for the six records this pass created (removeAssistantMade). See Cleanup. The storage copies wait in Pending.
+
+R-B1  PASS
+Two download_observation calls of dao_r122_1990_001645 (28 Herculis) at the same time, proposals 30E34C42 (logToken 614) and 9373FE15 (logToken 620). Both returned one id, 4CD2AA56-F469-4CB9-A82B-F18D152D6040. fileExists true, fileSize 11520. One file on disk, with a timestamp in the name: ~/Downloads/dao_r122_1990_001645-2026-11-19T132330Z.fits. Not a second record and not a broken file.
+
+R-B2  FAIL
+See finding 74-R-2.
+The note text with a star emoji and Arabic was stored whole. The text sent was a few hundred characters. A 50,000-character note was not sent, and the screen was not timed.
+tags [" , ", "", "x ", " عربى"] were stored exactly, including the empty tag and the untrimmed ones.
+
+R-B3  FAIL
+See finding 74-R-1.
+Empty items: "items is empty" (logToken 670).
+An unknown publisher plus the Vega 000646 id twice: applied true, summary "Update notes on 3 observations", proposal ACF36ADA. No per-id result. The unknown id is not a record (observationNotFound, logToken 685). The duplicated id's note is the second text, "qa74 twice again". The other Vega was not in that call and was not changed.
+
+R-B4  PARTIAL PASS
+Outside the footprint: "That region is outside this file's footprint." (logToken 633, invalidArgument). Zero radius: "The size has to be greater than zero." (logToken 635, invalidArgument). Nothing was created.
+A region across RA 0 was not run.
+The "of a spectrum" half was not a 1D spectrum. This DAO product is a 2000 by 2 image, and the cut was allowed. That is scored as an image cut, not as a failure of a 1D reader.
+
+R-B5  SKIPPED
+Would need a different file already in storage under the same name. Not set up.
+
+R-B6  SKIPPED
+The person quitting during a Move.
+
+R-B7  NOT PROVEN
+dao_r122_1990_001456 (Moon, no filter, 2nd order), id 4871C210-932C-4501-B11C-06E87A4287C4, first read as places mac with no storagePath. remove_research_file_from_mac was issued at once. It did not refuse. It waited as proposal 7C940A14, "Remove the file of 4871C210 from this Mac (it stays in your storage)". The next read was places both, storagePath Verbinal-Results/research/dao_r122_1990_001456.fits. The last-copy refusal never fired. The sync is faster than the two calls. That proposal was withdrawn (withdrew true). See finding 74-R-3.
+
+R-B8  SKIPPED
+Deleting a file that is open needs the delete to apply. The R CrB file was open in the FITS Viewer and in Spec Viewer as an image. Both were closed before the records were deleted (see Cleanup), so this case was not driven against an open viewer.
+
+R-B9  SKIPPED
+The Research menu's Move into the Database. Person only.
+
+R-B10  PARTIAL PASS
+Three opens of the same research id in one turn all answered. None was cancelled.
+open_fits_file with an extra viewer argument was refused (logToken 647, unknown argument). The retry with only downloaded_observation_id opened the file.
+open_spectrum of the research id opened Spec Viewer source 6B9395CD-17F1-47CB-B519-3181E343396E, selectedKind image, 2000 by 2, telescope 1.2-m, McKellar, exposure 3603 s. Correct for this file.
+open_cube failed: "Invalid FITS: dao_r122_1990_001457.fits is a 2D image (2000×2), not a cube" (logToken 648). Clear, and it names the size.
+A real cube was not opened, so "each opens" is not fully met. The person's JCMT 16293 cube is already in Research and was not opened.
+
+
+Findings
+
+74-R-1  S2  A bulk note update counts an unknown id and a duplicate as updated.
+Steps. bulk_update_observation_notes with an empty items array. Then the same tool with three items: one publisher that is not a real observation, and the Vega 000646 publisher twice with two different texts.
+Expected. Empty items refused. The unknown id refused or reported as not found. The duplicate reported once. The other Vega unchanged.
+What happened. Empty items: "items is empty", logToken 670, invalidArgument. The three-item call applied, proposal ACF36ADA, summary "Update notes on 3 observations". No per-id result. get_downloaded_observation of ivo://cadc.nrc.ca/QA74?not-a-real-observation/nope is observationNotFound, logToken 685. The Vega 000646 note is the second text. Vega 000647 was unchanged.
+How often. Once each.
+
+74-R-2  S2  Note tags are stored as given.
+Steps. update_observation_note on Vega 000647 with a short text containing a star emoji and Arabic, rating 1, and tags " , ", an empty string, "x ", and " عربى".
+Expected. The text stored whole. Tags trimmed, and the empty tag dropped.
+What happened. The text was stored whole, including the emoji and the Arabic. The tags were stored exactly: [" , ", "", "x ", " عربى"]. A 50,000-character note was not sent.
+How often. Once.
+
+74-R-3  S3  A download does not stay on this Mac only.
+Steps. Download dao_r122_1990_001456. Read it at once. Call remove_research_file_from_mac while it still reads as places mac.
+Expected. The tool refuses a file that has no copy in storage, because that would lose it.
+What happened. The first read was places mac and no storagePath. The remove did not refuse. It waited as proposal 7C940A14 and said the storage copy stays. The next read was places both, storagePath Verbinal-Results/research/dao_r122_1990_001456.fits. The same copy-to-storage happened within about a second for every download in this pass. The last-copy refusal was not reached. The proposal was withdrawn.
+How often. Every download this pass. The refusal itself was not observed.
+
+
+Also seen, not a new finding
+
+close_active_tab with no arguments returns DecodingError.keyNotFound for CodingKeys "kind" (logToken 708). Same shape as finding 74-A-1. The retry with kind "fits" applied and closed the tab.
+get_observation_notes does not take id. It takes publisher_id. The refusal names the unknown argument (logToken 629).
+show_move_to with keepCopy true, on a file already in both places, offers to remove the Mac copy. The tool description says that is what `to` means in that state.
+
+
+Cleanup
+
+Deleted from Research, and the local file with them, applied at once:
+652D1C61  dao_r122_1990_001457
+D220648B  the 36 arcsec cutout
+78219BF3  dao_r122_1990_000646
+23009CF8  dao_r122_1990_000647
+4CD2AA56  dao_r122_1990_001645
+4871C210  dao_r122_1990_001456
+
+Spec Viewer source 6B9395CD was closed. The FITS tab was closed. The window was put on Research.
+
+Waiting in Pending, for the person. Applying them removes only files this pass put in storage. Denying them leaves the files.
+
+CD29268C  Delete Research id 095EE4C7 and its local file. The log says the person made this cutout (token 662) while the editor was open. Its storage copy is not in the list below.
+A9B983D4  Verbinal-Results/research/dao_r122_1990_001457.fits
+C4B4DFD7  Verbinal-Results/research/dao_r122_1990_001457.cutout-c73dea6c.fits
+781769D8  Verbinal-Results/research/dao_r122_1990_000646.fits
+14BEC3AC  Verbinal-Results/research/dao_r122_1990_000647.fits
+3D31C457  Verbinal-Results/research/dao_r122_1990_001645.fits
+E2AE7827  Verbinal-Results/research/dao_r122_1990_001645-2026-11-19T132330Z.fits
+1D9A86A8  Verbinal-Results/research/dao_r122_1990_001456.fits
+
+Still in storage, and not proposed for deletion, because the log attributes it to the person:
+Verbinal-Results/research/dao_r122_1990_001457.cutout-bba99975.fits
+
+Withdrawn: proposal 7C940A14, the Mac-copy removal of 4871C210.
+
+Not run
+
+R8, R-B5, R-B6, R-B8, R-B9, as marked above.
+A region that crosses RA 0.
+A cutout of a real 1D spectrum.
+Opening a real cube for R-B10.
+A 50,000-character note.
+Pausing the storage sync and then retrying the last-copy refusal.

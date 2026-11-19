@@ -130,4 +130,88 @@ final class ToolInputSchemaTests: XCTestCase {
         }
         XCTAssertTrue(why.contains("in `region` [\"decl\"]"), why)
     }
+
+    // MARK: - What a schema requires (plan 74 A-B1)
+
+    /// `{}` was answered in the decoder's words: "DecodingError.keyNotFound: Key 'mode' not found
+    /// in keyed decoding container … CodingKeys(stringValue: "mode", intValue: nil)".
+    func testAMissingRequiredArgumentIsNamedWithWhatItTakes() {
+        let schema = parse("""
+        {"type":"object","additionalProperties":false,"required":["mode"],"properties":{
+          "mode":{"type":"string","enum":["search","research","fits"]},"tab":{"type":"integer"}}}
+        """)
+        XCTAssertEqual(ToolInputSchema.check(schema: schema, arguments: Data("{}".utf8)),
+                       .refused("`mode` (one of search, research, fits) is required"))
+        XCTAssertEqual(ToolInputSchema.check(schema: schema, arguments: Data("null".utf8)),
+                       .refused("`mode` (one of search, research, fits) is required"), "no arguments are the empty object")
+        XCTAssertEqual(ToolInputSchema.check(schema: schema, arguments: Data(#"{"mode":"fits"}"#.utf8)),
+                       .accepted(Data(#"{"mode":"fits"}"#.utf8)))
+    }
+
+    func testEachMissingArgumentIsNamedWithItsDescriptionOrType() {
+        let schema = parse("""
+        {"type":"object","required":["name","adql"],"properties":{
+          "name":{"type":"string"},
+          "adql":{"type":"string","description":"The query. Written as ADQL."}}}
+        """)
+        XCTAssertEqual(ToolInputSchema.check(schema: schema, arguments: Data("{}".utf8)),
+                       .refused("`name` (a string), `adql` (The query) are required"))
+        XCTAssertEqual(ToolInputSchema.check(schema: schema, arguments: Data(#"{"name":"a"}"#.utf8)),
+                       .refused("`adql` (The query) is required"))
+    }
+
+    func testAnAliasCountsAsTheArgumentItSpells() {
+        let schema = parse(#"{"type":"object","required":["publisher_id"],"properties":{"publisher_id":{"type":"string"}}}"#)
+        guard case .accepted(let given) = ToolInputSchema.check(schema: schema, arguments: Data(#"{"publisherId":"ivo://x"}"#.utf8)) else {
+            return XCTFail("the alias is the argument")
+        }
+        XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: given), ["publisher_id": "ivo://x"])
+    }
+
+    func testANestedObjectsRequiredKeyIsNamedWhereItIs() {
+        let schema = parse("""
+        {"type":"object","properties":{"items":{"type":"array","items":{
+          "type":"object","required":["rating"],"properties":{"rating":{"type":"integer"}}}}}}
+        """)
+        XCTAssertEqual(ToolInputSchema.check(schema: schema, arguments: Data(#"{"items":[{"rating":1},{}]}"#.utf8)),
+                       .refused("`items[1].rating` (a whole number) is required"))
+    }
+}
+
+/// A tool that read its arguments wrongly says so in words (plan 74 A-B1).
+final class ArgumentProblemTests: XCTestCase {
+    private struct Args: Decodable {
+        enum Mode: String, Decodable { case search, fits }
+        let mode: Mode
+        let radius: Double?
+        let items: [Item]?
+        struct Item: Decodable { let rating: Int }
+    }
+
+    private func said(_ json: String) -> String {
+        do {
+            _ = try JSONDecoder().decode(Args.self, from: Data(json.utf8))
+            return "decoded"
+        } catch {
+            return ArgumentProblem.said(error)
+        }
+    }
+
+    func testEachDecodingFailureIsSaidWithoutTheCodesInside() {
+        XCTAssertEqual(said("{}"), "`mode` is required")
+        XCTAssertEqual(said(#"{"mode":"search","radius":"far"}"#), "`radius` must be a number")
+        XCTAssertEqual(said(#"{"mode":"volume"}"#), "`mode` is not one of the values it takes (man lists them)")
+        XCTAssertEqual(said(#"{"mode":"fits","items":[{"rating":2},{"rating":"x"}]}"#), "`items[1].rating` must be a whole number")
+        XCTAssertEqual(said(#"{"mode":"fits","items":{}}"#), "`items` must be a list")
+        XCTAssertEqual(said("{"), "the arguments are not JSON: give an object of named arguments")
+        for json in ["{}", #"{"mode":"volume"}"#, #"{"mode":"fits","items":[{"rating":"x"}]}"#] {
+            let words = said(json)
+            XCTAssertFalse(words.contains("DecodingError") || words.contains("CodingKeys") || words.contains("Swift."), words)
+        }
+    }
+
+    func testAnErrorNotTheDecodersIsAsItSaysItself() {
+        XCTAssertEqual(ArgumentProblem.said(ToolFailureReason.invalidArgument("name is empty")),
+                       "\(ToolFailureReason.invalidArgument("name is empty"))")
+    }
 }

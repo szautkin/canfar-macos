@@ -1,0 +1,25 @@
+QA plan 74, track C — Cube Viewer
+For the dev team. 18 Nov 2026, evening (session log 19 Nov UTC).
+
+Build 81468473+, server 1.4.2.
+Session E01DCA41-8393-4FBA-9067-6330775137F2. Model Grok 4.7.
+This track was not started. get_cube_view with nothing open is track A,
+finding 74-A-2. No cube was opened.
+
+Cases
+-----
+C1 through C7: SKIPPED
+C-B1 C-B2 C-B3 C-B5 C-B6: SKIPPED
+C-B4: SKIPPED, person
+
+Findings
+--------
+None from this track.
+
+Clean-up
+--------
+Nothing made.
+
+Not run
+-------
+The whole track.

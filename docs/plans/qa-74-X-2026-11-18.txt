@@ -1,0 +1,51 @@
+QA plan 74, track X — Remote Compute
+For the dev team. 18 Nov 2026, evening (session log 19 Nov UTC).
+
+Build 81468473+, server 1.4.2.
+Session E01DCA41-8393-4FBA-9067-6330775137F2. Model Grok 4.7.
+Permissions as track A. allocationSessions is allowed, so these runs applied
+at once. The compute session was already the person's: it was not started
+and it was not stopped.
+
+Cases
+-----
+X1   PARTIAL  get_compute_state (token 515): state running, configured true,
+            analyses ready, image
+            images.canfar.net/private-test/verbinal-execution:0.0.2,
+            session ek987agg, cores 4, ram 8, started 2026-11-17T14:31Z,
+            runner 1.1.0 answering. get_compute_config, get_compute_view,
+            list_compute_runs and show_compute_run were not called.
+X2   SKIPPED
+X3   PASS   On the session already running.
+            Python print(1+1): execution 1E941712, exit 0, stdout "2\n",
+            1701 ms, status ok.
+            Bash echo $((2+2)): execution 77CD92F0, exit 0, stdout "4\n",
+            1681 ms, status ok.
+            Activity: both succeeded, labelled as the assistant's
+            ("python on verbinal-compute", "bash on verbinal-compute").
+X4   SKIPPED  start_compute and stop_compute would start or stop the
+            person's session ek987agg. stopWork waits. Not called.
+X-B1 PARTIAL  Python print( : execution 1E85FE63, status error, exit 1,
+            stderr the SyntaxError "(' was never closed", 1763 ms.
+            An exception and sys.exit(3) were not sent.
+X-B2 SKIPPED  a loop that never ends was not sent at the person's session
+X-B3 SKIPPED
+X-B4 SKIPPED  the Python print and the Bash echo were submitted together
+            and both finished; that was not the overlapping case the row
+            describes, and it is not scored
+X-B5 SKIPPED
+X-B6 SKIPPED  person
+
+Findings
+--------
+None on the cases that ran. The syntax error is said, with the exit code,
+and the two good runs printed 2 and 4.
+
+Clean-up
+--------
+Three short runs on ek987agg. The session is still running, as it was.
+Nothing of the person's was stopped.
+
+Not run
+-------
+X2, X4, X-B2, X-B3, X-B4, X-B5, X-B6, and the rest of X1 and X-B1.

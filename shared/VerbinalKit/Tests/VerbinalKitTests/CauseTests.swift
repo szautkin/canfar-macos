@@ -100,7 +100,40 @@ final class CauseTests: XCTestCase {
     func testAReadDoesNotTakeWhy() async {
         let router = AIToolRouter(tools: [ReadThing()], auditSink: CapturingAuditSink())
         let result = await router.dispatch(name: "read_thing", rawArguments: Data(#"{"why":"because"}"#.utf8), context: context())
-        guard case .failed(.invalidArgument) = result else { return XCTFail("a read has no why: \(result)") }
+        guard case .failed(.invalidArgument(let message)) = result else { return XCTFail("a read has no why: \(result)") }
+        // Its own sentence, not "unknown argument(s) ["why"]" (plan 74 S-5).
+        XCTAssertEqual(message, "read_thing: `why` is for a change, and read_thing changes nothing — call it without one")
+    }
+
+    /// A view change, as set_search_form: what a why is for, though it does not publish one.
+    private struct ShowThing: AITool {
+        static let verbClass: VerbClass = .viewState
+        static let agentSafe = true
+        let seen: CauseBox
+        let definition = AIToolDefinition.withStaticSchema(
+            name: "show_thing", description: "Shows a thing.",
+            schema: #"{"type":"object","properties":{"id":{"type":"string"}},"additionalProperties":false}"#)
+        func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
+            seen.cause = Cause.current
+            return .data(arguments)
+        }
+    }
+
+    /// A view change given a why was refused, "unknown argument(s) ["why"]", and the change
+    /// with it (plan 74 S-5): it is taken, and kept with the call.
+    func testAViewChangeKeepsItsWhy() async throws {
+        let seen = CauseBox()
+        let router = AIToolRouter(tools: [ShowThing(seen: seen)], auditSink: CapturingAuditSink())
+        let result = await router.dispatch(name: "show_thing", rawArguments: Data(#"{"id":"m31","why":"the person asked for M31"}"#.utf8),
+                                           context: context())
+        guard case .data(let given) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: given), ["id": "m31"], "the tool sees its own arguments")
+        XCTAssertEqual(seen.cause?.why, "the person asked for M31")
+        let tools = await PublishedManifest.tools(router: router, aiGuide: nil)
+        guard case .object(let root)? = tools.first?.inputSchema, case .object(let properties)? = root["properties"] else {
+            return XCTFail("show_thing has no properties")
+        }
+        XCTAssertNil(properties["why"], "only a write publishes it")
     }
 
     // MARK: - Kept, and clipped

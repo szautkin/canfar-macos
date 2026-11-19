@@ -21,7 +21,8 @@ extension AppState {
     /// What `screen` shows, as its view tool answers (plan 69: one answer for
     /// both screens; a screen's own parts its twin lays beside it).
     func snapshot(of screen: WorkspaceScreen) -> SpecViewSnapshot {
-        SpecViewSnapshot(screen.workspace, onScreen: currentMode == screen.mode, marks: marks(of: screen))
+        SpecViewSnapshot(screen.workspace, onScreen: currentMode == screen.mode, marks: marks(of: screen),
+                         nothingOpen: screen.nothingOpen)
     }
 
     /// The marks' actions, for an assistant: no undo — the person's ⌘Z is theirs.
@@ -239,7 +240,7 @@ extension AppState {
             changes.append { model.selectedID = found.id }
         }
         guard let source = target else {
-            guard args.choice == nil, !hasSpecViewChange(args) else { return "No spectrum is open in \(screen.name)" }
+            guard args.choice == nil, !hasSpecViewChange(args) else { return screen.nothingOpen }
             changes.forEach { $0() }
             return nil
         }
@@ -406,7 +407,7 @@ extension AppState {
                 let read = screen(self)
                 let model = read.workspace
                 guard let source = try args.source.map({ key throws(ToolFailureReason) in try model.spectrum(named: key) }) ?? model.selected else {
-                    throw ToolFailureReason.notOpen("No spectrum is open in \(read.name)")
+                    throw ToolFailureReason.notOpen(read.nothingOpen)
                 }
                 guard var spectrum = source.spectrum else { throw ToolFailureReason.notOpen("\(source.title) holds no spectrum") }
                 if args.units != "file", source.id == model.selected?.id, let plot = model.plot, plot.sourceID == source.id {

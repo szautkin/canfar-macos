@@ -57,9 +57,10 @@ extension JSONWriteTool {
     public func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            // Null or no arguments are the empty object, as for a read.
+            args = try JSONDecoder().decode(Args.self, from: arguments.isNullOrEmpty ? Data("{}".utf8) : arguments)
         } catch {
-            return .failed(.invalidArgument("\(error)"))
+            return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
 
         let plan: ProposalPlan

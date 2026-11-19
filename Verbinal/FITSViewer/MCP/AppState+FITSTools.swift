@@ -314,7 +314,8 @@ extension AppState {
         guard let tab = host.activeTab, tab.isLoaded, let hdu = tab.selectedHDU else {
             return .notOpen(
                 openTabPaths: paths,
-                activeTabIndex: host.tabs.isEmpty ? nil : host.activeTabIndex).with(host.activeTab?.document.state ?? .empty)
+                activeTabIndex: host.tabs.isEmpty ? nil : host.activeTabIndex)
+                .with(host.activeTab?.document.state ?? .empty, nothingOpen: GetFITSViewTool.Output.nothingOpen)
         }
         var crosshair: GetFITSViewTool.Output.Crosshair?
         if let point = tab.crosshairPixel {

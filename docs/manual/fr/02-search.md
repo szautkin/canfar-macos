@@ -18,7 +18,8 @@ droite avec vos recherches récentes et vos requêtes enregistrées.
 2. **Résolveur** : le service qui transforme les noms en positions : **ALL** (par défaut), **SIMBAD**,
    **NED**, **VIZIER**, ou **NONE** pour chercher le nom tel qu’il est écrit dans l’archive.
 3. **Rayon** : le cône autour de la cible, en degrés, ou en `5'` ou `30 arcsec`. Vide, il vaut 1′. Un
-   rayon tapé après la cible (`M101 0.2deg`) l’emporte.
+   rayon tapé après la cible (`M101 0.2deg`) l’emporte. L’archive cherche dans des cônes de 90° au
+   plus ; un cône plus large n’est pas envoyé, et la recherche le dit.
 4. **Rechercher** (⌘↩) lance la recherche ; **Réinitialiser**, à côté, vide tous les champs et filtres.
 5. **Recherches récentes** : chaque recherche lancée, à recharger.
 6. **Requêtes enregistrées** : les requêtes que vous avez enregistrées, à exécuter ou à charger.
@@ -151,8 +152,9 @@ vous-même, ou partir du formulaire.
 3. **Enregistrer la requête** la garde dans **Requêtes enregistrées**.
 
 Verbinal vérifie la requête pendant la saisie, d’après les tables et colonnes de l’archive, et liste les
-problèmes en dessous ; cliquez sur un problème pour le sélectionner dans la requête. **Exécuter** attend
-qu’ils soient corrigés.
+problèmes en dessous ; cliquez sur un problème pour le sélectionner dans la requête. Elle repère aussi
+une deuxième instruction après `;` (une requête est un seul `SELECT`) et un `CIRCLE` dont le rayon n’est
+pas supérieur à 0 et d’au plus 90 degrés. **Exécuter** attend qu’ils soient corrigés.
 
 Chaque ligne d’une requête de produits a son ID d’éditeur, l’identifiant qu’utilisent les aperçus, les
 détails et les téléchargements. Si votre requête ne le sélectionne pas, **Exécuter** l’ajoute, sous la

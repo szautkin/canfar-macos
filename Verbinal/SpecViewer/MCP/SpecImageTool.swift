@@ -35,7 +35,7 @@ extension AppState {
     /// result on show.
     func picture(of screen: WorkspaceScreen, maxSide: Int, overlay: SpecPlotOverlay? = nil) throws -> ViewerPicture {
         let model = screen.workspace
-        guard let source = model.selected else { throw ToolFailureReason.notOpen("No spectrum is open in \(screen.name)") }
+        guard let source = model.selected else { throw ToolFailureReason.notOpen(screen.nothingOpen) }
         let marks = self.marks(of: screen).list.shown
         // The person's look, always legible: an opaque page, its legend and marks.
         var style = FigureStyle.stored(keys: .spec)

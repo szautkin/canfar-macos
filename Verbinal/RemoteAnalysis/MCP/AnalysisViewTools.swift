@@ -107,7 +107,9 @@ struct AnalysisViewSnapshot: Encodable, Sendable {
 
 extension AppState {
     /// Remote Analysis, as its tools steer it: its workspace.
-    var analysisScreen: WorkspaceScreen { WorkspaceScreen(workspace: remoteAnalysis.workspace, mode: .remoteAnalysis) }
+    var analysisScreen: WorkspaceScreen {
+        WorkspaceScreen(workspace: remoteAnalysis.workspace, mode: .remoteAnalysis, nothingOpen: "No spectrum is open in Remote Analysis: add_to_project adds one to the project open, open_project opens a project, create_project starts one")
+    }
 
     /// What Remote Analysis shows, its panes beside the one view.
     func analysisSnapshot() -> AnalysisViewSnapshot {
