@@ -696,3 +696,7 @@ handout.
   after went with that one. Two reads at once could read each other's bytes. Each download now has a
   folder of its own and keeps its name; `discard` removes a read copy with its folder.
   `VOSpaceDownloadPlaceTests` holds both.
+- **2026-11-18, `FileOrigins` let go of copies no longer here.** It kept every storage copy's path with
+  its `vos:` identity, on disk, and never dropped one: one entry for each read, every project opened
+  adding one a member. A copy gone (the system clears temporary files) is let go at the next launch;
+  marks and bookmarks keep the identity, not the path. `FileOriginsTests`.

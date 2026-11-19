@@ -29,9 +29,18 @@ final class FileOrigins {
     private var fromStorage: [String: String]
     private let persistence: DiskPersistence<[String: String]>?
 
+    /// What was kept, but for copies no longer on this Mac: every read from
+    /// storage is a copy of its own (a temporary file the system clears in
+    /// time), and the identity goes with the copy, not the path — marks and
+    /// bookmarks keep the identity. So the list does not grow with each read.
     init(persistence: DiskPersistence<[String: String]>? = FileOrigins.productionPersistence) {
         self.persistence = persistence
-        if case .value(let stored)? = persistence?.readResult() { fromStorage = stored } else { fromStorage = [:] }
+        if case .value(let stored)? = persistence?.readResult() {
+            fromStorage = stored.filter { FileManager.default.fileExists(atPath: $0.key) }
+            if fromStorage.count != stored.count { _ = persistence?.write(fromStorage) }
+        } else {
+            fromStorage = [:]
+        }
     }
 
     nonisolated static let productionPersistence = DiskPersistence<[String: String]>(
