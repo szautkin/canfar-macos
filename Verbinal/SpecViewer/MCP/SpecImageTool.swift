@@ -46,8 +46,7 @@ extension AppState {
         // named in the legend (plan 59 2.7, plan 61 T2).
         let plate: SpecFigure
         do throws(SpecExportProblem) {
-            plate = try SpecFigure.make(model: model, region: .view, marks: marks, style: style,
-                                        overlay: overlay, keepsBand: true)
+            plate = try SpecFigure.make(model: model, region: .view, marks: marks, style: style, overlay: overlay)
         } catch {
             throw ToolFailureReason.notOpen(error.message)
         }

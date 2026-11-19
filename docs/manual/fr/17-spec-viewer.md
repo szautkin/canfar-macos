@@ -216,13 +216,17 @@ Vos marques sont vermillon, celles d’un assistant vert bleuté.
 **Exporter…** au-dessus du graphique enregistre une figure du spectre ou ses données, en entier ou en
 partie, comme le font les visionneuses FITS et de cubes :
 
-- **Spectre entier**, la **Vue à l’écran**, la **Bande sélectionnée**, ou **Autour** de la marque mise en
-  évidence (une bande avec sa largeur de nouveau de chaque côté ; une raie avec ±0,5 % de sa longueur
-  d’onde, ±1 500 km/s).
-- Une **Figure** est le graphique tel que vous le voyez — ses unités, sa bande ±1σ et ses marques — sur la
+- Elle commence sur ce que montre le graphique : la **Vue à l’écran**, telle que vous l’avez agrandie, flux
+  compris, ou le **Spectre entier** quand vous ne l’avez pas agrandie. Vous pouvez choisir à la place la
+  **Bande sélectionnée**, ou **Autour** de la marque mise en évidence (une bande avec sa largeur de nouveau
+  de chaque côté ; une raie avec ±0,5 % de sa longueur d’onde, ±1 500 km/s).
+- Une **Figure** est le graphique tel que vous le voyez — ses unités, sa bande ±1σ, la bande que vous avez
+  sélectionnée, et chaque marque avec son étiquette ; les étiquettes trop proches pour l’écran, que vous
+  séparez en agrandissant, y sont toutes écrites — sur la
   planche qu’a la figure de chaque visionneuse : l’objet, l’instrument, le fichier et quand la figure a été
   faite en haut ; en dessous, une légende de ce qu’elle montre du spectre (la région et son intervalle),
-  l’unité de flux, le nombre de points, la date d’observation, le pouvoir de résolution, l’air ou le vide,
+  l’unité de flux, le nombre de points, la bande sélectionnée, la date d’observation, le pouvoir de
+  résolution, l’air ou le vide,
   et les marques ; et, pour un spectre échelle, combien d’ordres elle montre, qui alternent de couleur ;
   son lissage, quand il est lissé ;
   d’où vient le spectre (l’observation de CADC, votre stockage ou ce Mac, et son

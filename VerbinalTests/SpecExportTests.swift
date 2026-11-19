@@ -109,26 +109,47 @@ final class SpecExportTests: XCTestCase {
         XCTAssertTrue(try SpecFigure.make(model: model, region: .whole, marks: [line], style: style).marks.isEmpty)
     }
 
-    /// Plan 61 T3 and T2: `get_spec_image` said its picture had the band
-    /// selected, and its caption gave it, but the figure cleared it. The
-    /// viewer's picture keeps it; an export, where a selection is working
-    /// state, does not. A result drawn over the figure is named in its legend.
-    func testTheViewersPictureKeepsTheBandAndNamesTheResult() async throws {
+    /// Plan 61 T3 and T2, changed by the person on 2026-11-18 ("labels, and selected band are not
+    /// visible in the export figure"): an export left the band selected out, as working state. It is
+    /// drawn as the screen draws it and named in the legend, except when it is the region itself, which
+    /// it would tint all over. A result drawn over the figure is named in its legend.
+    func testTheFigureDrawsTheBandSelectedAndNamesTheResult() async throws {
         let model = try model()
         try await ready(model)
         model.display.band = 6560...6565
         let style = FigureStyle()
         let export = try SpecFigure.make(model: model, region: .whole, marks: [], style: style)
-        XCTAssertNil(export.display.band, "an export: the selection is working state")
+        XCTAssertEqual(export.display.band, 6560...6565, "drawn, as on screen")
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: export.legend)["Band"], "6560–6565 Å", "and said")
         XCTAssertNil(Dictionary(uniqueKeysWithValues: export.legend)["Result"], "no result, no word of one")
-        let picture = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, keepsBand: true)
-        XCTAssertEqual(picture.display.band, 6560...6565, "the viewer's picture: what the screen shows")
+        let ofTheBand = try SpecFigure.make(model: model, region: .band, marks: [], style: style)
+        XCTAssertNil(ofTheBand.display.band, "the band is the region: not tinted all over")
+        XCTAssertEqual(ofTheBand.display.xRange, 6560...6565)
 
         let overlay = SpecPlotOverlay(label: "Fit line profile: Model", x: [6550, 6560, 6570], y: [1, 2, 1], band: 6550...6570,
                                       said: "Fit line profile · hd12345.fits · run 20261113-010523-c95a")
-        let shown = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, overlay: overlay, keepsBand: true)
+        let shown = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, overlay: overlay)
         XCTAssertEqual(shown.overlay, overlay)
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: shown.legend)["Result"], overlay.said, "every trace on the plate is named")
+    }
+
+    /// The person, 2026-11-18: "export from Spec Viewer should be the visible viewport of the chart
+    /// matching the zoom level". The sheet began on the band, or on the mark picked out; the sheet and
+    /// `export_spectrum` begin on what the plot shows, its flux zoom kept.
+    func testAnExportBeginsOnWhatThePlotShows() async throws {
+        let model = try model()
+        try await ready(model)
+        XCTAssertEqual(SpecExport.shown(model), .whole, "not zoomed: all of it")
+        model.show(6550...6575)
+        model.display.band = 6560...6565
+        model.display.yRange = 0...3e-26
+        XCTAssertEqual(SpecExport.shown(model), .view, "zoomed, a band selected: still the view")
+        XCTAssertEqual(try SpecExportRequest().exportRegion(), .view, "export_spectrum's default too")
+        let line = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "Hα", author: .user, id: "m1"))
+        let figure = try SpecFigure.make(model: model, region: SpecExport.shown(model), marks: [line], style: FigureStyle())
+        XCTAssertEqual(figure.display.xRange, 6550...6575, "the zoom")
+        XCTAssertEqual(figure.display.yRange, 0...3e-26, "and the flux's")
+        XCTAssertEqual(figure.marks.map(\.id), ["m1"])
     }
 
     /// Plan 61 T1: an exported echelle figure showed two colours and no word

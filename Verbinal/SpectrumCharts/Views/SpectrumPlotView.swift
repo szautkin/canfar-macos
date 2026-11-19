@@ -175,6 +175,9 @@ struct SpectrumPlotLayer: View, Equatable {
         let tick: Font
         let title: Font
         let mark: Font
+        /// Every label written that a third of the plot has rows for, not three: a figure
+        /// cannot be zoomed to part labels close together (the person, 2026-11-18).
+        var everyLabel = false
 
         static let screen = Look(text: .secondary, frame: .secondary.opacity(0.6), grid: .secondary.opacity(0.18),
                                  tick: .caption2.monospacedDigit(), title: .caption, mark: .caption2)
@@ -184,7 +187,7 @@ struct SpectrumPlotLayer: View, Equatable {
             let face = FigureFace(rawValue: style.font.rawValue) ?? .sans
             return Look(text: style.theme.foreground.opacity(0.85), frame: style.theme.foreground.opacity(0.7),
                         grid: style.theme.line.opacity(0.6), tick: face.font(10).monospacedDigit(),
-                        title: face.font(11), mark: face.font(10))
+                        title: face.font(11), mark: face.font(10), everyLabel: true)
         }
     }
 
@@ -193,6 +196,17 @@ struct SpectrumPlotLayer: View, Equatable {
             && a.marks == b.marks && a.dimmed == b.dimmed && a.selectedMark == b.selectedMark && a.look == b.look && a.lines == b.lines
             && a.overlay == b.overlay
     }
+
+    /// A row of labels, in points.
+    static let labelRow: CGFloat = 13
+
+    /// How many rows the marks' labels have at the top, and the listed lines' at the bottom:
+    /// three on screen, where zooming parts them; in a figure, as many as a third of the plot holds.
+    static func labelRows(plotHeight: CGFloat, everyLabel: Bool) -> Int {
+        everyLabel ? max(3, Int(plotHeight / 3 / labelRow)) : 3
+    }
+
+    private var labelRows: Int { Self.labelRows(plotHeight: frame.plot.height, everyLabel: look.everyLabel) }
 
     /// The overlay's ink: Okabe–Ito's sky blue, the one the plot does not use yet.
     static let overlayInk = Color(red: 0.337, green: 0.706, blue: 0.914)
@@ -304,10 +318,10 @@ struct SpectrumPlotLayer: View, Equatable {
         }
         let size = CGSize(width: 400, height: 40)
         let rows = MarkLabelLayout.rows(headed.map { .init(x: $0.x, width: $0.text.measure(in: size).width,
-                                                          first: $0.mark.id == selectedMark) }, rows: 3)
+                                                          first: $0.mark.id == selectedMark) }, rows: labelRows)
         for (label, row) in zip(headed, rows) {
             guard let row else { continue }
-            context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.minY + 3 + CGFloat(row) * 13), anchor: .topLeading)
+            context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.minY + 3 + CGFloat(row) * Self.labelRow), anchor: .topLeading)
         }
     }
 
@@ -324,10 +338,10 @@ struct SpectrumPlotLayer: View, Equatable {
             named.append((x + 3, context.resolve(Text(line.name).font(look.mark).foregroundColor(Self.listInk))))
         }
         let size = CGSize(width: 400, height: 40)
-        let rows = MarkLabelLayout.rows(named.map { .init(x: $0.x, width: $0.text.measure(in: size).width) }, rows: 3)
+        let rows = MarkLabelLayout.rows(named.map { .init(x: $0.x, width: $0.text.measure(in: size).width) }, rows: labelRows)
         for (label, row) in zip(named, rows) {
             guard let row else { continue }
-            context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.maxY - 3 - CGFloat(row) * 13), anchor: .bottomLeading)
+            context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.maxY - 3 - CGFloat(row) * Self.labelRow), anchor: .bottomLeading)
         }
     }
 

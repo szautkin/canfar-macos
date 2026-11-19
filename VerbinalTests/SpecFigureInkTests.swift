@@ -1,0 +1,85 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import SwiftUI
+import XCTest
+import VerbinalKit
+@testable import Verbinal
+
+/// What an exported figure draws, read from its pixels (the person, 2026-11-18: "labels, and selected
+/// band are not visible in the export figure"): a mark's label, the band selected, and labels close
+/// together — a figure is narrower than the screen and cannot be zoomed to part them.
+@MainActor
+final class SpecFigureInkTests: XCTestCase {
+    private func model() async throws -> SpecViewerModel {
+        let x = Array(stride(from: 6500.0, through: 6600, by: 0.5))
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: x, flux: x.map { 1 + 0.5 * exp(-pow(($0 - 6562.8) / 2, 2)) },
+                                                            uncertainty: nil))
+        var observation = Spectrum1D.Observation()
+        observation.object = "HD 12345"
+        let spectrum = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: .relative, segments: [segment],
+                                                observation: observation, provenance: .init(reader: "test", hdu: nil, detail: "")))
+        let model = SpecViewerModel(identity: { "vos:spectra/" + $0.lastPathComponent })
+        model.add(spectrum, id: "s", name: "s", from: URL(fileURLWithPath: "/tmp/hd12345.fits"))
+        for _ in 0..<200 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNotNil(model.plot, "the plot is prepared")
+        return model
+    }
+
+    /// How many of the figure's pixels `matches` says are of an ink.
+    private func pixels(_ figure: SpecFigure, _ matches: (Double, Double, Double) -> Bool) throws -> Int {
+        let renderer = ImageRenderer(content: figure)
+        renderer.scale = 1
+        let image = try XCTUnwrap(renderer.cgImage)
+        let width = image.width, height = image.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return stride(from: 0, to: bytes.count, by: 4).filter { i in
+            matches(Double(bytes[i]) / 255, Double(bytes[i + 1]) / 255, Double(bytes[i + 2]) / 255)
+        }.count
+    }
+
+    /// The person's marks' vermillion.
+    private func vermillion(_ r: Double, _ g: Double, _ b: Double) -> Bool { r > 0.7 && g > 0.25 && g < 0.5 && b < 0.15 }
+
+    func testAMarksLabelIsWrittenOnTheZoomedFigure() async throws {
+        let model = try await model()
+        model.show(6550...6575)
+        let bare = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "", author: .user, id: "m1"))
+        let named = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "Hα WWWWWW", author: .user, id: "m1"))
+        let line = try pixels(SpecFigure.make(model: model, region: .view, marks: [bare], style: FigureStyle()), vermillion)
+        let labelled = try pixels(SpecFigure.make(model: model, region: .view, marks: [named], style: FigureStyle()), vermillion)
+        XCTAssertGreaterThan(line, 0, "the line is drawn")
+        XCTAssertGreaterThan(labelled, line + 40, "and its label beside it")
+    }
+
+    func testTheBandSelectedIsDrawnOnTheFigure() async throws {
+        let model = try await model()
+        model.show(6550...6575)
+        // The band's tint on white: a pale yellow, never white or the grid's grey.
+        func tint(_ r: Double, _ g: Double, _ b: Double) -> Bool { r > 0.95 && g > 0.9 && b > 0.7 && b < 0.93 && r - b > 0.06 }
+        let without = try pixels(SpecFigure.make(model: model, region: .view, marks: [], style: FigureStyle()), tint)
+        model.display.band = 6560...6565
+        let with = try pixels(SpecFigure.make(model: model, region: .view, marks: [], style: FigureStyle()), tint)
+        XCTAssertGreaterThan(with, without + 10_000, "a fifth of the plot tinted: \(without) → \(with)")
+    }
+
+    /// Eight labels 12 points apart: three rows hold a few on screen, where the person zooms to part
+    /// them; a figure's rows hold every one.
+    func testLabelsCloseTogetherAreEachWrittenInAFigure() {
+        let labels = (0..<8).map { MarkLabelLayout.Label(x: CGFloat($0) * 12, width: 40) }
+        let plot = SpecFigure.plotSize.height - SpecPlotFrame.margins.top - SpecPlotFrame.margins.bottom
+        let screen = MarkLabelLayout.rows(labels, rows: SpectrumPlotLayer.labelRows(plotHeight: plot, everyLabel: false))
+        let figure = MarkLabelLayout.rows(labels, rows: SpectrumPlotLayer.labelRows(plotHeight: plot, everyLabel: true))
+        XCTAssertTrue(screen.contains(nil), "on screen, some wait for a zoom")
+        XCTAssertFalse(figure.contains(nil), "a figure writes each: \(figure)")
+        XCTAssertTrue(SpectrumPlotLayer.Look.figure(FigureStyle()).everyLabel)
+        XCTAssertFalse(SpectrumPlotLayer.Look.screen.everyLabel)
+    }
+}

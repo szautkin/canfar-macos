@@ -190,12 +190,16 @@ Your marks are vermillion, an assistant's bluish green.
 **Export…** over the plot saves a figure of the spectrum or its data, of all of it or a part, as the
 FITS and Cube viewers do:
 
-- **Whole spectrum**, the **View on screen**, the **Selected band**, or **Around** the mark picked out (a
-  band with its width again on each side; a line with ±0.5 % of its wavelength, ±1,500 km/s).
-- A **Figure** is the plot as you see it — its units, ±1σ band and marks — on the plate every viewer's
+- It starts on what the plot shows: the **View on screen**, as you zoomed it, flux too, or the **Whole
+  spectrum** when you have not zoomed. You can choose the **Selected band** instead, or **Around** the mark
+  picked out (a band with its width again on each side; a line with ±0.5 % of its wavelength, ±1,500 km/s).
+- A **Figure** is the plot as you see it — its units, ±1σ band, the band you selected, and each mark with
+  its label; labels too close together for the screen, which you part by zooming, are each written — on
+  the plate every viewer's
   figure has: the object, the instrument, the file and when the figure was made at the top; under it, a
   legend of what of the spectrum it is (the region and its range), the flux unit, the number of points,
-  the date observed, the resolving power, air or vacuum, and the marks; and, for an echelle spectrum, how
+  the band selected, the date observed, the resolving power, air or vacuum, and the marks; and, for an
+  echelle spectrum, how
   many orders it shows, which alternate in colour; its smoothing, when it is smoothed; where the spectrum came from
   (CADC's observation, your storage or this Mac, and its program); and "Exported from Verbinal". An ECSV says
   where it came from in its header too. Choose its theme, font, text colour and scale; Spec Viewer keeps your choices. With a

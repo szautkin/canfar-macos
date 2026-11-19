@@ -318,7 +318,7 @@ Manual: [17-spec-viewer](../manual/en/17-spec-viewer.md).
 | V4 | `set_spec_view` `spectralUnit` Å, nm, µm, Hz, GHz, then a velocity axis `get_spec_view`'s `velocityAxes` offers (radio and optical, LSRK); `fluxUnit`; `range`; `fluxRange` and `autoFlux`; `band`; `smooth`; `showUncertainty`. | Each shows; `get_spectrum` values agree with the unit. |
 | V5 | `list_line_lists`; a line list on; a redshift. | Lines drawn where the list says, moved by (1 + z). |
 | V6 | `annotate_spectrum` `qa74 line`; `list_spectrum_annotations`; `select_annotation` `viewer: "spec"`; `remove_annotation`. | Shown, listed, picked out, gone. |
-| V7 | `export_spectrum` data CSV and ECSV, then the figure (ask). | Files; opened again in Spec Viewer, the same values. |
+| V7 | `export_spectrum` data CSV and ECSV, then the figure (ask); **(person)** the Export sheet's figure, zoomed in, with a band selected, several labelled marks close together and a line list on. | Files; opened again in Spec Viewer, the same values. The sheet starts on View on screen; the figure is the zoom, flux too, the band drawn and in the legend, every label written. |
 | V8 | `get_spec_image`; `close_spectrum`. | The picture; the source gone. |
 | V9 | **(person)** Spec Viewer's Add to Project menu with 16293-2422 open, then Remove from Project in Remote Analysis. | It goes into the project; it comes out; the file stays. |
 
@@ -550,6 +550,7 @@ Each was fixed; each has been known to come back.
 | Quotes typed in a code box turned curly | S-B10, X-B6 |
 | An expired session did not ask to sign in | G5 |
 | Home could not narrow below 900 points; tiles squeezed instead of wrapping | G3 |
+| A figure began on the band or the mark, not the view; it left the band out and dropped close labels | V7 |
 
 ## 7. The report
 

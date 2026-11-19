@@ -73,13 +73,9 @@ struct SpecExportView: View {
 
     // MARK: - What of it
 
-    /// The band when one is selected, else the mark picked out, else the
-    /// view when zoomed in, else all of it — what the person was looking at.
-    private var initialRegion: SpecExportRegion {
-        if model.display.band != nil { return .band }
-        if let selectedMark { return .mark(selectedMark) }
-        return model.display.xRange == nil ? .whole : .view
-    }
+    /// What the plot shows (`SpecExport.shown`); the band and the mark
+    /// picked out are a choice away.
+    private var initialRegion: SpecExportRegion { SpecExport.shown(model) }
 
     private var regionPicker: some View {
         Picker("Region", selection: $region) {

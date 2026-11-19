@@ -11,21 +11,21 @@ import VerbinalKit
 /// choice, the export's region — what the chart's `SpecFigure` is given
 /// (plan 69: the figure draws; the viewer says what it is of).
 extension SpecFigure {
-    /// The figure of `region` of what the viewer shows — or why there is none.
-    /// An export leaves the band selected out: a selection is working state,
-    /// not content. The viewer's own picture (`get_spec_image`) keeps it, as
-    /// the screen draws it (`keepsBand`, plan 61 T3), and the result on show
-    /// over it, named in the legend (plan 61 T2).
+    /// The figure of `region` of what the viewer shows — or why there is none:
+    /// the plot as the screen draws it, its band selected too, named in the
+    /// legend, and the result on show over it (plan 61 T2, T3). Changed by
+    /// the person, 2026-11-18: an export left the band out, as working state;
+    /// it is drawn, but when it is the region itself, which it would tint all over.
     @MainActor
     static func make(model: SpecViewerModel, region: SpecExportRegion, marks: [Mark], style: FigureStyle,
-                     overlay: SpecPlotOverlay? = nil, keepsBand: Bool = false)
+                     overlay: SpecPlotOverlay? = nil)
         throws(SpecExportProblem) -> SpecFigure {
         guard let source = model.selected, let data = model.plot, data.sourceID == source.id else {
             throw SpecExportProblem(message: String(localized: "The plot is not ready yet"))
         }
         let range = try SpecExport.range(region, model: model, marks: marks)
         var display = model.display
-        if !keepsBand { display.band = nil }
+        if region == .band { display.band = nil }
         if range != model.display.xRange { display.yRange = nil }
         display.xRange = range
         let spectrum = data.spectrum
@@ -38,6 +38,9 @@ extension SpecFigure {
             (spectrum.fluxUnit.isTemperature ? SpecPlotFrame.fluxName(spectrum) : String(localized: "Flux"), spectrum.fluxUnit.label),
             (String(localized: "Points"), SpectrumTable.count(spectrum, over: range).formatted()),
         ]
+        if let band = display.band, band.overlaps(shown) {
+            legend.append((String(localized: "Band"), "\(band.lowerBound.formatted(f))–\(band.upperBound.formatted(f)) \(spectrum.spectralUnit.label)"))
+        }
         // An echelle's orders alternate in colour, as on screen: said, or a reader sees two spectra (plan 61 T1).
         let orders = data.segments.filter { $0.range.map { $0.overlaps(shown) } ?? false }.count
         if orders > 1 { legend.append((String(localized: "Orders"), String(localized: "\(orders), in alternating colours"))) }

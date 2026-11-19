@@ -32,6 +32,15 @@ enum SpecExport {
     /// each side.
     static let lineWindow = 0.005
 
+    /// What an export starts on, in the sheet and for `export_spectrum`: what
+    /// the plot shows — the view while zoomed in, else all of it. The person,
+    /// 2026-11-18: it began on the band, or on the mark picked out, and a
+    /// figure was not what they were looking at.
+    @MainActor
+    static func shown(_ model: SpecViewerModel) -> SpecExportRegion {
+        model.display.xRange == nil ? .whole : .view
+    }
+
     /// The stretch of the axis `region` is, in the unit shown; nil: all of it.
     @MainActor
     static func range(_ region: SpecExportRegion, model: SpecViewerModel, marks: [Mark]) throws(SpecExportProblem) -> ClosedRange<Double>? {
@@ -151,8 +160,8 @@ enum SpecExport {
 struct SpecExportRequest: Codable, Sendable, Equatable {
     enum What: String, Codable, Sendable { case figure, data }
     var what: What = .figure
-    /// whole, view, band, mark or range.
-    var region = "whole"
+    /// view (what the plot shows), whole, band, mark or range.
+    var region = "view"
     var mark: String?
     var range: [Double]?
     /// png or pdf for a figure; csv or ecsv for data.

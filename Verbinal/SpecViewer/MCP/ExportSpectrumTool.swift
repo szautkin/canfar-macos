@@ -36,7 +36,7 @@ struct ExportSpectrumTool: JSONWriteTool {
 
     static let specDefinition = AIToolDefinition.withStaticSchema(
         name: "export_spectrum",
-        description: "Export Spec Viewer's selected source (select another with set_spec_view `source`) as the Export sheet does, to the person's Downloads. `what`: \"figure\" (the default — the plot as the viewer draws it, its units, ±1σ band and marks, on an annotated plate in the style last chosen in Spec Viewer's Export sheet; `format` png or pdf, `scale` the PNG's multiplier 1–4, default 2; `marks`, `dark`, `annotate` override the style) or \"data\" (a table of the points: `format` ecsv — astropy reads its units and the header says where the spectrum came from — or csv; in the units shown, or the file's own with `units: \"file\"`). `region`: \"whole\" (the default), \"view\" (what the plot shows), \"band\" (the band selected), \"mark\" (around the mark `mark`, by id: a band's width again on each side, ±0.5 % of a line's wavelength), or \"range\" (`range` [low, high] in the unit shown). Proposal-gated; once applied, the answer's `file` is the path it wrote.",
+        description: "Export Spec Viewer's selected source (select another with set_spec_view `source`) as the Export sheet does, to the person's Downloads. `what`: \"figure\" (the default — the plot as the viewer draws it, its units, ±1σ band and marks, with the band selected and each mark's label, on an annotated plate in the style last chosen in Spec Viewer's Export sheet; `format` png or pdf, `scale` the PNG's multiplier 1–4, default 2; `marks`, `dark`, `annotate` override the style) or \"data\" (a table of the points: `format` ecsv — astropy reads its units and the header says where the spectrum came from — or csv; in the units shown, or the file's own with `units: \"file\"`). `region`: \"view\" (the default: what the plot shows, its zoom — all of it until zoomed), \"whole\", \"band\" (the band selected), \"mark\" (around the mark `mark`, by id: a band's width again on each side, ±0.5 % of a line's wavelength), or \"range\" (`range` [low, high] in the unit shown). Proposal-gated; once applied, the answer's `file` is the path it wrote.",
         schema: schema)
 
     static let schema = #"""
@@ -70,12 +70,18 @@ struct ExportSpectrumTool: JSONWriteTool {
         let scale = args.scale ?? 2
         guard (1...4).contains(scale) else { throw ToolFailureReason.invalidArgument("scale must be between 1 and 4") }
         guard ["display", "file"].contains(args.units ?? "display") else { throw ToolFailureReason.invalidArgument("units is display or file") }
-        var request = SpecExportRequest(what: what, region: args.region ?? "whole", mark: args.mark, range: args.range, format: format,
+        var request = SpecExportRequest(what: what, region: args.region ?? "view", mark: args.mark, range: args.range, format: format,
                                         scale: scale, asFile: args.units == "file", marks: args.marks, dark: args.dark,
                                         annotate: args.annotate)
         do { _ = try request.exportRegion() } catch { throw ToolFailureReason.invalidArgument(error.message) }
         request.format = format
-        let of = request.region == "whole" ? "the whole spectrum" : "the spectrum's \(request.region)"
+        let of = switch request.region {
+        case "whole": "the whole spectrum"
+        case "view": "the spectrum as its plot shows it"
+        case "band": "the band selected of the spectrum"
+        case "mark": "the spectrum around its mark \(request.mark ?? "")"
+        default: "a stretch of the spectrum"
+        }
         return try ProposalPlan.encoding(
             kind: definition.name,
             summary: "Export \(of) in \(screen) as \(format.uppercased()) to Downloads",
