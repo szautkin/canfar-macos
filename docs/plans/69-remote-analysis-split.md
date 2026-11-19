@@ -672,11 +672,18 @@ handout.
     - The workspace now knows a file by its URL or its identity (`item(at:)`, `item(identified:)`):
       every copy of one storage file is that file, `vos:` its path. `isOpen` and `openItem` use it, and
       so does `addToProject`'s "in the project already".
-    - `openProduct` looks for the product by its identity before reading anything: one there is
-      selected, and storage is not read again.
+    - `openProduct` looks for the product by its identity before reading it: one there is selected,
+      and the product is not read again. The run's record still is (`runProduct`, `projects.run(id:)`),
+      as for every call naming a run: that is how it learns what the run kept. *(Corrected after
+      the rerun: handout 72 B3 had said the second call reads nothing.)*
     - The `vos:` spelling is in one place, `FileOrigins.storageIdentity` and `storagePath`.
     - A project that already holds two entries for one file shows them as one.
     - `SpecRunProductTests` holds it, counting storage reads.
   - **C3: a storage product's `file` is Verbinal's own copy,** which `open_spectrum` refuses. The refusal
     now names the call that opens that file: `open_vospace_file` with the path in storage and `viewer`
     `"spec"`, ahead of the path a log cuts. Handout 72 B3 and C3 say how to check both.
+- **2026-11-18, night, B3 and C3 again on `6ff41f3d`** (the same report file, rewritten): both hold.
+  The product was not read again and was one source; the C3 mark showed in Spec Viewer once the file
+  was opened by `open_vospace_file`. B3's sentence was mine and wrong (the run record is read); it is
+  corrected. The call's timing counted two HTTP 200s where the log names one download, and
+  `add_to_project`'s answer itself reads nothing. B3 now asks for `explain_log_entry` to name the second.
