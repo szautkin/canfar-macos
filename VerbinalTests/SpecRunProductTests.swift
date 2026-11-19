@@ -128,6 +128,47 @@ final class SpecRunProductTests: XCTestCase {
         XCTAssertEqual(source.choices.count, 3)
     }
 
+    /// Handout 72's report: in storage, each read is a new copy here, and the check compared the
+    /// copies — the product added again became a second member. Known by where it is there (`vos:`),
+    /// one in the project already is selected, nothing read again; another copy of it is that file too.
+    func testAStorageProductThereAlreadyIsSelectedNotAddedOrReadAgain() async throws {
+        let state = AppState()
+        let remote = SpecProjectTests.FakeStorage()
+        state.projectSession.projects.signedIn(remote: remote, hasStorage: { true })
+        await state.projectSession.projects.refresh()
+        let (run, path) = try await project(state, in: .storage)
+        let workspace = state.analysisWorkspace
+        let added = try await call(state, "add_to_project", #"{"run":"\#(run.id)"}"#)
+        XCTAssertTrue(added.ok, added.text)
+        let source = try await opened(workspace, named: (path as NSString).lastPathComponent)
+        let stored = "\(StorageProjectPlace.folder)/\(try XCTUnwrap(state.projectSession.projects.open?.entry).name)/\(path)"
+        let first = await remote.reads.filter { $0 == stored }.count
+        XCTAssertEqual(first, 1)
+
+        workspace.selectedID = workspace.sources.first { $0.id != source.id }?.id
+        let again = try await call(state, "add_to_project", #"{"run":"\#(run.id)"}"#)
+        XCTAssertTrue(again.ok, again.text)
+        try await state.openProduct(path, of: run)
+        XCTAssertEqual(workspace.sources.filter { $0.identity == source.identity }.count, 1, "one member, not two")
+        XCTAssertEqual(workspace.selectedID, source.id, "the one there, selected")
+        let after = await remote.reads.filter { $0 == stored }.count
+        XCTAssertEqual(after, 1, "nothing read again")
+
+        let copied = await state.storageCopy(stored)
+        let copy = try XCTUnwrap(copied)
+        XCTAssertNotEqual(copy.standardizedFileURL, source.url.standardizedFileURL, "a new copy here")
+        XCTAssertTrue(workspace.isOpen(copy), "the same file in storage")
+        let reopened = await workspace.openItem(copy)
+        XCTAssertEqual(reopened?.id, source.id)
+        do throws(AddToProjectRefusal) {
+            _ = try await state.addToProject(SpecSourceFile(url: copy), by: .assistant)
+            XCTFail("in the project already")
+        } catch {
+            XCTAssertTrue(error.message.contains("already"), error.message)
+        }
+        XCTAssertEqual(workspace.sources.filter { $0.identity == source.identity }.count, 1)
+    }
+
     /// An assistant adds it by its run and product — changed by plan 69 phase 7: `add_to_project` with
     /// `run` is Open as a Source's twin, into the project at once (D5), and one there already is
     /// selected; `open_spectrum` opens files, never a run. A table of values, an unknown run, two ways of

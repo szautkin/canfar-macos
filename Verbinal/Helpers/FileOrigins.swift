@@ -40,8 +40,18 @@ final class FileOrigins {
 
     /// `url` was downloaded from the person's storage, at `path` from their home.
     func noteFromStorage(_ url: URL, path: String) {
-        fromStorage[FileIdentity.key(url)] = "vos:" + path
+        fromStorage[FileIdentity.key(url)] = Self.storageIdentity(path)
         _ = persistence?.write(fromStorage)
+    }
+
+    /// The identity of the person's storage file at `path` from their home,
+    /// every copy of it read here alike.
+    nonisolated static func storageIdentity(_ path: String) -> String { "vos:" + path }
+
+    /// Where in the person's storage the file `identity` is; nil for one that
+    /// is not storage's.
+    nonisolated static func storagePath(_ identity: String) -> String? {
+        identity.hasPrefix("vos:") ? String(identity.dropFirst(4)) : nil
     }
 
     /// The identity of the file at `url`.

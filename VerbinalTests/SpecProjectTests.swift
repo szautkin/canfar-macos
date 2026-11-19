@@ -18,6 +18,8 @@ final class SpecProjectTests: XCTestCase {
     actor FakeStorage: StorageRemote {
         var files: [String: Data] = [:]
         var down = false
+        /// Every path read, in order.
+        private(set) var reads: [String] = []
         func setDown(_ value: Bool) { down = value }
         func put(_ data: Data, _ path: String) { files[path] = data }
         func file(_ path: String) -> Data? { files[path] }
@@ -32,6 +34,7 @@ final class SpecProjectTests: XCTestCase {
         }
         func read(_ path: String) async throws -> Data {
             if down { throw URLError(.notConnectedToInternet) }
+            reads.append(path)
             guard let data = files[path] else { throw NetworkError.httpError(404, "") }
             return data
         }

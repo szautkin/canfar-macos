@@ -122,17 +122,29 @@ extension AppState {
         }
     }
 
+    /// Where `run`'s product at `path` is, by the identity its file has here
+    /// once read; nil when its project is not open.
+    func productIdentity(_ path: String, of run: AnalysisRun) -> String? {
+        switch place(of: run) {
+        case .storage(let project)?: FileOrigins.storageIdentity("\(project)/\(path)")
+        case .mac(let folder)?: FileOrigins.shared.identity(of: folder.appendingPathComponent(path))
+        case nil: nil
+        }
+    }
+
     /// Opens `run`'s product at `path` as a source of the project open (plan
     /// 69 D5): its spectra, the project referring to it where it is; one in
-    /// it already is shown. The person's Open as a Source, and `add_to_project`'s
-    /// `run`: what it added, or nil when it was there.
+    /// it already is shown, known by where it is, nothing read again. The
+    /// person's Open as a Source, and `add_to_project`'s `run`: what it
+    /// added, or nil when it was there.
     @discardableResult
     func openProduct(_ path: String, of run: AnalysisRun, by: MadeBy = .person) async throws -> SpecItem? {
-        let url = try await productFile(path, of: run)
-        if projectSession.workspace.isOpen(url) {
-            await projectSession.workspace.openItem(url)
+        let workspace = projectSession.workspace
+        if let identity = productIdentity(path, of: run), let open = workspace.item(identified: identity) {
+            workspace.selectedID = open.id
             return nil
         }
+        let url = try await productFile(path, of: run)
         do throws(AddToProjectRefusal) {
             return try await addToProject(SpecSourceFile(url: url), by: by)
         } catch {

@@ -664,3 +664,19 @@ handout.
   - Left as the report says: Add to Project's menu waits for the person, as any menu does
     (`add_to_project` is its twin); the Go menu is the Mac's menu bar; and the clipped third row was
     the old layout.
+- **2026-11-18, handout 72's report** (`qa-remote-analysis-tools-2026-11-18.txt`, on `2e2ea372`): the
+  morning's two fixes held.
+  - **`add_to_project` `run` added a storage product a second time.** Each read from storage is a new
+    copy on the Mac (`storageCopy`), and the workspace knew a file open by its URL alone, so the second
+    copy was not "open".
+    - The workspace now knows a file by its URL or its identity (`item(at:)`, `item(identified:)`):
+      every copy of one storage file is that file, `vos:` its path. `isOpen` and `openItem` use it, and
+      so does `addToProject`'s "in the project already".
+    - `openProduct` looks for the product by its identity before reading anything: one there is
+      selected, and storage is not read again.
+    - The `vos:` spelling is in one place, `FileOrigins.storageIdentity` and `storagePath`.
+    - A project that already holds two entries for one file shows them as one.
+    - `SpecRunProductTests` holds it, counting storage reads.
+  - **C3: a storage product's `file` is Verbinal's own copy,** which `open_spectrum` refuses. The refusal
+    now names the call that opens that file: `open_vospace_file` with the path in storage and `viewer`
+    `"spec"`, ahead of the path a log cuts. Handout 72 B3 and C3 say how to check both.

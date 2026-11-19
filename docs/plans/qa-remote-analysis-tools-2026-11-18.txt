@@ -1,0 +1,119 @@
+Remote Analysis's tools and words — for the dev team
+Handout 72, build 2e2ea372 (server 1.4.2), 18 Nov 2026, evening.
+Session E01DCA41. Project 16293-2422, storage. Nothing of the person's was deleted.
+
+The two things reported this morning, on 1f656cf7, are fixed on this build.
+A title two sources share, asked of Remote Analysis, says Remote Analysis:
+set_analysis_view source "Betelgeuse" (logToken 34) — “Betelgeuse” names 3
+sources open in Remote Analysis: the ECSV table (id 1C648C9D), the Subtracted
+product (id 4B3F1019), and UnNormalized (id 56FBE87B). set_spec_view with
+panel is refused as an argument it does not take, and the sentence is the
+one handout 72 asks for, not a name of set_analysis_view (logToken 21):
+
+  set_spec_view: unknown argument(s) ["panel"] (list_apps says which tool
+  takes what); it takes ["autoFlux", "band", …]
+
+The same sentence names a misspelling, spectralunit, on set_analysis_view
+(logToken 35). check_analysis's description now says a remedy's calls are
+set_analysis_source_facts, then the analysis tool. create_project,
+close_project, list_analyses, get_analysis_run, and the run text of
+spec_line_moments say Remote Analysis.
+
+One thing to change.
+
+add_to_project run, of a product already in the project, adds it again.
+
+Handout 72 B3, and the tool's own description: a run's spectrum product is
+added as Open as a Source does, and one already in the project is selected,
+not added twice. Run 20261114-235906-32c0 keeps
+products/20261114-235906-32c0_baseline.ecsv. That file was already a source,
+id 53A825C4, identity
+
+  vos:Verbinal-Analysis/16293-2422/products/20261114-235906-32c0_baseline.ecsv
+
+opened from the temp copy
+
+  …/tmp/verbinal-project-0808752E-34F8-44D7-8BED-4593E0921576/20261114-235906-32c0_baseline.ecsv
+
+add_to_project run "20261114-235906-32c0" (logToken 84, 2.7 s, three
+VOSpace reads) added a second member, id E5BFAA60-9830-4AF4-A9B9-C8EE43443234,
+same vos identity, a new temp copy
+
+  …/tmp/verbinal-project-D000403B-2732-4C38-B52B-8C2562C2EC84/20261114-235906-32c0_baseline.ecsv
+
+The project went from revision 76 to 77. The sources list named
+20261114-235906-32c0_baseline.ecsv twice. Asking for that file name then
+refused with both ids, and said Remote Analysis (logToken 87). The new
+member was removed (revision 78). The original 53A825C4 and the file stayed.
+No second file was written in storage: both members point at the same
+VOSpace path.
+
+The check looks at the temp path, and every read makes a new one.
+
+AnalysisResultActions.openProduct (plan 69 D5) is what add_to_project's run
+calls. It reads the product with productFile, and for a storage project
+that is AppState.storageCopy: a new folder verbinal-project-<UUID> under
+the temporary directory, the bytes written there, the URL noted as from
+storage. openProduct then asks workspace.isOpen(url). isOpen compares
+standardized file URLs (SpecViewerModel). The source already open has the
+previous UUID's URL, so the new URL is not open, openProduct does not
+return nil, and addToProject adds another member. addToProject's own
+"already in the project" check is the same URL compare
+(AppState+SpecProjects.swift), so it does not catch this either.
+
+Match the member already in the project by its identity — the vos: path
+storageCopy records — and select that source. A second temp copy of the
+same product should not become a second member.
+
+The same temp copy is why the mark could not be shown in Spec Viewer.
+
+Handout 72 C3: a mark kept with the file shows when that file is opened in
+Spec Viewer. A line "QA" at 230.538 GHz was put on the 32c0 product
+(mark m1, author agent) and list_analysis_spectrum_annotations listed it.
+select_annotation viewer "spec" picked it out on the vos file. Opening
+that source's file path in Spec Viewer was refused (logToken 64):
+
+  notReadable: '…/tmp/verbinal-project-0808752E-…/20261114-235906-32c0_baseline.ecsv'
+  is outside the app sandbox
+
+get_analysis_view's file for a storage product is that temp URL.
+open_spectrum takes a path and will not read it. The mark was removed
+after the check (the list came back empty, total 0). There is no second
+mark left on the file.
+
+Left as they are.
+
+- A bad flux unit with a pane change refuses the whole call. panel
+  "analyses", analysesPart "runs", and spectralUnit "GHz" applied together.
+  The same call with fluxUnit "furlongs" added answered in 0 s,
+  “furlongs” is not a unit this flux converts to: K (logToken 47), and the
+  pane, the part, and GHz were still what the previous call had set.
+- panel and analysesPart are beside display, not inside it. get_spec_view
+  has neither. In the JSON they follow the sources array.
+- velocityFrom with no line mark names annotate_analysis_spectrum
+  (logToken 43).
+- open_spectrum no longer takes run or addToProject. Both come back as
+  unknown arguments, with the list_apps sentence (logTokens 22 and 30).
+  Spec Viewer stayed empty.
+- The analysis package this build names is 1.5.0, deployed at
+  .verbinal/analysis/1.5.0. Copies 1.0.0 through 1.4.0 are still in
+  storage. This pass did not deploy.
+- Line moments on the 32c0 product, band 230.5080023009546–230.55700247079878
+  GHz, baselineChannels 6137, reused 20261117-143042-21cb. m0 is
+  0.102042 ± 9.31199e-05 K GHz. Baseline on the cube, the same window in
+  GHz (the axis was GHz), reused 20261117-144004-a25f: 6137 channels,
+  rms 0.0715914 K, polynomial −0.0024024 + 0.0110688 (x − 230.542896),
+  x in GHz. No new run.
+
+Not run, so not a result. The project was not closed, so the no-project
+refusals (D4, add_to_project with nothing open, get_analysis_spectrum with
+nothing open in Remote Analysis) were not asked. A file was not added from
+Spec Viewer and then removed (B1, B2). Export of the spectrum was not
+asked: it would write a file in Downloads, and removing a file on this Mac
+waits. The Analyses image against Spec Viewer's (C6) was not taken.
+Settings, Run Again's help, French, and the manual (F) are the person's.
+Handout 71's cases that were still open were not repeated.
+
+The project is open in Remote Analysis with the eight sources it had at
+the start. Revision 78 is the add and the removal of the duplicate.
+The person's files and the 22 runs are as they were.

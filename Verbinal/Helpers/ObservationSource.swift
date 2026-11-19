@@ -45,8 +45,8 @@ struct ObservationSource: Equatable, Sendable {
            let archive = origins.archive(String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash])) {
             return ObservationSource(origin: .archive(archive), program: program)
         }
-        if identity.hasPrefix("vos:") {
-            return ObservationSource(origin: .storage(path: String(identity.dropFirst(4))), program: program)
+        if let path = FileOrigins.storagePath(identity) {
+            return ObservationSource(origin: .storage(path: path), program: program)
         }
         return ObservationSource(origin: .mac(fileName: url.lastPathComponent), program: program)
     }

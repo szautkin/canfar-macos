@@ -47,7 +47,7 @@ extension SpecProjectSession {
         if identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") {
             return .research(recordKey: String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash]))
         }
-        if identity.hasPrefix("vos:") { return .storage(path: String(identity.dropFirst(4))) }
+        if let path = FileOrigins.storagePath(identity) { return .storage(path: path) }
         return .mac(url)
     }
 

@@ -144,8 +144,8 @@ extension AppState {
             return .photometry(table.table)
         case .image:
             guard let image = analysisWorkspace.images.first(where: { $0.identity == input.identity }) else { throw notOpen }
-            if input.identity.hasPrefix("vos:") {
-                return .image(file: image.url, storagePath: String(input.identity.dropFirst(4)), archiveURL: nil)
+            if let path = FileOrigins.storagePath(input.identity) {
+                return .image(file: image.url, storagePath: path, archiveURL: nil)
             }
             return .image(file: image.url, storagePath: nil, archiveURL: await archiveFileURL(input.identity))
         }

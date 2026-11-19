@@ -135,6 +135,9 @@ extension AppState {
             let shown = LocalFolderAccessStore.userFacingPath(for: url)
             guard FileManager.default.fileExists(atPath: url.path) else { throw ToolFailureReason.unknownTarget("No file at '\(shown)'") }
             guard localFolderAccess.hasAccess(to: url) else {
+                if let stored = FileOrigins.storagePath(FileOrigins.shared.identity(of: url)) {
+                    throw ToolFailureReason.notReadable("open_vospace_file with path “\(stored)” and viewer \"spec\" opens this file in Spec Viewer: '\(shown)' is Verbinal's copy of it from the person's storage")
+                }
                 throw ToolFailureReason.notReadable("'\(shown)' is outside the app sandbox — ask the person to grant its folder in Storage, or move it to ~/Downloads.")
             }
             return url

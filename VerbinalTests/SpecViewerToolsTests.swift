@@ -97,6 +97,16 @@ final class SpecViewerToolsTests: XCTestCase {
         let outside = try await call(state, "open_spectrum", #"{"path":"\#(url.path)"}"#)
         XCTAssertFalse(outside.ok)
         XCTAssertTrue(outside.text.contains("outside the app sandbox"), outside.text)
+
+        // Handout 72's report: Verbinal's own copy of a storage file, as a view's `file` gives it,
+        // names the tool that opens that file — first, before the long path a log cuts off.
+        let copy = folder.appendingPathComponent("copy.csv")
+        try Data("wave,flux\n1,2\n2,3\n".utf8).write(to: copy)
+        FileOrigins.shared.noteFromStorage(copy, path: "Verbinal-Analysis/P/products/copy.csv")
+        let stored = try await call(state, "open_spectrum", #"{"path":"\#(copy.path)"}"#)
+        XCTAssertFalse(stored.ok)
+        XCTAssertTrue(stored.text.contains(#"open_vospace_file with path “Verbinal-Analysis/P/products/copy.csv” and viewer "spec""#),
+                      stored.text)
         XCTAssertTrue(state.specViewer.sources.isEmpty, "nothing was opened")
     }
 

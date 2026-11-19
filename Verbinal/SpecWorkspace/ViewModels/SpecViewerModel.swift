@@ -136,18 +136,9 @@ final class SpecViewerModel {
     @discardableResult
     func openItem(_ url: URL, said: SourceFacts = SourceFacts(), by: MadeBy = .person) async -> SpecItem? {
         openRemedy = nil
-        let file = url.standardizedFileURL
-        if let open = sources.first(where: { $0.url.standardizedFileURL == file }) {
+        if let open = item(at: url) {
             selectedID = open.id
-            return .spectrum(open)
-        }
-        if let open = images.first(where: { $0.url.standardizedFileURL == file }) {
-            selectedID = open.id
-            return .image(open)
-        }
-        if let open = photometry.first(where: { $0.url.standardizedFileURL == file }) {
-            selectedID = open.id
-            return .photometry(open)
+            return open
         }
         document.send(.begin)
         document.send(.stage(String(localized: "Reading \(url.lastPathComponent)")))
@@ -294,11 +285,26 @@ final class SpecViewerModel {
 
     // MARK: - Sources
 
-    /// Whether `url` is open here now.
-    func isOpen(_ url: URL) -> Bool {
+    /// Whether the file at `url` is open here now.
+    func isOpen(_ url: URL) -> Bool { item(at: url) != nil }
+
+    /// What is open here of the file at `url`: that file, or the same file
+    /// by its identity — each read of a storage file is a new copy here, and
+    /// every copy is the one file there (`vos:`).
+    func item(at url: URL) -> SpecItem? {
         let file = url.standardizedFileURL
-        return sources.contains { $0.url.standardizedFileURL == file } || images.contains { $0.url.standardizedFileURL == file }
-            || photometry.contains { $0.url.standardizedFileURL == file }
+        return item { open, _ in open.standardizedFileURL == file } ?? item(identified: identity(url))
+    }
+
+    /// What is open here of the file `identity` names.
+    func item(identified identity: String) -> SpecItem? { item { _, open in open == identity } }
+
+    /// The first open, of every kind, whose file (its URL here, its identity) `matches`.
+    private func item(where matches: (_ url: URL, _ identity: String) -> Bool) -> SpecItem? {
+        if let open = sources.first(where: { matches($0.url, $0.identity) }) { return .spectrum(open) }
+        if let open = images.first(where: { matches($0.url, $0.identity) }) { return .image(open) }
+        if let open = photometry.first(where: { matches($0.url, $0.identity) }) { return .photometry(open) }
+        return nil
     }
 
     /// Shows another of a source's spectra (an ESPaDOnS variant).

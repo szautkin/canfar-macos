@@ -29,7 +29,7 @@ extension AppState {
 
     func locate(_ source: SpecProject.Source) async -> URL? {
         let identity = source.identity
-        if identity.hasPrefix("vos:") { return await storageCopy(String(identity.dropFirst(4))) }
+        if let path = FileOrigins.storagePath(identity) { return await storageCopy(path) }
         if identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") {
             let key = String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash])
             let name = String(identity[identity.index(after: slash)...])
