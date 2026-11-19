@@ -1,0 +1,344 @@
+Remote Analysis's tools — handout 72, for the dev team
+Build e09220a5 (server 1.4.2), 18 Nov 2026, late.
+describe_app's buildCommit is e09220a5. The session log's header still says
+2e2ea372, the commit from when session E01DCA41 opened (02:43). The bridge
+was not relaunched for this pass. Answers below are from the live app.
+Project 16293-2422, storage. Plan 73 is the procedure. The night pass on
+6ff41f3d stays in qa-remote-analysis-tools-2026-11-18.txt.
+
+What to change
+--------------
+
+add_to_project never reaches the sentences written for `product` alone and
+`file` alone.
+
+ProjectMemberTools.addRefusal counts ways from path, downloaded_observation_id,
+source and run, and returns at once when that count is not 1:
+
+  "Give one of `path`, `downloaded_observation_id`, `source` (a source open
+   in Spec Viewer) or `run`"
+
+`product` and `file` are not ways. A call that sends only `product`, or only
+`file`, has zero ways, so the two sentences below that guard never run:
+
+  "`product` is a run's: give `run` with it"
+  "`file` names one of a Research record's files: give downloaded_observation_id with it"
+
+This pass (logTokens 366 and 367, both 0 s, no storage request):
+
+  product "table" alone  -> the one-of sentence
+  file "qa-72-i1.csv" alone -> the same one-of sentence
+
+The handout asks each of those to say why. The why is in the source and is
+unreachable for the calls that would show it. `missing` with a source does
+reach its sentence, because source counts as the one way (token 368). Two
+ways at once, run with path, also gets the one-of sentence (token 365),
+which is the why the handout asks for that case.
+
+Nothing else in the cases that were run failed.
+
+What passed, in the order it was run
+-------------------------------------
+
+I1. Two spectra, one file name, two folders. PASS.
+
+The folder Verbinal-QA did not exist (list_vospace_path, logToken 209,
+HTTP 404). This pass made it and put two different files under it, both
+named qa-72-i1.csv, 66 bytes, wavelength 500, 501, 502 nm. Folder a has
+flux 1.0, 1.1, 0.9. Folder b has flux 9.0, 9.1, 8.9.
+
+open_vospace_file of each, viewer spec, one after the other. Two sources,
+two identities, two download folders:
+
+  A  6968948E-927E-44EA-BF7B-35CE1E31805D
+     vos:Verbinal-QA/72-i1/a/qa-72-i1.csv
+     …/tmp/verbinal-download-8DFFDC83-9907-468C-863C-3AF3277F1F85/qa-72-i1.csv
+     get_spectrum flux 1.0, 1.1, 0.9
+
+  B  2FFB2F50-0FC5-4759-8D03-033E9318048F
+     vos:Verbinal-QA/72-i1/b/qa-72-i1.csv
+     …/tmp/verbinal-download-9B20608C-0A82-4426-91B1-19954C0D809C/qa-72-i1.csv
+     get_spectrum flux 9.0, 9.1, 8.9
+
+After B opened, A's id, file, identity and flux were the ones above. A mark
+QA-A (m1) listed on A only (total 1). B's list was total 0. The capture of A
+is a line near 1.0 with the mark. The capture of B is 8.90–9.10 and Marks
+empty. Both were closed. The project's eight source names did not change.
+The two downloads were one after the other. The handout does not ask for
+them at the same time.
+
+A mark on A was first removed with target the vos: path. That failed,
+logToken 259, unknownTarget "no mark m1 here". The vos: string is not a
+target the tool takes. The same mark was still there when A was opened
+again for B1, and remove_annotation of the temp path removed it (removed 1).
+
+A1. PASS. list_apps: area spectra has 12 tools, area analysis has 39.
+describe_app of spectra lists exactly annotate_spectrum, close_spectrum,
+export_spectrum, find_spectrum_files, get_spec_image, get_spec_view,
+get_spectrum, list_line_lists, list_spectrum_annotations, open_spectrum,
+set_spec_view, set_spectrum_facts. No project tool and no analysis tool.
+
+A2. PASS. describe_app of analysis lists the project tools, spec_baseline,
+spec_fit_line_profile, spec_line_moments, spec_normalize_continuum,
+spec_radial_velocity, spec_stack_epochs, spec_template_redshift,
+get_compute_env, and the twins (get_analysis_spectrum,
+annotate_analysis_spectrum, list_analysis_spectrum_annotations,
+export_analysis_spectrum, get_analysis_image), each with a summary.
+
+A3. PASS. man get_current_view names remoteAnalysis, remoteCompute and
+workflows. After navigate_to remoteAnalysis, get_current_view is mode
+remoteAnalysis, screen remoteAnalysis.
+
+B3. PASS, on the wording the handout has now. The product half was not run.
+
+Run 20261117-144004-a25f was not a source. First add_to_project run
+(logToken 271, 1.7 s) made one source, selected:
+
+  id 7011E25F-E603-4FB8-934D-4D94FE87ADFB
+  vos:Verbinal-Analysis/16293-2422/products/20261117-144004-a25f_baseline.ecsv
+  …/tmp/verbinal-project-CF3447B5-4C2E-4F11-B364-15376DEEAB2C/20261117-144004-a25f_baseline.ecsv
+
+The bar said "An assistant added 20261117-144004-a25f_baseline.ecsv", with
+Remove from Project. The name appears once. Revision 82 became 83.
+Timing is three HTTP 200s: timeout 120, 0.409 s; timeout 300, 0.547 s;
+timeout 300, 0.468 s. The log names the run record (token 269), the product
+file (token 270), then project.json down and up.
+
+The same call again (logToken 277, 1.4 s) left that one name, the same
+revision 83. Timing is two HTTP 200s: timeout 120, 0.518 s, and timeout 300,
+0.852 s. The log names only
+
+  Verbinal-Analysis/16293-2422/runs/20261117-144004-a25f/run.json
+
+(token 276, 0.855 s, the timeout-300 request). The product path is absent.
+No log line says what the 0.518 s request was. It is left unnamed.
+
+The same on a product that was already a source. Run
+20261114-235906-32c0, already open as 535FFF3F-9FC2-4277-82B1-B282146135B9
+(the night pass's AC7F996B is gone; this id is the one after the project
+was reopened). add_to_project (logToken 283, 1.1 s) selected that id, left
+the name once, and the reply's revision stayed 83. The product file was not
+downloaded. The log names the run record (token 282, 0.419 s, the timeout-300
+request at 0.417 s) and then project.json down and up (tokens 284, 285),
+because the selection changed. Timing also has an unnamed timeout-120
+request, 0.559 s. The member was not removed.
+
+get_analysis_run 20261115-003307-9668 (logToken 376) still has one product
+key, table. There is no run here that kept several, so `product` was not
+sent. That half is skipped.
+
+B1. PASS. The test spectrum from folder a was opened in Spec Viewer
+(1C2CCA0A-E7AA-4F3F-A54C-F970EA2ADF23). set_spectrum_facts medium air: the
+fact came back value air, origin said, by assistant. add_to_project source
+(logToken 388, 1.2 s, no storage read) added qa-72-i1.csv. The project
+source is 0A93E932-0E81-49FB-A22B-49AED607A840, same vos identity, same temp
+file, facts medium air, origin said, by assistant. The bar said "An
+assistant added qa-72-i1.csv", with Remove from Project. The plot is that
+file (flux 0.90–1.10 Jy). The member was then removed. Revision 87 became
+88. The other eight names were unchanged.
+
+B2. SKIPPED. 1573200i is already a member, ECFF4CB7, chosen UnNormalized
+(hdu0/1). Adding it and then removing it would take that source out of the
+person's project. It was not added.
+
+B5. PASS. open_spectrum with run (logToken 280) is invalidArgument, unknown
+argument ["run"], and the sentence includes "list_apps says which tool takes
+what". open_spectrum of the JCMT cube path with addToProject true (logToken
+286) names ["addToProject"] and the same sentence. get_spec_view stayed
+empty.
+
+C1. PASS. get_analysis_spectrum of the selected 32c0 source 535FFF3F,
+maxPoints 5, returned 5 bins in K and GHz, 7742 points. The same tool with
+source 7011E25F and range [230.5, 230.55], maxPoints 3, returned 1639 points,
+three bins, and echoed that source id. get_spectrum with Spec Viewer empty
+(logToken 292) says "No spectrum is open in Spec Viewer".
+
+C2. PASS. annotate_analysis_spectrum on the cube 270805D5, x 230.538 GHz,
+text QA, mark m1, file the caom: JCMT identity. list_analysis_spectrum_annotations
+total 1. list_spectrum_annotations (logToken 301) says "No spectrum is open
+in Spec Viewer".
+
+C4. PASS. The mark was put back after a first select that was taken while
+the Analyses list was on screen, so that capture is not the evidence. Panel
+set to spectrum, the cube selected, marks shown 1. select_annotation viewer
+spec, id m1. The capture shows the QA line on the CO 2–1 peak and the Marks
+row "QA — line · 230.538 GHz — by the assistant" highlighted. The axis stayed
+230.45–230.65 GHz, so a zoom to the line is not a separate change; the line
+already sits in the middle of the plot. The mark was then removed (removed
+1). list_analysis_spectrum_annotations of 270805D5 is total 0.
+
+C3. PASS. Mark m1, text QA, at 230.538 GHz on the a25f product, file the
+vos: path of 20261117-144004-a25f_baseline.ecsv. open_spectrum of the
+verbinal-project temp copy (logToken 330) is notReadable. It names
+open_vospace_file, path
+
+  Verbinal-Analysis/16293-2422/products/20261117-144004-a25f_baseline.ecsv
+
+and viewer "spec". The path in the sentence is cut at com.codebg. The reply
+is truncated there. open_vospace_file of that path (proposal 6B675252,
+logToken 334, the product read in 0.49 s) opened Spec Viewer source
+38D92392-F456-4090-AE7D-334567AAB147, the same vos identity, file
+
+  …/tmp/verbinal-download-C8702BFB-F5C8-4B66-B8EA-59AB557B5877/20261117-144004-a25f_baseline.ecsv
+
+list_spectrum_annotations total 1, m1. The mark was removed through that
+temp path (removed 1, token 343). close_spectrum left Spec Viewer empty.
+list_analysis_spectrum_annotations of 7011E25F is total 0.
+
+C6. PASS, with what the pictures actually show. set_analysis_view panel
+analyses, analysesPart result, selected the a25f source. get_analysis_image
+maxPixels 700: the JSON names file 20261117-144004-a25f_baseline.ecsv, flux
+K, spectral GHz, 9 sources, 0 marks. The picture header names that file.
+get_spec_image of the same file, opened with open_vospace_file into
+…/tmp/verbinal-download-396B4F77-5198-445B-BDA6-EB470B803BD8/, is the
+spectrum (chosen Subtracted, 7742 points). Its header names the file and
+Subtracted, and the footer names the vos product path. Neither picture
+draws a second series. The result, as drawn, is the spectrum in the product
+file, and the analysis picture is the one whose header names that file.
+
+D1. PASS. get_analysis_view has panel and analysesPart beside sources, not
+inside display. get_spec_view, empty and with the a25f product open, has
+neither.
+
+D2. PASS. set_analysis_view panel analyses, analysesPart runs, spectralUnit
+GHz applied all three. The same call plus fluxUnit furlongs (logToken 296,
+0 s) says "furlongs is not a unit this flux converts to: K". A later read
+still had panel analyses, analysesPart runs, spectralUnit GHz.
+
+D3. PASS. set_analysis_view spectralunit (logToken 288) names
+["spectralunit"] and "list_apps says which tool takes what". set_spec_view
+panel (logToken 290) names ["panel"] and the same sentence. The visible
+text does not name set_analysis_view. Both replies are truncated.
+
+D6. PASS. set_analysis_view source Betelgeuse (logToken 287): "Betelgeuse
+names 3 sources open in Remote Analysis", and it names them: ECSV
+E7FBF4DE, Subtracted 182AAAFB, UnNormalized ECFF4CB7. It says Remote
+Analysis. The reply is truncated.
+
+D5. PASS for the half that can run with the project open. set_analysis_view
+velocityFrom "Hα" on the 32c0 source 535FFF3F (logToken 297) says
+"16293-2422 has no line mark: mark the line first
+(annotate_analysis_spectrum)". The other sentence, "No spectrum is open in
+Remote Analysis", needs the project closed. It was not run. get_spectrum
+with Spec Viewer empty is C1's refusal, not this one.
+
+E1. PASS. get_analysis_package (logToken 295): version 1.5.0, deployed, folder
+.verbinal/analysis/1.5.0. Older copies 1.0.0 through 1.4.0 are still there.
+Nothing was deployed.
+
+E2. PASS. spec_line_moments on source 535FFF3F, band
+[230.5080023009546, 230.55700247079878], baselineChannels 6137, proposal
+A6578872, logToken 356, 2.0 s. It returned the existing run
+20261117-143042-21cb. m0 is 0.102042 ± 9.31199e-05 K GHz. No new run.
+
+E3. PASS. spec_baseline on the cube 270805D5, exclude
+[[230.5079999939786, 230.55700001002432]], order 1, proposal 3A61D05A,
+logToken 361, 1.1 s. It returned the existing run 20261117-144004-a25f.
+6137 channels, rms 0.0715914 K, polynomial −0.0024024 + 0.0110688
+(x − 230.542896), x in GHz. The window was sent in GHz, the unit on screen
+and the unit of that run. The handout's km/s pair [[-14.3268, 49.393]] was
+not sent. No new run.
+
+B4. PASS for the calls that were made, except the two in "What to change".
+The project stayed open, so the "no project open" call was not made.
+
+  run and path together, token 365: the one-of sentence. 0.1 s.
+  product "table" alone, token 366: the same one-of sentence. 0 s.
+  file "qa-72-i1.csv" alone, token 367: the same one-of sentence. 0 s.
+  missing "gone.fits" with source 270805D5, token 368:
+    "`missing` is found by `path` or `downloaded_observation_id`: where the file is now"
+  source "not-open-anywhere", token 369, unknownTarget:
+    "No source “not-open-anywhere” is open in Spec Viewer: get_spec_view lists them"
+
+None of these read storage. The source list did not change.
+
+H. The three sentences are B5, D1 and D3 above. Not run a second time.
+
+Cases not run
+-------------
+
+A0, C5, D4, F1, F2, F3, F4. Person only.
+B4's call with no project open, and D5's "no spectrum is open in Remote
+Analysis". Both need close_project. It was not called. A man of
+close_project was blocked as if it were the call, and the project was left
+open.
+B2, as above.
+B3's `product` argument, as above.
+Part G, the handout 71 leftovers: 71 B4, C2, C5, D1, D2, E3, E5, and G1
+(still blocked: no as-observed spectrum with a site in this project). The
+person's 71 cases A2, A3, B2, C3, C6, G2 were not run.
+The FileOrigins launch cleanup in e09220a5. Checking it means relaunching
+Verbinal. It was not relaunched. The two test files are gone, so that check
+cannot be done on them now.
+The two I1 downloads at the same moment. The handout does not ask for it.
+
+Table
+-----
+
+I1   PASS
+A0   SKIPPED   person
+A1   PASS
+A2   PASS
+A3   PASS
+B1   PASS
+B2   SKIPPED   the UnNormalized file is already the person's member
+B3   PASS      second add reads run.json and one unnamed request; product not read
+B3   SKIPPED   `product` when a run kept several; normalize has one key, table
+B4   PASS      run+path, missing+source, source not open
+B4   FAIL      product alone and file alone return the one-of sentence
+B4   SKIPPED   no project open
+B5   PASS
+C1   PASS
+C2   PASS
+C3   PASS
+C4   PASS      highlight shown; the axis was already on the line
+C5   SKIPPED   person
+C6   PASS      analysis header names the product file; no second series on either picture
+D1   PASS
+D2   PASS
+D3   PASS
+D4   SKIPPED   person, and the project was not closed
+D5   PASS      "mark the line first"; the empty-project sentence was not run
+D6   PASS
+E1   PASS      1.5.0 already deployed; nothing deployed
+E2   PASS      reused 20261117-143042-21cb
+E3   PASS      reused 20261117-144004-a25f; window sent in GHz
+F1   SKIPPED   person
+F2   SKIPPED   person
+F3   SKIPPED   person
+F4   SKIPPED   person
+G    SKIPPED   handout 71 leftovers, listed above
+H    PASS      covered by B5, D1, D3
+
+What this pass made, and where it stands
+-----------------------------------------
+
+Project 16293-2422. Revision 82 at the start of the cases, 83 after the a25f
+product was added, 86 after that member was removed, 87 after qa-72-i1.csv
+was added, 88 after it was removed. End: revision 88, 22 runs, these eight
+names, which are the ones it had at the start:
+
+  jcmth20260506_00030_01_reduced001_obs_000.fits
+  Betelgeuse_-150-150kms-20261113-073016.ecsv
+  20261114-184828-0fe6_baseline.ecsv
+  20261114-235906-32c0_baseline.ecsv
+  20261117-143833-3c51_baseline.ecsv
+  2362486e.fits
+  20261117-144412-c726_baseline.ecsv
+  1573200i-2026-09-21T015137Z.fits
+
+No run was created. No export was written. Spec Viewer is empty. Remote
+Analysis is the screen. The panel was left on analyses, result.
+
+Marks made and removed: QA-A on the folder-a csv, QA on the JCMT cube, QA
+on the a25f product. list_analysis_spectrum_annotations of the cube and of
+the a25f source are total 0. The csv mark was removed before the file was
+deleted.
+
+VOSpace. Verbinal-QA did not exist before this pass (token 209). This pass
+made Verbinal-QA, 72-i1, 72-i1/a, 72-i1/b, and the two csvs, then deleted
+the tree: delete_vospace_node path Verbinal-QA, recursive, proposal
+5DD0287C-8BC3-4F08-B120-36B8AA88ED23, logToken 406, applied at once because
+the person allows "Remove what an assistant made". list_vospace_path of
+Verbinal-QA is HTTP 404 again (logToken 410). Nothing else in storage was
+deleted. 32c0 and the other seven members were not removed.

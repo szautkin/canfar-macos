@@ -73,6 +73,29 @@ final class AnalysisViewTwinsTests: XCTestCase {
         XCTAssertTrue(state.marks.marks(on: MarkStore.Target(file: url, hdu: nil)).isEmpty)
     }
 
+    /// Handout 72's report: a storage file's copy here has a path of its own each time it is read,
+    /// and its marks are kept by its identity — so the mark tools take the identity a view gives
+    /// (`vos:`) of a file open, and say when none is.
+    func testAMarkIsFoundByTheIdentityItsViewGives() async throws {
+        let url = folder.appendingPathComponent("copy.csv")
+        try Data("wavelength [Angstrom],flux (Jy)\n5000,1\n5500,2\n6000,1\n".utf8).write(to: url)
+        let identity = FileOrigins.storageIdentity("Verbinal-QA/a/copy.csv")
+        FileOrigins.shared.noteFromStorage(url, path: "Verbinal-QA/a/copy.csv")
+        let state = AppState()
+        _ = await state.analysisWorkspace.open(url)
+        XCTAssertEqual(state.analysisWorkspace.sources.first?.identity, identity)
+
+        let marked = try await call(state, "annotate_analysis_spectrum", #"{"x":5500,"text":"by identity"}"#)
+        let id = try XCTUnwrap((marked.body["mark"] as? [String: Any])?["id"] as? String, marked.text)
+        let removed = await RoutedCall.call(state, "remove_annotation", #"{"viewer":"spec","target":"\#(identity)","id":"\#(id)"}"#)
+        XCTAssertTrue(removed.ok, removed.text)
+        XCTAssertTrue(state.marks.marks(on: MarkStore.Target(file: url, hdu: nil)).isEmpty, "removed by its identity")
+
+        let closed = await RoutedCall.call(state, "remove_annotation", #"{"viewer":"spec","target":"vos:Verbinal-QA/b/other.csv","id":"m1"}"#)
+        XCTAssertFalse(closed.ok)
+        XCTAssertTrue(closed.text.contains("No file “vos:Verbinal-QA/b/other.csv” is open in Spec Viewer or Remote Analysis"), closed.text)
+    }
+
     /// Its panes are its own, said beside the one view; an argument a set
     /// tool's schema does not have is refused, with nothing changed.
     func testTheViewSaysItsPanesBesideTheOneViewAndRefusesWhatItDoesNotTake() async throws {

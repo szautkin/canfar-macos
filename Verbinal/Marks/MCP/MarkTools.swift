@@ -277,7 +277,7 @@ enum MarkTools {
 
     /// A FITS file and extension.
     static let targetProperties = #"""
-            "target": { "type": "string", "description": "The file's path. Defaults to the file on screen." },
+            "target": { "type": "string", "description": "The file's path, or the identity a view gives a file open (`vos:…`, `caom:…`). Defaults to the file on screen." },
             "hdu": { "type": "integer", "minimum": 0, "description": "FITS only: which extension. Defaults to the one on screen." }
     """#
 

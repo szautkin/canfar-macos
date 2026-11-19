@@ -191,15 +191,16 @@ extension AppState {
         }
     }
 
-    /// What `add_to_project` refuses before it reads anything: one way of
-    /// naming the file, and each argument with the one it goes with.
+    /// What `add_to_project` refuses before it reads anything: each argument
+    /// without the one it goes with — said first, so `product` or `file`
+    /// alone hears why — then one way of naming the file.
     nonisolated static func addRefusal(_ args: ProjectMemberTools.AddArgs) -> ToolFailureReason? {
+        if args.file != nil, args.downloaded_observation_id == nil { return .invalidArgument(fileNeedsRecord) }
+        if args.product != nil, args.run == nil { return .invalidArgument("`product` is a run's: give `run` with it") }
         let ways = [args.path, args.downloaded_observation_id, args.source, args.run].compactMap(\.self).count
         guard ways == 1 else {
             return .invalidArgument("Give one of `path`, `downloaded_observation_id`, `source` (a source open in Spec Viewer) or `run`")
         }
-        if args.file != nil, args.downloaded_observation_id == nil { return .invalidArgument(fileNeedsRecord) }
-        if args.product != nil, args.run == nil { return .invalidArgument("`product` is a run's: give `run` with it") }
         if args.missing != nil, args.path == nil, args.downloaded_observation_id == nil {
             return .invalidArgument("`missing` is found by `path` or `downloaded_observation_id`: where the file is now")
         }

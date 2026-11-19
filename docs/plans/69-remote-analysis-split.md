@@ -700,3 +700,11 @@ handout.
   its `vos:` identity, on disk, and never dropped one: one entry for each read, every project opened
   adding one a member. A copy gone (the system clears temporary files) is let go at the next launch;
   marks and bookmarks keep the identity, not the path. `FileOriginsTests`.
+- **2026-11-18, late, handout 72 on `e09220a5`** (`qa-remote-analysis-tools-2026-11-18-e09220a5.txt`): part I
+  passes (two files of one name, two sources, each its own values and marks).
+  - **B4: `product` alone and `file` alone heard "Give one of…".** `addRefusal` counted the ways first;
+    `product` and `file` are not ways, so their own sentences never ran. Each argument without the one
+    it goes with is now said first. `ProjectMemberToolsTests` holds every pair.
+  - **A mark's `vos:` identity as `target` answered "no mark m1 here".** The target was read as a path
+    relative to the working folder. The mark tools now take the identity a view gives a file that is
+    open, and say "No file … is open in …" for one that is not. `AnalysisViewTwinsTests`.

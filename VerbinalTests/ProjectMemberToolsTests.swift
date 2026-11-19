@@ -79,6 +79,23 @@ final class ProjectMemberToolsTests: XCTestCase {
         XCTAssertTrue(names.filter { $0.hasSuffix("_spec_project") || $0 == "list_spec_projects" }.isEmpty, "D4: the six *_spec_project tools go")
     }
 
+    /// Handout 72 B4, on `e09220a5`: `product` or `file` alone heard "give one of…", the count of ways
+    /// being asked first; each now hears what it goes with. Two ways at once, or none, still hear the one-of.
+    func testEachArgumentWithoutTheOneItGoesWithSaysWhichBeforeTheWays() throws {
+        func refusal(_ json: String) throws -> String {
+            let args = try JSONDecoder().decode(ProjectMemberTools.AddArgs.self, from: Data(json.utf8))
+            return AppState.addRefusal(args).map { "\($0)" } ?? "none"
+        }
+        XCTAssertTrue(try refusal(#"{"product":"table"}"#).contains("`product` is a run's: give `run` with it"))
+        XCTAssertTrue(try refusal(#"{"product":"table","path":"/tmp/a.csv"}"#).contains("`product` is a run's"))
+        XCTAssertTrue(try refusal(#"{"file":"a.fits"}"#).contains(AppState.fileNeedsRecord))
+        XCTAssertTrue(try refusal(#"{"run":"r","path":"/tmp/a.csv"}"#).contains("Give one of"))
+        XCTAssertTrue(try refusal("{}").contains("Give one of"))
+        XCTAssertTrue(try refusal(#"{"source":"a","missing":"b"}"#).contains("`missing` is found by"))
+        XCTAssertEqual(try refusal(#"{"run":"r","product":"table"}"#), "none")
+        XCTAssertEqual(try refusal(#"{"downloaded_observation_id":"x","file":"a.fits"}"#), "none")
+    }
+
     // MARK: - Add and remove, as the person's list does
 
     /// add_to_project puts a file in, as Add Source does, and the bar says

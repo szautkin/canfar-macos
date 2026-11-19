@@ -31,8 +31,7 @@ extension AppState {
     @MainActor
     private func markTarget(_ args: MarkTargetArgs) throws -> ResolvedMarkTarget {
         let viewer = try MarkViewer.parse(args.viewer)
-        let path = args.target?.trimmingCharacters(in: .whitespaces)
-        let named = path.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: LocalFolderAccessStore.expandedPath($0)) }
+        let named = try namedFile(args.target, in: viewer)
         switch viewer {
         case .fits:
             if let named {
@@ -70,6 +69,27 @@ extension AppState {
             }
             return ResolvedMarkTarget(viewer: .spec, target: .init(file: source.url, hdu: nil), spec: screen)
         }
+    }
+
+    /// The file `target` names: a path here, or the identity a view gives a
+    /// file open in `viewer` (`vos:…`, `caom:…`) — each copy of a storage
+    /// file has a path of its own, and its marks are kept by that identity
+    /// (handout 72's report: a mark's `vos:` was "no mark here").
+    @MainActor
+    private func namedFile(_ target: String?, in viewer: MarkViewer) throws -> URL? {
+        guard let target = target?.trimmingCharacters(in: .whitespaces), !target.isEmpty else { return nil }
+        guard FileOrigins.isPortable(target) else { return URL(fileURLWithPath: LocalFolderAccessStore.expandedPath(target)) }
+        let open: [URL]
+        let screen: String
+        switch viewer {
+        case .fits: (open, screen) = (fitsTabHost.tabs.compactMap(\.fileURL), "the FITS Viewer")
+        case .cube: (open, screen) = (cubeTabHost.tabs.compactMap(\.fileURL), "the Cube Viewer")
+        case .spec: (open, screen) = (workspaceScreens.flatMap { $0.workspace.sources.map(\.url) }, "Spec Viewer or Remote Analysis")
+        }
+        guard let file = open.first(where: { FileOrigins.shared.identity(of: $0) == target }) else {
+            throw ToolFailureReason.notOpen("No file “\(target)” is open in \(screen): open it, or give its file's path")
+        }
+        return file
     }
 
     /// A FITS file's every extension when neither `hdu` is named nor the
