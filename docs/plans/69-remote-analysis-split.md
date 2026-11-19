@@ -685,5 +685,14 @@ handout.
 - **2026-11-18, night, B3 and C3 again on `6ff41f3d`** (the same report file, rewritten): both hold.
   The product was not read again and was one source; the C3 mark showed in Spec Viewer once the file
   was opened by `open_vospace_file`. B3's sentence was mine and wrong (the run record is read); it is
-  corrected. The call's timing counted two HTTP 200s where the log names one download, and
-  `add_to_project`'s answer itself reads nothing. B3 now asks for `explain_log_entry` to name the second.
+  corrected. The call's timing counted two HTTP 200s where the log names one download: a storage
+  project's file is looked for in its folder's listing before it is read (`StorageProjectPlace.readFile`),
+  and a listing is not a change the log names. B3 says so.
+- **2026-11-18, found reading that report: every download from storage shared one name.**
+  `VOSpaceBrowserService.download` put each file in the temporary folder under its bare name, removing
+  any file there by that name. A copy a viewer had open (Storage's Open, `open_vospace_file`) was replaced
+  by the next download of a file with its name, from another folder; deleted by a project's or the sync's
+  read, which removes its copy once read; and its `vos:` identity moved to the other file, so a mark made
+  after went with that one. Two reads at once could read each other's bytes. Each download now has a
+  folder of its own and keeps its name; `discard` removes a read copy with its folder.
+  `VOSpaceDownloadPlaceTests` holds both.

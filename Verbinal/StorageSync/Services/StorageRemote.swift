@@ -135,7 +135,7 @@ struct VOSpaceStorageRemote: StorageRemote {
 
     func read(_ path: String) async throws -> Data {
         let (url, _) = try await vospace.downloadFile(username: username, path: path)
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { VOSpaceBrowserService.discard(url) }
         return try Data(contentsOf: url)
     }
 

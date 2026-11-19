@@ -965,7 +965,7 @@ actor ImageDiscoveryCoordinator {
         let safe = ImageManifest.sanitize(imageID: imageID)
         let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
         let (tempURL, _) = try await vospace.downloadFile(username: username, path: path)
-        defer { try? FileManager.default.removeItem(at: tempURL) }
+        defer { VOSpaceBrowserService.discard(tempURL) }
         return try Data(contentsOf: tempURL)
     }
 

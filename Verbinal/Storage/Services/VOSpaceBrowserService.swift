@@ -106,6 +106,15 @@ actor VOSpaceBrowserService {
         try await downloadFile(username: username, path: path, expectedTotal: 0, onProgress: nil)
     }
 
+    /// The start of the name of each download's own folder.
+    static let downloadFolderPrefix = "verbinal-download-"
+
+    /// Removes a file `downloadFile` gave, once read: it and its own folder.
+    static func discard(_ tempURL: URL) {
+        let folder = tempURL.deletingLastPathComponent()
+        try? FileManager.default.removeItem(at: folder.lastPathComponent.hasPrefix(downloadFolderPrefix) ? folder : tempURL)
+    }
+
     /// Streams to a temp file (not an in-memory `Data` buffer). `expectedTotal`
     /// seeds progress when the server omits `Content-Length` — typically the
     /// listing's `#length` property.
@@ -137,12 +146,15 @@ actor VOSpaceBrowserService {
                 onProgress: onProgress,
                 fresh: true
             )
-            // URLSession's download location is ephemeral — move it under a
-            // stable name in our temp directory before the system reaps it.
-            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
-            if FileManager.default.fileExists(atPath: tempURL.path) {
-                try FileManager.default.removeItem(at: tempURL)
-            }
+            // URLSession's download location is ephemeral — move it, under its
+            // own name, into a folder of its own before the system reaps it.
+            // One folder for every download: a file a viewer has open from
+            // storage is never replaced, nor deleted, by the next download of
+            // a file with its name, and two at once never read each other's.
+            let folder = FileManager.default.temporaryDirectory
+                .appendingPathComponent("\(Self.downloadFolderPrefix)\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let tempURL = folder.appendingPathComponent(filename)
             try FileManager.default.moveItem(at: location, to: tempURL)
             return (tempURL, filename)
         } catch is CancellationError {

@@ -497,7 +497,7 @@ struct DownloadFromVOSpaceApplier: ResultReportingApplier {
         do {
             target = try DownloadsFolder.move(result.tempURL, named: result.filename, into: context.downloadsDirectory())
         } catch {
-            try? FileManager.default.removeItem(at: result.tempURL)
+            VOSpaceBrowserService.discard(result.tempURL)
             throw ProposalApplyError.backendError("move into Downloads: \(error.localizedDescription)")
         }
         await MainActor.run {

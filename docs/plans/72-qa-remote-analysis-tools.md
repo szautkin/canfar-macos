@@ -10,8 +10,8 @@ an older tool list: reconnect it.
 except where this handout says they changed (part H).
 **Related:** [plan 69](./69-remote-analysis-split.md), its phase 7 design and status.
 
-B3 and C3 changed after the report on `2e2ea372` (`qa-remote-analysis-tools-2026-11-18.txt`): run them on the build
-that follows it.
+B3 and C3 changed after the report on `2e2ea372` (`qa-remote-analysis-tools-2026-11-18.txt`), and passed on
+`6ff41f3d`; part I is new after that, for the build that follows it.
 
 Record each case **PASS / FAIL / BLOCKED / SKIPPED**. For a FAIL, give the tool's JSON, a `capture_view`
 and, for a slow or failed reply, its `logToken`. For every run, give its id.
@@ -48,7 +48,7 @@ and, for a slow or failed reply, its `logToken`. For every run, give its id.
 |---|---|
 | B1 | With 16293-2422 open in Remote Analysis, open a file in Spec Viewer (`open_spectrum`) and say a fact (`set_spectrum_facts` `medium: "air"`). `add_to_project` with `source` (its file name) adds it: `get_analysis_view` lists it with `medium` air, said. The bar says an assistant added it. Undo with `remove_from_project`. |
 | B2 | With an ESPaDOnS product open in Spec Viewer showing "UnNormalized" (`set_spec_view` `choice`), `add_to_project` `source` adds it showing the same choice in Remote Analysis. Remove it after. |
-| B3 | `add_to_project` with `run` (a run of 16293-2422 that kept a spectrum, `list_analysis_runs`) and, when it kept several, `product`: the product is a source of the project at once, selected, and the bar names you. Called again, it is selected, not added twice: in this storage project each read is a new copy on the Mac, yet the second call does not read the product. It reads the run's record (`runs/<id>/run.json`), to learn what the run kept, as every call naming a run does. `get_analysis_view` lists that `identity` once. `explain_log_entry` of the second call names each request its timing counts. Remove it after (`remove_from_project`). |
+| B3 | `add_to_project` with `run` (a run of 16293-2422 that kept a spectrum, `list_analysis_runs`) and, when it kept several, `product`: the product is a source of the project at once, selected, and the bar names you. Called again, it is selected, not added twice: in this storage project each read is a new copy on the Mac, yet the second call does not read the product. It reads the run's record (`runs/<id>/run.json`), to learn what the run kept, as every call naming a run does: two requests in its timing, the listing of the run's folder (a storage project's file is looked for before it is read) and the record's download, which the log names. `get_analysis_view` lists that `identity` once. Remove it after (`remove_from_project`). |
 | B4 | Refused, each saying why, with nothing changed: two ways at once (`run` with `path`); `product` without `run`; `file` without `downloaded_observation_id`; `missing` with `source`; a `source` not open in Spec Viewer; any call with no project open. |
 | B5 | `open_spectrum` with `run` is refused. `open_spectrum` with `path` and `addToProject: true` is refused, naming `addToProject`, and opens nothing. |
 
@@ -105,6 +105,12 @@ Handout 71's cases not run yet, and its D8 and D9 (as its part G), run on this b
 - **C1:** `get_analysis_view`'s `panel` and `analysesPart` are at the top of its answer (D1 here).
 - **E1:** `set_spec_view` with `panel` is refused as an argument it does not take, pointing at list_apps;
   it does not name `set_analysis_view`.
+
+## I — Copies of storage files (found after the report on `6ff41f3d`)
+
+| Case | Check |
+|---|---|
+| I1 | Two spectra of one file name in two storage folders (find them with `list_vospace_path`, or upload a copy of one into a folder of your own, `upload_to_vospace`, and remove it after). `open_vospace_file` each with `viewer: "spec"`: Spec Viewer has two sources, two `file`s and two `identity`s, each its own folder's, and `get_spectrum` of each gives its own values. Before, the second took the first's place on the Mac: Spec Viewer kept one source, the first's values, while the copy was noted as the second's. Close both after. |
 
 ## Report
 
