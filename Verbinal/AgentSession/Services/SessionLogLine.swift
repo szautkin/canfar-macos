@@ -104,7 +104,8 @@ enum SessionLogLine {
             (what, outcome) = ("failed: \(ToolFailureReason.clip(reason.description, max: 300))", "failed")
             codes = .init(tag: reason.auditTag)
         }
-        var entry = Self.entry(.call, "Called \(tool) — \(what), in \(time(traced.seconds)). \(timing.verdict)")
+        var entry = Self.entry(.call, "Called \(tool) — \(what), in \(time(traced.seconds))\(because(traced.why)). \(timing.verdict)")
+        entry.why = traced.why
         entry.who = .assistant
         entry.outcome = outcome
         entry.seconds = traced.seconds

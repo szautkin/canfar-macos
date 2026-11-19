@@ -79,6 +79,23 @@ final class ToolRefusalWordsTests: XCTestCase {
         XCTAssertTrue(spectrum.text.contains("open_spectrum opens one"), spectrum.text)
     }
 
+    /// S-5: a view change's why was kept on nothing the log shows. It is the call's, and said
+    /// on the log's line for the call; a read has none to say.
+    func testTheLogSaysAViewChangesWhy() async {
+        let router = AIToolRouter(tools: AppState().makeAgentTools(), auditSink: CapturingAuditSink())
+        let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let traced = await router.dispatchTraced(name: "set_search_form",
+                                                 rawArguments: Data(#"{"target":"M101","why":"the person asked for M101"}"#.utf8),
+                                                 context: context)
+        XCTAssertEqual(traced.why, "the person asked for M101")
+        let entry = SessionLogLine.call(tool: "set_search_form", call: UUID(), session: UUID(), traced: traced)
+        XCTAssertEqual(entry.why, "the person asked for M101")
+        XCTAssertTrue(entry.line.contains(", because: the person asked for M101."), entry.line)
+
+        let read = await router.dispatchTraced(name: "get_current_view", rawArguments: Data(#"{"why":"x"}"#.utf8), context: context)
+        XCTAssertNil(read.why)
+    }
+
     /// S-4: a call carrying on past its answer was shown from then — 74 s on the bar when the
     /// archive had been given 120 — and is shown from when it was made.
     func testACallCarriedOnIsShownFromWhenItWasMade() async throws {

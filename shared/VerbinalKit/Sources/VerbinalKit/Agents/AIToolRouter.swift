@@ -160,11 +160,16 @@ public actor AIToolRouter {
         public let result: ToolResult
         public let seconds: TimeInterval
         public let trace: RequestTrace
+        /// The call's `why`, when its tool takes one: the log's line for the
+        /// call says it — a view change's why was kept on nothing the log
+        /// shows (plan 74 S-5).
+        public let why: String?
 
-        public init(result: ToolResult, seconds: TimeInterval, trace: RequestTrace) {
+        public init(result: ToolResult, seconds: TimeInterval, trace: RequestTrace, why: String? = nil) {
             self.result = result
             self.seconds = seconds
             self.trace = trace
+            self.why = why
         }
     }
 
@@ -177,7 +182,8 @@ public actor AIToolRouter {
         let started = Date()
         let trace = RequestTrace(parent: nil)
         let result = await trace.run { await dispatchUntraced(name: name, rawArguments: rawArguments, context: context) }
-        return Traced(result: result, seconds: Date().timeIntervalSince(started), trace: trace)
+        let why = (metadata[name]?.verbClass.takesWhy ?? false) ? Cause.take(from: rawArguments).why : nil
+        return Traced(result: result, seconds: Date().timeIntervalSince(started), trace: trace, why: why)
     }
 
     private func dispatchUntraced(

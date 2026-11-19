@@ -15,7 +15,8 @@ handouts [72](./72-qa-remote-analysis-tools.md) and [71](./71-qa-remote-analysis
 **Status:** first pass 2026-11-18/19 on `81468473+` (reports `qa-74-<track>-2026-11-18.txt`): A, S, R and
 X partly run, P's two refusals checked, the other tracks not started. Its findings — 74-A-1, 74-A-2, 74-S-1
 to 74-S-5 and the activity banner's name (`628fb263`); 74-R-1 and 74-R-2 (the commit after) — are fixed.
-74-R-3 is the person's Results setting at work, not a bug: R-B7 now says so. Every track is still to run.
+74-R-3 is the person's Results setting at work, not a bug: R-B7 now says so. Every track is still to run:
+[handout 75](./75-qa-run-2.md) is the second run — the fixes checked word for word, then every track.
 
 The aim of this pass is to **find as many bugs as possible**, not only to confirm that features work. Each
 track has two tables: **Works** (the feature does what the manual says) and **Break it** (inputs, orders
