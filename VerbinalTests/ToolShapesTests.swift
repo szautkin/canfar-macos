@@ -47,6 +47,47 @@ final class ToolShapesTests: XCTestCase {
         XCTAssertNil(UpdateObservationNoteTool.refusal(.init(publisher_id: "a", tags: [])), "clearing the tags is a change")
     }
 
+    /// Plan 74 R-B2 and R-B3: a made-up id and one given twice were "Update notes on 3
+    /// observations", and tags [" , ", "", "x "] were kept as given. A note is a Research
+    /// record's, each record once in a call, its tags as the Tags field keeps them.
+    func testANoteIsARecordsEachOnceWithItsTagsAsTheFieldKeepsThem() async throws {
+        let kept = "ivo://cadc.nrc.ca/DAO?dao_a/dao_a", other = "ivo://cadc.nrc.ca/DAO?dao_b/dao_b"
+        let record: @Sendable (String) async -> String? = { given in
+            given == kept || given == "4CD2AA56" ? kept : given == other ? other : nil
+        }
+        let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        func refused(_ result: ToolResult) -> String {
+            if case .failed(.invalidArgument(let why)) = result { return why }
+            return "not refused: \(result)"
+        }
+
+        let single = UpdateObservationNoteTool(record: record)
+        let madeUp = await single.invoke(arguments: Data(#"{"publisher_id":"ivo://cadc.nrc.ca/QA74?nope/nope","text":"x"}"#.utf8), context: context)
+        XCTAssertTrue(refused(madeUp).hasPrefix("No Research record is ivo://cadc.nrc.ca/QA74?nope/nope"), refused(madeUp))
+
+        let tagged = await single.invoke(arguments: Data(#"{"publisher_id":"4CD2AA56","tags":[" , ","","x ","a, b"," عربى"]}"#.utf8),
+                                         context: context)
+        guard case .proposed(let proposal) = tagged else { return XCTFail("\(tagged)") }
+        let payload = try JSONDecoder().decode(UpdateObservationNoteTool.Payload.self, from: proposal.payload)
+        XCTAssertEqual(payload.publisherID, kept, "keyed by its record's publisher ID, where the note shows")
+        XCTAssertEqual(payload.tags, ["x", "a", "b", "عربى"])
+        XCTAssertEqual(ObservationNote.cleaned([" a, b , ,c "]), ["a", "b", "c"], "as the Tags field reads what is typed")
+
+        let bulk = BulkUpdateObservationNotesTool(record: record)
+        let twice = await bulk.invoke(arguments: Data(#"""
+        {"items":[{"publisher_id":"\#(kept)","text":"one"},{"publisher_id":"\#(other)","rating":2},{"publisher_id":"4CD2AA56","text":"twice"}]}
+        """#.utf8), context: context)
+        XCTAssertEqual(refused(twice), "items[0] and items[2] are both \(kept): give each record once, with all its changes")
+        let unknown = await bulk.invoke(arguments: Data(#"""
+        {"items":[{"publisher_id":"\#(kept)","text":"one"},{"publisher_id":"ivo://cadc.nrc.ca/QA74?nope/nope","text":"x"}]}
+        """#.utf8), context: context)
+        XCTAssertTrue(refused(unknown).hasPrefix("items[1]: No Research record is ivo://cadc.nrc.ca/QA74?nope/nope"), refused(unknown))
+        let both = await bulk.invoke(arguments: Data(#"{"items":[{"publisher_id":"\#(kept)","text":"one"},{"publisher_id":"\#(other)","rating":2}]}"#.utf8),
+                                     context: context)
+        guard case .proposed(let made) = both else { return XCTFail("\(both)") }
+        XCTAssertEqual(made.summary, "Update notes on 2 observations")
+    }
+
     func testTheCubeTransferTakesTheViewsCurve() throws {
         let transfer = try tool("set_cube_transfer").definition.inputSchema
         let view = try tool("set_cube_view").definition.inputSchema

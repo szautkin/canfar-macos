@@ -158,8 +158,16 @@ extension AppState {
         tools.append(SaveQueryTool())
         tools.append(UpdateSavedQueryTool())
         tools.append(DeleteSavedQueryTool())
-        tools.append(UpdateObservationNoteTool())
-        tools.append(BulkUpdateObservationNotesTool())
+        // A note is a Research record's, keyed by its publisher ID — a cutout's is its original's.
+        let noteRecord: @Sendable (String) async -> String? = { given in
+            await MainActor.run {
+                let wanted = given.trimmingCharacters(in: .whitespacesAndNewlines)
+                if observationStore.observations.contains(where: { $0.publisherID == wanted }) { return wanted }
+                return observationStore.record(identifiedBy: wanted)?.publisherID
+            }
+        }
+        tools.append(UpdateObservationNoteTool(record: noteRecord))
+        tools.append(BulkUpdateObservationNotesTool(record: noteRecord))
         tools.append(SaveWorkflowTool())
         tools.append(UpdateWorkflowTool())
         tools.append(SetWorkflowStepTool())

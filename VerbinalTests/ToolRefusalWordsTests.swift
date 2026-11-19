@@ -39,7 +39,7 @@ final class ToolRefusalWordsTests: XCTestCase {
             checked.append(tool.name)
         }
         for named in ["navigate_to", "save_query", "get_fits_header", "run_code", "resolve_target", "delete_vospace_node",
-                      "launch_session", "explain_log_entry", "download_observation"] {
+                      "launch_session", "explain_log_entry", "download_observation", "close_active_tab"] {
             XCTAssertTrue(checked.contains(named), "\(named) requires what it needs")
         }
     }

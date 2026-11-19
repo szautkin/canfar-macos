@@ -43,4 +43,14 @@ struct ObservationNote: Codable, Equatable {
     var isEmpty: Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && rating == 0 && tags.isEmpty
     }
+
+    /// Tags as a note keeps them, whoever gives them: each split at its
+    /// commas, as the Tags field reads what is typed, trimmed, and none
+    /// empty. An assistant's [" , ", "", "x "] were kept as given (plan 74
+    /// R-B2), and the field, which joins them with ", ", could not show them.
+    static func cleaned(_ tags: [String]) -> [String] {
+        tags.flatMap { $0.split(separator: ",") }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
 }

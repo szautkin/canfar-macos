@@ -45,9 +45,14 @@ struct UpdateObservationNoteTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "update_observation_note",
-        description: "Set the user's note for an observation: text body, 0-5 star rating, free-form tags. Any field may be omitted to leave it unchanged, but one must be given.",
+        description: "Set the user's note on a Research record (list_downloaded_observations; save_observation_to_research keeps an observation as one): text body, 0-5 star rating, free-form tags. Any field may be omitted to leave it unchanged, but one must be given. Tags are kept as the Tags field keeps them: split at commas, trimmed, none empty.",
         schema: UpdateObservationNoteTool.noteSchema
     )
+
+    /// The publisher ID of the Research record `given` names; nil when none
+    /// does. A note shows only on a record, so a note on anything else was
+    /// one no one would see (plan 74 R-B3: a made-up id was "updated").
+    let record: @Sendable (_ given: String) async -> String?
 
     /// Why a note change cannot be made: a rating out of range, or nothing
     /// to change at all — refused rather than reported done (plan 30 S3).
@@ -59,25 +64,25 @@ struct UpdateObservationNoteTool: JSONWriteTool {
         return nil
     }
 
-    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        if let why = Self.refusal(args) {
-            throw ToolFailureReason.invalidArgument(why)
+    /// `args` as a note's change: refused when it cannot be made, keyed by
+    /// its record's publisher ID, its tags cleaned (plan 74 R-B2).
+    static func payload(_ args: Args, record: @Sendable (String) async -> String?) async throws -> Payload {
+        if let why = refusal(args) { throw ToolFailureReason.invalidArgument(why) }
+        guard let publisherID = await record(args.publisher_id) else {
+            throw ToolFailureReason.invalidArgument(
+                "No Research record is \(args.publisher_id): a note is kept on a Research record — list_downloaded_observations lists them, save_observation_to_research keeps an observation as one")
         }
-        var summary = "Update note for \(args.publisher_id)"
+        return Payload(publisherID: publisherID, text: args.text, rating: args.rating, tags: args.tags.map(ObservationNote.cleaned))
+    }
+
+    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        let payload = try await Self.payload(args, record: record)
+        var summary = "Update note for \(payload.publisherID)"
         if let text = args.text {
             let preview = String(text.prefix(40))
             summary += ": \(preview)"
         }
-        return try ProposalPlan.encoding(
-            kind: "update_observation_note",
-            summary: summary,
-            payload: Payload(
-                publisherID: args.publisher_id,
-                text: args.text,
-                rating: args.rating,
-                tags: args.tags
-            )
-        )
+        return try ProposalPlan.encoding(kind: "update_observation_note", summary: summary, payload: payload)
     }
 }
 
@@ -121,7 +126,7 @@ struct BulkUpdateObservationNotesTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "bulk_update_observation_notes",
-        description: "Update notes on up to 50 observations as ONE proposal envelope. Each item is `update_observation_note`'s own arguments: `publisher_id`, and `text`, `rating` (0-5) or `tags`. Use whenever annotating a sibling group (e.g. all 5 epochs of a time series) — lands atomically (all-or-nothing) and counts as a single proposal when it waits in Pending.",
+        description: "Update notes on up to 50 Research records as ONE proposal envelope. Each item is `update_observation_note`'s own arguments: `publisher_id`, and `text`, `rating` (0-5) or `tags`; each record once. Use whenever annotating a sibling group (e.g. all 5 epochs of a time series) — lands atomically (all-or-nothing) and counts as a single proposal when it waits in Pending. An item that cannot be made — no such record, a record given twice — refuses the whole call, naming it.",
         schema: #"""
         {
           "type": "object",
@@ -139,6 +144,9 @@ struct BulkUpdateObservationNotesTool: JSONWriteTool {
         """#
     )
 
+    /// As `update_observation_note`'s.
+    let record: @Sendable (_ given: String) async -> String?
+
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         guard !args.items.isEmpty else {
             throw ToolFailureReason.invalidArgument("items is empty")
@@ -148,18 +156,21 @@ struct BulkUpdateObservationNotesTool: JSONWriteTool {
                 "max \(Self.maxBatchSize) items per bulk note update"
             )
         }
-        for item in args.items {
-            if let why = UpdateObservationNoteTool.refusal(item) {
-                throw ToolFailureReason.invalidArgument(why)
+        // Each item a record's, and each record once: a made-up id and one given twice were
+        // "Update notes on 3 observations", the second text kept unsaid (plan 74 R-B3).
+        var payloads: [UpdateObservationNoteTool.Payload] = []
+        for (index, item) in args.items.enumerated() {
+            let payload: UpdateObservationNoteTool.Payload
+            do {
+                payload = try await UpdateObservationNoteTool.payload(item, record: record)
+            } catch ToolFailureReason.invalidArgument(let why) {
+                throw ToolFailureReason.invalidArgument("items[\(index)]: \(why)")
             }
-        }
-        let payloads = args.items.map {
-            UpdateObservationNoteTool.Payload(
-                publisherID: $0.publisher_id,
-                text: $0.text,
-                rating: $0.rating,
-                tags: $0.tags
-            )
+            if let earlier = payloads.firstIndex(where: { $0.publisherID == payload.publisherID }) {
+                throw ToolFailureReason.invalidArgument(
+                    "items[\(earlier)] and items[\(index)] are both \(payload.publisherID): give each record once, with all its changes")
+            }
+            payloads.append(payload)
         }
         return try ProposalPlan.encoding(
             kind: "bulk_update_observation_notes",

@@ -12,10 +12,10 @@ mirrors, Portal's cards and GPUs, pausing work, Connected Assistants, endpoints 
 tools now, in 18 areas, besides the person's own guide tools.
 **Related:** [the user manual](../manual/en/00-contents.md) · [agent ↔ UI parity](../agent-ui-parity.md) ·
 handouts [72](./72-qa-remote-analysis-tools.md) and [71](./71-qa-remote-analysis.md) for Remote Analysis in depth.
-**Status:** first pass 2026-11-18 on `81468473+` (reports `qa-74-<track>-2026-11-18.txt`): A, S and X
-partly run, P's two refusals checked, the other tracks not started. Its findings — 74-A-1, 74-A-2, 74-S-1 to
-74-S-5, and the activity banner's name — were fixed on 2026-11-19, in the commit that adds this line. Every
-track is still to run.
+**Status:** first pass 2026-11-18/19 on `81468473+` (reports `qa-74-<track>-2026-11-18.txt`): A, S, R and
+X partly run, P's two refusals checked, the other tracks not started. Its findings — 74-A-1, 74-A-2, 74-S-1
+to 74-S-5 and the activity banner's name (`628fb263`); 74-R-1 and 74-R-2 (the commit after) — are fixed.
+74-R-3 is the person's Results setting at work, not a bug: R-B7 now says so. Every track is still to run.
 
 The aim of this pass is to **find as many bugs as possible**, not only to confirm that features work. Each
 track has two tables: **Works** (the feature does what the manual says) and **Break it** (inputs, orders
@@ -238,7 +238,7 @@ Manual: [03-research](../manual/en/03-research.md).
 | R-B4 | A cutout outside the image, of zero size, across RA 0, and of a spectrum. | Each refused, saying why; across 0h works. |
 | R-B5 | `move_research_files` where storage already has a different file of that name. | That file stays, said; the others go. |
 | R-B6 | **(person)** Quit Verbinal during a Move. Open it again. | No file lost: each is where it was or where it went, never in neither. |
-| R-B7 | `remove_research_file_from_mac` of a file only on this Mac. | Refused: the last copy. |
+| R-B7 | `remove_research_file_from_mac` of a file only on this Mac. With Settings ▸ Storage ▸ Results on, every download reaches `Verbinal-Results/research/` within a second, and is then in both places: ask the person to turn it off for this case, or use a file `places` still says `mac` for. | Refused: the last copy. |
 | R-B8 | Delete a record (one of yours) whose file is open in the FITS Viewer. | The viewer keeps working or says the file is gone; nothing crashes. |
 | R-B9 | **(person)** Research's menu ▸ Move into the Database…, then Move Back to a File…. | Every record and note comes through each way; the backup is beside the file. |
 | R-B10 | Open a Research file in the FITS Viewer, Cube Viewer and Spec Viewer from Research's own menu, quickly, one after another. | Each opens (a past bug cancelled the open on the way). |
@@ -561,6 +561,8 @@ Each was fixed; each has been known to come back.
 | `SELECT … ; DROP TABLE x` was read as a column "DROP" (74-S-3) | S-B6 |
 | A view change given a `why` was refused, and the change with it (74-S-5) | Z3 |
 | The activity banner was a button named "AI agent used get_saved_query" | Z1 |
+| A bulk note update took a made-up id and one given twice as "Update notes on 3 observations" (74-R-1) | R-B3 |
+| Note tags were kept as given: `" , "`, `""`, `"x "` (74-R-2) | R-B2 |
 
 ## 7. The report
 

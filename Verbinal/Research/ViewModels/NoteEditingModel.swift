@@ -50,12 +50,7 @@ final class NoteEditingModel {
         self.store = store
     }
 
-    var parsedTags: [String] {
-        tagsInput
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-    }
+    var parsedTags: [String] { ObservationNote.cleaned([tagsInput]) }
 
     var isEmpty: Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && rating == 0 && parsedTags.isEmpty
