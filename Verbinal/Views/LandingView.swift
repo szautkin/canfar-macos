@@ -271,7 +271,9 @@ struct LandingView: View {
             }
             .pointable("home.workflows")
         case .addons:
+            // Named for hints like every tile (QA, 2026-11-18: it was the one list_ui_targets missed).
             addonSlot
+                .pointable("home.addons")
         case .aiGuide:
             #if os(macOS)
             LandingTile(

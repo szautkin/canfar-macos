@@ -56,7 +56,7 @@ enum AnalysisRemedies {
     }
 
     /// The calls that apply `remedy` to `setup`, as an assistant makes them:
-    /// what is said of a source first (`set_spectrum_facts`), then the
+    /// what is said of a source first (`set_analysis_source_facts`), then the
     /// analysis itself with its arguments changed — which runs it. The whole
     /// spectrum is no band given (plan 59 A9).
     static func calls(_ remedy: AnalysisRemedy, for setup: AnalysisSetup, in viewer: SpecViewerModel) -> [AnalysisToolCall] {
@@ -86,7 +86,7 @@ enum AnalysisRemedies {
 
 extension AnalysisSetup {
     /// The arguments an analysis tool would be called with for this setup:
-    /// its sources by id, its band in the unit Spec Viewer shows, and what
+    /// its sources by id, its band in the unit Remote Analysis shows, and what
     /// was set — "Change and run again" and every remedy's tool form.
     @MainActor
     func toolArguments(in viewer: SpecViewerModel) -> [String: JSONValue] {
@@ -102,7 +102,7 @@ extension AnalysisSetup {
         return arguments
     }
 
-    /// `band` as a tool gives it: `[from, to]` in the unit Spec Viewer shows.
+    /// `band` as a tool gives it: `[from, to]` in the unit Remote Analysis shows.
     @MainActor
     static func toolBand(_ band: AnalysisBand, in viewer: SpecViewerModel) -> JSONValue {
         let shown = viewer.shownSpectralUnit

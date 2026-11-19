@@ -76,7 +76,7 @@ struct AnalysisTool: JSONWriteTool {
             common["sources"] = .object([
                 "type": .string("array"), "items": .object(["type": .string("string")]),
                 "minItems": .int(count.lowerBound), "maxItems": .int(count.upperBound),
-                "description": .string("Its \(said) — it takes \(takes) — by id, title or file name, as get_analysis_view lists them. Without it, those open in Spec Viewer, as many as it takes."),
+                "description": .string("Its \(said) — it takes \(takes) — by id, title or file name, as get_analysis_view lists them. Without it, those open in Remote Analysis, as many as it takes."),
             ])
         }
         return common
@@ -86,7 +86,7 @@ struct AnalysisTool: JSONWriteTool {
         let how: String
         switch descriptor.engine.kind {
         case .canfar:
-            how = "It runs on the person's CANFAR compute session, starting it when it is stopped (about 1–2 min); the spectrum goes as Spec Viewer reads it, cut to the band; the run is kept in the open project (runs/<id>/run.json, its products in products/). Proposal-gated: it uses the person's allocation. Once applied, the answer gives the run's id and its values with σ; get_analysis_run reads it whole. A run that takes long goes on as a job (get_job_status)."
+            how = "It runs on the person's CANFAR compute session, starting it when it is stopped (about 1–2 min); the spectrum goes as Remote Analysis reads it, cut to the band; the run is kept in the open project (runs/<id>/run.json, its products in products/). Proposal-gated: it uses the person's allocation. Once applied, the answer gives the run's id and its values with σ; get_analysis_run reads it whole. A run that takes long goes on as a job (get_job_status)."
         case .native:
             how = "It runs on this Mac, at once, and is kept in the open project. Once applied, the answer gives the run's id and its values with σ."
         }
@@ -265,7 +265,7 @@ struct ListAnalysesTool: JSONReadTool {
     typealias Output = AnalysisTools.Listing
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_analyses",
-        description: "Every analysis Spec Viewer offers, native (on this Mac, for everyone) or CANFAR (on the person's compute session): its id — also its tool's name — title, what it does and by what method, the library function a native one ports or the packages a CANFAR one needs, whether it takes a band, its parameters (its tool's schema says each), its usual time, and whether it can run now or is blocked, and why (signedOut, noComputeImage, needsPackages, noEngine). `runsKept` says where runs go: the open project, or, with none open, nowhere lasting. Read-only.",
+        description: "Every analysis Remote Analysis offers, native (on this Mac, for everyone) or CANFAR (on the person's compute session): its id — also its tool's name — title, what it does and by what method, the library function a native one ports or the packages a CANFAR one needs, whether it takes a band, its parameters (its tool's schema says each), its usual time, and whether it can run now or is blocked, and why (signedOut, noComputeImage, needsPackages, noEngine). `runsKept` says where runs go: the open project, or, with none open, nowhere lasting. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }
@@ -302,7 +302,7 @@ struct ListAnalysisRunsTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_analysis_runs",
-        description: "The open Spec Viewer project's analysis runs, oldest first: each run's id, analysis, version, engine, when it finished, its sources, whether it can be reused (its sources had checksums), its record's path in the project, and `summary`, what tells it from the others as its row in the runs list says it — its sources and one telling value. A run that failed is listed too, with `failed` (why) and `call` (the analysis tool's call that asks it again, to change and call); it has no record. get_analysis_run reads one whole. Read-only.",
+        description: "The analysis runs of the project open in Remote Analysis, oldest first: each run's id, analysis, version, engine, when it finished, its sources, whether it can be reused (its sources had checksums), its record's path in the project, and `summary`, what tells it from the others as its row in the runs list says it — its sources and one telling value. A run that failed is listed too, with `failed` (why) and `call` (the analysis tool's call that asks it again, to change and call); it has no record. get_analysis_run reads one whole. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }
@@ -317,7 +317,7 @@ struct GetAnalysisRunTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_analysis_run",
-        description: "One analysis run of the open Spec Viewer project, by its id (list_analysis_runs, or an analysis tool's answer): its provenance — analysis, version, engine, method, sources with their checksums, band, every parameter — and what it gave: values with σ and unit, warnings — each with its remedies as the calls that apply them, as the result's buttons do — products (paths in the project), and the versions it ran with; `call`, the analysis tool's call that makes it again, to change and call (the result's Change and Run Again). Its series (the model, the residuals…) come as point counts unless `series` is true. Read-only.",
+        description: "One analysis run of the project open in Remote Analysis, by its id (list_analysis_runs, or an analysis tool's answer): its provenance — analysis, version, engine, method, sources with their checksums, band, every parameter — and what it gave: values with σ and unit, warnings — each with its remedies as the calls that apply them, as the result's buttons do — products (paths in the project), and the versions it ran with; `call`, the analysis tool's call that makes it again, to change and call (the result's Change and Run Again). Its series (the model, the residuals…) come as point counts unless `series` is true. Read-only.",
         schema: #"""
         {
           "type": "object",
@@ -402,7 +402,7 @@ struct CheckAnalysisTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: name,
-        description: "Before running an analysis: for `analysis` (an analysis tool's name, list_analyses) and the same arguments its tool takes — `source` or `sources`, `band`, its parameters — the sources and band they resolve to, `availability` — ready, refused (the call as given is refused: `problems` says why) or blocked (the compute image: `blockedBy`, `why`) — what its descriptor refuses (`problems`), and `cautions`: what can be known before the run from the sources as they are open (no error column, air or vacuum not said…), each with its remedies — `calls`, the exact calls that apply one (set_spectrum_facts, set_spec_view, then the analysis tool with its arguments changed). The Inspector shows the same list above Run, in the same order. Read-only.",
+        description: "Before running an analysis: for `analysis` (an analysis tool's name, list_analyses) and the same arguments its tool takes — `source` or `sources`, `band`, its parameters — the sources and band they resolve to, `availability` — ready, refused (the call as given is refused: `problems` says why) or blocked (the compute image: `blockedBy`, `why`) — what its descriptor refuses (`problems`), and `cautions`: what can be known before the run from the sources as they are open (no error column, air or vacuum not said…), each with its remedies — `calls`, the exact calls that apply one (set_analysis_source_facts, then the analysis tool with its arguments changed). The Inspector shows the same list above Run, in the same order. Read-only.",
         schema: #"""
         {
           "type": "object",

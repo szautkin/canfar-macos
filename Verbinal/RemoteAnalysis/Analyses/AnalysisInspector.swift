@@ -8,7 +8,7 @@ import MCPCore
 import SwiftUI
 import VerbinalKit
 
-/// Spec Viewer's Inspector (plan 55 2.6): the analyses, grouped by where they
+/// Remote Analysis's Inspector (plan 55 2.6): the analyses, grouped by where they
 /// run; the chosen one's form — the spectrum selected, the band selected,
 /// each parameter — Run and Cancel, its result, and the open project's runs.
 /// What it runs is what an assistant's tool would: the same request, the

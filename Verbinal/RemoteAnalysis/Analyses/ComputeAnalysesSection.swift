@@ -8,7 +8,7 @@ import SwiftUI
 import VerbinalKit
 
 /// Settings ▸ AI Compute ▸ Analyses (plan 55 2.4): whether the image chosen
-/// is ready for Spec Viewer's CANFAR analyses — verified when, or what it
+/// is ready for the CANFAR analyses — verified when, or what it
 /// lacks — each package as the check found it, and Verify Now. Never a
 /// silent pass: "not checked yet" until a check says otherwise.
 struct ComputeAnalysesSection: View {
@@ -51,7 +51,7 @@ struct ComputeAnalysesSection: View {
                 }
                 Spacer()
                 Button("Get Ready for Analyses…") {
-                    // The sheet is Spec Viewer's: the main window shows it.
+                    // The sheet is Remote Analysis's: the main window shows it.
                     appState.appWindows?.showMain()
                     appState.navigateTo(.remoteAnalysis)
                     appState.remoteAnalysis.getReadyPresented = true

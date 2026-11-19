@@ -46,14 +46,14 @@ final class SpecViewerToolsTests: XCTestCase {
     /// Plan 59 3.6 (Q8): live, a valid `panel` with a bad `fluxUnit` failed,
     /// and the panel had changed. Every argument is checked, then all apply —
     /// on Remote Analysis's twin, whose panes they are since plan 69 (D3).
-    /// Spec Viewer's own refuses a pane as an argument it does not take —
-    /// changed by plan 69 phase 7: it named the twin while the one
-    /// implementation knew the panes; now the twin's alone do.
+    /// Spec Viewer's own refuses a pane as an argument it does not take, as
+    /// the router refuses any, saying where to look — changed by plan 69
+    /// phase 7: it named the twin while the one implementation knew the panes.
     func testSetViewAppliesAllOrNothing() async throws {
         let state = try await opened()
-        let onViewer = try await call(state, "set_spec_view", #"{"panel":"analyses"}"#)
+        let onViewer = await RoutedCall.call(state, "set_spec_view", #"{"panel":"analyses"}"#)
         XCTAssertFalse(onViewer.ok)
-        XCTAssertTrue(onViewer.text.contains("takes no `panel`"), onViewer.text)
+        XCTAssertTrue(onViewer.text.contains(#"unknown argument(s) ["panel"] (list_apps says which tool takes what)"#), onViewer.text)
         _ = await state.analysisWorkspace.open(folder.appendingPathComponent("star.csv"))
         let viewer = state.analysisWorkspace
         XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum)

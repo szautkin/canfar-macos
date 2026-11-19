@@ -141,7 +141,7 @@ final class SourceFactsTests: XCTestCase {
             switch SourceKey.resolve(key, among: candidates) {
             case .success(let found): XCTAssertEqual(found.id, expected, "“\(key)”")
             case .failure(let problem):
-                XCTAssertNil(expected, "“\(key)”: \(problem.english)")
+                XCTAssertNil(expected, "“\(key)”: \(problem.english(in: "Spec Viewer"))")
                 XCTAssertEqual(problem, .none(key))
             }
         }
@@ -152,8 +152,10 @@ final class SourceFactsTests: XCTestCase {
             guard case .failure(let problem) = SourceKey.resolve(key, among: candidates),
                   case .ambiguous(_, let matches) = problem else { return XCTFail("“\(key)” names two") }
             XCTAssertEqual(matches.map(\.id), [ids[0], ids[1]])
-            XCTAssertTrue(problem.english.contains("Betelgeuse · 2012-09-26 (id 1A2B3C4D)"), problem.english)
-            XCTAssertTrue(problem.english.contains("Betelgeuse · 2013-01-02 (id 1A2B9999)"), problem.english)
+            let said = problem.english(in: "Remote Analysis")
+            XCTAssertTrue(said.contains("Betelgeuse · 2012-09-26 (id 1A2B3C4D)"), said)
+            XCTAssertTrue(said.contains("Betelgeuse · 2013-01-02 (id 1A2B9999)"), said)
+            XCTAssertTrue(said.contains("sources open in Remote Analysis"), "the screen it was asked of (QA 2026-11-18): \(said)")
         }
     }
 }

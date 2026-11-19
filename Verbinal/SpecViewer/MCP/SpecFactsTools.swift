@@ -66,7 +66,7 @@ enum SetSpectrumFactsTool {
 
     static let definition = AIToolDefinition.withStaticSchema(
             name: name,
-            description: "Say of a Spec Viewer source what its file does not say, or says otherwise — as the Source pane's menus do: `medium` (air or vacuum), `spectralUnit` (the unit its axis is in, when Verbinal guessed it), `frame` (the frame its axis is already in), `magnitudes` (a photometry table's: AB). Each given back to the file's with \"file\". What you say is yours, the assistant's: shown as an assistant said it, with the robot — never as the person's — kept with the project, sent with every run and part of its cache key, so a run on it is never taken for one on what the file said. Answers the view (`sources[].facts`: each fact's value, whose it is — read, taken, said or overridden — and `by`, who said it: person or assistant). Live-applied; no proposal.",
+            description: "Say of a Spec Viewer source what its file does not say, or says otherwise — as the Source pane's menus do: `medium` (air or vacuum), `spectralUnit` (the unit its axis is in, when Verbinal guessed it), `frame` (the frame its axis is already in), `magnitudes` (a photometry table's: AB). Each given back to the file's with \"file\". What you say is yours, the assistant's: shown as an assistant said it, with the robot — never as the person's. It never changes the file, and goes with it into a project (add_to_project `source`), where every run on it is sent it and says it. Answers the view (`sources[].facts`: each fact's value, whose it is — read, taken, said or overridden — and `by`, who said it: person or assistant). Live-applied; no proposal.",
             schema: #"""
             {
               "type": "object",

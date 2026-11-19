@@ -27,8 +27,8 @@ and, for a slow or failed reply, its `logToken`. For every run, give its id.
      `add_to_project` takes `source`, `run` and `product`.
    - `get_analysis_view` says `panel` and `analysesPart` at the top of its answer, beside the view, not
      inside `display`.
-   - `set_spec_view`, `set_analysis_view` and `open_spectrum` refuse an argument they do not take,
-     naming it, and change nothing.
+   - Every tool refuses an argument it does not take, as it has since plan 30, now saying where to look:
+     `unknown argument(s) ["panel"] (list_apps says which tool takes what); it takes […]`.
 
 ## A — The tools by tile
 
@@ -68,7 +68,8 @@ Open 16293-2422 in Remote Analysis and close every file in Spec Viewer first.
 |---|---|
 | D1 | `get_analysis_view`: `panel` and `analysesPart` at the top of the answer, `display` without them. `get_spec_view` has neither anywhere. |
 | D2 | `set_analysis_view` with `panel: "analyses"`, `analysesPart: "runs"` and `spectralUnit: "GHz"` changes all three, and its answer says them. With a bad `fluxUnit` added, it changes none of them (all or nothing). |
-| D3 | `set_analysis_view` with a misspelt argument (`"spectralunit"`) is refused, naming it, and nothing changes. `set_spec_view` with `panel` is refused as an argument it does not take. |
+| D3 | `set_analysis_view` with a misspelt argument (`"spectralunit"`) is refused, naming it, and nothing changes. `set_spec_view` with `panel` is refused the same way, the refusal saying "list_apps says which tool takes what". |
+| D6 | A key two sources share, asked of Remote Analysis (`set_analysis_view` `source` a title two epochs share): refused, naming both and "sources open in Remote Analysis", never Spec Viewer. |
 | D4 | With no project open, `set_analysis_view` `panel: "project"` is refused: "No project is open". |
 | D5 | Refusals name their screen and its tools: `set_analysis_view` `velocityFrom` on a source with no line mark says to mark it with `annotate_analysis_spectrum`; `get_analysis_spectrum` with nothing open in Remote Analysis says "No spectrum is open in Remote Analysis". |
 
@@ -99,8 +100,8 @@ Handout 71's cases not run yet, and its D8 and D9 (as its part G), run on this b
 
 - **B6:** `open_spectrum run:` is refused now; `add_to_project run:` is its case (B3 here).
 - **C1:** `get_analysis_view`'s `panel` and `analysesPart` are at the top of its answer (D1 here).
-- **E1:** `set_spec_view` with `panel` is refused as an argument it does not take, and no longer names
-  `set_analysis_view`.
+- **E1:** `set_spec_view` with `panel` is refused as an argument it does not take, pointing at list_apps;
+  it does not name `set_analysis_view`.
 
 ## Report
 

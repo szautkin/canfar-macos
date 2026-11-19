@@ -25,7 +25,7 @@ struct ExportAnalysisRunTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "export_analysis_run",
-        description: "Export a run of the open Spec Viewer project (list_analysis_runs) as the result's Export sheet does. `what`: \"figure\" (the default — the data, the fitted model and the residuals on an annotated plate with the run's provenance and values, in the style last chosen in that sheet; `format` png or pdf, `scale` the PNG's multiplier 1–4, default 2; `dark`, `annotate` override the style) or \"values\" (each value with its σ and unit; `format` ecsv — with the run's provenance in its header — or csv). `to`: \"project\" (the default — the run's project, `products/<run>_figure.png` or `_values.ecsv`, in the person's CANFAR storage when the project is there) or \"mac\" (the person's Downloads). Proposal-gated; its kind is where it writes — adding to storage, or files on this Mac. Once applied, the answer's `file` says where it is.",
+        description: "Export a run of the project open in Remote Analysis (list_analysis_runs) as the result's Export sheet does. `what`: \"figure\" (the default — the data, the fitted model and the residuals on an annotated plate with the run's provenance and values, in the style last chosen in that sheet; `format` png or pdf, `scale` the PNG's multiplier 1–4, default 2; `dark`, `annotate` override the style) or \"values\" (each value with its σ and unit; `format` ecsv — with the run's provenance in its header — or csv). `to`: \"project\" (the default — the run's project, `products/<run>_figure.png` or `_values.ecsv`, in the person's CANFAR storage when the project is there) or \"mac\" (the person's Downloads). Proposal-gated; its kind is where it writes — adding to storage, or files on this Mac. Once applied, the answer's `file` says where it is.",
         schema: #"""
         {
           "type": "object",
@@ -96,7 +96,7 @@ struct ExportAnalysisTableTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "export_analysis_table",
-        description: "Every finished run of one analysis in the open Spec Viewer project, one row each, oldest first (a failed run has no values to write) — the run, when it finished, its sources and band, every value it ran with, then each value with its σ and unit (`centre_1`, `centre_1_sigma`, `centre_1_unit`…) — as Export All Runs writes them: to compare lines or epochs. `format` ecsv (the default) or csv. `to`: \"project\" (the default — `products/<analysis>_runs.ecsv` in the project, in the person's CANFAR storage when it is there) or \"mac\" (Downloads). Proposal-gated; its kind is where it writes. Once applied, the answer's `file` says where it is.",
+        description: "Every finished run of one analysis in the project open in Remote Analysis, one row each, oldest first (a failed run has no values to write) — the run, when it finished, its sources and band, every value it ran with, then each value with its σ and unit (`centre_1`, `centre_1_sigma`, `centre_1_unit`…) — as Export All Runs writes them: to compare lines or epochs. `format` ecsv (the default) or csv. `to`: \"project\" (the default — `products/<analysis>_runs.ecsv` in the project, in the person's CANFAR storage when it is there) or \"mac\" (Downloads). Proposal-gated; its kind is where it writes. Once applied, the answer's `file` says where it is.",
         schema: #"""
         {
           "type": "object",
@@ -140,7 +140,7 @@ struct DeleteAnalysisRunTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "delete_analysis_run",
-        description: "Delete a run of the open Spec Viewer project (list_analysis_runs): its line in the runs table, its folder (`runs/<id>/`: request, spectrum, result, record) and its products (`products/<id>_*`, the recipe's and those exported from it) — from the person's CANFAR storage, or this Mac, wherever the project is. It cannot be undone. Proposal-gated; its kind is a removal from where it is, which waits for the person unless they allow it.",
+        description: "Delete a run of the project open in Remote Analysis (list_analysis_runs): its line in the runs table, its folder (`runs/<id>/`: request, spectrum, result, record) and its products (`products/<id>_*`, the recipe's and those exported from it) — from the person's CANFAR storage, or this Mac, wherever the project is. It cannot be undone. Proposal-gated; its kind is a removal from where it is, which waits for the person unless they allow it.",
         schema: #"""
         {
           "type": "object",

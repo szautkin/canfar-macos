@@ -52,8 +52,8 @@ extension SpecProjectStore {
         for gone in deletion.places {
             let place = try place(gone.place)
             let what = gone.place == .storage
-                ? "the Spec Viewer project “\(deletion.title)” and its runs, in your CANFAR storage at \(StorageProjectPlace.folder)/\(gone.name)"
-                : "the Spec Viewer project “\(deletion.title)” and its runs, on this Mac"
+                ? "the project “\(deletion.title)” and its runs, in your CANFAR storage at \(StorageProjectPlace.folder)/\(gone.name)"
+                : "the project “\(deletion.title)” and its runs, on this Mac"
             try await changes.run("delete_project", what) { try await place.remove(gone.name) }
             forget(gone)
         }

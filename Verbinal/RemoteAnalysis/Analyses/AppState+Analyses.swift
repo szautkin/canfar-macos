@@ -15,7 +15,7 @@ final class Analyses {
     let runner: AnalysisRunner
     let canfar: CanfarEngine
     let environment: ComputeEnvironment
-    /// Spec Viewer's Inspector: what the person chose and ran (plan 55 2.6).
+    /// Remote Analysis's Inspector: what the person chose and ran (plan 55 2.6).
     let inspector = AnalysisInspectorModel()
     /// Keeps a run that failed in the open project, marked (plan 59 2.6).
     var keepFailed: (@MainActor (SpecProject.Run) async -> Void)?
@@ -76,7 +76,7 @@ final class Analyses {
 /// What the analyses need of the app: Remote Compute, the person's
 /// storage, the viewer's spectra and the open project.
 extension AppState {
-    /// The image Spec Viewer's CANFAR analyses run on now: the live session's,
+    /// The image the CANFAR analyses run on now: the live session's,
     /// which it keeps until stopped, else the one chosen in Settings — what
     /// readiness is said about, and what a check checks (seen live,
     /// 2026-11-10: Settings named openscience, the session ran
@@ -99,7 +99,7 @@ extension AppState {
             username: { [weak self] in self?.username ?? "" },
             workplace: { [weak self] in self?.analysisWorkplace ?? .mac },
             sources: { [weak self] input, kind in
-                guard let self else { throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Spec Viewer.") }
+                guard let self else { throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Remote Analysis.") }
                 return try await self.analysisSource(input, kind)
             },
             products: { [weak self] path, data in
@@ -130,11 +130,11 @@ extension AppState {
         return .storage("\(StorageProjectPlace.folder)/\(open.entry.name)")
     }
 
-    /// A run's source of `kind`, as Spec Viewer has it open (plan 55 2.10):
+    /// A run's source of `kind`, as Remote Analysis has it open (plan 55 2.10):
     /// a spectrum as it reads it, photometry, or an image's file and where
     /// else it is — the person's storage, or CADC's archive by DataLink.
     func analysisSource(_ input: AnalysisInput, _ kind: AnalysisDescriptor.DataKind) async throws -> CanfarEngine.Source {
-        let notOpen = AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Spec Viewer.")
+        let notOpen = AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is not open in Remote Analysis.")
         switch kind {
         case .spectrum:
             guard let spectrum = analysisSpectrum(input) else { throw notOpen }

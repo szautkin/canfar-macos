@@ -89,7 +89,7 @@ struct AnalysisSetup: Equatable {
 }
 
 extension AppState {
-    /// A source open in Spec Viewer, of any kind, as a run takes it.
+    /// A source open in Remote Analysis, of any kind, as a run takes it.
     struct OpenSource: Identifiable, Equatable {
         let id: UUID
         let identity: String
@@ -108,7 +108,7 @@ extension AppState {
         var said: String { detail.isEmpty ? title : "\(title) · \(detail)" }
     }
 
-    /// The sources of `kind` open in Spec Viewer, in the list's order.
+    /// The sources of `kind` open in Remote Analysis, in the list's order.
     static func openSources(of kind: AnalysisDescriptor.DataKind, in viewer: SpecViewerModel) -> [OpenSource] {
         switch kind {
         case .spectrum: viewer.sources.map {
@@ -165,7 +165,7 @@ extension AppState {
             said += " \(names) \(holding.count == 1 ? "holds" : "hold") this source: open_project opens it."
         }
         // With addOpen: a new project starts empty, and what is open would close (plan 67 4b decision 1).
-        return said + " create_project with addOpen true makes one holding what is open; in Spec Viewer, the person chooses New Project… or Open Project…."
+        return said + " create_project with addOpen true makes one holding what is open; in Remote Analysis, the person chooses New Project… or Open Project…."
     }
 
     /// The SHA-256 of a source's file, read off the main actor: what makes

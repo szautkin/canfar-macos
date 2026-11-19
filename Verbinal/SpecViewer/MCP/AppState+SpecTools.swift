@@ -33,12 +33,9 @@ extension AppState {
         agentsService.activityStore.append(.live(kind: tool, summary: summary, origin: .external(clientID: tool)))
     }
 
-    func makeOpenSpectrumTool() -> LiveViewTool<NamedArgs<SpecViewerTools.OpenArgs>, SpecViewSnapshot> {
+    func makeOpenSpectrumTool() -> LiveViewTool<SpecViewerTools.OpenArgs, SpecViewSnapshot> {
         let store = researchModel.observationStore
-        return SpecViewerTools.open { [weak self] named, definition in
-            // An argument it does not take — `addToProject`, `run`, before plan 69 — refused, never ignored.
-            if let refused = named.refusal(by: definition) { return .failure(refused) }
-            let args = named.args
+        return SpecViewerTools.open { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
             if let viewer = args.fromViewer { return await self.openSpectrum(fromViewer: viewer, mark: args.mark) }
             if args.mark != nil { return .failure(.invalidArgument("`mark` is a cube's: give fromViewer \"cube\" with it")) }
@@ -161,7 +158,7 @@ extension AppState {
         makeGetView(SpecViewerTools.getDefinition) { $0.snapshot(of: $0.specScreen) }
     }
 
-    func makeSetSpecViewTool() -> LiveViewTool<NamedArgs<SpecViewerTools.SetArgs>, SpecViewSnapshot> {
+    func makeSetSpecViewTool() -> LiveViewTool<SpecViewerTools.SetArgs, SpecViewSnapshot> {
         makeSetView(SpecViewerTools.setDefinition, { $0.specScreen }, view: { $0 }, answer: { $0.snapshot(of: $1) })
     }
 
@@ -180,21 +177,20 @@ extension AppState {
     /// A view tool of `screen`'s: it steers it as the person does (plan 69: twins, one
     /// implementation). `view`: what of its arguments the workspace takes; `more`: what
     /// its screen has beyond the workspace, checked before anything changes — why not, or
-    /// nil; `answer`: what it answers. An argument its schema does not have is refused.
+    /// nil; `answer`: what it answers. (An argument its schema does not have the router refuses, first.)
     func makeSetView<Args: Decodable & Sendable, Answer: Encodable & Sendable>(
         _ definition: AIToolDefinition, _ screen: @escaping @MainActor (AppState) -> WorkspaceScreen,
         view: @escaping @Sendable (Args) -> SpecViewerTools.SetArgs,
         more: @escaping @MainActor (AppState, Args, inout ScreenChange) -> String? = { _, _, _ in nil },
         answer: @escaping @MainActor (AppState, WorkspaceScreen) -> Answer
-    ) -> LiveViewTool<NamedArgs<Args>, Answer> {
-        LiveViewTool(definition: definition) { [weak self] named in
+    ) -> LiveViewTool<Args, Answer> {
+        LiveViewTool(definition: definition) { [weak self] called in
             guard let self else { return .failure(.backendError("App state unavailable")) }
-            if let refused = named.refusal(by: definition) { return .failure(refused) }
-            let args = view(named.args)
+            let args = view(called)
             let (problem, steered): (String?, WorkspaceScreen) = await MainActor.run {
                 let steered = screen(self)
                 var extra = ScreenChange()
-                if let problem = more(self, named.args, &extra) { return (problem, steered) }
+                if let problem = more(self, called, &extra) { return (problem, steered) }
                 if let problem = self.applyView(args, on: steered, more: extra) { return (problem, steered) }
                 if args.reveal == true { self.navigateTo(steered.mode) }
                 self.logSpec(definition.name, "Changed \(steered.name)'s view")

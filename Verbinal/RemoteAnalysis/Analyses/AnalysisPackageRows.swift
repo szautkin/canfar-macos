@@ -40,7 +40,7 @@ struct AnalysisPackageRows: View {
                     .disabled(appState.username.isEmpty)
                     .pointable("aiCompute.analyses.code.showInStorage")
                     Button("Show Code…") {
-                        // The sheet is Spec Viewer's: the main window shows it.
+                        // The sheet is Remote Analysis's: the main window shows it.
                         guard let analysis = appState.analyses.runner.catalog.analyses(.canfar).first?.id else { return }
                         appState.appWindows?.showMain()
                         appState.navigateTo(.remoteAnalysis)

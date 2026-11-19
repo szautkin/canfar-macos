@@ -1,0 +1,114 @@
+Remote Analysis as its own tile — for the dev team
+Handout 71, build 1f656cf7 (server 1.4.2), 18 Nov 2026.
+Session F0FF2783. Project 16293-2422. Nothing of the person's was deleted.
+
+The pass of 17 Nov is closed on this build. An alone window that holds no
+channels (baseline, exclude 300–310 on Betelgeuse) comes back as
+invalidArgument, the text starting "exclude: None of the windows (300–310)…",
+and the activity bar stays Idle (logToken 488). It is no longer a failed job
+and no longer a backendError. Only that one recipe refusal was run again.
+
+Two things the assistant is told are still wrong.
+
+1. A key that names more than one source, asked of Remote Analysis, says
+   Spec Viewer.
+
+   set_analysis_view source "Betelgeuse" (logToken 429):
+   “Betelgeuse” names 3 sources open in Spec Viewer: Betelgeuse · ECSV
+   table · 2012-09-26 (id 329918C9); Betelgeuse · Subtracted · 2012-09-26
+   (id 6E20C4CD); Betelgeuse · UnNormalized · 2012-09-26 (id 77EA8056).
+   Give its id
+
+   The miss is the other branch. A key that names nothing already says
+   Remote Analysis and names get_analysis_view (logToken 426, and the same
+   sentence from check_analysis, logToken 477).
+
+   SpecViewerModel.source(named:) (SpecWorkspace/Models/SpecSourceKeys.swift)
+   uses names.screen for "none" and then throws SourceKey.Problem.english
+   for "ambiguous". That sentence is fixed text,
+   "open in Spec Viewer" (shared/.../Spectral/SourceKey.swift). Remote
+   Analysis's workspace already carries Names(screen: "Remote Analysis",
+   viewTool: "get_analysis_view"). The ambiguous sentence should use that
+   the way the none sentence does. The same throw is what check_analysis
+   and the analysis tools hit, since they resolve a key through the same
+   function.
+
+2. set_spec_view with panel does not say what the handout or the test asks.
+
+   Handout E1: the refusal names set_analysis_view.
+   SpecViewerToolsTests.testSetViewAppliesAllOrNothing: the text contains
+   "takes no `panel`". Its comment says phase 7 stopped naming the twin,
+   and that the twin's tools are the ones that take the panes.
+
+   What the assistant got (logTokens 475 and 480) is neither. The schema
+   answers first, because set_spec_view has additionalProperties false:
+
+   set_spec_view: unknown argument(s) ["panel"]; it takes [autoFlux, band,
+   …]. The list is cut off in the log as well ("(truncated)").
+
+   NamedArgs.refusal would have said "set_spec_view takes no `panel`:
+   list_apps says which screen's tools take what". That is the sentence
+   the test looks for, and it never runs for an assistant. list_apps is
+   how an assistant is meant to find set_analysis_view; the schema error
+   does not say that. Whichever sentence you want — the handout's, which
+   names the twin, or the test's — the schema refusal has to be that
+   sentence, or additionalProperties has to let NamedArgs answer.
+
+One description is stale, and the calls behind it are not.
+
+check_analysis still tells the assistant that a remedy's calls are
+set_spectrum_facts and set_spec_view, then the analysis tool
+(RemoteAnalysis/MCP/AnalysisTools.swift, the tool's description).
+AnalysisRemedies.calls builds the fact call with
+AnalysisViewTools.setFacts, which is set_analysis_source_facts. E3 was
+not run, so a live remedy was not read back. The description is what an
+assistant reads before it tries one. The comment above calls() still
+says set_spectrum_facts too.
+
+Left as they are. Not for a fix unless you want the handout's words.
+
+- A fact an assistant sets, when it differs from the file, is origin
+  overridden, by assistant. The file's own value stays origin read.
+  set_spectrum_facts' description still lists "said" as an origin. The
+  project copy of the STIS x1d, after medium air, was overridden; saying
+  vacuum of a file that already reads vacuum did not become a said fact.
+- create_project's proposal summary already says "with what is open in
+  Remote Analysis" (SpecProjectTools). Its tool description still says
+  the project holds what is open in Spec Viewer. E5 was not run.
+- Several analysis-tool descriptions still say "the open Spec Viewer
+  project" and "as Spec Viewer reads it" (list_analyses, list_analysis_runs,
+  get_analysis_run, the run's own text). The runs themselves are the
+  project's. Not reworded here; they were not wrong in a result.
+- Add to Project cannot be pressed by select_ui or open_ui: a menu waits
+  for the person. add_to_project, with follow-agent-activity on, leaves
+  Spec Viewer and shows the bar "An assistant added …" with Remove from
+  Project and OK. open_spectrum addToProject stays on Spec Viewer and the
+  button becomes spec.inProject ("In “16293-2422”"). open_ui refuses that
+  button. The first look at the menu, while storage was still loading,
+  was one item "Open Project with It" and "New Project with It…", not
+  the project names. Not opened again after storage was ready. A later
+  capture showed a chevron on that item.
+- The Addons tile is drawn, dashed, and is not in list_ui_targets.
+- The third tile row is clipped in an 877-point window. Resizing is the
+  person's (A2), not run.
+- The Go menu is the Mac menu bar. list_ui_targets does not see it, so
+  "Remote Analysis after Storage, no shortcut" was not read.
+
+Still the person's, not run: A2 the window width, A3 and B2 sign-out
+(the tile and the tools lock, and a run started while signed in finishes
+or stops), C3 the Delete… confirmation, C6 dropping a file on the tile,
+G2 the Mac in French.
+
+Not run, so not a result: B4 making and removing a project, C2 Add
+Source from the Mac, Research and Storage, C5 opening one product twice,
+D1 opening a member from Research, Storage, Search, FITS and the Cube
+Viewer, D2 close_spectrum leaving the project source, E2 the two images
+of one file, E3 a fact remedy's calls, E5 the addOpen proposal, F4's
+mixed-frame order on screen and its C3, C4 and C6, G1 a topocentric
+spectrum with a site. The handout 70 search still stands for G1: nothing
+in the files tried has no alreadyCorrected and a frame other than
+observed (taken). SPIRou Gl251 and its baseline product are still in
+16293-2422 from that search.
+
+No new runs. The two that were asked for reused 20261117-143042-21cb
+and 20261117-144004-a25f.

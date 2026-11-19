@@ -7,7 +7,7 @@
 import SwiftUI
 import VerbinalKit
 
-/// Spec Viewer's CANFAR chip (plan 55 2.4): where the compute environment
+/// Remote Analysis's CANFAR chip (plan 55 2.4): where the compute environment
 /// stands for its CANFAR analyses, in a word, the same state as Settings ▸
 /// AI Compute ▸ Analyses; a click opens Get Ready for Analyses. Signed out,
 /// it is not there: CANFAR is not advertised to someone who cannot use it

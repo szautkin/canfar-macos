@@ -159,6 +159,11 @@ final class SourceKeyToolsTests: XCTestCase {
         for id in [ids.starA, ids.starB] {
             XCTAssertTrue(set.text.contains(String(id.uuidString.prefix(8))), "names each: \(set.text)")
         }
+        // Asked of Remote Analysis, it says Remote Analysis (QA, 2026-11-18: it said Spec Viewer).
+        let onAnalysis = try await call(state, "set_analysis_view", ["source": .string("STAR.csv")])
+        XCTAssertFalse(onAnalysis.ok)
+        XCTAssertTrue(onAnalysis.text.contains("sources open in Remote Analysis"), onAnalysis.text)
+        XCTAssertFalse(onAnalysis.text.contains("Spec Viewer"), onAnalysis.text)
         XCTAssertThrowsError(try state.analysisSources(SpectrumAnalyses.normalizeContinuum, ["source": .string("star.csv")])) {
             XCTAssertTrue("\($0)".contains(String(inAnalysis.starB.uuidString.prefix(8))), "\($0)")
         }

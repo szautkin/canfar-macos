@@ -25,7 +25,8 @@ final class EveryScreenNamedTests: XCTestCase {
 
     /// Hand tags each place must show, by its stable id.
     private static let expected: [String: [String]] = [
-        "landing": ["home.search", "home.portal", "home.fitsViewer", "agent.pending", "activity.bar"],
+        "landing": ["home.search", "home.portal", "home.fitsViewer", "home.remoteAnalysis", "home.specViewer", "home.addons",
+                    "agent.pending", "activity.bar"],
         "search": ["search.tabs", "search.observation", "search.spatial", "search.target", "search.temporal",
                    "search.spectral", "search.dataTrain", "search.run", "search.reset"],
         "search.results": ["results.export", "results.columns", "results.rowsPerPage", "results.header", "results.filters"],

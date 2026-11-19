@@ -169,7 +169,7 @@ extension AppState {
             // In the unit shown; on a velocity axis, sent in the spectrum's own (plan 64 D6).
             guard case .array(let edges) = given, edges.count == 2, let a = Self.number(edges[0]), let b = Self.number(edges[1]),
                   let range = viewer.inRunUnit(min(a, b)...max(a, b)), let unit = viewer.runSpectralUnit else {
-                throw .invalidArgument("band is [from, to] in the spectral unit Spec Viewer shows.")
+                throw .invalidArgument("band is [from, to] in the spectral unit Remote Analysis shows.")
             }
 
             band = AnalysisBand(lower: range.lowerBound, upper: range.upperBound, unit: unit.machine)

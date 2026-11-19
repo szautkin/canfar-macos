@@ -145,7 +145,10 @@ public enum ToolInputSchema {
         }
         guard unknown.isEmpty else {
             let at = path.isEmpty ? "" : " in `\(path)`"
-            return .refused("unknown argument(s)\(at) \(unknown.sorted()); it takes \(Array(props.keys).sorted())")
+            // A tool's own argument moved to another tool (plan 69: Spec Viewer's panes to Remote Analysis's
+            // twin): the way to it first, before a long list a log cuts short.
+            let way = path.isEmpty ? " (list_apps says which tool takes what)" : ""
+            return .refused("unknown argument(s)\(at) \(unknown.sorted())\(way); it takes \(Array(props.keys).sorted())")
         }
         return .value(.object(canonical), changed: changed)
     }

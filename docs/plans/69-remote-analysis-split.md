@@ -557,7 +557,9 @@ handout.
   - **An argument a set tool's schema does not have is refused** (`NamedArgs`), as a value it does not
     have is, rather than doing the rest. So `set_spec_view` refuses `panel` as an argument it does not
     take, and no longer names its twin: naming it was the coupling this phase removed. The phase 5
-    test of that wording changed, marked.
+    test of that wording changed, marked. *(Corrected 2026-11-18: the router refuses such an argument
+    for every tool already (plan 30 S), before the tool runs, so `NamedArgs` never answered an
+    assistant. It is gone; see the QA report's status below.)*
   - **Refusals name their screen and its tools:** "No spectrum is open in Remote Analysis", "mark the
     line first (annotate_analysis_spectrum)", "a velocity axis (get_analysis_view's velocityAxes)".
   - **`get_current_view`** lists the modes from `AppMode`, so Remote Analysis, Remote Compute and
@@ -598,7 +600,7 @@ handout.
     - Phase 5's French said "Spec Viewer" for the Visionneuse Spec in two places: corrected.
   - **`open_spectrum` refuses an argument it does not take** (`NamedArgs`, as the set tools do). An
     assistant that still sends `addToProject` is told so, rather than told it opened, with nothing
-    added.
+    added. *(Corrected 2026-11-18: the router's refusal, as above.)*
   - **The boundary list is empty:** no viewer file names an analysis or a project. The last two words
     were in Spec Viewer's tool descriptions; they are reworded.
   - **READMEs:** Spec Viewer's, Remote Analysis's and the workspace's say where each tool and piece is.
@@ -638,3 +640,27 @@ handout.
     `mainWindowMinimum`): Home's is two tiles' width, 460 points; every other screen keeps 900, and
     leaving a narrow Home widens the window to it. A real window was driven through it: 460 on Home,
     900 on Search.
+- **2026-11-18, handout 71's report** (`qa-remote-analysis-2026-11-18.txt`, run on the phase 5 build):
+  - **An ambiguous key on Remote Analysis said Spec Viewer.** The kit's `SourceKey.Problem.english` was
+    fixed text. It is now `english(in:)` the screen, and the workspace passes its own, as it already did
+    for a key that names nothing. `SourceKeyToolsTests` holds the twin's sentence.
+  - **`set_spec_view` with `panel` answered with the router's schema refusal, not `NamedArgs`.** The
+    router refuses an argument a tool's schema lacks, for every tool (plan 30 S), before the tool
+    runs. `NamedArgs` repeated that, and never answered an assistant: it is removed.
+    - The router's sentence now says where to look, right after the name and before the long list a
+      log cuts: `unknown argument(s) ["panel"] (list_apps says which tool takes what); it takes […]`.
+    - The three refusal tests call through the router (`RoutedCall`), as an assistant's call goes.
+  - **Descriptions and texts that still gave the projects and analyses to Spec Viewer:**
+    - `check_analysis`'s remedies are `set_analysis_source_facts`, then the analysis;
+    - `create_project`, `list_projects`, `open_project`, `close_project`, the copy and removal tools,
+      `list_analyses`, `list_analysis_runs`, `get_analysis_run`, the export and delete tools,
+      `get_analysis_code` and `set_analysis_form` say Remote Analysis;
+    - so do a run's refusals ("not open in Remote Analysis", "the unit Remote Analysis shows"), the
+      change log's project entries, and the comments.
+    - `set_spectrum_facts` says a fact goes with the file into a project, rather than that it is kept
+      with one.
+  - **The Addons tile is named for hints** (`home.addons`); `EveryScreenNamedTests` holds it with
+    Remote Analysis's and Spec Viewer's tiles.
+  - Left as the report says: Add to Project's menu waits for the person, as any menu does
+    (`add_to_project` is its twin); the Go menu is the Mac's menu bar; and the clipped third row was
+    the old layout.

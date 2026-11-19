@@ -324,7 +324,7 @@ struct AnalysisResultView: View {
         }
     }
 
-    /// A product: its name, opened in Spec Viewer when it holds spectra
+    /// A product: its name, opened as a source of the project when it holds spectra
     /// (plan 66 piece 0), saved as a copy where the person chooses, or
     /// shown where it is kept.
     private func product(_ key: String, _ path: String) -> some View {

@@ -288,10 +288,10 @@ final class SpecProjectMembershipTests: XCTestCase {
         XCTAssertTrue(looked.ok, looked.text)
         XCTAssertEqual(model.sources.count, 1, "opened in Spec Viewer, to look at")
         XCTAssertEqual(try members(session), [], "nothing goes in unasked")
-        // open_spectrum's `addToProject` is gone (phase 7): refused, naming it, never quietly ignored.
-        let stale = try await call(state, "open_spectrum", #"{\#(args),"addToProject":true}"#)
+        // open_spectrum's `addToProject` is gone (phase 7): the router refuses it, naming it, never quietly ignored.
+        let stale = await RoutedCall.call(state, "open_spectrum", #"{\#(args),"addToProject":true}"#)
         XCTAssertFalse(stale.ok)
-        XCTAssertTrue(stale.text.contains("takes no `addToProject`"), stale.text)
+        XCTAssertTrue(stale.text.contains(#"unknown argument(s) ["addToProject"]"#), stale.text)
         XCTAssertEqual(try members(session), [])
 
         let said = try await call(state, "set_spectrum_facts", #"{"source":"\#(spectrum.lastPathComponent)","medium":"air"}"#)

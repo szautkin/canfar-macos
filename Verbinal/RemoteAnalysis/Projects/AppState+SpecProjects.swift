@@ -7,7 +7,7 @@
 import Foundation
 import VerbinalKit
 
-/// What Spec Viewer's projects need of the app (plan 55 tier 1.3): the
+/// What Remote Analysis's projects need of the app (plan 55 tier 1.3): the
 /// person's storage when they are signed in, and where a project's file is
 /// on this Mac — fetched from storage, found in Research, or the person's
 /// own file, by its bookmark.

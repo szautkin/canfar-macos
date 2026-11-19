@@ -109,7 +109,7 @@ enum ChangeCatalog {
         }
     }
 
-    /// A Spec Viewer project (plan 55 tier 1.3): by where it is written.
+    /// A Remote Analysis project (plan 55 tier 1.3): by where it is written.
     private static func placeKind(of payload: Data) -> ChangeKind? {
         struct Made: Decodable { let place: String }
         switch (try? JSONDecoder().decode(Made.self, from: payload))?.place {

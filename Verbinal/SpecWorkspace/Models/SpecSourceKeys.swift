@@ -46,7 +46,7 @@ extension SpecViewerModel {
         case .failure(.none):
             throw .unknownTarget("No source “\(key)” is open in \(names.screen): \(names.viewTool) lists them")
         case .failure(let problem):
-            throw .invalidArgument(problem.english)
+            throw .invalidArgument(problem.english(in: names.screen))
         case .success(let found):
             guard let kind = kind(of: found.id) else { throw .unknownTarget("No source “\(key)” is open in \(names.screen)") }
             guard kinds.contains(kind) else {

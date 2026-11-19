@@ -87,9 +87,9 @@ final class AnalysisViewTwinsTests: XCTestCase {
         XCTAssertNil(spec.body["panel"])
         XCTAssertNil(spec.body["analysesPart"])
 
-        let typo = try await call(state, "set_analysis_view", #"{"spectralunit":"nm","panel":"analyses"}"#)
+        let typo = await RoutedCall.call(state, "set_analysis_view", #"{"spectralunit":"nm","panel":"analyses"}"#)
         XCTAssertFalse(typo.ok)
-        XCTAssertTrue(typo.text.contains("takes no `spectralunit`"), typo.text)
+        XCTAssertTrue(typo.text.contains(#"unknown argument(s) ["spectralunit"]"#), typo.text)
         XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum, "nothing changed")
 
         let steered = try await call(state, "set_analysis_view", #"{"panel":"analyses","analysesPart":"runs","spectralUnit":"nm"}"#)

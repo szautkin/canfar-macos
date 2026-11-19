@@ -9,7 +9,7 @@ import Foundation
 import MCPCore
 import VerbinalKit
 
-/// A Spec Viewer project (plan 55 tier 1.3): the spectra worked on together
+/// A Remote Analysis project (plan 55 tier 1.3): the spectra worked on together
 /// and how they are shown, kept as `project.json` in its folder — in the
 /// person's CANFAR storage, or on this Mac. Marks are not copied in: they
 /// stay with each file (`MarkStore`, by the identity every device shares),

@@ -9,7 +9,7 @@ import Observation
 import os
 import VerbinalKit
 
-/// Spec Viewer's projects (plan 55 tier 1.3): where they can be kept, which
+/// Remote Analysis's projects (plan 55 tier 1.3, plan 69): where they can be kept, which
 /// there are, the one open, and its saving. CANFAR storage first; on this
 /// Mac when the person is signed out, has no storage, or chooses so — said
 /// once. A project in storage is cached here, so it opens offline and its
@@ -243,8 +243,8 @@ final class SpecProjectStore {
         let named = project
         let file = SpecProjectFile(project: named, rev: 1, device: device.device)
         let place = try place(kind)
-        let what = kind == .storage ? "the Spec Viewer project “\(entry.name)” in your CANFAR storage at \(place.location(entry.name))"
-            : "the Spec Viewer project “\(entry.name)” on this Mac"
+        let what = kind == .storage ? "the project “\(entry.name)” in your CANFAR storage at \(place.location(entry.name))"
+            : "the project “\(entry.name)” on this Mac"
         try await changes.run("create_project", what) { try await place.write(try file.data(), entry.name) }
         if kind == .storage { cache(file, entry, unsent: false) }
         open = Open(entry: entry, project: named, rev: 1, base: kind == .storage ? named : nil)
@@ -469,7 +469,7 @@ final class SpecProjectStore {
         }
         let file = SpecProjectFile(project: project, rev: 1, device: device.device)
         try await changes.run("copy_project_to_storage",
-                              "the Spec Viewer project “\(name)” to your CANFAR storage at \(storagePlace.location(to.name))") {
+                              "the project “\(name)” to your CANFAR storage at \(storagePlace.location(to.name))") {
             try await storagePlace.write(try file.data(), to.name)
         }
         cache(file, to, unsent: false)
@@ -503,7 +503,7 @@ final class SpecProjectStore {
             throw Problem(.refused, String(localized: "“\(name)” on this Mac is not a copy of “\(stored.name)” in your storage: they were made apart. Nothing was removed."), retry: false)
         }
         guard open?.entry != entry else { throw Problem(.refused, String(localized: "“\(name)” is open from this Mac: close it first"), retry: false) }
-        try await changes.run("remove_project_from_mac", "the Spec Viewer project “\(name)” on this Mac") {
+        try await changes.run("remove_project_from_mac", "the project “\(name)” on this Mac") {
             try await macPlace.remove(name)
         }
         await refresh()

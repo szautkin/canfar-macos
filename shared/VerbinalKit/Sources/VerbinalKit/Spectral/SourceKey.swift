@@ -6,7 +6,7 @@
 
 import Foundation
 
-/// How a source open in Spec Viewer is named by a key (plan 59 0.2): the one
+/// How a source open on a screen (Spec Viewer, Remote Analysis) is named by a key (plan 59 0.2): the one
 /// rule every tool follows, so a key one tool takes, every tool takes. In
 /// order, the first that finds any: its exact id; a spectrum's 0-based
 /// index; the start of its id, four characters or more; its identity
@@ -45,12 +45,13 @@ public enum SourceKey {
         case none(String)
         case ambiguous(String, [Candidate])
 
-        public var english: String {
+        /// Why, as a tool says it, of the sources open on `screen` (plan 69: Spec Viewer, Remote Analysis).
+        public func english(in screen: String) -> String {
             switch self {
             case .none(let key):
-                "No source “\(key)” is open in Spec Viewer"
+                "No source “\(key)” is open in \(screen)"
             case .ambiguous(let key, let matches):
-                "“\(key)” names \(matches.count) sources open in Spec Viewer: \(matches.map(\.named).joined(separator: "; ")). Give its id"
+                "“\(key)” names \(matches.count) sources open in \(screen): \(matches.map(\.named).joined(separator: "; ")). Give its id"
             }
         }
     }

@@ -393,7 +393,7 @@ struct GetReadySheet: View {
         }
     }
 
-    /// Closes the sheet on Spec Viewer's Analyses, a ready analysis chosen.
+    /// Closes the sheet on Remote Analysis's Analyses, a ready analysis chosen.
     private func goToAnalyses(_ ready: [AnalysisDescriptor]) {
         let inspector = appState.analyses.inspector
         if inspector.chosen.flatMap({ id in ready.first { $0.id == id } }) == nil {
