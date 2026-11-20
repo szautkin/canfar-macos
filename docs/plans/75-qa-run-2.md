@@ -1,8 +1,7 @@
 # Handout 75 — QA run 2: check the fixes, then run every track of plan 74
 
 **Date:** 2026-11-19
-**Build:** branch `1_4_3` at the commit that answers the first fixes run (FIX-14, FIX-15) or later, built
-and launched by the person.
+**Build:** branch `1_4_3` at `2524e60d` or later, built and launched by the person.
 **Status:** Part 1 ran once (`qa-75-fixes-2026-11-19.txt`); its findings are fixed. Run it again: FIX-1f,
 FIX-3, FIX-9a–c, FIX-12d, FIX-14, FIX-15 changed, and FIX-4f, FIX-6, FIX-11, FIX-12c wait for the person. Record `describe_app`'s
 `buildCommit` and `serverVersion`; a `+` means uncommitted changes, say so. The session log's header keeps
@@ -25,7 +24,7 @@ P's refusals, and nothing of F, C, V, T, K, W, G and Z. What it found is fixed:
 | `628fb263` | A missing argument is named in words, every tool; empty viewers say what opens one; a cone CADC refuses is never sent; one statement per query; a carried-on call is timed from its start; a view change keeps its `why`; an empty name is not resolved; the row cap is stated; the activity banner's button is named for what it does. |
 | `e30d6508` | A note is a Research record's, each record once per call; tags are kept as the Tags field keeps them. |
 | `0e08aee6` | The log's line for a call says its `why` (a view change's was kept on nothing the log showed). |
-| the fixes run's commit | From the first fixes run (`qa-75-fixes-2026-11-19.txt`): a whole number past its range refused; note refusals whole; text marks apart in a figure; the banner's text listed; the cut steppers named; `open_cube` and `open_fits_file` take `file`; a single spectrum says it is not a cube. |
+| `2524e60d` | From the first fixes run (`qa-75-fixes-2026-11-19.txt`): a whole number past its range refused; note refusals whole; text marks apart in a figure; the banner's text listed; the cut steppers named; `open_cube` and `open_fits_file` take `file`; a single spectrum says it is not a cube. |
 | `d57ce7fa` | Spec Viewer's figure is what the plot shows: its zoom, the band selected, every label. |
 | `bf6b7959` | `add_to_project` with `product` or `file` alone says what goes with it; the mark tools take a `vos:`/`caom:` identity. |
 
