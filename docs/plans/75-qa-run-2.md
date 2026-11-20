@@ -1,14 +1,13 @@
 # Handout 75 — QA run 2: check the fixes, then run every track of plan 74
 
 **Date:** 2026-11-19
-**Build:** branch `1_4_3` at `abe727ec` or later, built and launched by the person.
-**Status:** Part 1 ran three times (`qa-75-fixes-2026-11-19.txt`, each later run a "Continued" section):
-every row passes but FIX-12d, whose leaders crossed the words on the third run — fixed after it. To check
-on the next build: FIX-12d; and the person's FIX-4f typing, FIX-10's Tags field, FIX-11 and FIX-12c.
-Part 2 has begun with track A (`qa-74-A-2026-11-18.txt`): 74-A-3, a freeze after Settings ▸ MCP Clients,
-is open — reproduce it once on purpose, as the person asks, and stop if it freezes. Record `describe_app`'s
-`buildCommit` and `serverVersion`; a `+` means uncommitted changes, say so. The session log's header keeps
-the build the session opened on, so read the build from `describe_app`.
+**Build:** branch `1_4_3` at `30c6a54b` or later, built and launched by the person.
+**Status:** where each part stands, and where the next session starts, is the table in §2a: read it first.
+Part 1 passes but FIX-12d (fixed after its third run), FIX-16 (new) and the person's rows. Track A is down
+to three cases. 74-A-3, the freeze after Settings ▸ MCP Clients, did not come back on `eadc802f` (one try);
+it stays on watch (§2a). Record `describe_app`'s `buildCommit` and `serverVersion`; a `+` means uncommitted
+changes, say so. The session log's header keeps the build the session opened on, so read the build from
+`describe_app`.
 **Audience:** the person's QA assistants, connected to Verbinal over MCP ([AGENTS.md](../../AGENTS.md)), one
 session at a time; the person at the Mac for the cases marked **(person)**.
 **Plan:** [plan 74](./74-qa-full-app.md) has every case, its steps and its PASS line, the ground rules (§3),
@@ -30,6 +29,8 @@ P's refusals, and nothing of F, C, V, T, K, W, G and Z. What it found is fixed:
 | `2524e60d` | From the first fixes run (`qa-75-fixes-2026-11-19.txt`): a whole number past its range refused; note refusals whole; text marks apart in a figure; the banner's text listed; the cut steppers named; `open_cube` and `open_fits_file` take `file`; a single spectrum says it is not a cube. |
 | `d57ce7fa` | Spec Viewer's figure is what the plot shows: its zoom, the band selected, every label. |
 | `bf6b7959` | `add_to_project` with `product` or `file` alone says what goes with it; the mark tools take a `vos:`/`caom:` identity. |
+| `eadc802f` | A figure's moved words are placed from the right, so no leader runs through a word (FIX-12d). |
+| `30c6a54b` | A sync's timing names its slowest request; the bar says who asked for the sync (FIX-16, 74-A-4). |
 
 So this run has two jobs, in this order:
 
@@ -43,8 +44,8 @@ So this run has two jobs, in this order:
 
 | Session | What | Time | The person's part | Allocation |
 |---|---|---|---|---|
-| 1 | Part 1, the fixes | 1 h | FIX-11 (a setting), FIX-12 (the Export sheet) | none |
-| 2 | Track A, what is left | 1½ h | A10, A-B6, A-B8 (a setting) | none |
+| 1 | Part 1, what is left (§2a) | ½ h | FIX-4f typed, FIX-10, FIX-11 (a setting), FIX-12c (the Export sheet) | none |
+| 2 | Track A, what is left (§2a) | ½ h | A8's Sync Now, A10, A-B6, A-B8 (a setting) | none |
 | 3 | Track S, what is left | 1½ h | S-B10, S-B11 | none |
 | 4 | Track R, what is left | 1½ h | R-B6, R-B7 (a setting), R-B9 | none |
 | 5 | Track F | 2 h | F-B4 (a large download), F-B8, F-B12 | none |
@@ -79,16 +80,61 @@ So this run has two jobs, in this order:
 1. **Finish the track.** Every case ends PASS, FAIL, PARTIAL, BLOCKED or SKIPPED, with a reason. SKIPPED
    is for a case marked **(person)** when the person is away, an allocation the person did not give, or a
    precondition the plan names; "not started" is not a verdict. If you must stop, say at which case.
-2. **Write the report once, at the end of the session.** To add to it later, append a section headed
-   `Continued <date> <time>`; never rewrite what is there. The first run's R report was rewritten while it
-   was being read.
+2. **Save as you go: the report is where you are.** Before the first case, write the header, or under what
+   is there a heading `Continued <date> <time>` with the build and session. Then append each case's verdict
+   line **as soon as the case ends, before the next case's first call**, and each finding as soon as it is
+   sure. Never keep verdicts to write at the end, and never rewrite what is there: only append. (This
+   handout said "once, at the end". Run 2's track A was then stopped by its client — "the connection was
+   interrupted repeatedly without saving progress" — with an hour's cases held unwritten.)
 3. **Clean up only what the log says is yours.** A thing the log attributes to the person stays, even when
    you think your call caused it: list it under Clean-up and say why you think so. Never propose its
    removal.
 4. **One `logToken` per claim.** Every FAIL and every PARTIAL cites the call's `logToken`, and what
    `explain_log_entry` says of it when it was slow or failed.
 5. **Names:** keep plan 74's: storage folder `verbinal-qa-74/`, names starting `qa74-`, reports
-   `qa-74-<track>-<YYYY-MM-DD>.txt`. Part 1's report is `qa-75-fixes-<YYYY-MM-DD>.txt`.
+   `qa-74-<track>-<YYYY-MM-DD>.txt`. Part 1's report is `qa-75-fixes-<YYYY-MM-DD>.txt`. A track already
+   begun keeps its first report's file: append to it, do not start one with today's date.
+6. **Start where the last session stopped; do not do again what is done.**
+   - Read your report's last lines and §2a. Each case with a verdict is done. Begin at the first without
+     one.
+   - Call `describe_app` once, for `buildCommit`. Do not read its whole brief again, nor the standing rules,
+     when your report already lists them for this build. The person's session instructions hold as given.
+   - Do not run a PASS again, nor set up again what the report says is set up (downloads, marks, folders),
+     unless the build changed **and** this handout's Status or plan 74 §6 names that case.
+   - A case you stopped part-way: run only the part the report says is not done.
+7. **Keep each session short.** One row of §2a, or at most about 40 calls or 45 minutes, then write
+   `Stopped at <case>: <why>` and end. A long session fills its context, and its connection drops.
+   - Take `capture_view` only where a PASS line needs the picture; `list_ui_targets` says the rest in text.
+   - Read `get_session_log` with a filter and a `limit`.
+   - Put the words that matter in the report; do not paste whole answers into the chat.
+8. **A call that timed out is not sent again at once.**
+   - `start_session` waits for the person to click **Allow** in Verbinal. Call it once, tell the person,
+     and wait; a second call asks them again.
+   - Any other call that timed out may still be running in Verbinal. Read `list_activity` and
+     `get_session_log` first, and send again only what they show did not happen.
+9. **One connection.** If your client restarted, the person closes the old connection in Settings ▸ AI
+   Agent ▸ Connected Assistants before you start. Run 2's track A ran with two Cursor sessions open.
+
+## 2a. Where each part stands — the next session starts here
+
+Updated by the dev team after each report. A row's **Starts at** is its first case without a verdict.
+
+| Part | Report (append to it) | Starts at | Then | The person's |
+|---|---|---|---|---|
+| Part 1 | `qa-75-fixes-2026-11-19.txt` | FIX-12d | FIX-16 | FIX-4f typed, FIX-10's Tags field, FIX-11, FIX-12c |
+| A | `qa-74-A-2026-11-18.txt` | A-B9: the 10,000-character why, then the emoji why | A-B10, A-B11; A8's pause (below); clean-up: delete `qa74-a9` (`2F0333BD`) | A10, A-B6, A-B8 |
+| S | `qa-74-S-2026-11-18.txt` | S-B2 | Track S below | S-B10, S-B11 |
+| R | `qa-74-R-2026-11-18.txt` | R-B4: the cutout across RA 0 | Track R below | R-B6, R-B7, R-B9 |
+| X | `qa-74-X-2026-11-18.txt` | X-B1 | X's list under Tracks X and W | X4's yes, X-B2's yes, X-B6 |
+| F, C, V, P, T, K, W, Z | new, `qa-74-<track>-<date>.txt` | the track's **First** below | the track's **Then** | as listed |
+| G | the person's | — | — | all |
+
+- **A8's pause, once.** `sync_storage` waits for the sync to end, so the client cannot pause it in the
+  same turn: the person presses **Sync Now** in Settings ▸ Storage, and within 20 s you call `list_activity`,
+  `pause_activity` with its `id`, then `resume_activity`. If the sync ends first, write what you saw and go
+  on: A8 is PASS on the rest, and pause and resume were checked live in plan 40.
+- **74-A-3, on watch.** If Verbinal stops answering, stop: write the time and the last call answered, and
+  tell the person. They leave Xcode paused for the dev team. Do not call again to see if it is back.
 
 ---
 
@@ -229,6 +275,13 @@ The JCMT 16293 records keep no main file, only files fetched by name, and each f
 |---|---|---|
 | 15a | An image open in the FITS Viewer; `list_ui_targets`. | `unnamed: 0`; the steppers beside Min and Max are `Min cut step` and `Max cut step`. |
 
+### FIX-16 · A sync's time and who asked for it (74-A-4, track A's run 2)
+
+| # | Call | PASS if |
+|---|---|---|
+| 16a | `sync_storage` once, with a `why`; then `explain_log_entry` of its `logToken`. | The verdict names the slowest request the log lists for it, not the last: `CANFAR storage answered in <the longest request's time>…(the slowest of <n> requests)`. Run 2 read "answered in 0.2 s" of a call with a 20 s request. |
+| 16b | `list_activity` after 16a, if the sync took over 10 s and so is on the bar. | Its task's `startedBy` is `assistant`, as the log's `Began: Syncing with your storage — by the assistant, because: <your why>`. Run 2's bar said `app`. If the sync was quicker than 10 s it is not on the bar: SKIPPED with its time. |
+
 ---
 
 ## Part 2 — The tracks
@@ -242,11 +295,10 @@ Steps and PASS lines are plan 74's.
 assistant; that hints point without touching; that proposals, permissions and the activity bar behave; and
 that the log explains what happened.
 
-- **First:** A4's ten modes not opened (all but Search and Home); A5's eight sections not opened (all but AI
-  Agent); A-B3 (after FIX-1d, the rest of its ten); A-B11, the one that once hung every tool.
-- **Then:** A6, A7, A8, A9, A11, A-B5, A-B9, A-B10. For A9's `withdraw_proposal`, a change that waits:
-  `set_catalogue_mirrors` (Settings, which waits) is one; withdraw it. For A8, start `sync_storage` and pause
-  it while it runs.
+- **Done:** every case but those in §2a's row A (A1–A9, A11, A-B1–A-B5, A-B9's empty why). Do not run them
+  again.
+- **Left:** A-B9's long and emoji why; A-B10; A-B11, the one that once hung every tool; A8's pause with the
+  person's Sync Now (§2a); then delete `qa74-a9`.
 - **(person):** A10; A-B6 needs a second client; A-B8 needs notes and saved things at Ask me for its length,
   then back.
 - **Watch:** any `unnamed` above 0; a screen whose `capture_view` disagrees with `get_current_view`; a hint
@@ -395,6 +447,7 @@ Plan 74's G, at the person's pace. **First:** G5 (sign-in and expiry), G6 (Frenc
 
 ## 3. The report
 
-Plan 74 §7, one per session. Part 1's adds, for each FIX row: PASS or FAIL, the words the app gave when
-they differ from this handout's, and the `logToken`. A FIX row that fails is reported as `75-FIX-<n>`,
-severity as plan 74 §7.
+Plan 74 §7, one file per track, written as you go (§2, rules 2 and 6): each session appends a `Continued`
+section, and ends it with `Stopped at <case>` or `Track done`. Part 1's adds, for each FIX row: PASS or
+FAIL, the words the app gave when they differ from this handout's, and the `logToken`. A FIX row that fails
+is reported as `75-FIX-<n>`, severity as plan 74 §7.

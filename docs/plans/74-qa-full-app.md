@@ -16,7 +16,9 @@ handouts [72](./72-qa-remote-analysis-tools.md) and [71](./71-qa-remote-analysis
 X partly run, P's two refusals checked, the other tracks not started. Its findings — 74-A-1, 74-A-2, 74-S-1
 to 74-S-5 and the activity banner's name (`628fb263`); 74-R-1 and 74-R-2 (the commit after) — are fixed.
 74-R-3 is the person's Results setting at work, not a bug: R-B7 now says so. Every track is still to run:
-[handout 75](./75-qa-run-2.md) is the second run — the fixes checked word for word, then every track.
+[handout 75](./75-qa-run-2.md) is the second run — the fixes checked word for word, then every track; its
+§2a says where each track stands. Track A is down to A-B9's rest, A-B10 and A-B11; 74-A-3 (a freeze after
+Settings ▸ MCP Clients, once) did not come back, and 74-A-4 is fixed.
 
 The aim of this pass is to **find as many bugs as possible**, not only to confirm that features work. Each
 track has two tables: **Works** (the feature does what the manual says) and **Break it** (inputs, orders
@@ -564,11 +566,15 @@ Each was fixed; each has been known to come back.
 | The activity banner was a button named "AI agent used get_saved_query" | Z1 |
 | A bulk note update took a made-up id and one given twice as "Update notes on 3 observations" (74-R-1) | R-B3 |
 | Note tags were kept as given: `" , "`, `""`, `"x "` (74-R-2) | R-B2 |
+| Every tool stopped answering after `open_settings` MCP Clients (74-A-3: once on `cc080137`, not on `eadc802f`) | A5 |
+| A sync's timing named its last request, 0.2 s, not its 20 s one; the bar said "app" of an assistant's sync (74-A-4) | A8 |
 
 ## 7. The report
 
 One report per track, as plain text, at `docs/plans/qa-74-<track>-<YYYY-MM-DD>.txt` (for example
-`qa-74-V-2026-11-19.txt`).
+`qa-74-V-2026-11-19.txt`), dated by the track's first session; later sessions append to it. **Write it as
+you go:** each case's line as soon as the case ends, so a session that stops keeps what it did, and the next
+begins at the first case without a verdict ([handout 75](./75-qa-run-2.md) §2).
 
 1. **Header:** the track; `buildCommit` and `serverVersion`; the session id; the date; your model; the
    person's permissions as `get_current_view` gave them.
