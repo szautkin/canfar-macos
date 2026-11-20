@@ -193,12 +193,16 @@ final class StorageSyncModel {
         resumeSync()
     }
 
+    /// The sync on the bar: by whoever asked for the run under way, with
+    /// their cause; else the app's, by its rule.
     private func beginTask(pausedBy: PauseMark?) -> TaskHandle {
-        tasks.begin(.storage, String(localized: "Syncing with your storage"), by: .app,
-                    why: "the storage sync: what another device kept comes to this Mac, and this Mac's changes go",
-                    pausing: .init(pause: { [weak self] by in self?.pauseSync(by: by) },
-                                   resume: { [weak self] _ in self?.resumeSync() }),
-                    pausedBy: pausedBy)
+        let asker = SyncAsker.current
+        let rule = "the storage sync: what another device kept comes to this Mac, and this Mac's changes go"
+        return tasks.begin(.storage, String(localized: "Syncing with your storage"), by: asker?.by ?? .app,
+                           why: asker == nil ? rule : nil, cause: asker?.cause ?? Cause(),
+                           pausing: .init(pause: { [weak self] by in self?.pauseSync(by: by) },
+                                          resume: { [weak self] _ in self?.resumeSync() }),
+                           pausedBy: pausedBy)
     }
 
     /// The registry marked it paused: the sync stops after the item under
@@ -374,7 +378,9 @@ final class StorageSyncModel {
         return Task { [weak self] in
             await sync.resolve(id, choosing: choice)
             self?.update(await sync.status(), from: mine)
-            if conflict.changes(choosing: choice) { await sync.sync(.asked, only: conflict.kind) }
+            if conflict.changes(choosing: choice) {
+                await SyncAsker.$current.withValue(.now) { await sync.sync(.asked, only: conflict.kind) }
+            }
             self?.update(await sync.status(), from: mine)
         }
     }
@@ -412,8 +418,9 @@ final class StorageSyncModel {
     func run(_ reason: StorageSync.Reason, only kind: String? = nil) -> Task<Void, Never>? {
         guard let sync else { return nil }
         let mine = generation
+        let asker: SyncAsker.Who? = reason == .asked ? .now : nil
         let task = Task { [weak self] in
-            await sync.sync(reason, only: kind)
+            await SyncAsker.$current.withValue(asker) { await sync.sync(reason, only: kind) }
             self?.update(await sync.status(), from: mine)
         }
         Task { [weak self] in self?.update(await sync.status(), from: mine) }
@@ -450,7 +457,7 @@ final class StorageSyncModel {
                 // comes after any sync under way.
                 self?.update(await sync.status(), from: mine)
                 self?.chose(id, number)
-                if keep { await sync.sync(.asked, only: id) }
+                if keep { await SyncAsker.$current.withValue(.now) { await sync.sync(.asked, only: id) } }
             } catch {
                 self?.problem = error.localizedDescription
                 self?.chose(id, number)
@@ -488,4 +495,20 @@ final class StorageSyncModel {
             self?.run(.changed, only: id)
         }
     }
+}
+
+/// Who asked for the sync under way — the person's Sync Now or choice in
+/// Settings ▸ Storage, an assistant's sync_storage or resume — carried with
+/// the run, so the bar says who as the session log does; nil for the app's
+/// own runs. An assistant's sync was "app" on the bar and "by the assistant"
+/// in the log (handout 75's run, track A, A8).
+enum SyncAsker {
+    struct Who: Sendable {
+        let by: Initiator
+        let cause: Cause
+        /// Whoever is acting now.
+        static var now: Who { Who(by: Initiator.current, cause: Cause.current) }
+    }
+
+    @TaskLocal static var current: Who?
 }

@@ -113,9 +113,15 @@ public struct CallTiming: Codable, Sendable, Equatable {
         if let waiting = unanswered.last {
             return ("\(waiting.service.name) had not answered after \(time(waiting.seconds(now: now))) of its \(Int(waiting.timeout)) s: it is slow, not failed. Retry later, or read get_session_log.", .later)
         }
-        if let slowest = lasts.max(by: { $0.seconds(now: now) < $1.seconds(now: now) }) {
+        // The slowest request that answered, of them all: each service's last
+        // told a sync of 41 s, one of whose storage requests took 20 s, as
+        // "CANFAR storage answered in 0.2 s" (handout 75's run, track A, A8).
+        let answered = records.filter { $0.isFinished && $0.outcome?.isFailure != true }
+        if let slowest = (answered.isEmpty ? lasts : answered).max(by: { $0.seconds(now: now) < $1.seconds(now: now) }) {
             let s = slowest.seconds(now: now)
-            let others = lasts.count > 1 ? " (of \(lasts.count) services asked)" : ""
+            let services = lasts.count > 1 ? " to \(lasts.count) services" : ""
+            let others = answered.count > 1 ? " (the slowest of \(answered.count) requests\(services))"
+                : lasts.count > 1 ? " (of \(lasts.count) services asked)" : ""
             let verdict = s >= slow
                 ? "\(slowest.service.name) answered in \(time(s)): slow, but it answered\(others)."
                 : "\(slowest.service.name) answered in \(time(s))\(others)."

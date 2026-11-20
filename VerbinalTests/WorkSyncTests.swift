@@ -315,6 +315,35 @@ final class WorkSyncTests: XCTestCase {
         XCTAssertNotNil(model.nextTry)
     }
 
+    /// The bar says who asked for a sync, as the session log does: an
+    /// assistant's sync_storage was "app" on the bar and "by the assistant"
+    /// in the log (handout 75's run, track A, A8). A run the app starts by
+    /// its rule stays the app's, even inside an assistant's call.
+    func testTheBarSaysWhoAskedForASync() async throws {
+        let remote = FakeVOSpace()
+        await remote.put(StorageManifest.path, manifest(["savedQueries": ".verbinal/queries"]))
+        let saved = queries()
+        saved.save(SavedQuery(name: "one", adql: "SELECT 1"))
+        let registry = TaskRegistry()
+        let model = model(remote, [saved.syncCollection().kind], registry: registry)
+        await remote.setFailing(true)
+        let session = UUID()
+        try await Initiator.$current.withValue(.assistant) {
+            try await Cause.$current.withValue(Cause(why: "qa74 A8", session: session)) {
+                await model.run(.changed)?.value
+                let own = try XCTUnwrap(registry.tasks.last)
+                XCTAssertEqual(own.startedBy, .app, "the app's run, by its rule")
+                XCTAssertNil(own.cause.session)
+                XCTAssertEqual(own.cause.why?.hasPrefix("the storage sync"), true)
+                await model.run(.asked)?.value
+            }
+        }
+        let asked = try XCTUnwrap(registry.tasks.last)
+        XCTAssertEqual(asked.startedBy, .assistant, "sync_storage: the assistant's")
+        XCTAssertEqual(asked.cause.session, session)
+        XCTAssertEqual(asked.cause.why, "qa74 A8")
+    }
+
     /// It was tried again only at the next sign-in, return after 15 minutes,
     /// or change: hours, perhaps. Now on its own, after a wait.
     func testAFailedSyncIsTriedAgainByItself() async throws {

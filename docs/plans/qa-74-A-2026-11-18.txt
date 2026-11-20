@@ -225,3 +225,132 @@ Call times, local MST:
            clock read is 18:55:08, about two minutes later.
 
 Stopped here. The freeze check waits until a session is allowed.
+
+Continued 2026-11-19 19:53
+Reproduce 74-A-3, then the leftover Settings sections and the rest of
+track A. Stopped at 20:04 because the person asked for the summary.
+Verbinal did not freeze. No call timed out. A-B11 was not reached.
+
+Build from describe_app: eadc802f (no +). serverVersion 1.4.2.
+connection.since 2026-11-20T02:24:05Z. Bridge executable is the Xcode
+Debug build. Session 0514D534-5DB8-449A-A4CB-CD95D2CDEE69, already
+allowed (the 18:55 start_session had been approved at 19:24:57). A
+second client, Cursor/1.0.0, session 084BC0F9, was also open; the bar
+read "2 assistants". Signed in as szautkin. Permissions unchanged.
+Model: Grok 4.7.
+
+74-A-3 call times, local MST. Did not freeze this time.
+19:52:58  describe_app answered. buildCommit eadc802f. server 1.4.2.
+19:53:04  get_current_view answered. mode search, screen search, signed
+           in. Verbinal is answering.
+19:53:21  open_settings section mcpClients answered applied true.
+19:53:29  three seconds after that answer.
+19:53:34  list_ui_targets answered. Window "MCP Clients", screen
+           settings.mcpClients, unnamed 0, 27 targets. Status "Server:
+           Listening", Re-check, Show AI Guide on the launchpad (toggle),
+           Diagnostics: MCP server enabled, Listener running.
+19:53:43  capture_view answered. drawnBy screen, window "MCP Clients",
+           900×508. The picture is that section.
+19:53:52  close_settings answered applied true.
+
+A5 rest
+endpoints  PASS  open_settings applied. list_ui_targets: window
+          Endpoints, unnamed 0, 98 targets (registry, auth, science
+          platform, archive, catalogues CDS / CDS second / CfA / IDIA /
+          NAOJ). capture_view is that section. Nothing was edited,
+          refreshed, or tested.
+about      PASS  window About, unnamed 0, 15 targets. Verbinal, Version
+          1.4.2, Features…. capture_view matches. Features… was not
+          pressed. close_settings applied.
+
+A6   PASS   Home. point_at_ui home.search for 10 s: a ring and a bubble
+            ("qa74 A6: Search is this tile."), set s3. After 12 s the
+            picture has hints false and get_current_view hints is empty.
+            show_ui_hints on Search, Research, FITS Viewer, Cube Viewer
+            and Spec Viewer, numbered, dim, untilClosed: five bubbles,
+            numbers 1–5, none covering another. clear_ui_hints set s4:
+            cleared 5, left 0. The next picture has no hints.
+
+A7   PASS   select_ui storage/item/.agy: selected true; the row is
+            highlighted. open_ui search/popUp/Preset: waiting true, items
+            None (checked), Past 24 hours, Past week, Past month.
+            close_ui closed it. open_ui search/segment/ADQL refused:
+            "a tab is navigated to, never opened: navigate_to,
+            select_search_tab or open_settings".
+
+A8   PARTIAL  list_activity first: Idle. Two sync_storage calls then ran
+            to the end inside the call (task 3, 28 s, log 141; task 4,
+            31 s inside a 41 s call, log 147). Both ended "Nothing left
+            to move". A pause sent with the second sync, id 4, ran
+            first and failed: no task 4 yet (log 144). By the next
+            list_activity the task had succeeded, so pause and resume
+            were not seen. The bar's startedBy for task 4 is "app"; the
+            log's task line says "by the assistant" (explain 147). See
+            74-A-4. Nothing was left paused.
+
+A9   PASS   save_query qa74-a9 applied at once (id
+            2F0333BD-7212-4E05-9AEA-8DCC3EEC6A70, proposal B6A5685C,
+            state applied, event appliedBy autoApply). Pending was
+            empty. set_catalogue_mirrors disable naoj (already off)
+            waited: proposal C8A2426C. withdraw_proposal withdrew true.
+            get_proposal_state withdrawn. Pending empty again. Events
+            13–16 name the arrival, the auto-apply, the arrival of the
+            mirror change, and the withdrawal. NAOJ was not switched.
+
+A11  PASS   get_session_log only failures: 9 entries, this session's
+            callsFailed 3 (tokens 11, 48, 144). explain_log_entry 144
+            (pause, no task), 147 (the sync, its task, and the 20 s
+            storage request), 158 (a storage 404 ten seconds after
+            qa74-a9 saved; the save itself applied). list_session_logs
+            lists this session open. export_session_log applied:
+            ~/Downloads/Verbinal session log 2026-11-19 2001.txt
+            (proposal 3A1473DA). The tool writes only to Downloads.
+
+A-B5 PASS   Twenty get_current_view in one turn: all answered, mode
+            search, presented empty. Five navigate_to in one turn
+            (landing, search, research, storage, workflows): all
+            answered. The window ended on Workflows. No sheet.
+
+A-B9 PARTIAL  Empty why on set_catalogue_mirrors was taken (proposal
+            53300304, still disable naoj). Pending showed the row whole:
+            "No reason given", Reject and Apply, no broken layout.
+            Withdrawn, and the sheet closed. The 10,000-character why
+            and the emoji why were not sent.
+
+A-B10  not started
+A-B11  not started. The right-click menu was not opened.
+
+74-A-4  S3  The sync's timing line names the wrong request.
+Case: A8, log 147.
+Steps. sync_storage. The call took 41.4 s. One CANFAR storage request
+took 20.0 s. explain_log_entry tells that story.
+Expected. The timing verdict follows the slow request, or the call.
+What happened. The line is "Called sync_storage — answered, in 41 s.
+CANFAR storage answered in 0.2 s." The 0.2 s is a short request in the
+same call, not the 20 s one. The same shape on the first sync (log 141,
+39 s, verdict 0.3 s).
+How often. Both syncs this pass (2 of 2).
+
+Outside the cases
+list_activity startedBy for the assistant's sync is "app". The log
+(token 145) says the same task was begun by the assistant. The two
+disagree.
+The activity text is named "AI agent used <tool>" and the button
+"Dismiss agent activity" (open_ui's answer on the Preset menu). The
+picture's banner reads "AI agent is working…" plus the tool name while
+a call is in flight.
+
+Clean-up
+qa74-a9 is still saved (id 2F0333BD). It was not deleted: the pass
+stopped first. Both mirror proposals were withdrawn (C8A2426C,
+53300304). Pending was empty, and the proposals sheet was closed.
+NAOJ stayed off. No storage node was created or removed. The two syncs
+moved nothing.
+
+Left on screen
+Workflows. No Settings window, no hint, no proposal sheet. The compute
+session was not stopped. Storage conflicts were not pressed.
+
+Not run
+A-B9's long why and emoji why. A-B10. A-B11.
+A10, A-B6 and A-B8 stay with the person.
