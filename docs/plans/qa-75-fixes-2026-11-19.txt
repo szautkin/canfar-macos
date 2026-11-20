@@ -254,3 +254,6 @@ WDFS0458-56_1400-1460Angstrom-20261119-174812.png
 Not this retest
 
 FIX-11, FIX-12c, the on-screen Tags field, and typing 4f into the form. A cube was not fetched for 2e. HSTHLA and XMM were not counted; the SDSS count took the 45 s. Part 2 was not started.
+
+Continued 2026-11-19 18:25
+The person approved the two storage deletions. Both proposals are applied: 56F74DBE and 3D0A4376. Pending is empty. get_vospace_node of Verbinal-Results/research/dao_r122_1990_000646.fits and of dao_r122_1990_000647.fits is unknownTarget (logs 47 and 48). list_downloaded_observations for dao_r122 is empty. Nothing from this retest remains in Research or in that storage folder.
