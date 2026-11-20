@@ -83,6 +83,24 @@ final class SpecFigureInkTests: XCTestCase {
         XCTAssertFalse(SpectrumPlotLayer.Look.screen.everyLabel)
     }
 
+    /// 75-FIX-12, the retest: in the figure itself, three text marks 1 Å apart in a 25 Å view
+    /// leave as much word ink as three far apart. Piled, they share their pixels: "qa74qa74qa74 c",
+    /// then two still touching on one line.
+    func testCloseTextMarksAreWrittenApartInTheFigure() async throws {
+        let model = try await model()
+        model.show(6550...6575)
+        func marks(_ step: Double) throws -> [Mark] {
+            try ["a", "b", "c"].enumerated().map { index, word in
+                try XCTUnwrap(SpectralMarks.label(at: 6555 + Double(index) * step, flux: 1.2, unit: .angstroms,
+                                                  text: "qa74 \(word)", author: .user, id: "t\(index)", callout: false))
+            }
+        }
+        let close = try pixels(SpecFigure.make(model: model, region: .view, marks: marks(1), style: FigureStyle()), vermillion)
+        let far = try pixels(SpecFigure.make(model: model, region: .view, marks: marks(7), style: FigureStyle()), vermillion)
+        XCTAssertGreaterThan(far, 100, "the words are drawn")
+        XCTAssertGreaterThanOrEqual(Double(close), 0.95 * Double(far), "none written over another: \(close) close, \(far) far apart")
+    }
+
     /// 75-FIX-12: three text marks 2 Å apart, in a 60 Å view, read "qa74qa74qa74" in a figure.
     /// Words written at a mark's place are moved apart, each clear of the others, inside the plot.
     func testWordsAtTheirMarksAreMovedApartInAFigure() {
@@ -98,6 +116,19 @@ final class SpecFigureInkTests: XCTestCase {
         XCTAssertEqual(apart[0], put[0], "the first stays where it was put")
         let alone = [CGRect(x: 100, y: 100, width: 30, height: 13), CGRect(x: 400, y: 100, width: 30, height: 13)]
         XCTAssertEqual(MarkLabelLayout.apart(alone, within: plot), alone, "words already apart stay put")
+        // The retest's figure: "qa74 a" and "qa74 c" 6.5 points apart on one line, a space, read as
+        // one string. Words on one line stand two characters apart, or move.
+        let oneString = [CGRect(x: 100, y: 100, width: 36, height: 13), CGRect(x: 142.5, y: 100, width: 36, height: 13)]
+        let parted = MarkLabelLayout.apart(oneString, within: plot)
+        XCTAssertTrue(parted[0].minY != parted[1].minY, "a line apart: \(parted)")
+        // Nor over a mark's dot: the retest's render wrote "qa74 b" across c's.
+        let dots = [CGRect(x: 97.5, y: 115.5, width: 5, height: 5), CGRect(x: 118.5, y: 115.5, width: 5, height: 5),
+                    CGRect(x: 139.5, y: 115.5, width: 5, height: 5)]
+        let words = dots.map { CGRect(x: $0.midX + 5, y: $0.midY - 16, width: 36, height: 13) }
+        let kept = MarkLabelLayout.apart(words, within: plot, avoiding: dots)
+        for word in kept { XCTAssertFalse(dots.contains { $0.intersects(word) }, "\(word) over a dot") }
+        let spaced = [CGRect(x: 100, y: 100, width: 36, height: 13), CGRect(x: 150, y: 100, width: 36, height: 13)]
+        XCTAssertEqual(MarkLabelLayout.apart(spaced, within: plot), spaced, "14 points apart is apart")
         let atTheTop = [CGRect(x: 100, y: 21, width: 40, height: 13), CGRect(x: 110, y: 21, width: 40, height: 13)]
         let moved = MarkLabelLayout.apart(atTheTop, within: plot)
         XCTAssertFalse(moved[0].intersects(moved[1]))

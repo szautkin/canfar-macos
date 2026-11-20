@@ -127,7 +127,7 @@ final class SearchFormModel {
         resolveTask?.cancel()
 
         let target = formState.target.trimmingCharacters(in: .whitespaces)
-        guard !target.isEmpty, formState.resolver != .none else {
+        guard !target.isEmpty, formState.resolver != .none, !SpatialBuilder.isPosition(target) else {
             resolution = .idle
             return
         }
@@ -148,7 +148,8 @@ final class SearchFormModel {
     func resolveTargetNow() async {
         resolveTask?.cancel()
         let target = formState.target.trimmingCharacters(in: .whitespaces)
-        guard !target.isEmpty, formState.resolver != .none else {
+        // A position is searched as written: no name to ask about.
+        guard !target.isEmpty, formState.resolver != .none, !SpatialBuilder.isPosition(target) else {
             resolution = .idle
             return
         }

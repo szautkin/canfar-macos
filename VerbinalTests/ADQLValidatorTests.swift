@@ -299,8 +299,19 @@ final class ADQLValidatorTests: XCTestCase {
         defer { MockURLProtocol.requestHandler = nil }
         let model = SearchFormModel(tapClient: TAPClient(session: MockURLProtocol.mockSession()))
         model.formState.target = "10.68 41.27 180deg"
+        // A position is not a name: nothing asks the resolver (FIX-4f's retest: 3 s, its answer unused).
+        await model.resolveTargetNow()
         guard case .refused(let why) = await model.executeSearch() else { return XCTFail("refused") }
         XCTAssertTrue(why.contains("at most 90 degrees, not 180"), why)
+    }
+
+    func testAPositionIsNotANameToResolve() {
+        for position in ["10.68 41.27", "10.68 41.27 180deg", "00:42:44.3 +41:16:09", "  10 20 5' ", "10..11 20..21"] {
+            XCTAssertTrue(SpatialBuilder.isPosition(position), position)
+        }
+        for name in ["M31", "M31 0.5deg", "NGC 1234", "HD 209458", "3C 273", "61 Cyg", "SN 2023ixf", ""] {
+            XCTAssertFalse(SpatialBuilder.isPosition(name), name)
+        }
     }
 }
 

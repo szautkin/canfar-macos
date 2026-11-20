@@ -148,3 +148,109 @@ Part 2, the tracks. Session 1 of the handout is this part.
 
 Continued 2026-11-19 14:50
 After the two Research records were deleted, get_observation_notes of B's publisher id still returned text "qa74 b", rating 1, tags ["x", "a", "b", "عربى"]. The note is kept on the publisher id, and deleting the record did not remove it.
+
+Continued 2026-11-19 17:50 — retest on 3df9251c
+Build: 3df9251c (describe_app; no +). Server 1.4.2 (19). The session that ran the checks was 9D87CCFB-7D01-460F-9FBB-980C8F33E50C; its log header is this commit. That bridge disconnected while the SDSS count was still going (ending: disconnected). The task was read to the end in CD24F552-657F-4212-A27E-9332B0BE1A9A. Model Grok 4.7. Permissions unchanged. Pending at the start: none.
+
+The handout's changed rows, and the rows re-run with them.
+
+FIX-1f  PASS
+get_session_log limit 0: `get_session_log: `limit` is from 1 to 500, not 0` (14). −1 the same, not −1 (15). 1000000000 the same, not 1000000000 (16). Nothing sent.
+search_observations maxRec 5000: `search_observations: `maxRec` is from 1 to 1000, not 5000` (11). Nothing sent.
+list_headless_jobs limit 0: `list_headless_jobs: `limit` is from 1 to 500, not 0` (24).
+
+FIX-2  PARTIAL, as before for the cube
+Viewers were already empty. 2a, 2b, 2c (get_spectrum 21, get_spec_image 22, annotate 23) and 2d match the sentences. 2e: the Vega image opened in FITS Viewer and get_fits_view had no next. The STIS spectrum opened in Spec Viewer and get_spec_view had no next. No cube was opened. The two JCMT 16293 files are spectra, which FIX-14 confirms.
+
+FIX-3  PASS
+list_ui_targets on the landing screen: a text "AI agent used list_ui_targets" and a button "Dismiss agent activity". unnamed 0. No button is named "AI agent used …". On Spec Viewer, after set_spec_view, the text was "AI agent used set_spec_view" and the button was still "Dismiss agent activity".
+
+FIX-4  PASS for the tool. 4f's typing is the person's.
+4a. −1, 0, 180, 90.5: the radius sentence, with -1.0, 0.0, 180.0, 90.5 (26, 27, 28, 29). Nothing sent.
+4c. ra 360 and dec 91: the sentences (30, 31). Nothing sent.
+4d. The circle of radius −1: "Not sent: a circle's radius is above 0 and at most 90 degrees, not -1" (32). Nothing sent.
+4e. 180 and −1: the searchRadius sentences (39, 40). 0 applied. get_search_form then had searchRadius 0.016666666666666666.
+4f. set_search_form of "10.68 41.27 180deg" with execute: executed false, searchError "Not sent: a circle's radius is above 0 and at most 90 degrees, not 180.0" (35). The search was not sent. The target resolver was asked (HTTP 200, 3.0 s) before the radius was refused. The person typing it into the form was not done.
+
+FIX-5  PASS
+5a. valid false, one problem, text "DROP TABLE x", the message word for word (37). Schema loads went to TAP; the second statement did not run.
+5b. valid true.
+5c. search_observations: "Not sent: a second statement after ";" — a query is one SELECT" (70). Nothing sent. set_adql_editor execute: executed false, searchError that sentence.
+5d. The two rows sentences, word for word. TOP 100 has no rows field.
+
+FIX-6  PASS
+SELECT COUNT(*) of SDSS. At 45 s the call said it carries on (149). list_activity at once: task 10, "Answering search_observations for an assistant", startedAt 2026-11-20T00:49:06Z, seconds 48. A later look had seconds 112. It failed at seconds 120, finishedAt 00:51:06Z, message "CADC's archive is not answering — no reply in 2 minutes. Try again later." HSTHLA and XMM were not asked; this one took the 45 s.
+
+FIX-7  PASS
+7a. Log 74. why is the sentence. The line is "Called set_search_form — answered, in 0.0 s, because: qa74 FIX-7: a view change with its reason. It answered at once."
+7b. The why sentence, word for word (34).
+
+FIX-8  PASS
+Empty name and spaces: the empty-name sentence (33, 141). Nothing sent. "  M31  " resolved as M31 (142).
+
+FIX-9  PASS
+A is 6BA2095F, publisher …000646. B is A631C068, publisher …000647. Both downloaded (53, 52).
+Before the calls A's note was "qa74 a".
+9a. The whole sentence: "items[1]: No Research record has this publisher_id (list_downloaded_observations lists them; save_observation_to_research keeps one): ivo://cadc.nrc.ca/QA74?not-a-real-observation/nope" (62). Nothing proposed. A's note stayed "qa74 a" until 9d.
+9b. "items[0] and items[2] are one record: give each once, with all its changes — ivo://cadc.nrc.ca/DAO?dao_r122_1990_000646/dao_r122_1990_000646" (66). Nothing changed.
+9c. The 9a sentence without "items[1]: " (63), whole.
+9d. The UUID applied. get_observation_notes of A's publisher had "qa74 by id". show_research_observation opened that record: the capture shows VEGA, dao_r122_1990_000646, the preview and the metadata. The note's words were not in that picture.
+9e. "Update notes on 2 observations". A then "qa74 a", B "qa74 b".
+
+FIX-10  PASS for the tool
+Tags came back ["x", "a", "b", "عربى"]. The Tags field on screen was not read.
+
+FIX-11  SKIPPED
+Results was left on. The sync copied both downloads (task 4, "2 sent to your storage").
+
+FIX-12  PARTIAL
+12a. PASS. Summary word for word. ~/Downloads/WDFS0458-56-20261119-174750.png is the whole spectrum, 1119.424–1715.807 Å.
+12b and 12d. Range 1400–1460 Å, band 1420–1430, ultraviolet lines, three text marks at 1422, 1424 and 1426 Å. The figure is ~/Downloads/WDFS0458-56_1400-1460Angstrom-20261119-174812.png. The range, the flux, the gold band (caption column "Band") and Si IV are right. "qa74 b" is drawn above the other two. "qa74 a" and "qa74 c" share a line and overlap. No thin leader is visible. On screen the three words sit on the dots and overlap. See below.
+12c. SKIPPED. The Export sheet.
+
+FIX-13  PASS
+13a. With qa74-project open: the product sentence (139) and the file sentence (140).
+13b. The three marks on vos:Verbinal-Results/research/ofsb27010_x1d.fits were removed, one each. The file is the one already in Verbinal-Results/research, not a copy under verbinal-qa-74/.
+13c. The not-open sentence, word for word (126).
+
+FIX-14  PASS
+14a. Record 45D5472D keeps no main file. open_cube and open_fits_file without file: "The record keeps no main file on this Mac; its files here are jcmth20260506_00030_01_reduced001_obs_000.fits — name one with `file`." (56, 57). Not observationNotFound.
+14b. open_cube of that record with the file named: "Invalid FITS: jcmth20260506_00030_01_reduced001_obs_000.fits holds one spectrum (1×1×7742), not a cube: open it in Spec Viewer" (60). open_spectrum with the same id and file opened it (source 4CAE2366, reader "Cube of one pointing", 7742 channels, GHz, K). The record 10270473, which does list a main file, got the same kind of sentence for its file, 1×1×7742 (58).
+14c. "The record keeps no file “qa74-not-a-file.fits” on this Mac. It has: jcmth20260506_00030_01_reduced001_obs_000.fits. download_observation `file` fetches one." (61). The sentence the handout names is there, and a second sentence follows it.
+
+FIX-15  PASS
+The Vega image open in FITS Viewer. unnamed 0. The steppers are "Min cut step" and "Max cut step".
+
+FIX-1e  PASS
+No answer contained DecodingError, CodingKeys, Swift., Optional( or a stack trace.
+
+
+Finding
+
+75-FIX-12  S3  still, on this build. Text marks 2 Å apart are not each written apart.
+Steps. Three text marks, qa74 a, qa74 b, qa74 c, at 1422, 1424 and 1426 Å and one flux, on a 1400–1460 Å view. Export the figure. Look at the plot on screen.
+Expected. In the figure each word is apart, with a thin leader back to its dot. None over another. On screen the words stay where they were put.
+What happened. The figure WDFS0458-56_1400-1460Angstrom-20261119-174812.png draws "qa74 b" above the other two. "qa74 a" and "qa74 c" are on one line and overlap. No leader is visible. On screen the three words sit on the dots and read as one pile. The morning figure had all three in that pile ("qa74qa74qa74 c"); one of the three now moves.
+How often. Once.
+
+
+Clean-up
+
+Deleted from Research, and the local file:
+6BA2095F  dao_r122_1990_000646
+A631C068  dao_r122_1990_000647
+The notes stay on the publisher ids, which this handout says is by design.
+
+Waiting in Pending:
+56F74DBE  Verbinal-Results/research/dao_r122_1990_000646.fits
+3D0A4376  Verbinal-Results/research/dao_r122_1990_000647.fits
+
+The three marks on ofsb27010_x1d.fits were removed. Spec Viewer was closed (the STIS source, then the JCMT pointing). The two marks already on the JCMT pointing when it opened were not removed. The FITS tab was closed. The window was put on Landing.
+
+Left for later sessions: verbinal-qa-74/ and qa74-project. Figures left in Downloads:
+WDFS0458-56-20261119-174750.png
+WDFS0458-56_1400-1460Angstrom-20261119-174812.png
+
+Not this retest
+
+FIX-11, FIX-12c, the on-screen Tags field, and typing 4f into the form. A cube was not fetched for 2e. HSTHLA and XMM were not counted; the SDSS count took the 45 s. Part 2 was not started.

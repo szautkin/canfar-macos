@@ -112,18 +112,24 @@ enum MarkLabelLayout {
     /// along the axis, stepped up a row at a time (down once the top is
     /// reached) until it is clear of those before it and inside `plot`. A
     /// figure cannot be zoomed to part them: three marks 2 Å apart read
-    /// "qa74qa74qa74" (handout 75, 75-FIX-12). Answers each one's box, in the
-    /// order given; one with no clear place is left where it was put.
-    static func apart(_ boxes: [CGRect], within plot: CGRect, gap: CGFloat = 2) -> [CGRect] {
+    /// "qa74qa74qa74" (handout 75, 75-FIX-12). Apart is `gap` between words on
+    /// one line — two characters of a figure's 10-point face: on the retest,
+    /// "qa74 a" and "qa74 c" stood 6.5 points apart, one space, and read as one
+    /// string — and `lead` between lines. Answers each one's box, in the order
+    /// given; one with no clear place is left where it was put. No word is
+    /// written over one of `avoiding` — the marks' dots: one was (handout 75).
+    static func apart(_ boxes: [CGRect], within plot: CGRect, avoiding obstacles: [CGRect] = [],
+                      gap: CGFloat = 12, lead: CGFloat = 2) -> [CGRect] {
         var placed: [CGRect] = []
         var out = boxes
         for index in boxes.indices.sorted(by: { boxes[$0].minX < boxes[$1].minX }) {
             let box = boxes[index]
-            let step = box.height + gap
+            let step = box.height + lead
             let tries = (0...24).map { -CGFloat($0) * step } + (1...24).map { CGFloat($0) * step }
             let clear = tries.lazy.map { box.offsetBy(dx: 0, dy: $0) }.first { candidate in
                 candidate.minY >= plot.minY && candidate.maxY <= plot.maxY
-                    && !placed.contains { $0.insetBy(dx: -gap, dy: -gap / 2).intersects(candidate) }
+                    && !placed.contains { $0.insetBy(dx: -gap, dy: -lead / 2).intersects(candidate) }
+                    && !obstacles.contains { $0.intersects(candidate) }
             }
             out[index] = clear ?? box
             placed.append(out[index])

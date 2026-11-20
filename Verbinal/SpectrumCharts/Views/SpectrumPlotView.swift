@@ -337,13 +337,15 @@ struct SpectrumPlotLayer: View, Equatable {
             let measured = label.text.measure(in: size)
             return CGRect(x: label.point.x + 5, y: label.point.y - 3 - measured.height, width: measured.width, height: measured.height)
         }
-        let boxes = look.everyLabel ? MarkLabelLayout.apart(put, within: frame.plot) : put
+        let dots = pointed.map { CGRect(x: $0.point.x - 2.5, y: $0.point.y - 2.5, width: 5, height: 5) }
+        let boxes = look.everyLabel ? MarkLabelLayout.apart(put, within: frame.plot, avoiding: dots) : put
         for (label, (box, was)) in zip(pointed, zip(boxes, put)) {
             if box != was {
+                // To the word's nearer bottom or top corner, so it is seen on a figure (the retest saw none).
                 var leader = Path()
                 leader.move(to: label.point)
-                leader.addLine(to: CGPoint(x: box.minX, y: box.midY))
-                context.stroke(leader, with: .color(label.ink.opacity(0.6)), lineWidth: 0.6)
+                leader.addLine(to: CGPoint(x: box.minX - 1, y: box.midY < label.point.y ? box.maxY : box.minY))
+                context.stroke(leader, with: .color(label.ink.opacity(0.85)), lineWidth: 0.9)
             }
             context.draw(label.text, at: CGPoint(x: box.minX, y: box.maxY), anchor: .bottomLeading)
         }

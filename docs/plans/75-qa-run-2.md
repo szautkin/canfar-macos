@@ -2,8 +2,10 @@
 
 **Date:** 2026-11-19
 **Build:** branch `1_4_3` at `2524e60d` or later, built and launched by the person.
-**Status:** Part 1 ran once (`qa-75-fixes-2026-11-19.txt`); its findings are fixed. Run it again: FIX-1f,
-FIX-3, FIX-9a–c, FIX-12d, FIX-14, FIX-15 changed, and FIX-4f, FIX-6, FIX-11, FIX-12c wait for the person. Record `describe_app`'s
+**Status:** Part 1 ran twice (`qa-75-fixes-2026-11-19.txt`, the retest on `3df9251c` as its "Continued"
+section): every row passes but FIX-12d, fixed again after it with FIX-4f's resolver call. To check on the
+next build: FIX-4f and FIX-12d; and the person's FIX-4f typing, FIX-10's Tags field, FIX-11 and FIX-12c.
+Then Part 2. Record `describe_app`'s
 `buildCommit` and `serverVersion`; a `+` means uncommitted changes, say so. The session log's header keeps
 the build the session opened on, so read the build from `describe_app`.
 **Audience:** the person's QA assistants, connected to Verbinal over MCP ([AGENTS.md](../../AGENTS.md)), one
@@ -133,7 +135,7 @@ With nothing open in the viewer (close what is open, and say so first):
 | 4c | `{"ra":360,"dec":0}`; `{"ra":10,"dec":91}` | `ra is in degrees from 0 to below 360, not 360.0`; `dec is in degrees from −90 to 90, not 91.0`. Nothing sent. |
 | 4d | `search_observations` `adql` `SELECT TOP 2 Plane.publisherID FROM caom2.Plane AS Plane WHERE 1 = INTERSECTS(CIRCLE('ICRS', 10.68, 41.27, -1), Plane.position_bounds)` | `Not sent: a circle's radius is above 0 and at most 90 degrees, not -1`. |
 | 4e | `set_search_form` `{"searchRadius":180}`, then `-1`, then `0`. | `searchRadius is above 0 and at most 90 degrees, not 180.0 (0 clears it to the default 1′)`, the same for `-1.0`; `0` clears the Radius field (`get_search_form`). |
-| 4f | `set_search_form` `{"target":"10.68 41.27 180deg","execute":true}` | `executed: false`, `searchError`: `Not sent: a circle's radius is above 0 and at most 90 degrees, not 180.0`. **(person)** Typed in the form and searched: nothing is sent, and the reason shows where a search's error does. |
+| 4f | `set_search_form` `{"target":"10.68 41.27 180deg","execute":true}` | `executed: false`, `searchError`: `Not sent: a circle's radius is above 0 and at most 90 degrees, not 180.0`, and nothing sent — not even to the name resolver: a position is not a name (the retest saw a 3 s resolver call). **(person)** Typed in the form and searched: nothing is sent, and the reason shows where a search's error does. |
 
 ### FIX-5 · One statement, and the row cap (74-S-3, S-B6)
 
@@ -199,7 +201,7 @@ kept again (03-research). A note read after its record is deleted is not a findi
 | 12a | A spectrum open, not zoomed: `export_spectrum` `{"what":"figure"}`. | The proposal reads `Export the spectrum as its plot shows it in Spec Viewer as PNG to Downloads`; the figure is the whole spectrum. |
 | 12b | `set_spec_view` a `range` a tenth of the spectrum and a `band` inside it; three marks with words within a few Å (`annotate_spectrum`); a line list on; `export_spectrum` figure again. | The figure is that range and its flux; the band is drawn and in the legend as "Band"; every mark's words are written. |
 | 12c | **(person)** The Export sheet with the same view. | It begins on "View on screen"; its preview is 12b's figure. |
-| 12d | Three **text** marks (`kind` text) 2 Å apart at one flux, `qa74 a`, `qa74 b`, `qa74 c`; export the figure of that 60 Å view. | Each word is written apart, a thin leader back to its mark's dot where it moved; none over another (75-FIX-12 read "qa74qa74qa74 c"). On screen they stay where they were put. |
+| 12d | Three **text** marks (`kind` text) 2 Å apart at one flux, `qa74 a`, `qa74 b`, `qa74 c`; export the figure of that 60 Å view. | Each word reads alone: words on one line stand at least two characters apart, else on lines of their own, a leader from each moved word to its mark's dot; no word over another or over a dot. (The first run read "qa74qa74qa74 c"; the retest "qa74 a qa74 c" on one line, a space apart.) On screen they stay where they were put. |
 
 ### FIX-13 · Projects and marks by identity (`bf6b7959`)
 

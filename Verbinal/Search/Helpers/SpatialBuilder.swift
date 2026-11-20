@@ -33,6 +33,15 @@ enum SpatialBuilder {
         return degrees > 0 ? degrees : nil
     }
 
+    /// A position typed or pasted — "RA Dec", with a radius or not, or a
+    /// range "raLo..raHi decLo..decHi" — searched as written: there is no name
+    /// to resolve. The resolver was asked about "10.68 41.27 180deg" for 3 s,
+    /// and its answer not used (handout 75, FIX-4f).
+    static func isPosition(_ text: String) -> Bool {
+        let target = text.trimmingCharacters(in: .whitespaces)
+        return parseCoordinatePair(target) != nil || parseCoordRange(target) != nil
+    }
+
     /// The cone a search looks in, degrees: a typed position (with its
     /// radius), or a resolved target at the default or given radius. Nil for
     /// a name match or a coordinate range. What the query searches and what
