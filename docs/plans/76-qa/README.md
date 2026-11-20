@@ -1,0 +1,53 @@
+# QA 76 — one plan per feature
+
+**Date:** 2026-11-20. **Build:** branch `1_4_3` at `ac5cd3f5` or later, built and launched by the person.
+**Replaces** [plan 74](../74-qa-full-app.md)'s tracks and [handout 75](../75-qa-run-2.md) for the runs to
+come. They ran long, and the QA agent's client stopped three times with "the connection was interrupted
+repeatedly". Each plan here is one feature: it says what is done, what is left, in sessions of 45 minutes,
+and only that feature's cases. With [the rules](./rules.md), an assistant reads under 15 KB to start.
+
+## The plans
+
+| Feature | Plan | Sessions | The person's part | Allocation | Status |
+|---|---|---|---|---|---|
+| A | [The assistant's surface](./A-assistant.md) | 1 | Sync Now for A8; A10, A-B6, A-B7, A-B8 | none | 4 cases left |
+| S | [Search, ADQL, catalogues](./S-search.md) | 2 | a typed cone, S-B10, S-B11 | none | about half left |
+| R | [Research](./R-research.md) | 2 | Results off for R-B7; R-B2's paste and Tags field; R-B6, R-B9 | none | about half left |
+| F | [FITS Viewer](./F-fits-viewer.md) | 3 | F-B4's yes, F-B8, F-B12 | none | not started |
+| C | [Cube Viewer](./C-cube-viewer.md) | 2 | C-B4 | none | not started |
+| V | [Spec Viewer](./V-spec-viewer.md) | 3 | V7's Export sheet, V9 | none | not started |
+| P | [Remote Analysis](./P-remote-analysis.md) | 3 | the yes for up to 6 runs; P-B10 | up to 6 runs | not started |
+| T | [Storage and the sync](./T-storage-sync.md) | 2 | T7's Pause, T8, T-B8, T-B10, T-B11 | none | not started |
+| K | [Portal, batch jobs, Image Discovery](./K-portal-jobs-images.md) | 2 | K5's and K8's yes; K-B7 | one small notebook | not started |
+| X | [Remote Compute](./X-remote-compute.md) | 1 | X4's and X-B2's yes; X-B6 | a few short runs | about half left |
+| W | [Workflows and the AI Guide](./W-workflows-guide.md) | 1 | W3, on your word | none | not started |
+| G | [The Mac app](./G-mac-app.md) | yours | all of it | none | not started |
+| Z | [Sweeps](./Z-sweeps.md), last | 2 | Z4, Z5 | none | not started |
+
+Any order, A first and Z last. The dev team updates each plan's **Status** after reading its reports.
+
+## Before the first session (the person)
+
+1. Build and launch from the commit above or later; sign in to CADC.
+2. Settings ▸ AI Agent: **Allow external AI agents** on; the kinds as they are (notes and saved things,
+   files on this Mac, adding to storage, sessions, batch, and removing what an assistant made allowed; the
+   rest Ask me).
+3. Settings ▸ Storage ▸ **Results** on (R-B7 turns it off for a moment).
+4. For P and X: Settings ▸ AI Compute has the compute image; storage project **16293-2422** is there.
+5. One assistant at a time: close any other in Settings ▸ AI Agent ▸ Connected Assistants.
+
+## Each session
+
+Open a **new chat** in the QA client and paste, with the feature's letter:
+
+> Read docs/plans/76-qa/rules.md and docs/plans/76-qa/<letter>-*.md. Run the next session of that plan.
+> Write each case to your own new report file as soon as it ends. Stop after about 45 minutes.
+
+Click **Allow** in Verbinal when it asks. If the client says "the connection was interrupted repeatedly",
+do not press Retry: open a new chat with the same prompt; the report file says where it stopped.
+
+## Reports
+
+`docs/plans/76-qa/reports/<letter>-<YYYY-MM-DD>-<HHMM>.txt`, one per session, never edited after. The
+first runs' reports stay where they were: `docs/plans/qa-74-<track>-2026-11-18.txt` and
+`qa-75-fixes-2026-11-19.txt`.

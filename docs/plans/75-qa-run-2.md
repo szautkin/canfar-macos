@@ -1,5 +1,8 @@
 # Handout 75 — QA run 2: check the fixes, then run every track of plan 74
 
+> **Replaced for the runs to come by [QA 76](./76-qa/README.md), one plan per feature (2026-11-20).**
+> Kept for its history and its first runs' reports.
+
 **Date:** 2026-11-19
 **Build:** branch `1_4_3` at `30c6a54b` or later, built and launched by the person.
 **Status:** where each part stands, and where the next session starts, is the table in §2a: read it first.

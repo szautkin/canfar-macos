@@ -1,0 +1,31 @@
+# QA 76 · Z — Sweeps across the app (last)
+
+**For:** a QA assistant, with [the rules](./rules.md), after the other features. **Reports:**
+`reports/Z-<date>-<HHMM>.txt`. **Time:** two sessions of 45 min. **Allocation:** none.
+**The person:** Z4, Z5.
+
+## What we want to know
+
+That the app keeps its own promises everywhere at once: every control has a tool, every refusal helps, the
+log tells the whole story, nothing secret leaks, and one fact is the same wherever it is shown.
+
+## Status, 2026-11-20
+
+- Not started. Run it when the other features' reports are in: Z2 reads them.
+- **Session 1:** Z1. **Session 2:** Z2, Z3, Z6, Z7.
+
+## Cases
+
+| # | Steps | PASS if |
+|---|---|---|
+| Z1 | **Parity.** On each screen, each control in `list_ui_targets` against `docs/agent-ui-parity.md`. Text only, no pictures. | Every control has a tool, or is the person's by design. A control with neither is a finding. |
+| Z2 | **Words.** Every refusal in the reports of `docs/plans/76-qa/reports/`. | Each names the screen it is about and a tool that helps; never another screen's name; nothing from inside the code (rules, "What is a bug"). |
+| Z3 | **The log.** `get_session_log` of this session, `limit` 100 at a time. | Every call; every write with its `why`; every slow reply with a `timing` block; `explain_log_entry` explains five chosen at random. |
+| Z6 | **Privacy.** Z3's log and `describe_app`, read for secrets; `export_session_log` (ask where), and the person searches the file for their password; the person looks at Settings ▸ AI Agent ▸ Recent Activity. | No password, token, cookie or secret anywhere; Recent Activity shows no arguments. |
+| Z7 | **One fact, two places.** The Storage card and `get_storage_quota`; the Batch Jobs card and `list_headless_jobs` counts; the Platform Load card and `get_platform_load`; a Research badge and `list_vospace_path`. | Each pair agrees. |
+| Z4 | **(person) Persistence.** Note what is open and set; quit; open. | Recent files, Settings, notes, marks, bookmarks, workflows and paused work are back, and the session goes on, as the manual says. For open tabs, the project open and what waits in Pending, record what returns: the manual is the oracle. |
+| Z5 | **(person) Speed.** Time each screen's first opening after launch, a search of thousands of rows, ten FITS tabs; Activity Monitor's memory before and after. | Each under a few seconds, or with a progress line; memory falls back when tabs close. |
+
+## Watch
+
+A refusal that names another screen; a fact two places tell differently.

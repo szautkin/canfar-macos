@@ -1,5 +1,8 @@
 # QA plan 74 — the whole app, hunting for bugs
 
+> **Replaced for the runs to come by [QA 76](./76-qa/README.md), one plan per feature (2026-11-20).**
+> Kept for its history and its first runs' reports.
+
 **Date:** 2026-11-18
 **Build:** branch `1_4_3` at `e09220a5` or later, built and launched by the person. Record `describe_app`'s
 `buildCommit` (a `+` means uncommitted changes; say so) and `serverVersion`. The session log's header keeps
