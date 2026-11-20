@@ -134,3 +134,94 @@ A4's other ten modes, A6, A7, A8's pause, A10, A11's export, A-B5 through
 A-B11 except the notes above. Person rows because they need the person.
 A-B8 because firing it while notes are Allowed would leave thirty queries
 whose removal waits.
+
+Continued 2026-11-19 18:40
+Part 2 of handout 75, the leftovers of this track. Build cc080137 (two
+commits after abe727ec; the session log header still says 3df9251c).
+Server 1.4.2 (19). Session CD24F552-657F-4212-A27E-9332B0BE1A9A.
+Model: Grok 4.7. Permissions unchanged. Signed in as szautkin.
+The night-pass text above is left as it was.
+
+A4   PASS   The ten modes this file left. After each: get_current_view,
+            list_ui_targets, capture_view. mode and screen name the screen,
+            unnamed 0, and the picture is that screen.
+            research: Downloads, 161 files, "Select an observation".
+            fitsViewer: empty, "Open a FITS file".
+            cubeViewer: empty, four recent cubes named.
+            specViewer: WDFS0458-56 still open from FIX-12d, range 1400–1460,
+            marks panel empty (the three test marks were removed).
+            portal: unlocked. Welcome, Serhii Zautkin. One session running,
+            verbinal-compute, verbinal-execution:0.0.2. It was not stopped.
+            storage: first picture was "Loading…"; the next is Home, 203
+            items, unnamed 0. Upload is enabled. A banner names folders
+            anyone can read.
+            remoteCompute: unlocked. Status "Running · verbinal-execution:0.0.2
+            · 4 cores · 8 GB". Stop Session is enabled and was not pressed.
+            remoteAnalysis: unlocked, no project open. New Project… and
+            Open Project are named.
+            workflows: templates and My Workflows, unnamed 0.
+            aiGuide: 280 tools, 2 overridden, 18 categories, the six guides.
+            Landing and Search stay the night pass's PASS.
+
+A5   PARTIAL  Five of the eight sections open, each with unnamed 0, window
+            title that section, picture that section. Then the rest stopped.
+            general: Language English, "Restart required" with Restart Now.
+            Restart Now was not pressed. Download folder ~/Downloads.
+            portal: Session Type Notebook, Project skaha, no container
+            default, Preset None. Image Cache is a heading; its controls
+            sit below the window and were not in the 25 targets.
+            imageDiscovery: registry host, username, a Secret field that
+            reads as set, Test Connection. Nothing was saved or tested.
+            aiCompute: verbinal-execution:0.0.2, 4 cores, 8 GB, "Ready for
+            CANFAR analyses — verified Nov 14, 2026 at 4:59 PM".
+            storage: three conflicts, each with Keep the Other's and Keep
+            This Mac's. None was pressed. They are the person's.
+            mcpClients: open_settings answered applied true. list_ui_targets
+            and capture_view then timed out. get_current_view and
+            describe_app timed out after that. The bridge now says Verbinal
+            is not running. See 74-A-3.
+            endpoints and about were not opened. close_settings was not
+            reached.
+
+74-A-3  S2  Settings ▸ MCP Clients, then the tools stop and Verbinal is gone.
+Steps. open_settings section mcpClients. It answered applied true. Then
+list_ui_targets and capture_view, both MCP error -32001, request timed out.
+get_current_view the same. describe_app the same. A later describe_app and
+list_activity: "Verbinal closed before answering tools/call. Verbinal is not
+running."
+Expected. The section opens, its controls are named, and the other tools
+keep answering.
+What happened. The open was accepted. The next reads never came back, and
+the app is no longer running. No crash text was returned. No logToken: the
+log could not be read after the timeout.
+How often. Once, on this build.
+
+Left for when Verbinal is open again
+A5's MCP Clients, Endpoints and About, then close_settings.
+A6, A7, A8, A9, A11, A-B5, A-B9, A-B10, A-B11.
+A10, A-B6 and A-B8 stay with the person.
+A-B3's limit bounds were already covered by FIX-1f.
+
+Left on screen when the tools stopped
+Settings had just been asked for MCP Clients. Spec Viewer still had
+WDFS0458-56 on 1400–1460 Å, with no test marks. The search form still held
+"10.68 41.27 180deg" from FIX-4f. The compute session was left running.
+The three storage conflicts were left for the person. Restart Now was not
+pressed.
+
+Continued 2026-11-19 18:55
+Reproduce 74-A-3, on purpose. Build from describe_app: cc080137+ (the + is
+uncommitted changes in the binary). server 1.4.2. connection.since
+2026-11-20T01:40:43Z. MCP Clients was not opened. There is no session.
+
+Call times, local MST:
+18:50:15  describe_app answered. buildCommit cc080137+.
+18:50:25  get_current_view answered: sessionRequired. Verbinal is answering.
+18:50:32  start_session (Cursor, Grok 4.7, track A). Timed out. The client
+           reported MCP -32001. describe_app at 18:52:51 still answered, so
+           the app was not frozen. The call is the one that waits for the
+           person to allow the session.
+18:53:02  start_session again, same words. Timed out the same way. The next
+           clock read is 18:55:08, about two minutes later.
+
+Stopped here. The freeze check waits until a session is allowed.

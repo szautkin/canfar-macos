@@ -2,10 +2,11 @@
 
 **Date:** 2026-11-19
 **Build:** branch `1_4_3` at `abe727ec` or later, built and launched by the person.
-**Status:** Part 1 ran twice (`qa-75-fixes-2026-11-19.txt`, the retest on `3df9251c` as its "Continued"
-section): every row passes but FIX-12d, fixed again after it with FIX-4f's resolver call. To check on the
-next build: FIX-4f and FIX-12d; and the person's FIX-4f typing, FIX-10's Tags field, FIX-11 and FIX-12c.
-Then Part 2. Record `describe_app`'s
+**Status:** Part 1 ran three times (`qa-75-fixes-2026-11-19.txt`, each later run a "Continued" section):
+every row passes but FIX-12d, whose leaders crossed the words on the third run — fixed after it. To check
+on the next build: FIX-12d; and the person's FIX-4f typing, FIX-10's Tags field, FIX-11 and FIX-12c.
+Part 2 has begun with track A (`qa-74-A-2026-11-18.txt`): 74-A-3, a freeze after Settings ▸ MCP Clients,
+is open — reproduce it once on purpose, as the person asks, and stop if it freezes. Record `describe_app`'s
 `buildCommit` and `serverVersion`; a `+` means uncommitted changes, say so. The session log's header keeps
 the build the session opened on, so read the build from `describe_app`.
 **Audience:** the person's QA assistants, connected to Verbinal over MCP ([AGENTS.md](../../AGENTS.md)), one
@@ -201,7 +202,7 @@ kept again (03-research). A note read after its record is deleted is not a findi
 | 12a | A spectrum open, not zoomed: `export_spectrum` `{"what":"figure"}`. | The proposal reads `Export the spectrum as its plot shows it in Spec Viewer as PNG to Downloads`; the figure is the whole spectrum. |
 | 12b | `set_spec_view` a `range` a tenth of the spectrum and a `band` inside it; three marks with words within a few Å (`annotate_spectrum`); a line list on; `export_spectrum` figure again. | The figure is that range and its flux; the band is drawn and in the legend as "Band"; every mark's words are written. |
 | 12c | **(person)** The Export sheet with the same view. | It begins on "View on screen"; its preview is 12b's figure. |
-| 12d | Three **text** marks (`kind` text) 2 Å apart at one flux, `qa74 a`, `qa74 b`, `qa74 c`; export the figure of that 60 Å view. | Each word reads alone: words on one line stand at least two characters apart, else on lines of their own, a leader from each moved word to its mark's dot; no word over another or over a dot. (The first run read "qa74qa74qa74 c"; the retest "qa74 a qa74 c" on one line, a space apart.) On screen they stay where they were put. |
+| 12d | Three **text** marks (`kind` text) 2 Å apart at one flux, `qa74 a`, `qa74 b`, `qa74 c`; export the figure of that 60 Å view. | Each word reads alone: `qa74 c` beside its dot, `qa74 b` a line above, `qa74 a` a line above that, each moved word with a leader from its dot to its lower-left corner; no word over another or over a dot, and no leader through a word. (Run 1 read "qa74qa74qa74 c"; run 2 "qa74 a qa74 c" on one line; run 3 had the words apart but the leaders ran up through them and went unseen.) On screen they stay where they were put. |
 
 ### FIX-13 · Projects and marks by identity (`bf6b7959`)
 

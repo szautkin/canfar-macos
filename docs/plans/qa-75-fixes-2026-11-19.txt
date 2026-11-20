@@ -257,3 +257,22 @@ FIX-11, FIX-12c, the on-screen Tags field, and typing 4f into the form. A cube w
 
 Continued 2026-11-19 18:25
 The person approved the two storage deletions. Both proposals are applied: 56F74DBE and 3D0A4376. Pending is empty. get_vospace_node of Verbinal-Results/research/dao_r122_1990_000646.fits and of dao_r122_1990_000647.fits is unknownTarget (logs 47 and 48). list_downloaded_observations for dao_r122 is empty. Nothing from this retest remains in Research or in that storage folder.
+
+Continued 2026-11-19 18:30 — retest on cc080137
+Track: handout 75, the two rows the status names for the next build. Model: Grok 4.7. Session CD24F552-657F-4212-A27E-9332B0BE1A9A. describe_app buildCommit cc080137, server 1.4.2 (19), connection.since 2026-11-20T01:29:23Z. The session log header still says 3df9251c, which is the build at session open. git: cc080137 is two commits after abe727ec (6cd69850 is the handout, cc080137 is the 18:25 report). The code under test is abe727ec. Permissions unchanged. Signed in as szautkin.
+
+FIX-4f  PASS for the tool. SKIPPED for typing it into the form.
+Steps. set_search_form target "10.68 41.27 180deg", execute true. why: qa74 FIX-4f.
+Expected. Not sent. The words name 180.0. Nothing goes to the name resolver.
+What happened. executed false, started false, applied true, cancelled false. searchError: "Not sent: a circle's radius is above 0 and at most 90 degrees, not 180.0". Log token 63: answered in 0.1 s, "at once", and the entry has no requests. The last retest's resolver call (token 35, 3.0 s) did not happen.
+How often. Once.
+
+FIX-12d  PARTIAL
+Steps. Open vos:Verbinal-Results/research/ofsb27010_x1d.fits in Spec Viewer (source CAC4923D). Range 1400–1460 Å. Three text marks at one flux, 2e-14: qa74 a at 1422, qa74 b at 1424, qa74 c at 1426. Export the figure. Look at the plot on screen. Then remove m1, m2, m3.
+Expected. Each word reads alone. Words on one line stand at least two characters apart, else on lines of their own, with a leader from each moved word to its dot. No word over another or over a dot. On screen the words stay where they were put.
+What happened. Figure WDFS0458-56_1400-1460Angstrom-20261119-183047.png. The three words are on three heights and each reads alone: "qa74 a" by the left dot, "qa74 b" above it, "qa74 c" higher still. None covers another or a dot. No leader is visible from a moved word back to its dot. On screen the three words stay on the dots and read as one pile, which is where they were put.
+How often. Once.
+
+Left as the person asked: typing the 180° radius into the form, the Tags field, Results off, and the Export sheet.
+
+Clean-up. The three marks were removed (removed 1 each). The figure stays in Downloads. Part 2, track A, follows in qa-74-A.

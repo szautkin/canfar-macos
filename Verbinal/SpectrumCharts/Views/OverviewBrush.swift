@@ -107,33 +107,48 @@ enum MarkLabelLayout {
         return out
     }
 
-    /// Labels written where they were put — a text or callout mark's — moved
-    /// apart where they would be written over one another: each, in order
-    /// along the axis, stepped up a row at a time (down once the top is
-    /// reached) until it is clear of those before it and inside `plot`. A
+    /// Labels written where they were put — a text or callout mark's, each
+    /// beside its dot, `beside` points to the right of it — moved apart where
+    /// they would be written over one another: each stepped up a row at a time
+    /// (down once the top is reached) until it is clear and inside `plot`. A
     /// figure cannot be zoomed to part them: three marks 2 Å apart read
     /// "qa74qa74qa74" (handout 75, 75-FIX-12). Apart is `gap` between words on
-    /// one line — two characters of a figure's 10-point face: on the retest,
-    /// "qa74 a" and "qa74 c" stood 6.5 points apart, one space, and read as one
-    /// string — and `lead` between lines. Answers each one's box, in the order
-    /// given; one with no clear place is left where it was put. No word is
-    /// written over one of `avoiding` — the marks' dots: one was (handout 75).
+    /// one line — two characters of a figure's 10-point face: "qa74 a" and
+    /// "qa74 c" stood 6.5 points apart, one space, and read as one string — and
+    /// `lead` between lines. No word is written over one of `avoiding` (the
+    /// marks' dots), nor over a moved word's leader: placed from the right, as a
+    /// word runs right of its dot, each leader rises clear of the words already
+    /// there — placed from the left, the leaders crossed them and went unseen
+    /// (the third retest). Answers each one's box, in the order given; one
+    /// with no clear place is left where it was put.
     static func apart(_ boxes: [CGRect], within plot: CGRect, avoiding obstacles: [CGRect] = [],
-                      gap: CGFloat = 12, lead: CGFloat = 2) -> [CGRect] {
+                      beside: CGFloat = 5, gap: CGFloat = 12, lead: CGFloat = 2) -> [CGRect] {
         var placed: [CGRect] = []
+        var blocked = obstacles
         var out = boxes
-        for index in boxes.indices.sorted(by: { boxes[$0].minX < boxes[$1].minX }) {
+        for index in boxes.indices.sorted(by: { boxes[$0].minX > boxes[$1].minX }) {
             let box = boxes[index]
             let step = box.height + lead
             let tries = (0...24).map { -CGFloat($0) * step } + (1...24).map { CGFloat($0) * step }
             let clear = tries.lazy.map { box.offsetBy(dx: 0, dy: $0) }.first { candidate in
                 candidate.minY >= plot.minY && candidate.maxY <= plot.maxY
                     && !placed.contains { $0.insetBy(dx: -gap, dy: -lead / 2).intersects(candidate) }
-                    && !obstacles.contains { $0.intersects(candidate) }
+                    && !blocked.contains { $0.intersects(candidate) }
             }
             out[index] = clear ?? box
             placed.append(out[index])
+            if let leader = leader(from: box, to: out[index], beside: beside) { blocked.append(leader) }
         }
         return out
+    }
+
+    /// Where a moved word's leader runs: from its dot — `beside` left of where
+    /// the word was put, below it — to the word's nearer corner. Nil when it
+    /// did not move.
+    static func leader(from put: CGRect, to moved: CGRect, beside: CGFloat = 5) -> CGRect? {
+        guard moved != put else { return nil }
+        let dot = CGPoint(x: put.minX - beside, y: put.maxY + 3)
+        let end = CGPoint(x: moved.minX - 1, y: moved.midY < dot.y ? moved.maxY : moved.minY)
+        return CGRect(x: min(dot.x, end.x) - 1, y: min(dot.y, end.y), width: abs(end.x - dot.x) + 2, height: abs(end.y - dot.y))
     }
 }

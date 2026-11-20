@@ -113,7 +113,7 @@ final class SpecFigureInkTests: XCTestCase {
             XCTAssertEqual(apart[i].minX, put[i].minX, "beside its own mark")
             for j in apart.indices where j > i { XCTAssertFalse(apart[i].intersects(apart[j]), "\(apart[i]) and \(apart[j])") }
         }
-        XCTAssertEqual(apart[0], put[0], "the first stays where it was put")
+        XCTAssertEqual(apart[2], put[2], "the rightmost stays where it was put; the others move clear of its words")
         let alone = [CGRect(x: 100, y: 100, width: 30, height: 13), CGRect(x: 400, y: 100, width: 30, height: 13)]
         XCTAssertEqual(MarkLabelLayout.apart(alone, within: plot), alone, "words already apart stay put")
         // The retest's figure: "qa74 a" and "qa74 c" 6.5 points apart on one line, a space, read as
@@ -127,11 +127,21 @@ final class SpecFigureInkTests: XCTestCase {
         let words = dots.map { CGRect(x: $0.midX + 5, y: $0.midY - 16, width: 36, height: 13) }
         let kept = MarkLabelLayout.apart(words, within: plot, avoiding: dots)
         for word in kept { XCTAssertFalse(dots.contains { $0.intersects(word) }, "\(word) over a dot") }
+        // Nor across a leader, nor a leader across a word: on the third retest the leaders ran up
+        // through the words below them, and read as strokes of them, not as leaders.
+        for i in kept.indices {
+            guard let leader = MarkLabelLayout.leader(from: words[i], to: kept[i]) else { continue }
+            for j in kept.indices where j != i {
+                XCTAssertFalse(kept[j].intersects(leader), "the leader of \(i) crosses word \(j): \(leader) \(kept[j])")
+            }
+        }
+        XCTAssertNil(MarkLabelLayout.leader(from: words[2], to: kept[2]), "the rightmost needs none")
         let spaced = [CGRect(x: 100, y: 100, width: 36, height: 13), CGRect(x: 150, y: 100, width: 36, height: 13)]
         XCTAssertEqual(MarkLabelLayout.apart(spaced, within: plot), spaced, "14 points apart is apart")
         let atTheTop = [CGRect(x: 100, y: 21, width: 40, height: 13), CGRect(x: 110, y: 21, width: 40, height: 13)]
         let moved = MarkLabelLayout.apart(atTheTop, within: plot)
         XCTAssertFalse(moved[0].intersects(moved[1]))
-        XCTAssertGreaterThan(moved[1].minY, moved[0].minY, "below, when there is no room above")
+        XCTAssertEqual(moved[1], atTheTop[1], "the rightmost stays")
+        XCTAssertGreaterThan(moved[0].minY, moved[1].minY, "the other below, when there is no room above")
     }
 }
