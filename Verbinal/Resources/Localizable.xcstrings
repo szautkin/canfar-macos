@@ -20049,6 +20049,16 @@
         }
       }
     },
+    "Max cut step" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de la coupe Max"
+          }
+        }
+      }
+    },
     "Max Intensity" : {
       "localizations" : {
         "fr" : {
@@ -20254,6 +20264,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Min"
+          }
+        }
+      }
+    },
+    "Min cut step" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de la coupe Min"
           }
         }
       }

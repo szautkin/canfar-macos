@@ -63,7 +63,13 @@ final class ToolShapesTests: XCTestCase {
 
         let single = UpdateObservationNoteTool(record: record)
         let madeUp = await single.invoke(arguments: Data(#"{"publisher_id":"ivo://cadc.nrc.ca/QA74?nope/nope","text":"x"}"#.utf8), context: context)
-        XCTAssertTrue(refused(madeUp).hasPrefix("No Research record is ivo://cadc.nrc.ca/QA74?nope/nope"), refused(madeUp))
+        XCTAssertEqual(refused(madeUp),
+                       "No Research record has this publisher_id (list_downloaded_observations lists them; save_observation_to_research keeps one): ivo://cadc.nrc.ca/QA74?nope/nope")
+        // As the reply carries it, cut at 200 characters: the way on is never what is cut (75-FIX-9).
+        let long = "ivo://cadc.nrc.ca/QA74?" + String(repeating: "x", count: 150)
+        let clipped = await single.invoke(arguments: Data(#"{"publisher_id":"\#(long)","text":"x"}"#.utf8), context: context)
+        guard case .failed(let reason) = clipped else { return XCTFail("\(clipped)") }
+        XCTAssertTrue(reason.description.contains("save_observation_to_research keeps one"), reason.description)
 
         let tagged = await single.invoke(arguments: Data(#"{"publisher_id":"4CD2AA56","tags":[" , ","","x ","a, b"," عربى"]}"#.utf8),
                                          context: context)
@@ -77,11 +83,11 @@ final class ToolShapesTests: XCTestCase {
         let twice = await bulk.invoke(arguments: Data(#"""
         {"items":[{"publisher_id":"\#(kept)","text":"one"},{"publisher_id":"\#(other)","rating":2},{"publisher_id":"4CD2AA56","text":"twice"}]}
         """#.utf8), context: context)
-        XCTAssertEqual(refused(twice), "items[0] and items[2] are both \(kept): give each record once, with all its changes")
+        XCTAssertEqual(refused(twice), "items[0] and items[2] are one record: give each once, with all its changes — \(kept)")
         let unknown = await bulk.invoke(arguments: Data(#"""
         {"items":[{"publisher_id":"\#(kept)","text":"one"},{"publisher_id":"ivo://cadc.nrc.ca/QA74?nope/nope","text":"x"}]}
         """#.utf8), context: context)
-        XCTAssertTrue(refused(unknown).hasPrefix("items[1]: No Research record is ivo://cadc.nrc.ca/QA74?nope/nope"), refused(unknown))
+        XCTAssertTrue(refused(unknown).hasPrefix("items[1]: No Research record has this publisher_id"), refused(unknown))
         let both = await bulk.invoke(arguments: Data(#"{"items":[{"publisher_id":"\#(kept)","text":"one"},{"publisher_id":"\#(other)","rating":2}]}"#.utf8),
                                      context: context)
         guard case .proposed(let made) = both else { return XCTFail("\(both)") }

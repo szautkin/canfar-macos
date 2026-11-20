@@ -117,6 +117,16 @@ public actor CubeModel {
             if let twoD = hdus.first(where: { $0.header.naxis >= 2 && $0.header.naxis1 > 1 && $0.header.naxis2 > 1 }) {
                 throw FITSError.invalidFile("\(source.name) is a 2D image (\(twoD.header.naxis1)×\(twoD.header.naxis2)), not a cube")
             }
+            // Three axes, but a spatial one a pixel wide: a JCMT pointing is 1 × 1 × N, one
+            // spectrum. "No 3D cube HDU found" said none of that (handout 75).
+            if let flat = hdus.first(where: { $0.header.naxis >= 3 && $0.header.int("NAXIS3") > 1 }) {
+                let h = flat.header
+                let shape = "\(h.naxis1)×\(h.naxis2)×\(h.int("NAXIS3"))"
+                if h.naxis1 == 1 && h.naxis2 == 1 {
+                    throw FITSError.invalidFile("\(source.name) holds one spectrum (\(shape)), not a cube: open it in Spec Viewer")
+                }
+                throw FITSError.invalidFile("\(source.name) is \(shape): a cube needs two spatial axes of more than one pixel")
+            }
             throw FITSError.invalidFile("No 3D cube HDU found in \(source.name)")
         }
         return CubeModel(source: source, hdu: sci, allHDUs: hdus)

@@ -180,6 +180,29 @@ final class CubeModelTests: XCTestCase {
         }
     }
 
+    /// A JCMT pointing is 1 × 1 × N: one spectrum. It was refused as "No 3D cube HDU found"
+    /// (handout 75); it says what it is, and where it opens.
+    func testOneSpectrumOrAOnePixelSliceSaysWhatItIs() async throws {
+        func refusal(_ nx: Int, _ ny: Int, _ nz: Int) async -> String {
+            var data = Data()
+            for _ in 0..<(nx * ny * nz) { data.append(beFloat32(1.0)) }
+            let cards: [(String, String)] = [
+                ("SIMPLE", "T"), ("BITPIX", "-32"), ("NAXIS", "3"),
+                ("NAXIS1", "\(nx)"), ("NAXIS2", "\(ny)"), ("NAXIS3", "\(nz)"),
+            ]
+            do {
+                _ = try await CubeModel.open(source: MemoryCubeSource(name: "jcmt.fits", bytes: buildFITS(cards: cards, data: data)))
+                return "opened"
+            } catch {
+                return error.localizedDescription
+            }
+        }
+        let pointing = await refusal(1, 1, 16)
+        XCTAssertTrue(pointing.contains("jcmt.fits holds one spectrum (1×1×16), not a cube: open it in Spec Viewer"), pointing)
+        let slice = await refusal(1, 8, 16)
+        XCTAssertTrue(slice.contains("jcmt.fits is 1×8×16: a cube needs two spatial axes of more than one pixel"), slice)
+    }
+
     func testComputeStatsIsNaNAware() {
         var values = [Float](repeating: 0, count: 100)
         for i in 0..<100 { values[i] = Float(i) }

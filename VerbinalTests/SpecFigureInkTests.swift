@@ -82,4 +82,25 @@ final class SpecFigureInkTests: XCTestCase {
         XCTAssertTrue(SpectrumPlotLayer.Look.figure(FigureStyle()).everyLabel)
         XCTAssertFalse(SpectrumPlotLayer.Look.screen.everyLabel)
     }
+
+    /// 75-FIX-12: three text marks 2 Å apart, in a 60 Å view, read "qa74qa74qa74" in a figure.
+    /// Words written at a mark's place are moved apart, each clear of the others, inside the plot.
+    func testWordsAtTheirMarksAreMovedApartInAFigure() {
+        let plot = CGRect(x: 60, y: 20, width: 600, height: 300)
+        let put = [0, 1, 2].map { CGRect(x: 300 + CGFloat($0) * 20, y: 150, width: 34, height: 13) }
+        let apart = MarkLabelLayout.apart(put, within: plot)
+        XCTAssertEqual(apart.count, 3)
+        for i in apart.indices {
+            XCTAssertTrue(plot.contains(apart[i]), "inside the plot: \(apart[i])")
+            XCTAssertEqual(apart[i].minX, put[i].minX, "beside its own mark")
+            for j in apart.indices where j > i { XCTAssertFalse(apart[i].intersects(apart[j]), "\(apart[i]) and \(apart[j])") }
+        }
+        XCTAssertEqual(apart[0], put[0], "the first stays where it was put")
+        let alone = [CGRect(x: 100, y: 100, width: 30, height: 13), CGRect(x: 400, y: 100, width: 30, height: 13)]
+        XCTAssertEqual(MarkLabelLayout.apart(alone, within: plot), alone, "words already apart stay put")
+        let atTheTop = [CGRect(x: 100, y: 21, width: 40, height: 13), CGRect(x: 110, y: 21, width: 40, height: 13)]
+        let moved = MarkLabelLayout.apart(atTheTop, within: plot)
+        XCTAssertFalse(moved[0].intersects(moved[1]))
+        XCTAssertGreaterThan(moved[1].minY, moved[0].minY, "below, when there is no room above")
+    }
 }

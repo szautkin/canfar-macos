@@ -44,6 +44,16 @@ final class ToolRefusalWordsTests: XCTestCase {
         }
     }
 
+    /// 75-FIX-1: get_session_log took limit 0, −1 and 1e9 and answered 1, 1 and 500 unsaid.
+    func testALimitOutsideItsRangeIsRefused() async {
+        let router = AIToolRouter(tools: AppState().makeAgentTools(), auditSink: CapturingAuditSink())
+        for (given, said) in [("0", "0"), ("-1", "-1"), ("1000000000", "1000000000")] {
+            let result = await dispatch(router, "get_session_log", #"{"limit":\#(given)}"#)
+            guard case .failed(.invalidArgument(let message)) = result else { XCTFail("\(given): \(result)"); continue }
+            XCTAssertEqual(message, "get_session_log: `limit` is from 1 to 500, not \(said)")
+        }
+    }
+
     /// What a schema does not say a tool's decoder still reads — a value of the wrong kind —
     /// said in words, not the decoder's.
     func testAValueOfTheWrongKindIsSaidInWords() async {

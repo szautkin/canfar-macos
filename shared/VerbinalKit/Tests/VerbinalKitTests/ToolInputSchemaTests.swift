@@ -168,6 +168,29 @@ final class ToolInputSchemaTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: given), ["publisher_id": "ivo://x"])
     }
 
+    /// 75-FIX-1: get_session_log took limit 0, −1 and 1e9 and answered 1, 1 and 500 unsaid.
+    /// A whole number outside its schema's range is refused, naming the range.
+    func testAWholeNumberOutsideItsRangeIsRefused() {
+        let schema = parse("""
+        {"type":"object","properties":{
+          "limit":{"type":"integer","minimum":1,"maximum":500},
+          "page":{"type":"integer","minimum":0},
+          "top":{"type":"integer","maximum":10},
+          "count":{"type":"integer","exclusiveMinimum":0},
+          "radius":{"type":"number","minimum":0,"maximum":90}}}
+        """)
+        func check(_ json: String) -> ToolInputSchema.ArgumentCheck { ToolInputSchema.check(schema: schema, arguments: Data(json.utf8)) }
+        XCTAssertEqual(check(#"{"limit":0}"#), .refused("`limit` is from 1 to 500, not 0"))
+        XCTAssertEqual(check(#"{"limit":-1}"#), .refused("`limit` is from 1 to 500, not -1"))
+        XCTAssertEqual(check(#"{"limit":1000000000}"#), .refused("`limit` is from 1 to 500, not 1000000000"))
+        XCTAssertEqual(check(#"{"limit":1e9}"#), .refused("`limit` is from 1 to 500, not 1000000000"))
+        XCTAssertEqual(check(#"{"page":-2}"#), .refused("`page` is at least 0, not -2"))
+        XCTAssertEqual(check(#"{"top":11}"#), .refused("`top` is at most 10, not 11"))
+        XCTAssertEqual(check(#"{"count":0}"#), .refused("`count` is at least 1, not 0"))
+        guard case .accepted = check(#"{"limit":500,"page":0,"top":10,"count":1}"#) else { return XCTFail("its ends are inside") }
+        guard case .accepted = check(#"{"radius":180}"#) else { return XCTFail("a measurement's range is its tool's to word") }
+    }
+
     func testANestedObjectsRequiredKeyIsNamedWhereItIs() {
         let schema = parse("""
         {"type":"object","properties":{"items":{"type":"array","items":{

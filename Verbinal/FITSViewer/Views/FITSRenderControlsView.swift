@@ -87,6 +87,8 @@ struct FITSRenderControlsView: View {
                         Stepper("", value: Bindable(model).renderParams.minCut, in: cutRange, step: cutStep)
                             .labelsHidden()
                             .controlSize(.mini)
+                            // Named for a person and an assistant: it had no name (handout 75).
+                            .accessibilityLabel(Text("Min cut step"))
                             .onChange(of: model.renderParams.minCut) { _, _ in model.renderImageDebounced() }
                     }
                     HStack(spacing: 4) {
@@ -107,6 +109,7 @@ struct FITSRenderControlsView: View {
                         Stepper("", value: Bindable(model).renderParams.maxCut, in: cutRange, step: cutStep)
                             .labelsHidden()
                             .controlSize(.mini)
+                            .accessibilityLabel(Text("Max cut step"))
                             .onChange(of: model.renderParams.maxCut) { _, _ in model.renderImageDebounced() }
                     }
                 }

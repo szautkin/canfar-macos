@@ -19,6 +19,8 @@ struct OpenDownloadedObservationTool: AITool {
 
     struct Args: Decodable, Sendable {
         let downloaded_observation_id: String
+        /// One of the record's files by name; nil for its main file.
+        var file: String?
     }
 
     /// What the open came to.
@@ -39,12 +41,12 @@ struct OpenDownloadedObservationTool: AITool {
     }
 
     let definition: AIToolDefinition
-    let open: @Sendable (_ id: String) async throws -> Opened
+    let open: @Sendable (_ id: String, _ file: String?) async throws -> Opened
 
-    static func fits(open: @escaping @Sendable (_ id: String) async throws -> Opened) -> Self {
+    static func fits(open: @escaping @Sendable (_ id: String, _ file: String?) async throws -> Opened) -> Self {
         Self(definition: definition(
             name: "open_fits_file",
-            description: "Open a downloaded observation's FITS file in the in-app viewer AND navigate the user's window to the FITS Viewer mode (so they actually see what you opened). Answers once the image is on screen; a very large file still loading after ~40 s answers `stillLoading: true` instead — it lands on its own, so do not open it again (that only switches to its tab). Opening a file that is already open switches to its tab. Live-applied; no proposal. Argument is the downloaded-observation UUID returned by `list_downloaded_observations`, not a publisher_id."),
+            description: "Open a downloaded observation's FITS file in the in-app viewer AND navigate the user's window to the FITS Viewer mode (so they actually see what you opened). Answers once the image is on screen; a very large file still loading after ~40 s answers `stillLoading: true` instead — it lands on its own, so do not open it again (that only switches to its tab). Opening a file that is already open switches to its tab. Live-applied; no proposal. Argument is the downloaded-observation UUID returned by `list_downloaded_observations`, not a publisher_id; `file` opens one of its files by name (get_downloaded_observation lists them) — a record that keeps no main file needs it."),
              open: open)
     }
 
@@ -58,7 +60,8 @@ struct OpenDownloadedObservationTool: AITool {
               "type": "object",
               "required": ["downloaded_observation_id"],
               "properties": {
-                "downloaded_observation_id": { "type": "string", "description": "The Research record's id (or a unique prefix), publisher id, or observation id." }
+                "downloaded_observation_id": { "type": "string", "description": "The Research record's id (or a unique prefix), publisher id, or observation id." },
+                "file": { "type": "string", "minLength": 1, "description": "One of the record's files by name; omit for its main file." }
               },
               "additionalProperties": false
             }
@@ -74,7 +77,7 @@ struct OpenDownloadedObservationTool: AITool {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         do {
-            let result = try await open(args.downloaded_observation_id)
+            let result = try await open(args.downloaded_observation_id, args.file)
             let body = Output(
                 opened: !result.stillLoading, stillLoading: result.stillLoading,
                 observationID: result.observationID, localPath: result.localPath, note: result.note)

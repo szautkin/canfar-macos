@@ -68,9 +68,11 @@ struct UpdateObservationNoteTool: JSONWriteTool {
     /// its record's publisher ID, its tags cleaned (plan 74 R-B2).
     static func payload(_ args: Args, record: @Sendable (String) async -> String?) async throws -> Payload {
         if let why = refusal(args) { throw ToolFailureReason.invalidArgument(why) }
+        // What to do first, the id last: a refusal is cut at 200 characters, and the way on was
+        // what was cut (75-FIX-9).
         guard let publisherID = await record(args.publisher_id) else {
             throw ToolFailureReason.invalidArgument(
-                "No Research record is \(args.publisher_id): a note is kept on a Research record — list_downloaded_observations lists them, save_observation_to_research keeps an observation as one")
+                "No Research record has this publisher_id (list_downloaded_observations lists them; save_observation_to_research keeps one): \(args.publisher_id)")
         }
         return Payload(publisherID: publisherID, text: args.text, rating: args.rating, tags: args.tags.map(ObservationNote.cleaned))
     }
@@ -168,7 +170,7 @@ struct BulkUpdateObservationNotesTool: JSONWriteTool {
             }
             if let earlier = payloads.firstIndex(where: { $0.publisherID == payload.publisherID }) {
                 throw ToolFailureReason.invalidArgument(
-                    "items[\(earlier)] and items[\(index)] are both \(payload.publisherID): give each record once, with all its changes")
+                    "items[\(earlier)] and items[\(index)] are one record: give each once, with all its changes — \(payload.publisherID)")
             }
             payloads.append(payload)
         }

@@ -48,6 +48,22 @@ extension AppState {
 
     nonisolated static let fileNeedsRecord = "`file` names one of a Research record's files: give downloaded_observation_id with it"
 
+    /// A Research record's file for a viewer to keep reading: `name`, else its
+    /// main file — the rule above, for `open_spectrum`, `open_fits_file` and
+    /// `open_cube` alike. open_cube answered observationNotFound for a JCMT
+    /// record list_downloaded_observations had just given: it keeps no main
+    /// file, only files fetched by name (handout 75).
+    nonisolated static func recordFileURL(_ record: DownloadedObservation, file name: String?) throws -> URL {
+        guard let name else {
+            try requireMainFile(record)
+            return try resolveAccessibleFileURL(for: record).url
+        }
+        guard let file = record.openableFiles.first(where: { $0.name == name }), let url = record.readableURL(of: file) else {
+            throw ToolFailureReason.unknownTarget(noSuchFile(name, in: record))
+        }
+        return url
+    }
+
     /// The FITS file at `url`, parsed, as the record's.
     nonisolated static func parsed(_ url: URL, of obs: DownloadedObservation) throws -> ResolvedFITS {
         do {

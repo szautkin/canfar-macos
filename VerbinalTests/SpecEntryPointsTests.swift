@@ -100,6 +100,18 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertFalse(opened.ok)
         XCTAssertTrue(opened.text.contains("no main file") && opened.text.contains(spectrum.lastPathComponent), opened.text)
         XCTAssertFalse(opened.text.contains("observationNotFound"), opened.text)
+
+        // Handout 75: open_cube answered observationNotFound for a JCMT record list_downloaded_observations
+        // had just given. The viewers' openers take `file` by the same rule, and say it.
+        for opener in ["open_cube", "open_fits_file"] {
+            let bareOpen = try await call(state, opener, #"{"downloaded_observation_id":"\#(id)"}"#)
+            XCTAssertFalse(bareOpen.ok)
+            XCTAssertTrue(bareOpen.text.contains("no main file") && bareOpen.text.contains(image.lastPathComponent), "\(opener): \(bareOpen.text)")
+            XCTAssertFalse(bareOpen.text.contains("observationNotFound"), bareOpen.text)
+            let wrongOpen = try await call(state, opener, #"{"downloaded_observation_id":"\#(id)","file":"nothing.fits"}"#)
+            XCTAssertFalse(wrongOpen.ok)
+            XCTAssertTrue(wrongOpen.text.contains("no file “nothing.fits”"), "\(opener): \(wrongOpen.text)")
+        }
     }
 
     /// Plan 61 T4: a JCMT one-pointing cube opened as a 1 × 1 image, which

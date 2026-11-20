@@ -55,7 +55,9 @@ struct AgentActivitySnackbar: View {
                         .lineLimit(1)
                 }
             }
+            // A text, as it reads: a group with a label was not listed at all (75-FIX-3).
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(String(
                 format: String(localized: "AI agent used %@"), banner.latestTool))
 

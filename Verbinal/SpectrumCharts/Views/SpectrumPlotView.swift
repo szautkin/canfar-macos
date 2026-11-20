@@ -290,6 +290,8 @@ struct SpectrumPlotLayer: View, Equatable {
         let unit = frame.spectralUnit
         let placed = marks.compactMap { mark in SpectralMarks.span(of: mark, in: unit).map { (mark: mark, span: $0) } }
         var headed: [(mark: Mark, x: CGFloat, text: GraphicsContext.ResolvedText)] = []
+        /// Labels written at their mark's place: a figure moves them apart (`MarkLabelLayout.apart`).
+        var pointed: [(point: CGPoint, ink: Color, text: GraphicsContext.ResolvedText)] = []
         for (mark, span) in placed {
             let faint = dimmed.contains(mark.id)
             let ink = Self.ink(mark).opacity(faint ? 0.25 : 1)
@@ -313,15 +315,37 @@ struct SpectrumPlotLayer: View, Equatable {
                 let flux = FluxUnit.convert(mark.anchor.y, from: ownFluxUnit, to: frame.fluxUnit, atWavelength: metres) ?? mark.anchor.y
                 let point = CGPoint(x: a, y: frame.py(flux))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)), with: .color(ink))
-                if !faint { context.draw(label, at: CGPoint(x: point.x + 5, y: point.y - 3), anchor: .bottomLeading) }
+                if !faint, !mark.text.isEmpty { pointed.append((point, ink, context.resolve(label))) }
             }
         }
         let size = CGSize(width: 400, height: 40)
+        drawPointLabels(pointed, in: context, size: size)
         let rows = MarkLabelLayout.rows(headed.map { .init(x: $0.x, width: $0.text.measure(in: size).width,
                                                           first: $0.mark.id == selectedMark) }, rows: labelRows)
         for (label, row) in zip(headed, rows) {
             guard let row else { continue }
             context.draw(label.text, at: CGPoint(x: label.x, y: frame.plot.minY + 3 + CGFloat(row) * Self.labelRow), anchor: .topLeading)
+        }
+    }
+
+    /// Text and callout marks' words, beside their dot. On screen, where they were put —
+    /// zooming parts them; in a figure, which cannot be zoomed, moved apart where they
+    /// would be written over one another, a leader back to the dot (75-FIX-12).
+    private func drawPointLabels(_ pointed: [(point: CGPoint, ink: Color, text: GraphicsContext.ResolvedText)],
+                                 in context: GraphicsContext, size: CGSize) {
+        let put = pointed.map { label -> CGRect in
+            let measured = label.text.measure(in: size)
+            return CGRect(x: label.point.x + 5, y: label.point.y - 3 - measured.height, width: measured.width, height: measured.height)
+        }
+        let boxes = look.everyLabel ? MarkLabelLayout.apart(put, within: frame.plot) : put
+        for (label, (box, was)) in zip(pointed, zip(boxes, put)) {
+            if box != was {
+                var leader = Path()
+                leader.move(to: label.point)
+                leader.addLine(to: CGPoint(x: box.minX, y: box.midY))
+                context.stroke(leader, with: .color(label.ink.opacity(0.6)), lineWidth: 0.6)
+            }
+            context.draw(label.text, at: CGPoint(x: box.minX, y: box.maxY), anchor: .bottomLeading)
         }
     }
 

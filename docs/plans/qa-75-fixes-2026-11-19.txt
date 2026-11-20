@@ -1,0 +1,150 @@
+Handout 75, Part 1 — the fixes
+Build: 0e08aee6 (describe_app; no +). The session log header still says 2e2ea372, the commit at session open.
+Server: 1.4.2 (19)
+Session: E01DCA41-8393-4FBA-9067-6330775137F2
+When: 19 November 2026, afternoon
+Model: Grok 4.7
+Signed in as szautkin. autoApplyEnabled true. followAgentActivity on.
+Allowed at once: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade.
+Waiting for the person: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+Pending at the start: none. The eight proposals from the first run's R report were already gone.
+
+FIX-1  PASS, with one miss on the limit values (75-FIX-1)
+1a. Each empty call was refused at once, nothing proposed, nothing sent.
+navigate_to: `mode` (one of landing, search, research, portal, storage, fitsViewer, cubeViewer, specViewer, remoteAnalysis, aiGuide, workflows, remoteCompute) is required. Log 805.
+get_fits_header: `downloaded_observation_id` (a string) is required. Log 806.
+run_code: `code` (a string) is required. Log 807. The client's own check blocked the first send; Verbinal answered on the retry.
+resolve_target: `name` (a string) is required. Log 808.
+delete_vospace_node: `path` (a string) is required. Log 802.
+explain_log_entry: `token` (The entry's token, from get_session_log or a reply's timing note.) is required. Log 810.
+download_observation: `publisher_id` (a string) is required. Log 809.
+close_active_tab: `kind` (one of fits, cube) is required. Log 811.
+1b. save_query: `name` (a string), `adql` (a string) are required. Log 815.
+launch_session: `type` (one of notebook, desktop, firefly, carta, contributed), `name` (a string), `image` (a string) are required. Log 816.
+1c. bulk_update_observation_notes: `items[0].publisher_id` (a string) is required. Log 818.
+1d. navigate_to mode 5: `mode` must be a string. Log 819.
+Wrong types, each naming the argument and the kind: `radiusDeg` must be a number (821); `name` must be a string (820); `mode` must be a string (822); `code` must be a string (833); `rating` must be a whole number (823); `items` must be a list (825); `text` must be a string (827); `execute` must be true or false (829); `kind` must be a string (830); `maxRec` must be a whole number (832); `zoom` must be a number (831).
+get_session_log with limit 0, −1 and 1000000000 did not refuse. See 75-FIX-1. The tool's own description says limit is 1 to 500.
+1e. No answer this session contained DecodingError, CodingKeys, Swift., Optional( or a stack trace.
+
+FIX-2  PARTIAL
+The viewers were already empty. Nothing was closed first.
+2a. get_fits_view: state empty, and the next sentence word for word.
+2b. get_cube_view: state empty, and the next sentence word for word.
+2c. get_spec_view, get_spectrum (838), get_spec_image (839) and annotate_spectrum at 5000 Å (840): the next sentence, and the same sentence on each refusal.
+2d. get_analysis_view, no project open (16293-2422 was not closed): the next sentence word for word.
+2e. A file was opened in FITS Viewer (dao_r122_1990_000646) and in Spec Viewer (ofsb27010_x1d.fits). get_fits_view and get_spec_view then had no next.
+Cube Viewer stayed empty. open_cube of the JCMT 16293 record 10270473 (jcmth20070712_00018_01_reduced001_obs_000.fits) failed: "Invalid FITS: No 3D cube HDU found in jcmth20070712_00018_01_reduced001_obs_000.fits" (log 969). open_local_file of jcmth20260506_00030_01_reduced001_obs_000.fits as a cube failed the same way (log 971). The second Research id, 45D5472D, came back from list_downloaded_observations and open_cube then said observationNotFound (log 970).
+
+FIX-3  PARTIAL
+See 75-FIX-3.
+The button is named "Dismiss agent activity". No button is named "AI agent used …". unnamed was 0 on the landing screen. On the FITS Viewer, unnamed was 2: the Min and Max steppers (fitsViewer/stepper and fitsViewer/stepper#2) have no name.
+
+FIX-4  PASS for what was sent. 4f's typing is the person's.
+4a. radius −1, 0, 180 and 90.5: each refused with "radiusDeg is above 0 and at most 90 degrees, CADC's widest cone, not <n>: for more of the sky, give `adql` without a cone". Logs 842, 841, 844, 845. requests empty, under a second. The name was not resolved.
+4b. ra 0, dec 90, radius 1°, maxRec 5. Ran. Five rows, all TESS, centroids near RA 91°, Dec 84.2° (log 857, 0.1 s). Those are large fields whose footprint meets the cone: a point-contains of the pole itself returns a Gemini row whose centroid is Dec 89.99999° (log 865).
+4c. ra 360: "ra is in degrees from 0 to below 360, not 360.0" (846). dec 91: "dec is in degrees from −90 to 90, not 91.0" (849). Nothing sent.
+4d. The circle of radius −1: "Not sent: a circle's radius is above 0 and at most 90 degrees, not -1" (847). Nothing sent.
+4e. searchRadius 180 and −1: "searchRadius is above 0 and at most 90 degrees, not 180.0 (0 clears it to the default 1′)" and the same for −1.0 (848, 850). searchRadius 0 applied. get_search_form then had searchRadius 0.016666666666666666, which is 1′.
+4f. SKIPPED. The person typing the radius into the form and searching.
+
+FIX-5  PASS
+5a. valid false. One problem, text "DROP TABLE x", message "a second statement after ";" — a query is one SELECT" (852). Validate also loaded the TAP schema (three HTTP 200s). The second statement was not run.
+5b. The same query ending in a semicolon and nothing after: valid true, problems empty.
+5c. search_observations of 5a: "Not sent: a second statement after ";" — a query is one SELECT" (866). Nothing sent. set_adql_editor with execute: applied, executed false, searchError the same sentence, and the text left in the editor.
+5d. TOP 10000000: the rows sentence word for word, valid true. TOP 5000: the rows sentence word for word. TOP 100: valid true, and no rows field.
+
+FIX-6  NOT PROVEN
+A collection-only SDSS query, TOP 1, answered in 12.8 s (log 926). It did not carry on, so the activity task's clock was not read. The first run's slow call is still the one in that report (token 511): it stopped waiting at 45 s and the task then failed at 75 s saying "no reply in 2 minutes". That call was not repeated.
+
+FIX-7  PASS
+7a. set_search_form target M101 with the why applied. Log 863, the entry's why is that sentence, and the line is "Called set_search_form — answered, in 0.0 s, because: qa74 FIX-7: a view change with its reason. It answered at once."
+7b. get_current_view with a why: "get_current_view: `why` is for a change, and get_current_view changes nothing — call it without one" (862).
+
+FIX-8  PASS
+8a. An empty name and a name of spaces: "name is empty: give a target's name, as M31 or NGC 1234" (861, 868). Nothing sent.
+8b. "  M31  " resolved as M31, RA 10.68479292, Dec 41.269065 (864).
+
+FIX-9  PASS
+A is ivo://cadc.nrc.ca/DAO?dao_r122_1990_000646/dao_r122_1990_000646, Research id 060E0B7D. B is …000647, id 76B86139. Both downloaded, 11520 bytes (logs 880, 881).
+9a. The made-up id: "items[1]: No Research record is ivo://cadc.nrc.ca/QA74?not-a-real-observation/nope: a note is kept on a Research record — list_downloaded_observations lists them, save_observation_to_research keeps an…" (884). Nothing proposed. The reply and the log line are cut after "keeps an", so the closing words "observation as one" were not in what arrived. A's note stayed "qa74 twice again" until 9d.
+9b. "items[0] and items[2] are both ivo://cadc.nrc.ca/DAO?dao_r122_1990_000646/dao_r122_1990_000646: give each record once, with all its changes" (891). Nothing changed.
+9c. The made-up id alone: the same sentence as 9a, without "items[1]: " (885). Same cut at the end of the reply.
+9d. update_observation_note with A's UUID as publisher_id applied. The summary names A's publisher id. get_observation_notes of that publisher then had text "qa74 by id".
+9e. "Update notes on 2 observations". A then read "qa74 a", B "qa74 b".
+
+FIX-10  PASS for the tool. The Tags field on screen is the person's.
+Tags [" , ", "", "x ", "a, b", " عربى"] were stored as ["x", "a", "b", "عربى"].
+
+FIX-11  SKIPPED
+The person turns Settings ▸ Storage ▸ Results off, then back on. It was left on. With it on, both downloads were in both places within the sync (task "2 sent to your storage", about 4 s).
+
+FIX-12  PARTIAL
+12a. PASS. The proposal summary is "Export the spectrum as its plot shows it in Spec Viewer as PNG to Downloads". The file is ~/Downloads/WDFS0458-56-20261119-074325.png. It is the whole STIS spectrum, 1119.424–1715.807 Å, labelled View on screen.
+12b. The view was set to 1400–1460 Å (about a tenth of 1119–1716) with a band 1420–1430 and the ultraviolet line list. Three text marks at 1422, 1424 and 1426 Å. The second figure is ~/Downloads/WDFS0458-56_1400-1460Angstrom-20261119-074404.png. The range and the flux of that stretch are what is drawn. The band is the gold region, and the caption has a column "Band" with 1420–1430 Å. Si IV from the line list is labelled. The three marks' words are drawn on top of each other and read as one string, "qa74qa74qa74 c". See 75-FIX-12.
+12c. SKIPPED. The Export sheet.
+
+FIX-13  PASS
+13a. With no project open the first calls said "No project is open: open_project or create_project first…" (915, 916). qa74-project was created (empty, in CANFAR storage). Then: "`product` is a run's: give `run` with it" (927) and "`file` names one of a Research record's files: give downloaded_observation_id with it" (928).
+13b. The STIS spectrum was opened from storage. Its identity is vos:Verbinal-Results/research/ofsb27010_x1d.fits. Three marks were added and each remove_annotation by that vos: target and the mark's id removed one. get_spec_view then had marks total 0. The file is the one already in Verbinal-Results/research, not a copy under verbinal-qa-74/.
+13c. "No file “vos:verbinal-qa-74/not-open.csv” is open in Spec Viewer or Remote Analysis: open it, or give its file's path" (962).
+
+
+Findings
+
+75-FIX-1  S3  get_session_log accepts a limit outside 1 to 500.
+Steps. get_session_log with limit 0, then −1, then 1000000000. The tool's description says minimum 1 and maximum 500.
+Expected. A refusal naming limit and the range. No unbounded answer.
+What happened. All three answered (tokens 824, 826, 828). Limit 0 and −1 each returned a log entry. Limit 1000000000 returned a truncated log, about 226 KB, truncated true. No crash.
+How often. Once each.
+
+75-FIX-3  S3  The activity banner's sentence is not the one this handout names.
+Steps. A call, then list_ui_targets. Again while the window was idle. A capture while several calls were still queued.
+Expected. A text "AI agent used list_ui_targets" and a button "Dismiss agent activity". No button named "AI agent used …".
+What happened. The button is "Dismiss agent activity" on the landing screen and on the FITS Viewer. No target's name is "AI agent used list_ui_targets", and no text target carries that sentence. While calls were queued the banner on screen read "AI agent is working…" and "7 to do calls / search_observations", with the dismiss control.
+How often. Both looks this session.
+
+75-FIX-12  S3  Mark labels a few ångströms apart are written on top of each other.
+Steps. Three text marks at 1422, 1424 and 1426 Å, then export the figure of the 1400–1460 Å view.
+Expected. Every mark's words written so they can be read.
+What happened. The figure WDFS0458-56_1400-1460Angstrom-20261119-074404.png draws the three labels in one place. They read "qa74qa74qa74 c". The range, the band and the line list are right.
+How often. Once.
+
+
+Outside the rows
+
+The FITS Viewer reports unnamed 2. Both are the steppers beside Min and Max.
+open_cube of Research id 45D5472D, which list_downloaded_observations had just returned, answered observationNotFound (log 970).
+The two JCMT 16293 files in Research are not opened as cubes (logs 969, 971).
+
+
+Clean-up
+
+Deleted from Research, and the local file with them:
+060E0B7D  dao_r122_1990_000646
+76B86139  dao_r122_1990_000647
+The notes are kept on the publisher id. They were still there after the download, carried over from the first run, and 9e and FIX-10 wrote them again. They were not read again after the records were deleted.
+
+Waiting in Pending, for the person. Applying them removes the copies this pass's sync wrote:
+E51135A2  Verbinal-Results/research/dao_r122_1990_000646.fits
+BA731526  Verbinal-Results/research/dao_r122_1990_000647.fits
+
+Left, because later sessions of this handout use them:
+VOSpace folder verbinal-qa-74/ (empty)
+Project qa74-project, at Verbinal-Analysis/qa74-project/project.json
+
+Left in Downloads, the two figures:
+WDFS0458-56-20261119-074325.png
+WDFS0458-56_1400-1460Angstrom-20261119-074404.png
+
+The three marks on ofsb27010_x1d.fits were removed. Spec Viewer was closed. The FITS tab was closed. The spectrum was put back to the whole range, with the band and the line list off, before it was closed.
+
+At the last navigate_to landing, Verbinal answered that no window was showing (closed, minimized, hidden, or on another desktop).
+
+Not this session
+
+FIX-4f, FIX-11, FIX-12c, and the on-screen Tags field of FIX-10. Those wait for the person.
+Part 2, the tracks. Session 1 of the handout is this part.
+
+Continued 2026-11-19 14:50
+After the two Research records were deleted, get_observation_notes of B's publisher id still returned text "qa74 b", rating 1, tags ["x", "a", "b", "عربى"]. The note is kept on the publisher id, and deleting the record did not remove it.

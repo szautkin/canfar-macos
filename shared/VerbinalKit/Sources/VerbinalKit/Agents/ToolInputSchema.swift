@@ -135,7 +135,12 @@ public enum ToolInputSchema {
                 let both = [earlier, key].sorted().joined(separator: "` and `")
                 return .refused("`\(both)` are two spellings of `\(path.isEmpty ? name : "\(path).\(name)")`; pass it once")
             }
-            switch Self.canonical(child, schema: childSchema, path: path.isEmpty ? name : "\(path).\(name)") {
+            let at = path.isEmpty ? name : "\(path).\(name)"
+            // A count, a limit, a page out of its range: refused, as `{}` is — get_session_log took
+            // limit 0, −1 and 1e9 and answered 1, 1 and 500 unsaid (75-FIX-1). A measurement's
+            // range is its tool's to word, with what to do instead.
+            if let why = outOfRange(child, schema: childSchema, at: at) { return .refused(why) }
+            switch Self.canonical(child, schema: childSchema, path: at) {
             case .refused(let why): return .refused(why)
             case .value(let checked, let childChanged):
                 canonical[name] = checked
@@ -160,6 +165,38 @@ public enum ToolInputSchema {
             return .refused(named.count == 1 ? "\(named[0]) is required" : "\(named.joined(separator: ", ")) are required")
         }
         return .value(.object(canonical), changed: changed)
+    }
+
+    /// Why a whole number is outside the range its schema gives; nil when it
+    /// is inside, has no range, or is not a whole-number argument.
+    static func outOfRange(_ value: JSONValue, schema: JSONValue, at path: String) -> String? {
+        guard let object = schema.objectValue, object["type"]?.stringValue == "integer" else { return nil }
+        let given: Double
+        switch value {
+        case .int(let whole): given = Double(whole)
+        case .double(let number): given = number
+        default: return nil
+        }
+        func bound(_ key: String) -> Double? {
+            switch object[key] {
+            case .int(let whole)?: Double(whole)
+            case .double(let number)?: number
+            default: nil
+            }
+        }
+        let low = bound("minimum"), high = bound("maximum"), above = bound("exclusiveMinimum")
+        let inside = (low.map { given >= $0 } ?? true) && (high.map { given <= $0 } ?? true) && (above.map { given > $0 } ?? true)
+        guard !inside else { return nil }
+        func said(_ number: Double) -> String {
+            number.rounded() == number && abs(number) < 1e15 ? String(Int(number)) : String(number)
+        }
+        let range = switch (low ?? above.map { $0 + 1 }, high) {
+        case let (low?, high?): "from \(said(low)) to \(said(high))"
+        case let (low?, nil): "at least \(said(low))"
+        case let (nil, high?): "at most \(said(high))"
+        case (nil, nil): "in its range"
+        }
+        return "`\(path)` is \(range), not \(said(given))"
     }
 
     /// What `schema` requires, in its order.

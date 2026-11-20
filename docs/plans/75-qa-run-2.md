@@ -1,7 +1,10 @@
 # Handout 75 — QA run 2: check the fixes, then run every track of plan 74
 
 **Date:** 2026-11-19
-**Build:** branch `1_4_3` at the commit that adds this handout or later, built and launched by the person. Record `describe_app`'s
+**Build:** branch `1_4_3` at the commit that answers the first fixes run (FIX-14, FIX-15) or later, built
+and launched by the person.
+**Status:** Part 1 ran once (`qa-75-fixes-2026-11-19.txt`); its findings are fixed. Run it again: FIX-1f,
+FIX-3, FIX-9a–c, FIX-12d, FIX-14, FIX-15 changed, and FIX-4f, FIX-6, FIX-11, FIX-12c wait for the person. Record `describe_app`'s
 `buildCommit` and `serverVersion`; a `+` means uncommitted changes, say so. The session log's header keeps
 the build the session opened on, so read the build from `describe_app`.
 **Audience:** the person's QA assistants, connected to Verbinal over MCP ([AGENTS.md](../../AGENTS.md)), one
@@ -21,7 +24,8 @@ P's refusals, and nothing of F, C, V, T, K, W, G and Z. What it found is fixed:
 |---|---|
 | `628fb263` | A missing argument is named in words, every tool; empty viewers say what opens one; a cone CADC refuses is never sent; one statement per query; a carried-on call is timed from its start; a view change keeps its `why`; an empty name is not resolved; the row cap is stated; the activity banner's button is named for what it does. |
 | `e30d6508` | A note is a Research record's, each record once per call; tags are kept as the Tags field keeps them. |
-| this handout's | The log's line for a call says its `why` (a view change's was kept on nothing the log showed). |
+| `0e08aee6` | The log's line for a call says its `why` (a view change's was kept on nothing the log showed). |
+| the fixes run's commit | From the first fixes run (`qa-75-fixes-2026-11-19.txt`): a whole number past its range refused; note refusals whole; text marks apart in a figure; the banner's text listed; the cut steppers named; `open_cube` and `open_fits_file` take `file`; a single spectrum says it is not a cube. |
 | `d57ce7fa` | Spec Viewer's figure is what the plot shows: its zoom, the band selected, every label. |
 | `bf6b7959` | `add_to_project` with `product` or `file` alone says what goes with it; the mark tools take a `vos:`/`caom:` identity. |
 
@@ -54,13 +58,14 @@ So this run has two jobs, in this order:
 - **One session, one assistant, one Verbinal.** Two at once take each other's screen (plan 74 §1).
 - **Session 1 first, then A.** The others can go in any order; Z last, since it sweeps what the others met.
 - **Before the run (the person):**
-  1. Build and launch from this handout's commit or later; sign in to CADC.
+  1. Build and launch from the commit named under **Build** or later; sign in to CADC.
   2. Settings ▸ AI Agent: Allow external AI agents on; the kinds as they are (the first run had notes and
      saved things, files on this Mac, adding to storage, sessions, batch and removing what an assistant
      made allowed; the rest Ask me).
   3. Settings ▸ AI Compute has the compute image (P, X); storage project **16293-2422** is there (P).
-  4. Research holds an image, a 1D spectrum and a cube with their files. The JCMT 16293 cube already in
-     Research serves C and R-B10.
+  4. Research holds an image, a 1D spectrum and a cube with their files. The JCMT 16293 records are not
+     cubes: each file is one pointing, 1 × 1 × N, a spectrum (FIX-14). A cube for C and R-B10 is a JCMT
+     HARP raster map or an ALMA cube from CADC — its `get_fits_header` has NAXIS1 and NAXIS2 above 1.
   5. **Settings ▸ Storage ▸ Results.** While it is on, every download is copied to
      `Verbinal-Results/research/` within a second, and every copy an assistant makes waits in Pending to be
      removed. Leave it on for the run, but turn it **off** for FIX-11 and R-B7, and put it back after.
@@ -100,6 +105,7 @@ second.
 | 1c | `bulk_update_observation_notes` `{"items":[{}]}`. | `bulk_update_observation_notes: `items[0].publisher_id` (a string) is required`. |
 | 1d | `navigate_to` `{"mode":5}`; then ten wrong types of your choosing (plan 74 A-B3). | `` `mode` must be a string ``; each other one names its argument and the kind it takes. |
 | 1e | Throughout the run: every answer you get. | None contains `DecodingError`, `CodingKeys`, `Swift.`, `Optional(` or a stack trace. Any one is a finding, with the call. |
+| 1f | `get_session_log` `limit` `0`, `-1`, `1000000000`; then any other whole-number argument past its range in `man` (`maxRec` 5000, a `limit` of 0). | Refused at once: `get_session_log: `limit` is from 1 to 500, not 0`, and so on for each (75-FIX-1). A measurement — a radius, a position — keeps its tool's own sentence (FIX-4). |
 
 ### FIX-2 · An empty viewer says what opens one (74-A-2)
 
@@ -143,7 +149,7 @@ With nothing open in the viewer (close what is open, and say so first):
 
 | # | Call | PASS if |
 |---|---|---|
-| 6a | A search that takes over 45 s — the first run's was a `search_observations` `adql` `TOP 1` by an SDSS publisher ID; a collection-only query of SDSS also does. When it answers that it carries on, `list_activity` at once, then every 30 s until it ends. | Its task, "Answering search_observations for an assistant", counts `seconds` from the call: 45 or more at the first look. If CADC gives up, it ends near 120 s, and "no reply in 2 minutes" is then true. |
+| 6a | A search that takes over 45 s. The first fixes run's `TOP 1` of SDSS answered in 13 s; a count of a whole large collection takes longer: `search_observations` `adql` `SELECT COUNT(*) AS n FROM caom2.Plane AS Plane JOIN caom2.Observation AS Observation ON Plane.obsID = Observation.obsID WHERE Observation.collection = 'SDSS'` (then `'HSTHLA'`, `'XMM'`). When one answers that it carries on, `list_activity` at once, then every 30 s until it ends. | Its task, "Answering search_observations for an assistant", counts `seconds` from the call: 45 or more at the first look. If CADC gives up, it ends near 120 s, and "no reply in 2 minutes" is then true. If none takes 45 s, SKIPPED with each one's time. |
 
 ### FIX-7 · A view change keeps its `why`; a read says it takes none (74-S-5)
 
@@ -166,11 +172,14 @@ call them A and B by their publisher IDs.
 
 | # | Call | PASS if |
 |---|---|---|
-| 9a | `bulk_update_observation_notes` items `[{A, "text":"qa74 one"}, {"publisher_id":"ivo://cadc.nrc.ca/QA74?not-a-real-observation/nope","text":"x"}]` | `items[1]: No Research record is ivo://cadc.nrc.ca/QA74?not-a-real-observation/nope: a note is kept on a Research record — list_downloaded_observations lists them, save_observation_to_research keeps an observation as one`; nothing proposed; A's note unchanged. |
-| 9b | Items `[{A, "qa74 one"}, {B, "rating":2}, {A, "qa74 twice"}]` | `items[0] and items[2] are both <A>: give each record once, with all its changes`; nothing changes. |
-| 9c | `update_observation_note` the made-up ID alone. | `No Research record is …` (as 9a, without `items[1]: `). |
+| 9a | `bulk_update_observation_notes` items `[{A, "text":"qa74 one"}, {"publisher_id":"ivo://cadc.nrc.ca/QA74?not-a-real-observation/nope","text":"x"}]` | `items[1]: No Research record has this publisher_id (list_downloaded_observations lists them; save_observation_to_research keeps one): ivo://cadc.nrc.ca/QA74?not-a-real-observation/nope`, whole — the first run's sentence was cut at 200 characters before its end; nothing proposed; A's note unchanged. |
+| 9b | Items `[{A, "qa74 one"}, {B, "rating":2}, {A, "qa74 twice"}]` | `items[0] and items[2] are one record: give each once, with all its changes — <A>`; nothing changes. |
+| 9c | `update_observation_note` the made-up ID alone. | As 9a, without `items[1]: `. |
 | 9d | `update_observation_note` with A's `downloaded_observation_id` (the UUID) as `publisher_id`, text `qa74 by id`. | Applied; `get_observation_notes` of A's publisher ID has it, and Research shows it on A. |
 | 9e | `bulk_update_observation_notes` `[{A, "qa74 a"}, {B, "qa74 b"}]` | "Update notes on 2 observations"; each record has its own text. |
+
+Deleting a record keeps its note, by design: the manual's Delete says notes come back when the observation is
+kept again (03-research). A note read after its record is deleted is not a finding.
 
 ### FIX-10 · Tags as the Tags field keeps them (74-R-2)
 
@@ -191,6 +200,7 @@ call them A and B by their publisher IDs.
 | 12a | A spectrum open, not zoomed: `export_spectrum` `{"what":"figure"}`. | The proposal reads `Export the spectrum as its plot shows it in Spec Viewer as PNG to Downloads`; the figure is the whole spectrum. |
 | 12b | `set_spec_view` a `range` a tenth of the spectrum and a `band` inside it; three marks with words within a few Å (`annotate_spectrum`); a line list on; `export_spectrum` figure again. | The figure is that range and its flux; the band is drawn and in the legend as "Band"; every mark's words are written. |
 | 12c | **(person)** The Export sheet with the same view. | It begins on "View on screen"; its preview is 12b's figure. |
+| 12d | Three **text** marks (`kind` text) 2 Å apart at one flux, `qa74 a`, `qa74 b`, `qa74 c`; export the figure of that 60 Å view. | Each word is written apart, a thin leader back to its mark's dot where it moved; none over another (75-FIX-12 read "qa74qa74qa74 c"). On screen they stay where they were put. |
 
 ### FIX-13 · Projects and marks by identity (`bf6b7959`)
 
@@ -199,6 +209,23 @@ call them A and B by their publisher IDs.
 | 13a | `add_to_project` `{"product":"table"}`; `{"file":"qa74-not-a-file.fits"}` | `` `product` is a run's: give `run` with it ``; `` `file` names one of a Research record's files: give downloaded_observation_id with it ``. |
 | 13b | A spectrum open from storage (`open_vospace_file` `viewer: "spec"` in `verbinal-qa-74/`); `annotate_spectrum` it; `remove_annotation` `{"viewer":"spec","target":"vos:<its path>","id":"<mark>"}`. | Removed. |
 | 13c | `remove_annotation` with `target` `vos:verbinal-qa-74/not-open.csv`. | `No file “vos:verbinal-qa-74/not-open.csv” is open in Spec Viewer or Remote Analysis: open it, or give its file's path`. |
+
+### FIX-14 · Records that keep no main file, and files that are not cubes (first fixes run)
+
+The JCMT 16293 records keep no main file, only files fetched by name, and each file is one pointing:
+1 × 1 × N, a spectrum, not a cube.
+
+| # | Call | PASS if |
+|---|---|---|
+| 14a | `open_cube` and `open_fits_file` of a JCMT 16293 record (`get_downloaded_observation` lists its files), without `file`. | `The record keeps no main file on this Mac; its files here are … — name one with `file`.` — never `observationNotFound` for a record just listed. |
+| 14b | `open_cube` of the same record with `file` one of its files. | `Invalid FITS: <file> holds one spectrum (1×1×N), not a cube: open it in Spec Viewer`. Then `open_spectrum` with the same id and `file` opens it there. |
+| 14c | `open_fits_file` `file` a name the record does not have. | `The record keeps no file “…” on this Mac. It has: …`. |
+
+### FIX-15 · The cut steppers are named (first fixes run)
+
+| # | Call | PASS if |
+|---|---|---|
+| 15a | An image open in the FITS Viewer; `list_ui_targets`. | `unnamed: 0`; the steppers beside Min and Max are `Min cut step` and `Max cut step`. |
 
 ---
 
@@ -247,7 +274,7 @@ notes stay one thing whatever is done to them, and that cutouts are right.
   `upload_text_to_vospace` in `Verbinal-Results/research/` only if `storage_rules` allows, else SKIP).
 - **Then:** R2 (confirm the selected row with `list_ui_targets`, since `show_research_observation` answers
   no body), R-B2's 50,000-character note (time the screen), R-B8 (delete your record while its file is open
-  in the FITS Viewer), R-B10 with the JCMT cube, R8 (`export_research_bundle` bundles all of Research: ask
+  in the FITS Viewer), R-B10 with a real cube (track C's), R8 (`export_research_bundle` bundles all of Research: ask
   the person first, and where).
 - **(person):** R-B6, R-B7 (Results off), R-B9.
 - **Watch:** `places` that disagrees with `list_vospace_path`; a badge that disagrees with `places`; a
@@ -273,8 +300,9 @@ them, sky positions as the WCS defines them, marks and figures where they belong
 **What we want to know:** that a cube's spectral axis and units are read right, that a pixel's and a
 region's spectrum are the cube's own values, and that playback and tabs never leave it stuck.
 
-- **Data:** the JCMT 16293 cube in Research; a second cube from CADC (JCMT HARP or ALMA), the smallest that
-  suits; one with a Stokes axis if CADC has one small enough.
+- **Data:** two cubes from CADC — a JCMT HARP raster map and an ALMA cube, the smallest that suit — each
+  checked with `get_fits_header` (NAXIS1 and NAXIS2 above 1, NAXIS3 the spectral axis); one with a Stokes
+  axis if CADC has one small enough. Not the JCMT 16293 records: those are single spectra (FIX-14).
 - **First:** C3 against `get_cube_channel_profile`, C6 (`open_spectrum` `fromViewer: "cube"` and a region's
   mean), C-B1, C-B2, C-B5.
 - **Then:** every other C case.

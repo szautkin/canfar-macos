@@ -106,4 +106,28 @@ enum MarkLabelLayout {
         }
         return out
     }
+
+    /// Labels written where they were put — a text or callout mark's — moved
+    /// apart where they would be written over one another: each, in order
+    /// along the axis, stepped up a row at a time (down once the top is
+    /// reached) until it is clear of those before it and inside `plot`. A
+    /// figure cannot be zoomed to part them: three marks 2 Å apart read
+    /// "qa74qa74qa74" (handout 75, 75-FIX-12). Answers each one's box, in the
+    /// order given; one with no clear place is left where it was put.
+    static func apart(_ boxes: [CGRect], within plot: CGRect, gap: CGFloat = 2) -> [CGRect] {
+        var placed: [CGRect] = []
+        var out = boxes
+        for index in boxes.indices.sorted(by: { boxes[$0].minX < boxes[$1].minX }) {
+            let box = boxes[index]
+            let step = box.height + gap
+            let tries = (0...24).map { -CGFloat($0) * step } + (1...24).map { CGFloat($0) * step }
+            let clear = tries.lazy.map { box.offsetBy(dx: 0, dy: $0) }.first { candidate in
+                candidate.minY >= plot.minY && candidate.maxY <= plot.maxY
+                    && !placed.contains { $0.insetBy(dx: -gap, dy: -gap / 2).intersects(candidate) }
+            }
+            out[index] = clear ?? box
+            placed.append(out[index])
+        }
+        return out
+    }
 }

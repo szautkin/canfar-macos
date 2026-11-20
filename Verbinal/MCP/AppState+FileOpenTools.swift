@@ -19,10 +19,11 @@ extension AppState {
         let activity = agentsService.activityStore
         let toolName = viewer == .fits ? "open_fits_file" : "open_cube"
         let noun = viewer == .fits ? "FITS file" : "cube"
-        let open: @Sendable (String) async throws -> OpenDownloadedObservationTool.Opened = { [weak self] rawID in
+        let open: @Sendable (String, String?) async throws -> OpenDownloadedObservationTool.Opened = { [weak self] rawID, file in
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
             let obs = try await MainActor.run { try store.recordForTool(rawID) }
-            let url = try Self.resolveAccessibleFileURL(for: obs).url
+            // Its file by name, else its main one, as open_spectrum takes them (handout 75).
+            let url = try Self.recordFileURL(obs, file: file)
             let outcome: AstronomyOpenOutcome
             do {
                 outcome = try await self.loadForAgent(url: url, in: viewer)
@@ -39,7 +40,7 @@ extension AppState {
                     origin: .external(clientID: toolName)))
             }
             return .init(
-                observationID: obs.observationID, localPath: obs.localPath, stillLoading: loading,
+                observationID: obs.observationID, localPath: file == nil ? obs.localPath : url.path, stillLoading: loading,
                 note: loading ? Self.stillLoadingAgentNote(filename: url.lastPathComponent, viewer: viewer) : nil)
         }
         return viewer == .fits ? .fits(open: open) : .cube(open: open)

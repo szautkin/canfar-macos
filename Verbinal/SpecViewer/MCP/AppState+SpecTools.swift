@@ -143,16 +143,8 @@ extension AppState {
             }
             return url
         case (nil, let id?):
-            let record = try store.recordForTool(id)
-            guard let name = file else {
-                // The FITS tools' rule (plan 61 T4): seen live, this said observationNotFound instead.
-                try Self.requireMainFile(record)
-                return try Self.resolveAccessibleFileURL(for: record).url
-            }
-            guard let file = record.openableFiles.first(where: { $0.name == name }), let url = record.readableURL(of: file) else {
-                throw ToolFailureReason.unknownTarget(Self.noSuchFile(name, in: record))
-            }
-            return url
+            // The FITS tools' rule (plan 61 T4): seen live, this said observationNotFound instead.
+            return try Self.recordFileURL(store.recordForTool(id), file: file)
         default:
             throw ToolFailureReason.invalidArgument("Give `path`, `downloaded_observation_id` or `fromViewer`, one of them")
         }
