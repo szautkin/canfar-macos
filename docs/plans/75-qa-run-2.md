@@ -1,7 +1,7 @@
 # Handout 75 — QA run 2: check the fixes, then run every track of plan 74
 
 **Date:** 2026-11-19
-**Build:** branch `1_4_3` at `2524e60d` or later, built and launched by the person.
+**Build:** branch `1_4_3` at `abe727ec` or later, built and launched by the person.
 **Status:** Part 1 ran twice (`qa-75-fixes-2026-11-19.txt`, the retest on `3df9251c` as its "Continued"
 section): every row passes but FIX-12d, fixed again after it with FIX-4f's resolver call. To check on the
 next build: FIX-4f and FIX-12d; and the person's FIX-4f typing, FIX-10's Tags field, FIX-11 and FIX-12c.
