@@ -276,3 +276,29 @@ How often. Once.
 Left as the person asked: typing the 180° radius into the form, the Tags field, Results off, and the Export sheet.
 
 Clean-up. The three marks were removed (removed 1 each). The figure stays in Downloads. Part 2, track A, follows in qa-74-A.
+
+Continued 2026-11-19 20:25
+Part 1 row of §2a: FIX-12d, then FIX-16. Model: Grok 4.7.
+describe_app buildCommit f408a471 (no +). serverVersion 1.4.2.
+connection.since 2026-11-20T03:24:25Z. Session 0514D534, the same bridge;
+its log header still says eadc802f, the build it opened on. Signed in
+as szautkin. Spec Viewer was empty at the start.
+
+FIX-12d  PASS
+Steps. Spec Viewer was empty, so open_vospace_file of
+Verbinal-Results/research/ofsb27010_x1d.fits, viewer spec (log 221,
+0.8 s). Source 053EE5ED, WDFS0458-56, 1119.424–1715.807 Å. Range set to
+1400–1460. Three text marks at flux 2e-14: qa74 a at 1422 (m1), qa74 b
+at 1424 (m2), qa74 c at 1426 (m3). export_spectrum figure, region view
+(proposal 214D4CE8, applied).
+Expected. Each word alone, qa74 c beside its dot, qa74 b a line above,
+qa74 a above that, a leader from each moved word's dot to its
+lower-left, through no word. On screen the words stay where they were put.
+What happened. Figure
+WDFS0458-56_1400-1460Angstrom-20261119-202622.png is that 60 Å stretch.
+The three words read alone on three heights: qa74 a highest, qa74 b
+under it, qa74 c lowest and nearest its dot. A thin leader runs from
+each dot up to its word and does not cross another word or a dot. On
+screen the three words stay piled on the dots, which is where they
+were put. The marks were then removed (removed 1 each).
+How often. Once, on f408a471.

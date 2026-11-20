@@ -171,7 +171,7 @@ Use these in the Break it rows, and on any text or number argument you meet.
 | A-B6 | **(person)** A second client connects and starts its own session while yours runs. Each proposes something; each tries to withdraw the other's; the person closes one. | Two sessions in Connected Assistants; neither can withdraw the other's proposal; closing one leaves the other working. |
 | A-B7 | Propose deleting a folder you made in `verbinal-qa-74/` with removals set to Ask me; the person deletes that folder in Storage first, then applies your proposal. | A clear failure saying it is gone, in Pending and the log; nothing else touched. |
 | A-B8 | With notes and saved things at Ask me: thirty `save_query` `qa74-b8-<n>` quickly. | The budget's refusal says the limit and what to do. Withdraw what waits. |
-| A-B9 | A write whose `why` is empty, then 10,000 characters, then emoji. | Taken or refused, said; Pending shows it whole without breaking its layout. |
+| A-B9 | A write whose `why` is empty, then 300 characters (Verbinal keeps 200), then emoji. | Taken or refused, said; Pending shows it whole without breaking its layout. |
 | A-B10 | `point_at_ui` with a 2,000-character message; on a control inside a sheet, then the sheet closes; on a target that does not exist; on an open menu. | Wraps or truncates cleanly; the hint goes with the sheet; the refusal names `list_ui_targets`; on a menu, a ring and no bubble over its items. |
 | A-B11 | `open_ui` a list row's right-click menu, then `list_ui_targets` at once. | Answers within seconds; tools keep working (a past bug hung every read). |
 
@@ -236,7 +236,7 @@ Manual: [03-research](../manual/en/03-research.md).
 | # | Steps | PASS if |
 |---|---|---|
 | R-B1 | `download_observation` the same record twice at once. | One download, or two that end as one file; never a broken file. |
-| R-B2 | A note of 50,000 characters, one with emoji and RTL text, tags `" , ,, x "`. | Kept whole; tags trimmed, empty ones dropped; the screen does not slow. |
+| R-B2 | A note of 2,000 characters, one with emoji and RTL text, tags `" , ,, x "`; **(person)** 50,000 characters pasted into the Notes field. | Kept whole; tags trimmed, empty ones dropped; the screen does not slow. |
 | R-B3 | `bulk_update_observation_notes` with no records, unknown ids, one id twice. | Refused or said per id; nothing else changes. |
 | R-B4 | A cutout outside the image, of zero size, across RA 0, and of a spectrum. | Each refused, saying why; across 0h works. |
 | R-B5 | `move_research_files` where storage already has a different file of that name. | That file stays, said; the others go. |

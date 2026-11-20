@@ -3,7 +3,7 @@
 **Date:** 2026-11-19
 **Build:** branch `1_4_3` at `30c6a54b` or later, built and launched by the person.
 **Status:** where each part stands, and where the next session starts, is the table in §2a: read it first.
-Part 1 passes but FIX-12d (fixed after its third run), FIX-16 (new) and the person's rows. Track A is down
+Part 1 passes but FIX-16 (new) and the person's rows; FIX-12d passed on `f408a471`. Track A is down
 to three cases. 74-A-3, the freeze after Settings ▸ MCP Clients, did not come back on `eadc802f` (one try);
 it stays on watch (§2a). Record `describe_app`'s `buildCommit` and `serverVersion`; a `+` means uncommitted
 changes, say so. The session log's header keeps the build the session opened on, so read the build from
@@ -102,8 +102,13 @@ So this run has two jobs, in this order:
    - Do not run a PASS again, nor set up again what the report says is set up (downloads, marks, folders),
      unless the build changed **and** this handout's Status or plan 74 §6 names that case.
    - A case you stopped part-way: run only the part the report says is not done.
-7. **Keep each session short.** One row of §2a, or at most about 40 calls or 45 minutes, then write
-   `Stopped at <case>: <why>` and end. A long session fills its context, and its connection drops.
+7. **Keep each session short, and start each in a new chat.** One row of §2a, or at most about 40 calls or
+   45 minutes, then write `Stopped at <case>: <why>` and end. A chat carried on from an earlier session
+   sends everything it holds with every request, and its connection drops: run 2's track A chat, open since
+   18:40, stopped twice with "the connection was interrupted repeatedly". After that message, do not press
+   Retry: open a new chat with the prompt under §2a.
+   - Never write an argument longer than about 2,000 characters. A case that needs more is the person's
+     (they paste it); a `why` is kept to 200 characters, so 300 tests its limit.
    - Take `capture_view` only where a PASS line needs the picture; `list_ui_targets` says the rest in text.
    - Read `get_session_log` with a filter and a `limit`.
    - Put the words that matter in the report; do not paste whole answers into the chat.
@@ -118,11 +123,15 @@ So this run has two jobs, in this order:
 ## 2a. Where each part stands — the next session starts here
 
 Updated by the dev team after each report. A row's **Starts at** is its first case without a verdict.
+The person starts each session in a new chat with:
+
+> Read docs/plans/75-qa-run-2.md §2 and §2a, then run the `<part>` row of §2a. Append each case to its
+> report as it ends. Stop and write "Stopped at …" after about 45 minutes.
 
 | Part | Report (append to it) | Starts at | Then | The person's |
 |---|---|---|---|---|
-| Part 1 | `qa-75-fixes-2026-11-19.txt` | FIX-12d | FIX-16 | FIX-4f typed, FIX-10's Tags field, FIX-11, FIX-12c |
-| A | `qa-74-A-2026-11-18.txt` | A-B9: the 10,000-character why, then the emoji why | A-B10, A-B11; A8's pause (below); clean-up: delete `qa74-a9` (`2F0333BD`) | A10, A-B6, A-B8 |
+| Part 1 | `qa-75-fixes-2026-11-19.txt` | FIX-16 | — (FIX-12d passed on `f408a471`) | FIX-4f typed, FIX-10's Tags field, FIX-11, FIX-12c |
+| A | `qa-74-A-2026-11-18.txt` | A-B9: a why of 300 characters, then the emoji why | A-B10, A-B11; A8's pause (below); clean-up: delete `qa74-a9` (`2F0333BD`) | A10, A-B6, A-B8 |
 | S | `qa-74-S-2026-11-18.txt` | S-B2 | Track S below | S-B10, S-B11 |
 | R | `qa-74-R-2026-11-18.txt` | R-B4: the cutout across RA 0 | Track R below | R-B6, R-B7, R-B9 |
 | X | `qa-74-X-2026-11-18.txt` | X-B1 | X's list under Tracks X and W | X4's yes, X-B2's yes, X-B6 |
@@ -327,7 +336,7 @@ notes stay one thing whatever is done to them, and that cutouts are right.
   move); R7's round trip; R-B5 (a different file of the same name already in storage — make it with
   `upload_text_to_vospace` in `Verbinal-Results/research/` only if `storage_rules` allows, else SKIP).
 - **Then:** R2 (confirm the selected row with `list_ui_targets`, since `show_research_observation` answers
-  no body), R-B2's 50,000-character note (time the screen), R-B8 (delete your record while its file is open
+  no body), R-B2's 2,000-character note (the person pastes the 50,000 and times the screen), R-B8 (delete your record while its file is open
   in the FITS Viewer), R-B10 with a real cube (track C's), R8 (`export_research_bundle` bundles all of Research: ask
   the person first, and where).
 - **(person):** R-B6, R-B7 (Results off), R-B9.
