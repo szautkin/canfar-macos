@@ -362,3 +362,28 @@ describe_app buildCommit f408a471 (no +). serverVersion 1.4.2.
 connection.since 2026-11-20T03:24:25Z. Session 0514D534; the log header
 still says eadc802f. The bar still read "2 assistants". Signed in as
 szautkin. The empty why of A-B9 is already recorded above.
+
+Continued 2026-11-20 06:06
+Track A row of §2a: A-B9's why of 300 characters, then the emoji why,
+then A-B10, A-B11, A8's pause, then delete qa74-a9. Model: Grok 4.7.
+describe_app buildCommit 3b4c6b94 (no +). serverVersion 1.4.2.
+connection.since 2026-11-20T12:57:35Z. Session 0514D534, already
+started, allowed 2026-11-20T12:59:23Z. The person's instructions:
+Verbinal's tools only; a DataLink file and the VizieR and Sesame
+mirrors are allowed; ask before anything destructive. Signed in.
+The empty why of A-B9 is already recorded above and is not run again.
+
+A-B9  PASS for the why of 300 characters and the emoji why. The empty
+            why is the PARTIAL above and was not run again.
+            300 characters was taken, not refused (proposal 7FA7B873,
+            log 279). The tool's schema says why is at most 200. The
+            stored why is 200 characters and ends in an ellipsis. Pending
+            shows that kept text wrapped inside the card, four lines,
+            ending "padding..". Reject and Apply stay on the title row.
+            The footer stays at the bottom of the sheet. Withdrawn.
+            The emoji why was taken (proposal 198D4C3E). Pending shows
+            "Why: qa74 A-B9: the reason includes an emoji" and a green
+            check, on one line, inside the card. The row does not cover
+            the buttons or the footer. Withdrawn. Both sheets were
+            closed. NAOJ was not switched. The bar still read
+            "2 assistants".

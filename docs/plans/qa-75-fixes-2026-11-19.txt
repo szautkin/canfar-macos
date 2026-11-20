@@ -302,3 +302,20 @@ each dot up to its word and does not cross another word or a dot. On
 screen the three words stay piled on the dots, which is where they
 were put. The marks were then removed (removed 1 each).
 How often. Once, on f408a471.
+
+Continued 2026-11-20 05:59
+Part 1 row of §2a: FIX-16 only. FIX-12d already passed on f408a471.
+Model: Grok 4.7. describe_app buildCommit 3b4c6b94 (no +).
+serverVersion 1.4.2. connection.since 2026-11-20T12:57:35Z.
+Session 0514D534, allowed 2026-11-20T12:59:23Z. The person's
+instructions: Verbinal's tools only; a DataLink file and the VizieR
+and Sesame mirrors are allowed; ask before anything destructive.
+Signed in. The earlier sync on f408a471 was not written here and is
+not this build.
+
+FIX-16  PARTIAL
+16a. sync_storage once, why "qa74 FIX-16: name the slowest storage request, and who started the sync." The why was kept. The bridge stopped at 45 s (log 266) while one request was still waiting. The verdict is "CANFAR storage had not answered after 22 s of its 120 s: it is slow, not failed." The list has 20 requests. The longest is that waiting one, 21.7 s, and it is also the last. The longest that had already answered is 6.8 s. So 22 s is the longest in the list, and this call does not separate "slowest" from "last". The required sentence, "answered in <time> (the slowest of <n> requests)", was not written, and the sentence gives no count. explain_log_entry of 266: the call failed at 45 s with that verdict, then "Syncing with your storage succeeded in 36 s: Nothing left to move" (log 268). Log 268 has no request times. The sync was not sent again.
+16b. PASS. The sync took 36 s, so it was on the bar. list_activity task 2, startedBy assistant, succeeded, "Nothing left to move". The log's began line (264) is "Began: Syncing with your storage — by the assistant, because: qa74 FIX-16: name the slowest storage request, and who started the sync."
+
+FIX-4f typed, FIX-10's Tags field, FIX-11 and FIX-12c stay with the person.
+Stopped at FIX-16: the Part 1 row's agent case is written. The person's rows were not run.

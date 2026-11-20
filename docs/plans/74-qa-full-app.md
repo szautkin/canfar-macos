@@ -572,9 +572,9 @@ Each was fixed; each has been known to come back.
 ## 7. The report
 
 One report per track, as plain text, at `docs/plans/qa-74-<track>-<YYYY-MM-DD>.txt` (for example
-`qa-74-V-2026-11-19.txt`), dated by the track's first session; later sessions append to it. **Write it as
-you go:** each case's line as soon as the case ends, so a session that stops keeps what it did, and the next
-begins at the first case without a verdict ([handout 75](./75-qa-run-2.md) §2).
+`qa-74-V-2026-11-19.txt`), dated by the track's first session. **Write as you go:** each case's line as soon as the case ends, in
+the session's own small file, so a session that stops keeps what it did, and the next begins at the first
+case without a verdict ([handout 75](./75-qa-run-2.md) §2).
 
 1. **Header:** the track; `buildCommit` and `serverVersion`; the session id; the date; your model; the
    person's permissions as `get_current_view` gave them.

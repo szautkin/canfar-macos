@@ -3,7 +3,8 @@
 **Date:** 2026-11-19
 **Build:** branch `1_4_3` at `30c6a54b` or later, built and launched by the person.
 **Status:** where each part stands, and where the next session starts, is the table in §2a: read it first.
-Part 1 passes but FIX-16 (new) and the person's rows; FIX-12d passed on `f408a471`. Track A is down
+Part 1's agent rows are done: all pass (FIX-12d on `f408a471`; FIX-16b live, FIX-16a by its test, see §2a);
+the person's rows are left. Track A is down
 to three cases. 74-A-3, the freeze after Settings ▸ MCP Clients, did not come back on `eadc802f` (one try);
 it stays on watch (§2a). Record `describe_app`'s `buildCommit` and `serverVersion`; a `+` means uncommitted
 changes, say so. The session log's header keeps the build the session opened on, so read the build from
@@ -80,23 +81,23 @@ So this run has two jobs, in this order:
 1. **Finish the track.** Every case ends PASS, FAIL, PARTIAL, BLOCKED or SKIPPED, with a reason. SKIPPED
    is for a case marked **(person)** when the person is away, an allocation the person did not give, or a
    precondition the plan names; "not started" is not a verdict. If you must stop, say at which case.
-2. **Save as you go: the report is where you are.** Before the first case, write the header, or under what
-   is there a heading `Continued <date> <time>` with the build and session. Then append each case's verdict
-   line **as soon as the case ends, before the next case's first call**, and each finding as soon as it is
-   sure. Never keep verdicts to write at the end, and never rewrite what is there: only append. (This
-   handout said "once, at the end". Run 2's track A was then stopped by its client — "the connection was
-   interrupted repeatedly without saving progress" — with an hour's cases held unwritten.)
+2. **Save as you go, each session in a file of its own.** A session writes a new file,
+   `qa-74-<track>-<YYYY-MM-DD>-<HHMM>.txt` (Part 1: `qa-75-fixes-<YYYY-MM-DD>-<HHMM>.txt`), named for when it
+   began. Its first lines are the build, the session and the §2a row. Then append each case's verdict line
+   **as soon as the case ends, before the next case's first call**, and each finding as soon as it is sure.
+   Never keep verdicts for the end. Never edit the track's own report: read it for what is done, and the dev
+   team folds your file into it. (Run 2's client stopped three times with "the connection was interrupted
+   repeatedly", each time just after writing to a report of 20–27 KB; Verbinal had answered every call.)
 3. **Clean up only what the log says is yours.** A thing the log attributes to the person stays, even when
    you think your call caused it: list it under Clean-up and say why you think so. Never propose its
    removal.
 4. **One `logToken` per claim.** Every FAIL and every PARTIAL cites the call's `logToken`, and what
    `explain_log_entry` says of it when it was slow or failed.
 5. **Names:** keep plan 74's: storage folder `verbinal-qa-74/`, names starting `qa74-`, reports
-   `qa-74-<track>-<YYYY-MM-DD>.txt`. Part 1's report is `qa-75-fixes-<YYYY-MM-DD>.txt`. A track already
-   begun keeps its first report's file: append to it, do not start one with today's date.
+   `qa-74-<track>-<YYYY-MM-DD>.txt`, and each session's own file as rule 2 says.
 6. **Start where the last session stopped; do not do again what is done.**
-   - Read your report's last lines and §2a. Each case with a verdict is done. Begin at the first without
-     one.
+   - Read §2a, and the track's report and its session files for anything newer. Each case with a verdict
+     is done. Begin at the first without one.
    - Call `describe_app` once, for `buildCommit`. Do not read its whole brief again, nor the standing rules,
      when your report already lists them for this build. The person's session instructions hold as given.
    - Do not run a PASS again, nor set up again what the report says is set up (downloads, marks, folders),
@@ -109,7 +110,8 @@ So this run has two jobs, in this order:
    Retry: open a new chat with the prompt under §2a.
    - Never write an argument longer than about 2,000 characters. A case that needs more is the person's
      (they paste it); a `why` is kept to 200 characters, so 300 tests its limit.
-   - Take `capture_view` only where a PASS line needs the picture; `list_ui_targets` says the rest in text.
+   - Take `capture_view` only where a PASS line needs the picture, with `maxPixels` 768, one at a time;
+     `list_ui_targets` says the rest in text. Each picture goes out again with every later request.
    - Read `get_session_log` with a filter and a `limit`.
    - Put the words that matter in the report; do not paste whole answers into the chat.
 8. **A call that timed out is not sent again at once.**
@@ -125,13 +127,15 @@ So this run has two jobs, in this order:
 Updated by the dev team after each report. A row's **Starts at** is its first case without a verdict.
 The person starts each session in a new chat with:
 
-> Read docs/plans/75-qa-run-2.md §2 and §2a, then run the `<part>` row of §2a. Append each case to its
-> report as it ends. Stop and write "Stopped at …" after about 45 minutes.
+> Read docs/plans/75-qa-run-2.md §2 and §2a, then run the `<part>` row of §2a. Write each case to a new
+> file of this session's own (§2 rule 2) as soon as it ends; do not edit the track's report. Take a
+> picture only where a PASS line needs one, at maxPixels 768. Stop and write "Stopped at …" after about
+> 45 minutes.
 
-| Part | Report (append to it) | Starts at | Then | The person's |
+| Part | Report (read it; write your own file) | Starts at | Then | The person's |
 |---|---|---|---|---|
-| Part 1 | `qa-75-fixes-2026-11-19.txt` | FIX-16 | — (FIX-12d passed on `f408a471`) | FIX-4f typed, FIX-10's Tags field, FIX-11, FIX-12c |
-| A | `qa-74-A-2026-11-18.txt` | A-B9: a why of 300 characters, then the emoji why | A-B10, A-B11; A8's pause (below); clean-up: delete `qa74-a9` (`2F0333BD`) | A10, A-B6, A-B8 |
+| Part 1 | `qa-75-fixes-2026-11-19.txt` | — the agent's rows are done | — | FIX-4f typed, FIX-10's Tags field, FIX-11, FIX-12c |
+| A | `qa-74-A-2026-11-18.txt` | A-B10 | A-B11; A8's pause (below); clean-up: delete `qa74-a9` (`2F0333BD`) | A10, A-B6, A-B8 |
 | S | `qa-74-S-2026-11-18.txt` | S-B2 | Track S below | S-B10, S-B11 |
 | R | `qa-74-R-2026-11-18.txt` | R-B4: the cutout across RA 0 | Track R below | R-B6, R-B7, R-B9 |
 | X | `qa-74-X-2026-11-18.txt` | X-B1 | X's list under Tracks X and W | X4's yes, X-B2's yes, X-B6 |
@@ -142,6 +146,9 @@ The person starts each session in a new chat with:
   same turn: the person presses **Sync Now** in Settings ▸ Storage, and within 20 s you call `list_activity`,
   `pause_activity` with its `id`, then `resume_activity`. If the sync ends first, write what you saw and go
   on: A8 is PASS on the rest, and pause and resume were checked live in plan 40.
+- **FIX-16a is not run again.** On `3b4c6b94` the sync was still waiting on a request at 45 s, when every
+  call answers that it carries on, so the verdict rightly named that request. The case it fixes, a call
+  whose requests all answered, is `CallTimingTests` in VerbinalKit.
 - **74-A-3, on watch.** If Verbinal stops answering, stop: write the time and the last call answered, and
   tell the person. They leave Xcode paused for the dev team. Do not call again to see if it is back.
 
@@ -456,7 +463,7 @@ Plan 74's G, at the person's pace. **First:** G5 (sign-in and expiry), G6 (Frenc
 
 ## 3. The report
 
-Plan 74 §7, one file per track, written as you go (§2, rules 2 and 6): each session appends a `Continued`
-section, and ends it with `Stopped at <case>` or `Track done`. Part 1's adds, for each FIX row: PASS or
+Plan 74 §7, one report per track, and each session's own file written as you go (§2, rules 2 and 6),
+ending with `Stopped at <case>` or `Track done`; the dev team folds each into its track's report. Part 1's adds, for each FIX row: PASS or
 FAIL, the words the app gave when they differ from this handout's, and the `logToken`. A FIX row that fails
 is reported as `75-FIX-<n>`, severity as plan 74 §7.
