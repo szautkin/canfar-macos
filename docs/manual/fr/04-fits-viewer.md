@@ -69,8 +69,9 @@ valeur :
 
 - **Copier** copie les coordonnées.
 - **Effacer** (Échap) retire le réticule.
-- **Rechercher ici** (⇧⌘L) cherche dans l’archive du CADC à cette position, dans
-  [Rechercher](02-search.md). Il faut un WCS.
+- **Rechercher ici** (⇧⌘L) porte cette position dans [Rechercher](02-search.md) : la cible du formulaire
+  devient cette position, prête pour choisir un rayon ou des collections, puis **Rechercher**. Il faut un
+  WCS.
 
 **Aller à** place le réticule sur une position que vous tapez : **AD** et **Déc**, en degrés ou en
 sexagésimal, puis **Aller**. Une position hors de l’image le signale.

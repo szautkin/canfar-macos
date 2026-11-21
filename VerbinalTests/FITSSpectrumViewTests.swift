@@ -30,6 +30,17 @@ final class FITSSpectrumViewTests: XCTestCase {
         XCTAssertEqual(model.viewableHDUs.map(\.label), ["HDU 1 [table SCI]"])
     }
 
+    /// QA 76 F11: a JCMT pointing, 1 × 1 × N, opened in the FITS Viewer said
+    /// only "The image could not be drawn". It is one spectrum: said so.
+    func testASinglePointingSaysItIsOneSpectrum() async throws {
+        let url = try FITSTestFixtures.writeCube(nx: 1, ny: 1, nz: 5)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = FITSViewerModel()
+        await model.open(url: url)
+        XCTAssertEqual(model.document.state.problem?.message,
+                       "\(url.lastPathComponent) holds one spectrum (1×1×5), not an image: open it in Spec Viewer")
+    }
+
     func testTheToolGivesTheSpectrumAsPlotted() async throws {
         let url = try FITSTestFixtures.writeSpectrumTable()
         defer { try? FileManager.default.removeItem(at: url) }

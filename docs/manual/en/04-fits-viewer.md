@@ -61,8 +61,8 @@ Click the image to place the crosshair. The panel then shows its **RA**, **Dec**
 
 - **Copy** copies the coordinates.
 - **Clear** (Esc) removes the crosshair.
-- **Search Here** (⇧⌘L) searches the CADC archive at that position, in [Search](02-search.md). It needs
-  WCS.
+- **Search Here** (⇧⌘L) takes that position to [Search](02-search.md): its form's target becomes the
+  position, ready for you to choose a radius or collections, then **Search**. It needs WCS.
 
 **Go To** puts the crosshair on a position you type: **RA** and **Dec**, in degrees or sexagesimal,
 then **Go**. A position off the image says so.

@@ -1,0 +1,143 @@
+QA 76, feature F — FITS Viewer. Session 2: F7–F12, F-B1–F-B3.
+Session 1 is F-2026-11-20-2110.txt. Session 3 is F-B4–F-B12.
+Session began 2026-11-20 21:17 MST.
+Build: describe_app buildCommit 81731938 (no +). serverVersion 1.4.2.
+connection.since 2026-11-21T04:17:31Z, bridge 1.4.2.
+The previous F session's build was 906fd89e+. Standing rules were
+read again on this build.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already started, allowed
+2026-11-21T03:35:09Z. Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true. Idle end 1 hour.
+followAgentActivity on. autoApplyEnabled true. Pending empty.
+No FITS tab is open. The four tabs from session 1 did not stay
+open across this build.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+Standing rules, one line each:
+- headless_jobs_rules: no headless job; use run_code. None used.
+- storage_rules: VOSpace, not this Mac, under a folder for the
+  person or the chat.
+- cds_vizier_queries: catalogues by vizier_cone_search; observations
+  from CADC. ALMA is not a CADC collection.
+- verbinal_three_tier_data_model: the viewers read this Mac.
+- spectral_line_measurement_pitfalls: weight by ERR; wrap RA. No
+  line fit here.
+- canfar_storage_and_network_facts: quota is 200 GB decimal. Nothing
+  over about 100 MB through the client.
+Files named by the plan: ofsb27010_x1d.fits (A7E98701) for F10;
+1096224f.fits.fz (12.6 MB) for a later session; a DAO 2000 by 2 for
+F-B1; SIP from a small WFC3/IR flt, not the 168 MB flc. MegaPrime
+stays with the person.
+
+Cases
+-----
+F7   PARTIAL  The NICMOS tab was opened again (the earlier tabs
+            were gone) and the crosshair put on M31.
+            search_at_crosshair returned that position,
+            10.68479292, 41.269065. The Search form's target is
+            "10.684793 41.269065" and its circle is that point
+            with radius 1 arcmin. isSearching is false, and
+            get_search_results is empty. The form was filled.
+            The search did not run.
+76-F-1 S3  F7. Search Here fills the form and does not search.
+            Steps. Open n4eya1q3q, fits_goto_coordinate to M31,
+            search_at_crosshair.
+            Expected. The manual, 04-fits-viewer, The crosshair:
+            Search Here searches the CADC archive at that
+            position.
+            What happened. The form holds the position. Results
+            are empty and isSearching is false. The tool's own
+            description says it pre-fills the form. Once.
+F8   PASS  A circle "qa74 mark" at M31, radius 0.0005 degrees.
+            Updated, selected, and listed as m1 on HDU 1.
+            The picture shows that circle and its label on the
+            bright source. DS9: circle(10.68479,41.26906,1.8")
+            text={qa74 mark}. 0.0005 degrees is 1.8 arcsec, and
+            the coordinates are the mark's. remove_annotation
+            removed it.
+F9   PASS  The mark was put back for the figures. Whole image
+            PNG: Downloads/M31-20261120-212028.png. The plate
+            says M31, n4eya1q3q_cal.fits, and
+            CADC · HST · n4eya1q3q with the publisher id. The
+            circle and "qa74 mark" are drawn. Around the mark:
+            M31-20261120-212038.png, the same plate, framed on
+            the circle, and M31-20261120-212038.pdf.
+F10  PASS  get_fits_spectrum of ofsb27010_x1d.fits: isSpectrum
+            true, columns WAVELENGTH (Angstroms), FLUX
+            (erg/s/cm**2/Angstrom) and ERROR, 1024 points, each
+            binned point carrying an error. Opened in the FITS
+            Viewer, shows spectrum. The screen's title text is
+            WDFS0458-56, the observation's target.
+F11  PASS  open_local_file of GNz11_HeII_Hgamma_subcube.fits
+            with no viewer returned pendingViewerChoice true.
+            get_current_view.pendingViewerChoice names that
+            file, and the presented sheet is Open As.
+            choose_viewer fits opened it in the FITS Viewer:
+            state open, 57 by 55, HDU 1. A different JCMT file
+            was tried first and was not a 3-axis choice: "The
+            image could not be drawn" (log 438).
+F12  PASS  close_tab kind fits index 2 closed the subcube tab.
+            close_active_tab kind fits closed the x1d tab.
+            list_open_tabs then has one FITS tab,
+            n4eya1q3q_cal.fits.
+F-B1 PARTIAL  dao_r122_1990_001645 is 2000 by 2, BITPIX 16, and
+            its 35 cards have no CTYPE, CRVAL or CRPIX. They do
+            have RA and DEC strings. The manual says a file
+            without standard WCS shows WCS approximate.
+            get_fits_wcs: hasWCS true, isApproximate true,
+            RA---TAN / DEC--TAN, CRVAL 248.14875, 5.52111.
+            fits_goto_coordinate of (10, 0) said that point has
+            no pixel, not that there is no WCS. Go To of the
+            header coordinates placed the crosshair.
+            search_at_crosshair with no crosshair: "No
+            crosshair with sky coordinates" (log 461). After
+            Go To it returned 248.14875, 5.521111111111111.
+            Nothing crashed. The three calls do not say there
+            is no WCS.
+F-B2 PASS  ib1cb5zlq_flt.fits, WFC3/IR G141, 128 by 128,
+            A_ORDER 4, CTYPE1 RA---TAN-SIP. Corner probes,
+            0-based: (0,0) 300.184345, 22.707706; (127,0)
+            300.182422, 22.703278; (0,127) 300.180047,
+            22.709286; (127,127) 300.178119, 22.704844.
+            CAOM-2 footprint of ib1cb5zlq-CALIBRATED:
+            (300.184335, 22.707699), (300.182407, 22.703263),
+            (300.178106, 22.704838), (300.180034, 22.709274).
+            Each corner is within 0.06 arcsec of a vertex, on
+            the footprint.
+F-B3 PARTIAL  Negatives: ib1cb5zlq_flt SCI probes include
+            -401.82, -246.30 and -444.84, and the image was
+            open. BZERO 32768: ib1cb5zlq_raw.fits SCI, BITPIX
+            16, BSCALE 1.0, BZERO 32768. It displays, cuts
+            8640.11 to 32568. Probes 8562, 9338 and 8471, the
+            same scale as the cuts. A stored signed integer
+            for a pixel near 8500 DN would be about -24000,
+            which is not what came back. The probe does not
+            return the stored integer, so raw + 32768 was not
+            recomputed from a dump.
+            SKIPPED, no image found: NaNs (flt SCI, flt ERR,
+            flt DQ, and n4eya1q3q ERR all returned numbers,
+            never nil); an all-zero image (flt DQ probes were
+            0, but its cuts are 4 to 56); BSCALE not 1
+            (dao_r122_1990_001645 has no BSCALE card,
+            n4eya1q3q_cal has none, the flt ERR and DQ have
+            none, the raw is 1.0; I081B3H0 is not in
+            Research).
+
+Clean-up. Mark m1 on n4eya1q3q HDU 1 removed. No bookmark
+was made. FITS tabs opened this session are closed.
+Figures, left in Downloads:
+  M31-20261120-212028.png
+  M31-20261120-212038.png
+  M31-20261120-212038.pdf
+Files downloaded for these cases, left in place:
+  dao_r122_1990_001645-2026-11-21T042248Z.fits
+    (Research BD558180-36BF-4978-968B-8BA6A1B6980F)
+  ib1cb5zlq_raw.fits
+    (Research 15B5CAEA-9FF3-4FD1-9D39-914C0E2CEBED)
+
+Session 2 is done.

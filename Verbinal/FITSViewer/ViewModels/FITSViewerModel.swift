@@ -176,6 +176,13 @@ final class FITSViewerModel: Identifiable {
                 document.send(.opened)
                 return
             }
+            // A JCMT pointing is 1 × 1 × N: one spectrum, with no picture to
+            // draw. "The image could not be drawn" said none of that (QA 76 F11);
+            // the Cube Viewer says it so (handout 75).
+            let h = firstImageHDU.header
+            if h.naxis1 == 1, h.naxis2 == 1, h.int("NAXIS3") > 1 {
+                throw Problem(.other, String(localized: "\(url.lastPathComponent) holds one spectrum (1×1×\(h.int("NAXIS3"))), not an image: open it in Spec Viewer"))
+            }
             document.send(.stage(Self.readingStage(of: firstImageHDU)))
             let image = try await Task.detached { try LoadedImage(data: data, hdu: firstImageHDU) }.value
             document.send(.stage(String(localized: "Drawing")))

@@ -237,6 +237,16 @@
         }
       }
     },
+    "%@ holds one spectrum (1×1×%lld), not an image: open it in Spec Viewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ contient un seul spectre (1×1×%2$lld), pas une image : ouvrez-le dans la Visionneuse Spec"
+          }
+        }
+      }
+    },
     "%@ is as observed, and others are already corrected: their velocities cannot be compared as they are." : {
       "localizations" : {
         "fr" : {
