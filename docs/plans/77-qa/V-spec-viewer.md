@@ -5,7 +5,10 @@
 
 ## Status, 2026-11-21
 
-Not started.
+**Done** (`reports/V-2026-11-21-1300.txt`): V1–V3 PASS, CADC's gzip `1941103i.fits` read as the dev team's
+test read it. V4: `find_spectrum_files` lists it as a spectrum, read by two ranges of the file (HTTP 206).
+The report's 77-V-1 is the plan's words, not the app's: the description says "a gzip-compressed one's first
+megabyte", the meaning the PASS line gave in other words. Not a bug.
 
 ## What it checks (`f974c4e5`, by the person's word)
 

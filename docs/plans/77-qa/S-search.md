@@ -5,7 +5,7 @@
 
 ## Status, 2026-11-21
 
-Not started.
+**Done** (`reports/S-2026-11-21-1205.txt`): S1–S5 PASS. Every fix of `f01848ca` works as it should.
 
 ## What it checks (`f01848ca`)
 

@@ -5,7 +5,7 @@
 
 ## Status, 2026-11-21
 
-Not started.
+**Done** (`reports/R-2026-11-21-1210.txt`): R1 and R2 PASS.
 
 ## What it checks (`3c59916a`)
 

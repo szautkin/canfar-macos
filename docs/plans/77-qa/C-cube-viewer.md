@@ -5,7 +5,8 @@
 
 ## Status, 2026-11-21
 
-Not started.
+**Done** (`reports/C-2026-11-21-1235.txt`): C1 and C2 PASS. C3 SKIPPED: CADC's JCMT, CGPS and VGPS
+records hold no `.fits.gz` under 100 MB; JCMT's gzip files are `.sdf.gz`. The kit's tests cover a gzip cube.
 
 ## What it checks
 

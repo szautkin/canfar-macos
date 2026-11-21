@@ -5,7 +5,13 @@
 
 ## Status, 2026-11-21
 
-Not started. The first QA 77 session: read the standing rules here (rule 4).
+- **Session 1** (`reports/A-2026-11-21-1151.txt`): the standing rules read and listed. Stopped at A2: the
+  activity bar said "2 assistants" (QA 76 rule 12).
+  - **77-A-1** (A1): a name nothing is called was told "no single element is called …; these are on screen",
+    the words for two equal matches. The fix of 76-A-1 chose its words by whether candidates came back, and
+    candidates come back with every miss. **Fixed in `c7904446`:** a tie is told apart from a miss.
+- **Session 2:** first the person closes the other assistant (Settings ▸ AI Agent ▸ Connected Assistants).
+  Then A1 again, and A2–A5.
 
 ## What it checks
 

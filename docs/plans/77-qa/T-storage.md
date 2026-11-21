@@ -5,7 +5,13 @@
 
 ## Status, 2026-11-21
 
-Not started.
+- **Session 1** (`reports/T-2026-11-21-1307.txt`): T1, T3, T4, T5 PASS: a `.fits.gz` opens from storage in
+  each viewer.
+  - **77-T-1** (T2): `show_storage_folder` `verbinal-qa-74` answered `shown: true`, and the breadcrumb said
+    Home › verbinal-qa-74, but the list stayed on the home folder (203 items). The bridge that applies it
+    cleared its request first, which cancelled the folder's listing. **Fixed in `c7904446`:** the folder is
+    listed; and a listing that is stopped or fails leaves the breadcrumb where the list is.
+- **Session 2, 5 minutes:** T2b.
 
 ## What it checks (`f974c4e5` and `25a1e184`, by the person's word)
 
@@ -28,6 +34,8 @@ under a `.fits.gz` name: the same bytes.
 | T3 | `open_vospace_file` `verbinal-qa-74/qa77-1941103i.fits.gz` `viewer` `spec`; `get_spec_view`. | It opens in Spec Viewer as `1941103i.fits` does: four choices, 213,758 points in 37 orders. |
 | T4 | `open_vospace_file` the same, `viewer` `fits`; `get_fits_view`. | It opens in the FITS Viewer, named `qa77-1941103i.fits.gz`. |
 | T5 | `open_vospace_file` the same, no viewer. | It opens in the viewer it is for, or asks which, as an uncompressed `.fits` of the same content would. Never "no FITS file". |
+
+| T2b | **Session 2.** T1 again (the upload); `show_storage_folder` `verbinal-qa-74`; `list_ui_targets`; `capture_view` `maxPixels` 768. Then `show_storage_folder` the home folder, and `verbinal-qa-74` again. | Each time the list is the folder the breadcrumb names: in `verbinal-qa-74` its few entries, `qa74-v1.csv` and `qa77-1941103i.fits.gz` among them, not the home folder's 200. `qa77-1941103i.fits.gz` has a FITS file's star icon, not an archive's box. |
 
 ## Clean-up
 

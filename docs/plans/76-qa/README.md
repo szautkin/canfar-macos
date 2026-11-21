@@ -1,6 +1,6 @@
 # QA 76 — one plan per feature
 
-**Date:** 2026-11-20. **Build:** branch `1_4_3` at `25a1e184` or later, built and launched by the person (later commits that
+**Date:** 2026-11-20. **Build:** branch `1_4_3` at `c7904446` or later, built and launched by the person (later commits that
 change only `docs/` need no rebuild).
 
 **Run [QA 77](../77-qa/README.md) first:** it checks every fix made since these plans began, and the gzip
