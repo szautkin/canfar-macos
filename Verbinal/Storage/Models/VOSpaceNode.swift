@@ -67,7 +67,9 @@ struct VOSpaceNode: Identifiable, Equatable, Hashable {
 
     var icon: String {
         if isContainer { return "folder.fill" }
-        switch fileExtension {
+        // By what a gzip holds: `x.fits.gz` is FITS, `x.tar.gz` an archive (QA 76 V2).
+        let inner = FileHelper.innerExtension(of: name)
+        switch inner.isEmpty ? fileExtension : inner {
         case "fits", "fit", "fts", "fz": return "star.circle"
         case "csv", "tsv", "vot": return "tablecells"
         case "py", "sh", "bash": return "chevron.left.forwardslash.chevron.right"

@@ -57,6 +57,17 @@ final class VOSpaceNodeTests: XCTestCase {
         XCTAssertEqual(node.icon, "star.circle")
     }
 
+    /// By what a gzip holds (QA 76 V2): a FITS file, a table, an archive.
+    func testIconOfAGzipIsWhatItHolds() {
+        func icon(_ name: String) -> String { VOSpaceNode(name: name, path: name, type: .dataNode).icon }
+        XCTAssertEqual(icon("qa77-1941103i.fits.gz"), "star.circle")
+        XCTAssertEqual(icon("spectrum.csv.gz"), "tablecells")
+        XCTAssertEqual(icon("templates.tar.gz"), "archivebox")
+        XCTAssertEqual(icon("notes.gz"), "archivebox")
+        XCTAssertTrue(VOSpaceNode(name: "qa77-1941103i.fits.gz", path: "x", type: .dataNode).isFITS)
+        XCTAssertTrue(VOSpaceNode(name: "spectrum.csv.gz", path: "x", type: .dataNode).isSpectrumTable)
+    }
+
     func testIconForPython() {
         let node = VOSpaceNode(name: "run.py", path: "run.py", type: .dataNode)
         XCTAssertEqual(node.icon, "chevron.left.forwardslash.chevron.right")

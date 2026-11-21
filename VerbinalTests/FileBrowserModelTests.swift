@@ -134,6 +134,20 @@ final class FileBrowserModelTests: XCTestCase {
         XCTAssertEqual(filtered.count, 2, "Should show .fits and directory, hide .txt")
     }
 
+    /// A gzip of a FITS file is FITS, which Verbinal opens; a gzip of an archive is not (QA 76 V2).
+    func testAGzipOfFITSIsFITS() {
+        func node(_ name: String) -> LocalFileNode {
+            LocalFileNode(id: "/\(name)", name: name, url: URL(fileURLWithPath: "/\(name)"), isDirectory: false, fileSize: nil, modifiedDate: nil)
+        }
+        XCTAssertTrue(node("1525350i.fits.gz").isFITS)
+        XCTAssertEqual(node("1525350i.fits.gz").icon, "star.circle")
+        XCTAssertFalse(node("templates.tar.gz").isFITS)
+        let model = FileBrowserModel()
+        model.showOnlySupportedTypes = true
+        model.nodes = [node("1525350i.fits.gz"), node("templates.tar.gz")]
+        XCTAssertEqual(model.filteredNodes.map(\.name), ["1525350i.fits.gz"])
+    }
+
     // MARK: - Ticket 011: load error vs. empty folder
 
     func testUnreadableDirectorySetsLoadError() {

@@ -116,7 +116,8 @@ Ses boutons :
     fichier.
   - Les fichiers d’une observation peuvent être du même type : un plan HST a un `_flt` et un `_x2d`
     (des images) à côté de son `_x1d` (le spectre). Verbinal lit les en-têtes de chaque fichier au CADC,
-    quelques Ko chacun, pour trouver le spectre. Pendant ce temps, le bouton attend.
+    quelques Ko chacun (le premier mégaoctet d’un fichier compressé avec gzip), pour trouver le spectre.
+    Pendant ce temps, le bouton attend.
   - Avec plusieurs spectres, c’est un menu qui nomme chacun.
   - Sans aucun, il est désactivé, et son aide dit pourquoi.
 - **Voir sur le CADC** ouvre la page de l’observation sur le site du CADC.

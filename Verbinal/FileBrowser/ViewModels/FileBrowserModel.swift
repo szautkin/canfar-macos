@@ -36,7 +36,7 @@ final class FileBrowserModel {
     var filteredNodes: [LocalFileNode] {
         var filtered = nodes
         if showOnlySupportedTypes {
-            filtered = filtered.filter { $0.isDirectory || LocalFileNode.supportedExtensions.contains($0.fileExtension) }
+            filtered = filtered.filter { $0.isDirectory || $0.isFITS || LocalFileNode.supportedExtensions.contains($0.fileExtension) }  // a .fits.gz too (QA 76 V2)
         }
         if !filterText.isEmpty {
             let query = filterText.lowercased()
