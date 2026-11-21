@@ -136,6 +136,18 @@ final class RemoteComputeScreenTests: XCTestCase {
         XCTAssertNil(ShowStorageFolderTool.homeRelative("/meadow", username: "me"))
     }
 
+    /// QA 77 T2: a folder that is not there answered shown: true, over the
+    /// home folder's list. It is refused, as is a file; storage not answering
+    /// leaves it to the screen's listing.
+    func testAFolderNotThereIsRefused() {
+        XCTAssertEqual(ShowStorageFolderTool.refusal(.nothing, path: "qa/none"),
+                       "'qa/none' is not in your storage: list_vospace_path lists what is there")
+        XCTAssertEqual(ShowStorageFolderTool.refusal(.node(VOSpaceNode(name: "a.fits", path: "qa/a.fits", type: .dataNode)), path: "qa/a.fits"),
+                       "'qa/a.fits' is a file, not a folder: show its folder, or open the file with open_vospace_file")
+        XCTAssertNil(ShowStorageFolderTool.refusal(.node(VOSpaceNode(name: "qa", path: "qa", type: .container)), path: "qa"))
+        XCTAssertNil(ShowStorageFolderTool.refusal(.unknown, path: "qa"))
+    }
+
     func testModesHaveOneNameForAgents() {
         for mode in AppMode.allCases {
             XCTAssertEqual(AppMode(key: mode.key), mode)

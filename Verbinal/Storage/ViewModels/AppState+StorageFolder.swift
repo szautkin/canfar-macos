@@ -29,15 +29,31 @@ extension AppState {
     /// Asked before Show in Storage is offered: it opened folders that were
     /// not there yet (the person, 2026-11-12).
     func storageFolderExists(_ path: String) async -> Bool? {
-        guard !username.isEmpty else { return nil }
+        switch await storageLookup(path) {
+        case .node: return true
+        case .nothing: return false
+        case .unknown: return nil
+        }
+    }
+
+    /// What storage holds at `path`, relative to the person's home.
+    enum StorageLookup: Sendable {
+        case node(VOSpaceNode)
+        case nothing
+        /// Not asked, or no answer: signed out, cancelled, a failure.
+        case unknown
+    }
+
+    func storageLookup(_ path: String) async -> StorageLookup {
+        guard !username.isEmpty else { return .unknown }
         let storage = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
         do {
-            return try await storage.node(username: username, path: path) != nil
+            return try await storage.node(username: username, path: path).map(StorageLookup.node) ?? .nothing
         } catch is CancellationError {
-            return nil
+            return .unknown
         } catch {
             storageFolderLogger.error("Could not ask storage for \(path, privacy: .public): \(String(describing: error), privacy: .public)")
-            return nil
+            return .unknown
         }
     }
 }

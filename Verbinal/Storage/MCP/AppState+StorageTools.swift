@@ -74,10 +74,14 @@ extension AppState {
     }
 
     /// Opens Storage at a folder of the person's own home.
-    func showStorageFolder(forAgent folder: String) throws -> StorageFolderShown {
+    func showStorageFolder(forAgent folder: String) async throws -> StorageFolderShown {
         try requireSignInFor("Storage")
         guard let path = ShowStorageFolderTool.homeRelative(folder, username: username) else {
             throw ToolFailureReason.invalidArgument("'\(folder)' is not in \(username)'s home — read other areas with list_vospace_path")
+        }
+        // Asked first: a folder not there answered shown: true over the home's list (QA 77, T2).
+        if !path.isEmpty, let refusal = ShowStorageFolderTool.refusal(await storageLookup(path), path: path) {
+            throw ToolFailureReason.unknownTarget(refusal)
         }
         showStorageFolder(path)
         noteLive("show_storage_folder", "Opened Storage at \(path.isEmpty ? "the home folder" : path)")

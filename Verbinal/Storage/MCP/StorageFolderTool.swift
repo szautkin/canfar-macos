@@ -26,7 +26,7 @@ struct ShowStorageFolderTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "show_storage_folder",
-        description: "Open the Storage screen at a folder in the person's own home, so they see it. Pass the folder relative to their home (\".verbinal/exec\", \"data/run1\"), empty for the home itself, or a full \"/<username>/…\" path. Other people's areas and projects are read with list_vospace_path, not shown here. The person must be signed in. Live-applied.",
+        description: "Open the Storage screen at a folder in the person's own home, so they see it. Pass the folder relative to their home (\".verbinal/exec\", \"data/run1\"), empty for the home itself, or a full \"/<username>/…\" path. Other people's areas and projects are read with list_vospace_path, not shown here. A folder that is not there, or a file, is refused, saying so. The person must be signed in. Live-applied.",
         schema: #"""
         {
           "type": "object",
@@ -40,6 +40,18 @@ struct ShowStorageFolderTool: JSONReadTool {
 
     func handle(_ args: Args, context: AIToolContext) async throws -> StorageFolderShown {
         try await show(args.folder ?? "")
+    }
+
+    /// Why `path` is not shown, from what storage holds there: nothing, or a
+    /// file. Nil when it is a folder, or storage could not be asked — then
+    /// it is shown, and the screen says what its listing finds.
+    static func refusal(_ lookup: AppState.StorageLookup, path: String) -> String? {
+        switch lookup {
+        case .nothing: return "'\(path)' is not in your storage: list_vospace_path lists what is there"
+        case .node(let node) where !node.isContainer:
+            return "'\(path)' is a file, not a folder: show its folder, or open the file with open_vospace_file"
+        case .node, .unknown: return nil
+        }
     }
 
     /// `folder` relative to `username`'s home, or nil when it is someone
