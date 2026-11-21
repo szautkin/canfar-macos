@@ -56,6 +56,32 @@ final class ADQLValidatorTests: XCTestCase {
         XCTAssertEqual(problem.fix, "caom2.Plane")
     }
 
+    /// No `adql`: the editor's text is checked, as the editor checks it. A form's
+    /// query of 2885 characters was not sent back to be checked (QA 76 S8).
+    func testTheToolChecksTheEditorWhenGivenNoQuery() async throws {
+        final class Editor: @unchecked Sendable { var text = "SELECT * FROM caom2.Plane LIMIT 5" }
+        let editor = Editor()
+        let schema = self.schema
+        let tool = ValidateADQLQueryTool(schema: { schema }, editorText: { editor.text })
+        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        guard case .data(let body) = await tool.invoke(arguments: Data("{}".utf8), context: ctx) else { return XCTFail("data") }
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["editor"] as? Bool, true)
+        XCTAssertEqual(json["valid"] as? Bool, false)
+        let first = try XCTUnwrap((json["problems"] as? [[String: Any]])?.first)
+        XCTAssertEqual(first["text"] as? String, "LIMIT 5")
+
+        guard case .data(let given) = await tool.invoke(arguments: Data(#"{"adql":"SELECT TOP 5 * FROM caom2.Plane"}"#.utf8), context: ctx)
+        else { return XCTFail("data") }
+        let read = try XCTUnwrap(JSONSerialization.jsonObject(with: given) as? [String: Any])
+        XCTAssertNil(read["editor"], "a query given is that query")
+        XCTAssertEqual(read["valid"] as? Bool, true)
+
+        editor.text = "  "
+        guard case .failed(let why) = await tool.invoke(arguments: Data("{}".utf8), context: ctx) else { return XCTFail("refused") }
+        XCTAssertTrue("\(why)".contains("the ADQL editor is empty"), "\(why)")
+    }
+
     func testLimitIsFlaggedEvenWithoutASchema() throws {
         let adql = "SELECT * FROM caom2.Plane LIMIT 5"
         let problem = try XCTUnwrap(ADQLValidator.problems(in: adql, schema: nil).first)

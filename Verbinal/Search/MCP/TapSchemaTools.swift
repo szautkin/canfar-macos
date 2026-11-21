@@ -140,7 +140,9 @@ struct DescribeTapSchemaTool: JSONReadTool {
 /// that cannot work — the same check the ADQL editor runs as you type.
 struct ValidateADQLQueryTool: JSONReadTool {
     struct Args: Decodable, Sendable {
-        let adql: String
+        /// Without it, the ADQL editor's text: a query generated from the form
+        /// ran to 2885 characters, too long to send back (QA 76 S8).
+        let adql: String?
     }
 
     struct ProblemView: Encodable, Sendable {
@@ -161,6 +163,8 @@ struct ValidateADQLQueryTool: JSONReadTool {
         /// A `TOP n` above what a search returns, and what each returns (plan 74 S-B6:
         /// TOP 10000000 was valid, and the cap unsaid).
         let rows: String?
+        /// True when the ADQL editor's text was checked.
+        let editor: Bool?
     }
 
     /// What a search returns of `top` rows, when it is fewer.
@@ -174,33 +178,38 @@ struct ValidateADQLQueryTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "validate_adql_query",
-        description: "Check an ADQL query against the archive's own schema WITHOUT running it — the check the ADQL editor runs as the user types: LIMIT (ADQL writes SELECT TOP n), unknown tables, columns a table does not have, the qualifier CADC rejects as ambiguous (`Plane.obsID` when both joined tables have obsID), a second statement after `;` (a query is one SELECT), and a CIRCLE radius CADC refuses (above 0 and at most 90 degrees). `rows` says when a `TOP n` is more than a search returns. Each problem quotes the text and, when there is one obvious answer, what to write. `valid: true` means nothing could be shown wrong — not a promise the query is right; subqueries and functions are left alone rather than guessed at. `identifier` says what a run would do about its publisher ID: there already, `added` (the select item), or a `note` on why its rows have none, with the `join` that gives them one.",
+        description: "Check an ADQL query against the archive's own schema WITHOUT running it — the check the ADQL editor runs as the user types: LIMIT (ADQL writes SELECT TOP n), unknown tables, columns a table does not have, the qualifier CADC rejects as ambiguous (`Plane.obsID` when both joined tables have obsID), a second statement after `;` (a query is one SELECT), and a CIRCLE radius CADC refuses (above 0 and at most 90 degrees). `rows` says when a `TOP n` is more than a search returns. Each problem quotes the text and, when there is one obvious answer, what to write. `valid: true` means nothing could be shown wrong — not a promise the query is right; subqueries and functions are left alone rather than guessed at. `identifier` says what a run would do about its publisher ID: there already, `added` (the select item), or a `note` on why its rows have none, with the `join` that gives them one. Without `adql`, the ADQL editor's text is checked, as the editor checks it (`editor: true`): a query generated from the form need not be sent back.",
         schema: #"""
         {
           "type": "object",
-          "required": ["adql"],
-          "properties": { "adql": { "type": "string", "minLength": 1 } },
+          "properties": { "adql": { "type": "string", "minLength": 1, "description": "The query. Leave it out to check the ADQL editor's text." } },
           "additionalProperties": false
         }
         """#
     )
 
     let schema: @Sendable () async throws -> TapSchema
+    /// The ADQL editor's text.
+    var editorText: @Sendable () async -> String = { "" }
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        guard !args.adql.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw ToolFailureReason.invalidArgument("adql is required")
+        let adql = if let given = args.adql { given } else { await editorText() }
+        guard !adql.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ToolFailureReason.invalidArgument(args.adql == nil
+                ? "the ADQL editor is empty: give adql, or fill the editor with set_adql_editor"
+                : "adql is empty: give the query, or leave adql out to check the ADQL editor's text")
         }
         let schema = try? await schema()
-        let problems = ADQLValidator.problems(in: args.adql, schema: schema)
+        let problems = ADQLValidator.problems(in: adql, schema: schema)
         return Output(
             valid: problems.isEmpty,
             schemaLoaded: !(schema?.isEmpty ?? true),
             problems: problems.map {
-                ProblemView(text: $0.text(in: args.adql), message: $0.message, fix: $0.fix,
+                ProblemView(text: $0.text(in: adql), message: $0.message, fix: $0.fix,
                             start: $0.range.lowerBound, end: $0.range.upperBound)
             },
-            identifier: IdentifierReport(ADQLIdentifier.ensure(args.adql, schema: schema)),
-            rows: Self.rowCap(top: ADQLValidator.top(args.adql)))
+            identifier: IdentifierReport(ADQLIdentifier.ensure(adql, schema: schema)),
+            rows: Self.rowCap(top: ADQLValidator.top(adql)),
+            editor: args.adql == nil ? true : nil)
     }
 }

@@ -184,8 +184,11 @@ extension AppState {
                     }
                 }
                 if let perPage = args.rowsPerPage { resultsModel.rowsPerPage = perPage }
+                var note: String?
                 if let page = args.page {
-                    resultsModel.currentPage = max(0, min(page, resultsModel.totalPages - 1))
+                    let last = max(0, resultsModel.totalPages - 1)
+                    resultsModel.currentPage = min(page, last)
+                    if page > last { note = "page \(page) is past the last page, \(last) (0-based): the table shows page \(last)" }
                 }
 
                 activity.append(.live(
@@ -195,7 +198,8 @@ extension AppState {
                 return .applied(.init(
                     filteredCount: resultsModel.filteredCount,
                     currentPage: resultsModel.currentPage,
-                    totalPages: resultsModel.totalPages))
+                    totalPages: resultsModel.totalPages,
+                    note: note))
             }
         })
     }

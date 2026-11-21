@@ -242,10 +242,9 @@ extension AppState {
                 if let v = args.spatialCutout { state.spatialCutout = v }
                 if let v = args.spectralCutout { state.spectralCutout = v }
 
-                // Data-train cascade: apply the provided columns, then
-                // clear every column downstream of the highest provided
-                // one that wasn't itself provided — the UI's rule that
-                // an upstream change invalidates downstream selections.
+                // Data-train cascade: apply the provided columns, then untick,
+                // right of the leftmost one given, what no longer goes with
+                // them — the panel's rule (QA 76 S2: a band cleared JWST).
                 let train: [(Int, [String]?)] = [
                     (0, args.bands), (1, args.collections), (2, args.instruments),
                     (3, args.filters), (4, args.calLevels), (5, args.dataTypes),
@@ -264,12 +263,10 @@ extension AppState {
                 }
                 if let lowest = train.compactMap({ $0.1 != nil ? $0.0 : nil }).min() {
                     for (index, values) in train {
-                        if let values {
-                            setTrain(index, values)
-                        } else if index > lowest {
-                            setTrain(index, [])
-                        }
+                        if let values { setTrain(index, values) }
                     }
+                    model.dataTrainModel.keepWhatFits(after: lowest, formState: state,
+                                                      given: Set(train.compactMap { $0.1 != nil ? $0.0 : nil }))
                 }
                 return args.target != nil || args.resolver != nil
             }

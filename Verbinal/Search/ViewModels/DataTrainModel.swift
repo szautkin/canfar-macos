@@ -17,7 +17,8 @@ import Observation
 @MainActor
 final class DataTrainModel {
     private let dataTrainService: DataTrainService
-    private var allRows: [DataTrainRow] = []
+    /// What the archive holds, in cascade order (tests set it).
+    var allRows: [DataTrainRow] = []
 
     /// Single-flight handle for any in-flight load or refresh. Both
     /// ``loadData()`` and ``refreshData()`` install themselves here so a
@@ -103,7 +104,8 @@ final class DataTrainModel {
 
     // MARK: - Cascade mutations
 
-    /// Toggle a value in a data-train column and reset all downstream selections.
+    /// Toggle a value in a data-train column; what it leaves to the right that
+    /// no longer goes with it is unticked.
     func toggleValue(_ value: String, at columnIndex: Int, formState: SearchFormState) {
         var current = selection(for: columnIndex, formState: formState)
         if current.contains(value) {
@@ -112,7 +114,23 @@ final class DataTrainModel {
             current.append(value)
         }
         setSelection(current, for: columnIndex, formState: formState)
-        formState.clearDataTrainCascade(after: columnIndex)
+        keepWhatFits(after: columnIndex, formState: formState)
+    }
+
+    /// Untick, in each list right of `columnIndex`, what its list no longer
+    /// shows. A band ticked after JWST cleared JWST, though JWST is infrared,
+    /// and the search ran over every collection (QA 76 S2). With no lists
+    /// loaded nothing can be told, and every tick stays; nor do the lists in
+    /// `given`, which a call has just set.
+    func keepWhatFits(after columnIndex: Int, formState: SearchFormState, given: Set<Int> = []) {
+        guard !allRows.isEmpty else { return }
+        for index in (columnIndex + 1)..<currentSelections(formState).count where !given.contains(index) {
+            let ticked = selection(for: index, formState: formState)
+            guard !ticked.isEmpty else { continue }
+            let shown = Set(filteredOptions(for: index, formState: formState))
+            let kept = ticked.filter(shown.contains)
+            if kept != ticked { setSelection(kept, for: index, formState: formState) }
+        }
     }
 
     // MARK: - Private

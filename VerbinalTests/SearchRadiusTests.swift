@@ -29,6 +29,23 @@ final class SearchRadiusTests: XCTestCase {
         XCTAssertTrue(adql.contains("CIRCLE('ICRS', 210.802429, 54.34875, 0.2)"), adql)
     }
 
+    /// A name of two words keeps the Radius field's cone: "SN 2023ixf" searched
+    /// 1′, and "NGC 1275" would have been 1275° (QA 76-S-1).
+    func testANameOfTwoWordsKeepsTheField() {
+        for name in ["SN 2023ixf", "NGC 1275", "HD 209458", "61 Cyg", "TIC 261136679", "3C 273"] {
+            XCTAssertEqual(SpatialBuilder.circle(params(name, radius: "0.02"))?.radius ?? 0, 0.02, accuracy: 1e-12, name)
+            XCTAssertEqual(SpatialBuilder.circle(params(name))?.radius ?? 0, 1.0 / 60, accuracy: 1e-12, name)
+            XCTAssertEqual(SpatialBuilder.nameAndRadius(name).name, name)
+            XCTAssertNil(SpatialBuilder.nameAndRadius(name).radius, name)
+        }
+        let typed = SpatialBuilder.nameAndRadius("NGC 1275 5'")
+        XCTAssertEqual(typed.name, "NGC 1275", "the resolver is asked about the name alone")
+        XCTAssertEqual(typed.radius ?? 0, 5.0 / 60, accuracy: 1e-12)
+        XCTAssertEqual(SpatialBuilder.nameAndRadius("SN 2023ixf 30arcsec").radius ?? 0, 30.0 / 3600, accuracy: 1e-12)
+        XCTAssertEqual(SpatialBuilder.nameAndRadius("M101 0.2deg").name, "M101")
+        XCTAssertEqual(SpatialBuilder.circle(params("SN 2023ixf 0.1deg", radius: "0.02"))?.radius ?? 0, 0.1, accuracy: 1e-12)
+    }
+
     func testWhatTheFieldTakes() {
         XCTAssertEqual(SpatialBuilder.radiusDegrees("0.2"), 0.2)
         XCTAssertEqual(SpatialBuilder.radiusDegrees("30 arcsec") ?? 0, 30.0 / 3600, accuracy: 1e-12)

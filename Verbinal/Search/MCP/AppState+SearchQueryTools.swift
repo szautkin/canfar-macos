@@ -125,7 +125,9 @@ extension AppState {
     }
 
     func makeValidateADQLQueryTool() -> ValidateADQLQueryTool {
-        ValidateADQLQueryTool(schema: tapSchemaSource())
+        let model = searchModel
+        return ValidateADQLQueryTool(schema: tapSchemaSource(),
+                                     editorText: { await MainActor.run { model.resultsModel.adqlQuery } })
     }
 
     func makeSetADQLEditorTool() -> SetADQLEditorTool {

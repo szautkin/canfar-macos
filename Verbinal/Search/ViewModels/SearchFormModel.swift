@@ -160,7 +160,9 @@ final class SearchFormModel {
     /// lookup's answer is the one kept.
     private func resolve(_ target: String, _ attempt: Attempt) async {
         do {
-            let result = try await resolverService.resolve(target: target, service: formState.resolver)
+            // The name alone: "M101 0.2deg" asks about M101.
+            let name = SpatialBuilder.nameAndRadius(target).name
+            let result = try await resolverService.resolve(target: name, service: formState.resolver)
             guard !result.coordsRA.isEmpty, !result.coordsDec.isEmpty else {
                 throw Problem(.notFound, String(localized: "No coordinates found"), retry: false)
             }

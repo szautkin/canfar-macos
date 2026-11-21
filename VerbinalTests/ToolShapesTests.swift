@@ -110,6 +110,14 @@ final class ToolShapesTests: XCTestCase {
         let result = await setView.invoke(arguments: Data(#"{"columnUnits":{"ra(j20000)":"deg"}}"#.utf8), context: context)
         XCTAssertTrue("\(result)".contains("it takes hms, degrees"), "\(result)")
 
+        // A page past the last shows the last, and says so (QA 76 S4).
+        guard case .data(let body) = await setView.invoke(arguments: Data(#"{"page":1}"#.utf8), context: context) else {
+            return XCTFail("applied")
+        }
+        let shown = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(shown["currentPage"] as? Int, 0)
+        XCTAssertEqual(shown["note"] as? String, "page 1 is past the last page, 0 (0-based): the table shows page 0")
+
         // A column that is not there is said to be so, with the ones that have units (handout 31).
         let unknown = await setView.invoke(arguments: Data(#"{"columnUnits":{"ra":"degrees"}}"#.utf8), context: context)
         XCTAssertTrue("\(unknown)".contains("Unknown column 'ra'; the columns with units are ra(j20000)"), "\(unknown)")

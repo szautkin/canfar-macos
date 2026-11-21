@@ -17,7 +17,8 @@ right with your recent searches and saved queries.
 2. **Resolver**: which service turns names into positions: **ALL** (the default), **SIMBAD**, **NED**,
    **VIZIER**, or **NONE** to search the name as written in the archive.
 3. **Radius**: the cone around the target, in degrees, or as `5'` or `30 arcsec`. Empty, it is 1′. A
-   radius typed after the target (`M101 0.2deg`) wins. The archive searches cones of up to 90°; a wider
+   radius typed after the target, with its unit (`M101 0.2deg`, `NGC 1275 5'`), wins; a number without
+   one is part of the name, as in `NGC 1275`. The archive searches cones of up to 90°; a wider
    one is not sent, and the search says so.
 4. **Search** (⌘↩) runs the search; **Reset** beside it clears every field and filter.
 5. **Recent Searches**: every search you run, to load again.
@@ -42,7 +43,8 @@ file inside the search's circle, or its wavelengths, cut on CADC's side. See
 Below the form, seven lists narrow the search by what the archive holds: **Band**, **Collection**,
 **Instrument**, **Filter**, **Cal. Level**, **Data Type** and **Obs. Type**. Tick the values you want;
 each list then shows only what goes with your ticks to its left (choose a collection, and the
-instruments are that collection's). Each list has its own **Filter…** box. The lists come from CADC
+instruments are that collection's). A tick on the left keeps the ticks to its right that still go with
+it, and clears the others. Each list has its own **Filter…** box. The lists come from CADC
 and are kept on your Mac; the line above them says when they were updated, and its button fetches
 them again.
 

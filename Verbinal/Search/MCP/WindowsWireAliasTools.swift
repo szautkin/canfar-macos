@@ -68,7 +68,7 @@ struct SetSearchConstraintsTool: AITool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_search_constraints",
-        description: "Set/clear the Search form's Additional Constraints data-train facet selections (bands, collections, instruments, filters, calLevels, dataTypes, obsTypes). Arrays replace the current selection; setting an upstream column clears downstream columns not provided in the same call (UI cascade rule). Live-applied; no proposal.",
+        description: "Set/clear the Search form's Additional Constraints data-train facet selections (bands, collections, instruments, filters, calLevels, dataTypes, obsTypes). Arrays replace the current selection; setting a column unticks, in the columns to its right not given in the same call, what no longer goes with it (the panel's rule). Live-applied; no proposal.",
         schema: #"""
         {
           "type": "object",

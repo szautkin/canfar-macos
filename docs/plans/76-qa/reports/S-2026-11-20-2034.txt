@@ -1,0 +1,142 @@
+QA 76, feature S — Search, ADQL and catalogues. Session 1 of the plan:
+S1, S2, S4–S9. Session 2 is S10–S12 and the Break it rows.
+Session began 2026-11-20 20:34 MST.
+Build: describe_app buildCommit 3b4c6b94 (no +). The plan names
+ac5cd3f5 or later; this is the build that was running.
+serverVersion 1.4.2. connection.since 2026-11-21T03:28:02Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, allowed
+2026-11-21T03:35:09Z.
+Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true. Idle end 1 hour.
+followAgentActivity on. autoApplyEnabled true. Pending empty.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+Standing rules, read this session:
+headless_jobs_rules — no headless job unless directed; use run_code.
+storage_rules — VOSpace, not this Mac; a folder named for the person
+or the chat. This plan keeps verbinal-qa-74/ and names qa74-.
+cds_vizier_queries — vizier_cone_search only; CADC for observations.
+When CADC cannot place a name, Sesame at the mirrors is asked.
+verbinal_three_tier_data_model — Mac, VOSpace, and the session are
+three places; viewers read the Mac.
+spectral_line_measurement_pitfalls — weight by the ERR array; wrap
+right ascension; scale a fit; subtract a mosaic pedestal.
+canfar_storage_and_network_facts — quota is 200 GB decimal; urllib
+works where curl and wget are absent; ask get_data_links for a file.
+No S report in docs/plans/76-qa/reports/ before this one. S3, S13,
+S-B3, S-B6, part of S-B1 and S9's VizieR search already passed in
+qa-74-S and qa-75 and are not run again.
+
+Cases
+-----
+S1   PASS   TIC 261136679. raDeg 84.29119518613084, decDeg
+            -80.46912070924, ICRS, service "Sesame at CDS, by Simbad,
+            all IDs" (log 34, 6.9 s). The CADC resolver returned
+            HTTP 425, "refused the request as it was made", and Sesame
+            then placed it. One name was enough.
+            The window was not showing when the assistants control was
+            read (closed, minimized, hidden, or another desktop).
+            open_ui Main Window did not bring it: "Main Window is not
+            in sight". The person was asked, in that answer, to click
+            Verbinal in the Dock.
+
+S2   PASS   SN 2023ixf, radius 0.02°. Before a collection, the train
+            listed every collection and a long instrument list.
+            Collection HST: selected HST, instruments cut to the HST
+            ones (ACS through WFPC2), cal levels 1–3, data types
+            image, spectrum, timeseries. Instrument WFC3/UVIS:
+            selected, filters cut to that camera's (F200LP through
+            FQ924N and the rest of that list), data types image and
+            spectrum, obs types IMAGING and SPECTROSCOPIC.
+            Collection then set to JWST alone: WFC3/UVIS was cleared,
+            instruments are MIRI, NIRCAM, NIRISS, NIRSPEC and FGS.
+            Date 2023..2024, band Infrared, execute: 48 rows (log 47,
+            the archive answered in 2.6 s). get_current_view
+            searchResultsTotal 48, searchResultsFiltered 48.
+            The Results tab text was not read: no window was showing.
+            lastRefreshedISO stayed 2026-11-20T14:27:15Z on every read.
+            Correction. The executed query is not that radius, and it
+            is not limited to JWST. get_search_form still says
+            searchRadius 0.02 and collections empty (setting the
+            Infrared band cleared the collection, which is downstream).
+            generatedADQL uses CIRCLE radius 0.016666666666666666,
+            which is 1′, and has no collection test (log 47). See 76-S-1.
+            Verdict of the narrowing and the 48-count match stands;
+            the radius does not.
+
+76-S-1  S2  The form's radius is not the radius the query uses.
+Case: S2, log 47.
+Steps. set_search_form searchRadius 0.02 (degrees, as the tool says)
+with target SN 2023ixf, then later execute.
+Expected. The cone in the ADQL is 0.02 degrees. The form and the
+query are one fact.
+What happened. get_search_form searchRadius is 0.02.
+generatedADQL and the query that ran use
+CIRCLE('ICRS', 210.910675, 54.31165, 0.016666666666666666),
+which is 1 arcmin. 48 rows came back for that circle.
+How often. Once, the one executed search.
+
+S4   PARTIAL  Sort by collection, descending: sortColumnID collection,
+            sortAscending false. The rows read are all JWST, so the
+            order is not shown changing. Filter instrument MIRI:
+            filteredCount 9 of totalRows 48. rowsPerPage 50. Page
+            index 1 was asked and the table stayed on page 0,
+            totalPages 1. P.I. Name was hidden, then
+            resetColumnVisibility brought it back. RA's selectedUnit
+            became hms; the raw cell stayed 210.91063075708072 degrees.
+            list_ui_targets could not be compared: no Verbinal window
+            is showing (navigate_to search answered showing false).
+
+S5   PASS   Detail sheet open for jw04522-o002_t001_miri_p750l
+            (presented "Observation Detail"). The CAOM record is JWST,
+            MIRI/SLIT, target SN2023IXF, proposal 4522, a spectrum,
+            filter P750L. get_data_links (log 64): every artefact and
+            every file has atCADC true, and the download addresses are
+            CADC's. Preview jw04522-o002_t001_miri_p750l_s2d.jpg,
+            3345 bytes, image/jpeg (log 67).
+
+S6   FAIL   The SDSS query was sent as written, TOP 1, collection
+            SDSS only. The call stopped waiting at 45 s (log 69) and
+            the task then failed at 2 min: "CADC's archive is not
+            answering — no reply in 2 minutes" (log 78). explain of 78
+            is that chain. No publisher id came back, so get_data_links
+            was not called. No CADC URL was built. The query was not
+            sent again.
+
+S7   PASS   quick_search instrument MIRI/SLIT. A new search, 7 rows
+            (log 87,             the archive answered in 2.3 s). The ADQL keeps
+            the circle, the 2023..2024 interval and Infrared, and adds
+            Observation.instrument_name = 'MIRI/SLIT'. totalRows 7.
+
+S8   PARTIAL  ADQL tab selected. Generate from the form put the same
+            query in the editor, including MIRI/SLIT. It is 2885
+            characters, so validate_adql_query was not sent (the limit
+            on an argument is about 2000; that paste is the person's).
+            execute_adql_query of the editor returned 7 rows (log 92,
+            the archive answered in 2.0 s). describe_tap_schema
+            caom2.Observation: 48 columns with types and units,
+            identifierColumn observationURI, joins to caom2.Plane on
+            obsID and to caom2.ObservationMember.
+
+S9   PASS   check_catalogue_mirrors stopped waiting at 48 s (log 74)
+            and the task succeeded at 1 min 15 s (log 85). CfA answered
+            in 0.5 s, IDIA in 6.2 s, both CDS addresses had not
+            answered at 48 s. get_endpoints then: CDS and CDS (second
+            address) failing since 2026-11-21T03:42:33Z, CfA and IDIA
+            answering, NAOJ off and state unknown. Settings was not
+            opened: no window is showing.
+
+Clean-up
+The Observation Detail sheet was opened and close_ui could not close
+it, because no window is showing. No saved query and no renamed recent
+search were made this session. Nothing was deleted.
+
+Stopped at the end of session 1. S10–S12 and the Break it rows are
+session 2. S-B3's typed cone, S-B10 and S-B11 stay with the person.
+The window was not showing for the whole session after the first
+read: bring Verbinal to this desktop to see the screen.

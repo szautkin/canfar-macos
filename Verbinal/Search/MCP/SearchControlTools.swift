@@ -185,7 +185,7 @@ struct SetSearchFormTool: AITool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_search_form",
-        description: "Fill the live Search form's fields — the same fields the user types into. All fields optional; provide only what should change. Field syntax matches the UI: ranges like `2020..2021`, operators like `> 2019`, wildcards like `ia*`. Data-train arrays (bands, collections, instruments, filters, calLevels, dataTypes, obsTypes) replace the current selection; setting an upstream column clears downstream columns not provided in the same call (the UI's cascade rule). Pass `execute: true` to run the search afterwards (results land in the Results tab, and the search is auto-saved to Recent Searches like a user-run search). Live-applied; no proposal.",
+        description: "Fill the live Search form's fields — the same fields the user types into. All fields optional; provide only what should change. Field syntax matches the UI: ranges like `2020..2021`, operators like `> 2019`, wildcards like `ia*`. Data-train arrays (bands, collections, instruments, filters, calLevels, dataTypes, obsTypes) replace the current selection; setting a column unticks, in the columns to its right not given in the same call, what no longer goes with it (the panel's rule). Pass `execute: true` to run the search afterwards (results land in the Results tab, and the search is auto-saved to Recent Searches like a user-run search). Live-applied; no proposal.",
         schema: #"""
         {
           "type": "object",

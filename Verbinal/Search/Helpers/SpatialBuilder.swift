@@ -55,13 +55,23 @@ enum SpatialBuilder {
         if let pair = parseCoordinatePair(target, defaultRadius: fieldRadius) { return pair }
         guard let coords = params.resolverCoords, let ra = Double(coords.ra), let dec = Double(coords.dec) else { return nil }
         // A radius after the target's name: "M31 0.5deg".
-        var radius = fieldRadius
-        let parts = target.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
-        if parts.count > 1, let lastPart = parts.last {
-            let parsed = parseRadius(lastPart)
-            if parsed > 0 { radius = parsed }
-        }
-        return (ra, dec, radius)
+        return (ra, dec, nameAndRadius(target).radius ?? fieldRadius)
+    }
+
+    /// A target's name, and the radius typed after it, which carries its unit:
+    /// "M101 0.2deg" is M101 at 0.2°; "NGC 1275" and "SN 2023ixf" are names.
+    /// Any last word was read as a radius: "NGC 1275" as 1275°, "SN 2023ixf"
+    /// as the default 1′ over the Radius field's (QA 76-S-1).
+    static func nameAndRadius(_ target: String) -> (name: String, radius: Double?) {
+        let trimmed = target.trimmingCharacters(in: .whitespaces)
+        let parts = trimmed.split(whereSeparator: \.isWhitespace)
+        guard parts.count > 1, let last = parts.last,
+              last.range(of: #"^([0-9]*\.)?[0-9]+([eE][+-]?[0-9]+)?(deg|arcmin|arcsec|')$"#,
+                         options: [.regularExpression, .caseInsensitive]) != nil
+        else { return (trimmed, nil) }
+        let degrees = parseRadius(String(last))
+        guard degrees > 0 else { return (trimmed, nil) }
+        return (parts.dropLast().joined(separator: " "), degrees)
     }
 
     static func buildWhere(_ params: Params) -> [String] {
@@ -80,7 +90,7 @@ enum SpatialBuilder {
                 )
             } else {
                 // Name match mode — plain text target name substring search
-                let escaped = escapeSql(targetTrimmed.lowercased())
+                let escaped = escapeSql(nameAndRadius(targetTrimmed).name.lowercased())
                 clauses.append(
                     "lower(\(SpatialTAPColumns.targetName)) LIKE '%\(escaped)%'"
                 )

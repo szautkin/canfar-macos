@@ -136,6 +136,8 @@ struct SetResultsViewTool: AITool {
             let filteredCount: Int
             let currentPage: Int
             let totalPages: Int
+            /// A page past the last, shown as the last (QA 76 S4: page 1 of one page, unsaid).
+            var note: String? = nil
         }
     }
 
@@ -144,11 +146,12 @@ struct SetResultsViewTool: AITool {
         let filteredCount: Int
         let currentPage: Int
         let totalPages: Int
+        let note: String?
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_search_results_view",
-        description: "Steer the in-app Search results table the way the user does — all fields optional, provide only what should change. `sortColumnID` sorts (with `sortAscending`, default true); `clearSort` removes sorting. `filters` merges per-column filter text (same syntax the user types: substrings, or `>`, `<`, `..` on numeric columns; empty string clears a column); `clearFilters` removes all. `page` (0-based) and `rowsPerPage` (50/100/500, or 0 for all — capped at 2000) paginate. `visibleColumns` sets the exact visible set; `resetColumnVisibility` restores defaults. `columnUnits` maps columnID → unitID for multi-unit columns. Returns the resulting filtered count and pagination. Live-applied; no proposal.",
+        description: "Steer the in-app Search results table the way the user does — all fields optional, provide only what should change. `sortColumnID` sorts (with `sortAscending`, default true); `clearSort` removes sorting. `filters` merges per-column filter text (same syntax the user types: substrings, or `>`, `<`, `..` on numeric columns; empty string clears a column); `clearFilters` removes all. `page` (0-based; one past the last shows the last, and `note` says so) and `rowsPerPage` (50/100/500, or 0 for all — capped at 2000) paginate. `visibleColumns` sets the exact visible set; `resetColumnVisibility` restores defaults. `columnUnits` maps columnID → unitID for multi-unit columns. Returns the resulting filtered count and pagination. Live-applied; no proposal.",
         schema: #"""
         {
           "type": "object",
@@ -187,7 +190,8 @@ struct SetResultsViewTool: AITool {
                     applied: true,
                     filteredCount: summary.filteredCount,
                     currentPage: summary.currentPage,
-                    totalPages: summary.totalPages))
+                    totalPages: summary.totalPages,
+                    note: summary.note))
                 return .data(bytes)
             } catch {
                 return .failed(.backendError("\(error)"))

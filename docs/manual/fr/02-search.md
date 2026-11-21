@@ -18,7 +18,8 @@ droite avec vos recherches récentes et vos requêtes enregistrées.
 2. **Résolveur** : le service qui transforme les noms en positions : **ALL** (par défaut), **SIMBAD**,
    **NED**, **VIZIER**, ou **NONE** pour chercher le nom tel qu’il est écrit dans l’archive.
 3. **Rayon** : le cône autour de la cible, en degrés, ou en `5'` ou `30 arcsec`. Vide, il vaut 1′. Un
-   rayon tapé après la cible (`M101 0.2deg`) l’emporte. L’archive cherche dans des cônes de 90° au
+   rayon tapé après la cible, avec son unité (`M101 0.2deg`, `NGC 1275 5'`), l’emporte ; un nombre
+   sans unité fait partie du nom, comme dans `NGC 1275`. L’archive cherche dans des cônes de 90° au
    plus ; un cône plus large n’est pas envoyé, et la recherche le dit.
 4. **Rechercher** (⌘↩) lance la recherche ; **Réinitialiser**, à côté, vide tous les champs et filtres.
 5. **Recherches récentes** : chaque recherche lancée, à recharger.
@@ -43,7 +44,8 @@ par le CADC. Voir [Découpes](#découpes).
 Sous le formulaire, sept listes restreignent la recherche d’après ce que contient l’archive : **Bande**,
 **Collection**, **Instrument**, **Filtrer** (le filtre), **Niv. étalonnage**, **Type de données** et
 **Type d'obs.** Cochez les valeurs voulues ; chaque liste ne montre alors que ce qui va avec vos choix à
-sa gauche (choisissez une collection, et les instruments sont ceux de cette collection). Chaque liste a
+sa gauche (choisissez une collection, et les instruments sont ceux de cette collection). Une case cochée
+à gauche garde les choix à sa droite qui vont encore avec elle, et décoche les autres. Chaque liste a
 sa propre case **Filtrer…**. Les listes viennent du CADC et sont gardées sur votre Mac ; la ligne
 au-dessus dit quand elles ont été mises à jour, et son bouton les récupère à nouveau.
 

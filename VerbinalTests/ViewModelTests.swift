@@ -38,6 +38,47 @@ final class DataTrainModelTests: XCTestCase {
         XCTAssertEqual(state.selectedFilters, [], "Filters should be cleared")
         XCTAssertEqual(state.selectedCollections, ["JWST"], "Collection should remain")
     }
+
+    private let rows = [
+        DataTrainRow(values: ["Infrared", "JWST", "NIRCAM", "F200W", "3", "image", "SCIENCE"], fresh: true),
+        DataTrainRow(values: ["Optical", "HST", "WFC3/UVIS", "F555W", "2", "image", "SCIENCE"], fresh: true),
+        DataTrainRow(values: ["Infrared", "HST", "WFC3/IR", "F160W", "2", "image", "SCIENCE"], fresh: true),
+    ]
+
+    /// A tick to the left keeps what still goes with it: a band ticked after
+    /// JWST cleared JWST, and the search ran over every collection (QA 76 S2).
+    func testATickToTheLeftKeepsWhatStillFits() {
+        let model = makeModel()
+        model.allRows = rows
+        let state = SearchFormState()
+        state.selectedCollections = ["JWST", "HST"]
+        state.selectedInstruments = ["NIRCAM", "WFC3/UVIS"]
+        model.toggleValue("Infrared", at: 0, formState: state)
+        XCTAssertEqual(state.selectedBands, ["Infrared"])
+        XCTAssertEqual(state.selectedCollections, ["JWST", "HST"], "both observe in the infrared")
+        XCTAssertEqual(state.selectedInstruments, ["NIRCAM"], "WFC3/UVIS does not")
+
+        model.allRows = []
+        model.toggleValue("Optical", at: 0, formState: state)
+        XCTAssertEqual(state.selectedInstruments, ["NIRCAM"], "with no lists loaded, nothing can be told: every tick stays")
+    }
+
+    /// set_search_form keeps them the same way, and keeps what it is given.
+    func testTheFormToolKeepsWhatStillFits() async throws {
+        let app = AppState()
+        app.searchModel.dataTrainModel.allRows = rows
+        let set = try XCTUnwrap(app.makeAgentTools().first { $0.definition.name == "set_search_form" })
+        let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        _ = await set.invoke(arguments: Data(#"{"collections":["JWST"],"instruments":["NIRCAM"]}"#.utf8), context: context)
+        _ = await set.invoke(arguments: Data(#"{"bands":["Infrared"]}"#.utf8), context: context)
+        let state = app.searchModel.formState
+        XCTAssertEqual(state.selectedCollections, ["JWST"])
+        XCTAssertEqual(state.selectedInstruments, ["NIRCAM"])
+        _ = await set.invoke(arguments: Data(#"{"bands":["Optical"]}"#.utf8), context: context)
+        XCTAssertEqual(state.selectedCollections, [], "JWST has no optical rows here")
+        _ = await set.invoke(arguments: Data(#"{"bands":["Optical"],"collections":["JWST"]}"#.utf8), context: context)
+        XCTAssertEqual(state.selectedCollections, ["JWST"], "what a call gives is set")
+    }
 }
 
 // MARK: - FITSViewerModel Tests
