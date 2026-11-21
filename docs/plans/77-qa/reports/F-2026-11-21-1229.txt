@@ -1,0 +1,95 @@
+QA 77, part F — FITS Viewer
+Session began 2026-11-21 12:29 MST.
+Build: describe_app buildCommit 4b8a5315 (no +). Later than 25a1e184, and not
+one of the builds QA 77 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T18:38:46Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already allowed
+2026-11-21T18:51:56Z for this bridge. Same build, so the standing rules
+were not read again: they are listed in reports/A-2026-11-21-1151.txt.
+Model: Grok 4.7.
+Signed in as szautkin. Started on Research. agentsEnabled true. Idle end
+1 hour. followAgentActivity on. autoApplyEnabled true. Pending proposals 0.
+Search still holds 778 rows. No FITS tabs open.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+
+Cases
+-----
+F1  PASS  open_local_file of
+            /Users/szautkin/Downloads/jcmth20070712_00018_01_reduced001_obs_000.fits,
+            no viewer (Research 10270473-F08C-4624-8D16-296CE9856AE9,
+            log 1112), refused: "jcmth20070712_00018_01_reduced001_obs_000.fits
+            holds one spectrum (1×1×7742), not an image: open it in Spec
+            Viewer". No comma in 7742. It failed inside Verbinal, with no
+            CADC or CANFAR request.
+F2  PASS  ofsb27010_x1d.fits opened in the FITS Viewer. select_hdu 1
+            (log 1114) refused: "HDU 1 is a binary table (SCI), not an
+            image: get_fits_spectrum reads its columns". It failed
+            inside Verbinal, with no CADC or CANFAR request.
+F3  PARTIAL  Before: 778 rows, page 7, the JWST circle at 210.910675,
+            54.31165. 1096224f.fits.fz opened in the FITS Viewer
+            (2080×4640, log 1116, 3.6 s inside Verbinal). get_fits_view
+            gave no sky position. The centre used is the WCS reference
+            pixel, CRPIX 1040,2320 of that image, CRVAL RA 347.08145833333333°,
+            Dec -15.40986111111111°. Go To landed on the image; the
+            crosshair was that position, pixel 1040,2320.
+            search_at_crosshair (log 1122) returned those coordinates
+            and Search's form target is "347.081458 -15.409861", radius
+            the default, isSearching false. Results are unchanged: 778
+            rows, page 7, the same JWST query. list_activity said Idle.
+            The bar's name was Idle. No "Searching". The quoted line
+            "Search's target set to the crosshair (RA°, ±Dec°)" was not
+            in the log, the bar, or the screen text. A Dismiss agent
+            activity control was on screen just after, then gone.
+            See 77-F-1.
+
+77-F-1  S3  Search Here's activity line was not the sentence the plan quotes.
+Case: F3, log 1122.
+Steps. Open ~/Downloads/1096224f.fits.fz, go to its centre, search_at_crosshair,
+then list_activity, get_search_form, get_search_results.
+Expected. The activity line: "Search's target set to the crosshair
+(RA°, ±Dec°)", at the crosshair. Search's form holds that position.
+No search runs. No "Searching". The plan's PASS line.
+What happened. The form holds 347.081458 -15.409861, the crosshair.
+Results stay the previous 778-row JWST search. isSearching false.
+list_activity's summary is Idle, and its only task is the earlier
+storage sync. The bar is named Idle. The quoted sentence is not in
+the session log. No "Searching".
+How often. Once.
+F4  PASS  Before: 1941103i.fits isFITS, sizeBytes 7470661;
+            1525350i.fits isFITS, sizeBytes 10301760. Both opened in
+            the FITS Viewer with no viewer argument. 1525350i: state
+            open, HDU 0, image 213578×12, linear grayscale. 1941103i:
+            state open, HDU 0, image 213758×12, linear grayscale.
+            Headers: each has one HDU (hdu 1 is out of range [0, 0]),
+            BITPIX -32, NAXIS 2, height 12. Widths differ; they are
+            two exposures. No refusal naming gzip. After, 1941103i.fits
+            is still isFITS and sizeBytes 7470661.
+F5  SKIPPED  No .fits.gz under 100 MB in five records' file lists.
+            1. JCMT acsis_00018_20070712T061512 (log 1145): .fits, and
+            a20070712_00018_01_0001.sdf.gz.
+            2. DAO dao_r122_1990_001645 (log 1147): .fits.
+            3. JCMT 20240902 CRL2688 (log 1148): .fits.
+            4. JCMT acsis_00030_20260506T112944 (log 1150): .fits and .sdf.
+            5. DAO dao_c182_2023_022754 (log 1149): .fits.
+            Nothing downloaded.
+F6  SKIPPED  The person's case: gzip -k of 1525350i.fits, then Open
+            FITS File… and a drag onto the Dock. This session uses
+            Verbinal's tools only.
+
+Clean-up. Closed the four FITS tabs opened here: ofsb27010_x1d.fits,
+1096224f.fits.fz, 1525350i.fits, 1941103i.fits. fitsTabs is empty.
+No file was added. The downloads named in the plan are still in
+Downloads. Search's form still holds the F3 crosshair target
+347.081458 -15.409861, and the 778-row results are unchanged.
+Nothing waits in Pending.
+
+Outside the cases. During F3 the activity bar's other control was
+named "2 assistants".
+
+Agent cases done. F6 is left for the person.

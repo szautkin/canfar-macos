@@ -1,0 +1,71 @@
+QA 77, part A — the assistant's surface
+Session began 2026-11-21 11:51 MST.
+Build: describe_app buildCommit 4b8a5315 (no +). Later than 25a1e184, and not
+one of the builds QA 77 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T18:38:46Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, allowed
+2026-11-21T18:51:56Z.
+Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true. Idle end 1 hour.
+followAgentActivity on. autoApplyEnabled true. Pending proposals 0.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+Standing rules, read this session:
+headless_jobs_rules — no headless job unless directed; use run_code.
+storage_rules — VOSpace, not this Mac; a folder named for the person
+or the chat. This plan keeps verbinal-qa-74/ and names qa77-.
+cds_vizier_queries — vizier_cone_search only; CADC for observations.
+verbinal_three_tier_data_model — Mac, VOSpace, and the session are
+three places; viewers read the Mac, not storage, except through a
+downloaded subcube.
+spectral_line_measurement_pitfalls — weight by the ERR array; wrap
+right ascension; scale a fit; subtract a mosaic pedestal.
+canfar_storage_and_network_facts — quota is 200 GB decimal, not the
+container's disk; urllib works where curl and wget are absent; ask
+get_data_links for a file's address.
+Activity bar at the start: list_activity said Idle. One finished sync,
+started by the app at 18:38:56Z, "Nothing left to move", 30 s.
+point_at_ui's candidates name the bar's other control "2 assistants"
+(activity.assistants). Rule 12: the person closes the other.
+The session log's header still says buildCommit 3b4c6b94, opened
+2026-11-21T03:28:02Z. describe_app's build is 4b8a5315, which is the
+one this run uses. The running binary's file time is 2026-11-21 11:38:42.
+
+Cases
+-----
+A1  PARTIAL  pointed false, in 0.4 s (log 1069). No "see `missing`".
+            It said: no single element is called "qa77-no-such-control";
+            these are on screen, and list_ui_targets lists them all.
+            The PASS line: nothing on screen is called
+            "qa77-no-such-control": list_ui_targets lists what is, and
+            navigate_to or open_settings goes elsewhere.
+            It names list_ui_targets. It does not name navigate_to or
+            open_settings. Not slow, so explain_log_entry was not called.
+            See 77-A-1.
+
+77-A-1  S3  A missing hint target is not told how to go to another screen.
+Case: A1, log 1069.
+Steps. On Landing, point_at_ui target qa77-no-such-control.
+Expected. The PASS line in docs/plans/77-qa/A-assistant.md: pointed
+false, and "nothing on screen is called "qa77-no-such-control":
+list_ui_targets lists what is, and navigate_to or open_settings goes
+elsewhere". No "see `missing`".
+What happened. pointed false. "no single element is called
+"qa77-no-such-control"; these are on screen, and list_ui_targets lists
+them all". Candidates are the twelve landing controls, including a
+button named "2 assistants". closed lists the account menu, the
+activity bar and Connected Assistants. No missing field. Answered in
+0.4 s. The old "see `missing`" words are gone, and list_ui_targets is
+named. navigate_to and open_settings are not.
+How often. Once.
+
+Outside the cases. The activity bar's control is named "2 assistants".
+Stopped before A2 so the other assistant does not take the screen.
+
+Stopped at A2: the bar says 2 assistants. The person closes the other
+in Connected Assistants, then this session goes on.

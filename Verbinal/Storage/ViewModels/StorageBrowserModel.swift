@@ -105,8 +105,12 @@ final class StorageBrowserModel {
     /// loading, which it then answers too.
     func show(_ path: String) async {
         selectedNode = nil
+        let before = currentPath
         currentPath = path
-        await loadFolder(at: path, commitPath: false)
+        // A listing stopped or failed leaves the list as it was, and so the
+        // path, as navigateTo does: never a breadcrumb naming a folder the
+        // list is not (QA 77, 77-T-1).
+        if await loadFolder(at: path, commitPath: false) == .notShown, currentPath == path { currentPath = before }
     }
 
     func goUp() async {
@@ -142,22 +146,29 @@ final class StorageBrowserModel {
     /// `currentPath` updates only on success so a backend failure never
     /// orphans the breadcrumb. Refresh keeps the path and replaces `nodes`
     /// only on success so a flaky refresh doesn't blank the list.
-    private func loadFolder(at path: String, commitPath: Bool) async {
+    /// What became of a listing: shown, overtaken by a newer one, or not
+    /// shown — stopped, or failed.
+    private enum Listed { case shown, overtaken, notShown }
+
+    @discardableResult
+    private func loadFolder(at path: String, commitPath: Bool) async -> Listed {
         // The last listing asked for is the one shown: an earlier one that
         // answers late must not replace it (its Attempt is not the newest).
         let attempt = listing.begin()
         do {
             let listed = try await service.listNodes(username: username, path: path)
-            guard listing.finish(attempt, with: .success(Date())) else { return }
+            guard listing.finish(attempt, with: .success(Date())) else { return .overtaken }
             nodes = listed
             if commitPath { currentPath = path }
             statusMessage = Self.itemCount(listed.count)
+            return .shown
         } catch {
-            guard listing.finish(attempt, with: .failure(error)) else { return }
+            guard listing.finish(attempt, with: .failure(error)) else { return .overtaken }
             // Keep the last successful listing + path; put the failure in
             // the status line so it's always visible (empty-state error
             // pane only covers the first-load / wiped-list case).
             if let problem = listing.problem { statusMessage = problem.message }
+            return .notShown
         }
     }
 

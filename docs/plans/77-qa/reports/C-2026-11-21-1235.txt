@@ -1,0 +1,67 @@
+QA 77, part C — Cube Viewer
+Session began 2026-11-21 12:35 MST.
+Build: describe_app buildCommit 4b8a5315 (no +). Later than 25a1e184, and not
+one of the builds QA 77 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T18:38:46Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already allowed
+2026-11-21T18:51:56Z for this bridge. Same build, so the standing rules
+were not read again: they are listed in reports/A-2026-11-21-1151.txt.
+Model: Grok 4.7.
+Signed in as szautkin. Idle end 1 hour.
+
+Cases
+-----
+The HARP cube opened: jcmth20240902_00030_01_reduced001_nit_000.fits,
+Research 2F9E4262, 4×4×1957.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+followAgentActivity on. autoApplyEnabled true. Pending proposals 0.
+C1  PASS  man set_cube_view says: 0 is the cube's 0.1st percentile and
+            1 its 99.9th; Full Range goes below 0 and above 1, to the
+            data's min and max, and any window within those is taken.
+            After full, windowLo -0.14314012229442596, windowHi
+            1.1446504592895508. Those values were taken back after
+            percentile, and get_cube_view read them again. windowLo one
+            below that (log 1165) was refused: "windowLo and windowHi
+            lie within -0.1431…1.1447 on this cube, its min and max;
+            0 and 1 are its p0.1 and p99.9".
+C2  PASS  channel 1.5 (log 1166) was refused: "set_cube_view: `channel`
+            is a whole number, not 1.5". Channel was then 9, and
+            {"channel":2.0} was taken: get_cube_view reads channel 2.
+            It did not say "not JSON" or "not a whole number".
+C3  SKIPPED  No .fits.gz under 100 MB, so nothing was downloaded.
+            Three get_data_links:
+            (1) JCMT UU-ACSIS, log 1202,
+            ivo://cadc.nrc.ca/JCMT?20251105-78d5f5e867d95448a4e1d6ff705f06b0/reduced-218538MHz-250MHzx8192-3:
+            jcmth20251105_00128_03_reduced001_nit_000.fits (345600 bytes),
+            two png previews, and jcmth20251105_00128_03_rsp_nit_000.fits.
+            (2) CGPS, log 1203, ivo://cadc.nrc.ca/CGPS?MB1_DRAO-ST/HI-line:
+            the observation's files are .fits and png. The HI cube is
+            CGPS_MB1_HI_line_image.fits, 570435840 bytes.
+            (3) VGPS, log 1204, ivo://cadc.nrc.ca/VGPS?mos_057_VLA/21cm-Line:
+            MOS_057.Tb.fits (639927360), MOS_057_cont.Tb.fits,
+            MOS_057_contincluded.Tb.fits, and png previews.
+            Also looked, before those three: CGPS has no artefact URI
+            ending .fits.gz, and no .gz under 100 MB (logs 1178, 1179,
+            1186). VGPS has no .fits.gz (logs 1180, 1185). A JCMT
+            search of the whole collection for .fits.gz under 100 MB
+            did not answer: stopped at 45 s (log 1182); the request
+            then timed out at 120 s (URLError -1001) and was not asked
+            again. explain_log_entry: "CADC's archive is not answering
+            — no reply in 2 minutes. Try again later." Near
+            248.094, -24.476, a 0.2° cone has no JCMT .fits.gz under
+            100 MB (log 1196); ACSIS gzip files there are .sdf.gz, and
+            the reduced cubes are named .fits.
+
+Clean-up
+--------
+No file was downloaded, and nothing was put in verbinal-qa-74/.
+list_open_tabs: no FITS tabs. One cube tab, the HARP cube
+jcmth20240902_00030_01_reduced001_nit_000.fits, left open.
+Pending proposals: none. The activity bar still lists the JCMT
+search that did not answer (task 2, failed).
+
+Feature done. C1 and C2 passed. C3 skipped: no .fits.gz under 100 MB
+in the three records.

@@ -298,6 +298,35 @@ final class StorageBrowserNavigationTests: XCTestCase {
                        "status bar must show the same error")
     }
 
+    /// QA 77, 77-T-1: show_storage_folder's breadcrumb named the folder while
+    /// the list stayed on the home folder: its listing was stopped (the
+    /// view's task cancelled itself). A folder shown whose listing is stopped,
+    /// or fails, leaves the path where the list is.
+    func testAShownFolderNotListedLeavesThePath() async {
+        var calls = 0
+        let model = makeModel { request in
+            calls += 1
+            let url = request.url!
+            if calls == 1 {
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                        self.okListingXML(childName: "keep_me"))
+            }
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data("not found".utf8))
+        }
+        await model.loadCurrentFolder()
+
+        let stopped = Task { await model.show("verbinal-qa-74") }
+        stopped.cancel()
+        await stopped.value
+        XCTAssertEqual(model.currentPath, "", "stopped: the breadcrumb stays with the list")
+        XCTAssertEqual(model.nodes.map(\.name), ["keep_me"])
+
+        await model.show("missing_folder")
+        XCTAssertEqual(model.currentPath, "", "failed: the same")
+        XCTAssertEqual(model.nodes.map(\.name), ["keep_me"])
+        XCTAssertEqual(model.statusMessage, model.listing.problem?.message, "the failure in the status bar")
+    }
+
     func testNavigateSuccessCommitsPath() async {
         var calls = 0
         let model = makeModel { request in

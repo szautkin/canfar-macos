@@ -1,0 +1,68 @@
+QA 77, part T — Storage
+Session began 2026-11-21 13:07 MST.
+Build: describe_app buildCommit 4b8a5315 (no +). Later than 25a1e184, and not
+one of the builds QA 77 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T18:38:46Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already allowed
+2026-11-21T18:51:56Z for this bridge. Same build, so the standing rules
+were not read again: they are listed in reports/A-2026-11-21-1151.txt.
+Model: Grok 4.7.
+Signed in as szautkin. Idle end 1 hour.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+followAgentActivity on. autoApplyEnabled true. Pending proposals 0.
+Screen was Spec Viewer, empty, after part V.
+
+Cases
+-----
+The local file is /Users/szautkin/Downloads/1941103i.fits, 7,470,661
+bytes. verbinal-qa-74 already held qa74-v1.csv and two folders.
+T1  PASS  Upload applied at once (log 1225): "Upload 1941103i.fits
+            (7.5 MB) to VOSpace verbinal-qa-74/qa77-1941103i.fits.gz".
+            list_vospace_path (log 1227) then read
+            qa77-1941103i.fits.gz, sizeBytes 7470661, contentType
+            application/gzip.
+T2  FAIL  77-T-1 S2. navigate_to has no folder, so show_storage_folder
+            verbinal-qa-74 (logs 1228 and 1236) answered shown true.
+            The breadcrumb is Home › verbinal-qa-74. The list is the
+            home folder: "203 items", .agy, .aladin, .astroai, and the
+            rest, not qa77-1941103i.fits.gz. Its icon was not on
+            screen, so it could not be compared with a FITS star or
+            an archive box. The activity bar's assistants control is
+            named "2 assistants".
+T3  PASS  open_vospace_file viewer spec applied (log 1244, 2.8 s).
+            get_spec_view: reader "Image of rows", four choices
+            (Normalized, UnNormalized, and both with no autowave
+            correction), 213758 points, 37 orders. identity
+            vos:verbinal-qa-74/qa77-1941103i.fits.gz. The copy on
+            this Mac is
+            /Users/szautkin/Library/Containers/com.codebg.Verbinal/Data/tmp/verbinal-download-48846EB4-41A7-4621-9816-2D1AD5E56BBE/qa77-1941103i.fits.gz.
+T4  PASS  open_vospace_file viewer fits applied (log 1248, 3.1 s).
+            get_fits_view state open, image 213758×12, hdu 0. The
+            tab path is
+            /Users/szautkin/Library/Containers/com.codebg.Verbinal/Data/tmp/verbinal-download-35BCA983-945E-45AC-8B34-5E8A95DCB229/qa77-1941103i.fits.gz,
+            named qa77-1941103i.fits.gz. It did not say "no FITS file".
+T5  PASS  open_vospace_file with no viewer (log 1252, 2.7 s) answered
+            "Open VOSpace file verbinal-qa-74/qa77-1941103i.fits.gz in
+            the viewer it is for". The screen is Spec Viewer. No
+            pendingViewerChoice, and it did not say "no FITS file".
+            The source already open from T3 is selected: the same
+            reader, four choices, 213758 points, 37 orders.
+
+Clean-up
+--------
+close_spectrum qa77-1941103i.fits.gz: sources empty, state empty.
+close_tab kind fits: fitsTabs empty. The HARP cube from part C is
+still open.
+delete_vospace_node applied at once (log 1259): qa77-1941103i.fits.gz
+is gone. verbinal-qa-74 again holds qa74-v1.csv, fb11-a and fb11-b.
+Pending proposals: none.
+Two copies downloaded to this Mac stay:
+/Users/szautkin/Library/Containers/com.codebg.Verbinal/Data/tmp/verbinal-download-48846EB4-41A7-4621-9816-2D1AD5E56BBE/qa77-1941103i.fits.gz
+/Users/szautkin/Library/Containers/com.codebg.Verbinal/Data/tmp/verbinal-download-35BCA983-945E-45AC-8B34-5E8A95DCB229/qa77-1941103i.fits.gz
+The Downloads file 1941103i.fits was not changed.
+
+Feature done. T1, T3, T4 and T5 passed. T2 failed: 77-T-1, Storage's
+list stayed on the home folder.

@@ -1,0 +1,49 @@
+QA 77, part R — Research
+Session began 2026-11-21 12:10 MST.
+Build: describe_app buildCommit 4b8a5315 (no +). Later than 25a1e184, and not
+one of the builds QA 77 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T18:38:46Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already allowed
+2026-11-21T18:51:56Z for this bridge. Same build, so the standing rules
+were not read again: they are listed in reports/A-2026-11-21-1151.txt.
+Model: Grok 4.7.
+Signed in as szautkin. Started on Search, results still 778. agentsEnabled
+true. Idle end 1 hour. followAgentActivity on. autoApplyEnabled true.
+Pending proposals 0.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+
+Cases
+-----
+Before the cases. ofsb27010_x1d.fits is Research record
+A7E98701-F663-41B1-BF6E-ECBF1AC45549, WDFS0458-56, HST, places both,
+main file absent, one file ofsb27010_x1d.fits (77,760 bytes) in both
+places. A record in both places for R2: HD-189733, ib1cb5zlq,
+15B5CAEA-9FF3-4FD1-9D39-914C0E2CEBED, file ib1cb5zlq_raw.fits in both.
+Not every HST record is both.
+R1  PASS  get_cutout_options (log 1100): the local way is
+            mast:HST/product/ofsb27010_x1d.fits, this Mac's file
+            (77,760 bytes), unavailable: "the file has no uncompressed
+            2-D image with sky coordinates to cut". download_cutout
+            local, circle 0.01° at RA 74.598647°, Dec -56.625973°
+            (log 1102), refused: "this file cannot be cut locally: the
+            file has no uncompressed 2-D image with sky coordinates to
+            cut". No "none is on this computer". The record still has
+            that one file, same size and time. Nothing new downloaded.
+R2  PASS  move_research_files to storage, keepCopy true, on HD-189733
+            (log 1104), refused: "nothing to copy, and a copy removes
+            nothing: every file is already in your storage. To keep
+            only that copy, call with keepCopy false, to storage —
+            HST ib1cb5zlq · HD-189733". Pending is empty. The record
+            is still both, and ib1cb5zlq_raw.fits is still both, same
+            size and time. It failed inside Verbinal, with no CADC or
+            CANFAR request.
+
+Clean-up. Nothing was made. Nothing waits in Pending.
+
+Feature done.

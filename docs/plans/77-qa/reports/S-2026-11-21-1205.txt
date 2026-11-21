@@ -1,0 +1,67 @@
+QA 77, part S — Search
+Session began 2026-11-21 12:05 MST.
+Build: describe_app buildCommit 4b8a5315 (no +). Later than 25a1e184, and not
+one of the builds QA 77 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T18:38:46Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already started for part A
+and allowed 2026-11-21T18:51:56Z. start_session for Search answered
+alreadyStarted. Same build, so the standing rules were not read again:
+they are listed in reports/A-2026-11-21-1151.txt.
+Model: Grok 4.7.
+Signed in as szautkin. Started on Landing. agentsEnabled true. Idle end
+1 hour. followAgentActivity on. autoApplyEnabled true. Pending proposals 0.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+The activity bar's control is still named "2 assistants". The person
+asked for part S, so the cases go on. Two assistants can take each
+other's screen.
+
+Cases
+-----
+S1  PASS  reset, then target "SN 2023ixf", searchRadius 0.02, collections
+            ["JWST"]. resolverStatus resolved. resolvedRA 210.910675,
+            resolvedDec 54.31165. searchRadius stayed 0.02. generatedADQL
+            has CIRCLE('ICRS', 210.910675, 54.31165, 0.02) and
+            Observation.collection = 'JWST'.
+S2  PASS  bands ["Infrared"] alone: bands Infrared, collections still
+            ["JWST"], and the query has both Plane.energy_emBand =
+            'Infrared' and Observation.collection = 'JWST'. bands
+            ["Radio"] alone: bands Radio, collections [], and the query
+            has Plane.energy_emBand = 'Radio' and no JWST collection.
+            Neither set_search_form answer said what it unticked.
+S3  PASS  target "NGC 1275 5'", searchRadius 0, bands [], collections
+            ["JWST"]. resolverStatus resolved. resolvedRA 49.95066713,
+            resolvedDec 41.51169545. The target field still shows
+            "NGC 1275 5'". searchRadius is 0.016666666666666666, the
+            default 1′. generatedADQL has CIRCLE('ICRS', 49.95066713,
+            41.51169545, 0.08333333333333333) and
+            Observation.collection = 'JWST'.
+S4  PASS  execute returned 778 rows (log 1085, the CADC archive search
+            answered in 4.7 s). get_search_results: state ready,
+            totalRows 778, totalPages 8, rowsPerPage 100, currentPage 0.
+            set_results_view page 8 answered: "page 8 is past the last
+            page, 7 (0-based): the table shows page 7". currentPage 7.
+            The query still had the JWST collection left from S3.
+S5  PASS  ADQL tab, generateFromForm, then validate_adql_query with no
+            arguments: editor true, valid true, problems []. The empty
+            query was refused (log 1091): "adql is empty: give the
+            query, or leave adql out to check the ADQL editor's text".
+            The reply's kind is invalidArgument. It failed inside
+            Verbinal, with no CADC or CANFAR request.
+
+Clean-up. reset_search_form applied. The form tab is selected. The form
+reads target empty, bands [], collections [], resolver idle, and the
+default radius 0.016666666666666666. No circle in the query. The 778-row
+result stays in Results: reset does not touch loaded results. Running
+the search also saved a Recent Search; the plan does not remove it.
+Nothing was put in verbinal-qa-74/. Nothing waits in Pending.
+
+Outside the cases. The activity bar still said "2 assistants" when this
+part began.
+
+Feature done.

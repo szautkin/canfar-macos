@@ -87,8 +87,9 @@ enum UITargetScope {
 
     enum Match {
         case found(UIElement)
-        /// None, or two equally: what there is, and the closed things it may be behind.
-        case missing(candidates: [UIElement], closed: [UIElement])
+        /// None, or two equally (`several`): what there is, and the closed
+        /// things it may be behind.
+        case missing(candidates: [UIElement], closed: [UIElement], several: Bool)
     }
 
     /// The one element `target` names — by its id, its name, or words of
@@ -112,7 +113,9 @@ enum UITargetScope {
         }
         let targets = front.map(Self.target)
         let candidates = UIPointerMatcher.candidates(targets, for: target).compactMap { t in front.first { $0.id == t.id } }
-        return .missing(candidates: candidates, closed: Array(front.filter(\.closed).prefix(8)))
+        // The candidates are offered after any miss; several is a tie.
+        let several = [front + frontAway, everywhere].contains { UIPointerMatcher.matches($0.map(Self.target), for: target).count > 1 }
+        return .missing(candidates: candidates, closed: Array(front.filter(\.closed).prefix(8)), several: several)
     }
 
     private static func best(_ target: String, in elements: [UIElement]) -> UIElement? {
@@ -274,6 +277,9 @@ struct ShowUIHintsTool: JSONReadTool {
         let closed: [UITargetView]
         /// Why it was not shown, when it was found.
         var reason: String? = nil
+        /// True when two or more are called so equally: a name to make
+        /// plainer. Absent for a name nothing is called.
+        var several: Bool? = nil
     }
 
     struct Output: Encodable, Sendable {
@@ -305,7 +311,7 @@ struct ShowUIHintsTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "show_ui_hints",
-        description: "Show the person several things on the interface at once — a ring round each, and for a hint with `text` (and an optional `title`) a bubble with your words beside it. Name each `target` as point_at_ui does: an id or a name from list_ui_targets — one scrolled out of sight is scrolled into view first; one matching none, or two equally, is shown nothing and comes back in `missing` with what there is, and the closed sections or menus it may be behind. `all` rings every control on screen (or every one of a `kind`, `screen`, or with words it `contains`) — a map of the screen; with `hints`, their bubbles go on top. Bubbles never overlap each other or a hinted element, and keep off images; past twelve, or with no room, the words go to a numbered hint list and the element gets a badge (`as: list`). `numbered` numbers them, for a tour; `dim` shades the rest of the window. `mode: add` (default) keeps the hints already up — the same element twice replaces its hint — and `replace` clears them first. Hints go after `seconds` (2–120; default 8 with words, 15 for rings), when the person closes one or presses Esc, when their element scrolls out of sight, or when the screen changes; `untilClosed` waits for the person, for a slow guide they asked for. When the last of a set goes, list_events has a hintsDismissed event. It shows; it never clicks or changes anything. These are hints on the interface — to mark something on a FITS or cube image, kept with its file, use annotate_fits or annotate_cube.",
+        description: "Show the person several things on the interface at once — a ring round each, and for a hint with `text` (and an optional `title`) a bubble with your words beside it. Name each `target` as point_at_ui does: an id or a name from list_ui_targets — one scrolled out of sight is scrolled into view first; one matching none, or two equally (`several: true`), is shown nothing and comes back in `missing` with what there is, and the closed sections or menus it may be behind. `all` rings every control on screen (or every one of a `kind`, `screen`, or with words it `contains`) — a map of the screen; with `hints`, their bubbles go on top. Bubbles never overlap each other or a hinted element, and keep off images; past twelve, or with no room, the words go to a numbered hint list and the element gets a badge (`as: list`). `numbered` numbers them, for a tour; `dim` shades the rest of the window. `mode: add` (default) keeps the hints already up — the same element twice replaces its hint — and `replace` clears them first. Hints go after `seconds` (2–120; default 8 with words, 15 for rings), when the person closes one or presses Esc, when their element scrolls out of sight, or when the screen changes; `untilClosed` waits for the person, for a slow guide they asked for. When the last of a set goes, list_events has a hintsDismissed event. It shows; it never clicks or changes anything. These are hints on the interface — to mark something on a FITS or cube image, kept with its file, use annotate_fits or annotate_cube.",
         schema: #"""
         {
           "type": "object",
@@ -446,7 +452,9 @@ struct PointAtUITool: JSONReadTool {
         let missing = shown.missing.first
         // Its own words, not show_ui_hints' "see `missing`": this answer has
         // no `missing` (QA 76, 76-A-1).
-        let own = missing?.candidates.isEmpty == false
+        // A tie is a name to make plainer; a miss, a screen to change. The
+        // candidates come with either, so they cannot tell them apart (77-A-1).
+        let own = missing?.several == true
             ? "no single element is called \"\(args.target)\"; these are on screen, and list_ui_targets lists them all"
             : "nothing on screen is called \"\(args.target)\": list_ui_targets lists what is, and navigate_to or open_settings goes elsewhere"
         return Output(pointed: false, candidates: missing?.candidates ?? [], closed: missing?.closed ?? [],

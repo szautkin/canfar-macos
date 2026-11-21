@@ -280,9 +280,15 @@ final class UIElementRulesTests: XCTestCase {
             node("AXDisclosureTriangle", rect(10, 10, 14, 20), label: "CFHT, 15 items", expanded: true),
             node("AXDisclosureTriangle", rect(10, 40, 14, 20), label: "CFHT, 2 items", expanded: true),
         ]).elements, duplicateIDs: [])
-        guard case .missing = UITargetScope.match("CFHT", in: twice) else {
+        guard case .missing(_, _, let several) = UITargetScope.match("CFHT", in: twice) else {
             return XCTFail("two named CFHT: a question")
         }
+        XCTAssertTrue(several, "a tie, said to be one (77-A-1)")
+        guard case .missing(let candidates, _, let none) = UITargetScope.match("qa77-no-such-control", in: twice) else {
+            return XCTFail("nothing is called that")
+        }
+        XCTAssertFalse(none, "a miss, though the candidates offered are what is there")
+        XCTAssertEqual(candidates.count, 2)
     }
 
     /// An item marked by `pointableItem` is an item whatever role it reads as.

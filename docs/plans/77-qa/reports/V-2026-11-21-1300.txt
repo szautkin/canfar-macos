@@ -1,0 +1,68 @@
+QA 77, part V — Spec Viewer
+Session began 2026-11-21 13:00 MST.
+Build: describe_app buildCommit 4b8a5315 (no +). Later than 25a1e184, and not
+one of the builds QA 77 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T18:38:46Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already allowed
+2026-11-21T18:51:56Z for this bridge. Same build, so the standing rules
+were not read again: they are listed in reports/A-2026-11-21-1151.txt.
+Model: Grok 4.7.
+Signed in as szautkin. Idle end 1 hour.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+followAgentActivity on. autoApplyEnabled true. Pending proposals 0.
+Screen was the Cube Viewer, on the HARP cube.
+
+Cases
+-----
+Both files are in Downloads: 1941103i.fits is 7,470,661 bytes;
+1525350i.fits is 10,301,760 bytes.
+V1  PASS  open_spectrum of /Users/szautkin/Downloads/1941103i.fits
+            (log 1210, 2.2 s) opened it. Reader "Image of rows".
+            Four choices: Normalized, UnNormalized, "Normalized, no
+            autowave correction", "UnNormalized, no autowave
+            correction". 213758 points, 37 orders, range
+            369.27978515625–1048.1483154296875 nm. Air taken ("air —
+            what ESPaDOnS products were measured to be in"), nm taken
+            ("nm — what ESPaDOnS products are written in"). Frame
+            read heliocentric; alreadyCorrected "heliocentric -9.577
+            km/s". Object rox 39, date 2016-06-20, ESPaDOnS.
+V2  PASS  1525350i.fits opened beside it (log 1212, 2.4 s). The same
+            reader, "Image of rows", and the same four choices.
+            213578 points, 37 orders, range
+            369.627197265625–1047.9471435546875 nm. Air taken, nm
+            taken, the same wording as V1. alreadyCorrected
+            "heliocentric -24.324 km/s". Both sources stay open;
+            get_spec_view still lists 1941103i.fits.
+V3  PASS  get_spectrum of 1941103i.fits, maxPoints 500 (log 1214,
+            0.2 s). No error. 37 segments, 500 bins, not merged,
+            fluxUnit normalized, 213758 points. Bin centres run
+            369.71968509402313–1047.0828586485327 nm. The choice
+            shown is Normalized. Away from bands, the flux sits
+            near 1 (median 0.95 for bins past 450 nm with a small
+            σ). The lowest is 0.3728330379312424 at 760.65 nm; the
+            blue orders reach 3.263097035631893.
+V4  PARTIAL  77-V-1 S4. find_spectrum_files (log 1217, 1.4 s) lists
+            1941103i.fits as holds "spectrum", size 7470661, kept,
+            plane 1941103i. Headers were read at CADC: two replies
+            from the CADC archive's files, both HTTP 206, 0.6 s and
+            0.5 s, not the whole file. The description says "a few KB
+            each (a gzip-compressed one's first megabyte), never the
+            files". The plan's words are "a gzip's first megabyte is
+            read, never the whole file". Same meaning.
+            Expected: "a gzip's first megabyte is read, never the
+            whole file". Happened: "a gzip-compressed one's first
+            megabyte), never the files". man find_spectrum_files,
+            every time. Not slow; explain_log_entry not read.
+
+Clean-up
+--------
+close_spectrum 1525350i.fits, then 1941103i.fits. get_spec_view's
+answer after the second: sources empty, state empty. Nothing was
+downloaded or put in verbinal-qa-74/. Pending proposals were 0.
+The HARP cube from part C was not closed.
+
+Feature done. V1, V2 and V3 passed. V4 partial: 77-V-1, the
+description's words for the gzip read.

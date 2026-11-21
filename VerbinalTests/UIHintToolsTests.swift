@@ -102,7 +102,9 @@ final class UIHintToolsTests: XCTestCase {
         // have, and named no tool that lists the screen.
         let words = try XCTUnwrap(missed["message"] as? String)
         XCTAssertFalse(words.contains("`missing`"), words)
-        XCTAssertTrue(words.contains("list_ui_targets"), words)
+        // QA 77, 77-A-1: a name nothing is called was told "no single element is
+        // called", as a tie is, since the candidates come with any miss.
+        XCTAssertEqual(words, #"nothing on screen is called "no such thing anywhere": list_ui_targets lists what is, and navigate_to or open_settings goes elsewhere"#)
 
         // A message past its 280 characters is cut with "…", not drawn as a
         // bubble of 600 (QA 76 A-B10).

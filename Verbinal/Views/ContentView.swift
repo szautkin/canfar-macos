@@ -185,13 +185,13 @@ struct ContentView: View {
             await appState.initialize()
         }
         #if os(macOS)
-        // Storage at a folder — Remote Compute's "Open folder in Storage"
-        // and `show_storage_folder`. The model is this view's, so it is applied here.
+        // Storage at a folder (Remote Compute, `show_storage_folder`), by this view's model. Cleared once
+        // shown: cleared first, it cancelled this task and the listing with it (QA 77, 77-T-1).
         .task(id: appState.storageFolderRequest) {
             guard let request = appState.storageFolderRequest else { return }
-            appState.storageFolderRequest = nil
             initStorageModel()
             await storageBrowserModel?.show(request.path)
+            if appState.storageFolderRequest == request { appState.storageFolderRequest = nil }
         }
         #endif
         #if os(macOS)

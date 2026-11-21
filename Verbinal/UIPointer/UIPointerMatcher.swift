@@ -38,8 +38,17 @@ enum UIPointerMatcher {
     /// tier, a caption and the one control it names are one answer: the
     /// control.
     static func best(_ targets: [Target], for query: String) -> Target? {
+        let hits = matches(targets, for: query)
+        return hits.count == 1 ? hits[0] : nil
+    }
+
+    /// What `query` names, in the first tier that names anything: one is
+    /// the answer, two or more equally a question, none a miss. A miss and
+    /// a question are told apart: "nothing is called" is not "two are"
+    /// (QA 77, 77-A-1).
+    static func matches(_ targets: [Target], for query: String) -> [Target] {
         let wanted = normalise(query)
-        guard !wanted.isEmpty else { return nil }
+        guard !wanted.isEmpty else { return [] }
         let tiers: [(Target) -> Bool] = [
             { normalise($0.id) == wanted },
             { normalise($0.label) == wanted },
@@ -49,12 +58,12 @@ enum UIPointerMatcher {
         ]
         for tier in tiers {
             let hits = targets.filter(tier)
-            if hits.count == 1 { return hits[0] }
+            if hits.count == 1 { return hits }
             let controls = hits.filter(\.control)
-            if hits.count > 1, controls.count == 1, hits.count - controls.count >= 1 { return controls[0] }
-            if hits.count > 1 { return nil }   // two is a question, not an answer
+            if hits.count > 1, controls.count == 1, hits.count - controls.count >= 1 { return controls }
+            if hits.count > 1 { return hits }   // two is a question, not an answer
         }
-        return nil
+        return []
     }
 
     /// A label's leading part: up to its first comma, dash or dot — the

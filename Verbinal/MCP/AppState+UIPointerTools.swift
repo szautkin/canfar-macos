@@ -43,7 +43,7 @@ extension AppState {
         await presenter.ready()
         let snapshot = presenter.snapshot()
         switch UITargetScope.match(args.target, in: snapshot, preferring: Set(UIElementKind.allCases.filter(\.selects))) {
-        case .missing(let candidates, _):
+        case .missing(let candidates, _, _):
             return .init(selected: false, target: args.target,
                          message: snapshot.problem ?? "no single entry is called \"\(args.target)\"",
                          candidates: candidates.map(UITargetView.init))
@@ -140,7 +140,7 @@ extension AppState {
         let match = openers.count == 1 && open ? UITargetScope.Match.found(openers[0])
             : UITargetScope.match(args.target, in: presenter.lastSnapshot, preferring: Set(UIElementKind.allCases.filter(\.opens)))
         switch match {
-        case .missing(let candidates, _):
+        case .missing(let candidates, _, _):
             return .init(done: false, target: args.target,
                          message: presenter.lastSnapshot.problem ?? "no single closed section, panel or menu is called \"\(args.target)\"",
                          candidates: candidates.map(UITargetView.init))
@@ -278,9 +278,9 @@ extension AppState {
                                       text: ShowUIHintsTool.clipped(hint.text, to: ShowUIHintsTool.maxText),
                                       style: hint.style ?? (words ? .bubble : .ring)))
                 asked[element.id] = hint.target
-            case .missing(let candidates, let closed):
+            case .missing(let candidates, let closed, let several):
                 output.missing.append(.init(target: hint.target, candidates: candidates.map(UITargetView.init),
-                                            closed: closed.map(UITargetView.init)))
+                                            closed: closed.map(UITargetView.init), several: several ? true : nil))
             }
         }
         output.dropped += max(0, (args.hints?.count ?? 0) - ShowUIHintsTool.maxHints)

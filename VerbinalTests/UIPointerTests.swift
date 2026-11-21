@@ -44,6 +44,10 @@ final class UIPointerTests: XCTestCase {
         XCTAssertNil(UIPointerMatcher.best(targets, for: "agent"))
         XCTAssertNil(UIPointerMatcher.best(targets, for: "nothing like this"))
         XCTAssertNil(UIPointerMatcher.best(targets, for: "   "))
+        // A tie and a miss are told apart (77-A-1).
+        XCTAssertGreaterThan(UIPointerMatcher.matches(targets, for: "agent").count, 1)
+        XCTAssertEqual(UIPointerMatcher.matches(targets, for: "nothing like this"), [])
+        XCTAssertEqual(UIPointerMatcher.matches(targets, for: "search.run").map(\.id), ["search.run"])
     }
 
     func testAMissOffersTheNearestControlsFirst() {
