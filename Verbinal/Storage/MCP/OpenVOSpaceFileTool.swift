@@ -50,7 +50,8 @@ struct OpenVOSpaceFileTool: JSONWriteTool {
         guard !path.contains("..") else {
             throw ToolFailureReason.invalidArgument("path must not contain '..'")
         }
-        let ext = (path as NSString).pathExtension.lowercased()
+        // What it holds: a gzip too, `x.fits.gz` or `x.csv.gz` (QA 76 V2).
+        let ext = FileHelper.innerExtension(of: (path as NSString).lastPathComponent)
         switch args.viewer {
         case nil, "fits"?, "cube"?:
             guard FileHelper.isFITS(ext) else {

@@ -47,8 +47,9 @@ public enum PlaneSpectra {
             .sorted { ($0.calibrationLevel ?? -1) > ($1.calibrationLevel ?? -1) }
     }
 
-    /// The files worth reading: FITS files, uncompressed, that are science
-    /// or say nothing of what they are; at most `limit`, in the planes' order.
+    /// The files worth reading: FITS files, gzip ones too (not fpack's), that
+    /// are science or say nothing of what they are; at most `limit`, in the
+    /// planes' order.
     public static func candidates(in planes: [CAOM2Observation.Plane]) -> [(plane: String, artifact: CAOM2Observation.Artifact)] {
         let found = planes.flatMap { plane in plane.artifacts.map { (plane: plane.productID, artifact: $0) } }
             .filter { isReadableFITS($0.artifact) }
@@ -58,7 +59,7 @@ public enum PlaneSpectra {
     static func isReadableFITS(_ artifact: CAOM2Observation.Artifact) -> Bool {
         let type = artifact.productType?.lowercased()
         guard type == nil || type == "science" else { return false }
-        let ext = (File.name(of: artifact.uri) as NSString).pathExtension.lowercased()
+        let ext = (Gzip.inner(File.name(of: artifact.uri)) as NSString).pathExtension.lowercased()
         return ["fits", "fit", "fts"].contains(ext)
     }
 

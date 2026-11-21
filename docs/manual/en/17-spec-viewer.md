@@ -30,7 +30,8 @@ one of its projects with [Add to Project](#into-a-project).
     writes it (a frequency stays a frequency), σ from the variance beside it, and the intensity in K on
     the temperature scale the file names (TA*, the corrected antenna temperature, for JCMT) — never turned
     into a flux, which would need the telescope's efficiencies;
-  - CSV and ECSV tables.
+  - CSV and ECSV tables;
+  - any of these compressed with gzip (`.fits.gz`, `.csv.gz`), read uncompressed.
 
 A file that holds no spectrum says so, and nothing else changes. A file opened from another screen
 opens here to be looked at, whatever project is open in Remote Analysis: nothing asks.

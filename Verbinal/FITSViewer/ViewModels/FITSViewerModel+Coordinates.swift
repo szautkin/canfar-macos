@@ -131,7 +131,7 @@ extension FITSViewerModel {
         panel.allowsMultipleSelection = false
         panel.title = String(localized: "Open FITS File")
         // Filter in panel message since UTI for FITS doesn't exist natively
-        panel.message = String(localized: "Select a FITS file (.fits, .fit, .fts)")
+        panel.message = String(localized: "Select a FITS file (.fits, .fit, .fts, .fz, .fits.gz)")
 
         let response = await UIPresentations.shared.runModal(panel, "Open FITS File")
         guard response == .OK, let url = panel.url else { return }

@@ -218,7 +218,7 @@ struct SpecProjectListActions {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = SpecViewerModel.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = (SpecViewerModel.fileExtensions + ["gz"]).compactMap { UTType(filenameExtension: $0) }
         panel.message = String(localized: "Where is \(entry.name)?")
         Task {
             guard await UIPresentations.shared.runModal(panel, "Locate") == .OK, let url = panel.url else { return }

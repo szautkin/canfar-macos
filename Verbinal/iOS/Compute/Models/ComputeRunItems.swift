@@ -139,7 +139,7 @@ enum ComputeRunItems {
     static func homeFITSPaths(in text: String, username: String) -> [String] {
         guard !username.isEmpty else { return [] }
         let home = NSRegularExpression.escapedPattern(for: "/arc/home/\(username)/")
-        let pattern = "(?:\(home)|~/)([^\\s'\"`]+?\\.(?:fits|fit|fts)(?:\\.fz)?)(?![\\w.])"
+        let pattern = "(?:\(home)|~/)([^\\s'\"`]+?\\.(?:fits|fit|fts)(?:\\.fz|\\.gz)?)(?![\\w.])"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
         var seen: [String] = []
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {

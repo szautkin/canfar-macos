@@ -371,7 +371,7 @@ struct iOSFITSVerifyPanel: View {
         integrity = await Task.detached(priority: .userInitiated) { () -> FITSVerify.Integrity in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            guard let bytes = try? Gzip.mapped(url) else {
                 return .notChecked(String(localized: "The file could not be read."))
             }
             let starts = FITSVerify.headerStarts(hdus)

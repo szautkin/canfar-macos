@@ -165,7 +165,7 @@ extension AppState {
                 if entries.count >= 500 { truncated = true; break }
                 let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 let isDirectory = values?.isDirectory ?? false
-                let fits = !isDirectory && FileHelper.isFITS(item.pathExtension)
+                let fits = !isDirectory && FileHelper.isFITS(name: item.lastPathComponent)
                 if args.supportedOnly == true && !isDirectory && !fits { continue }
                 entries.append(.init(
                     name: item.lastPathComponent,
@@ -191,11 +191,8 @@ extension AppState {
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw ToolFailureReason.unknownTarget("No file at '\(displayPath)'")
             }
-            // A .fits.gz is said to be gzip, not "not a FITS file" (QA 76 F, V2).
-            if Gzip.named(url.lastPathComponent) {
-                throw ToolFailureReason.invalidArgument(Gzip.refusal("'\(url.lastPathComponent)'"))
-            }
-            guard FileHelper.isFITS(url.pathExtension) else {
+            // A .fits.gz is FITS, read uncompressed (QA 76 V2).
+            guard FileHelper.isFITS(name: url.lastPathComponent) else {
                 throw ToolFailureReason.invalidArgument("'\(url.lastPathComponent)' is not a FITS file")
             }
             if await !self.localFolderAccess.hasAccess(to: url) {

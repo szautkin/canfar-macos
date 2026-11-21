@@ -650,13 +650,13 @@ struct ContentView: View {
             username: appState.username
         )
         model.onOpenFile = { [weak appState] url, viewer in
-            if viewer != nil || FileHelper.isFITS(url.pathExtension.lowercased()) { appState?.open(url, in: viewer) } else { NSWorkspace.shared.open(url) }
+            if viewer != nil || FileHelper.isFITS(name: url.lastPathComponent) { appState?.open(url, in: viewer) } else { NSWorkspace.shared.open(url) }
         }
         storageBrowserModel = model
     }
 
     private func handleFileOpen(_ url: URL) {
-        if FileHelper.isFITS(url.pathExtension.lowercased()) { appState.open(url) } else { NSWorkspace.shared.open(url) }
+        if FileHelper.isFITS(name: url.lastPathComponent) { appState.open(url) } else { NSWorkspace.shared.open(url) }
     }
     #endif
 }

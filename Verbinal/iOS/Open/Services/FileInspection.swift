@@ -52,9 +52,12 @@ final class FileInspection: PhaseOwner, Identifiable {
         let localURL = local.value
         await run(\.structure) {
             if let localURL {
-                let scoped = localURL.startAccessingSecurityScopedResource()
-                defer { if scoped { localURL.stopAccessingSecurityScopedResource() } }
-                return try await FITSCube.parseStructure(source: try LocalFileCubeSource(url: localURL))
+                // Off the main actor: a gzip is uncompressed first (QA 76 V2).
+                return try await Task.detached(priority: .userInitiated) {
+                    let scoped = localURL.startAccessingSecurityScopedResource()
+                    defer { if scoped { localURL.stopAccessingSecurityScopedResource() } }
+                    return try await FITSCube.parseStructure(source: try LocalFileCubeSource(url: localURL))
+                }.value
             }
             guard case .storage(let path) = file.place else { return [] }
             let size = try await Self.size(of: file, path: path, storage: storage, user: user)

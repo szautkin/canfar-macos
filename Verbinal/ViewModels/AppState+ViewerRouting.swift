@@ -97,7 +97,7 @@ extension AppState {
     /// the person chooses (a cube may be read as images too).
     func fileViewer(for url: URL) async -> FileViewer? {
         #if os(macOS)
-        let ext = url.pathExtension.lowercased()
+        let ext = FileHelper.innerExtension(of: url.lastPathComponent)
         if !FileHelper.isFITS(ext), SpecViewerModel.fileExtensions.contains(ext) { return .spec }
         #endif
         switch await Self.fitsContent(url) {

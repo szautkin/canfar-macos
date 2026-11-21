@@ -2,8 +2,9 @@
 
 The FITS Viewer shows FITS images and spectra, fast, with the world coordinates (WCS) of every pixel.
 It reads single images, multi-extension files, compressed files (`.fz`) and tables that hold a
-spectrum. A file compressed with gzip (`.fits.gz`, or one an archive sends compressed under its `.fits`
-name) is not opened, and Verbinal says that is why. It works without signing in. Open it from its Home tile, or **Go ▸ FITS Viewer** (⌘3).
+spectrum. A file compressed with gzip opens too, a `.fits.gz` or one an archive keeps compressed under its
+`.fits` name: Verbinal reads it uncompressed, and the file itself is never changed. It works without
+signing in. Open it from its Home tile, or **Go ▸ FITS Viewer** (⌘3).
 
 ![The FITS Viewer with an image open](../images/en/04-fits-viewer/fits-viewer.png)
 

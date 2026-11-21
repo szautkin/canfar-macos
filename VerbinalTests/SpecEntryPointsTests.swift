@@ -6,6 +6,7 @@
 
 import XCTest
 import VerbinalKit
+import zlib
 @testable import Verbinal
 
 /// Spectra opened from Storage and Search, by the person and by assistants
@@ -136,34 +137,74 @@ final class SpecEntryPointsTests: XCTestCase {
         }
     }
 
-    /// QA 76 V2: CADC sent an ESPaDOnS product compressed with gzip under its
-    /// own name, `1941103i.fits`, and open_spectrum said it held "no spectrum,
-    /// image or photometry". A gzip is said to be one, by Spec Viewer and by
-    /// open_local_file of a `.fits.gz` (QA 76 F: "is not a FITS file").
-    func testAGzipFileIsSaidToBeOne() async throws {
+    /// `data` gzip-compressed, a gzip header and trailer about one deflate stream.
+    private static func gzip(_ data: Data) throws -> Data {
+        var stream = z_stream()
+        guard deflateInit2_(&stream, Z_BEST_COMPRESSION, Z_DEFLATED, MAX_WBITS + 16, 8, Z_DEFAULT_STRATEGY,
+                            zlibVersion(), Int32(MemoryLayout<z_stream>.size)) == Z_OK else { throw CocoaError(.coderInvalidValue) }
+        defer { deflateEnd(&stream) }
+        var input = data
+        var out = Data(count: Int(deflateBound(&stream, uLong(data.count))))
+        let status = input.withUnsafeMutableBytes { (source: UnsafeMutableRawBufferPointer) -> Int32 in
+            out.withUnsafeMutableBytes { (target: UnsafeMutableRawBufferPointer) -> Int32 in
+                stream.next_in = source.baseAddress?.assumingMemoryBound(to: Bytef.self)
+                stream.avail_in = uInt(source.count)
+                stream.next_out = target.baseAddress?.assumingMemoryBound(to: Bytef.self)
+                stream.avail_out = uInt(target.count)
+                return deflate(&stream, Z_FINISH)
+            }
+        }
+        guard status == Z_STREAM_END else { throw CocoaError(.coderInvalidValue) }
+        return out.prefix(Int(stream.total_out))
+    }
+
+    /// QA 76 V2, and the person's word of 2026-11-21: a gzip opens, whatever
+    /// its name. CADC keeps ESPaDOnS `1941103i.fits` gzip-compressed under
+    /// that name, and open_spectrum said it held "no spectrum, image or
+    /// photometry"; open_local_file said a `.fits.gz` "is not a FITS file".
+    func testAGzipFileOpensInEveryViewer() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gzip-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let gzip = Data([0x1f, 0x8b, 0x08, 0x08]) + Data(repeating: 0x20, count: 2880 * 2)
-        let named = folder.appendingPathComponent("1941103i.fits"), dotGz = folder.appendingPathComponent("1525350i.fits.gz")
-        try gzip.write(to: named)
-        try gzip.write(to: dotGz)
+        let table = try FITSTestFixtures.writeSpectrumTable(), cube = try FITSTestFixtures.writeCube()
+        defer { for url in [table, cube] { try? FileManager.default.removeItem(at: url) } }
+        func gzipped(_ url: URL, as name: String) throws -> URL {
+            let out = folder.appendingPathComponent(name)
+            try Self.gzip(try Data(contentsOf: url)).write(to: out)
+            return out
+        }
+        let cadc = try gzipped(table, as: "1941103i.fits"), dotGz = try gzipped(table, as: "ofhjnq010_x1d.fits.gz")
+        let cubeGz = try gzipped(cube, as: "cube.fits.gz")
 
-        guard case .failure(let refused) = await SpecViewerModel.readItem(named) else { return XCTFail("a gzip was read") }
-        XCTAssertEqual(refused.english, "1941103i.fits is compressed with gzip, and Verbinal opens files only uncompressed")
+        guard case .success(.spectra(let plain)) = await SpecViewerModel.readItem(table),
+              case .success(.spectra(let read)) = await SpecViewerModel.readItem(cadc) else {
+            return XCTFail("Spec Viewer did not read the gzip under its .fits name")
+        }
+        XCTAssertEqual(read.map(\.spectrum.pointCount), plain.map(\.spectrum.pointCount))
+        let fits = FITSViewerModel()
+        await fits.open(url: dotGz)
+        XCTAssertNil(fits.document.state.problem)
+        XCTAssertEqual(fits.table?.spectrum?.pointCount, 4, "the FITS Viewer, as the file uncompressed (FITSSpectrumViewTests)")
+        let cubes = CubeViewerModel()
+        await cubes.open(url: cubeGz)
+        XCTAssertTrue(cubes.hasData, "the Cube Viewer")
+        let content = await AppState.fitsContent(cubeGz)
+        XCTAssertEqual(content, .cube, "routed by what it holds")
+        XCTAssertTrue(FileHelper.isFITS(name: "a.FITS.gz"))
+        XCTAssertFalse(FileHelper.isFITS(name: "templates.tar.gz"))
+        XCTAssertEqual(FileHelper.innerExtension(of: "s.CSV.gz"), "csv")
+
+        // A damaged one says so, with no Try Again: it would read the same bytes.
+        let damaged = folder.appendingPathComponent("cut.fits")
+        try Self.gzip(try Data(contentsOf: table)).dropLast(20).write(to: damaged)
+        guard case .failure(let refused) = await SpecViewerModel.readItem(damaged) else { return XCTFail("a cut gzip was read") }
+        XCTAssertEqual(refused.english, "cut.fits is gzip-compressed, but its data is damaged or cut short: download it again")
         XCTAssertEqual(refused.problem.message, refused.english)
-        // What open_spectrum says once past its sandbox check, which a temporary folder does not pass.
-        let state = AppState()
-        let opened = await state.specViewer.openItem(named)
-        XCTAssertNil(opened)
-        XCTAssertEqual(state.specViewer.document.state.problem?.message, refused.english)
-        let local = try await call(state, "open_local_file", #"{"path":"\#(dotGz.path)"}"#)
-        XCTAssertFalse(local.ok)
-        XCTAssertTrue(local.text.contains("'1525350i.fits.gz' is compressed with gzip, and Verbinal opens files only uncompressed"), local.text)
-        // The FITS and Cube Viewers' own words, with no Try Again: it would read the same gzip.
-        let viewers = Problem(FITSError.gzipCompressed(name: "1941103i.fits"))
-        XCTAssertEqual(viewers.message, refused.english)
-        XCTAssertFalse(viewers.retry)
+        XCTAssertFalse(refused.problem.retry)
+
+        // open_local_file takes a .fits.gz by its name; a temporary folder then fails its sandbox check.
+        let local = try await call(AppState(), "open_local_file", #"{"path":"\#(dotGz.path)"}"#)
+        XCTAssertFalse(local.text.contains("is not a FITS file"), local.text)
     }
 
     func testStorageOpensAFileInTheViewerChosenOrTheOneItIsFor() async throws {

@@ -16,7 +16,7 @@ struct LocalFileNode: Identifiable, Equatable {
 
     var fileExtension: String { url.pathExtension.lowercased() }
 
-    var isFITS: Bool { FileHelper.isFITS(fileExtension) }
+    var isFITS: Bool { FileHelper.isFITS(name: url.lastPathComponent) }
 
     var icon: String {
         if isDirectory { return "folder.fill" }

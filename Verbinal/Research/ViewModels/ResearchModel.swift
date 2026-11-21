@@ -250,8 +250,12 @@ final class ResearchModel {
     /// this computer first — and, when CADC can cut none, why.
     func cutoutSources(publisherID: String) async -> (sources: [any CutoutSource], problems: [String]) {
         let options = await cutoutService.options(publisherID: publisherID)
-        return (CutoutSources.combine(local: localFile(publisherID: publisherID), soda: options.sources, artifacts: options.artifacts),
-                options.problems)
+        let local = localFile(publisherID: publisherID)
+        // Its headers read off the main actor: a gzip is uncompressed first (QA 76 V2).
+        let sources = await Task.detached(priority: .userInitiated) {
+            CutoutSources.combine(local: local, soda: options.sources, artifacts: options.artifacts)
+        }.value
+        return (sources, options.problems)
     }
 
     /// Cut part of `details`' file on CADC's side and keep it in Research as
@@ -377,7 +381,7 @@ final class ResearchModel {
     func open(_ file: KeptFile, in viewer: AppState.FileViewer? = nil) {
         guard file.local.exists else { return }
         let url = file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
-        if FileHelper.isFITS(url.pathExtension.lowercased()) {
+        if FileHelper.isFITS(name: url.lastPathComponent) {
             onOpenFile?(url, viewer)
         } else {
             let didStart = url.startAccessingSecurityScopedResource()
@@ -428,7 +432,7 @@ final class ResearchModel {
 
         guard FileManager.default.fileExists(atPath: candidate.path) else { return }
 
-        let ext = candidate.pathExtension.lowercased()
+        let isFITS = FileHelper.isFITS(name: candidate.lastPathComponent)
 
         // Path-only URL + sandbox refuses the read → ask the user to
         // re-grant access via NSOpenPanel pre-targeted to the file.
@@ -437,7 +441,7 @@ final class ResearchModel {
             return
         }
 
-        if FileHelper.isFITS(ext) {
+        if isFITS {
             // FITSViewerModel.open / .selectHDU each call
             // `start/stopAccessingSecurityScopedResource()` around their own
             // `Data(contentsOf:)` reads — they manage their own scope window.
@@ -528,8 +532,7 @@ final class ResearchModel {
             observationStore.save(updated)
         }
 
-        let ext = pickedURL.pathExtension.lowercased()
-        if FileHelper.isFITS(ext) {
+        if FileHelper.isFITS(name: pickedURL.lastPathComponent) {
             onOpenFile?(pickedURL, nil)
         } else {
             NSWorkspace.shared.open(pickedURL)

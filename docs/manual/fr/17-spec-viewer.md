@@ -37,7 +37,8 @@ un fichier que vous regardez ici va dans l’un de ses projets avec [Ajouter au 
     l’axe tel que le fichier l’écrit (une fréquence reste une fréquence), σ de la variance à côté, et
     l’intensité en K sur l’échelle de température que nomme le fichier (TA*, la température d’antenne
     corrigée, pour le JCMT) — jamais changée en flux, ce qui demanderait les rendements du télescope ;
-  - les tables CSV et ECSV.
+  - les tables CSV et ECSV ;
+  - chacun de ceux-ci compressé avec gzip (`.fits.gz`, `.csv.gz`), lu décompressé.
 
 Un fichier qui ne contient aucun spectre le dit, et rien d’autre ne change. Un fichier ouvert depuis un
 autre écran s’ouvre ici pour être regardé, quel que soit le projet ouvert dans Analyse à distance : rien

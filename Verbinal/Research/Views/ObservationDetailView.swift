@@ -83,7 +83,7 @@ struct ObservationDetailView: View {
                     if let primary = observation.openableFiles.first {
                         // Open acts on the main file, CADC's pick; Open In on
                         // every file here — the `_x1d` beside an `_flt` (plan 57).
-                        let isFITS = FileHelper.isFITS((primary.name as NSString).pathExtension.lowercased())
+                        let isFITS = FileHelper.isFITS(name: primary.name)
                         Button {
                             model.open(primary, of: observation)
                         } label: {
@@ -102,7 +102,7 @@ struct ObservationDetailView: View {
                             // Name the viewer the router will pick for each file (the same header sniff).
                             contents = await Self.contents(of: observation.openableFiles)
                         }
-                        if observation.openableFiles.contains(where: { FileHelper.isFITS(($0.name as NSString).pathExtension.lowercased()) }) {
+                        if observation.openableFiles.contains(where: { FileHelper.isFITS(name: $0.name) }) {
                             openInMenu
                         }
 
@@ -459,7 +459,7 @@ extension ObservationDetailView {
     /// What each FITS file holds, read from its headers alone.
     static func contents(of files: [KeptFile]) async -> [String: FITSContent] {
         var found: [String: FITSContent] = [:]
-        for file in files where file.local.exists && FileHelper.isFITS((file.name as NSString).pathExtension.lowercased()) {
+        for file in files where file.local.exists && FileHelper.isFITS(name: file.name) {
             let url = file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
             found[file.name] = await AppState.fitsContent(url)
         }
@@ -479,7 +479,7 @@ extension ObservationDetailView {
     /// spectrum in Spec Viewer (plans 56, 57).
     var openInMenu: some View {
         Menu {
-            ForEach(observation.openableFiles.filter { FileHelper.isFITS(($0.name as NSString).pathExtension.lowercased()) }) { file in
+            ForEach(observation.openableFiles.filter { FileHelper.isFITS(name: $0.name) }) { file in
                 Section(file.name) {
                     Button("FITS Viewer") { model.open(file, of: observation, in: .astronomy(.fits)) }
                     if contents[file.name] == .cube {

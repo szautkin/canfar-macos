@@ -20,9 +20,10 @@ works without signing in. Open it from its Home tile, or **Go ▸ Cube Viewer** 
 - Opening a file with a third axis anywhere else (the FITS Viewer, the file browser, Storage) asks
   **Open as…**: choose **Cube Viewer (3D)**.
 
-Each cube opens in a tab; the × on a tab closes it. A very large cube streams its slices from disk:
-the information panel then says **Streamed**, and the spectrum probe needs a cube held in memory
-(**Resident**).
+Each cube opens in a tab; the × on a tab closes it. A cube compressed with gzip (`.fits.gz`) opens
+uncompressed into a copy among the app's temporary files, once. A very large cube streams its slices
+from disk: the information panel then says **Streamed**, and the spectrum probe needs a cube held in
+memory (**Resident**).
 
 ## The information panel
 

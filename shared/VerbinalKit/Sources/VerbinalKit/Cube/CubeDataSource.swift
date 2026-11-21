@@ -24,13 +24,20 @@ public struct LocalFileCubeSource: CubeDataSource {
     public let name: String
     private let data: Data
 
+    /// The file at `url`, a gzip's uncompressed (`Gzip.mapped`).
     public init(url: URL) throws {
-        let mapped = try Data(contentsOf: url, options: .mappedIfSafe)
+        let mapped = try Gzip.mapped(url)
         guard mapped.count <= FITSLimits.maxFileSize else {
             throw FITSError.invalidFile("File too large: \(mapped.count) bytes exceeds 4 GB cap")
         }
         self.data = mapped
         self.name = url.lastPathComponent
+    }
+
+    /// Bytes already read: the uncompressed start of a gzip read by ranges.
+    public init(name: String, data: Data) {
+        self.data = data
+        self.name = name
     }
 
     public var size: Int { data.count }

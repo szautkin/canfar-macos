@@ -22,9 +22,10 @@ fonctionne sans connexion. Ouvrez-la depuis sa tuile de l’accueil, ou par
 - Ouvrir ailleurs un fichier à trois axes (la Visionneuse FITS, le navigateur de fichiers, Stockage)
   demande **Ouvrir comme…** : choisissez **Visionneuse Cube (3D)**.
 
-Chaque cube s’ouvre dans un onglet ; le × d’un onglet le ferme. Un très gros cube lit ses tranches
-depuis le disque : le panneau d’informations indique alors **Streamed**, et la sonde de spectre
-demande un cube tenu en mémoire (**Resident**).
+Chaque cube s’ouvre dans un onglet ; le × d’un onglet le ferme. Un cube compressé avec gzip
+(`.fits.gz`) s’ouvre décompressé dans une copie parmi les fichiers temporaires de l’app, une seule
+fois. Un très gros cube lit ses tranches depuis le disque : le panneau d’informations indique alors
+**Streamed**, et la sonde de spectre demande un cube tenu en mémoire (**Resident**).
 
 ## Le panneau d’informations
 

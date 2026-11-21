@@ -6549,12 +6549,22 @@
         }
       }
     },
-    "%@ is compressed with gzip, and Verbinal opens files only uncompressed" : {
+    "%@ is gzip-compressed, but its data is damaged or cut short: download it again" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ est compressé avec gzip, et Verbinal n’ouvre que les fichiers non compressés"
+            "value" : "%@ est compressé avec gzip, mais ses données sont abîmées ou tronquées : téléchargez-le à nouveau"
+          }
+        }
+      }
+    },
+    "%@ is more than 4 GB uncompressed, more than Verbinal opens" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dépasse 4 Go une fois décompressé, plus que ce que Verbinal ouvre"
           }
         }
       }
@@ -28189,13 +28199,12 @@
         }
       }
     },
-    "Select a FITS file (.fits, .fit, .fts)" : {
-      "extractionState" : "stale",
+    "Select a FITS file (.fits, .fit, .fts, .fz, .fits.gz)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sélectionnez un fichier FITS (.fits, .fit, .fts)"
+            "value" : "Sélectionnez un fichier FITS (.fits, .fit, .fts, .fz, .fits.gz)"
           }
         }
       }

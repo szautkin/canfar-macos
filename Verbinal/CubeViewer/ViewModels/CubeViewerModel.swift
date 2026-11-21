@@ -153,7 +153,8 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
         defer { if didScope { url.stopAccessingSecurityScopedResource() } }
 
         do {
-            let source = try LocalFileCubeSource(url: url)
+            // Off the main actor: a gzip is uncompressed first (QA 76 V2).
+            let source = try await Task.detached(priority: .userInitiated) { try LocalFileCubeSource(url: url) }.value
             let cube = try await CubeModel.open(source: source)
             try await cube.ingest(max3D: max3D) { [weak self] progress in
                 Task { @MainActor in
@@ -211,7 +212,7 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = ["fits", "fit", "fts"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = ["fits", "fit", "fts", "gz"].compactMap { UTType(filenameExtension: $0) }  // gz: a .fits.gz (QA 76 V2)
         panel.message = "Choose a FITS spectral cube"
         guard await UIPresentations.shared.runModal(panel, "Open Cube") == .OK, let url = panel.url else { return }
         await open(url: url)

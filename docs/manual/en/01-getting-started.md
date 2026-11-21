@@ -114,7 +114,7 @@ Press ⌘B, or click its toolbar button, to show the files on this Mac.
 - It opens in your **Downloads** folder, where Verbinal saves what you download. The arrow beside the
   folder's name goes to the parent folder.
 - **Filter…** narrows the list by name. The button at the top right shows only the files Verbinal
-  opens: FITS (`.fits`, `.fit`, `.fts`, `.fz`), notebooks (`.ipynb`), Python (`.py`) and Markdown
+  opens: FITS (`.fits`, `.fit`, `.fts`, `.fz`, and `.fits.gz`), notebooks (`.ipynb`), Python (`.py`) and Markdown
   (`.md`).
 - Click a folder to open it, and a FITS file to open it in the FITS Viewer. A file with a third axis
   asks first whether to open it as an image or as a cube. Other files open in their usual Mac app.

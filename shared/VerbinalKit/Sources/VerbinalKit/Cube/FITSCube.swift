@@ -17,9 +17,33 @@ public enum FITSCube {
     static let blockSize = 2880
     static let cardSize = 80
 
+    /// Compressed bytes read of a gzip read where it is, and the most of
+    /// its start kept uncompressed: its first headers, not its data.
+    static let gzipRead = 1 << 20, gzipStart = 8 << 20
+
     /// Parse the HDU table (headers + data geometry) by streaming 2880-byte
-    /// blocks from `source`. Does not read pixel data.
+    /// blocks from `source`. Does not read pixel data. A gzip read where it
+    /// is, by ranges, gives the HDUs its uncompressed start holds, their
+    /// offsets the uncompressed file's (QA 76 V2); a file on this Mac is
+    /// uncompressed whole before (`LocalFileCubeSource`).
     public static func parseStructure(source: CubeDataSource, maxHDUs: Int = 64) async throws -> [FITSHDUnit] {
+        // A gzip of a small FITS file is smaller than one block.
+        if (2..<blockSize).contains(source.size), Gzip.holds(try await source.read(offset: 0, length: source.size)) {
+            return try await structure(ofGzip: source, maxHDUs: maxHDUs)
+        }
+        return try await parseStructure(source: source, maxHDUs: maxHDUs, partial: false)
+    }
+
+    /// The HDUs of `source`, a gzip: those its first `gzipRead` bytes hold.
+    private static func structure(ofGzip source: CubeDataSource, maxHDUs: Int) async throws -> [FITSHDUnit] {
+        let compressed = try await source.read(offset: 0, length: min(source.size, gzipRead))
+        let start = Gzip.start(of: compressed, name: source.name, limit: gzipStart)
+        return try await parseStructure(source: LocalFileCubeSource(name: source.name, data: start), maxHDUs: maxHDUs, partial: true)
+    }
+
+    /// `partial`: `source` is the start of a file, so a header it cuts short
+    /// ends the HDUs rather than the reading.
+    private static func parseStructure(source: CubeDataSource, maxHDUs: Int, partial: Bool) async throws -> [FITSHDUnit] {
         var hdus: [FITSHDUnit] = []
         var offset = 0
         var index = 0
@@ -31,10 +55,14 @@ public enum FITSCube {
 
             while !ended {
                 guard offset + blockSize <= source.size else {
+                    if partial { return hdus }
                     throw FITSError.invalidFile("Truncated header in HDU \(index)")
                 }
                 let block = try await source.read(offset: offset, length: blockSize)
-                if offset == 0, Gzip.holds(block) { throw FITSError.gzipCompressed(name: source.name) }
+                if offset == 0, Gzip.holds(block) {
+                    if partial { throw FITSError.gzipCompressed(name: source.name) }
+                    return try await structure(ofGzip: source, maxHDUs: maxHDUs)
+                }
                 guard block.count >= blockSize else {
                     throw FITSError.invalidFile("Short header block in HDU \(index)")
                 }

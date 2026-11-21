@@ -157,7 +157,7 @@ struct LocalCutoutMaker: CutoutMaker {
         return try await Task.detached(priority: .userInitiated) {
             let didScope = url.startAccessingSecurityScopedResource()
             defer { if didScope { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let data = try Gzip.mapped(url)
             let fits = try FITSParser.parse(from: data, url: url)
             let cut: Data
             let parts: [FITSCutter.Part]
@@ -174,7 +174,7 @@ struct LocalCutoutMaker: CutoutMaker {
             for id in spec.companions {
                 let name = CutoutSpec.artifactFileName(id)
                 let path = url.deletingLastPathComponent().appendingPathComponent(name)
-                let companionData = try Data(contentsOf: path, options: .mappedIfSafe)
+                let companionData = try Gzip.mapped(path)
                 let companion = try FITSParser.parse(from: companionData, url: path)
                 guard case .success(let images) = FITSCutter.companionImages(of: fits, in: companion) else {
                     throw CutoutFailure.refused("\(name) is not on the same pixels as \(url.lastPathComponent)")

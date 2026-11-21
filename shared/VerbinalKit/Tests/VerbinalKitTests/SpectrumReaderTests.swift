@@ -269,10 +269,11 @@ final class SpectrumReaderConformanceTests: XCTestCase {
             throw XCTSkip("VERBINAL_REAL_SPECTRA names no folder of real products")
         }
         let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil)
-            .filter { ["fits", "csv", "ecsv", "txt"].contains($0.pathExtension.lowercased()) }
+            .filter { ["fits", "csv", "ecsv", "txt"].contains((Gzip.inner($0.lastPathComponent) as NSString).pathExtension.lowercased()) }
         XCTAssertFalse(urls.isEmpty)
         for url in urls {
-            let choices = SpectrumFile.read(data: try Data(contentsOf: url), url: url)
+            // As the viewers read it: a gzip uncompressed (QA 76 V2).
+            let choices = SpectrumFile.read(data: try Gzip.mapped(url), url: url)
             print("[real] \(url.lastPathComponent): " + (choices.isEmpty ? "no spectrum" : choices.map { c in
                 let s = c.spectrum
                 let range = s.spectralRange.map { String(format: "%.4g–%.4g", $0.lowerBound, $0.upperBound) } ?? "?"

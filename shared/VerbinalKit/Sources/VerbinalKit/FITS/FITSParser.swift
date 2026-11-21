@@ -15,13 +15,14 @@ public enum FITSParser {
 
     /// Parse a FITS file into HDUs from a URL.
     public static func parse(url: URL) throws -> FITSFile {
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let data = try Gzip.mapped(url)
         return try parse(from: data, url: url)
     }
 
-    /// Parse FITS from pre-loaded data (avoids double file load).
+    /// Parse FITS from pre-loaded data (avoids double file load): a file's
+    /// bytes as `Gzip.mapped` reads them. The HDUs' offsets are into `data`,
+    /// so a gzip is never uncompressed here, out of its reader's sight.
     public static func parse(from data: Data, url: URL? = nil) throws -> FITSFile {
-        // A gzip is said to be one, not read as a FITS file with no HDU (QA 76 V2).
         if Gzip.holds(data) { throw FITSError.gzipCompressed(name: url?.lastPathComponent) }
         let fileURL = url ?? URL(fileURLWithPath: "/unknown.fits")
         var offset = 0

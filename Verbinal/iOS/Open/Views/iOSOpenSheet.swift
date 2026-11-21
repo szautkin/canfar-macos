@@ -111,11 +111,8 @@ struct iOSOpenSheet: View {
                 case .success(let url):
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    if Gzip.named(url.lastPathComponent) {
-                        importProblem = String(localized: "\(url.lastPathComponent) is compressed with gzip, and Verbinal opens files only uncompressed")
-                        return
-                    }
-                    guard FileHelper.isFITS(url.pathExtension) || url.pathExtension.lowercased() == "fz",
+                    // A .fits.gz opens, read uncompressed (QA 76 V2).
+                    guard FileHelper.isFITS(name: url.lastPathComponent),
                           let file = FileRef.device(url) else {
                         importProblem = String(localized: "\(url.lastPathComponent) is not a FITS file.")
                         return

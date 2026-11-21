@@ -161,8 +161,9 @@ final class FITSViewerModel: Identifiable {
         do {
             document.send(.stage(String(localized: "Reading the header")))
             let (data, fitsFile) = try await Task.detached {
-                // Mapped, not read: the file's size is not what memory holds.
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                // Mapped, not read: the file's size is not what memory holds. A gzip is read
+                // from its uncompressed copy (QA 76 V2).
+                let data = try Gzip.mapped(url)
                 return (data, try FITSParser.parse(from: data, url: url))
             }.value
             guard let firstImageHDU = fitsFile.firstImageHDU else {
@@ -226,7 +227,7 @@ final class FITSViewerModel: Identifiable {
         if hdu.isTable {
             do {
                 let content = try await Task.detached {
-                    FITSTableContent.read(hdu, in: try Data(contentsOf: url, options: .mappedIfSafe))
+                    FITSTableContent.read(hdu, in: try Gzip.mapped(url))
                 }.value
                 if let content { showTable(content) }
             } catch {
@@ -238,7 +239,7 @@ final class FITSViewerModel: Identifiable {
 
         do {
             let image = try await Task.detached {
-                try LoadedImage(data: Data(contentsOf: url, options: .mappedIfSafe), hdu: hdu)
+                try LoadedImage(data: Gzip.mapped(url), hdu: hdu)
             }.value
             apply(image)
             renderImage()

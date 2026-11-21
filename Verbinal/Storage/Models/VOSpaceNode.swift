@@ -34,11 +34,11 @@ struct VOSpaceNode: Identifiable, Equatable, Hashable {
 
     /// A text table Spec Viewer reads a spectrum from: CSV, ECSV, columns.
     var isSpectrumTable: Bool {
-        SpectrumFile.textExtensions.contains(fileExtension)
+        SpectrumFile.textExtensions.contains(FileHelper.innerExtension(of: name))
     }
 
     var isFITS: Bool {
-        FileHelper.isFITS(fileExtension)
+        FileHelper.isFITS(name: name)
     }
 
     /// Readable by anyone, and of a kind that usually holds secrets
