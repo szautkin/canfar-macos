@@ -5,7 +5,10 @@
 
 ## Status, 2026-11-21
 
-Not started. Run it before F: T5 makes the file F opens.
+**Done** (`reports/T-2026-11-21-1443.txt`): T1–T5 PASS. The list is the folder the breadcrumb names; a
+folder not there and a file are refused, each in its words; a `.fits.gz` has the FITS star.
+- By design: while a listing loads, its progress indicator shows and the breadcrumb is already the folder
+  asked for; the list follows when it answers.
 
 ## What it checks
 

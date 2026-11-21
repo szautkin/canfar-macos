@@ -6,7 +6,9 @@
 
 ## Status, 2026-11-21
 
-Not started. Run it after T: it opens the file T5 downloads.
+**Done** (`reports/F-2026-11-21-1444.txt`): F1–F4 PASS. Search Here's line is in Pending ▸ History; a
+`.fits.gz` on this Mac is listed as FITS, opens in the FITS Viewer, and shows in the file browser with its
+filter on. **Left:** F5, the person's.
 
 ## What it checks
 

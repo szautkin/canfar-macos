@@ -22,6 +22,8 @@ QA 77 is closed: what it left is here. QA 76 keeps its cases not yet run.
 
 Run them in this order: A reads the standing rules, and T makes the `.fits.gz` that F opens.
 
+**Done, 2026-11-21:** A, T and F, every case PASS, no findings. **Left:** F5, the person's.
+
 ## Before the first session (the person)
 
 1. Build and launch from the commit above or later; sign in to CADC.

@@ -5,7 +5,9 @@
 
 ## Status, 2026-11-21
 
-Not started. The first QA 78 session: read the standing rules here (rule 4).
+**Done** (`reports/A-2026-11-21-1426.txt`): A1–A6 PASS. A miss and a tie ("Go Up" in Settings ▸ Endpoints)
+are told apart; long words cut at 280; screen reads within 0.12 s; the sync named its slowest request
+(20 s of 21) and was the assistant's; whole numbers refused by name.
 
 ## What it checks
 

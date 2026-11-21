@@ -1,0 +1,65 @@
+QA 78, part F — FITS Viewer and the file browser
+Session began 2026-11-21 14:44 MST. Same session as part A
+(1CE918B1-AFA4-4616-9E42-1660BFA62928, allowed 2026-11-21T21:27:59Z).
+start_session was not called again.
+Build: describe_app buildCommit f5bc4367 (no +), serverVersion 1.4.2.
+The session log header still says buildCommit 3b4c6b94; the running
+build is describe_app's.
+Model: Grok 4.7.
+Signed in as szautkin. Permissions as read at the start of this
+session: allowed notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade. Waiting:
+sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+Standing rules were read in part A on this build and are not read
+again.
+The file T5 left: ~/Downloads/qa78-1941103i.fits.gz, 7,470,661 bytes.
+The person's instructions: Verbinal and its tools only; ask before
+anything destructive. F5 is the person's, including deleting the
+Downloads copies.
+
+Cases
+-----
+F1  PASS  Opened ~/Downloads/1096224f.fits.fz in the FITS viewer
+         (log 1355): HDU 1, image 2080×4640. get_fits_wcs on screen
+         (record B34047C6): CRPIX 1040, 2320, which is that image's
+         centre, CRVAL RA 347.08145833333333 Dec -15.40986111111111.
+         fits_goto_coordinate: onImage true. search_at_crosshair
+         applied those degrees and did not say it searched. Pending
+         was 0. Pending Changes opened on History (History 200).
+         The newest line: Search's target set to the crosshair
+         (347.0815°, -15.4099°). Four places of the crosshair.
+         close_ui closed the sheet.
+
+F2  PASS  list_local_folder ~/Downloads, supportedOnly true.
+         qa78-1941103i.fits.gz is listed, isFITS true, sizeBytes
+         7470661. 1941103i.fits is in the same list, isFITS true,
+         sizeBytes 7470661.
+
+F3  PASS  open_local_file with no viewer: viewer fits,
+         pendingViewerChoice false, stillLoading false. It did not
+         say "is not a FITS file". get_fits_view: state open,
+         filePath ~/Downloads/qa78-1941103i.fits.gz, hduIndex 0,
+         image 213758 × 12.
+
+F4  PASS  The file browser opened at Downloads. "Show only
+         supported files" is the toggle as it opens, and the list
+         is folders and FITS files. qa78-1941103i.fits.gz, 7.5 MB
+         is in that list (first read scrolled out of sight).
+         Brought that row into view: capture_view maxPixels 768,
+         drawnBy screen, shows a star on it, as on the .fits rows
+         above. close_ui closed the panel.
+
+F5  SKIPPED  The person's. Turn "Show only supported files" off
+         and on; gzip -k ~/Downloads/1525350i.fits; Open FITS
+         File… and a Dock drag of 1525350i.fits.gz; then delete
+         1525350i.fits.gz and qa78-1941103i.fits.gz. Not done here.
+
+Clean-up
+--------
+clear_ui_hints: cleared 1, left 0. close_tab fits index 1, then
+index 0. get_fits_view: state empty, no tabs. The Downloads file
+stays for F5: ~/Downloads/qa78-1941103i.fits.gz, 7,470,661 bytes.
+1525350i.fits was not gzipped and was not deleted.
+
+Feature done. F1–F4 PASS. F5 SKIPPED. No findings.

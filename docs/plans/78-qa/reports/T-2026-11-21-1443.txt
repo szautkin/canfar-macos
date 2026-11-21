@@ -1,0 +1,72 @@
+QA 78, part T — Storage
+Session began 2026-11-21 14:43 MST. Same session as part A
+(1CE918B1-AFA4-4616-9E42-1660BFA62928, allowed 2026-11-21T21:27:59Z).
+start_session was not called again. Purpose remains "QA 78, A".
+Build: describe_app buildCommit f5bc4367 (no +), serverVersion 1.4.2.
+The session log header still says buildCommit 3b4c6b94; the running
+build is describe_app's.
+Model: Grok 4.7.
+Signed in as szautkin. Permissions as read at the start of this
+session: allowed notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade. Waiting:
+sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+Standing rules were read in part A on this build and are not read
+again.
+The person's instructions: Verbinal and its tools only; ask before
+anything destructive. This plan's cleanup deletes only the file
+this part uploads.
+
+Cases
+-----
+T1  PASS  upload_file_to_vospace applied (log 1331). Polled
+         list_vospace_path verbinal-qa-74: first sizeBytes 5619712
+         (log 1332), then 7470661 (log 1334). contentType
+         application/gzip. Uploaded whole.
+
+T2  PASS  show_storage_folder verbinal-qa-74: shown true (log 1335).
+         list_ui_targets: 29 controls. Breadcrumb buttons Home and
+         verbinal-qa-74, with a Forward mark between them. The list
+         is 4 items: fb11-a, fb11-b, qa74-v1.csv,
+         qa78-1941103i.fits.gz. The status line says "4 items".
+         Not the home folder. capture_view maxPixels 768, drawnBy
+         screen: the .fits.gz row has a star, the two folders have
+         folder marks, and the csv has a document mark. Not an
+         archive box.
+
+T3  PASS  show_storage_folder "" : shown true. The first
+         list_ui_targets, while a progress indicator was up, still
+         showed the four verbinal-qa-74 rows and a breadcrumb of
+         Home only. Looked again a few seconds later: breadcrumb
+         Home, list .agy, .aladin and the rest, status "203 items".
+         Then verbinal-qa-74 again (log 1341): breadcrumb Home ›
+         verbinal-qa-74 and the four rows, together, on the first
+         read. Settled, each list is the folder the breadcrumb names.
+
+T4  PASS  Missing folder (log 1343): unknownTarget:
+         'verbinal-qa-74/qa78-no-such-folder' is not in your
+         storage: list_vospace_path lists what is there. The quoted
+         sentence is whole. The file (log 1345): unknownTarget:
+         'verbinal-qa-74/qa78-1941103i.fits.gz' is a file, not a
+         folder: show its folder, or open the file with
+         open_vospace_file. After each, the breadcrumb is Home ›
+         verbinal-qa-74 and the list is the four rows.
+
+T5  PASS  download_vospace_file applied (log 1349). The answer
+         names /Users/szautkin/Downloads/qa78-1941103i.fits.gz.
+         list_local_folder ~/Downloads: qa78-1941103i.fits.gz,
+         isFITS true, sizeBytes 7470661, beside 1941103i.fits
+         (isFITS true, 7470661). F opens
+         ~/Downloads/qa78-1941103i.fits.gz.
+
+Clean-up
+--------
+delete_vospace_node verbinal-qa-74/qa78-1941103i.fits.gz applied
+(log 1353). list_vospace_path verbinal-qa-74 (log 1354) now has
+qa74-v1.csv, fb11-a and fb11-b only. The Downloads copy stays:
+~/Downloads/qa78-1941103i.fits.gz, 7470661 bytes. qa74-v1.csv,
+fb11-a and fb11-b were not touched.
+
+Feature done. T1–T5 PASS. No findings. The home folder's first
+read in T3, while its indicator was up, still showed the previous
+folder's four rows under a Home breadcrumb; the next read matched.

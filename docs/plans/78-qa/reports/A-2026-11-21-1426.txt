@@ -1,0 +1,111 @@
+QA 78, part A — the assistant's surface
+Session began 2026-11-21 14:26 MST.
+Build: describe_app buildCommit f5bc4367 (no +). It is 98884323
+(git: 98884323 is an ancestor of f5bc4367), and not one of the builds
+QA 78 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T21:26:58Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, allowed
+2026-11-21T21:27:59Z. start_session purpose "QA 78, A".
+Model: Grok 4.7.
+Signed in as szautkin. Idle end 1 hour.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+followAgentActivity on. autoApplyEnabled true. Pending proposals 0.
+Screen: Landing.
+The person's instructions: Verbinal and its tools only; a CADC
+DataLink file URL may be followed; the recommended VizieR and Sesame
+mirrors may be used; ask before anything destructive.
+
+Standing rules, read this session
+---------------------------------
+headless_jobs_rules: Do not start a headless job unless directed.
+Always use run_code.
+storage_rules: store observations in CANFAR VOSpace, in a folder
+named for the person or the chat, not on this Mac.
+cds_vizier_queries: vizier_cone_search only; CADC for observations.
+verbinal_three_tier_data_model: this Mac, VOSpace, and a session are
+three places; the viewers read this Mac.
+spectral_line_measurement_pitfalls: weight by the ERR array; wrap
+right ascension; scale a fit; check a mosaic pedestal.
+canfar_storage_and_network_facts: the quota is 200 GB decimal;
+urllib works; ask get_data_links where a file is.
+
+Cases
+-----
+Stopped before A1. list_ui_targets on Landing: the activity bar's
+assistants control (activity.assistants) is named "2 assistants".
+QA 78 rule 2: stop, and ask the person to close the other in
+Settings ▸ AI Agent ▸ Connected Assistants. Go on when it reads one.
+A1 through A6 were not run. T and F were not started.
+
+Continued 2026-11-21 14:32 MST, same session, after the person
+said the other assistant was closed. list_ui_targets window all:
+activity.assistants is named "1 assistant" (Landing, closed).
+Settings ▸ AI Agent is the window in front. Going on from A1.
+
+A1  PASS  pointed false. It said: nothing on screen is called
+         "qa78-no-such-control": list_ui_targets lists what is, and
+         navigate_to or open_settings goes elsewhere. Those are the
+         PASS words. It does not say "no single element". Settings ▸
+         AI Agent was in front. Not slow.
+
+A2  PASS  Looked only at Settings ▸ Endpoints (includeScrolled).
+         Several buttons are named "Go Up" (and several "Go Down").
+         point_at_ui "Go Up": pointed false. It said: no single
+         element is called "Go Up"; these are on screen, and
+         list_ui_targets lists them all. Those are the PASS words.
+         show_ui_hints {"hints":[{"target":"Go Up"}]}: missing has
+         one entry, target "Go Up", several true. Storage was not
+         opened. Not slow.
+
+A3  PASS  show_ui_hints on Refresh Now, text 300 characters (the
+         sentence "The hint bubble cuts long words. " nine times,
+         then "The"). Not refused: shown as a bubble, set s1.
+         The bubble's last line is "The hint bubble…", which is the
+         first 279 characters plus "…", so 280, and the cut is that
+         character. The bubble sits inside the Endpoints window,
+         left of Refresh Now. capture_view maxPixels 768, drawnBy
+         screen, hints true, window Endpoints, 900×508 points.
+         clear_ui_hints: cleared 0, left 0. Not slow.
+
+A4  PASS  Said so, closed Settings, navigate_to storage. Three
+         list_ui_targets a few seconds apart, then one more right
+         after the menu refusal. Log: 0.05 s (token 1309, 15
+         controls, the folder had not listed yet), 0.11 s (token
+         1310, 47, Home and the rows), 0.12 s (token 1311, 47).
+         Each within 5 s. No slowRead. open_ui storage/item/.agy
+         (the .agy row): done false. It said: storage/item/.agy is
+         a item: open_ui opens a folded section, a hidden panel, a
+         menu, or what a control opens (`opens`); a right-click
+         menu is the person's. The next list_ui_targets answered
+         in 0.09 s (token 1313). Storage stayed the window in front.
+
+A5  PASS  sync_storage answered. timing logToken 1317, verdict:
+         CANFAR storage answered in 20 s: slow, but it answered
+         (the slowest of 21 requests). The log's call line says the
+         same. Of the 22 requests, 21 answered (one HTTP 404, "has
+         no such thing"); the slowest that answered is 20.4995 s,
+         said as 20 s, which is the most. Not the last request
+         (0.24 s). list_activity: task 2, "Syncing with your
+         storage", startedBy assistant, succeeded, "Nothing left to
+         move", 33 s, 21:37:28Z–21:38:01Z. An older sync (task 1)
+         was started by the app at 21:27:08Z. The one just asked
+         is the assistant's.
+
+A6  PASS  page 1.5 (log 1320): invalidArgument: set_results_view:
+         `page` is a whole number, not 1.5. The quoted sentence is
+         whole. page 1e30 (log 1321): invalidArgument:
+         set_results_view: `page` is a whole number, not 1e+30.
+         page 2.0 (log 1326): invalidArgument: No search results
+         are loaded. It does not say "not JSON" or "not a whole
+         number". No table is loaded, so that is what it says, and
+         the number was taken as a page.
+
+Clean-up
+--------
+clear_ui_hints: cleared 0, left 0. navigate_to landing: navigated.
+Nothing was made. Nothing waits in Pending.
+
+Feature done. A1–A6 PASS. No findings.
