@@ -76,6 +76,24 @@ final class LocalCutoutTests: XCTestCase {
         XCTAssertEqual(CutoutSources.preferred([local, soda("x")])?.method, .soda, "a way that cannot is not preferred")
     }
 
+    /// QA 76, 76-R-1: an HST record keeps its `_x1d` by name, with no main
+    /// file; cutting it said "none is on this computer" while it was. Its one
+    /// file here is the one to cut; of several, none is chosen.
+    func testARecordsOneFileKeptByNameIsTheFileToCut() throws {
+        let url = try image(named: "ofsb27010_x1d.fits")
+        var record = DownloadedObservation(publisherID: "ivo://cadc.nrc.ca/HST?ofsb27010/ofsb27010", collection: "HST",
+                                           observationID: "ofsb27010", targetName: "WDFS0458-56", instrument: "STIS", filter: "",
+                                           ra: "", dec: "", startDate: "", calLevel: "2", localPath: "")
+        record.files = [KeptFile(name: "ofsb27010_x1d.fits", localPath: url.path, downloadedAt: Date())]
+        XCTAssertFalse(record.hasMainFile)
+        XCTAssertEqual(ResearchModel.onlyKeptFileHere(record)?.lastPathComponent, url.lastPathComponent)
+
+        record.files?.append(KeptFile(name: "ofsb27010_flt.fits", localPath: url.path, downloadedAt: Date()))
+        XCTAssertNil(ResearchModel.onlyKeptFileHere(record), "two files here: none chosen for it")
+        record.files = [KeptFile(name: "ofsb27010_x1d.fits", localPath: "", downloadedAt: Date(), storagePath: "Verbinal-Results/research/ofsb27010_x1d.fits")]
+        XCTAssertNil(ResearchModel.onlyKeptFileHere(record), "in storage only: not here")
+    }
+
     // MARK: - The check, the size, the cut
 
     func testALocalCutIsCheckedSizedExactlyAndWritten() async throws {

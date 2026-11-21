@@ -1,0 +1,117 @@
+QA 76, feature R — Research. Session 2: R-B2, R-B4, R-B8,
+R-B10, R9. Session 1 is in R-2026-11-20-2045.txt.
+Session began 2026-11-20 20:54 MST.
+Build: describe_app buildCommit 906fd89e (no +). serverVersion 1.4.2.
+connection.since 2026-11-21T03:54:52Z, bridge 1.4.2.
+The previous session's build was 3b4c6b94. This is a new build, so
+the standing rules were read again.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already started, allowed
+2026-11-21T03:35:09Z. Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true. Idle end 1 hour.
+followAgentActivity on. autoApplyEnabled true.
+Pending: E938352A, remove the Mac copy of A74B7610. From session 1.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive. R-B8 and R9 delete records this assistant made.
+Standing rules, one line each:
+- headless_jobs_rules: no headless job; use run_code. None used.
+- storage_rules: VOSpace, not this Mac, under a folder named for the
+  person or the chat. This plan's names stay qa74-.
+- cds_vizier_queries: vizier_cone_search for catalogues; CADC for
+  observations. ALMA is not a CADC collection.
+- verbinal_three_tier_data_model: this Mac, VOSpace, and a session
+  are three places. The viewers read this Mac.
+- spectral_line_measurement_pitfalls: weight by ERR; wrap RA; scale
+  a fit; subtract a mosaic pedestal. No line fit in this session.
+- canfar_storage_and_network_facts: quota is 200 GB decimal. Do not
+  download a large cube through the client. Ask get_data_links.
+Not run again: the tags half of R-B2 (passed with the 74-R-2 fix),
+R-B4 outside the image and of zero size, R-B10 for an image.
+
+Cases
+-----
+R-B2 PASS  A 2000-character note on dao_r122_1990_000646, starting
+            "qa74 🌟 عربى" and ending "abcdefgh", was stored and read
+            back the same. The call answered in 0.4 s (log 217); the
+            apply was 0.016 s. Research is on screen and listed its
+            controls. Tags were not sent again (that half already
+            passed); they stay ["qa74"]. The 50,000-character paste
+            and the Tags field stay with the person.
+R-B4 PARTIAL  The image cutout works. HSTHLA
+            hst_11030_57_wfpc2_f555w_wf_19_drz, footprint from RA
+            359.966165 to 0.030026. SODA polygon with corners at
+            359.99 and 0.01, record 645932FA, 1080000 bytes,
+            721 by 361, CRVAL1 359.9981097911111, CD1_1
+            -2.777777777777778e-5, so the pixels run from about
+            360.010 to 359.990 (log 234). The 1D spectrum
+            ofsb27010_x1d.fits is on this Mac (A7E98701).
+            download_cutout refused it (log 250): "none of this
+            observation's files can be cut out: CADC offers no
+            cutout service for them, and none is on this computer."
+            explain_log_entry 250: failed inside Verbinal after
+            DataLink answered. get_fits_header of that file (log
+            252): "file has no image HDU."
+76-R-1 S3  R-B4. A 1D spectrum that is on this Mac is refused as
+            if it were not here.
+            Steps. get_cutout_options and download_cutout, cutBy
+            local, artifact mast:HST/product/ofsb27010_x1d.fits,
+            of the Research file ofsb27010_x1d.fits.
+            Expected. Refused because it is a 1D spectrum, or has
+            no image. The tool's description says a file already
+            here is cut locally.
+            What happened. "none is on this computer" (log 250).
+            get_fits_header opened the same file and said it has
+            no image HDU (log 252). Once.
+R-B8 PASS  The cutout 645932FA was open in the FITS Viewer
+            (state open, 721 by 361). delete_downloaded_observation
+            of the full id, deleteFile true, applied at once
+            (proposal C2C27E67). The record is gone
+            (observationNotFound, log 261). The viewer stayed open
+            and probe_fits_pixel of (100, 100) returned 304.6.
+            A short id was refused first (log 256): "id is not a
+            UUID." The full id worked.
+R-B10 PASS  HARP-ACSIS cube 35881678,
+            jcmth20240902_00030_01_reduced001_nit_000.fits,
+            NAXIS 4 by 4 by 1957. open_cube answered opened,
+            stillLoading false (log 273 is the download).
+            get_cube_view: state open, nx 4, ny 4, nz 1957,
+            channel 978. The open was not cancelled. The image
+            half of this case was already done and was not run
+            again.
+R9   PASS  Three records this assistant made were deleted, and
+            their files on this Mac with them, applied at once:
+            A74B7610 (proposal B90E1F22), 827F2548 (689C8771),
+            35881678 (EE5E3647). The cutout 645932FA was already
+            deleted in R-B8. Pending is empty. The storage copies
+            were not removed.
+
+Clean-up
+--------
+Gone from Research, and from this Mac:
+- 645932FA the RA-0 cutout
+- A74B7610 dao_r122_1990_000646.fits
+- 827F2548 dao_r122_1990_000647.fits
+- 35881678 the HARP cube
+Still in storage, not proposed for deletion:
+- Verbinal-Results/research/dao_r122_1990_000646.fits
+- Verbinal-Results/research/dao_r122_1990_000647.fits
+- Verbinal-Results/research/hst_11030_57_wfpc2_f555w_wf_19_drz.cutout-37dba33f.fits
+  (1080000 bytes)
+- Verbinal-Results/research/jcmth20240902_00030_01_reduced001_nit_000.fits
+  (558720 bytes, log 292)
+Withdrawn: E938352A, the Mac-copy removal of A74B7610, because that
+record is already gone.
+Not touched: ofsb27010 (A7E98701), and the first run's storage
+proposals, if any are still the person's.
+The Cube Viewer still reads state open on the deleted cube's path.
+The FITS Viewer did the same after R-B8, and a pixel probe still
+answered.
+
+Session 2 is done.
+The person's cases are still open: the 50,000-character paste and
+the Tags field of R-B2, R-B6, R-B7, R-B9, and R8 if you say where
+the bundle may go.

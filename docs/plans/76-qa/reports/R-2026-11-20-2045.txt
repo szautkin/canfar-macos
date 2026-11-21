@@ -1,0 +1,89 @@
+QA 76, feature R — Research. Session 1 of the plan: R2, R6, R7,
+R-B5, R-B7, R8. Session 2 is R-B2, R-B4, R-B8, R-B10, R9.
+Session began 2026-11-20 20:45 MST.
+Build: describe_app buildCommit 3b4c6b94 (no +). serverVersion 1.4.2.
+connection.since 2026-11-21T03:28:02Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already started, allowed
+2026-11-21T03:35:09Z. A second start_session was not asked of the person.
+Model: Grok 4.7.
+Signed in as szautkin. Search, Results tab. agentsEnabled true.
+Idle end 1 hour. followAgentActivity on. autoApplyEnabled true.
+Pending empty.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+Standing rules were read on this build in the S session. storage_rules
+was read again: VOSpace, not this Mac, under a folder named for the
+person or the chat. This plan keeps names qa74- and does not overwrite
+a file it did not make.
+Manual 03-research, Move To: Now and After, the place that changes lit;
+Copy keeps the file where it is too; Move removes that copy once the
+new one is in place; copies go to Verbinal-Results/research/; a file
+of the same name already in storage is never written over; the last
+copy is never removed.
+
+Cases
+-----
+R2   PARTIAL  show_research_observation of A74B7610
+            (dao_r122_1990_000646, VEGA, just downloaded, log 107)
+            applied. list_ui_targets could not read the row: no
+            Verbinal window is showing. open_ui Main Window said it
+            is not in sight. The selected row was not seen.
+R6   PARTIAL  The file was on this Mac only at 03:46:36Z (places mac,
+            11520 bytes, Downloads/dao_r122_1990_000646.fits). By the
+            Move To read it was both: storage
+            Verbinal-Results/research/dao_r122_1990_000646.fits,
+            11520 bytes, last modified 03:46:45Z (log 121). The sheet
+            (get_move_to_view): title DAO dao_r122_1990_000646 · VEGA,
+            Now both, After storage, the file checked, does "remove
+            from mac", button "Remove from This Mac", warning "The
+            copy on this Mac is removed; the one in your storage
+            stays.", freeBytes 37789478903, canRun true. A copy call
+            (keepCopy true, to storage) became that removal and waits
+            (proposal 0FA9D04E, remove files on this Mac). The move
+            has not happened. The row's badges were not seen: no
+            window.
+R7   PASS  Get from storage of A74B7610 applied (places both; the
+            file was already in Downloads). Remove from Mac of that
+            file, which is in both places, waits: proposal E938352A.
+            Remove from storage waited as 8838C1DD; withdrawn, so the
+            two removals are not both waiting. A second file,
+            827F2548 dao_r122_1990_000647, places mac, asked for
+            removal from Mac: refused, "dao_r122_1990_000647.fits has
+            no other copy: removing this one would lose it" (log 140).
+            Nothing was added to Pending for that refusal.
+R-B5 SKIPPED  storage_rules says VOSpace under a folder named for
+            the person or the chat, and a file already in storage is
+            never written over. Uploading other text onto
+            Verbinal-Results/research/<name> would overwrite a science
+            file. Not done.
+R-B7 SKIPPED  Results is on. The person turns it off, then a small
+            DAO download stays on this Mac only. Not done.
+R8   SKIPPED  export_research_bundle exports all of Research. No yes,
+            and no folder was named. Not done.
+
+Clean-up
+--------
+Made this session, still here:
+- Research A74B7610 dao_r122_1990_000646.fits, on this Mac and in
+  Verbinal-Results/research/ (11520 bytes).
+- Research 827F2548 dao_r122_1990_000647.fits, downloaded to
+  Downloads. Results may have copied it to storage after the refusal.
+Waiting: E938352A, remove the Mac copy of A74B7610; the storage copy
+stays. Reject it to keep the file on this Mac.
+Withdrawn: 0FA9D04E (the Move To removal of the same Mac copy) and
+8838C1DD (the storage removal).
+Nothing deleted. No window was showing, so the Move To sheet could
+not be closed from here.
+
+Session 1 is done. Stopped at the end of session 1.
+Session 2 is R-B2, R-B4, R-B8, R-B10, R9.
+The person's cases still open: R-B6, R-B9, R-B7, and R8 if you say
+where the bundle may go.
+Correction: 827F2548 is both. storage
+Verbinal-Results/research/dao_r122_1990_000647.fits. The refusal at
+log 140 was while places was mac.

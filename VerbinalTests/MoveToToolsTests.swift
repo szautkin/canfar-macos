@@ -101,6 +101,20 @@ final class MoveToToolsTests: XCTestCase {
         }
     }
 
+    /// QA 76, R6: with Results on, a download is in storage within seconds;
+    /// a copy then asked for in so many words became "Remove from This Mac".
+    /// A copy never removes: it is refused, there being nothing to copy.
+    /// Left out, both places still mean `to` is the copy kept.
+    func testACopyAskedForNeverRemoves() async throws {
+        _ = try await state.applyMoveResearchFiles(try state.moveResearchFilesPayload(MoveToArgs(id: record.id.uuidString)))
+        XCTAssertThrowsError(try state.moveResearchFilesPayload(MoveToArgs(id: record.id.uuidString, to: "storage", keepCopy: true))) { error in
+            XCTAssertEqual("\(error)", "invalidArgument: nothing to copy, and a copy removes nothing: every file is already in your storage. To keep only that copy, call with keepCopy false, to storage — CFHT 745234 · D2")
+        }
+        let kept = try state.moveResearchFilesPayload(MoveToArgs(id: record.id.uuidString, to: "storage"))
+        XCTAssertEqual(kept.removes, "mac", "keepCopy left out: the copy in storage is the one kept")
+        XCTAssertEqual(try state.moveResearchFilesPayload(MoveToArgs(id: record.id.uuidString, to: "storage", keepCopy: false)).removes, "mac")
+    }
+
     /// Live, plan 46 L8: the tool told an assistant a move "applies at once"
     /// — its tool's kind — while the move waited as a removal.
     func testItsDescriptionSaysItsKindIsWhatEachCallDoes() {

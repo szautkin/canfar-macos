@@ -218,11 +218,22 @@ final class ResearchModel {
 
     /// The complete observation's file on this computer, readable.
     func localFile(publisherID: String) -> URL? {
-        guard let record = observationStore.whole(publisherID: publisherID), record.hasMainFile else { return nil }
+        guard let record = observationStore.whole(publisherID: publisherID) else { return nil }
+        guard record.hasMainFile else { return Self.onlyKeptFileHere(record) }
         #if os(macOS)
         if let url = resolvedURL(for: record) { return url }
         #endif
         return record.resolvedReadableURL
+    }
+
+    /// A record with no main file keeps its files by name — an HST `_x1d`,
+    /// fetched alone: its one file on this Mac is the file to cut. Cutting
+    /// it said "none is on this computer" while it was (QA 76, 76-R-1).
+    /// Several are no single file: none is chosen.
+    static func onlyKeptFileHere(_ record: DownloadedObservation) -> URL? {
+        let here = record.keptFiles.filter { !$0.localPath.isEmpty }
+        guard here.count == 1, let file = here.first else { return nil }
+        return file.local.bookmarked()?.url ?? file.local.readableURL
     }
 
     /// Who makes a cutout the given way.

@@ -56,6 +56,12 @@ extension AppState {
         try requireSignInFor("Storage")
         let record = try moveToRecord(args.id)
         let plan = try moveToPlan(record, args)
+        if args.keepCopy == true, !plan.rows.isEmpty, plan.rows.allSatisfy({ $0.held == .alreadyThere }) {
+            let place = plan.to == .storage ? "in your storage" : "on this Mac"
+            // The remedy first, the title last: the refusal is cut at 200 characters.
+            throw ToolFailureReason.invalidArgument(
+                "nothing to copy, and a copy removes nothing: every file is already \(place). To keep only that copy, call with keepCopy false, to \(plan.to.rawValue) — \(MoveToModel.title(of: record))")
+        }
         guard plan.canRun else {
             let held = plan.rows.compactMap { row in row.held.map { "\(row.name): \(MoveToView.words($0))" } }
             throw ToolFailureReason.invalidArgument(
@@ -112,8 +118,11 @@ extension AppState {
             guard let place = MoveToPlan.Place(rawValue: raw) else { throw ToolFailureReason.invalidArgument("to is storage or mac") }
             return place
         }
+        // A copy asked for in so many words never removes: a record already
+        // in both places has nothing to copy. It became "Remove from This
+        // Mac" (QA 76, R6). Left out, both places mean the copy kept is `to`'s.
         var plan = MoveToPlan(files: MoveToPlan.files(of: record), signedIn: researchModel.transfer.storage != nil,
-                              to: to, keepCopy: args.keepCopy ?? true)
+                              to: to, keepCopy: args.keepCopy ?? true, keepOnly: args.keepCopy == true ? false : nil)
         if let files = args.files {
             let names = Set(plan.files.map(\.name))
             let unknown = files.filter { !names.contains($0) }
