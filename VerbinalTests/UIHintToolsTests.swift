@@ -98,6 +98,19 @@ final class UIHintToolsTests: XCTestCase {
         let missed = try await call(state.makePointAtUITool(), #"{"target":"no such thing anywhere"}"#)
         XCTAssertEqual(missed["pointed"] as? Bool, false)
         XCTAssertFalse((missed["candidates"] as? [Any] ?? []).isEmpty)
+        // QA 76, 76-A-1: it said "see `missing`", which this answer does not
+        // have, and named no tool that lists the screen.
+        let words = try XCTUnwrap(missed["message"] as? String)
+        XCTAssertFalse(words.contains("`missing`"), words)
+        XCTAssertTrue(words.contains("list_ui_targets"), words)
+
+        // A message past its 280 characters is cut with "…", not drawn as a
+        // bubble of 600 (QA 76 A-B10).
+        let long = String(repeating: "qa74 long hint words ", count: 30)
+        _ = try await call(state.makePointAtUITool(), #"{"target":"search.run","message":"\#(long)"}"#)
+        let text = try XCTUnwrap(state.uiHints.hints.first { $0.id == "search.run" }?.text)
+        XCTAssertEqual(text.count, ShowUIHintsTool.maxText)
+        XCTAssertTrue(text.hasSuffix("…"))
     }
 
     func testManyHintsAtOnceAndAllTheControlsRinged() async throws {

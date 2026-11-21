@@ -274,7 +274,8 @@ extension AppState {
             case .found(let element):
                 let words = hint.text != nil || hint.title != nil
                 requests.removeAll { $0.element.id == element.id }
-                requests.append(.init(element: element, title: hint.title, text: hint.text,
+                requests.append(.init(element: element, title: ShowUIHintsTool.clipped(hint.title, to: ShowUIHintsTool.maxTitle),
+                                      text: ShowUIHintsTool.clipped(hint.text, to: ShowUIHintsTool.maxText),
                                       style: hint.style ?? (words ? .bubble : .ring)))
                 asked[element.id] = hint.target
             case .missing(let candidates, let closed):
@@ -286,7 +287,7 @@ extension AppState {
         guard !requests.isEmpty else {
             output.message = output.message ?? snapshot.problem ?? (snapshot.elements.isEmpty
                 ? "nothing on screen to hint — navigate_to or open_settings first"
-                : "no hint could be shown: see `missing`")
+                : ShowUIHintsTool.noneShown)
             return output
         }
 

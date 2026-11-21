@@ -42,10 +42,13 @@ final class MenuChoiceTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
 
         let smooth = try await items(of: "spec.smooth", source)
-        XCTAssertEqual(smooth.filter { $0.checked == true }.map(\.name), ["Hanning, ¼ ½ ¼"], "\(smooth.map(\.name))")
+        XCTAssertEqual(smooth.filter { $0.checked == true }.map(\.name), ["Hanning, ¼ ½ ¼"], "\(smooth.map(\.name)) \(lastRead ?? "")")
         let units = try await items(of: "spec.spectralUnit", source)
-        XCTAssertEqual(units.filter { $0.checked == true }.map(\.name), ["GHz — as the file"], "\(units.map(\.name))")
+        XCTAssertEqual(units.filter { $0.checked == true }.map(\.name), ["GHz — as the file"], "\(units.map(\.name)) \(lastRead ?? "")")
     }
+
+    /// The last menu read's note when it was slow: why items may be missing.
+    private var lastRead: String?
 
     /// The items of a menu opened as `open_ui` opens it, then closed again.
     private func items(of id: String, _ source: AXElementSource) async throws -> [UIElement] {
@@ -55,6 +58,7 @@ final class MenuChoiceTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(600))
         let snapshot = source.snapshot()
         let items = snapshot.elements.filter { $0.kind == .menuItem }
+        lastRead = snapshot.slowRead
         if let open = snapshot.elements.first(where: { $0.id == id }) { _ = await source.close(open) }
         try await Task.sleep(for: .milliseconds(300))
         return items

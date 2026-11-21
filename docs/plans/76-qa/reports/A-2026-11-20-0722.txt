@@ -1,0 +1,96 @@
+QA 76, feature A — the assistant's surface
+Session began 2026-11-20 07:22 MST.
+Build: describe_app buildCommit 3b4c6b94 (no +). The plan names ac5cd3f5
+or later; this is the build that was running. serverVersion 1.4.2.
+connection.since 2026-11-20T12:57:35Z, bridge 1.4.2.
+Session 0514D534-5DB8-449A-A4CB-CD95D2CDEE69, allowed
+2026-11-20T14:23:46Z (start_session, log 298, 16 s inside Verbinal,
+a timing block, nothing asked of CADC). The log header still says
+eadc802f, the build the session opened on.
+Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true. Idle end 1 hour.
+followAgentActivity on. autoApplyEnabled true.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+Standing rules, read this session:
+headless_jobs_rules — no headless job unless directed; use run_code.
+storage_rules — VOSpace, not this Mac; a folder named for the person
+or the chat. This plan keeps verbinal-qa-74/ and names qa74-.
+cds_vizier_queries — vizier_cone_search only; CADC for observations.
+verbinal_three_tier_data_model — Mac, VOSpace, and the session are
+three places; viewers read the Mac, not storage, except through a
+downloaded subcube.
+spectral_line_measurement_pitfalls — weight by the ERR array; wrap
+right ascension; scale a fit; subtract a mosaic pedestal.
+canfar_storage_and_network_facts — quota is 200 GB decimal, not the
+container's disk; urllib works where curl and wget are absent; ask
+get_data_links for a file's address.
+The bar read "2 assistants" at the start. Left as the person's to
+close (rule 12).
+At the start, proposal 198D4C3E was still pending (the emoji why from
+the earlier A-B9, "switch off naoj"). It was withdrawn before the
+first case. NAOJ was not switched.
+
+Cases
+-----
+A-B10  PARTIAL  The 600-character message was accepted as a bubble on
+            Search (set s1, log 311, 0.1 s; repeated as s2, log 315).
+            The reply, the log and get_current_view.hints give the
+            target and not the text, so whether it wrapped or was cut
+            was not seen. s2 was cleared (cleared 1).
+            About Verbinal was opened and a hint put on its Close
+            button (set s3). After close_ui, hints was empty and no
+            sheet was presented: the hint went with the sheet.
+            A missing target was not pointed (log 323). The words are
+            "no hint could be shown: see `missing`". The answer lists
+            candidates and closed menus. It does not name
+            list_ui_targets, and it has no missing field. See 76-A-1.
+            Search's Preset was opened (waiting: true; None, Past 24
+            hours, Past week, Past month). A hint on Past week (set s4)
+            drew its bubble to the left, over the Radius field. The
+            four item names stay fully readable. A ring around Past
+            week is not distinct in the 768 picture. The menu was then
+            closed. The bar still read "2 assistants".
+
+76-A-1  S3  A missing hint target is not told which tool lists the screen.
+Case: A-B10, log 323.
+Steps. On the landing screen, point_at_ui target qa74-no-such-control.
+Expected. The refusal names list_ui_targets (the plan's PASS line; a
+refusal should name a tool that helps).
+What happened. "no hint could be shown: see `missing`". pointed false.
+Candidates are twelve controls; closed lists the account menu, the
+activity bar and Connected Assistants. There is no missing field, and
+list_ui_targets is not named. It answered in 0.1 s.
+How often. Once.
+
+A-B11  not finished. Storage was opened. list_ui_targets for a row
+            (contains "item") did not answer. The error says it had not
+            answered in 45 s, and that the time went inside Verbinal,
+            with no CADC or CANFAR request (log 336). The same reply's
+            timing block says 262.6 s. open_ui was not called. The call
+            was not sent again.
+            See 76-A-2.
+
+76-A-2  S3  A timed-out call's timing block and its sentence disagree.
+Case: A-B11, log 336.
+Steps. navigate_to storage, which answered. Then list_ui_targets,
+contains "item", limit 20.
+Expected. One time for the call, in the sentence and in the timing
+block.
+What happened. The sentence: "list_ui_targets has not answered in 45 s
+— no request to CADC or CANFAR was waiting: the time went inside
+Verbinal". The timing block: seconds 262.6, requests empty, verdict
+"It failed inside Verbinal, without asking CADC or CANFAR."
+explain_log_entry was not read: asked later, the session had ended
+(sessionRequired).
+How often. Once.
+
+Stopped at A-B11: list_ui_targets on Storage did not answer (log 336).
+The right-click menu was not opened. A8's pause, the clean-up, and the
+person's cases (A10, A-B6, A-B7, A-B8) were not run. qa74-a9 was not
+deleted.

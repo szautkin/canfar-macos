@@ -66,8 +66,8 @@ final class AXElementSourceTests: XCTestCase {
         try await show(Sample())
     }
 
-    private func show(_ root: some View, maxNodes: Int = AXElementSource.maxNodes)
-        async throws -> (UISnapshot, [UIElement]) {
+    private func show(_ root: some View, maxNodes: Int = AXElementSource.maxNodes,
+                      readTime: Duration = AXElementSource.readTime) async throws -> (UISnapshot, [UIElement]) {
         try await AXReadable.require()
         let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 480, height: 520),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -76,7 +76,8 @@ final class AXElementSourceTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         self.window = window
         try await Task.sleep(for: .milliseconds(400))
-        let source = AXElementSource(maxNodes: maxNodes, screenName: { kind, _, _ in kind == .main ? "sample" : "other" })
+        let source = AXElementSource(maxNodes: maxNodes, readTime: readTime,
+                                     screenName: { kind, _, _ in kind == .main ? "sample" : "other" })
         // SwiftUI builds its tree on the first ask, a run-loop turn or more later.
         await source.ready()
         let snapshot = source.snapshot()
@@ -123,6 +124,30 @@ final class AXElementSourceTests: XCTestCase {
         XCTAssertNotNil(elements.first { $0.name == "Use This Image" }, "beside the list")
         XCTAssertNotNil(elements.first { $0.name == "Package 0" }, "the list's rows in sight")
         XCTAssertFalse(snapshot.outOfSight.isEmpty, "rows out of sight with what was left")
+    }
+
+    /// A read stops at its time and says so: with no bound, one read held
+    /// every tool for over four minutes (QA 76 A, after navigate_to Storage).
+    /// A read in time says nothing of it.
+    func testAReadStopsAtItsTimeAndSaysSo() async throws {
+        let (whole, elements) = try await show(LongListBeside(), maxNodes: 400)
+        XCTAssertNil(whole.slowRead, "a window reads well inside its time")
+        XCTAssertNotNil(elements.first { $0.name == "Use This Image" })
+        window?.close()
+
+        let (stopped, few) = try await show(LongListBeside(), readTime: .zero)
+        let words = try XCTUnwrap(stopped.slowRead)
+        XCTAssertTrue(words.hasPrefix("Reading the screen stopped at its limit of 0 s, after "), words)
+        XCTAssertTrue(words.contains("so some targets may be missing"), words)
+        XCTAssertNil(few.first { $0.name == "Use This Image" }, "nothing past the limit")
+    }
+
+    func testASlowReadNamesItsSlowestElement() {
+        XCTAssertEqual(UISnapshot.slowRead(seconds: 3.04, stoppedAt: 3, elements: 812,
+                                           slowest: (what: #"AXGroup "storage.list""#, seconds: 1.0, screen: "storage")),
+                       #"Reading the screen stopped at its limit of 3 s, after 812 elements, so some targets may be missing; the slowest element to answer, at 1.0 s, was AXGroup "storage.list" on storage."#)
+        XCTAssertEqual(UISnapshot.slowRead(seconds: 1.42, stoppedAt: nil, elements: 3_000, slowest: nil),
+                       "Reading the screen took 1.4 s, over 3000 elements.")
     }
 
     /// A sheet's own sheet — Image Content Discovery over the launch form —

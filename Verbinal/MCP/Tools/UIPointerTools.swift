@@ -155,6 +155,9 @@ struct ListUITargetsTool: JSONReadTool {
         let next: String?
         /// Why nothing could be read, when the screen cannot be.
         var problem: String? = nil
+        /// A read that was slow, or stopped at its limit: how long, and the
+        /// element slowest to answer.
+        var slowRead: String? = nil
         /// Panels the person has hidden: open_ui shows one.
         var hiddenPanels: [PanelView] = []
         /// What is shown over the screen — sheets, popovers, confirmations,
@@ -219,6 +222,7 @@ struct ListUITargetsTool: JSONReadTool {
             unnamed: scoped.filter { $0.kind.isControl && $0.name == nil }.count,
             next: page.next,
             problem: snapshot.problem,
+            slowRead: snapshot.slowRead,
             hiddenPanels: panels,
             presented: presented,
             opensByName: opensByName)
@@ -286,6 +290,18 @@ struct ShowUIHintsTool: JSONReadTool {
     /// At most this many hints with words, and rings, at once.
     static let maxHints = 100
     static let maxRings = 300
+    /// A hint's words and title at most, as the schemas say: longer ones are
+    /// cut with "…", not drawn as a tall bubble over the screen.
+    static let maxText = 280
+    static let maxTitle = 60
+    /// No hint shown, every target in `missing`.
+    static let noneShown = "no hint could be shown: see `missing`, and list_ui_targets for what is on screen"
+
+    /// `text` cut to `max` characters with "…", or as it is.
+    static func clipped(_ text: String?, to max: Int) -> String? {
+        guard let text, text.count > max else { return text }
+        return String(text.prefix(max - 1)) + "…"
+    }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "show_ui_hints",
@@ -428,10 +444,13 @@ struct PointAtUITool: JSONReadTool {
             return Output(pointed: true, target: first.target, id: first.id, set: shown.set, as: first.as)
         }
         let missing = shown.missing.first
+        // Its own words, not show_ui_hints' "see `missing`": this answer has
+        // no `missing` (QA 76, 76-A-1).
+        let own = missing?.candidates.isEmpty == false
+            ? "no single element is called \"\(args.target)\"; these are on screen, and list_ui_targets lists them all"
+            : "nothing on screen is called \"\(args.target)\": list_ui_targets lists what is, and navigate_to or open_settings goes elsewhere"
         return Output(pointed: false, candidates: missing?.candidates ?? [], closed: missing?.closed ?? [],
-                      message: shown.message ?? (missing?.candidates.isEmpty == false
-                          ? "no single element is called \"\(args.target)\"; these are on screen"
-                          : "nothing on screen is called \"\(args.target)\" — navigate_to or open_settings first"))
+                      message: shown.message == ShowUIHintsTool.noneShown ? own : shown.message ?? own)
     }
 }
 

@@ -6,6 +6,7 @@
 
 #if os(macOS)
 import AppKit
+import os
 // The accessibility API predates Sendable: an element crosses to the main
 // run loop only to be acted on there, where every other call on it is made.
 @preconcurrency import ApplicationServices
@@ -34,13 +35,29 @@ final class AXElementSource: UIElementSource {
     static let maxDepth = 60
     nonisolated static let maxNodes = 6_000
     static let awayTime: Duration = .milliseconds(800)
+    /// The longest one read of what is in sight may take: past it, the read
+    /// stops and says so. A read runs on the main thread, and with no bound
+    /// it held every tool for over four minutes (QA 76 A, after navigate_to
+    /// Storage; 74-A-3, after Settings ▸ MCP Clients). A whole window reads in
+    /// well under a second.
+    nonisolated static let readTime: Duration = .seconds(3)
+    /// The longest one element may take to answer: macOS's own default is
+    /// about 6 s, and a read asks thousands. An open menu's items can take
+    /// over a second on a busy Mac, and were missed at 1 s.
+    static let answerTime: Float = 3
+    /// A read this slow is told, with its slowest element, even when whole.
+    static let slowRead: Duration = .seconds(1)
     private let maxNodes: Int
+    private let readTime: Duration
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "UIPointer")
 
     init(places: UIWindowPlaces? = nil, maxNodes: Int = AXElementSource.maxNodes,
-         screenName: @escaping ScreenNamer) {
+         readTime: Duration = AXElementSource.readTime, screenName: @escaping ScreenNamer) {
         self.places = places ?? .shared
         self.maxNodes = maxNodes
+        self.readTime = readTime
         self.screenName = screenName
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), Self.answerTime)
     }
 
     private var awake = false
@@ -89,7 +106,8 @@ final class AXElementSource: UIElementSource {
 
     func snapshot() -> UISnapshot {
         handles = []
-        var reading = Reading(budget: maxNodes)
+        let started = ContinuousClock.now
+        var reading = Reading(budget: maxNodes, deadline: started + readTime)
         let app = AXUIElementCreateApplication(getpid())
         // Front to back, as the accessibility API lists them.
         let axWindows = (Self.value(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
@@ -149,6 +167,16 @@ final class AXElementSource: UIElementSource {
         snapshot.problem = UISnapshot.problem(
             windowsRead: refs.count, unanswered: Self.unanswered(axWindows), anyUp: Self.ownWindows.contains(where: \.isVisible),
             anyShowing: Self.anyShowing)
+        let took = ContinuousClock.now - started
+        if reading.cut || took >= Self.slowRead {
+            let slowest = reading.slowest.map { slowest in
+                (what: slowest.what, seconds: Self.seconds(slowest.took),
+                 screen: refs.indices.contains(slowest.window) ? refs[slowest.window].screen : "?")
+            }
+            snapshot.slowRead = UISnapshot.slowRead(seconds: Self.seconds(took), stoppedAt: reading.cut ? Self.seconds(readTime) : nil,
+                                                    elements: maxNodes - reading.budget, slowest: slowest)
+            Self.logger.error("\(snapshot.slowRead ?? "", privacy: .public)")
+        }
         return snapshot
     }
 
@@ -354,11 +382,23 @@ final class AXElementSource: UIElementSource {
         kAXPositionAttribute, kAXSizeAttribute, kAXEnabledAttribute, kAXExpandedAttribute, kAXChildrenAttribute,
     ] as CFArray
 
-    /// One read of the windows: what is left of its budget, and what was
-    /// put off because it is scrolled away.
+    /// One read of the windows: what is left of its budget and its time,
+    /// what was put off because it is scrolled away, and the element slowest
+    /// to answer.
     private struct Reading {
         var budget: Int
+        let deadline: ContinuousClock.Instant
         var away: [Away] = []
+        /// Stopped at its deadline.
+        var cut = false
+        var slowest: (took: Duration, what: String, window: Int)?
+
+        /// Whether to read one more element: budget and time left.
+        mutating func goesOn() -> Bool {
+            guard budget > 0, !cut else { return false }
+            if ContinuousClock.now >= deadline { cut = true }
+            return !cut
+        }
     }
 
     /// The insides of something scrolled away — or the rows of a list out of
@@ -380,8 +420,14 @@ final class AXElementSource: UIElementSource {
         handles.append(element)
         var node = UIRawNode(role: "AXUnknown", handle: handles.count - 1)
         var values: CFArray?
-        guard AXUIElementCopyMultipleAttributeValues(element, Self.attributes, [], &values) == .success,
-              let list = values as? [AnyObject], list.count == 13 else { return node }
+        let asked = ContinuousClock.now
+        let answer = AXUIElementCopyMultipleAttributeValues(element, Self.attributes, [], &values)
+        let list = answer == .success ? values as? [AnyObject] : nil
+        let took = ContinuousClock.now - asked
+        if took > reading.slowest?.took ?? .milliseconds(100) {
+            reading.slowest = (took, Self.described(list, answer), window)
+        }
+        guard let list, list.count == 13 else { return node }
         func string(_ i: Int) -> String? { list[i] as? String }
         node.role = string(0) ?? "AXUnknown"
         node.subrole = string(1)
@@ -414,7 +460,7 @@ final class AXElementSource: UIElementSource {
         }
         guard depth < Self.maxDepth, let children = list[12] as? [AXUIElement], !children.isEmpty else { return node }
         guard let shown = clip else {
-            for child in children where reading.budget > 0 {
+            for child in children where reading.goesOn() {
                 node.children.append(read(child, depth: depth + 1, clip: nil, at: [], in: window, &reading))
             }
             return node
@@ -427,8 +473,13 @@ final class AXElementSource: UIElementSource {
         // A list says which of its rows show: the others are not even looked
         // at until everything in sight has been read.
         let showing = Self.rowsInSight(of: element, role: node.role)
+        // All its own asking, its visible rows too: a long list may be slow to say them.
+        let own = ContinuousClock.now - asked
+        if own > reading.slowest?.took ?? .milliseconds(100) {
+            reading.slowest = (own, Self.described(list, .success), window)
+        }
         var later: [Int] = []
-        for (index, child) in children.enumerated() where reading.budget > 0 {
+        for (index, child) in children.enumerated() where reading.goesOn() {
             if let showing, !showing.contains(child) {
                 later.append(index)
                 continue
@@ -462,10 +513,10 @@ final class AXElementSource: UIElementSource {
         var taken = Array(repeating: 0, count: reading.away.count)
         var found = Array(repeating: [UIRawNode](), count: reading.away.count)
         var more = true
-        while more, reading.budget > 0, ContinuousClock.now < deadline {
+        while more, reading.goesOn(), ContinuousClock.now < deadline {
             more = false
             for index in reading.away.indices where taken[index] < reading.away[index].children.count {
-                guard reading.budget > 0 else { break }
+                guard reading.goesOn() else { break }
                 let away = reading.away[index]
                 found[index].append(read(away.children[taken[index]], depth: away.depth + 1, clip: nil, at: [],
                                          in: away.window, &reading))

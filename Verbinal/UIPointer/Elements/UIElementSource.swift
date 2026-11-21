@@ -19,6 +19,9 @@ struct UISnapshot: Equatable, Sendable {
     /// What is scrolled out of sight inside a scroll area: not listed unless
     /// asked, and brought into view when a hint names it.
     var outOfSight: [UIElement] = []
+    /// A read that was slow, or stopped at its time: how long, and which
+    /// element was slowest to answer — so what held it can be found.
+    var slowRead: String? = nil
 
     static let empty = UISnapshot(windows: [], elements: [], duplicateIDs: [])
 
@@ -34,6 +37,18 @@ struct UISnapshot: Equatable, Sendable {
         guard windowsRead == 0 else { return nil }
         if unanswered && anyUp { return unreadable }
         return anyShowing ? nil : notShowing
+    }
+
+    /// "Reading the screen stopped at its limit of 3 s, after 812 elements,
+    /// so some targets may be missing; the slowest element to answer, at
+    /// 1.0 s, was AXGroup "storage.list" on storage."
+    static func slowRead(seconds: Double, stoppedAt limit: Double?, elements: Int,
+                         slowest: (what: String, seconds: Double, screen: String)?) -> String {
+        let head = limit.map { String(format: "Reading the screen stopped at its limit of %.0f s, after \(elements) elements, so some targets may be missing", $0) }
+            ?? String(format: "Reading the screen took %.1f s, over \(elements) elements", seconds)
+        guard let slowest else { return head + "." }
+        return head + String(format: "; the slowest element to answer, at %.1f s, was ", slowest.seconds)
+            + "\(slowest.what) on \(slowest.screen)."
     }
 
     /// The window in front — a sheet over its window, Settings over the app.
