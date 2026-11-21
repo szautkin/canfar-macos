@@ -40,7 +40,9 @@ manual (`docs/manual/en/`) is the spec; read a chapter only when a case names it
 10. **A call that timed out is not sent again at once.** Every call answers within 45 s, or says it carries
     on in Verbinal. Read `list_activity` and `get_session_log` first; send again only what did not happen.
 11. **If Verbinal stops answering,** stop: write the time and the last call that answered, and tell the
-    person. Do not keep calling to see if it is back.
+    person. Do not keep calling to see if it is back. While it is held, the person runs in Terminal
+    `sample Verbinal 10 -file ~/Desktop/verbinal-held.txt`, for the dev team.
+    - An answer with `slowRead` is a finding: copy it whole. It names what was slow on that screen.
 12. **One assistant at a time.** If the activity bar says "2 assistants", the person closes the other in
     Settings ▸ AI Agent ▸ Connected Assistants. Two take each other's screen and sheets.
 13. **The person's data is theirs.**

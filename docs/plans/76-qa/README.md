@@ -1,6 +1,7 @@
 # QA 76 — one plan per feature
 
-**Date:** 2026-11-20. **Build:** branch `1_4_3` at `ac5cd3f5` or later, built and launched by the person.
+**Date:** 2026-11-20. **Build:** branch `1_4_3` at `e5c8cd3b` or later, built and launched by the person (later commits that
+change only `docs/` need no rebuild).
 **Replaces** [plan 74](../74-qa-full-app.md)'s tracks and [handout 75](../75-qa-run-2.md) for the runs to
 come. They ran long, and the QA agent's client stopped three times with "the connection was interrupted
 repeatedly". Each plan here is one feature: it says what is done, what is left, in sessions of 45 minutes,
@@ -10,7 +11,7 @@ and only that feature's cases. With [the rules](./rules.md), an assistant reads 
 
 | Feature | Plan | Sessions | The person's part | Allocation | Status |
 |---|---|---|---|---|---|
-| A | [The assistant's surface](./A-assistant.md) | 1 | Sync Now for A8; A10, A-B6, A-B7, A-B8 | none | 4 cases left |
+| A | [The assistant's surface](./A-assistant.md) | 1 | Sync Now for A8; A10, A-B6, A-B7, A-B8 | none | 3 cases left, on `e5c8cd3b` |
 | S | [Search, ADQL, catalogues](./S-search.md) | 2 | a typed cone, S-B10, S-B11 | none | about half left |
 | R | [Research](./R-research.md) | 2 | Results off for R-B7; R-B2's paste and Tags field; R-B6, R-B9 | none | about half left |
 | F | [FITS Viewer](./F-fits-viewer.md) | 3 | F-B4's yes, F-B8, F-B12 | none | not started |
