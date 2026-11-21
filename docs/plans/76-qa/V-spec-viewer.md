@@ -28,10 +28,11 @@ what is exported is what is shown.
   - **76-V-1** (V2): `1941103i.fits` (ESPaDOnS, 2016), downloaded by its publisher ID, came from CADC
     gzip-compressed under that name. `open_spectrum` said it held "no spectrum, image or photometry Spec
     Viewer can read".
-- **Fixed in `6d8d2202`:** a gzip file, whatever its name, says it is one: "… is compressed with gzip, and
-  Verbinal opens files only uncompressed". Spec Viewer, the FITS and Cube Viewers, `open_local_file` of a
-  `.fits.gz` and the iPhone's Open all say it. Whether Verbinal should open gzip is the person's decision,
-  which F's `.fits.gz` raised first.
+- **Fixed in `f974c4e5`, by the person's word:** gzip files open, whatever their name: `.fits.gz`, `.csv.gz`, or
+  CADC's `1941103i.fits`. Every viewer reads a gzip uncompressed, from a copy made once among the app's
+  temporary files; the file itself never changes. `find_spectrum_files` reads a gzip's headers from its
+  start. A damaged one says "… is gzip-compressed, but its data is damaged or cut short: download it
+  again". (`6d8d2202` had only said a gzip was one.)
 - **Session 3:** V2b, then V6–V8 and V-B1–V-B4. **Session 4:** V-B5–V-B10. The person's V7 sheet and V9
   whenever they are there.
 - Left open by session 2: `qa74-v1.csv` (vacuum and nm, said by the assistant) and the July 2007 JCMT
@@ -54,7 +55,7 @@ string), opened with `open_vospace_file` `viewer: "spec"`.
 | V3 | A file that does not say its medium or units: `set_spectrum_facts`. | The fact said, by the assistant; the plot moves as the manual says. |
 | V4 | `set_spec_view` `spectralUnit` Å, nm, µm, Hz, GHz, then a velocity axis from `velocityAxes` (radio and optical, LSRK); `fluxUnit`; `range`; `fluxRange` and `autoFlux`; `band`; `smooth`; `showUncertainty`. | Each shows; `get_spectrum`'s values agree with the unit. |
 | V5 | `list_line_lists`; a line list on; a redshift. | Lines where the list says, moved by (1 + z). |
-| V2b | **Session 3.** `open_spectrum` `path` `~/Downloads/1941103i.fits` (session 1 downloaded it); then `open_local_file` the same path. | Each refuses: "1941103i.fits is compressed with gzip, and Verbinal opens files only uncompressed". Nothing opens, and no tab is left. |
+| V2b | **Session 3.** `open_spectrum` `path` `~/Downloads/1941103i.fits` (session 1 downloaded it); `get_spec_view`. Then `open_local_file` the same path, and `open_local_file` `~/Downloads/1525350i.fits` beside it. Then `find_spectrum_files` on `ivo://cadc.nrc.ca/CFHT?1941103/1941103i`. | Spec Viewer opens it: four choices (Normalized, UnNormalized, both with no autowave correction), 213,758 points in 37 orders, 369.3–1048 nm, air and nm taken, heliocentric −9.577 km/s already corrected. The FITS Viewer opens it as it opens `1525350i.fits`. `find_spectrum_files` lists `1941103i.fits` as a spectrum. |
 | V6 | `annotate_spectrum` `qa74 line`; `list_spectrum_annotations`; `select_annotation` `viewer: "spec"`; `remove_annotation`. | Shown, listed, picked out, gone. |
 | V7 | `export_spectrum` data CSV and ECSV, then the figure (ask); open the CSV and ECSV again in Spec Viewer. **(person)** The Export sheet, zoomed in, with a band, close labelled marks and a line list on. | The same values from both files. The sheet starts on View on screen; its preview is the zoom, flux too, the band in the legend, every label written. |
 | V8 | `get_spec_image` (`maxPixels` 768); `close_spectrum`. | The picture; the source gone. |
