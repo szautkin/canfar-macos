@@ -1,49 +1,54 @@
 # QA 76 · R — Research: downloads, cutouts, notes, Move To
 
 **For:** a QA assistant, with [the rules](./rules.md). **Manual:** [03-research](../../manual/en/03-research.md).
-**Reports:** `reports/R-<date>-<HHMM>.txt`. **Time:** two sessions of 45 min. **Allocation:** none.
-**The person:** R-B6, R-B9, the long half of R-B2, and Results off for R-B7.
+**Reports:** `reports/R-<date>-<HHMM>.txt`. **Time:** one more session of 45 min. **Allocation:** none.
+**The person:** Results off for R6 and R-B5; R-B6, R-B9, the long half of R-B2; R8's yes.
 
 ## What we want to know
 
 That a file is never lost between this Mac and storage; that a record and its notes stay one thing whatever
 is done to them; that cutouts are right.
 
-## Status, 2026-11-20
+## Status, 2026-11-20, after two sessions
 
-- **Done, do not run again** (`../qa-74-R-2026-11-18.txt`, `../qa-75-fixes-2026-11-19.txt`): R1, R3, R4,
-  R5, R-B1; R-B3 and the agent's half of R-B2's tags (fixed and passed: 74-R-1, 74-R-2); R-B4 outside the
-  image and of zero size; R-B10 for an image.
-- **Left:** R2's row on screen, R6, R7, R8, R9's storage copies, R-B2's long note, R-B4 across RA 0 and of
-  a 1D spectrum, R-B5, R-B7, R-B8, R-B10 with a cube. **(person):** R-B2's 50,000 characters and the Tags
-  field, R-B6, R-B9.
-- **Session 1:** R2, R6, R7, R-B5, R-B7, R8. **Session 2:** R-B2, R-B4, R-B8, R-B10, R9.
+- **Done, do not run again** (`../qa-74-R-2026-11-18.txt`, `../qa-75-fixes-2026-11-19.txt`,
+  `reports/R-2026-11-20-2045.txt`, `reports/R-2026-11-20-2054.txt`): R1, R3, R4, R5, R7, R9, R-B1, R-B2
+  (the agent's half), R-B3, R-B4 across RA 0, R-B7 (the last copy refused, log 140), R-B8, R-B10 (image and
+  HARP cube).
+- **Fixed in `3c59916a`:**
+  - **76-R-1:** a cutout of the HST `_x1d`, kept by name with no main file, said "none is on this
+    computer" while it was. Its one file here is now the file a cutout is of, so it is refused for what it
+    is.
+  - **76-R-2:** `move_research_files` with `keepCopy: true` on a record already in both places proposed
+    "Remove from This Mac". A copy now never removes: it is refused, there being nothing to copy.
+- **Why R6 and R-B5 have not run:** Results copies every download to storage within seconds, so no file
+  stays on this Mac only. They run together, with Results off for a few minutes (the person).
+- **Left, one session:** the two fixes' checks, R2, R6 and R-B5 with Results off, R8 if the person says
+  yes, the clean-up. **(person):** R-B2's 50,000 characters and the Tags field; R-B6; R-B9.
 
 ## Before you start
 
+- **Verbinal's window on the person's screen:** session 1's R2 found none showing (another desktop, or
+  minimized). Ask the person, and check with `list_ui_targets` before R2.
 - **Settings ▸ Storage ▸ Results is on**: every download is copied to `Verbinal-Results/research/` within a
-  second, so a file is soon in both places. R-B7 needs it off (the person), and back on after.
-- Small files: DAO spectra such as `dao_r122_1990_000646` (11 KB). A 1D spectrum: an HST STIS `_x1d` (one
-  is in storage at `Verbinal-Results/research/ofsb27010_x1d.fits`). A cube: JCMT HARP raster or ALMA, with
-  NAXIS1 and NAXIS2 above 1 in `get_fits_header` (the JCMT 16293 records are single spectra, not cubes).
+  second. R6 and R-B5 need it off (the person), and back on after.
+- Small files: DAO spectra such as `dao_r122_1990_000646` (11 KB). The HST `_x1d` is record `A7E98701`
+  (`ofsb27010_x1d.fits`), on this Mac.
 
 ## Cases
 
 | # | Steps | PASS if |
 |---|---|---|
-| R2 | `show_research_observation` a record of yours, then `list_ui_targets` on Research. | The record's row is the selected one. |
-| R6 | `show_move_to` a record whose file is on this Mac only; `get_move_to_view`; `move_research_files` copy to storage, then move. | The sheet as the manual says (Now, After, Copy or Move, what goes); the copy lands in `Verbinal-Results/research/`; the badges change; after the move, the file is in storage only. |
-| R7 | `get_research_file_from_storage` R6's file; `remove_research_file_from_mac` of a file in both places; `remove_research_file_from_storage` of a copy you sent. | The file comes back; each removal waits or applies as `permissions` says; the last copy is never removed. |
-| R-B5 | If `storage_rules` allows it: `upload_text_to_vospace` `Verbinal-Results/research/<a file's name>` with other text; then `move_research_files` that record to storage. Else SKIPPED. | The file in storage stays, said; the others go. |
-| R-B7 | **(person)** Results off. Download a small DAO file; `get_downloaded_observation` says `places: mac`; `remove_research_file_from_mac` it. | Refused: `<file> has no other copy: removing this one would lose it.` Nothing in Pending. Results back on. |
+| 76-R-1 | `download_cutout` of `A7E98701`'s `ofsb27010_x1d.fits`, `cutBy` local, any small circle. | Refused because the file has no image to cut, not because it is not here. |
+| 76-R-2 | Download a small DAO file and wait until `get_downloaded_observation` says `places: both`; `move_research_files` it, `to` storage, `keepCopy` true. | Refused: `nothing to copy, and a copy removes nothing: every file is already in your storage…`; nothing in Pending. |
+| R2 | `show_research_observation` 76-R-2's record, then `list_ui_targets` on Research. | The record's row is the selected one. |
+| R6 | **(person: Results off)** Download two small DAO files, each `places: mac`. `show_move_to` the first; `get_move_to_view`; `move_research_files` it, copy to storage. Then `move_research_files` the second with `keepCopy` false. | The sheet as the manual says (Now, After, Copy or Move, what goes); the copy lands in `Verbinal-Results/research/`, the first in both places; the second in storage only. |
+| R-B5 | **(Results still off)** A third small DAO file, `places: mac`. `upload_text_to_vospace` `Verbinal-Results/research/<its name>` with `qa74 not the file` (no file of that name is there yet: nothing is written over). Then `move_research_files` it to storage. Then the person turns Results back on. | The text file stays, said; nothing is written over. |
 | R8 | Ask the person first, and where: `export_research_bundle` exports all of Research. | Records, notes and files. Without a yes, SKIPPED. |
-| R-B2 | A note of 2,000 characters; one with emoji and Arabic; tags `" , ,, x "`. **(person)** Paste 50,000 characters into a record's Notes field, and read the Tags field after the tags call. | Kept whole; tags `["x"]` and the Tags field reads `x`; the screen does not slow. |
-| R-B4 | `get_cutout_options` and `download_cutout` of an image whose footprint crosses RA 0 (search a cone at RA 0, Dec 0 for a small one); then of the 1D `_x1d` spectrum. | Across 0h works; the spectrum is refused, saying why. |
-| R-B8 | Delete one of your records whose file is open in the FITS Viewer. | The viewer keeps working or says the file is gone; nothing crashes. |
-| R-B10 | Open one Research file in the FITS Viewer, the Cube Viewer and Spec Viewer, one after another quickly; the cube in the Cube Viewer. | Each opens (a past bug cancelled the open on the way). |
+| R-B2 | **(person)** Paste 50,000 characters into a record's Notes field; set its tags to `" , ,, x "` with `update_observation_note` and read the Tags field. | Kept whole; the screen does not slow; the Tags field reads `x`. |
 | R-B6 | **(person)** Quit Verbinal during a Move; open it again. | Each file is where it was or where it went, never in neither. |
 | R-B9 | **(person)** Research's menu ▸ Move into the Database…, then Move Back to a File…. | Every record and note comes through each way; the backup is beside the file. |
-| R9 | Clean-up: `delete_downloaded_observation` your records; the storage copies of the first run, waiting in Pending, are the person's. | As `permissions` says. |
+| R9 | Clean-up: `delete_downloaded_observation` this session's records; `delete_vospace_node` R-B5's text file. The storage copies Results made are the person's. | As `permissions` says. |
 
 ## Watch
 
