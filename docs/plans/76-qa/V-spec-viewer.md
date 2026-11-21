@@ -1,7 +1,7 @@
 # QA 76 · V — Spec Viewer
 
 **For:** a QA assistant, with [the rules](./rules.md). **Manual:** [17-spec-viewer](../../manual/en/17-spec-viewer.md).
-**Reports:** `reports/V-<date>-<HHMM>.txt`. **Time:** three sessions of 45 min. **Allocation:** none.
+**Reports:** `reports/V-<date>-<HHMM>.txt`. **Time:** two more sessions of 45 min. **Allocation:** none.
 **The person:** V7's Export sheet, V9.
 
 ## What we want to know
@@ -9,12 +9,33 @@
 That every reader gives the right units, medium and frame; that every unit change comes back the same; that
 what is exported is what is shown.
 
-## Status, 2026-11-20
+## Status, 2026-11-21
 
-- Not started as a feature. Its figure fixes passed: the figure is the zoomed view, with the band and
-  every label, and close words are moved apart with leaders (FIX-12a, b, d).
-- **Session 1:** V1–V5. **Session 2:** V6–V8, V-B1–V-B4. **Session 3:** V-B5–V-B10. The person's V7 sheet
-  and V9 whenever they are there.
+- Its figure fixes passed before: the figure is the zoomed view, with the band and every label, and close
+  words are moved apart with leaders (FIX-12a, b, d).
+- **Done, do not run again** (`reports/V-2026-11-21-0859.txt`, `reports/V-2026-11-21-1018.txt`): V1–V5
+  PASS.
+  - V2: each reader's units, medium and frame (STIS x1d, ESPaDOnS, SPIRou, JCMT 16293, SDSS by DataLink).
+  - V3: a unit said keeps the numbers and changes their unit.
+  - V4: Å, nm, µm and Hz are c/f of the GHz, and both velocity axes are the rest plus the LSRK offset.
+  - V5: CO 2–1 at its rest × 1.05.
+  - By design, not bugs:
+    - a spectrum in K is shown only in K (plan 61: kept as written);
+    - a `range` past the data keeps its width and ends on the data, as the strip's frame does; the
+      answer gives the range shown;
+    - `get_spectrum` is never smoothed;
+    - air wavelengths get no velocity axis.
+  - **76-V-1** (V2): `1941103i.fits` (ESPaDOnS, 2016), downloaded by its publisher ID, came from CADC
+    gzip-compressed under that name. `open_spectrum` said it held "no spectrum, image or photometry Spec
+    Viewer can read".
+- **Fixed in `6d8d2202`:** a gzip file, whatever its name, says it is one: "… is compressed with gzip, and
+  Verbinal opens files only uncompressed". Spec Viewer, the FITS and Cube Viewers, `open_local_file` of a
+  `.fits.gz` and the iPhone's Open all say it. Whether Verbinal should open gzip is the person's decision,
+  which F's `.fits.gz` raised first.
+- **Session 3:** V2b, then V6–V8 and V-B1–V-B4. **Session 4:** V-B5–V-B10. The person's V7 sheet and V9
+  whenever they are there.
+- Left open by session 2: `qa74-v1.csv` (vacuum and nm, said by the assistant) and the July 2007 JCMT
+  spectrum, with the radio list at z 0.05, Hanning and a band. Close them in clean-up.
 
 ## Before you start
 
@@ -33,6 +54,7 @@ string), opened with `open_vospace_file` `viewer: "spec"`.
 | V3 | A file that does not say its medium or units: `set_spectrum_facts`. | The fact said, by the assistant; the plot moves as the manual says. |
 | V4 | `set_spec_view` `spectralUnit` Å, nm, µm, Hz, GHz, then a velocity axis from `velocityAxes` (radio and optical, LSRK); `fluxUnit`; `range`; `fluxRange` and `autoFlux`; `band`; `smooth`; `showUncertainty`. | Each shows; `get_spectrum`'s values agree with the unit. |
 | V5 | `list_line_lists`; a line list on; a redshift. | Lines where the list says, moved by (1 + z). |
+| V2b | **Session 3.** `open_spectrum` `path` `~/Downloads/1941103i.fits` (session 1 downloaded it); then `open_local_file` the same path. | Each refuses: "1941103i.fits is compressed with gzip, and Verbinal opens files only uncompressed". Nothing opens, and no tab is left. |
 | V6 | `annotate_spectrum` `qa74 line`; `list_spectrum_annotations`; `select_annotation` `viewer: "spec"`; `remove_annotation`. | Shown, listed, picked out, gone. |
 | V7 | `export_spectrum` data CSV and ECSV, then the figure (ask); open the CSV and ECSV again in Spec Viewer. **(person)** The Export sheet, zoomed in, with a band, close labelled marks and a line list on. | The same values from both files. The sheet starts on View on screen; its preview is the zoom, flux too, the band in the legend, every label written. |
 | V8 | `get_spec_image` (`maxPixels` 768); `close_spectrum`. | The picture; the source gone. |

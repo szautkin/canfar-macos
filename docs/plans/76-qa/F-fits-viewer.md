@@ -31,9 +31,11 @@ WCS defines them, marks and figures where they belong.
   binary table (SCI), not an image: get_fits_spectrum reads its columns"); a shape is written 1×1×7742;
   `search_at_crosshair` on an image with no WCS says "This image has no WCS, so no point of it has a sky
   position to search at", and the activity line says Search's target was set, not "Searching".
-- **Verbinal reads no gzip FITS.** `open_local_file` of a `.fits.gz` answers "is not a FITS file", and the
-  manual names only `.fz`. Whether it should read them is the person's decision; until then F-B5's gzip
-  is not a case.
+- **Verbinal reads no gzip FITS.** The manual names only `.fz`. Whether it should read gzip is the person's
+  decision; until then F-B5's gzip is not a case. Since `6d8d2202`, a gzip says it is one, whatever its
+  name: "… is compressed with gzip, and Verbinal opens files only uncompressed". It had said "is not a
+  FITS file". CADC sent one, ESPaDOnS `1941103i.fits`, compressed under that name (QA 76 V2). V2b checks
+  it.
 - **Session 4, about 20 minutes:** F-B6's table again, F11b's shape, F-B5's text file and short header.
   Then F is done but for the person's cases.
 
