@@ -1,0 +1,92 @@
+QA 76, feature V — Spec Viewer. Session 1: V1–V5.
+Not started before. Session 2 is V6–V8 and V-B1–V-B4.
+The person's V7 sheet and V9 wait.
+Session began 2026-11-21 08:59 MST.
+Build: describe_app buildCommit a7c90682+ (uncommitted
+changes). serverVersion 1.4.2. connection.since
+2026-11-21T15:35:34Z, bridge 1.4.2. Same build as the cube
+sessions, so the standing rules were not read again.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already
+started. Model: Grok 4.7.
+Signed in as szautkin. Cube Viewer. agentsEnabled true.
+Idle end 1 hour. followAgentActivity on. autoApplyEnabled
+true. Pending empty.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction,
+removeNotesAndSaved, removeFilesOnMac, removeFromStorage,
+stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink
+file and the VizieR and Sesame mirrors are allowed; ask
+before anything destructive.
+Standing rules, one line each, read on this build in the
+cube session:
+- headless_jobs_rules: no headless job unless directed; use
+  run_code. None used.
+- storage_rules: VOSpace, not this Mac, under a folder for
+  the person or the chat. QA files go in verbinal-qa-74/.
+- cds_vizier_queries: catalogues by vizier_cone_search;
+  observations from CADC. ALMA is not a CADC collection.
+- verbinal_three_tier_data_model: the Mac, VOSpace, and the
+  session are three places; the viewers read this Mac.
+- spectral_line_measurement_pitfalls: weight by ERR; wrap RA;
+  scale a fit; subtract a mosaic pedestal. No line fit here.
+- canfar_storage_and_network_facts: quota is 200 GB decimal.
+  Nothing over about 100 MB through the client.
+Allocation: none. No spec_* analysis.
+Spec Viewer already holds two HARP sources from the cube
+session (spaxel 1, 1 and the qa74 edge mean). Those stay
+until clean-up. The DRAGONS cube stays open.
+
+Cases
+-----
+V1   PASS  Five ways, each a source with file and identity.
+            path: ofsb27010_x1d.fits, WDFS0458-56, FITS table,
+            identity the HST calibrated product.
+            downloaded_observation_id 10270473: the July 2007
+            JCMT file, reader "Cube of one pointing".
+            find_spectrum_files on the May 2026 JCMT plane
+            (log 904, 1.6 s) named
+            jcmth20260506_00030_01_reduced001_obs_000.fits,
+            kept; open_spectrum of 45D5472D opened it.
+            open_vospace_file of verbinal-qa-74/qa74-v1.csv
+            (log 911): reader Text, identity
+            vos:verbinal-qa-74/qa74-v1.csv.
+            The FITS Viewer shows the x1d as a spectrum
+            (shows spectrum, HDU 1). fromViewer fits selected
+            that same WDFS0458-56 source.
+V2   PASS  One of each reader.
+            STIS x1d, FITS table: vacuum read, frame observed
+            taken, Å, erg s⁻¹ cm⁻² Å⁻¹, 1024 points.
+            ESPaDOnS 1525350i.fits (Betelgeuse), Image of rows:
+            four choices (Normalized, UnNormalized, and both
+            with no autowave correction). Air taken, nm taken,
+            frame heliocentric read, already corrected
+            heliocentric −24.324 km/s. 213,578 points, 37
+            orders, 369.6–1048 nm. No velocity axis, as air
+            is not offered one. 1941103i.fits is a different
+            i file and was refused (log 963): it holds nothing
+            Spec Viewer reads.
+            SPIRou 2510648e.fits (M 77), Separate images:
+            AB divided by its blaze is the one shown, and the
+            other seven choices are there (extracted, and
+            fibres A, B, C). Vacuum taken, nm taken, observed
+            taken, BERV 24.366 km/s not applied. 955.8–2516 nm.
+            JCMT 16293, Cube of one pointing: the July 2007
+            file, vacuum read, barycentric read, already
+            corrected barycentric 18.457 km/s, GHz, K, σ from
+            VARIANCE. Velocity axes: radio and optical, LSRK
+            and barycentric.
+            SDSS spec-3843-55278-0032.fits came from
+            dr14.sdss.org (log 938, atCADC false). FITS table,
+            COADD shown, vacuum read, frame observed taken,
+            Å, flux 1E-17 erg/cm^2/s/Ang from the primary
+            BUNIT, 3569–10332 Å.
+
+Stopped at V3: about 40 calls, before set_spectrum_facts.
+qa74-v1.csv is open and says no medium and no unit
+(taken as Å, values 5000–5200). It is the file for V3.
+Sources left open. verbinal-qa-74/qa74-v1.csv stays.
+Downloads kept: 1525350i.fits, 2510648e.fits,
+spec-3843-55278-0032.fits, and 1941103i.fits (not a
+spectrum). The DRAGONS cube was not touched.

@@ -21,6 +21,8 @@ public enum FITSParser {
 
     /// Parse FITS from pre-loaded data (avoids double file load).
     public static func parse(from data: Data, url: URL? = nil) throws -> FITSFile {
+        // A gzip is said to be one, not read as a FITS file with no HDU (QA 76 V2).
+        if Gzip.holds(data) { throw FITSError.gzipCompressed(name: url?.lastPathComponent) }
         let fileURL = url ?? URL(fileURLWithPath: "/unknown.fits")
         var offset = 0
         var hdus: [FITSHDUnit] = []

@@ -6549,6 +6549,16 @@
         }
       }
     },
+    "%@ is compressed with gzip, and Verbinal opens files only uncompressed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est compressé avec gzip, et Verbinal n’ouvre que les fichiers non compressés"
+          }
+        }
+      }
+    },
     "%@ is not a FITS file." : {
       "extractionState" : "stale",
       "localizations" : {

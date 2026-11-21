@@ -199,6 +199,7 @@ final class SpecViewerModel {
                 return .failure(ReadRefusal(problem: Problem(.other, String(localized: "Could not read \(url.lastPathComponent)")),
                                             english: "Could not read \(url.lastPathComponent)"))
             }
+            if Gzip.holds(data) { return .failure(gzipRefusal(url)) }
             let isFITS = data.prefix(9) == Data("SIMPLE  =".utf8)
             if !isFITS, PhotometryTable.looksLikePhotometry(String(decoding: data.prefix(65_536), as: UTF8.self)) {
                 do throws(PhotometryTable.Problem) {
@@ -237,12 +238,22 @@ final class SpecViewerModel {
             guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
                 return .failure(Problem(.other, String(localized: "Could not read \(url.lastPathComponent)")))
             }
+            if Gzip.holds(data) { return .failure(gzipRefusal(url).problem) }
             let choices = SpectrumFile.read(data: data, url: url)
             guard !choices.isEmpty else {
                 return .failure(Problem(.other, String(localized: "\(url.lastPathComponent) holds no spectrum Spec Viewer can read")))
             }
             return .success(choices)
         }.value
+    }
+
+    /// A gzip file, whatever its name, is said to be one: an ESPaDOnS
+    /// product CADC sent compressed as `1941103i.fits` was "no spectrum,
+    /// image or photometry" (QA 76 V2).
+    nonisolated static func gzipRefusal(_ url: URL) -> ReadRefusal {
+        ReadRefusal(problem: Problem(.refused, String(localized: "\(url.lastPathComponent) is compressed with gzip, and Verbinal opens files only uncompressed"),
+                                     retry: false),
+                    english: Gzip.refusal(url.lastPathComponent))
     }
 
     /// Adds a spectrum made from part of a file — a cube's spaxel — as a

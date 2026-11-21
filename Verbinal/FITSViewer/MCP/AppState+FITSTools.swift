@@ -58,7 +58,7 @@ extension AppState {
     /// The table at `hduIndex` of the FITS file at `url`, or its first with a spectrum.
     nonisolated static func table(in url: URL, hduIndex: Int?) throws -> GetFITSSpectrumTool.Table {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let file = try FITSParser.parse(from: data)
+        let file = try FITSParser.parse(from: data, url: url)
         if let hduIndex {
             guard file.hdus.indices.contains(hduIndex) else {
                 throw ToolFailureReason.invalidArgument("hduIndex \(hduIndex) out of range [0, \(file.hdus.count - 1)]")

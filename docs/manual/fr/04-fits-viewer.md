@@ -2,7 +2,9 @@
 
 La Visionneuse FITS affiche les images et les spectres FITS, rapidement, avec les coordonnées célestes
 (WCS) de chaque pixel. Elle lit les images simples, les fichiers à plusieurs extensions, les fichiers
-compressés (`.fz`) et les tables qui contiennent un spectre. Elle fonctionne sans connexion.
+compressés (`.fz`) et les tables qui contiennent un spectre. Un fichier compressé avec gzip (`.fits.gz`,
+ou un fichier qu’une archive envoie compressé sous son nom `.fits`) n’est pas ouvert, et Verbinal dit
+que c’est la raison. Elle fonctionne sans connexion.
 Ouvrez-la depuis sa tuile de l’accueil, ou par **Aller ▸ Visionneuse FITS** (⌘3).
 
 ![La Visionneuse FITS avec une image ouverte](../images/fr/04-fits-viewer/fits-viewer.png)

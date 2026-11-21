@@ -134,12 +134,33 @@ public enum FITSError: LocalizedError {
     case invalidFile(String)
     case unsupportedBitpix(Int)
     case noImageHDU
+    /// The file is gzip, whatever its name says (`Gzip.holds`).
+    case gzipCompressed(name: String?)
 
     public var errorDescription: String? {
         switch self {
         case .invalidFile(let msg): return "Invalid FITS: \(msg)"
         case .unsupportedBitpix(let bp): return "Unsupported BITPIX: \(bp)"
         case .noImageHDU: return "No image HDU found"
+        case .gzipCompressed(let name): return Gzip.refusal(name ?? "The file")
         }
+    }
+}
+
+/// gzip's own first bytes, 1f 8b: a `.fits.gz`, or a file CADC sends
+/// compressed under its uncompressed name — an ESPaDOnS `1941103i.fits` of
+/// 2016 was "nothing Spec Viewer can read" (QA 76 V2). Verbinal reads no
+/// gzip, so such a file is said to be one.
+public enum Gzip {
+    public static func holds(_ data: Data) -> Bool {
+        data.count >= 2 && data[data.startIndex] == 0x1f && data[data.startIndex + 1] == 0x8b
+    }
+
+    /// Whether `name` is a gzip file by its name (`.gz`).
+    public static func named(_ name: String) -> Bool { name.lowercased().hasSuffix(".gz") }
+
+    /// What is said of `name`, a gzip file, in English as the tools say it.
+    public static func refusal(_ name: String) -> String {
+        "\(name) is compressed with gzip, and Verbinal opens files only uncompressed"
     }
 }

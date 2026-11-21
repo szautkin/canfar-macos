@@ -50,6 +50,30 @@ final class FITSContentTests: XCTestCase {
         XCTAssertEqual(hdu([("SIMPLE", "T"), ("NAXIS", "0")]).whatItHolds, "a header with no data")
     }
 
+    /// A gzip is said to be one, whatever its name: CADC sent an ESPaDOnS
+    /// product compressed as `1941103i.fits`, and Spec Viewer said it held
+    /// nothing it could read (QA 76 V2).
+    func testAGzipIsSaidToBeOne() async throws {
+        let gzip = Data([0x1f, 0x8b, 0x08, 0x08]) + Data(repeating: 0x20, count: 2880 * 2)
+        let said = "1941103i.fits is compressed with gzip, and Verbinal opens files only uncompressed"
+        XCTAssertThrowsError(try FITSParser.parse(from: gzip, url: URL(fileURLWithPath: "/x/1941103i.fits"))) {
+            XCTAssertEqual($0.localizedDescription, said)
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("gzip-\(UUID().uuidString)/1941103i.fits")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try gzip.write(to: url)
+        do {
+            _ = try await FITSCube.parseStructure(source: try LocalFileCubeSource(url: url))
+            XCTFail("the cube's reader read a gzip")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, said, "the Cube Viewer's reader says it too")
+        }
+        XCTAssertNoThrow(try FITSParser.parse(from: SpectrumReaderTests.espadons()), "a FITS file is still read")
+        XCTAssertTrue(Gzip.named("1525350p.FITS.GZ"))
+        XCTAssertFalse(Gzip.named("1525350p.fits.fz"), "fpack is FITS, and read")
+    }
+
     /// Recognised from the header is what is read from the data: never a
     /// file sent to Spec Viewer that holds no spectrum, or the reverse.
     func testRecognisingAgreesWithReading() throws {

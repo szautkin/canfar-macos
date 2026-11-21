@@ -191,6 +191,10 @@ extension AppState {
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw ToolFailureReason.unknownTarget("No file at '\(displayPath)'")
             }
+            // A .fits.gz is said to be gzip, not "not a FITS file" (QA 76 F, V2).
+            if Gzip.named(url.lastPathComponent) {
+                throw ToolFailureReason.invalidArgument(Gzip.refusal("'\(url.lastPathComponent)'"))
+            }
             guard FileHelper.isFITS(url.pathExtension) else {
                 throw ToolFailureReason.invalidArgument("'\(url.lastPathComponent)' is not a FITS file")
             }

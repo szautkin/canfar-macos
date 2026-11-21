@@ -71,6 +71,9 @@ struct Problem: Error, Equatable, Sendable {
             default:
                 self.init(.other, url.localizedDescription)
             }
+        case FITSError.gzipCompressed(let name?):
+            // Opening it again reads the same gzip (QA 76 V2).
+            self.init(.refused, String(localized: "\(name) is compressed with gzip, and Verbinal opens files only uncompressed"), retry: false)
         default:
             self.init(.other, error.localizedDescription)
         }

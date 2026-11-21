@@ -136,6 +136,36 @@ final class SpecEntryPointsTests: XCTestCase {
         }
     }
 
+    /// QA 76 V2: CADC sent an ESPaDOnS product compressed with gzip under its
+    /// own name, `1941103i.fits`, and open_spectrum said it held "no spectrum,
+    /// image or photometry". A gzip is said to be one, by Spec Viewer and by
+    /// open_local_file of a `.fits.gz` (QA 76 F: "is not a FITS file").
+    func testAGzipFileIsSaidToBeOne() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gzip-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let gzip = Data([0x1f, 0x8b, 0x08, 0x08]) + Data(repeating: 0x20, count: 2880 * 2)
+        let named = folder.appendingPathComponent("1941103i.fits"), dotGz = folder.appendingPathComponent("1525350i.fits.gz")
+        try gzip.write(to: named)
+        try gzip.write(to: dotGz)
+
+        guard case .failure(let refused) = await SpecViewerModel.readItem(named) else { return XCTFail("a gzip was read") }
+        XCTAssertEqual(refused.english, "1941103i.fits is compressed with gzip, and Verbinal opens files only uncompressed")
+        XCTAssertEqual(refused.problem.message, refused.english)
+        // What open_spectrum says once past its sandbox check, which a temporary folder does not pass.
+        let state = AppState()
+        let opened = await state.specViewer.openItem(named)
+        XCTAssertNil(opened)
+        XCTAssertEqual(state.specViewer.document.state.problem?.message, refused.english)
+        let local = try await call(state, "open_local_file", #"{"path":"\#(dotGz.path)"}"#)
+        XCTAssertFalse(local.ok)
+        XCTAssertTrue(local.text.contains("'1525350i.fits.gz' is compressed with gzip, and Verbinal opens files only uncompressed"), local.text)
+        // The FITS and Cube Viewers' own words, with no Try Again: it would read the same gzip.
+        let viewers = Problem(FITSError.gzipCompressed(name: "1941103i.fits"))
+        XCTAssertEqual(viewers.message, refused.english)
+        XCTAssertFalse(viewers.retry)
+    }
+
     func testStorageOpensAFileInTheViewerChosenOrTheOneItIsFor() async throws {
         MockURLProtocol.requestHandler = { request in
             let url = request.url ?? URL(string: "https://ws-uv.canfar.net/")!

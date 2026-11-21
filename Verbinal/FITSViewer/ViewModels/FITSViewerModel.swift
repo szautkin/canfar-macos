@@ -163,7 +163,7 @@ final class FITSViewerModel: Identifiable {
             let (data, fitsFile) = try await Task.detached {
                 // Mapped, not read: the file's size is not what memory holds.
                 let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                return (data, try FITSParser.parse(from: data))
+                return (data, try FITSParser.parse(from: data, url: url))
             }.value
             guard let firstImageHDU = fitsFile.firstImageHDU else {
                 // No image: a table's spectrum, or its columns (plan 17 U4).

@@ -1,0 +1,88 @@
+QA 76, feature V — Spec Viewer. Session 2: V3–V5,
+then V6–V8 and V-B1–V-B4 if the time holds.
+Session 1 is V-2026-11-21-0859.txt. V1 and V2 passed.
+V3 was not started.
+Session began 2026-11-21 10:18 MST.
+Build: describe_app buildCommit e2cafa7e (no +).
+serverVersion 1.4.2. connection.since 2026-11-21T17:19:10Z,
+bridge 1.4.2. The previous session's build was a7c90682+,
+so the standing rules were read again.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, allowed
+again 2026-11-21T17:19:46Z. Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true.
+Idle end 1 hour. followAgentActivity on. autoApplyEnabled
+true. Pending empty. Spec Viewer is empty: the earlier
+sources did not stay open across the relaunch.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction,
+removeNotesAndSaved, removeFilesOnMac, removeFromStorage,
+stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink
+file and the VizieR and Sesame mirrors are allowed; ask
+before anything destructive.
+Standing rules, one line each:
+- headless_jobs_rules: no headless job unless directed; use
+  run_code. None used.
+- storage_rules: VOSpace, not this Mac, under a folder for
+  the person or the chat. QA files stay in verbinal-qa-74/.
+- cds_vizier_queries: catalogues by vizier_cone_search;
+  observations from CADC. ALMA is not a CADC collection.
+- verbinal_three_tier_data_model: the Mac, VOSpace, and the
+  session are three places; the viewers read this Mac.
+- spectral_line_measurement_pitfalls: weight by ERR; wrap RA;
+  scale a fit; subtract a mosaic pedestal. No line fit here.
+- canfar_storage_and_network_facts: quota is 200 GB decimal.
+  Nothing over about 100 MB through the client.
+Allocation: none. No spec_* analysis.
+qa74-v1.csv is still the file for V3.
+
+Cases
+-----
+V3   PASS  qa74-v1.csv names no medium and no unit. It was
+            taken as Å: points at 5000, 5100 and 5200, flux
+            1.2, 3.4 and 0.5. set_spectrum_facts said vacuum
+            and nm. Both facts are origin said, by the
+            assistant. The numbers stayed 5000–5200, now in
+            nm. Shown in Å, those points are at 50000, 51000
+            and 52000 Å, and the flux is unchanged. Saying
+            the unit keeps the numbers and changes their
+            unit, so the plot moves.
+V4   PASS  On the July 2007 JCMT spectrum (7742 points, GHz,
+            K). One bin of four channels sits at
+            219.446941318 GHz, flux 0.569648 K.
+            Shown in Å that bin is at 13661273.026 Å, in nm
+            1366127.303, in µm 1366.127303, in Hz
+            219446941318.3. Each is c/f, and the flux and σ
+            are the same.
+            km/s radio LSRK: 165.24083 km/s. km/s optical
+            LSRK: 165.32087 km/s. Rest 219.5603568 GHz
+            (1365421.620 nm), LSRK offset 10.38088 km/s.
+            Both match that rest plus the offset.
+            Flux converts only to K. mK is refused, naming K
+            (log 1027). The view shows K.
+            range [100, 110] is kept. range [160, 170] runs
+            past the data; the window kept the width of 10
+            and ended on the data, [155.383, 165.383].
+            fluxRange [−1, 2] is shown, and autoFlux clears
+            it. Band [164, 166] is shown. Hanning is on
+            ("Hanning-smoothed"); get_spectrum is still
+            0.569648 K, unsmoothed. ±1σ is off.
+V5   PASS  list_line_lists: nebular, stellar, ultraviolet,
+            infrared and radio, each with vacuum and air
+            wavelengths. Radio was turned on at z = 0.05,
+            line medium vacuum. CO 2–1 rests at
+            13004036.56 Å, so at z = 0.05 it is at
+            1365.424 µm. The view was 1365.35–1365.50 µm,
+            and the picture draws CO 2–1 on that line, at
+            the middle of the axis. The plate says z = 0.05
+            and the radio list. The file's own line on the
+            plate is C¹⁸O 2–1, which is the rest the
+            velocity axis used (219.5603568 GHz).
+
+Stopped at V6: the call budget, after V5.
+Left open: qa74-v1.csv (vacuum and nm, said by the
+assistant) and the July 2007 JCMT spectrum, with the
+radio list at z 0.05, Hanning on, and a band.
+verbinal-qa-74/qa74-v1.csv stays. No marks were added.
+The DRAGONS cube was not touched.

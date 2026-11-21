@@ -6,6 +6,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import VerbinalKit
 
 /// Where a file to review comes from (plan 47 phase 3): what was opened
 /// lately, the person's CANFAR storage (read where it is), or a file on this
@@ -110,6 +111,10 @@ struct iOSOpenSheet: View {
                 case .success(let url):
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    if Gzip.named(url.lastPathComponent) {
+                        importProblem = String(localized: "\(url.lastPathComponent) is compressed with gzip, and Verbinal opens files only uncompressed")
+                        return
+                    }
                     guard FileHelper.isFITS(url.pathExtension) || url.pathExtension.lowercased() == "fz",
                           let file = FileRef.device(url) else {
                         importProblem = String(localized: "\(url.lastPathComponent) is not a FITS file.")

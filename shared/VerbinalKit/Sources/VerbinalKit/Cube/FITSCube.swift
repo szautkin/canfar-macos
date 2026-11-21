@@ -34,6 +34,7 @@ public enum FITSCube {
                     throw FITSError.invalidFile("Truncated header in HDU \(index)")
                 }
                 let block = try await source.read(offset: offset, length: blockSize)
+                if offset == 0, Gzip.holds(block) { throw FITSError.gzipCompressed(name: source.name) }
                 guard block.count >= blockSize else {
                     throw FITSError.invalidFile("Short header block in HDU \(index)")
                 }
