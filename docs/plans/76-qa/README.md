@@ -1,6 +1,6 @@
 # QA 76 — one plan per feature
 
-**Date:** 2026-11-20. **Build:** branch `1_4_3` at `3c59916a` or later, built and launched by the person (later commits that
+**Date:** 2026-11-20. **Build:** branch `1_4_3` at `7afc2520` or later, built and launched by the person (later commits that
 change only `docs/` need no rebuild).
 **Replaces** [plan 74](../74-qa-full-app.md)'s tracks and [handout 75](../75-qa-run-2.md) for the runs to
 come. They ran long, and the QA agent's client stopped three times with "the connection was interrupted
@@ -14,7 +14,7 @@ and only that feature's cases. With [the rules](./rules.md), an assistant reads 
 | A | [The assistant's surface](./A-assistant.md) | 1 | Sync Now for A8; A10, A-B6, A-B7, A-B8 | none | 3 cases left, on `e5c8cd3b` |
 | S | [Search, ADQL, catalogues](./S-search.md) | 2 | a typed cone, S-B10, S-B11 | none | about half left |
 | R | [Research](./R-research.md) | 1 | Results off for R6 and R-B5; R-B2's paste and Tags field; R-B6, R-B9; R8's yes | none | one session left, on `3c59916a` |
-| F | [FITS Viewer](./F-fits-viewer.md) | 2 more | F-B4's yes, F-B8, F-B12 | none | session 1 passed |
+| F | [FITS Viewer](./F-fits-viewer.md) | 1 more | F-B4's yes, F-B8, F-B12 | none | sessions 1–2 done, on `7afc2520` |
 | C | [Cube Viewer](./C-cube-viewer.md) | 2 | C-B4 | none | not started |
 | V | [Spec Viewer](./V-spec-viewer.md) | 3 | V7's Export sheet, V9 | none | not started |
 | P | [Remote Analysis](./P-remote-analysis.md) | 3 | the yes for up to 6 runs; P-B10 | up to 6 runs | not started |

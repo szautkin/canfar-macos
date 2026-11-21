@@ -1,7 +1,7 @@
 # QA 76 · F — FITS Viewer
 
 **For:** a QA assistant, with [the rules](./rules.md). **Manual:** [04-fits-viewer](../../manual/en/04-fits-viewer.md).
-**Reports:** `reports/F-<date>-<HHMM>.txt`. **Time:** three sessions of 45 min. **Allocation:** none.
+**Reports:** `reports/F-<date>-<HHMM>.txt`. **Time:** one more session of 45 min. **Allocation:** none.
 **The person:** F-B8, F-B12, F-B4's yes for its size and its memory in Activity Monitor.
 
 ## What we want to know
@@ -11,12 +11,16 @@ WCS defines them, marks and figures where they belong.
 
 ## Status, 2026-11-20
 
-- **Done, do not run again** (`reports/F-2026-11-20-2110.txt`): F1–F6, all PASS: the probe at M31 within
-  0.04″ of the resolver; North Up the WCS's north angle; Fit shows the whole image unrotated, as the
-  manual's zoom row has it. FIX-15 (the cut steppers named) passed before.
-- **Session 2:** F7–F12, F-B1–F-B3. **Session 3:** F-B4–F-B12.
-- **Open from session 1:** four FITS tabs (two NICMOS M31 `_cal`, the HLA RA-0 cutout, `ocmv53020_sx1`):
-  use them, and close them in F12.
+- **Done, do not run again** (`reports/F-2026-11-20-2110.txt`, `reports/F-2026-11-20-2117.txt`): F1–F12,
+  F-B2 (SIP corners within 0.06″ of CADC's footprint), F-B3 (BZERO 32768 read as physical values; NaNs,
+  an all-zero image and BSCALE ≠ 1 not found, SKIPPED). FIX-15 passed before.
+  - **76-F-1** (F7): Search Here fills Search's form and does not search, as the button, the mark menu
+    and the tool all do; the manual said it searches. The manual is corrected.
+  - F-B1: the DAO file has RA and DEC cards, so its WCS is approximate, as the manual says; it is not a
+    file with no WCS.
+- **Fixed in `7afc2520`:** a 1 × 1 × N file (a JCMT 16293 pointing) opened in the FITS
+  Viewer said only "The image could not be drawn"; it now says it holds one spectrum, for Spec Viewer.
+- **Session 3:** the fix's check, F-B1 with a file that has no WCS at all, then F-B4–F-B12.
 
 ## Before you start
 
@@ -51,6 +55,8 @@ them in the report:
 | F-B1 | The image with no WCS: `fits_goto_coordinate`, `search_at_crosshair`, `get_fits_wcs`. | Each says there is no WCS; nothing crashes. |
 | F-B2 | The SIP image: probe its four corners; compare with `get_observation_caom2`'s footprint. | The corners fall inside the footprint. |
 | F-B3 | Images with NaNs, all zeros, negative values, `BZERO 32768`, `BSCALE` not 1: probe each. | Each displays; the probe gives BSCALE × raw + BZERO. |
+| F11b | `open_local_file` one of the JCMT 16293 files (1 × 1 × N), no viewer. | Refused: `<file> holds one spectrum (1×1×N), not an image: open it in Spec Viewer`. |
+| F-B1b | A file with no RA or DEC at all: a calibration frame (a bias or flat) under 100 MB; at most three tries. `fits_goto_coordinate`, `search_at_crosshair`, `get_fits_wcs`. | Each says there is no WCS; nothing crashes. None found: SKIPPED, saying which were tried. |
 | F-B4 | **(person's yes)** The MegaPrime file: open; `select_hdu` each. | Opens within a minute, with progress; memory steady (the person watches). |
 | F-B5 | `.fz` and gzip files; a text file named `.fits`; a truncated FITS. | The first two open; the others are refused, saying why. |
 | F-B6 | `select_hdu` −1, the count, a table HDU. | Out of range refused; a table says it is a table. |
