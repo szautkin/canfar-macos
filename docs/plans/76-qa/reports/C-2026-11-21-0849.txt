@@ -1,0 +1,89 @@
+QA 76, feature C — Cube Viewer. Session 2: C5–C7,
+C-B1–C-B6. Session 1 is C-2026-11-21-0835.txt.
+C1–C4 are not run again.
+Session began 2026-11-21 08:49 MST.
+Build: describe_app buildCommit a7c90682+ (uncommitted
+changes). serverVersion 1.4.2. connection.since
+2026-11-21T15:35:34Z, bridge 1.4.2. Same build as session 1,
+so the standing rules were not read again.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928. Model: Grok 4.7.
+Signed in as szautkin. Cube Viewer. The DRAGONS cube is
+open, 720 by 360 by 801, with three marks by an assistant.
+Those are left as they are. agentsEnabled true.
+followAgentActivity on. autoApplyEnabled true. Pending empty.
+The activity bar says 2 assistants. Work continues, as asked.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction,
+removeNotesAndSaved, removeFilesOnMac, removeFromStorage,
+stopWork, everythingAtOnce.
+Cubes from session 1: HARP 4 by 4 by 1957, FREQ GHz, unit K,
+Research 2F9E4262. MIRI 39 by 41 by 769, WAVE um, unit
+MJy/sr, Research AFA80C75. ALMA is not a CADC collection.
+
+Cases
+-----
+C5   PASS  A circle "qa74 cube" on HARP channel 100. The PNG
+            is Downloads/CRL2688_ch101-20261121-085109.png.
+            The plate says CRL2688, JCMT · HARP, channel
+            101/1957, 345.43322 GHz, the file name, and the
+            CADC observation id. The circle and "qa74 cube"
+            are drawn. The legend says K and inferno.
+C6   PASS  open_spectrum from the cube probe: Spec Viewer
+            shows spaxel (1, 1), 1957 points, flux K, axis
+            GHz. With mark m2, "qa74 edge": the mean of 6
+            spaxels, also K and GHz. At 345.43322 GHz the
+            mean is 0.055553 K. The five measured pixels
+            inside the circle average to that; pixel (0, 2)
+            is blank and is left out.
+C-B5 PASS  The circle is centred on voxel (0, 1) with radius
+            1.5, so it crosses the left edge of the 4 by 4
+            cube. The mean sent to Spec Viewer is the pixels
+            inside, as above.
+C7   PASS  Three cube tabs. Index 1 is the HARP file,
+            jcmth20240902_00030_01_reduced001_nit_000.fits,
+            channel 100. Index 2 is the MIRI file,
+            jw01558-o002_t004_miri_ch3-short_s3d.fits,
+            channel 384. switch_cube_tab moved between them.
+            Index 0 is the DRAGONS cube, left as it was.
+C-B1 PARTIAL  HARP is the frequency cube: the figure plate
+            says 345.43322 GHz and K. MIRI is the wavelength
+            cube: the channel strip says 12.5113 µm.
+            No velocity-axis cube and no Stokes cube were
+            among the files already open, so those two were
+            not opened. No broad search was sent.
+C-B2 PARTIAL  On HARP (1957 channels, last index 1956).
+            Channel −1: "channel is at least 0, not -1".
+            Channel 1957: "channel 1957 out of range 0…1956".
+            Channel 1.5: "the arguments are not JSON: give
+            an object of named arguments" (log 868). The
+            view stayed on channel 100. See 76-C-2.
+            76-C-2  S3  C-B2. set_cube_view channel 1.5.
+            Expected a refusal that names the channel.
+            Happened: the call was refused as arguments
+            that are not JSON. Once. The channel did not
+            change.
+C-B3 PARTIAL  open_cube of n4eya1q3q_cal.fits (Research
+            80E1C988): "Invalid FITS: n4eya1q3q_cal.fits is
+            a 2D image (256×256), not a cube" (log 875).
+            The cube tabs were unchanged. No cube of one
+            channel was among the files already open
+            (HARP 1957, MIRI 769, DRAGONS 801), so that
+            half was not run.
+C-B4 SKIPPED  The person's case. The 830 MB DRAGONS cube
+            was already open and was not played or rotated.
+C-B6 PASS  Playback was started on HARP. The channel had
+            moved from 100 to 149, isPlaying true. The view
+            was switched to MIRI, then the HARP tab was
+            closed. MIRI stayed open, isPlaying false,
+            channel 384. No crash.
+
+Clean-up
+--------
+The two qa74 marks on HARP were removed. The HARP tab and
+the MIRI tab were closed. The DRAGONS tab is the one left,
+with its three marks. The figure is
+/Users/szautkin/Downloads/CRL2688_ch101-20261121-085109.png.
+Spec Viewer still has the HARP spaxel and the region mean.
+
+Session 2 is done.

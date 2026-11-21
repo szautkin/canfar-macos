@@ -1,0 +1,108 @@
+QA 76, feature C — Cube Viewer. Session 1: find the cubes,
+then C1–C4. Session 2 is C5–C7 and C-B1–C-B6.
+Session began 2026-11-21 08:35 MST.
+Build: describe_app buildCommit a7c90682+ (uncommitted
+changes). serverVersion 1.4.2. connection.since
+2026-11-21T15:35:34Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, started again
+after an hour idle, allowed 2026-11-21T15:36:47Z.
+Model: Grok 4.7.
+Signed in as szautkin. Started on Landing, then Cube Viewer.
+agentsEnabled true. Idle end 1 hour. followAgentActivity on.
+autoApplyEnabled true. Pending empty. No FITS tab is open.
+Cube Viewer state empty: nothing open.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction,
+removeNotesAndSaved, removeFilesOnMac, removeFromStorage,
+stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink
+file and the VizieR and Sesame mirrors are allowed; ask
+before anything destructive.
+Standing rules, one line each (read again: this build is
+a7c90682+, and this is the feature's first session):
+- headless_jobs_rules: no headless job unless directed; use
+  run_code. None used.
+- storage_rules: VOSpace, not this Mac, under a folder for the
+  person or the chat.
+- cds_vizier_queries: catalogues by vizier_cone_search;
+  observations from CADC. ALMA is not a CADC collection.
+- verbinal_three_tier_data_model: the Mac, VOSpace, and the
+  session are three places; the viewers read this Mac.
+- spectral_line_measurement_pitfalls: weight by ERR; wrap RA.
+  No line fit here.
+- canfar_storage_and_network_facts: quota is 200 GB decimal.
+  Nothing over about 100 MB through the client.
+
+At the start. get_cube_view: state empty. The screen says
+"Open or drop a FITS spectral cube…", with Open Cube… and
+four recent files. unnamed 0. The activity bar says
+"2 assistants".
+Recent cubes, not opened: dragons_FDF_clean_tot_Kgal.car.32bit.fits
+(830 MB, too large), jw01558-o002_t004_miri_ch3-short_s3d.fits
+(20 MB, on this Mac), jw09230-o004_t001_nirspec_g395h-f290lp_s3d.fits
+(169 MB, past the client ceiling), w0q2040at_c0f.fits (10 MB).
+JCMT HARP file still in storage, 558720 bytes:
+Verbinal-Results/research/jcmth20240902_00030_01_reduced001_nit_000.fits.
+Its plane is ivo://cadc.nrc.ca/JCMT?20240902-d3eec369f70959a0c60370326706050e/reduced-345796MHz-1000MHzx2048-1,
+science file 558720 bytes (log 759). Not in Research now.
+ALMA is not a CADC collection, so no ALMA cube.
+
+Stopped at C1: the activity bar says 2 assistants. The other
+one is closed in Settings, AI Agent, Connected Assistants
+before a cube is opened.
+Rechecked 2026-11-21 08:38 MST. The bar still says
+"2 assistants". Activity is idle. get_cube_view state is
+opening, with no cube named. No cube was opened.
+Continued 08:40. The bar still says 2 assistants. A DRAGONS
+cube, 720 by 360 by 801, was already open, with three marks
+by an assistant. Those were left as they were.
+C1   PASS  list_recent_cubes named four files. open_cube of
+            the JCMT HARP file (Research 2F9E4262, 558720
+            bytes): state open, 4 by 4 by 1957. The panel
+            says 4 × 4 × 1957, unit K, and 345.86197 GHz with
+            -57.21 km/s. Header CTYPE3 is FREQ, CUNIT3 GHz,
+            BUNIT K. open_cube of the MIRI s3d (AFA80C75,
+            file already on this Mac, 19941120 bytes): 39 by
+            41 by 769. The panel says JWST · MIRI,
+            39 × 41 × 769, unit MJy/sr, and 12.5113 µm.
+            Header CTYPE3 is WAVE, CUNIT3 um. ALMA is not a
+            CADC collection, so no ALMA cube.
+C2   PARTIAL  On the HARP cube: channel 100, viridis, sqrt, and
+            playback. Playback advanced the channel (100, then
+            141, then 211) and then stopped. autoWindow auto
+            left the window at 0.026–0.101; percentile set it
+            to 0–1. The opacity curve is (0,0), (0.2,0.1),
+            (1,1). The camera is azimuth 90, elevation 15,
+            distance 4, and the view is volume. The picture is
+            that volume on a dark background. autoWindow full
+            then reports windowLo -0.143 and windowHi 1.145.
+            See 76-C-1.
+76-C-1 S3  C2. autoWindow full, then get_cube_view.
+            Expected: windowLo and windowHi are normalized
+            0–1, as set_cube_view describes them. What
+            happened: -0.14314012229442596 and
+            1.1446504592895508, and the same pair again when
+            full was set a second time. Once, on this cube.
+            The volume still drew.
+C3   PARTIAL  Probe of pixel (1, 1), channels 211–215: unit K,
+            axis FREQ in GHz. Channel 211 is 0.06358 K at
+            345.48742 GHz. The inspector says
+            "Spectrum @ (1, 1)". The channel profile has the
+            same axis and unit, and its channel 211 mean is
+            0.05682 K. The profile is the mean of the image,
+            not that pixel's value.
+C4   PASS  Circle "qa74 cube" on channel 211. update_annotation
+            moved it to channel 400. list_cube_annotations shows
+            that channel. select_annotation put the view on
+            channel 400. remove_annotation removed it.
+Clean-up. The qa74 cube mark is gone. The HARP and MIRI tabs
+are closed. The DRAGONS cube that was already open, and its
+three marks, are still open. No figure was exported.
+Downloaded for this session, left in Research:
+  jcmth20240902_00030_01_reduced001_nit_000.fits
+  (2F9E4262-3032-4387-87D7-7F9BDB8CB6F0)
+The activity bar still said 2 assistants at the start of
+the work.
+Session 1 is done.
+

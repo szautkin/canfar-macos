@@ -39,7 +39,8 @@ struct GetCubeViewTool: JSONReadTool {
         let viewMode: String?
         let colormap: String?
         let stretch: String?
-        /// Transfer-window bounds, normalized 0–1 over the cube's data range.
+        /// Transfer-window bounds, normalized: 0 and 1 are the p0.1 and p99.9;
+        /// Full Range goes past them, to the data's min and max (QA 76-C-1).
         let windowLo: Double?
         let windowHi: Double?
         /// Volume-render density multiplier.
@@ -76,7 +77,7 @@ struct GetCubeViewTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_cube_view",
-        description: "Read the 3D Cube Viewer's full state: whether a cube is open, its file name and dimensions (nx, ny spatial pixels; nz channels), the current 0-based channel, view mode (slice|volume), colormap, stretch, transfer window (windowLo/windowHi, normalized 0-1), volume density, max-intensity projection, auto-orbit, channel playback + FPS, background theme, spectral-axis scale, render quality, opacity transfer-function points, and the orbit camera pose (azimuthDeg/elevationDeg/distance). All cube-dependent fields are null when no cube is open. `state` is the document — `empty`, `opening`, `failed` (with `problem`) or `open`. Deprecated, to be deleted: `isOpen` — read `state`.",
+        description: "Read the 3D Cube Viewer's full state: whether a cube is open, its file name and dimensions (nx, ny spatial pixels; nz channels), the current 0-based channel, view mode (slice|volume), colormap, stretch, transfer window (windowLo/windowHi, normalized: 0 and 1 are the cube's p0.1 and p99.9, and Full Range goes past them, to its min and max), volume density, max-intensity projection, auto-orbit, channel playback + FPS, background theme, spectral-axis scale, render quality, opacity transfer-function points, and the orbit camera pose (azimuthDeg/elevationDeg/distance). All cube-dependent fields are null when no cube is open. `state` is the document — `empty`, `opening`, `failed` (with `problem`) or `open`. Deprecated, to be deleted: `isOpen` — read `state`.",
         schema: #"""
         {
           "type": "object",
@@ -188,7 +189,7 @@ struct SetCubeViewTool: AITool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_cube_view",
-        description: "Adjust the 3D Cube Viewer's settings — every control in its side panel. Live-applied; no proposal. All arguments are optional — pass only the fields to change. `channel` is 0-based (0…nz-1, see get_cube_view). `windowLo`/`windowHi` are normalized 0-1 over the cube's data range (lo < hi). `density` scales volume-render opacity. `opacityCurve` replaces the volume transfer function (2-16 [value, alpha] pairs, 0-1, non-decreasing value). `autoWindow` re-derives the window from the data (\"auto\" = the load-time first look, a little below the background to where the brightest percent begins — the panel's Auto; \"percentile\" = p0.1–p99.9; \"full\" = Full Range). Set `reveal` true to also navigate the user's window to the Cube Viewer so they see the change. Fails if no cube is open or a value is out of range. Use set_cube_camera to rotate/zoom the 3D view.",
+        description: "Adjust the 3D Cube Viewer's settings — every control in its side panel. Live-applied; no proposal. All arguments are optional — pass only the fields to change. `channel` is 0-based (0…nz-1, see get_cube_view). `windowLo`/`windowHi` are normalized (lo < hi): 0 is the cube's 0.1st percentile and 1 its 99.9th; Full Range goes below 0 and above 1, to the data's min and max, and any window within those is taken. `density` scales volume-render opacity. `opacityCurve` replaces the volume transfer function (2-16 [value, alpha] pairs, 0-1, non-decreasing value). `autoWindow` re-derives the window from the data (\"auto\" = the load-time first look, a little below the background to where the brightest percent begins — the panel's Auto; \"percentile\" = p0.1–p99.9; \"full\" = Full Range). Set `reveal` true to also navigate the user's window to the Cube Viewer so they see the change. Fails if no cube is open or a value is out of range. Use set_cube_camera to rotate/zoom the 3D view.",
         schema: #"""
         {
           "type": "object",
@@ -213,15 +214,11 @@ struct SetCubeViewTool: AITool {
             },
             "windowLo": {
               "type": "number",
-              "minimum": 0,
-              "maximum": 1,
-              "description": "Lower transfer-window bound, normalized 0-1 over the cube's data range."
+              "description": "Lower transfer-window bound, normalized: 0 is the cube's p0.1, 1 its p99.9; as low as its min (Full Range)."
             },
             "windowHi": {
               "type": "number",
-              "minimum": 0,
-              "maximum": 1,
-              "description": "Upper transfer-window bound, normalized 0-1 over the cube's data range."
+              "description": "Upper transfer-window bound, normalized: 0 is the cube's p0.1, 1 its p99.9; as high as its max (Full Range)."
             },
             "density": {
               "type": "number",

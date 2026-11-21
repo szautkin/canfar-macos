@@ -25,7 +25,13 @@ public enum ArgumentProblem {
         case .valueNotFound(let type, let context):
             return "`\(path(context.codingPath))` must be \(kind(type)), not null"
         case .dataCorrupted(let context):
-            guard !context.codingPath.isEmpty else { return "the arguments are not JSON: give an object of named arguments" }
+            guard !context.codingPath.isEmpty else {
+                // 1.5 for a whole number: "not valid JSON", naming no argument (QA 76-C-2).
+                if let number = unrepresentable(context.underlyingError) {
+                    return "\(number) does not fit the argument it is given for: a whole number takes no fraction (man gives each argument's type)"
+                }
+                return "the arguments are not JSON: give an object of named arguments"
+            }
             // A word an enum does not have: "Cannot initialize Mode from invalid String value foo".
             if context.debugDescription.hasPrefix("Cannot initialize") {
                 return "`\(path(context.codingPath))` is not one of the values it takes (man lists them)"
@@ -34,6 +40,13 @@ public enum ArgumentProblem {
         @unknown default:
             return "\(error)"
         }
+    }
+
+    /// The number in the decoder's "Number 1.5 is not representable in Swift.".
+    static func unrepresentable(_ error: (any Error)?) -> String? {
+        guard let detail = (error as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String,
+              detail.hasPrefix("Number "), detail.hasSuffix(" is not representable in Swift.") else { return nil }
+        return String(detail.dropFirst("Number ".count).dropLast(" is not representable in Swift.".count))
     }
 
     /// `items[0].rating`, as an argument is written.

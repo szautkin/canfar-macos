@@ -78,6 +78,33 @@ final class CubeViewPictureTests: XCTestCase {
         XCTAssertEqual(model.windowHi, model.firstLookWindow.hi)
     }
 
+    /// Full Range is the data's min and max, past 0…1 (the p0.1…p99.9), and what
+    /// get_cube_view reads of it set_cube_view takes back (QA 76-C-1).
+    func testFullRangeIsTheDataAndSetsBack() async throws {
+        let state = AppState()
+        cubeURL = try FITSTestFixtures.writeCube()
+        await state.cubeViewer.open(url: cubeURL)
+        let model = state.cubeViewer
+        let stats = try XCTUnwrap(model.stats)
+        model.autoWindowFullRange()
+        XCTAssertEqual(model.rawWindow.lo, stats.min, accuracy: 1e-3)
+        XCTAssertEqual(model.rawWindow.hi, stats.max, accuracy: 1e-3)
+        XCTAssertLessThanOrEqual(model.windowLo, 0)
+        XCTAssertGreaterThanOrEqual(model.windowHi, 1)
+
+        let full = model.fullRangeWindow
+        let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let set = try XCTUnwrap(state.makeAgentTools().first { $0.name == "set_cube_view" })
+        model.autoWindowPercentile()
+        let back = await set.invoke(arguments: Data(#"{"windowLo":\#(full.lo),"windowHi":\#(full.hi)}"#.utf8), context: context)
+        guard case .data = back else { return XCTFail("the read window is taken back: \(back)") }
+        XCTAssertEqual(model.windowLo, full.lo, accuracy: 1e-6)
+        XCTAssertEqual(model.windowHi, full.hi, accuracy: 1e-6)
+
+        let past = await set.invoke(arguments: Data(#"{"windowLo":\#(min(0, full.lo) - 0.5)}"#.utf8), context: context)
+        XCTAssertTrue("\(past)".contains("lie within"), "\(past)")
+    }
+
     // MARK: - The spectrum as a researcher asks for it (plan 15 V5, QA M13)
 
     func testASpectrumIsBinnedOverTheChannelsAskedFor() throws {

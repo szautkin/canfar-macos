@@ -85,7 +85,6 @@ final class CodeQualityGuardrailTests: XCTestCase {
         "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift": 661,
         "Verbinal/Storage/MCP/VOSpaceWriteTools.swift": 639,
         "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift": 622,
-        "Verbinal/CubeViewer/ViewModels/CubeViewerModel.swift": 621,
     ]
 
     func testFilesKeepToTheirBudget() {

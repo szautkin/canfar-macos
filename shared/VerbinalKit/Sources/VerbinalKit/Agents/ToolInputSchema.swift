@@ -167,8 +167,9 @@ public enum ToolInputSchema {
         return .value(.object(canonical), changed: changed)
     }
 
-    /// Why a whole number is outside the range its schema gives; nil when it
-    /// is inside, has no range, or is not a whole-number argument.
+    /// Why a whole number is outside the range its schema gives, or is not
+    /// whole; nil when it is inside, has no range, or is not a whole-number
+    /// argument.
     static func outOfRange(_ value: JSONValue, schema: JSONValue, at path: String) -> String? {
         guard let object = schema.objectValue, object["type"]?.stringValue == "integer" else { return nil }
         let given: Double
@@ -177,6 +178,8 @@ public enum ToolInputSchema {
         case .double(let number): given = number
         default: return nil
         }
+        // The decoder says 1.5 for a whole number is "not valid JSON", naming no argument (QA 76-C-2).
+        guard given.rounded() == given, abs(given) < 9.2e18 else { return "`\(path)` is a whole number, not \(given)" }
         func bound(_ key: String) -> Double? {
             switch object[key] {
             case .int(let whole)?: Double(whole)

@@ -189,6 +189,10 @@ final class ToolInputSchemaTests: XCTestCase {
         XCTAssertEqual(check(#"{"count":0}"#), .refused("`count` is at least 1, not 0"))
         guard case .accepted = check(#"{"limit":500,"page":0,"top":10,"count":1}"#) else { return XCTFail("its ends are inside") }
         guard case .accepted = check(#"{"radius":180}"#) else { return XCTFail("a measurement's range is its tool's to word") }
+        // QA 76-C-2: set_cube_view channel 1.5 was "the arguments are not JSON".
+        XCTAssertEqual(check(#"{"page":1.5}"#), .refused("`page` is a whole number, not 1.5"))
+        XCTAssertEqual(check(#"{"page":1e30}"#), .refused("`page` is a whole number, not 1e+30"))
+        guard case .accepted = check(#"{"page":2.0}"#) else { return XCTFail("2.0 is whole") }
     }
 
     func testANestedObjectsRequiredKeyIsNamedWhereItIs() {
@@ -227,6 +231,8 @@ final class ArgumentProblemTests: XCTestCase {
         XCTAssertEqual(said(#"{"mode":"fits","items":[{"rating":2},{"rating":"x"}]}"#), "`items[1].rating` must be a whole number")
         XCTAssertEqual(said(#"{"mode":"fits","items":{}}"#), "`items` must be a list")
         XCTAssertEqual(said("{"), "the arguments are not JSON: give an object of named arguments")
+        XCTAssertEqual(said(#"{"mode":"fits","items":[{"rating":1.5}]}"#),
+                       "1.5 does not fit the argument it is given for: a whole number takes no fraction (man gives each argument's type)")
         for json in ["{}", #"{"mode":"volume"}"#, #"{"mode":"fits","items":[{"rating":"x"}]}"#] {
             let words = said(json)
             XCTAssertFalse(words.contains("DecodingError") || words.contains("CodingKeys") || words.contains("Swift."), words)

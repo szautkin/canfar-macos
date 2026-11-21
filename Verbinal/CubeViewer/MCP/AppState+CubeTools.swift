@@ -114,6 +114,13 @@ extension AppState {
                     let lo = args.windowLo.map(Float.init) ?? model.windowLo
                     let hi = args.windowHi.map(Float.init) ?? model.windowHi
                     guard lo < hi else { return "windowLo must be < windowHi" }
+                    // 0 and 1 are the p0.1 and p99.9; Full Range reaches the data's min and max past them.
+                    let full = model.fullRangeWindow
+                    let least = min(0, full.lo), most = max(1, full.hi)
+                    guard lo >= least, hi <= most else {
+                        return String(format: "windowLo and windowHi lie within %.4f…%.4f on this cube, its min and max; 0 and 1 are its p0.1 and p99.9",
+                                      least, most)
+                    }
                     model.windowLo = lo
                     model.windowHi = hi
                 }

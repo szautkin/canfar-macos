@@ -469,55 +469,6 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
         autoOrbitTask = nil
     }
 
-    // MARK: - Window helpers
-
-    /// Raw-value span for mapping the normalized [0,1] window onto data values;
-    /// 1 when stats are absent or the data is flat.
-    private var statsRange: Float {
-        guard let stats else { return 1 }
-        let range = stats.hi - stats.lo
-        return range == 0 ? 1 : range
-    }
-
-    /// Current window expressed in raw data values (for the readout).
-    var rawWindow: (lo: Float, hi: Float) {
-        guard let stats else { return (0, 1) }
-        let r = statsRange
-        return (stats.lo + windowLo * r, stats.lo + windowHi * r)
-    }
-
-    /// Window the full data min…max.
-    func autoWindowFullRange() {
-        guard let stats else { return }
-        let r = statsRange
-        windowLo = (stats.min - stats.lo) / r
-        windowHi = (stats.max - stats.lo) / r
-        requestSliceRender()
-    }
-
-    /// Window the first look (``LinearCut``): black a little below the
-    /// background, white where the brightest percent begins — the load-time
-    /// default and the panel's Auto.
-    func autoWindow() {
-        (windowLo, windowHi) = firstLookWindow
-        requestSliceRender()
-    }
-
-    /// The first look as the normalized window.
-    var firstLookWindow: (lo: Float, hi: Float) {
-        guard let stats else { return (0, 1) }
-        let r = statsRange
-        return ((stats.firstLook.lo - stats.lo) / r, (stats.firstLook.hi - stats.lo) / r)
-    }
-
-    /// Window the robust p0.1…p99.9 percentile range — the range the volume
-    /// is normalised over.
-    func autoWindowPercentile() {
-        windowLo = 0
-        windowHi = 1
-        requestSliceRender()
-    }
-
     // MARK: - Figure metadata (publication legend; deterministic + testable)
 
     /// All the numbers/labels a publication figure plate needs, computed from the
