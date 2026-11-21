@@ -80,6 +80,11 @@ struct Problem: Error, Equatable, Sendable {
             case .tooLarge(let name):
                 self.init(.refused, String(localized: "\(name) is more than 4 GB uncompressed, more than Verbinal opens"), retry: false)
             }
+        // Opening it again reads the same bytes (QA 79 F-B5b): no Try Again.
+        case FITSError.notFITS(let name?):
+            self.init(.refused, String(localized: "\(name) is not a FITS file: it does not begin with SIMPLE, as every FITS file does"), retry: false)
+        case FITSError.cutShort(let name?):
+            self.init(.refused, String(localized: "\(name) is cut short: it ends before its first FITS header does"), retry: false)
         default:
             self.init(.other, error.localizedDescription)
         }

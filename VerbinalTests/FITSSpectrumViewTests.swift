@@ -41,6 +41,19 @@ final class FITSSpectrumViewTests: XCTestCase {
                        "\(url.lastPathComponent) holds one spectrum (1×1×5), not an image: open it in Spec Viewer")
     }
 
+    /// QA 79 F-B5b: a text file named .fits said "No image HDU found", and
+    /// offered to try again.
+    func testATextFileNamedFITSSaysItIsNone() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("qa79-\(UUID().uuidString)-text.fits")
+        try Data("qa79 one sentence".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = FITSViewerModel()
+        await model.open(url: url)
+        XCTAssertEqual(model.document.state.problem?.message,
+                       "\(url.lastPathComponent) is not a FITS file: it does not begin with SIMPLE, as every FITS file does")
+        XCTAssertEqual(model.document.state.problem?.retry, false)
+    }
+
     /// A shape is written as FITS writes it: "1×1×7,742" read as a number (QA 76 F session 3).
     func testAPointingsShapeHasNoThousandsSeparator() async throws {
         let url = try FITSTestFixtures.writeCube(nx: 1, ny: 1, nz: 7742)

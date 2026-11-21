@@ -6549,6 +6549,16 @@
         }
       }
     },
+    "%@ is cut short: it ends before its first FITS header does" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est tronqué : il se termine avant la fin de son premier en-tête FITS"
+          }
+        }
+      }
+    },
     "%@ is gzip-compressed, but its data is damaged or cut short: download it again" : {
       "localizations" : {
         "fr" : {
@@ -6576,6 +6586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ n'est pas un fichier FITS."
+          }
+        }
+      }
+    },
+    "%@ is not a FITS file: it does not begin with SIMPLE, as every FITS file does" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas un fichier FITS : il ne commence pas par SIMPLE, comme tout fichier FITS"
           }
         }
       }

@@ -107,6 +107,25 @@ final class GzipTests: XCTestCase {
         }
     }
 
+    /// A text file named .fits and a FITS file cut short before its first
+    /// header ends were both "No image HDU found" (QA 79 F-B5b).
+    func testAFileThatIsNoFITSOrCutShortIsSaidToBe() throws {
+        XCTAssertThrowsError(try FITSParser.parse(from: Data("qa79 one sentence".utf8), url: URL(fileURLWithPath: "/x/text.fits"))) {
+            XCTAssertEqual($0.localizedDescription, "text.fits is not a FITS file: it does not begin with SIMPLE, as every FITS file does")
+        }
+        let cards = ["SIMPLE  =                    T", "BITPIX  =                   16", "NAXIS   =                    2"]
+            .map { $0.padding(toLength: 80, withPad: " ", startingAt: 0) }.joined()
+        XCTAssertThrowsError(try FITSParser.parse(from: Data(cards.utf8), url: URL(fileURLWithPath: "/x/short.fits"))) {
+            XCTAssertEqual($0.localizedDescription, "short.fits is cut short: it ends before its first FITS header does")
+        }
+        // A block of cards with no END: begun, never ended.
+        let block = Data(cards.padding(toLength: 2880 * 2, withPad: " ", startingAt: 0).utf8)
+        XCTAssertThrowsError(try FITSParser.parse(from: block, url: URL(fileURLWithPath: "/x/short.fits"))) {
+            XCTAssertEqual($0.localizedDescription, "short.fits is cut short: it ends before its first FITS header does")
+        }
+        XCTAssertNoThrow(try FITSParser.parse(from: try fixture().fits), "a FITS file is read")
+    }
+
     /// Bytes handed to the parser still compressed are refused: its HDUs'
     /// offsets would be into bytes their reader does not hold.
     func testTheParserIsHandedNoGzip() throws {

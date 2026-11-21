@@ -24,6 +24,8 @@ public enum FITSParser {
     /// so a gzip is never uncompressed here, out of its reader's sight.
     public static func parse(from data: Data, url: URL? = nil) throws -> FITSFile {
         if Gzip.holds(data) { throw FITSError.gzipCompressed(name: url?.lastPathComponent) }
+        // A text file named .fits, and a FITS file cut short, were "No image HDU found" (QA 79 F-B5b).
+        guard data.starts(with: Data("SIMPLE".utf8)) else { throw FITSError.notFITS(name: url?.lastPathComponent) }
         let fileURL = url ?? URL(fileURLWithPath: "/unknown.fits")
         var offset = 0
         var hdus: [FITSHDUnit] = []
@@ -113,6 +115,8 @@ public enum FITSParser {
             hduIndex += 1
         }
 
+        // Every FITS file has a primary header: none read is a file that ends before it does.
+        if hdus.isEmpty { throw FITSError.cutShort(name: url?.lastPathComponent) }
         return FITSFile(url: fileURL, hdus: hdus)
     }
 

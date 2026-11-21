@@ -137,6 +137,10 @@ public enum FITSError: LocalizedError {
     /// Bytes still gzip-compressed, handed to a reader: read through
     /// `Gzip.mapped`, which uncompresses them first.
     case gzipCompressed(name: String?)
+    /// It does not begin as every FITS file does, with `SIMPLE`.
+    case notFITS(name: String?)
+    /// It begins as FITS, and ends before its first header does.
+    case cutShort(name: String?)
 
     public var errorDescription: String? {
         switch self {
@@ -144,6 +148,8 @@ public enum FITSError: LocalizedError {
         case .unsupportedBitpix(let bp): return "Unsupported BITPIX: \(bp)"
         case .noImageHDU: return "No image HDU found"
         case .gzipCompressed(let name): return "\(name ?? "The file") was read still gzip-compressed"
+        case .notFITS(let name): return "\(name ?? "The file") is not a FITS file: it does not begin with SIMPLE, as every FITS file does"
+        case .cutShort(let name): return "\(name ?? "The file") is cut short: it ends before its first FITS header does"
         }
     }
 }
