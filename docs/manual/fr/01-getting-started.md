@@ -120,9 +120,11 @@ Appuyez sur ⌘B, ou cliquez sur son bouton dans la barre d’outils, pour voir 
 
 - Il s’ouvre sur votre dossier **Downloads** (Téléchargements), où Verbinal enregistre ce que vous
   téléchargez. La flèche à côté du nom du dossier remonte au dossier parent.
-- **Filtrer…** restreint la liste par nom. Le bouton en haut à droite n’affiche que les fichiers que
-  Verbinal ouvre : FITS (`.fits`, `.fit`, `.fts`, `.fz` et `.fits.gz`), calepins (`.ipynb`), Python (`.py`) et
-  Markdown (`.md`).
+- **Filtrer…** restreint la liste par nom. Le bouton rond en haut à droite du panneau, à côté du nom du
+  dossier, est **Afficher seulement les fichiers pris en charge** : bleu quand il est actif, comme à
+  l’ouverture du panneau. Il n’affiche que les fichiers que Verbinal ouvre : FITS (`.fits`, `.fit`,
+  `.fts`, `.fz` et `.fits.gz`), calepins (`.ipynb`), Python (`.py`) et Markdown (`.md`). Cliquez-le pour
+  voir tous les fichiers.
 - Cliquez sur un dossier pour l’ouvrir, et sur un fichier FITS pour l’ouvrir dans la Visionneuse FITS.
   Un fichier à trois axes demande d’abord s’il faut l’ouvrir comme image ou comme cube. Les autres
   fichiers s’ouvrent dans leur app Mac habituelle.

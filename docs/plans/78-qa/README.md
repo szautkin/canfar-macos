@@ -22,7 +22,8 @@ QA 77 is closed: what it left is here. QA 76 keeps its cases not yet run.
 
 Run them in this order: A reads the standing rules, and T makes the `.fits.gz` that F opens.
 
-**Done, 2026-11-21:** A, T and F, every case PASS, no findings. **Left:** F5, the person's.
+**Done, 2026-11-21:** A, T and F, every case PASS, no findings. **Closed:** F5, the person's, is F-B13 in
+[QA 79](../79-qa/README.md).
 
 ## Before the first session (the person)
 
