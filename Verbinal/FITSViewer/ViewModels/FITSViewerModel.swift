@@ -181,7 +181,9 @@ final class FITSViewerModel: Identifiable {
             // the Cube Viewer says it so (handout 75).
             let h = firstImageHDU.header
             if h.naxis1 == 1, h.naxis2 == 1, h.int("NAXIS3") > 1 {
-                throw Problem(.other, String(localized: "\(url.lastPathComponent) holds one spectrum (1×1×\(h.int("NAXIS3"))), not an image: open it in Spec Viewer"))
+                // The shape as text: a number would be grouped, "1×1×7,742" (QA 76 F session 3).
+                let shape = "1×1×\(h.int("NAXIS3"))"
+                throw Problem(.other, String(localized: "\(url.lastPathComponent) holds one spectrum (\(shape)), not an image: open it in Spec Viewer"))
             }
             document.send(.stage(Self.readingStage(of: firstImageHDU)))
             let image = try await Task.detached { try LoadedImage(data: data, hdu: firstImageHDU) }.value

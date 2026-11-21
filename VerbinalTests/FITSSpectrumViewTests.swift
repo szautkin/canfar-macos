@@ -41,6 +41,16 @@ final class FITSSpectrumViewTests: XCTestCase {
                        "\(url.lastPathComponent) holds one spectrum (1×1×5), not an image: open it in Spec Viewer")
     }
 
+    /// A shape is written as FITS writes it: "1×1×7,742" read as a number (QA 76 F session 3).
+    func testAPointingsShapeHasNoThousandsSeparator() async throws {
+        let url = try FITSTestFixtures.writeCube(nx: 1, ny: 1, nz: 7742)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = FITSViewerModel()
+        await model.open(url: url)
+        XCTAssertEqual(model.document.state.problem?.message,
+                       "\(url.lastPathComponent) holds one spectrum (1×1×7742), not an image: open it in Spec Viewer")
+    }
+
     func testTheToolGivesTheSpectrumAsPlotted() async throws {
         let url = try FITSTestFixtures.writeSpectrumTable()
         defer { try? FileManager.default.removeItem(at: url) }

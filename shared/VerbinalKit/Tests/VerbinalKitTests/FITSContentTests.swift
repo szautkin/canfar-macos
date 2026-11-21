@@ -34,6 +34,22 @@ final class FITSContentTests: XCTestCase {
         XCTAssertEqual(try content(empty), .nothing)
     }
 
+    /// A refusal to show an HDU as an image says what it is instead (QA 76-F-2:
+    /// "HDU 1 is not an image HDU" of an _x1d's table).
+    func testAnHDUSaysWhatItHolds() {
+        func hdu(_ cards: [(String, String)]) -> FITSHDUnit {
+            var header = FITSHeader()
+            for (key, value) in cards { header.add(FITSCard(keyword: key, value: value, comment: "")) }
+            return FITSHDUnit(id: 1, header: header, dataOffset: 0, dataLength: 0, wcs: nil)
+        }
+        let table = [("NAXIS", "2"), ("NAXIS1", "24"), ("NAXIS2", "2")]
+        XCTAssertEqual(hdu([("XTENSION", "'BINTABLE'"), ("EXTNAME", "'SCI     '")] + table).whatItHolds, "a binary table (SCI)")
+        XCTAssertEqual(hdu([("XTENSION", "'TABLE   '")] + table).whatItHolds, "an ASCII table")
+        XCTAssertEqual(hdu([("XTENSION", "'IMAGE   '"), ("EXTNAME", "'ERR'")] + table).whatItHolds, "an image (ERR)")
+        XCTAssertEqual(hdu([("SIMPLE", "T"), ("NAXIS", "1"), ("NAXIS1", "2000")]).whatItHolds, "one row of 2000 values")
+        XCTAssertEqual(hdu([("SIMPLE", "T"), ("NAXIS", "0")]).whatItHolds, "a header with no data")
+    }
+
     /// Recognised from the header is what is read from the data: never a
     /// file sent to Spec Viewer that holds no spectrum, or the reverse.
     func testRecognisingAgreesWithReading() throws {

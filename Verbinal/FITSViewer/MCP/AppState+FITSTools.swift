@@ -409,8 +409,10 @@ extension AppState {
                 guard file.hdus.indices.contains(index) else {
                     return (nil, "hduIndex \(index) out of range 0…\(file.hdus.count - 1)")
                 }
-                guard file.hdus[index].isImage else {
-                    return (nil, "HDU \(index) is not an image HDU")
+                let hdu = file.hdus[index]
+                guard hdu.isImage else {
+                    let reader = hdu.isBinaryTable ? ": get_fits_spectrum reads its columns" : ""
+                    return (nil, "HDU \(index) is \(hdu.whatItHolds), not an image\(reader)")
                 }
                 return (tab, nil)
             }
@@ -596,14 +598,18 @@ extension AppState {
         return SearchAtCrosshairTool(run: { [weak self] in
             guard let self else { return .rejected("App state unavailable") }
             return await MainActor.run {
+                if let tab = self.fitsTabHost.activeTab, tab.isLoaded, tab.table == nil, tab.wcs == nil {
+                    return .rejected("This image has no WCS, so no point of it has a sky position to search at")
+                }
                 guard let tab = self.fitsTabHost.activeTab,
                       let ra = tab.crosshairRADeg, let dec = tab.crosshairDecDeg else {
                     return .rejected("No crosshair with sky coordinates — place one with fits_goto_coordinate")
                 }
                 self.dispatch(.searchCoordinates(ra: ra, dec: dec))
+                // It fills Search's form; the person, or search_observations, searches (76-F-1).
                 activity.append(.live(
                     kind: "search_at_crosshair",
-                    summary: String(format: "Searching at crosshair (%.4f°, %+0.4f°)", ra, dec),
+                    summary: String(format: "Search's target set to the crosshair (%.4f°, %+0.4f°)", ra, dec),
                     origin: .external(clientID: "search_at_crosshair")))
                 return .applied(raDeg: ra, decDeg: dec)
             }

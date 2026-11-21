@@ -56,7 +56,21 @@ public struct FITSHDUnit: Sendable, Identifiable {
         return xtension.hasPrefix("BINTABLE") || xtension.hasPrefix("TABLE")
     }
 
+    public var isBinaryTable: Bool { (header.string("XTENSION") ?? "").hasPrefix("BINTABLE") }
+
     public var isImage: Bool { !isTable && header.naxis >= 2 && header.naxis1 > 0 && header.naxis2 > 0 }
+
+    /// What this HDU holds, with its name: "a binary table (SCI)". "Not an
+    /// image HDU" left a table unnamed (QA 76-F-2).
+    public var whatItHolds: String {
+        let name = header.string("EXTNAME").map { " (\($0))" } ?? ""
+        if isBinaryTable { return "a binary table\(name)" }
+        if isTable { return "an ASCII table\(name)" }
+        if isImage { return "an image\(name)" }
+        if header.naxis == 1 { return "one row of \(header.naxis1) values\(name)" }
+        return "a header with no data\(name)"
+    }
+
     public var label: String {
         if isTable { return "HDU \(id) [table\(header.string("EXTNAME").map { " \($0)" } ?? "")]" }
         return "HDU \(id)\(isImage ? " [\(header.naxis1)×\(header.naxis2)]" : "")"

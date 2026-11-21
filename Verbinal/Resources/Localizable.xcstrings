@@ -237,12 +237,12 @@
         }
       }
     },
-    "%@ holds one spectrum (1×1×%lld), not an image: open it in Spec Viewer" : {
+    "%@ holds one spectrum (%@), not an image: open it in Spec Viewer" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ contient un seul spectre (1×1×%2$lld), pas une image : ouvrez-le dans la Visionneuse Spec"
+            "value" : "%1$@ contient un seul spectre (%2$@), pas une image : ouvrez-le dans la Visionneuse Spec"
           }
         }
       }

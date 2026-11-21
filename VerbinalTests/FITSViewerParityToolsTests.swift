@@ -81,6 +81,33 @@ final class FITSViewerParityToolsTests: XCTestCase {
         guard case .failed = bad else { return XCTFail("expected .failed, got \(bad)") }
     }
 
+    /// The app's own tools on an image with no WCS and a table beside it: each
+    /// refusal says what is there (QA 76-F-2; F-B1b).
+    @MainActor
+    func testAToolSaysATableIsATableAndAnImageHasNoWCS() async throws {
+        let state = AppState()
+        let tab = state.fitsTabHost.addTab()
+        FITSTestFixtures.loadRamp(into: tab, path: "/tmp/nowcs.fits")
+        var table = FITSHeader()
+        for (key, value) in [("XTENSION", "'BINTABLE'"), ("NAXIS", "2"), ("NAXIS1", "24"), ("NAXIS2", "2"), ("EXTNAME", "'SCI'")] {
+            table.add(FITSCard(keyword: key, value: value, comment: ""))
+        }
+        let image = try XCTUnwrap(tab.file?.hdus.first)
+        tab.file = FITSFile(url: URL(fileURLWithPath: "/tmp/nowcs.fits"),
+                            hdus: [image, FITSHDUnit(id: 1, header: table, dataOffset: 0, dataLength: 48, wcs: nil)])
+        let tools = state.makeAgentTools()
+
+        let select = try XCTUnwrap(tools.first { $0.name == "select_hdu" })
+        let refused = await select.invoke(arguments: argsData(["hduIndex": 1]), context: ctx())
+        guard case .failed(let why) = refused else { return XCTFail("expected .failed, got \(refused)") }
+        XCTAssertTrue("\(why)".contains("HDU 1 is a binary table (SCI), not an image: get_fits_spectrum reads its columns"), "\(why)")
+
+        let search = try XCTUnwrap(tools.first { $0.name == "search_at_crosshair" })
+        let noSky = await search.invoke(arguments: Data("{}".utf8), context: ctx())
+        guard case .failed(let reason) = noSky else { return XCTFail("expected .failed, got \(noSky)") }
+        XCTAssertTrue("\(reason)".contains("This image has no WCS"), "\(reason)")
+    }
+
     // MARK: - fits_auto_cut
 
     func testAutoCutDistinguishesNoImageFromApplied() async throws {

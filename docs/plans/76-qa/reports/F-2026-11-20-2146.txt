@@ -1,0 +1,116 @@
+QA 76, feature F — FITS Viewer. Session 3: F11b, F-B1b,
+then F-B4–F-B12.
+Sessions 1 and 2 are F-2026-11-20-2110.txt and
+F-2026-11-20-2117.txt. F1–F12, F-B1, F-B2 and F-B3 are
+not run again.
+Session began 2026-11-20 21:46 MST.
+Build: describe_app buildCommit a7c90682 (no +). serverVersion
+1.4.2. connection.since 2026-11-21T04:46:10Z, bridge 1.4.2.
+The previous F session's build was 81731938. Standing rules
+were read again on this build.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already started,
+allowed 2026-11-21T03:35:09Z. Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true. Idle end
+1 hour. followAgentActivity on. autoApplyEnabled true.
+Pending empty. No FITS tab is open.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction,
+removeNotesAndSaved, removeFilesOnMac, removeFromStorage,
+stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink
+file and the VizieR and Sesame mirrors are allowed; ask
+before anything destructive.
+Standing rules, one line each:
+- headless_jobs_rules: no headless job unless directed; use
+  run_code. None used.
+- storage_rules: VOSpace, not this Mac, under a folder for the
+  person or the chat.
+- cds_vizier_queries: catalogues by vizier_cone_search;
+  observations from CADC. ALMA is not a CADC collection.
+- verbinal_three_tier_data_model: the Mac, VOSpace, and the
+  session are three places; the viewers read this Mac.
+- spectral_line_measurement_pitfalls: weight by ERR; wrap RA;
+  scale a fit; subtract a mosaic pedestal. No line fit here.
+- canfar_storage_and_network_facts: quota is 200 GB decimal.
+  Nothing over about 100 MB through the client.
+Files for this session: JCMT 16293 pointings
+jcmth20070712_00018_01_reduced001_obs_000.fits (308160 bytes,
+Research 10270473) and
+jcmth20260506_00030_01_reduced001_obs_000.fits (342720 bytes,
+Research 45D5472D), both 1x1xN. 1096224f.fits.fz (12.6 MB)
+for F-B5. MegaPrime stays with the person.
+
+Cases
+-----
+F11b PASS  open_local_file of
+            jcmth20070712_00018_01_reduced001_obs_000.fits, no
+            viewer, refused (log 546): "holds one spectrum
+            (1×1×7,742), not an image: open it in Spec Viewer".
+            No tab opened.
+F-B1b SKIPPED  No calibration frame with no RA or DEC.
+            Research text "bias" is empty. The only "flat" is
+            CFHT 1094760, "Polarized Flat Q", a tar Verbinal
+            will not open from its path (270BC557). A TAP query
+            for a DAO calibration science file under 2 MB did
+            not answer: the archive timed out at 120 s
+            (URLError -1001, log 554). Verbinal did not ask it
+            again. Downloads has no file whose name is a bias,
+            a flat, or a dark.
+F-B4 SKIPPED  MegaPrime is 340–400 MB. The person has not
+            said yes.
+F-B5 PARTIAL  1096224f.fits.fz opened (log 568, 3.7 s):
+            state open, HDU 1, 2080 by 4640.
+            Downloads (454 names) and Research have no
+            .fits.gz, no text file named .fits, and no
+            truncated FITS, so those three were not opened.
+F-B6 PARTIAL  On 1096224f.fits.fz, select_hdu -1 is refused:
+            "hduIndex is at least 0, not -1" (log 570). The file
+            has HDUs 0 and 1; select_hdu 2 is refused: "hduIndex
+            2 out of range [0, 1]" (log 572). The x1d's HDU 1 is
+            a BINTABLE named SCI. select_hdu 1 is refused: "HDU 1
+            is not an image HDU" (log 578). It does not say the
+            word table.
+F-B7 PASS  On 1096224f.fits.fz, probe (5000, 0) is refused:
+            "pixel (5000, 0) outside 2080×4640" (log 581).
+            fits_goto_coordinate of (0, 0) said that point
+            falls 97111 px left of and 111387 px above the
+            image, and the view was not moved. Nothing crashed.
+F-B9 PASS  Twenty FITS tabs opened. start_blink of the two
+            NICMOS tabs (2 and 3) applied, aligned on the sky.
+            close_tab of tab 3, one of those two, applied.
+            set_blink then said no blink session is running
+            (log 606): the blink stopped. export_fits_figure of
+            the NICMOS image wrote
+            Downloads/M31-20261120-220108.png, and
+            switch_fits_tab to index 6 applied in the same
+            moment. The viewer stayed open, on
+            ib1cb5zlq_raw.fits. Nineteen tabs remain.
+F-B10 PASS  A circle on ib1cb5zlq_raw.fits HDU 1 carries
+            1,000 characters, starting qa74X and ending END!!.
+            Its DS9 region is fk5
+            circle(300.1812,22.70626,1.8") with that text kept
+            whole. A circle on the WFPC2 cutout that crosses
+            RA 0 is at RA 0, Dec 0. Its DS9 region is
+            circle(0,0,3.6"), and 0.001 degrees is 3.6 arcsec.
+            Both region files start with the DS9 4.1 header
+            and an fk5 line.
+F-B11 PASS  verbinal-qa-74/fb11-a/qa74-same.fits is the DAO
+            file, 11520 bytes, and opened 2000 by 2.
+            verbinal-qa-74/fb11-b/qa74-same.fits is cutout.fits,
+            43200 bytes, and opened 82 by 82. The temp paths
+            differ. Two circles, "qa74 one", are on fb11-b.
+            fb11-a lists no marks.
+F-B8 SKIPPED  The person drags the sliders.
+F-B12 SKIPPED  The person deletes an open file in the Finder.
+
+Clean-up. Marks removed: the 1,000-character circle, the RA 0
+circle, and both circles on fb11-b. No bookmark was made.
+FITS tabs opened this session are closed.
+Figure, left in Downloads:
+  M31-20261120-220108.png
+Storage left in place:
+  verbinal-qa-74/fb11-a/qa74-same.fits
+  verbinal-qa-74/fb11-b/qa74-same.fits
+
+Session 3 is done.
