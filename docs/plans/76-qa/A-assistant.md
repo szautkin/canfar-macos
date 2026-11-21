@@ -27,15 +27,13 @@ happened.
 - **Open:** why a held read held the deadlines too. If Verbinal stops answering again, the person runs, in
   Terminal, while it is held: `sample Verbinal 10 -file ~/Desktop/verbinal-held.txt`. It lists what every
   thread was doing.
-- **Left:** A-B11, A8's pause, the clean-up, and one call to check 76-A-1. **(person):** A10, A-B6, A-B7,
-  A-B8.
+- **Left:** A8's pause, the clean-up. **(person):** A10, A-B6, A-B7, A-B8.
+- **Moved to [QA 77 A](../77-qa/A-assistant.md):** the checks of 76-A-1 and 76-A-3 (A-B11).
 
 ## Cases
 
 | # | Steps | PASS if |
 |---|---|---|
-| 76-A-1 | `point_at_ui` `{"target":"qa74-no-such-control"}`. | `pointed: false`, and the message names `list_ui_targets`. |
-| A-B11 | `navigate_to` storage; `list_ui_targets`, three times, a few seconds apart; then `open_ui` a Storage row's right-click menu, and `list_ui_targets` at once. | Each answers within 5 s. Any `slowRead` in an answer: copy it whole into the report, as a finding with its screen; it names what held the read. The right-click menu is refused as the person's, and the tools keep working. If a call does not answer, stop (rule 11). |
 | A8 | The pause: tell the person, who presses **Sync Now** in Settings ▸ Storage; within 20 s, `list_activity`, `pause_activity` its `id`, `list_activity`, `resume_activity`. | Paused, "Paused by your assistant", then it goes on from where it stopped. If the sync ends before you can pause it, write what you saw: A8 is PASS on the rest, and pausing was checked live in plan 40. Once only. |
 | A10 | **(person)** Connected Assistants ▸ Close your bridge, then reconnect. The person quits Verbinal; call `get_current_view`; they open it. They set the idle end to 15 minutes; wait 16; call anything. | Waiting calls are answered with why and the bridge exits; "Verbinal is not running", then the tools come back by themselves; `sessionRequired`, saying why. The idle setting put back. |
 | A-B6 | **(person)** A second client connects and starts its own session. Each proposes something; each tries to withdraw the other's; the person closes one. | Two sessions in Connected Assistants; neither withdraws the other's proposal; closing one leaves the other working. |

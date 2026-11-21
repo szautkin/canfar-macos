@@ -23,7 +23,8 @@ is done to them; that cutouts are right.
     "Remove from This Mac". A copy now never removes: it is refused, there being nothing to copy.
 - **Why R6 and R-B5 have not run:** Results copies every download to storage within seconds, so no file
   stays on this Mac only. They run together, with Results off for a few minutes (the person).
-- **Left, one session:** the two fixes' checks, R2, R6 and R-B5 with Results off, R8 if the person says
+- **Moved to [QA 77 R](../77-qa/R-research.md):** the two fixes' checks.
+- **Left, one session:** R2, R6 and R-B5 with Results off, R8 if the person says
   yes, the clean-up. **(person):** R-B2's 50,000 characters and the Tags field; R-B6; R-B9.
 
 ## Before you start

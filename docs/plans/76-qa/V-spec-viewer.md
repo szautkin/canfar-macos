@@ -33,7 +33,8 @@ what is exported is what is shown.
   temporary files; the file itself never changes. `find_spectrum_files` reads a gzip's headers from its
   start. A damaged one says "… is gzip-compressed, but its data is damaged or cut short: download it
   again". (`6d8d2202` had only said a gzip was one.)
-- **Session 3:** V2b, then V6–V8 and V-B1–V-B4. **Session 4:** V-B5–V-B10. The person's V7 sheet and V9
+- **Moved to [QA 77 V](../77-qa/V-spec-viewer.md):** the check of 76-V-1 (V2b).
+- **Session 3:** V6–V8 and V-B1–V-B4. **Session 4:** V-B5–V-B10. The person's V7 sheet and V9
   whenever they are there.
 - Left open by session 2: `qa74-v1.csv` (vacuum and nm, said by the assistant) and the July 2007 JCMT
   spectrum, with the radio list at z 0.05, Hanning and a band. Close them in clean-up.
@@ -55,7 +56,6 @@ string), opened with `open_vospace_file` `viewer: "spec"`.
 | V3 | A file that does not say its medium or units: `set_spectrum_facts`. | The fact said, by the assistant; the plot moves as the manual says. |
 | V4 | `set_spec_view` `spectralUnit` Å, nm, µm, Hz, GHz, then a velocity axis from `velocityAxes` (radio and optical, LSRK); `fluxUnit`; `range`; `fluxRange` and `autoFlux`; `band`; `smooth`; `showUncertainty`. | Each shows; `get_spectrum`'s values agree with the unit. |
 | V5 | `list_line_lists`; a line list on; a redshift. | Lines where the list says, moved by (1 + z). |
-| V2b | **Session 3.** `open_spectrum` `path` `~/Downloads/1941103i.fits` (session 1 downloaded it); `get_spec_view`. Then `open_local_file` the same path, and `open_local_file` `~/Downloads/1525350i.fits` beside it. Then `find_spectrum_files` on `ivo://cadc.nrc.ca/CFHT?1941103/1941103i`. | Spec Viewer opens it: four choices (Normalized, UnNormalized, both with no autowave correction), 213,758 points in 37 orders, 369.3–1048 nm, air and nm taken, heliocentric −9.577 km/s already corrected. The FITS Viewer opens it as it opens `1525350i.fits`. `find_spectrum_files` lists `1941103i.fits` as a spectrum. |
 | V6 | `annotate_spectrum` `qa74 line`; `list_spectrum_annotations`; `select_annotation` `viewer: "spec"`; `remove_annotation`. | Shown, listed, picked out, gone. |
 | V7 | `export_spectrum` data CSV and ECSV, then the figure (ask); open the CSV and ECSV again in Spec Viewer. **(person)** The Export sheet, zoomed in, with a band, close labelled marks and a line list on. | The same values from both files. The sheet starts on View on screen; its preview is the zoom, flux too, the band in the legend, every label written. |
 | V8 | `get_spec_image` (`maxPixels` 768); `close_spectrum`. | The picture; the source gone. |

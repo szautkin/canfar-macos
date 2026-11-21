@@ -25,7 +25,8 @@ own values; that playback and tabs never leave it stuck.
 - **Fixed in `81010463`:** what 0 and 1 are, in both tools, and
   `set_cube_view` takes any window from the data's min to its max; a fraction for a whole number names
   the argument: "`channel` is a whole number, not 1.5".
-- **Session 3, about 30 minutes:** C2b, C-B2b, then the cubes C-B1 and C-B3 did not have.
+- **Session 3, about 25 minutes:** the cubes C-B1 and C-B3 did not have (C-B1b, C-B3b).
+- **Moved to [QA 77 C](../77-qa/C-cube-viewer.md):** the checks of 76-C-1 and 76-C-2 (C2b, C-B2b).
 
 ## Before you start
 
@@ -50,8 +51,6 @@ single spectrum. List what you found, with sizes, in the report.
 | C-B3 | A cube of one channel; a 2D image by `open_cube`. | Said, not a crash. |
 | C-B5 | A region mark across the cube's edge; its mean spectrum. | The mean of the pixels inside, said. |
 | C-B6 | Playback, then `switch_cube_tab`, then close the playing cube. | Playback stops; no crash. |
-| C2b | **Session 3.** `set_cube_view` `autoWindow` full; `get_cube_view`; `autoWindow` percentile; then `set_cube_view` with the `windowLo` and `windowHi` read; then `windowLo` 1 below the one read. | The read window is taken back, past 0–1; the last refused, naming this cube's range. |
-| C-B2b | **Session 3.** `set_cube_view` channel 1.5. | Refused: "`channel` is a whole number, not 1.5". |
 | C-B1b | **Session 3.** Find on CADC, two tries each, under 100 MB, and list them: a velocity cube (`CTYPE3` `VELO-LSR` or `VRAD`), as a `download_cutout` of 0.1° from a CGPS or VGPS HI cube (the whole cubes are far over 100 MB); a cube with a Stokes axis (VLASS Quick Look images have one, with one frequency). `open_cube` each. | Each opens on its spectral axis, the unit said; the Stokes axis said or refused, saying why. None found: SKIPPED, saying which were tried. |
 | C-B3b | **Session 3.** A cube of one channel: the VLASS image above, or a JCMT SCUBA-2 reduced map (`NAXIS3` 1). `open_cube`. | Said, not a crash. |
 | C-B4 | **(person)** The largest cube CADC offers that downloads in a few minutes: open, play, rotate the volume. | Opens with progress; memory steady; no freeze. |

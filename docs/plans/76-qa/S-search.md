@@ -32,7 +32,8 @@ the form, the editor and the tools say about it agree.
     `set_search_form`.
   - A page past the last says so in `note`.
   - `validate_adql_query` with no `adql` checks the ADQL editor's text.
-- **Session 2:** the checks below (S2b, S4b, S6b, S8b), then S10–S12, then the Break it rows as time allows.
+- **Moved to [QA 77 S](../77-qa/S-search.md):** the checks of `f01848ca` (S2b, S4b, S8b).
+- **Session 2:** S6b, then S10–S12, then the Break it rows as time allows.
   **(person):** S-B3's typed cone, S-B10, S-B11.
 
 ## Cases
@@ -47,10 +48,7 @@ the form, the editor and the tools say about it agree.
 | S7 | `quick_search` a cell's value. | A new search on it. |
 | S8 | `select_search_tab` `adql`; `set_adql_editor` `generateFromForm`; `validate_adql_query`; `execute_adql_query`; `describe_tap_schema` the observation table. | The form's ADQL; valid; rows; the columns, types and joins. |
 | S9 | `check_catalogue_mirrors`. | Each mirror's state, as Settings ▸ Endpoints shows it. |
-| S2b | **Session 2.** `set_search_form` target `SN 2023ixf`, `searchRadius` 0.02, collections `JWST`; then bands `Infrared`; `get_search_form`. Then target `NGC 1275 5'`, `searchRadius` 0, and `get_search_form` again. | JWST stays ticked after the band. `generatedADQL` has `CIRCLE(… 0.02)` and the JWST test, then `CIRCLE(… 0.0833…)`, 5′, around NGC 1275. |
-| S4b | **Session 2.** On a result of one page: `set_results_view` `page` 1. | `currentPage` 0, and `note` says page 1 is past the last. |
 | S6b | **Session 2.** S6's query with a cone, which the archive answers quickly: `search_observations` `adql` `SELECT TOP 1 Plane.publisherID FROM caom2.Plane AS Plane JOIN caom2.Observation AS Observation ON Plane.obsID = Observation.obsID WHERE Observation.collection = 'SDSS' AND INTERSECTS(CIRCLE('ICRS', 202.4696, 47.1952, 0.1), Plane.position_bounds) = 1` (M51); then `get_data_links` of its row. No row: the same around M101 (210.8024, 54.3488); then SKIPPED. | `atCADC: false` and sdss.org's link; no CADC URL built by hand. |
-| S8b | **Session 2.** After `generateFromForm`: `validate_adql_query` with no arguments. | `editor: true`, and the editor's query checked. |
 | S10 | `list_recent_searches`; `load_recent_search`; `rename_recent_search` to `qa74-recent`; `save_query` `qa74-query`; `list_saved_queries`; `get_saved_query`; `update_saved_query`; `run_saved_query`; `load_saved_search`. | Each does what it says; the names show on screen. |
 | S11 | `export_search_results` CSV, then VOTable (ask where). Verbinal's tools only (rule 3): read the rows written from each answer. | Files in Downloads, each with as many rows as the results. |
 | S12 | `cancel_search` during a wide search; `reset_search_form`; `refresh_data_train`. | Stopped, said `cancelled`; the form empty; the data train reloaded. |

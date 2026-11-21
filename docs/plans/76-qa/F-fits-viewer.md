@@ -34,8 +34,10 @@ WCS defines them, marks and figures where they belong.
 - **gzip FITS opens since `f974c4e5`**, by the person's word: a `.fits.gz`, or a gzip under a `.fits` name,
   as CADC keeps ESPaDOnS `1941103i.fits` (QA 76 V2; V2b checks that one). `open_local_file` had said a
   `.fits.gz` "is not a FITS file".
-- **Session 4, about 25 minutes:** F-B6's table again, F11b's shape, F-B5's text file and short header,
-  F-B5c's `.fits.gz`. Then F is done but for the person's cases.
+- **Session 4, about 10 minutes:** F-B5b's text file and short header. Then F is done but for the person's
+  cases.
+- **Moved to [QA 77 F](../77-qa/F-fits-viewer.md):** the checks of F-B6's table, F11b's shape, Search Here's
+  line and gzip FITS (F-B5c).
 
 ## Before you start
 
@@ -70,13 +72,12 @@ them in the report:
 | F-B1 | The image with no WCS: `fits_goto_coordinate`, `search_at_crosshair`, `get_fits_wcs`. | Each says there is no WCS; nothing crashes. |
 | F-B2 | The SIP image: probe its four corners; compare with `get_observation_caom2`'s footprint. | The corners fall inside the footprint. |
 | F-B3 | Images with NaNs, all zeros, negative values, `BZERO 32768`, `BSCALE` not 1: probe each. | Each displays; the probe gives BSCALE × raw + BZERO. |
-| F11b | `open_local_file` one of the JCMT 16293 files (1 × 1 × N), no viewer. **Session 4:** again, the 7742 one. | Refused: `<file> holds one spectrum (1×1×N), not an image: open it in Spec Viewer`, N written with no comma: 1×1×7742. |
+| F11b | `open_local_file` one of the JCMT 16293 files (1 × 1 × N), no viewer. | Refused: `<file> holds one spectrum (1×1×N), not an image: open it in Spec Viewer`, N written with no comma: 1×1×7742. |
 | F-B1b | A file with no RA or DEC at all: a calibration frame (a bias or flat) under 100 MB; at most three tries. `fits_goto_coordinate`, `search_at_crosshair`, `get_fits_wcs`. | Each says there is no WCS; nothing crashes. None found: SKIPPED, saying which were tried. |
 | F-B4 | **(person's yes)** The MegaPrime file: open; `select_hdu` each. | Opens within a minute, with progress; memory steady (the person watches). |
 | F-B5 | `.fz` file; a text file named `.fits`; a truncated FITS. | The `.fz` opens; the others are refused, saying why. |
 | F-B5b | **Session 4.** With `upload_text_to_vospace`, two files in `verbinal-qa-74/fb5/`, each under 2,000 characters: `text.fits` holding one sentence, and `short.fits` holding 10 FITS cards of 80 characters each (`SIMPLE`, `BITPIX`, `NAXIS 2`, `NAXIS1 100`, `NAXIS2 100`, …) with no `END`, on one line. `open_vospace_file` each, viewer `fits`. Copy each answer whole. | Each refused, saying why: not FITS, or the header cut short. A message that says only "no image" is a finding. |
-| F-B5c | **Session 4.** A CADC file named `.fits.gz`, under 100 MB: look in `get_data_links` of at most five records (JCMT and DAO keep some), and say where you looked. `download_observation` with its `file`; then `open_local_file` it, no viewer. None found: SKIPPED. | It opens under its own name, in the viewer it is for; `get_fits_view` gives its HDUs. A refusal that names gzip is a finding. |
-| F-B6 | `select_hdu` −1, the count, a table HDU. **Session 4:** the table again, on `ofsb27010_x1d.fits`. | Out of range refused; a table says it is a table: "HDU 1 is a binary table (SCI), not an image: get_fits_spectrum reads its columns". |
+| F-B6 | `select_hdu` −1, the count, a table HDU. | Out of range refused; a table says it is a table: "HDU 1 is a binary table (SCI), not an image: get_fits_spectrum reads its columns". |
 | F-B7 | Probe and go to a point outside the image. | Said, not a crash. |
 | F-B9 | Twenty tabs; close one while blinking; switch while a figure exports. | No crash; the blink stops or skips the closed tab. |
 | F-B10 | A mark with 1,000 characters of text; a mark on RA 0; `export_annotations` DS9. | Kept whole; the DS9 text is valid. |

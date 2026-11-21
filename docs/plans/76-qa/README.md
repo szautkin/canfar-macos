@@ -1,7 +1,11 @@
 # QA 76 — one plan per feature
 
-**Date:** 2026-11-20. **Build:** branch `1_4_3` at `f974c4e5` or later, built and launched by the person (later commits that
+**Date:** 2026-11-20. **Build:** branch `1_4_3` at `25a1e184` or later, built and launched by the person (later commits that
 change only `docs/` need no rebuild).
+
+**Run [QA 77](../77-qa/README.md) first:** it checks every fix made since these plans began, and the gzip
+reader. Their check rows moved there.
+
 **Replaces** [plan 74](../74-qa-full-app.md)'s tracks and [handout 75](../75-qa-run-2.md) for the runs to
 come. They ran long, and the QA agent's client stopped three times with "the connection was interrupted
 repeatedly". Each plan here is one feature: it says what is done, what is left, in sessions of 45 minutes,
@@ -11,12 +15,12 @@ and only that feature's cases. With [the rules](./rules.md), an assistant reads 
 
 | Feature | Plan | Sessions | The person's part | Allocation | Status |
 |---|---|---|---|---|---|
-| A | [The assistant's surface](./A-assistant.md) | 1 | Sync Now for A8; A10, A-B6, A-B7, A-B8 | none | 3 cases left, on `e5c8cd3b` |
-| S | [Search, ADQL, catalogues](./S-search.md) | 1 more | a typed cone, S-B10, S-B11 | none | session 1 done; session 2 checks 76-S-1 |
-| R | [Research](./R-research.md) | 1 | Results off for R6 and R-B5; R-B2's paste and Tags field; R-B6, R-B9; R8's yes | none | one session left, on `3c59916a` |
-| F | [FITS Viewer](./F-fits-viewer.md) | 1 more, 25 min | F-B4’s yes, F-B8, F-B12 | none | sessions 1–3 done; session 4 checks 76-F-2 |
-| C | [Cube Viewer](./C-cube-viewer.md) | 1 more, 30 min | C-B4 | none | sessions 1–2 done; session 3 checks 76-C-1, 76-C-2 |
-| V | [Spec Viewer](./V-spec-viewer.md) | 2 more | V7’s Export sheet, V9 | none | sessions 1–2 done (V1–V5); session 3 checks 76-V-1 |
+| A | [The assistant's surface](./A-assistant.md) | 1 | Sync Now for A8; A10, A-B6, A-B7, A-B8 | none | A8 and the person's cases left; its fixes in QA 77 |
+| S | [Search, ADQL, catalogues](./S-search.md) | 1 more | a typed cone, S-B10, S-B11 | none | session 1 done; session 2: S6b, S10–S12, Break it; its fixes in QA 77 |
+| R | [Research](./R-research.md) | 1 | Results off for R6 and R-B5; R-B2's paste and Tags field; R-B6, R-B9; R8's yes | none | one session left; its fixes in QA 77 |
+| F | [FITS Viewer](./F-fits-viewer.md) | 1 more, 10 min | F-B4’s yes, F-B8, F-B12 | none | sessions 1–3 done; session 4: F-B5b; its fixes in QA 77 |
+| C | [Cube Viewer](./C-cube-viewer.md) | 1 more, 25 min | C-B4 | none | sessions 1–2 done; session 3: the cubes not yet tried; its fixes in QA 77 |
+| V | [Spec Viewer](./V-spec-viewer.md) | 2 more | V7’s Export sheet, V9 | none | sessions 1–2 done (V1–V5); session 3: V6–V8, V-B1–V-B4; its fixes in QA 77 |
 | P | [Remote Analysis](./P-remote-analysis.md) | 3 | the yes for up to 6 runs; P-B10 | up to 6 runs | not started |
 | T | [Storage and the sync](./T-storage-sync.md) | 2 | T7's Pause, T8, T-B8, T-B10, T-B11 | none | not started |
 | K | [Portal, batch jobs, Image Discovery](./K-portal-jobs-images.md) | 2 | K5's and K8's yes; K-B7 | one small notebook | not started |
