@@ -10,8 +10,7 @@
   - **77-A-1** (A1): a name nothing is called was told "no single element is called …; these are on screen",
     the words for two equal matches. The fix of 76-A-1 chose its words by whether candidates came back, and
     candidates come back with every miss. **Fixed in `c7904446`:** a tie is told apart from a miss.
-- **Session 2:** first the person closes the other assistant (Settings ▸ AI Agent ▸ Connected Assistants).
-  Then A1 again, and A2–A5.
+- **Moved to [QA 78 A](../78-qa/A-assistant.md):** A1 again, and A2–A5.
 
 ## What it checks
 

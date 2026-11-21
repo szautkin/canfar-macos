@@ -11,7 +11,7 @@
     Home › verbinal-qa-74, but the list stayed on the home folder (203 items). The bridge that applies it
     cleared its request first, which cancelled the folder's listing. **Fixed in `c7904446`:** the folder is
     listed; and a listing that is stopped or fails leaves the breadcrumb where the list is.
-- **Session 2, 5 minutes:** T2b.
+- **Moved to [QA 78 T](../78-qa/T-storage.md):** T2b.
 
 ## What it checks (`f974c4e5` and `25a1e184`, by the person's word)
 

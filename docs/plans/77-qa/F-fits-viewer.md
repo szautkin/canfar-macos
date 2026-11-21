@@ -10,7 +10,7 @@
   - F3: the form holds the crosshair and nothing searched, as the fix says. The report's 77-F-1 is the
     plan's: its line goes to the agent-activity banner and Pending ▸ History, not to `list_activity`'s
     tasks, where the plan looked. Not a bug; F3b reads it where it is.
-- **Session 2, 5 minutes:** F3b. **(person):** F6.
+- **Moved to [QA 78 F](../78-qa/F-fits-viewer.md):** F3b and F6.
 
 ## What it checks
 

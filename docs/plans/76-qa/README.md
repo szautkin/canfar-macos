@@ -1,10 +1,11 @@
 # QA 76 — one plan per feature
 
-**Date:** 2026-11-20. **Build:** branch `1_4_3` at `c7904446` or later, built and launched by the person (later commits that
+**Date:** 2026-11-20. **Build:** branch `1_4_3` at `98884323` or later, built and launched by the person (later commits that
 change only `docs/` need no rebuild).
 
-**Run [QA 77](../77-qa/README.md) first:** it checks every fix made since these plans began, and the gzip
-reader. Their check rows moved there.
+**Run [QA 78](../78-qa/README.md) first:** it checks the fixes not yet seen working. [QA 77](../77-qa/README.md),
+which checked every fix made since these plans began and the gzip reader, is closed; their check rows moved
+there.
 
 **Replaces** [plan 74](../74-qa-full-app.md)'s tracks and [handout 75](../75-qa-run-2.md) for the runs to
 come. They ran long, and the QA agent's client stopped three times with "the connection was interrupted

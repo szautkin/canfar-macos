@@ -1,5 +1,7 @@
 # QA 77 — the fixes, checked
 
+**Closed, 2026-11-21.** What it left is in [QA 78](../78-qa/README.md), with the fixes its run led to.
+
 **Date:** 2026-11-21. **Build:** branch `1_4_3` at `c7904446` or later, built and launched by the person
 (later commits that change only `docs/` need no rebuild).
 
@@ -11,19 +13,18 @@ their cases not yet run, and their check rows moved here: run QA 77 first.
 
 | Part | Plan | Time | The person's part | What it checks | Status |
 |---|---|---|---|---|---|
-| A | [The assistant's surface](./A-assistant.md) | 15 min | none | 76-A-1 hint words, 76-A-3 screen reads, 74-A-4 the sync's timing and who asked, whole numbers for every tool | 77-A-1 fixed; A1 again and A2–A5 left: close the other assistant first |
+| A | [The assistant's surface](./A-assistant.md) | 15 min | none | 76-A-1 hint words, 76-A-3 screen reads, 74-A-4 the sync's timing and who asked, whole numbers for every tool | 77-A-1 fixed; the rest moved to QA 78 |
 | S | [Search](./S-search.md) | 20 min | none | 76-S-1 a name of two words and its radius, the data train's ticks, a page past the last, checking the ADQL editor | done, all PASS |
 | R | [Research](./R-research.md) | 10 min | none | 76-R-1 a cutout of a file kept by name, 76-R-2 a copy that would remove | done, all PASS |
-| F | [FITS Viewer](./F-fits-viewer.md) | 20 min | F6: a `.fits.gz` from Finder | 76-F-2 a table HDU, a pointing's shape, Search Here's line, gzip FITS | F3b left, 5 min; F6 yours |
+| F | [FITS Viewer](./F-fits-viewer.md) | 20 min | F6: a `.fits.gz` from Finder | 76-F-2 a table HDU, a pointing's shape, Search Here's line, gzip FITS | done but F3b and F6: moved to QA 78 |
 | C | [Cube Viewer](./C-cube-viewer.md) | 10 min | none | 76-C-1 the window's 0 and 1, 76-C-2 a fraction for a whole number | done; no gzip cube at CADC |
 | V | [Spec Viewer](./V-spec-viewer.md) | 15 min | none | 76-V-1 CADC's gzip `1941103i.fits`, its headers read at CADC | done, all PASS |
-| T | [Storage](./T-storage.md) | 10 min | none | a `.fits.gz` kept in storage, opened from there | 77-T-1 fixed; T2b left, 5 min |
+| T | [Storage](./T-storage.md) | 10 min | none | a `.fits.gz` kept in storage, opened from there | 77-T-1 fixed; T2b moved to QA 78 |
 
 Any order; A first, as it reads the standing rules for the rest. After each report the dev team updates
 that plan's **Status** and this table.
 
-**Next, after rebuilding from the build above:** close the other assistant in Settings ▸ AI Agent ▸ Connected
-Assistants (every session saw "2 assistants"), then A, F3b and T2b: about 25 minutes in all.
+**Next:** [QA 78](../78-qa/README.md).
 
 ## Before the first session (the person)
 
