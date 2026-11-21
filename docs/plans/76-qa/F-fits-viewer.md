@@ -11,15 +11,26 @@ WCS defines them, marks and figures where they belong.
 
 ## Status, 2026-11-20
 
-- Not started. FIX-15 (the cut steppers named `Min cut step`, `Max cut step`) passed.
-- **Session 1:** F1–F6. **Session 2:** F7–F12, F-B1–F-B3. **Session 3:** F-B4–F-B12.
+- **Done, do not run again** (`reports/F-2026-11-20-2110.txt`): F1–F6, all PASS: the probe at M31 within
+  0.04″ of the resolver; North Up the WCS's north angle; Fit shows the whole image unrotated, as the
+  manual's zoom row has it. FIX-15 (the cut steppers named) passed before.
+- **Session 2:** F7–F12, F-B1–F-B3. **Session 3:** F-B4–F-B12.
+- **Open from session 1:** four FITS tabs (two NICMOS M31 `_cal`, the HLA RA-0 cutout, `ocmv53020_sx1`):
+  use them, and close them in F12.
 
 ## Before you start
 
-Find on CADC, small first, and list them in the report: an HST `drz` or `flc` image with SIP distortion; a
-16-bit image with `BZERO 32768`; an image with `BSCALE` not 1; an `.fz` file; an HST `_x1d` (F10); a CFHT
-MegaPrime multi-extension file (F-B4: ask the person, with its size). An image with no WCS: a DAO file
-(2000 × 2) has none.
+Find on CADC, small first — the standing rule says nothing over about 100 MB through the client — and list
+them in the report:
+- SIP distortion: a WFC3/IR `_flt` (about 16 MB) carries `A_ORDER`; check with `get_fits_header`. Not an
+  ACS `_flc` (168 MB).
+- A 16-bit image with `BZERO 32768`, and one with `BSCALE` not 1: look in the headers of small raw files
+  (`BITPIX 16`); if none under 100 MB is found in a few tries, SKIPPED, saying which were looked at.
+- An `.fz` file: `1096224f.fits.fz` (12.6 MB) was found.
+- An HST `_x1d` (F10): Research `A7E98701`, `ofsb27010_x1d.fits`, on this Mac.
+- No WCS: a DAO file (2000 × 2).
+- F-B4's MegaPrime file is 340–400 MB: past the standing rule, so it is the person's call; without their
+  yes, SKIPPED.
 
 ## Cases
 

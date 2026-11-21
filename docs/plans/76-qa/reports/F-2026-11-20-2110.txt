@@ -1,0 +1,120 @@
+QA 76, feature F — FITS Viewer. Session 1: F1–F6.
+Session 2 is F7–F12 and F-B1–F-B3. Session 3 is F-B4–F-B12.
+Session began 2026-11-20 21:10 MST.
+Build: describe_app buildCommit 906fd89e+ (the + is uncommitted
+changes). serverVersion 1.4.2.
+connection.since 2026-11-21T04:10:47Z, bridge 1.4.2.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928, already started, allowed
+2026-11-21T03:35:09Z. Model: Grok 4.7.
+Signed in as szautkin. Landing. agentsEnabled true. Idle end 1 hour.
+followAgentActivity on. autoApplyEnabled true. Pending empty.
+No FITS tab is open.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+The person's instructions: Verbinal's tools only; a DataLink file and
+the VizieR and Sesame mirrors are allowed; ask before anything
+destructive.
+Standing rules, read on this build:
+- headless_jobs_rules: no headless job; use run_code. None used.
+- storage_rules: VOSpace, not this Mac, under a folder named for the
+  person or the chat.
+- cds_vizier_queries: vizier_cone_search for catalogues; CADC for
+  observations. ALMA is not a CADC collection.
+- verbinal_three_tier_data_model: the viewers read this Mac.
+  open_vospace_file copies a storage file here, then opens it.
+- spectral_line_measurement_pitfalls: weight by ERR; wrap RA. No
+  line fit in this session.
+- canfar_storage_and_network_facts: quota is 200 GB decimal. Do not
+  pull a file over about 100 MB through the client.
+Manual 04, display: stretch Linear, Log, Sqrt, Squared, Asinh;
+colormaps include Grayscale and Viridis; North Up turns the image so
+north is up; Blink alternates two tabs; a bookmark is a labelled
+position with Go To and Delete.
+Allocation: none.
+
+Files for later sessions, already on hand
+------------------------------------------
+- 1D spectrum: ofsb27010_x1d.fits, Research A7E98701, on this Mac
+  and in storage. For F10. Not made this session.
+- No WCS: a DAO 2000 by 2 spectrum, when one is opened. For F-B1.
+- In storage from the Research run, not opened yet:
+  Verbinal-Results/research/hst_11030_57_wfpc2_f555w_wf_19_drz.cutout-37dba33f.fits
+  (1080000 bytes, WCS, crosses RA 0).
+  Verbinal-Results/research/jcmth20240902_00030_01_reduced001_nit_000.fits
+  (558720 bytes, 4 by 4 by 1957). For F11's 3-axis file.
+SIP, BZERO 32768, BSCALE not 1, .fz, and a MegaPrime file: not
+chosen yet.
+
+Cases
+-----
+F1   PASS  Four opens, four FITS tabs in list_open_tabs.
+            Research open_fits_file 80E1C988 n4eya1q3q_cal.fits
+            (NICMOS, M31, 1.1 MB). open_vospace_file of the HLA
+            cutout, applied, storage 0.7 s (log 337), tab in the
+            app's temp folder. open_local_file
+            n4eya1q4q_cal.fits, viewer fits. list_recent_fits
+            then open_fits_file of ocmv53020_sx1 (EDBA924F, 80 KB,
+            on that recent list). Tabs 0–3 are those four paths.
+            The active tab is the sx1.
+F2   PASS  On n4eya1q3q, switched to tab 0. Header HDU 1 is SCI,
+            256 by 256, BITPIX -32, CTYPE RA---TAN and DEC--TAN,
+            CRVAL 10.68470907957 and 41.26899881906. get_fits_wcs
+            hduChosenBy onScreen, hdu 1, the same CRVAL, TAN,
+            pixel scale 0.0759 arcsec, north angle 140.48 deg,
+            hasWCS true. select_hdu 2 applied. The view's
+            hduIndex is 2, 256 by 256, state open. That HDU's
+            header is EXTNAME ERR.
+F3   PASS  On the SCI image: stretch sqrt, colormap viridis, zoom 2,
+            cuts 0.2 and 0.8, north up (rotation -2.452 rad, the
+            negative of the 140.48 deg north angle). Fit then set
+            zoom to 2.6236328125 and rotation to 0. fits_auto_cut
+            set cuts to 5.59135103225708 and 25.28314208984375, and
+            get_fits_view reads those same numbers. The picture
+            (768 px) is that file, HDU 1, viridis, sqrt, the same
+            zoom, rotation 0, and shows the field.
+F4   PASS  resolve_target M31: ra 10.68479292, dec 41.269065,
+            NED (log 355). fits_goto_coordinate onImage true.
+            The crosshair is pixel (148, 155), and its RA/Dec is
+            the resolver's. probe_fits_pixel of that pixel: RA
+            10.684780099, Dec 41.269063536, value 42.61, the same
+            value the crosshair shows. The offset is about 0.04
+            arcsec, under one 0.076-arcsec pixel.
+F5   PASS  save_fits_bookmark qa74-bm at that M31 position
+            applied. list_fits_bookmarks has id 33A26138, label
+            qa74-bm, the same RA and Dec. delete_fits_bookmark
+            applied at once. The next list has no qa74-bm. The
+            other bookmarks were left as they were.
+F6   PASS  start_blink of tabs 0 and 2 (the two NICMOS M31
+            images) applied, alignedWithWCS true. set_blink
+            interval 2, paused, show b, applied. stop_blink
+            applied. blink_fits_tabs start returned state
+            running, pause returned paused, stop returned off.
+            switch_fits_tab 2: list_open_tabs active tab is
+            n4eya1q4q_cal.fits. set_tab_sync link and zoom on:
+            the HLA cutout is fieldsApart, and ocmv53020_sx1
+            is impreciseWCS. Sync was then turned off.
+
+Clean-up
+--------
+No mark and no bookmark left. qa74-bm was deleted. No figure
+was exported. Four FITS tabs are still open: the two NICMOS
+cal files, the HLA cutout from storage, and ocmv53020_sx1.
+They are the person's files. An empty Cube tab is still
+there, with no cube open.
+Crosshair link and zoom sync are off.
+
+Files still to choose
+---------------------
+SIP, not opened: jbf319ebq_flc.fits is 168448320 bytes;
+hst_13691_09_wfc3_ir_f160w_icnw09_drz.fits is 60163200 bytes.
+BZERO 32768 and BSCALE not 1: not chosen.
+.fz, smaller one: 1096224f.fits.fz, 12571200 bytes.
+MegaPrime, for F-B4, needs a yes: MegaPipe.016.263.U.MP9301.fits
+is 400008960 bytes. 745234p.fits.fz is 338598720 bytes.
+No WCS: the plan's DAO 2000 by 2 is still to open. The sx1
+was reported as imprecise WCS, not as none.
+
+Session 1 is done. Stopped at the end of session 1.
+Session 2 is F7–F12, then F-B1–F-B3.

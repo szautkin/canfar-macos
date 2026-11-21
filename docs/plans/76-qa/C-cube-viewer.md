@@ -45,5 +45,9 @@ Remove your marks; close your cubes; list exported figures in the report.
 
 ## Watch
 
+An empty Cube tab with no cube in it: one was left after R9 deleted the record of a cube that was open
+(`reports/R-2026-11-20-2054.txt`, then F's session 1 saw the tab). `get_cube_view` and `list_ui_targets`
+at the start: say what is there.
+
 A spectrum in Spec Viewer whose units differ from the cube's; a region mean that takes in pixels outside
 the cube.

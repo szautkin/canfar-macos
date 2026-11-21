@@ -14,7 +14,7 @@ and only that feature's cases. With [the rules](./rules.md), an assistant reads 
 | A | [The assistant's surface](./A-assistant.md) | 1 | Sync Now for A8; A10, A-B6, A-B7, A-B8 | none | 3 cases left, on `e5c8cd3b` |
 | S | [Search, ADQL, catalogues](./S-search.md) | 2 | a typed cone, S-B10, S-B11 | none | about half left |
 | R | [Research](./R-research.md) | 1 | Results off for R6 and R-B5; R-B2's paste and Tags field; R-B6, R-B9; R8's yes | none | one session left, on `3c59916a` |
-| F | [FITS Viewer](./F-fits-viewer.md) | 3 | F-B4's yes, F-B8, F-B12 | none | not started |
+| F | [FITS Viewer](./F-fits-viewer.md) | 2 more | F-B4's yes, F-B8, F-B12 | none | session 1 passed |
 | C | [Cube Viewer](./C-cube-viewer.md) | 2 | C-B4 | none | not started |
 | V | [Spec Viewer](./V-spec-viewer.md) | 3 | V7's Export sheet, V9 | none | not started |
 | P | [Remote Analysis](./P-remote-analysis.md) | 3 | the yes for up to 6 runs; P-B10 | up to 6 runs | not started |
