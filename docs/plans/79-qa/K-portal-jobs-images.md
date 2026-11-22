@@ -8,6 +8,7 @@ the standing rule `headless_jobs_rules` holds. **The person:** K5's and K8's yes
 
 ## Status, 2026-11-21
 
+- **Ran** on `e8deba26` (`reports/K-2026-11-21-1913.txt`, `reports/K-2026-11-21-1920.txt`): 79-K-1, 79-K-3, 79-K-4, 79-K-5 fixed; 79-K-2 was this plan's (CANFAR takes a one-character name). Checked in [QA 80 K](../80-qa/K-portal-images.md), with ended sessions.
 - Not started.
 - **Session 1, nothing launched:** K1–K4, K6, K-B1, K-B3, K-B5, K-B6. **Session 2:** K7, K8, K5 with the
   person's yes, K-B2, K-B4. **(person):** K-B7.

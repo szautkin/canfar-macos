@@ -7,6 +7,7 @@ one for free. **The person:** the yes for the runs; P-B10.
 
 ## Status, 2026-11-21
 
+- **Ran** on `e8deba26` (`reports/P-2026-11-21-1927.txt`): 79-P-1, 79-P-2, 79-P-4 to 79-P-8 fixed; 79-P-3 open, the person's. Checked in [QA 80 P](../80-qa/P-remote-analysis.md).
 - Not started as a feature. FIX-13 passed before: `add_to_project` with `product` or `file` alone says what
   goes with it; the mark tools take a `vos:`/`caom:` identity.
 - **Session 1, no runs:** P1–P5, P-gz, P-B1–P-B4, P-B8. **Session 2, the runs:** P6, P7, P8, P-B9.

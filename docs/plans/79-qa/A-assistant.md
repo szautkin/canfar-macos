@@ -6,6 +6,7 @@
 
 ## Status, 2026-11-21
 
+- **Ran** on `e8deba26` (`reports/A-2026-11-21-1826.txt`): A8 PASS. The person's cases and the clean-up of `qa74-a9` and `qa74-b9-empty` go on in [QA 80 A](../80-qa/A-assistant.md).
 - Every other A case is done: QA 76 (A1–A7, A9, A11, A-B1–A-B5, A-B9, A-B10), and every fix since in QA 77 and
   QA 78.
 - **Session 1:** A8 and the clean-up. **(person):** A10, A-B6, A-B7, A-B8, whenever they are there.

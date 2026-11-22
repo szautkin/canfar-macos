@@ -6,6 +6,7 @@
 
 ## Status, 2026-11-21
 
+- **Ran** on `e8deba26` (`reports/W-2026-11-21-1909.txt`): 79-W-1 found and fixed, W-B2's words fixed in `5872b64a`; checked in [QA 80 W](../80-qa/W-workflows-guide.md).
 Not started. **Session 1:** W1, W2, W-B1–W-B4, W4; W3 only on the person's word.
 
 ## What we want to know

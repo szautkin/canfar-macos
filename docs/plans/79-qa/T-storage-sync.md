@@ -7,6 +7,7 @@ second Mac), T-B11.
 
 ## Status, 2026-11-21
 
+- **Ran** on `e8deba26` (`reports/T-2026-11-21-1848.txt`): 79-T-1, 79-T-2, 79-T-3 found and fixed; checked in [QA 80 T](../80-qa/T-storage.md), with T4 and the person's cases.
 - Not started as a feature. Seen working already: an assistant's `sync_storage`, credited to it and naming its
   slowest request (QA 78 A5); `show_storage_folder`, a folder not there or a file refused, a `.fits.gz`
   uploaded, shown with its icon and downloaded (QA 78 T). A sync that moves nothing takes 30–45 s.

@@ -26,10 +26,7 @@ QA 76 and QA 78 are closed: QA 78's one open case, the person's F5, is F-B13 her
 | G | [The Mac app](./G-mac-app.md) | yours | all of it | none |
 | Z | [Sweeps](./Z-sweeps.md), last | 2 × 30 min | Z4, Z5 | none |
 
-**Status, 2026-11-21:** S, R, F, C and V have run, with a few findings, fixed in `5872b64a`. Each of their
-plans ends in a short session that checks its fixes (S 10 minutes; F, C, V 5 each). R is done but for your
-cases, and **Settings ▸ Storage ▸ Results is still off** from R6: turn it back on. A, X, T, W, K, P and Z
-have not started.
+**Status, 2026-11-21: closed.** S, R, F, C and V ran on `e8deba26` (its app is `9810bda5`'s), their findings fixed in `5872b64a`. A, X, T, W, K and P ran on `e8deba26` — older than rule 1 allowed, as each read the build from an earlier report — and their findings are fixed in `c5eeb241`, but 79-P-3 (Template redshift on 3C 273, the person's). Every check of those fixes, the person's cases, Z and G go on in [QA 80](../80-qa/README.md). **Settings ▸ Storage ▸ Results is still off** from R6: turn it back on.
 
 In this order, about ten hours of sessions: the parts already begun first, then those never started, the
 runs last but Z. G is yours, whenever suits you. After each report the dev team updates that plan's

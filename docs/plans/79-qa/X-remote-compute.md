@@ -7,6 +7,7 @@ ask before X-B2 and X4. **The person:** X-B2's and X4's yes; X-B6.
 
 ## Status, 2026-11-21
 
+- **Ran** on `e8deba26` (`reports/X-2026-11-21-1839.txt`): X1–X4, X-B1–X-B5 PASS. Stop now deletes a failed or expired compute session too, at once: checked in [QA 80 X](../80-qa/X-remote-compute.md), with X-B6.
 - **Done before:** X3 (Python and Bash, as the assistant's); X1's `get_compute_state`; X-B1's syntax error.
 - **Session 1:** X1, X2, X-B1, X-B3, X-B4, X-B5; X-B2 and X4 with the person's yes. **(person):** X-B6.
 
