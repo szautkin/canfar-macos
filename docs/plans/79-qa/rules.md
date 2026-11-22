@@ -3,10 +3,11 @@
 For the QA assistant. QA 76's rules hold: read [them](../76-qa/rules.md) first, then this page, then your
 part's plan. These are the differences.
 
-1. **The build first.** `describe_app`'s `buildCommit` must be `9810bda5` or a later one. If it is one of these,
-   or one an earlier QA report names, it is older: stop at once, and tell the person to rebuild.
-   `db756c7d` `f5bc4367` `98884323` `c05f07b5` `c7904446` `4b8a5315` `25a1e184` `cd9c30b8` `f974c4e5`
-   `a58c855a` `6d8d2202` `e2cafa7e` `81010463` `f01848ca` `eb53bc06` `7afc2520` `3c59916a` `e5c8cd3b`.
+1. **The build first.** `describe_app`'s `buildCommit` must be `5872b64a` or a later one. If it is one of
+   these, or one an earlier QA report names, it is older: stop at once, and tell the person to rebuild.
+   `e8deba26` `9810bda5` `db756c7d` `f5bc4367` `98884323` `c05f07b5` `c7904446` `4b8a5315` `25a1e184`
+   `cd9c30b8` `f974c4e5` `a58c855a` `6d8d2202` `e2cafa7e` `81010463` `f01848ca` `eb53bc06` `7afc2520`
+   `3c59916a` `e5c8cd3b`.
 2. **One assistant.** Before the first case, `list_ui_targets`: if the activity bar's assistants control
    reads "2 assistants", stop, and ask the person to close the other in Settings ▸ AI Agent ▸ Connected
    Assistants. Go on when it reads one.

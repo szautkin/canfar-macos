@@ -7,7 +7,13 @@
 ## Status, 2026-11-21
 
 - **Done before:** V1–V5 (QA 76), CADC's gzip `1941103i.fits` (QA 77 V).
-- **Session 1:** V6, V7, V8, V-B1–V-B4. **Session 2:** V-B5–V-B10. **(person):** V7's sheet, V9.
+- **Done** (`reports/V-2026-11-21-1606.txt`, `reports/V-2026-11-21-1819.txt`): V6, V7 (data), V8, V-B1, V-B2,
+  V-B4–V-B10 PASS. V-B3 SKIPPED: no spectrum of a million points; CADC's SPIRou `2572988s.fits` (307,001 points)
+  is not read at all (below).
+  - **79-V-1** (V-B1): "The SED: 1 bands". **Fixed in `5872b64a`:** "1 band", in English and French.
+  - Not read: SPIRou's APERO `s` products, tables `UniformWavelength` and `UniformVelocity` with `Wave` (nm)
+    and `FluxAB`, `FluxA`… columns. A reader to add, the person's decision; until then V-B3 stays SKIPPED.
+- **Session 3, 5 minutes:** V-B1b. **(person):** V7's sheet, V9.
 - Left open by QA 76: `qa74-v1.csv` in `verbinal-qa-74/` (vacuum and nm, said by an assistant). Use it, and
   leave it.
 
@@ -40,6 +46,7 @@ Spectra on this Mac from QA 76 and 77: `ofsb27010_x1d.fits` (HST STIS), `1525350
 | V-B8 | A photometry table; a FITS image by `open_spectrum`. | Photometry; an image source, said. |
 | V-B9 | `export_spectrum` twice with one name. | Never over the first. |
 | V-B10 | A fact that conflicts with the file (vacuum on a file that says air). | Said as overridden, by the assistant; the file's own value still shown as read. |
+| V-B1b | V-B1's photometry table again, with one band drawn: `upload_text_to_vospace` `verbinal-qa-74/qa79-vb1b.csv` as V-B1 made it (100 nm 1.2 Jy band g; 200 nm 0; 400 nm −0.5); `open_vospace_file` viewer `spec`; `list_ui_targets`; then delete it. | The SED's name on screen: "The SED: 1 band". |
 | V9 | **(person)** With 16293-2422 open in Remote Analysis: Spec Viewer's Add to Project, then Remove from Project in Remote Analysis. | In the project, then out; the file stays. |
 
 ## Clean-up

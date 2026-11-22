@@ -1,0 +1,12 @@
+QA 79, part A — the assistant's surface. Session 1.
+Session began 2026-11-21 18:26 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Before A8, list_ui_targets for "assistant" on every
+window returned no targets. unnamed is 0. The activity
+bar's assistant count was not on screen. Not stopped.
+
+Cases
+-----

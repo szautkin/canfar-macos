@@ -8,7 +8,9 @@
 
 - **Done before:** R1, R3, R4, R5, R7, R9, R-B1, R-B2 (the agent's half), R-B3, R-B4, R-B7, R-B8, R-B10; the
   fixes 76-R-1 and 76-R-2 (QA 77 R).
-- **Session 1:** R2, R6 and R-B5 (Results off), R8, R9. **(person):** R-B2, R-B6, R-B9.
+- **Done** (`reports/R-2026-11-21-1537.txt`): R2, R6, R-B5, R9 PASS; R8 SKIPPED, no yes. No findings.
+- **Left, the person's:** turn Settings ▸ Storage ▸ Results back on (it is still off); R8's yes, if you want
+  the bundle; R-B2, R-B6, R-B9.
 
 ## What we want to know
 

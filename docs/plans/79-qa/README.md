@@ -1,6 +1,6 @@
 # QA 79 — the rest of the app
 
-**Date:** 2026-11-21. **Build:** branch `1_4_3` at `9810bda5` or later, built and launched by the person (later
+**Date:** 2026-11-21. **Build:** branch `1_4_3` at `5872b64a` or later, built and launched by the person (later
 commits that change only `docs/` need no rebuild).
 
 Every case not yet run, in every part of Verbinal. QA 76's parts left them, and seven parts never started.
@@ -25,6 +25,11 @@ QA 76 and QA 78 are closed: QA 78's one open case, the person's F5, is F-B13 her
 | P | [Remote Analysis](./P-remote-analysis.md) | 3 × 30 min | the yes for up to 6 runs; P-B10 | up to 6 runs |
 | G | [The Mac app](./G-mac-app.md) | yours | all of it | none |
 | Z | [Sweeps](./Z-sweeps.md), last | 2 × 30 min | Z4, Z5 | none |
+
+**Status, 2026-11-21:** S, R, F, C and V have run, with a few findings, fixed in `5872b64a`. Each of their
+plans ends in a short session that checks its fixes (S 10 minutes; F, C, V 5 each). R is done but for your
+cases, and **Settings ▸ Storage ▸ Results is still off** from R6: turn it back on. A, X, T, W, K, P and Z
+have not started.
 
 In this order, about ten hours of sessions: the parts already begun first, then those never started, the
 runs last but Z. G is yours, whenever suits you. After each report the dev team updates that plan's

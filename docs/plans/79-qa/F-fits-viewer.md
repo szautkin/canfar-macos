@@ -10,13 +10,17 @@
   every fix since (QA 77 F, QA 78 F). F-B1b SKIPPED for good: a test covers it.
 - **Fixed in `9810bda5`, found while writing this plan:** a text file named `.fits`, and a FITS file cut short,
   said only "No image HDU found". F-B5b checks the words now.
-- **Session 1:** F-B5b. **(person):** F-B4 with their yes, F-B8, F-B12, F-B13 (QA 78's F5).
+- **Done** (`reports/F-2026-11-21-1558.txt`): F-B5b PASS, the new words said. Its answer carried them inside
+  the Swift values themselves, `backendError("AstronomyOpenError(message: …)")`, which QA 76's rules call a
+  bug: **fixed in `5872b64a`**, every error a tool or Pending gives is in its own words.
+- **Session 2, 5 minutes:** F-B5c. **(person):** F-B4 with their yes, F-B8, F-B12, F-B13 (QA 78's F5).
 
 ## Cases
 
 | # | Steps | PASS if |
 |---|---|---|
 | F-B5b | With `upload_text_to_vospace`, two files in `verbinal-qa-74/fb5/`, each under 2,000 characters: `text.fits` holding one sentence, and `short.fits` holding 10 FITS cards of 80 characters each (`SIMPLE`, `BITPIX`, `NAXIS 2`, `NAXIS1 100`, `NAXIS2 100`, …) with no `END`, on one line. `open_vospace_file` each, viewer `fits`. Copy each answer whole. | Each said, in the answer or as the FITS Viewer's problem (`get_fits_view`), with no Try Again: "text.fits is not a FITS file: it does not begin with SIMPLE, as every FITS file does"; "short.fits is cut short: it ends before its first FITS header does". "No image HDU found" is the old message (`9810bda5`): a finding. |
+| F-B5c | F-B5b's `text.fits` again: `upload_text_to_vospace` `verbinal-qa-74/fb5/text.fits` with one sentence; `open_vospace_file` it, viewer `fits`; then delete the folder. | The answer ends "text.fits is not a FITS file: it does not begin with SIMPLE, as every FITS file does", with no `AstronomyOpenError(` and no `backendError("` inside it. The same words in Pending, if it waits there. |
 | F-B4 | **(person's yes)** The MegaPrime file: open; `select_hdu` each. | Opens within a minute, with progress; memory steady (the person watches). |
 | F-B8 | **(person)** Drag the stretch and cut sliders fast for ten seconds. | The image follows; the window never freezes. |
 | F-B12 | **(person)** Delete an open file in the Finder, then change the stretch and export a figure. | Works from what was read, or says the file is gone. |

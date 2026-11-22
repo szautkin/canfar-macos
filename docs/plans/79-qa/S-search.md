@@ -8,7 +8,18 @@
 
 - **Done before:** S1–S5, S7, S9, S13; S-B6; S-B1's `""`, `"   "`, `"  M31  "` and an unknown name; S2b, S4b and
   S8's check of the editor (QA 77 S, every fix of `f01848ca`).
-- **Session 1:** S6b, S8, S10, S11, S12. **Session 2:** the Break it rows. **(person):** S-B3, S-B10, S-B11.
+- **Done** (`reports/S-2026-11-21-1520.txt`, `reports/S-2026-11-21-1527.txt`): S6b, S8, S10, S12, S-B1, S-B2, S-B5,
+  S-B7, S-B8 PASS.
+  - **79-S-1** (S11): a VOTable export's answer said nothing of its rows; the CSV's said "1 rows".
+  - **79-S-2** (S-B4): 2023-02-29 was searched as 1–2 March, the form still saying 2023-02-29.
+  - **79-S-3** (S-B4): a range written backwards went to CADC backwards, unsaid.
+  - **79-S-4** (S-B9): a 300-character query name is cut on screen. By design on one line; it now shows
+    whole on hover.
+  - **79-S-5** (S-B9): a second save of one name made a second query, said as the first.
+- **Fixed in `5872b64a`:** dates refused, saying why; a CADC-written export counted; "1 row"; a second save of
+  one name says so.
+- **Session 3, 10 minutes:** S-B4b, S11b, S-B9b. **(person):** S-B3, S-B10, S-B11; hovering a long name;
+  `qa79-recent`'s removal waits in Pending (proposal `4C9D38B6`): yours to apply or reject.
 
 ## What we want to know
 
@@ -31,6 +42,9 @@ the form, the editor and the tools say about it agree.
 | S-B7 | Sort by every column of a result with empty cells; filter with `🌟`; page past the last; export a result of 0 rows. | Empty cells sort together; no crash; an empty page or a refusal; a header-only file or a refusal. |
 | S-B8 | `export_search_results` twice with one name. | The second takes a new name; the first is never written over. |
 | S-B9 | `save_query` named `""`, 300 characters, `"a/b"`, and twice with one name. | Refused, or taken and shown whole; the second save says it exists or replaces it, as `man` says. |
+| S-B4b | `set_search_form` target `M31`, `searchRadius` 0.02, `observationDate` `2023-02-29`; then `observationDate` `2021-01-01..2020-01-01`; then `2024-02-29`. | The first refused: "observationDate: The calendar has no 2023-02-29: check the day and the month". The second: "observationDate: “2021-01-01..2020-01-01” runs backwards: give the earlier date first, 2020-01-01..2021-01-01". Neither searched. 2024-02-29, a leap day, taken. |
+| S11b | A search of a few rows in the table: `set_search_form` target `M31`, `searchRadius` 0.01, `execute: true`. Then `export_search_results` `votable`; then `csv`. | The VOTable's answer: "N rows × M columns: every column of the query, as CADC wrote it", N the results' count. The CSV's: "N rows × K columns: the columns shown…", "1 row" when there is one. |
+| S-B9b | `save_query` `qa79-dup` twice, the same ADQL; then `delete_saved_query` both. | The second answer: "Save query: qa79-dup; a query of that name is saved already, <the first's id>: both are kept". |
 | S-B3 | **(person)** Type `10.68 41.27 180deg` in Search's target and search. | Nothing sent, not even to the name resolver; the reason shows where a search's error does. |
 | S-B10 | **(person)** Type `'M31'` in the ADQL editor. | The quotes stay straight; the query runs. |
 | S-B11 | **(person)** Every catalogue mirror off in Settings ▸ Endpoints; then `vizier_cone_search`. | It says no mirror is on, naming the setting. Mirrors put back. |
