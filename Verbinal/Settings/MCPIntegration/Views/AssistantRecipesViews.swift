@@ -8,7 +8,9 @@ import SwiftUI
 
 /// The prompt for any assistant, with Copy (plan 52 D2). Whole, selectable
 /// text, so a person — or an assistant looking at the screen — reads all
-/// of it (D4).
+/// of it (D4): its words are its accessibility name. Given its own
+/// accessibilityLabel as well, SwiftUI looped on it until the stack ran out,
+/// and list_ui_targets on this tab killed the app (2026-11-21).
 struct AssistantPromptView: View {
     let executable: String
 
@@ -25,7 +27,6 @@ struct AssistantPromptView: View {
                 .font(.callout)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(Text(prompt))
                 .pointable("assistants.prompt")
             Text("Paste it into your assistant's chat. It adds Verbinal to its own settings, then asks you to start a session.")
                 .font(.caption)
@@ -57,7 +58,6 @@ struct AssistantRecipesList: View {
                         .font(.caption.monospaced())
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(Text(recipe.text))
                 }
                 .pointableArea("assistants.recipe.\(client.rawValue)", label: client.name)
             }

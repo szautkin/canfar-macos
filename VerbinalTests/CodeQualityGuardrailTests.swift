@@ -175,6 +175,26 @@ final class CodeQualityGuardrailTests: XCTestCase {
             "the socket's address, where the relay looks for it at fixed paths; a test host never writes it (plan 36 Q2)",
     ]
 
+    /// A selectable Text given its own accessibilityLabel sends SwiftUI round
+    /// a loop until the stack runs out, the moment anything reads its label —
+    /// list_ui_targets on Settings ▸ MCP Clients killed the app (2026-11-21;
+    /// SettingsReadTests). Its words are its name already.
+    func testNoSelectableTextIsGivenItsOwnLabel() {
+        var found: [String] = []
+        for (path, text) in Self.sources(in: ["Verbinal"]) {
+            let lines = text.components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() where line.contains(".textSelection(.enabled)") {
+                // The same modifier chain: the lines after it that go on with "."
+                var next = index + 1
+                while next < lines.count, lines[next].trimmingCharacters(in: .whitespaces).hasPrefix(".") {
+                    if lines[next].contains(".accessibilityLabel(") { found.append("\(path):\(next + 1)") }
+                    next += 1
+                }
+            }
+        }
+        XCTAssertEqual(found, [], "a selectable Text's words are its name: no accessibilityLabel on it")
+    }
+
     func testOnlyAppSupportAsksForApplicationSupport() {
         let asking = Self.sources(in: ["Verbinal", "shared/VerbinalKit/Sources", "VerbinalTests", "shared/VerbinalKit/Tests"])
             .filter { $0.text.contains(".applicationSupport" + "Directory") }.map(\.path)
