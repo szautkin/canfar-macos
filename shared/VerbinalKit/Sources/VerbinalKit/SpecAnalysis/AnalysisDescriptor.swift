@@ -305,7 +305,7 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
             self.optional = optional
             self.isUncertainty = uncertainty
             self.isWidth = width
-            self.hasSigma = sigma
+            self.hasSigma = sigma && !uncertainty
             self.spectra = spectra
         }
 

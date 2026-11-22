@@ -14,7 +14,7 @@ public enum SpectrumAnalyses {
     /// native one-Gaussian fit, which is another analysis with another name.
     public static let fitLineProfile = AnalysisDescriptor(
         id: "spec_fit_line_profile",
-        version: "1.1.0",
+        version: "1.2.0",
         title: "Fit line profile",
         summary: "Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ.",
         method: "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors, widened by √χ²ᵣ when χ²ᵣ is beyond three times its spread above 1, unless asked otherwise",
@@ -66,7 +66,7 @@ public enum SpectrumAnalyses {
     /// said in K km/s on a velocity axis.
     public static let lineMoments = AnalysisDescriptor(
         id: "spec_line_moments",
-        version: "1.1.0",
+        version: "1.2.0",
         title: "Line moments",
         summary: "Measures an emission line's integrated intensity, centroid and dispersion over a window, on a zero baseline, without assuming its shape.",
         method: "Over the band's channels, each as wide as half the distance between its neighbours, of a line on a zero baseline: moment 0 the sum of flux times width, moment 1 the flux-weighted centroid and moment 2 the flux-weighted dispersion, these two optionally over the channels above a clip in σ; each σ propagated to first order from the channels' errors or the rms given, the channels' noise taken as independent — not the baseline's uncertainty unless the baseline's channels are given, never the calibration's",
@@ -104,7 +104,7 @@ public enum SpectrumAnalyses {
     /// left out, and the spectrum divided by it, on CANFAR.
     public static let normalizeContinuum = AnalysisDescriptor(
         id: "spec_normalize_continuum",
-        version: "1.3.0",
+        version: "1.4.0",
         title: "Normalize continuum",
         summary: "Fits the continuum under a spectrum, leaving its lines out, and divides the spectrum by it.",
         method: "scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut",
@@ -142,7 +142,7 @@ public enum SpectrumAnalyses {
     /// taken off (plan 66 P2), on CANFAR.
     public static let baseline = AnalysisDescriptor(
         id: "spec_baseline",
-        version: "1.1.0",
+        version: "1.2.0",
         title: "Baseline",
         summary: "Fits a polynomial to a spectrum's line-free channels and takes it off, saying the rms of what is left.",
         method: "numpy.polynomial.Polynomial.fit of the chosen order, by least squares, to the channels outside the line windows — or, without windows, to those that iterative clipping keeps: a channel whose residual, over its σ when the file has errors, is more than 3 × their robust rms (1.4826 × the median absolute deviation) from their median is left out with one channel each side — each weighted by 1/σ when the file has errors; the subtracted spectrum keeps each channel's σ, else the rms",
@@ -174,7 +174,7 @@ public enum SpectrumAnalyses {
     /// combined, on CANFAR.
     public static let stackEpochs = AnalysisDescriptor(
         id: "spec_stack_epochs",
-        version: "1.3.0",
+        version: "1.4.0",
         title: "Stack epochs",
         summary: "Puts several spectra of one source on one grid and combines them.",
         method: "Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median",
@@ -214,7 +214,7 @@ public enum SpectrumAnalyses {
     /// by cross-correlation, on CANFAR.
     public static let radialVelocity = AnalysisDescriptor(
         id: "spec_radial_velocity",
-        version: "1.1.0",
+        version: "1.2.0",
         title: "Radial velocity",
         summary: "Measures each spectrum's velocity against the first, to see whether a star's velocity changes.",
         method: "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors on each spectrum's own pixels, lightly smoothed, each draw prepared and measured as the data, or from the scatter between stretches of the spectrum when that is well beyond them",

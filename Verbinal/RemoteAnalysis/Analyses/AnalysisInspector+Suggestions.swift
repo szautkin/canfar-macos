@@ -155,4 +155,108 @@ extension AnalysisInspector {
         }
         return nil
     }
+
+    // MARK: - Form readiness, setup and run
+
+    /// What the form still lacks, said; nil when it can run.
+    static func missing(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel,
+                        _ problems: [String: AnalysisParameter.Problem], projects: SpecProjectStore) -> String? {
+        let inputs = descriptor.inputs
+        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
+            if viewer.selected == nil { return String(localized: "Open a spectrum to run it on.") }
+        } else {
+            let ids = AppState.openSources(of: inputs.data, in: viewer).map(\.id)
+            let chosen = model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound,
+                                       defaults: Self.defaultSources(for: descriptor, in: viewer))
+            if !inputs.count.contains(chosen.count) {
+                return String(localized: "Tick the sources to run it on: \(Self.takes(inputs).lowercased()).")
+            }
+        }
+        // A run is kept in a project, and none is made for it (plan 67 D3): Run waits for one.
+        if projects.open == nil { return String(localized: "Create or open a project to keep this run in.") }
+        if descriptor.inputs.band == .required, viewer.display.band == nil {
+            return String(localized: "Select the band to work in: drag with Select Band, or ⌘-drag.")
+        }
+        if !problems.isEmpty { return String(localized: "Some values are not ones it takes: see above.") }
+        return nil
+    }
+
+    /// What the form sets up (plan 59 0.1): the spectrum selected, or the
+    /// sources ticked; the band selected; the values set — typed, never as a
+    /// tool's arguments.
+    static func setup(_ descriptor: AnalysisDescriptor, _ state: AppState) -> AnalysisSetup {
+        let viewer = state.analysisWorkspace
+        let model = state.analyses.inspector
+        let inputs = descriptor.inputs
+        let open = AppState.openSources(of: inputs.data, in: viewer)
+        let sources: [AppState.OpenSource]
+        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
+            sources = open.filter { $0.id == viewer.selected?.id }
+        } else {
+            sources = model.sources(of: descriptor.id, among: open.map(\.id), upTo: inputs.count.upperBound,
+                                    defaults: Self.defaultSources(for: descriptor, in: viewer))
+                .compactMap { id in open.first { $0.id == id } }
+        }
+        // Typed in the unit shown, set up in the unit runs are (plan 68 D2): the tools' one rule.
+        return AnalysisSetup(descriptor: descriptor, sources: sources,
+                             band: model.usesBand(descriptor) ? viewer.selectedBand : nil,
+                             parameters: AnalysisSetup.inRunUnit(model.parameters(of: descriptor.id, in: viewer.shownSpectralUnit),
+                                                                 of: descriptor, viewer: viewer),
+                             selected: viewer.selectedBand, parametersUnit: viewer.runSpectralUnit?.machine)
+    }
+
+    /// Pressed, Run always runs (the person, 2026-11-10: it showed an earlier
+    /// result instead, and looked as if nothing happened); earlier runs are
+    /// in the runs table. An assistant's call may reuse one.
+    static let runsAgain = true
+
+    /// What Run sends, or why it cannot, said as the form says it: what the
+    /// form lacks, else the core's refusal.
+    static func request(_ descriptor: AnalysisDescriptor, _ state: AppState) async throws -> AnalysisRequest {
+        let model = state.analyses.inspector
+        if let missing = missing(descriptor, state.analysisWorkspace, model, model.problems(of: descriptor), projects: state.projectSession.projects) ?? refused(descriptor, state) {
+            throw Problem(.refused, missing, retry: false)
+        }
+        return try await state.analysisRequest(setup(descriptor, state))
+    }
+
+    /// Why the run, as the form sets it up, can find nothing (plan 65), in
+    /// the person's words; nil when it can run.
+    static func refused(_ descriptor: AnalysisDescriptor, _ state: AppState) -> String? {
+        state.analyses.inspector.refusals(of: setup(descriptor, state)).first.map { Analyses.said($0, analysis: descriptor.id) }
+    }
+
+    /// Smart default selection for multi-source spectrum analyses (U1b):
+    /// keeps sources compatible with the selected spectrum's axis kind (never
+    /// mixing velocity with wavelength/frequency), excludes derived baseline
+    /// products unless one is selected, and prefers same-object spectra when
+    /// at least `count.lowerBound` match.
+    static func defaultSources(for descriptor: AnalysisDescriptor, in viewer: SpecViewerModel) -> [UUID]? {
+        guard descriptor.inputs.data == .spectrum, descriptor.inputs.count.upperBound > 1 else { return nil }
+        let open = viewer.sources
+        guard let selected = viewer.selected, open.count > descriptor.inputs.count.lowerBound else {
+            return open.map(\.id)
+        }
+        let wantVelocity = selected.spectrum?.spectralUnit.dimension == .velocity
+        let selectedIsDerived = selected.spectrum?.provenance.run != nil
+        let axisCompatible = open.filter { ($0.spectrum?.spectralUnit.dimension == .velocity) == wantVelocity }
+        let rawCompatible = selectedIsDerived ? axisCompatible : axisCompatible.filter { $0.spectrum?.provenance.run == nil }
+        let pool = rawCompatible.count >= descriptor.inputs.count.lowerBound ? rawCompatible : axisCompatible
+        let sameTitle = pool.filter { $0.title == selected.title }
+        if sameTitle.count >= descriptor.inputs.count.lowerBound {
+            return sameTitle.map(\.id)
+        }
+        if pool.count >= descriptor.inputs.count.lowerBound {
+            return pool.map(\.id)
+        }
+        return open.map(\.id)
+    }
+
+    /// Run, as pressed: the form's request, run again even when kept.
+    static func run(_ descriptor: AnalysisDescriptor, in state: AppState) {
+        state.analyses.inspector.start {
+            let request = try await Self.request(descriptor, state)
+            return try await state.analyses.run(request, rerun: Self.runsAgain)
+        }
+    }
 }

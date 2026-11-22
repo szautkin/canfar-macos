@@ -450,6 +450,9 @@ struct AnalysisResultView: View {
     /// itself a σ at two figures too. A redshift is never in scientific
     /// notation. Copy Values and the tools keep every digit.
     static func said(_ measured: AnalysisEnvelope.Measured, as output: AnalysisDescriptor.Output?) -> String {
+        if output?.name == "continuumFraction", measured.sigma == nil {
+            return String(format: "%.1f%%", measured.value * 100)
+        }
         if output?.isUncertainty == true, measured.sigma == nil { return MeasuredText.said(uncertainty: measured.value) }
         if case .value(.redshift)? = output?.kind { return MeasuredText.said(measured.value, sigma: measured.sigma, redshift: true) }
         return MeasuredText.said(measured.value, sigma: measured.sigma)
@@ -472,7 +475,7 @@ struct AnalysisResultView: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
                         Text(row.label).foregroundStyle(.secondary)
-                        Text(row.said).monospacedDigit().textSelection(.enabled)
+                        Text(row.said).monospacedDigit().fixedSize(horizontal: true, vertical: false).textSelection(.enabled)
                         Text(row.unit).foregroundStyle(.secondary)
                     }
                 }
@@ -485,6 +488,7 @@ struct AnalysisResultView: View {
                     Text(row.label).foregroundStyle(.secondary)
                     Text(row.said)
                         .monospacedDigit()
+                        .fixedSize(horizontal: true, vertical: false)
                         .textSelection(.enabled)
                     Text(MeasuredText.unit(row.measured.unit)).foregroundStyle(.secondary)
                 }

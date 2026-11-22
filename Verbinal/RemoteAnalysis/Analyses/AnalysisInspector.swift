@@ -16,6 +16,7 @@ import VerbinalKit
 struct AnalysisInspector: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var cautionsExpanded = false
 
     private static let resultPlace = "analysis.result"
 
@@ -301,17 +302,34 @@ struct AnalysisInspector: View {
         let cautions = model.cautions(of: Self.setup(descriptor, appState))
         VStack(alignment: .leading, spacing: 8) {
             // What can be known before the run, with what can be done about it, in sight with Run (plan 59 M2).
+            // Three or more cautions fold behind a disclosure so they never crush the parameter form above Run.
             if !cautions.isEmpty {
-                ScrollView {
-                    AnalysisNotesBlock(notes: cautions.enumerated().map { index, caution in
-                        .init(id: "\(index).\(caution.code).\(caution.source ?? "")", text: Analyses.said(caution, analysis: descriptor.id),
-                              remedies: caution.remedies)
-                    }, analysis: descriptor.id, place: "analysis.caution") { remedy in
+                let notes = cautions.enumerated().map { index, caution in
+                    AnalysisNotesBlock.Note(id: "\(index).\(caution.code).\(caution.source ?? "")",
+                                            text: Analyses.said(caution, analysis: descriptor.id),
+                                            remedies: caution.remedies)
+                }
+                if cautions.count > 2 {
+                    DisclosureGroup(isExpanded: $cautionsExpanded) {
+                        ScrollView {
+                            AnalysisNotesBlock(notes: notes, analysis: descriptor.id, place: "analysis.caution") { remedy in
+                                if AnalysisRemedies.apply(remedy, to: descriptor, in: appState) { run(descriptor) }
+                            }
+                        }
+                        .frame(maxHeight: 160)
+                    } label: {
+                        Label(String(localized: "\(cautions.count) cautions — review before running"),
+                              systemImage: "exclamationmark.triangle")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.orange)
+                    }
+                    .pointable("analysis.cautions.toggle")
+                } else {
+                    AnalysisNotesBlock(notes: notes, analysis: descriptor.id, place: "analysis.caution") { remedy in
                         if AnalysisRemedies.apply(remedy, to: descriptor, in: appState) { run(descriptor) }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxHeight: cautions.count > 2 ? 200 : nil)
-                .fixedSize(horizontal: false, vertical: cautions.count <= 2)
             }
             let refused = Self.refused(descriptor, appState)
             runRow(descriptor, availability: availability,
@@ -377,7 +395,8 @@ struct AnalysisInspector: View {
         } else {
             let open = AppState.openSources(of: inputs.data, in: viewer)
             let ids = open.map(\.id)
-            let chosen = model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound)
+            let defaults = Self.defaultSources(for: descriptor, in: viewer)
+            let chosen = model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound, defaults: defaults)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(Self.sourcesTitle(inputs.data)).font(.callout)
@@ -391,7 +410,7 @@ struct AnalysisInspector: View {
                 ForEach(open) { source in
                     Toggle(isOn: Binding(
                         get: { chosen.contains(source.id) },
-                        set: { model.tick(source.id, $0, in: descriptor.id, among: ids, upTo: inputs.count.upperBound) })) {
+                        set: { model.tick(source.id, $0, in: descriptor.id, among: ids, upTo: inputs.count.upperBound, defaults: defaults) })) {
                         // Its title and, as in the list, what tells it from the
                         // others: two epochs of one star are not "Betelgeuse" twice.
                         VStack(alignment: .leading, spacing: 0) {
@@ -494,7 +513,11 @@ struct AnalysisInspector: View {
                 // The image the session runs while there is one — it keeps what it
                 // started with — else the one it will start with (found live, 2026-11-09).
                 let image = appState.analysisImageNow
-                Text(String(localized: "On your compute session (\(GetReadySheet.shortName(image))); usually \(descriptor.usualSeconds.lowerBound)–\(descriptor.usualSeconds.upperBound) s once it is up, about 1–2 min more to start it."))
+                let isUp = appState.remoteComputeModel.snapshot?.state == .running
+                let timing = isUp
+                    ? String(localized: "On your compute session (\(GetReadySheet.shortName(image))); usually \(descriptor.usualSeconds.lowerBound)–\(descriptor.usualSeconds.upperBound) s.")
+                    : String(localized: "On your compute session (\(GetReadySheet.shortName(image))); usually \(descriptor.usualSeconds.lowerBound)–\(descriptor.usualSeconds.upperBound) s once it is up, about 1–2 min more to start it.")
+                Text(timing)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -517,81 +540,5 @@ struct AnalysisInspector: View {
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    /// What the form still lacks, said; nil when it can run.
-    static func missing(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel,
-                        _ problems: [String: AnalysisParameter.Problem], projects: SpecProjectStore) -> String? {
-        let inputs = descriptor.inputs
-        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
-            if viewer.selected == nil { return String(localized: "Open a spectrum to run it on.") }
-        } else {
-            let ids = AppState.openSources(of: inputs.data, in: viewer).map(\.id)
-            let chosen = model.sources(of: descriptor.id, among: ids, upTo: inputs.count.upperBound)
-            if !inputs.count.contains(chosen.count) {
-                return String(localized: "Tick the sources to run it on: \(Self.takes(inputs).lowercased()).")
-            }
-        }
-        // A run is kept in a project, and none is made for it (plan 67 D3): Run waits for one.
-        if projects.open == nil { return String(localized: "Create or open a project to keep this run in.") }
-        if descriptor.inputs.band == .required, viewer.display.band == nil {
-            return String(localized: "Select the band to work in: drag with Select Band, or ⌘-drag.")
-        }
-        if !problems.isEmpty { return String(localized: "Some values are not ones it takes: see above.") }
-        return nil
-    }
-
-    // MARK: - Run
-
-    /// What the form sets up (plan 59 0.1): the spectrum selected, or the
-    /// sources ticked; the band selected; the values set — typed, never as a
-    /// tool's arguments.
-    static func setup(_ descriptor: AnalysisDescriptor, _ state: AppState) -> AnalysisSetup {
-        let viewer = state.analysisWorkspace
-        let model = state.analyses.inspector
-        let inputs = descriptor.inputs
-        let open = AppState.openSources(of: inputs.data, in: viewer)
-        let sources: [AppState.OpenSource]
-        if inputs.data == .spectrum, inputs.count.upperBound == 1 {
-            sources = open.filter { $0.id == viewer.selected?.id }
-        } else {
-            sources = model.sources(of: descriptor.id, among: open.map(\.id), upTo: inputs.count.upperBound)
-                .compactMap { id in open.first { $0.id == id } }
-        }
-        // Typed in the unit shown, set up in the unit runs are (plan 68 D2): the tools' one rule.
-        return AnalysisSetup(descriptor: descriptor, sources: sources,
-                             band: model.usesBand(descriptor) ? viewer.selectedBand : nil,
-                             parameters: AnalysisSetup.inRunUnit(model.parameters(of: descriptor.id, in: viewer.shownSpectralUnit),
-                                                                 of: descriptor, viewer: viewer),
-                             selected: viewer.selectedBand, parametersUnit: viewer.runSpectralUnit?.machine)
-    }
-
-    /// Pressed, Run always runs (the person, 2026-11-10: it showed an earlier
-    /// result instead, and looked as if nothing happened); earlier runs are
-    /// in the runs table. An assistant's call may reuse one.
-    static let runsAgain = true
-
-    /// What Run sends, or why it cannot, said as the form says it: what the
-    /// form lacks, else the core's refusal.
-    static func request(_ descriptor: AnalysisDescriptor, _ state: AppState) async throws -> AnalysisRequest {
-        let model = state.analyses.inspector
-        if let missing = missing(descriptor, state.analysisWorkspace, model, model.problems(of: descriptor), projects: state.projectSession.projects) ?? refused(descriptor, state) {
-            throw Problem(.refused, missing, retry: false)
-        }
-        return try await state.analysisRequest(setup(descriptor, state))
-    }
-
-    /// Why the run, as the form sets it up, can find nothing (plan 65), in
-    /// the person's words; nil when it can run.
-    static func refused(_ descriptor: AnalysisDescriptor, _ state: AppState) -> String? {
-        state.analyses.inspector.refusals(of: setup(descriptor, state)).first.map { Analyses.said($0, analysis: descriptor.id) }
-    }
-
     private func run(_ descriptor: AnalysisDescriptor) { Self.run(descriptor, in: appState) }
-
-    /// Run, as pressed: the form's request, run again even when kept.
-    static func run(_ descriptor: AnalysisDescriptor, in state: AppState) {
-        state.analyses.inspector.start {
-            let request = try await Self.request(descriptor, state)
-            return try await state.analyses.run(request, rerun: Self.runsAgain)
-        }
-    }
 }

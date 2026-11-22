@@ -175,9 +175,13 @@ final class AnalysisInspectorModel {
     /// first open ones, as many as it takes.
     private(set) var ticked: [String: [UUID]] = [:]
 
-    /// `analysis`'s sources among `open`, in their order.
-    func sources(of analysis: String, among open: [UUID], upTo most: Int) -> [UUID] {
-        guard let ticked = ticked[analysis] else { return Array(open.prefix(most)) }
+    /// `analysis`'s sources among `open`, in their order. When nothing has been
+    /// ticked yet and `defaults` is provided, uses `defaults` instead of blindly
+    /// ticking unrelated or incompatible sources.
+    func sources(of analysis: String, among open: [UUID], upTo most: Int, defaults: [UUID]? = nil) -> [UUID] {
+        guard let ticked = ticked[analysis] else {
+            return Array((defaults ?? open).prefix(most))
+        }
         return open.filter(ticked.contains)
     }
 
@@ -186,8 +190,8 @@ final class AnalysisInspectorModel {
         ticked[analysis] = open.filter(sources.contains)
     }
 
-    func tick(_ source: UUID, _ on: Bool, in analysis: String, among open: [UUID], upTo most: Int) {
-        var now = sources(of: analysis, among: open, upTo: most)
+    func tick(_ source: UUID, _ on: Bool, in analysis: String, among open: [UUID], upTo most: Int, defaults: [UUID]? = nil) {
+        var now = sources(of: analysis, among: open, upTo: most, defaults: defaults)
         now.removeAll { $0 == source }
         if on { now.append(source) }
         ticked[analysis] = open.filter(now.contains)

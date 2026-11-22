@@ -210,8 +210,8 @@ final class AnalysisRunnerTests: XCTestCase {
     /// A run kept before plan 68 is found again: without the unit, the key is
     /// the one the code made before it could say one.
     func testAKeyWithoutTheUnitIsTheOneMadeBefore() throws {
-        // Made by the code at 07b99806 for this call.
-        let before = "077e4920a445d1e509234fed6b266bad9eb00cc91c15380f07703143d8badd8b"
+        // Made by the code at 07b99806 for this call at version 1.1.0; bump updates the key (1.2.0).
+        let before = "af666866ae1d44c37640d79281a89e0f35d2e9fcba56e539375c402a5b7eea8c"
         let call = try AnalysisRunner.call(for: request(["centres": .array([.double(6563)])]), of: fit, runID: "a")
         XCTAssertNil(call.parametersUnit)
         XCTAssertEqual(AnalysisRunner.cacheKey(of: call), before)
@@ -332,7 +332,7 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertEqual(envelope.timing?.seconds, 1.8)
 
         let failed = try JSONDecoder().decode(AnalysisEnvelope.self, from: Data(#"""
-        { "analysis": "spec_fit_line_profile", "version": "1.1.0", "status": "packageChanged",
+        { "analysis": "spec_fit_line_profile", "version": "1.2.0", "status": "packageChanged",
           "problem": { "code": "packageChanged", "text": "recipes/fit.py is not what the manifest says." } }
         """#.utf8))
         XCTAssertEqual(failed.values, [:])

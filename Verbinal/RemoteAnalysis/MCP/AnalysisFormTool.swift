@@ -219,8 +219,10 @@ extension AppState {
             let value = model.value(of: parameter, in: descriptor.id)
             let set = model.parameters(of: descriptor.id)[parameter.name] != nil
             let suggested = model.isSuggested(parameter, in: descriptor.id)
+            let text = AnalysisParameterField.text(value)
+            let shown = text.isEmpty ? "" : text + (parameter.isSpectral && unit != nil ? " \(unit?.label ?? "")" : "")
             return .init(name: parameter.name, title: parameter.title, value: value,
-                         shown: AnalysisParameterField.text(value) + (parameter.isSpectral && unit != nil ? " \(unit?.label ?? "")" : ""),
+                         shown: shown,
                          state: suggested ? "suggested" : set ? "set" : "default",
                          from: suggested ? model.suggestedRun(parameter, in: descriptor.id).map { "run \($0)" } ?? "the selection" : nil,
                          problem: problems[parameter.name].map(AnalysisParameterField.said))

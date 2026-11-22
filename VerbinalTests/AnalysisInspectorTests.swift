@@ -523,4 +523,41 @@ final class AnalysisInspectorTests: XCTestCase {
                        "Open a spectrum to run it on.", "the form's own sentence, as it is")
         XCTAssertEqual(AnalysisInspectorModel.problem(AnalysisFailure.failed(code: "fitDiverged", text: "The fit did not converge.", details: nil)).retry, true)
     }
+
+    func testUncertaintyOutputsNeverClaimPlusMinusSigma() {
+        for descriptor in AnalysisCatalog.standard.all {
+            for output in descriptor.outputs where output.isUncertainty {
+                XCTAssertFalse(output.hasSigma, "\(descriptor.id).\(output.name) is itself a σ and has no ± σ")
+            }
+        }
+    }
+
+    func testContinuumFractionFormatsAsPercentage() {
+        let output = SpectrumAnalyses.normalizeContinuum.outputs.first { $0.name == "continuumFraction" }
+        let measured = AnalysisEnvelope.Measured(value: 0.726368, sigma: nil, unit: nil)
+        XCTAssertEqual(AnalysisResultView.said(measured, as: output), "72.6%")
+    }
+
+    func testDerivedSourceListDetailIncludesShortRunId() throws {
+        let ecsv = """
+        # %ECSV 1.0
+        # ---
+        # datatype:
+        # - {name: wavelength, unit: nm, datatype: float64}
+        # - {name: subtracted, unit: Jy, datatype: float64}
+        # meta: !!omap
+        # - {object: 16293-2422}
+        # - {date_obs: '2026-05-06'}
+        # - {analysis: spec_baseline}
+        # - {run: 20261114-184828-0fe6}
+        # - {source: a.fits}
+        wavelength subtracted
+        654.0 0.1
+        655.0 0.2
+        """
+        let url = URL(fileURLWithPath: "/tmp/20261114-184828-0fe6_baseline.ecsv")
+        let choices = try SpectrumFile.read(data: Data(ecsv.utf8), url: url)
+        let source = SpecSource(url: url, identity: "vos:p/20261114-184828-0fe6_baseline.ecsv", choices: choices)
+        XCTAssertEqual(source.listDetail, "Subtracted (0fe6) · 2026-05-06")
+    }
 }

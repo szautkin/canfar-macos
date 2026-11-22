@@ -45,10 +45,15 @@ struct SpecSource: Identifiable, Equatable {
     /// What the person reads: the object when the header names it, else the file.
     var title: String { spectrum?.observation.object ?? url.lastPathComponent }
 
-    /// What the list says under its title: the spectrum shown and when it
+    /// What the list says under its title: the spectrum shown (with the short
+    /// run id for a derived product so two runs are told apart) and when it
     /// was observed — two epochs of one star are told apart.
     var listDetail: String {
-        [choice?.name, spectrum?.observation.dateObs].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+        var name = choice?.name
+        if let run = spectrum?.provenance.run?.run, !run.isEmpty, let existing = name, !existing.isEmpty {
+            name = "\(existing) (\(run.suffix(4)))"
+        }
+        return [name, spectrum?.observation.dateObs].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 }
 
