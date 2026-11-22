@@ -366,6 +366,26 @@ final class AnalysisInspectorModel {
         shownByAssistant = false
     }
 
+    /// Another project was opened, created or closed: drop the previous
+    /// project's result, source ticks, form values and failure so nothing
+    /// leaks across projects.
+    func projectChanged() {
+        shown = nil
+        shownByAssistant = false
+        if part == .result { part = .analysis }
+        lastFailure = nil
+        ticked = [:]
+        values = [:]
+        bandChosen = [:]
+        suggested = [:]
+        suggestedFrom = [:]
+        valuesUnit = nil
+        cautionMemo = nil
+        code = nil
+        exporting = nil
+        suggestionRevision += 1
+    }
+
     /// Shows an earlier run, from the runs table.
     func show(_ run: AnalysisRun) {
         part = .result

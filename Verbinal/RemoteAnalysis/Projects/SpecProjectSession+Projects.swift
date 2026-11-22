@@ -77,6 +77,7 @@ extension SpecProjectSession {
         var made = projectSnapshot(of: SpecProject(title: name, created: Date()))
         made.runs = []
         try await projects.create(made, in: place)
+        onProjectChanged?()
         if workspace.isEmpty { tile?.detailPane = .project }
     }
 
@@ -176,5 +177,6 @@ extension SpecProjectSession {
         projectMissing = []
         assistantNote = nil
         pendingAdd = nil
+        onProjectChanged?()
     }
 }

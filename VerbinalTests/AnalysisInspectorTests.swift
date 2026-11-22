@@ -560,4 +560,32 @@ final class AnalysisInspectorTests: XCTestCase {
         let source = SpecSource(url: url, identity: "vos:p/20261114-184828-0fe6_baseline.ecsv", choices: choices)
         XCTAssertEqual(source.listDetail, "Subtracted (0fe6) · 2026-05-06")
     }
+
+    func testProjectChangedClearsPreviousResultAndSelections() throws {
+        let model = AnalysisInspectorModel()
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261122-163145-534b" }).call(
+            for: AnalysisRequest(analysis: SpectrumAnalyses.radialVelocity.id, inputs: [
+                AnalysisInput(identity: "a.fits", name: "a.fits"),
+                AnalysisInput(identity: "b.fits", name: "b.fits"),
+            ])
+        )
+        let run = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let oldSource = UUID()
+        model.show(run)
+        model.tickOnly([oldSource], in: SpectrumAnalyses.radialVelocity.id, among: [oldSource])
+        model.set(.int(2), for: try XCTUnwrap(fit.parameter("components")), in: fit.id)
+        XCTAssertEqual(model.part, .result)
+        XCTAssertEqual(model.shown?.id, run.id)
+
+        model.projectChanged()
+        XCTAssertNil(model.shown)
+        XCTAssertEqual(model.part, .analysis)
+        XCTAssertEqual(model.parameters(of: fit.id), [:])
+        let newSource = UUID()
+        XCTAssertEqual(
+            model.sources(of: SpectrumAnalyses.radialVelocity.id, among: [newSource], upTo: 50, defaults: [newSource]),
+            [newSource],
+            "clearing previous project ticks lets defaultSources apply to the newly opened project"
+        )
+    }
 }

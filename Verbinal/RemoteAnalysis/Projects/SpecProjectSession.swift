@@ -40,6 +40,9 @@ final class SpecProjectSession {
     /// The save waiting for the edits to settle; a project being opened is not saved.
     @ObservationIgnored var projectSave: Task<Void, Never>?
     @ObservationIgnored var loadingProject = false
+    /// Called when the open project changes (opened, created or closed),
+    /// so the Analysis Inspector drops the previous project's result and form.
+    @ObservationIgnored var onProjectChanged: (@MainActor () -> Void)?
 
     init(projects: SpecProjectStore, workspace: SpecViewerModel) {
         self.projects = projects

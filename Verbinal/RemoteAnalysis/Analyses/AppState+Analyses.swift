@@ -114,6 +114,7 @@ extension AppState {
         let analyses = Analyses(runner: runner, canfar: canfar, environment: environment)
         analyses.inspector.tasks = tasks
         analyses.keepFailed = { [weak self] entry in await self?.projectSession.projects.keep(failed: entry) }
+        projectSession.onProjectChanged = { [weak analyses] in analyses?.inspector.projectChanged() }
         return analyses
     }
 
