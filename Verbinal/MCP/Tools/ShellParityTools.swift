@@ -118,7 +118,7 @@ struct RequestFolderAccessTool: AITool {
                 let bytes = try JSONEncoder().encode(body)
                 return .data(bytes)
             } catch {
-                return .failed(.backendError("\(error)"))
+                return .failed(.backendError(errorWords(error)))
             }
         }
         let body: Output
@@ -132,7 +132,7 @@ struct RequestFolderAccessTool: AITool {
             let bytes = try JSONEncoder().encode(body)
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -204,7 +204,7 @@ struct OpenLocalFileTool: AITool {
         } catch let f as ToolFailureReason {
             return .failed(f)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

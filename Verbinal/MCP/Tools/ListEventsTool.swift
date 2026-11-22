@@ -72,7 +72,7 @@ struct ListEventsTool: AITool {
                 let bytes = try JSONEncoder().encode(Output(events: [], nextToken: "0", expired: false))
                 return .data(bytes)
             } catch {
-                return .failed(.backendError("\(error)"))
+                return .failed(.backendError(errorWords(error)))
             }
         }
         let since = UInt64(args.since_token ?? "0") ?? 0
@@ -91,7 +91,7 @@ struct ListEventsTool: AITool {
             ))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 

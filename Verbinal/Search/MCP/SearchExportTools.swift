@@ -107,8 +107,8 @@ struct ExportSearchResultsTool: JSONWriteTool {
 struct SearchExport: Sendable, Equatable {
     /// The file on this Mac; nil when it is kept only in storage.
     var path: String?
-    /// "120 rows × 8 columns: the columns shown in the results table";
-    /// nil for a file CADC wrote, with every column of its query.
+    /// "120 rows × 8 columns: the columns shown in the results table"; of a
+    /// file CADC wrote, its rows and every column of its query (`written`).
     let shape: String?
     /// Where it went in the person's storage, from their home.
     var storagePath: String? = nil
@@ -121,7 +121,45 @@ struct SearchExport: Sendable, Equatable {
 
     /// The shape of the table's own export: only the columns shown.
     static func shown(rows: Int, columns: Int) -> String {
-        "\(rows) rows × \(columns) columns: the columns shown in the results table — set_results_view shows or hides them"
+        "\(count(rows: rows, columns: columns)): the columns shown in the results table — set_results_view shows or hides them"
+    }
+
+    /// "1 row × 1 column", "120 rows × 8 columns" (QA 79 S11 read "1 rows × 1 columns").
+    static func count(rows: Int, columns: Int) -> String {
+        "\(rows) \(rows == 1 ? "row" : "rows") × \(columns) \(columns == 1 ? "column" : "columns")"
+    }
+
+    /// The shape of a file CADC wrote, every column of its query: a VOTable's
+    /// rows and fields, a CSV's or TSV's lines under its header. A VOTable
+    /// export said nothing of its rows (QA 79, 79-S-1). Nil when the file
+    /// does not say: a VOTable in binary, or one not read.
+    static func written(at path: String, format: String) -> String? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return nil }
+        let rows: Int, columns: Int
+        switch format {
+        case "votable":
+            guard occurrences(of: "<TABLEDATA", in: data) > 0 else { return nil }
+            rows = occurrences(of: "<TR>", in: data)
+            columns = occurrences(of: "<FIELD ", in: data)
+        case "csv", "tsv":
+            let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+            guard let header = lines.first else { return nil }
+            rows = lines.count - 1
+            columns = header.split(separator: format == "csv" ? "," : "\t", omittingEmptySubsequences: false).count
+        default:
+            return nil
+        }
+        return "\(count(rows: rows, columns: columns)): every column of the query, as CADC wrote it"
+    }
+
+    private static func occurrences(of text: String, in data: Data) -> Int {
+        let needle = Data(text.utf8)
+        var found = 0, from = data.startIndex
+        while let range = data.range(of: needle, in: from..<data.endIndex) {
+            found += 1
+            from = range.upperBound
+        }
+        return found
     }
 }
 
@@ -219,7 +257,7 @@ struct LoadSavedSearchTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true, target: target))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

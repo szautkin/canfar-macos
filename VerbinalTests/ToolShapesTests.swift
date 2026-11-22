@@ -154,5 +154,28 @@ final class ToolShapesTests: XCTestCase {
         let extra = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal))
         XCTAssertEqual(extra.file, "/Users/u/Downloads/results.csv")
         XCTAssertTrue(extra.note?.hasPrefix("120 rows × 8 columns: the columns shown") == true, extra.note ?? "")
+        XCTAssertTrue(SearchExport.shown(rows: 1, columns: 1).hasPrefix("1 row × 1 column:"), "not \"1 rows × 1 columns\" (QA 79 S11)")
+    }
+
+    /// QA 79, 79-S-1: a VOTable export, written by CADC, said nothing of its
+    /// rows. Of a file CADC wrote, its rows and columns are counted.
+    func testAFileCADCWroteSaysItsRowsAndColumns() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let votable = folder.appendingPathComponent("r.xml")
+        try Data("""
+        <VOTABLE><RESOURCE><TABLE><FIELD name="a" datatype="char"/><FIELD name="b" datatype="double"/>
+        <DATA><TABLEDATA><TR><TD>x</TD><TD>1</TD></TR><TR><TD>y</TD><TD>2</TD></TR></TABLEDATA></DATA></TABLE></RESOURCE></VOTABLE>
+        """.utf8).write(to: votable)
+        XCTAssertEqual(SearchExport.written(at: votable.path, format: "votable"),
+                       "2 rows × 2 columns: every column of the query, as CADC wrote it")
+        let csv = folder.appendingPathComponent("r.csv")
+        try Data("publisherID\nivo://cadc.nrc.ca/SDSS?1/1i\n".utf8).write(to: csv)
+        XCTAssertEqual(SearchExport.written(at: csv.path, format: "csv"),
+                       "1 row × 1 column: every column of the query, as CADC wrote it")
+        let binary = folder.appendingPathComponent("b.xml")
+        try Data("<VOTABLE><FIELD name=\"a\"/><DATA><BINARY2><STREAM>AAAA</STREAM></BINARY2></DATA></VOTABLE>".utf8).write(to: binary)
+        XCTAssertNil(SearchExport.written(at: binary.path, format: "votable"), "rows not written as TR: not counted")
     }
 }

@@ -72,7 +72,7 @@ struct ListSessionsTool: JSONReadTool {
         } catch {
             let msg = "\(error)"
             if msg.lowercased().contains("auth") { throw ToolFailureReason.authRequired }
-            throw ToolFailureReason.backendError(msg)
+            throw ToolFailureReason.backendError(errorWords(error))
         }
     }
 

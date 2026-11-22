@@ -271,7 +271,7 @@ extension AppState {
                 return GetCubeChannelProfileTool.Output(
                     channelCount: cube.nz, firstChannel: slice.first, lastChannel: slice.last, bin: slice.bin,
                     unit: unit.isEmpty ? nil : unit,
-                    spectralAxis: spectral.map { .init(type: $0.ctype, unit: $0.cunit) },
+                    spectralAxis: spectral.map { .init(type: $0.ctype, unit: $0.valueUnit) },
                     axis: slice.axis, means: slice.values, blankedChannels: slice.blanked, truncated: slice.truncated)
             }
         })
@@ -339,7 +339,7 @@ extension AppState {
             x: x, y: y, channelCount: model.nz,
             firstChannel: slice.first, lastChannel: slice.last, bin: slice.bin,
             unit: unit.isEmpty ? nil : unit,
-            spectralAxis: spectral.map { .init(type: $0.ctype, unit: $0.cunit) },
+            spectralAxis: spectral.map { .init(type: $0.ctype, unit: $0.valueUnit) },
             axis: slice.axis, spectrum: slice.values, blankedChannels: slice.blanked, truncated: slice.truncated)
     }
 }

@@ -1,0 +1,98 @@
+QA 79, part V — Spec Viewer. Session 2.
+Session began 2026-11-21 18:19 MST. start_session
+"QA 79, V" was allowed again after an hour idle.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Instructions: Verbinal tools only. Ask before
+anything destructive.
+Before V-B5, list_ui_targets for "assistant" on every
+window found one line, a mark "by the assistant", not
+the activity bar. The bar's assistant count was not
+on screen. Not stopped.
+
+Cases
+-----
+V-B5 PASS  No velocity axis until a line mark, then
+        km/s from that mark. A source with no line
+        mark is refused, and the refusal names
+        annotate_spectrum.
+        WDFS0458-56, the HST file, names no rest.
+        velocityAxes was []. It already had a line,
+        Lyα, id m1, at 1215.72 Å, by an assistant.
+        velocityFrom Lyα: spectralUnit "km/s",
+        velocityAxes "km/s optical observed" and
+        "km/s radio observed", rest "121.572 nm",
+        convention optical, frame observed.
+        qa79-vb2-one.csv has no line mark.
+        velocityFrom Lyα (log 1870): "qa79-vb2-one.csv
+        has no line mark: mark the line first
+        (annotate_spectrum)".
+
+V-B6 PASS  The shared title is refused, naming both
+        and Spec Viewer. An index past the last is
+        refused.
+        The HST file and the ECSV are both titled
+        WDFS0458-56. get_spectrum of that title
+        (log 1873): "“WDFS0458-56” names 2 sources
+        open in Spec Viewer: WDFS0458-56 · SCI ·
+        2026-05-06 (id 16CF237B); WDFS0458-56 · ECSV
+        table · 2026-05-06 (id 22427D28). Give its id".
+        source "20" (log 1872): "No source “20” is
+        open in Spec Viewer: get_spec_view lists them".
+
+V-B7 PASS  Three opened. The semicolon file was
+        refused, and the refusal says why.
+        BOM, 36 bytes, qa79-vb7-bom.csv: 2 points,
+        400 nm flux 1 and 500 nm flux 2.
+        CRLF, qa79-vb7-crlf.csv: the same two points.
+        Semicolons, qa79-vb7-semi.csv (log 1899):
+        "qa79-vb7-semi.csv holds no spectrum, image
+        or photometry Spec Viewer can read".
+        Unit ERG/S/CM2/A, qa79-vb7-unit.csv: 2 points,
+        flux 1.5e-14 and 2.5e-14, fluxUnit
+        "ERG/S/CM2/A".
+
+V-B8 PASS  The photometry table is open, and the
+        FITS image opened as an image.
+        qa79-vb1.csv: photometry, flux in Jy, bands
+        from band, points 1.2 Jy at 100 nm (band g),
+        0 at 200 nm, -0.5 at 400 nm.
+        open_spectrum of the VLASS file: selectedKind
+        "image", title "1200069+311159", 3722 × 3722,
+        instrument EVLA, telescope EVLA.
+
+V-B9 PASS  The tool takes no name. The two exports
+        are different files, and the first is still
+        there.
+        ~/Downloads/qa79-vb2-one-20261121-182304.csv
+        ~/Downloads/qa79-vb2-one-20261121-182305.csv
+        Each is "wavelength [nm],flux [relative]" and
+        "400.0,1.0".
+
+V-B10 PASS  Vacuum said over a file that says air is
+        overridden, by the assistant. The file's air
+        is still shown as from the file.
+        qa79-vb10-air.ecsv says wavelengths: air.
+        set_spectrum_facts medium vacuum: fact medium
+        value "vacuum", origin "overridden", by
+        "assistant". On screen: "An assistant said;
+        the file says otherwise". The wavelengths
+        menu: "In air (from the file)", and "In vacuum"
+        checked.
+
+V9  SKIPPED  The person's. It needs Remote Analysis
+        project 16293-2422.
+
+Clean-up. The Lyα mark was on the HST source, which
+was closed. Spec Viewer has no sources open. The
+qa79 files in verbinal-qa-74 were deleted. qa74-v1.csv
+stays. Exports left in Downloads:
+~/Downloads/WDFS0458-56-20261121-160702.csv
+~/Downloads/WDFS0458-56-20261121-160702.ecsv
+~/Downloads/qa79-vb2-one-20261121-182304.csv
+~/Downloads/qa79-vb2-one-20261121-182305.csv
+
+Session 2 done. V-B5 V-B6 V-B7 V-B8 V-B9 V-B10 PASS.
+V9 not run. V7's figure and sheet remain from session 1.

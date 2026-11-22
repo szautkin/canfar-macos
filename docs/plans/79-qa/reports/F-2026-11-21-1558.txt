@@ -1,0 +1,40 @@
+QA 79, part F — FITS Viewer. Session 1.
+Session began 2026-11-21 15:58 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Before F-B5b, list_ui_targets for "assistant" on every
+window returned no targets. The activity bar's assistant
+count was not on screen. list_activity is Idle. Not
+stopped.
+
+Cases
+-----
+F-B5b PASS  Both answers said the new sentences. Neither
+        said "No image HDU found". No Try Again on screen,
+        and the FITS Viewer stayed empty (state empty,
+        no tabs).
+        text.fits, open_vospace_file (log 1692), whole
+        answer: backendError: auto-apply failed, and
+        nothing waits in Pending (proposal
+        D01086E4-5119-4FF3-B6CD-D2934424BBC2):
+        backendError("AstronomyOpenError(message:
+        \"text.fits is not a FITS file: it does not begin
+        with SIMPLE, as every FITS file does\")")
+        short.fits, ten cards of 80 characters, 800 bytes,
+        no END, one line. open_vospace_file (log 1697),
+        whole answer: backendError: auto-apply failed,
+        and nothing waits in Pending (proposal
+        A563F679-43BA-4BC9-8CC3-2E1FB6935A79):
+        backendError("AstronomyOpenError(message:
+        \"short.fits is cut short: it ends before its
+        first FITS header does\")")
+
+Clean-up. delete_vospace_node of verbinal-qa-74/fb5,
+recursive, applied (log 1702). The folder is
+unknownTarget (log 1704). text.fits is HTTP 404 (log
+1703). No tabs were opened, so none were closed.
+
+F-B4, F-B8, F-B12, F-B13 not run (the person's).
+Session 1 done. F-B5b PASS.

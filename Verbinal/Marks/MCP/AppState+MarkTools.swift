@@ -116,7 +116,7 @@ extension AppState {
     }
 
     private func markFailure(_ error: any Error) -> ToolFailureReason {
-        guard let failure = error as? MarkStore.Failure else { return .backendError("\(error)") }
+        guard let failure = error as? MarkStore.Failure else { return .backendError(errorWords(error)) }
         if case .notFound = failure { return .unknownTarget(failure.message) }
         return .invalidArgument(failure.message)
     }

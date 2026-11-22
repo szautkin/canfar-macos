@@ -124,6 +124,15 @@ final class ParityToolsTests: XCTestCase {
         let payload = try JSONDecoder().decode(SaveQueryTool.Payload.self, from: plan.payload)
         XCTAssertNotNil(UUID(uuidString: payload.id))
         XCTAssertEqual(payload.name, "M31 cone")
+        XCTAssertEqual(plan.summary, "Save query: M31 cone")
+    }
+
+    /// QA 79, 79-S-5: a second save of one name made a second query, said
+    /// exactly as the first. Both are kept, and it says so with the other's id.
+    func testASecondSaveOfOneNameSaysSo() async throws {
+        let tool = SaveQueryTool(named: { $0 == "qa79-dup" ? "D7BF3EBA" : nil })
+        let plan = try await tool.plan(.init(name: "qa79-dup", adql: "SELECT 1", description: nil, tags: nil), context: ctx())
+        XCTAssertEqual(plan.summary, "Save query: qa79-dup; a query of that name is saved already, D7BF3EBA: both are kept")
     }
 
     func testRequestFolderAccessExternalReturnsDeniedWithoutCallingPicker() async throws {

@@ -300,7 +300,7 @@ struct SetCubeViewTool: AITool {
             let bytes = try JSONEncoder().encode(body)
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -417,7 +417,7 @@ struct SetCubeCameraTool: AITool {
             do {
                 return .data(try JSONEncoder().encode(Output(applied: true, camera: pose)))
             } catch {
-                return .failed(.backendError("\(error)"))
+                return .failed(.backendError(errorWords(error)))
             }
         }
     }
@@ -450,7 +450,8 @@ struct ProbeCubeSpectrumTool: JSONReadTool {
         let bin: Int
         /// The values' unit: the cube's BUNIT; nil when it has none.
         let unit: String?
-        /// The spectral axis: its type (CTYPE3, e.g. WAVE) and unit (CUNIT3); nil without a spectral WCS.
+        /// The spectral axis: its type (CTYPE3, e.g. WAVE) and the unit of `axis`'s values (CUNIT3, or FITS's default
+        /// for the type when the file names none: m/s for a velocity); nil without a spectral WCS.
         let spectralAxis: SpectralAxis?
         /// Each value's place on the spectral axis — `spectrum[i]` is at `axis[i]`.
         let axis: [Double]?

@@ -45,7 +45,7 @@ extension AppState {
                 url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
             } catch let failure as ToolFailureReason {
                 return .failure(failure)
-            } catch { return .failure(.backendError("\(error)")) }
+            } catch { return .failure(.backendError(errorWords(error))) }
             let said: SourceFacts
             do throws(SourceFacts.Problem) { said = try SourceFacts().changing(args.facts.changes) } catch {
                 return .failure(.invalidArgument(error.english))

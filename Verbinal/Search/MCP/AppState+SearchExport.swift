@@ -41,7 +41,8 @@ extension AppState {
     private func writeSearchExport(format: String, adql: String?, maxRecords: Int?) async throws -> SearchExport {
         let custom = adql?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let custom, !custom.isEmpty {
-            return SearchExport(path: try await Self.exportServerADQL(format: format, adql: custom, maxRecords: maxRecords), shape: nil)
+            let path = try await Self.exportServerADQL(format: format, adql: custom, maxRecords: maxRecords)
+            return SearchExport(path: path, shape: SearchExport.written(at: path, format: format))
         }
         let snapshot: (rows: [SearchResult], columns: SearchResultColumns, liveADQL: String) = await MainActor.run {
             let model = self.searchModel.resultsModel
@@ -68,8 +69,8 @@ extension AppState {
                     "VOTable export of the current table needs the live ADQL (none loaded). Pass `adql`, or export csv/tsv."
                 )
             }
-            return SearchExport(path: try await Self.exportServerADQL(format: format, adql: live, maxRecords: maxRecords ?? capped.count),
-                                shape: nil)
+            let path = try await Self.exportServerADQL(format: format, adql: live, maxRecords: maxRecords ?? capped.count)
+            return SearchExport(path: path, shape: SearchExport.written(at: path, format: format))
         default:
             throw ProposalApplyError.backendError("unsupported format '\(format)'")
         }

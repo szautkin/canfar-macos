@@ -31,7 +31,7 @@ struct SaveQueryTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "save_query",
-        description: "Save an ADQL query under a name. Returns the new query `id` (UUID) when it applies at once, so you can chain `get_saved_query` / `update_saved_query` without re-listing. Strongly encouraged: include a `description` explaining why the query matters and tags grouping it with related work.",
+        description: "Save an ADQL query under a name. Returns the new query `id` (UUID) when it applies at once, so you can chain `get_saved_query` / `update_saved_query` without re-listing. A query is kept by its id: a name already saved is saved again, a second query, and the answer says so with the other's id — update_saved_query changes that one instead. Strongly encouraged: include a `description` explaining why the query matters and tags grouping it with related work.",
         schema: #"""
         {
           "type": "object",
@@ -47,6 +47,9 @@ struct SaveQueryTool: JSONWriteTool {
         """#
     )
 
+    /// The id of a saved query already of that name, if any.
+    var named: @Sendable (String) async -> String? = { _ in nil }
+
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         guard !args.name.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw ToolFailureReason.invalidArgument("name is empty")
@@ -55,9 +58,11 @@ struct SaveQueryTool: JSONWriteTool {
             throw ToolFailureReason.invalidArgument("adql is empty")
         }
         let id = UUID()
+        // A second save of one name made a second query, said as the first was (QA 79, 79-S-5).
+        let twin = await named(args.name).map { "; a query of that name is saved already, \($0): both are kept" } ?? ""
         return try ProposalPlan.encoding(
             kind: "save_query",
-            summary: "Save query: \(args.name)",
+            summary: "Save query: \(args.name)\(twin)",
             payload: Payload(
                 id: id.uuidString,
                 name: args.name,

@@ -1,0 +1,9 @@
+QA 79 — stopped before the first case
+Session not started. describe_app at 2026-11-21 15:11 MST:
+buildCommit f5bc4367 (no +), serverVersion 1.4.2,
+connection.since 2026-11-21T21:26:58Z.
+QA 79 rule 1: the build must be 9810bda5 or later. f5bc4367 is
+named there as older. Stopped at once. No start_session, no
+standing rules read again, no case run.
+The order when the new build is up: S, R, F, C, V, A, X, T, W,
+K, P, then Z. G is the person's.

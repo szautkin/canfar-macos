@@ -156,7 +156,7 @@ struct SetFITSViewTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true, message: nil))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -235,7 +235,7 @@ struct FITSGotoCoordinateTool: AITool {
         do {
             return .data(try JSONEncoder().encode(body))
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

@@ -214,6 +214,10 @@ extension AppState {
             if let v = args.searchRadius, v != 0, !ADQL.isSearchRadius(v) {
                 return .init(error: "searchRadius is above 0 and at most \(Int(ADQL.maxSearchRadius)) degrees, not \(v) (0 clears it to the default 1′)")
             }
+            // 2023-02-29 was searched as 1–2 March, and a range written backwards went as written (QA 79).
+            if let v = args.observationDate, let problem = TemporalBuilder.dateProblem(v) {
+                return .init(error: "observationDate: \(problem.english)")
+            }
 
             let model = self.searchModel
             let targetTouched: Bool = await MainActor.run {

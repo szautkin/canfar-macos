@@ -1,0 +1,120 @@
+QA 79, part S — Search, ADQL and catalogues. Session 1.
+Session began 2026-11-21 15:20 MST.
+Build: describe_app buildCommit e8deba26 (no +). It is 9810bda5
+(git: 9810bda5 is an ancestor of e8deba26), and not one of the
+builds QA 79 rule 1 names as older. serverVersion 1.4.2.
+connection.since 2026-11-21T22:20:09Z, bridge 1.4.2.
+start_session "QA 79, S" answered alreadyStarted. Session
+1CE918B1-AFA4-4616-9E42-1660BFA62928, allowed
+2026-11-21T21:27:59Z, continues. The earlier stop on f5bc4367
+is S-2026-11-21-1511.txt; no case was run there.
+Model: Grok 4.7.
+Signed in as szautkin. Landing. Idle end 1 hour.
+Permissions allowed: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade.
+Waiting: sharing, settings, standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce.
+followAgentActivity on. autoApplyEnabled true. Pending 0.
+Activity bar: activity.assistants is named "1 assistant".
+The person's instructions: Verbinal and its tools only; a CADC
+DataLink file URL may be followed; the recommended VizieR and
+Sesame mirrors may be used; ask before anything destructive.
+Earlier reports left S1–S5, S7, S9, S13, S-B6 and part of S-B1
+done. This session: S6b, S8, S10, S11, S12. S-B3, S-B10 and
+S-B11 are the person's.
+
+Standing rules, read this session
+---------------------------------
+headless_jobs_rules: Do not start a headless job unless directed.
+Always use run_code.
+storage_rules: store observations in CANFAR VOSpace, in a folder
+named for the person or the chat, not on this Mac.
+cds_vizier_queries: vizier_cone_search only; CADC for observations.
+verbinal_three_tier_data_model: this Mac, VOSpace, and a session are
+three places; the viewers read this Mac.
+spectral_line_measurement_pitfalls: weight by the ERR array; wrap
+right ascension; scale a fit; check a mosaic pedestal.
+canfar_storage_and_network_facts: the quota is 200 GB decimal;
+urllib works; ask get_data_links where a file is.
+
+Cases
+-----
+S6b  PASS  search_observations (log 1397) returned one SDSS row,
+         publisherID ivo://cadc.nrc.ca/SDSS?1237661435924185088/
+         1237661435924185088i, in 1.0 s. get_data_links (log 1398):
+         the i-band file atCADC false, url
+         https://dr14.sdss.org/sas/dr14/eboss/photoObj/frames/301/
+         3716/6/frame-i-003716-6-0118.fits.bz2. The note says CADC
+         catalogues it and does not keep the files; they are at
+         dr14.sdss.org. No CADC file URL was built by hand. M101
+         was not needed.
+
+S8  PASS  The form's generatedADQL is the default product query
+         with the junk filter and no target. set_adql_editor
+         generateFromForm put that same text in the editor.
+         execute_adql_query (log 1402) ran it: resultCount 30000,
+         in 2.1 s. get_search_results: state ready, totalRows
+         30000, totalPages 300, maxRecordReached true, and the
+         screen says "30000 rows loaded — server record limit
+         reached, more rows may exist" and "1/300".
+         describe_tap_schema caom2.Observation: 48 columns, each
+         with a datatype (and a unit where it has one), identifier
+         observationURI, and three declared joins (Plane.obsID,
+         ObservationMember parentID, ObservationMember memberID).
+
+S10  PASS  list_recent_searches: the newest is the editor query
+         just run, id 4611D4EB, fromEditor true.
+         load_recent_search index 0: applied. rename_recent_search
+         to qa79-recent: applied. save_query qa79-query (the
+         one-row SDSS cone): id AB592578, applied.
+         list_saved_queries and get_saved_query return that name
+         and the ADQL. update_saved_query set the description to
+         "QA 79 S10, after the update.", and get_saved_query reads
+         it back. run_saved_query qa79-query: the results are that
+         ADQL, state ready, totalRows 1. load_saved_search of
+         AB592578: applied. On the ADQL screen: items qa79-recent
+         and qa79-query, with Load, Run and Remove.
+
+S11  PARTIAL  CSV (log 1431):
+         ~/Downloads/verbinal-results-20261121-152445.csv. The
+         answer says "1 rows × 1 columns", and the table had
+         totalRows 1. VOTable (log 1434):
+         ~/Downloads/verbinal-results-20261121-152451.xml, written
+         after CADC answered in 0.4 s. That answer names the file
+         and does not say how many rows or columns. See 79-S-1.
+
+79-S-1  S3  A VOTable export's answer does not say its rows.
+Case: S11, log 1434.
+Steps. With one result row, export_search_results format votable.
+Expected. The tool's description: the answer gives the file and
+its rows and columns. The case: each file has as many rows as the
+results. The CSV answer did: "1 rows × 1 columns".
+What happened. applied true, file
+verbinal-results-20261121-152451.xml, summary "Export search
+results as VOTABLE to Downloads". No note, no row count, no
+column count. The CSV answer in the same case had the note.
+How often. Once.
+
+S12  PASS  set_adql_editor of a collection-only SDSS query, execute
+         with wait false: started true. cancel_search: cancelled
+         true. reset_search_form: applied. The form's fields are
+         empty (target, collections, bands, dates, proposal, and
+         the rest); radius is the default 0.0167°; isSearching
+         false. refresh_data_train (log 1440): applied,
+         lastRefreshedISO 2026-11-21T22:26:15Z, CADC answered in
+         0.4 s.
+
+Clean-up
+--------
+delete_saved_query qa79-query (AB592578) applied.
+get_saved_query of that id (log 1447): unknownTarget, so it is
+gone. remove_recent_search qa79-recent (4611D4EB) waits for the
+person in Pending (proposal 4C9D38B6). It is not removed. The
+exports stay:
+~/Downloads/verbinal-results-20261121-152445.csv (1 row)
+~/Downloads/verbinal-results-20261121-152451.xml (row count not
+in the answer).
+
+Session 1 done. S6b S8 S10 S12 PASS. S11 PARTIAL, 79-S-1.
+S-B3, S-B10, S-B11 not run (the person's). The Break it rows
+are session 2.

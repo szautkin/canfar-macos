@@ -74,6 +74,22 @@ public struct SpectralWCS: Sendable {
     /// The convention of a velocity axis; nil when the axis is no velocity.
     public var velocityConvention: VelocityConvention? { VelocityConvention(ctype: ctype) }
 
+    /// The unit the axis's values are in: CUNIT3, or FITS's default for its
+    /// type when the file names none (WCS Paper III) — m/s for a velocity, Hz
+    /// for a frequency. A CGPS cube with no CUNIT3 was given as unit "" while
+    /// its values were m/s and the screen said km/s (QA 79 C-B1b).
+    public var valueUnit: String {
+        let written = cunit.trimmingCharacters(in: .whitespaces)
+        guard written.isEmpty else { return written }
+        let type = ctype.uppercased()
+        if velocityConvention != nil || type.hasPrefix("VELO") || type.hasPrefix("VRAD") || type.hasPrefix("VOPT") { return "m/s" }
+        if type.hasPrefix("FREQ") { return "Hz" }
+        if type.hasPrefix("WAVE") || type.hasPrefix("AWAV") { return "m" }
+        if type.hasPrefix("WAVN") { return "/m" }
+        if type.hasPrefix("ENER") { return "J" }
+        return ""
+    }
+
     /// A velocity axis's value in m/s: CUNIT3 km/s or m/s (FITS's default).
     private func metresPerSecond(_ value: Double) -> Double {
         cunit.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("km") ? value * 1000 : value

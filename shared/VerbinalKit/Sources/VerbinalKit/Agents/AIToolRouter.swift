@@ -374,14 +374,15 @@ public actor AIToolRouter {
                             } catch let refusal as ProposalApplyError {
                                 // Given what it cannot take — a recipe's refusal — is no failed job (QA 2026-11-17).
                                 guard case .refused = refusal else {
-                                    await jobs.fail(proposal.id, message: "\(refusal)")
-                                    return AutoApplyRace.failed("\(refusal)")
+                                    // Its words, not the Swift value's: `backendError("…")` (QA 79 F-B5b).
+                                    await jobs.fail(proposal.id, message: refusal.message)
+                                    return AutoApplyRace.failed(refusal.message)
                                 }
                                 await jobs.refuse(proposal.id, message: refusal.message)
                                 return AutoApplyRace.refused(refusal.message)
                             } catch {
-                                await jobs.fail(proposal.id, message: "\(error)")
-                                return AutoApplyRace.failed("\(error)")
+                                await jobs.fail(proposal.id, message: errorWords(error))
+                                return AutoApplyRace.failed(errorWords(error))
                             }
                         })
                     switch race {

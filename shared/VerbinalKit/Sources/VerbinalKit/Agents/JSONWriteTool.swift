@@ -69,7 +69,7 @@ extension JSONWriteTool {
         } catch let f as ToolFailureReason {
             return .failed(f)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
 
         let proposal = PendingProposal(

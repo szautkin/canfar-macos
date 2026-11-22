@@ -1,0 +1,115 @@
+QA 79, part R — Research. Session 1.
+Session began 2026-11-21 15:37 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Permissions: notesAndSaved, filesOnMac, addToStorage,
+allocationSessions, allocationBatch, removeAssistantMade
+apply at once. settings waits, so Results is not turned
+off from here. Pending 1 (qa79-recent, from part S).
+Before R2, list_ui_targets for "assistant" on every
+window, and again with scrolled text, returned no
+targets. The activity bar's assistant count was not on
+screen in those two looks. list_activity is Idle. Not
+stopped.
+
+Cases
+-----
+R2  PASS  list_downloaded_observations: E5975B78, CFHT
+        1941103, target rox 39, places both (the file
+        1941103i.fits is on this Mac and in
+        Verbinal-Results/research/). show_research_observation
+        of that id: applied. The screen is Research. The
+        row "rox 39" is on screen, and the detail is that
+        record: "CFHT — 1941103", "1941103i.fits", "On this
+        Mac and in your storage", the Downloads path and
+        Verbinal-Results/research/1941103i.fits. Rows do
+        not carry a selected flag in list_ui_targets; the
+        open detail is that row's record.
+
+The person turned Results off. Settings was open on AI
+Agent, with one assistant, Grok (Grok 4.7). It was closed
+before the downloads. Both downloads are places mac, so
+Results is off.
+
+R6  PASS  Both files downloaded, places mac, 11520 bytes.
+        The sheet matches the manual. The copy of the
+        first is in both places. After the person
+        approved the move, the second is in storage only.
+        dao_r122_1990_000603, id 5A24EF34 (log 1589):
+        ~/Downloads/dao_r122_1990_000603.fits, places mac.
+        dao_r122_1990_000604, id D94B6C82 (log 1597):
+        ~/Downloads/dao_r122_1990_000604.fits, places mac.
+        Move To on the first, copy to storage. The sheet
+        is open. Words on it: "Move To", "This Mac,
+        /Users/szautkin/Downloads", "Your storage,
+        Verbinal-Results/research/", "To Your Storage",
+        "Now", "After", "Copy — keep it on this Mac too",
+        "Move — remove it from this Mac once it is in
+        your storage", "12 KB to your storage · 37.74 GB
+        free", button "Copy to Storage". get_move_to_view:
+        now mac, after both, keepCopy true, checked, does
+        "copy to storage".
+        move_research_files copy (log 1613): applied.
+        places both, storagePath
+        Verbinal-Results/research/dao_r122_1990_000603.fits.
+        That node is 11520 bytes (log 1615).
+        move_research_files of the second, keepCopy false:
+        waited in Pending, proposal 8E9ADCE7. The person
+        approved it. The record is now places storage,
+        localPath empty, fileExists false. The node
+        Verbinal-Results/research/dao_r122_1990_000604.fits
+        is 11520 bytes (log 1648). The activity bar:
+        "Send dao_r122_1990_000604.fits to your storage",
+        succeeded, startedBy assistant.
+
+R-B5 PASS  The third file stayed on this Mac. The text in
+        storage stayed, and Verbinal said nothing was
+        written over it.
+        dao_r122_1990_000617, id 2054C3AF (log 1623):
+        ~/Downloads/dao_r122_1990_000617.fits, 11520 bytes,
+        places mac.
+        get_vospace_node of
+        Verbinal-Results/research/dao_r122_1990_000617.fits
+        (log 1625): unknownTarget, before the upload.
+        upload_text_to_vospace of "qa79 not the file"
+        (log 1632): applied, 17 bytes. read_vospace_file
+        (log 1633): 17 bytes, base64 cWE3OSBub3QgdGhlIGZpbGU=
+        which is that text.
+        move_research_files keepCopy false: applied false,
+        waited in Pending, proposal 176094CB. The sheet,
+        before the move ran, did not mention the text. It
+        said Now "On this Mac only", After "In your storage
+        only", and "The copy on this Mac is removed once
+        the one in your storage is there."
+        The person approved it. It failed. Pending says:
+        "Couldn't apply this proposal: dao_r122_1990_000617.fits:
+        A different file is in your storage at
+        Verbinal-Results/research/dao_r122_1990_000617.fits
+        already: nothing was written over it.; now
+        dao_r122_1990_000617.fits: mac". The activity bar
+        says the same sentence, status failed, startedBy
+        assistant. The record is still places mac,
+        fileExists true. read_vospace_file (log 1647) is
+        still 17 bytes, the same base64. Proposal 176094CB
+        remains in Pending with that failureReason.
+
+R8  SKIPPED  export_research_bundle was not asked for.
+        No yes.
+
+R9  PASS  As permissions allowed. The three records this
+        session made were deleted, and their local files
+        with them: 5A24EF34, D94B6C82, 2054C3AF. Each
+        get_downloaded_observation is observationNotFound
+        (logs 1664, 1665, 1666). delete_vospace_node of
+        the text file applied (log 1663). get_vospace_node
+        of it (log 1667) is unknownTarget.
+        The two FITS copies the moves put in storage stay,
+        as the plan leaves storage copies:
+        Verbinal-Results/research/dao_r122_1990_000603.fits
+        Verbinal-Results/research/dao_r122_1990_000604.fits
+
+Session 1 done. R2 R6 R-B5 R9 PASS. R8 SKIPPED.
+R-B2, R-B6, R-B9 not run (the person's). Results is
+still off: the person turns it back on.

@@ -108,7 +108,7 @@ struct SetADQLEditorTool: AITool {
             let bytes = try JSONEncoder().encode(Output(outcome))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

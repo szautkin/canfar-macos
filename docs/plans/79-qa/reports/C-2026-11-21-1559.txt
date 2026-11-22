@@ -1,0 +1,66 @@
+QA 79, part C — Cube Viewer. Session 1.
+Session began 2026-11-21 15:59 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Before C-B1b, list_ui_targets for "assistant" on every
+window returned no targets. The activity bar's assistant
+count was not on screen. Not stopped.
+
+Cases
+-----
+C-B1b PASS  The velocity cutout opened on VELO-LSR, 272
+        channels, and the screen says km/s. The Stokes
+        file was refused, and the reason is quoted.
+        Velocity, try 1 (log 1706): CGPS MF1_DRAO-ST
+        HI-line, publisher
+        ivo://cadc.nrc.ca/CGPS?MF1_DRAO-ST/HI-line.
+        Whole file 570435840 bytes. Cutout r 0.1° at
+        344.70216°, +58.73358°, about 868 KB, job
+        0FD4CDF0, record C3751AA4. On disk
+        ~/Downloads/CGPS_MF1_HI_line_image.cutout-d627e300.fits,
+        1595520 bytes, places both.
+        Header: CTYPE3 VELO-LSR, NAXIS3 272, CTYPE4
+        STOKES, NAXIS4 1. No CUNIT3 card. CRVAL3
+        -6.E4, comment "Z REF. LSR VELOCITY (M/S)".
+        open_cube: opened true, stillLoading false.
+        get_cube_view: state open, 54 × 54 × 272,
+        channel 136. get_cube_channel_profile:
+        spectralAxis type VELO-LSR, unit "" (no CUNIT3);
+        unit "K (Tb)". On screen: "54 × 54 × 272",
+        "Unit" "K (Tb)", "-53.40 km/s", "137 / 272".
+        Velocity, try 2 (log 1712), not opened, the
+        first was under 100 MB and open: VGPS
+        mos_041_VLA, mos_025_VLA, mos_037_VLA.
+        Stokes, try 1 (log 1707): VLASS observationID
+        LIKE '%ql%' at 180°, +30°, 0 rows.
+        Stokes, try 2 (log 1711): VLASS1.1 quicklook,
+        publisher ivo://cadc.nrc.ca/VLASS?VLASS1.1.T18t17.J120218+303000/VLASS1.1.T18t17.J120218+303000.quicklook.
+        Science file 55431360 bytes, record 2A52D91D,
+        places both.
+        Header: NAXIS 4, 3722 × 3722 × 1 × 1, CTYPE3
+        FREQ, CUNIT3 Hz, CTYPE4 STOKES, NAXIS4 1.
+        open_cube (log 1751), whole answer:
+        backendError: failed to open cube: Invalid
+        FITS: VLASS1.1.ql.T18t17.J120218+303000.10.2048.v2.I.iter1.image.pbcor.tt0.subim.fits
+        is a 2D image (3722×3722), not a cube.
+        The CGPS cube stayed open. No crash.
+
+C-B3b PASS  The same VLASS image, NAXIS3 1. open_cube
+        said the sentence above (log 1751). Not a crash.
+        The Cube Viewer stayed on the CGPS cube.
+
+C-B4 SKIPPED  The person's.
+
+Clean-up. close_tab kind cube (log 1754): "That tab
+cannot be closed — the Cube Viewer always keeps one."
+The CGPS cutout stays open. The VLASS file never opened
+a tab.
+Downloaded, and left in Research and Downloads:
+~/Downloads/CGPS_MF1_HI_line_image.cutout-d627e300.fits
+(1595520 bytes, C3751AA4, places both)
+~/Downloads/VLASS1.1.ql.T18t17.J120218+303000.10.2048.v2.I.iter1.image.pbcor.tt0.subim.fits
+(55431360 bytes, 2A52D91D, places both)
+
+Session 1 done. C-B1b C-B3b PASS. C-B4 not run.

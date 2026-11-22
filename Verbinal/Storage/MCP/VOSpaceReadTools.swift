@@ -99,7 +99,7 @@ struct ListVOSpacePathTool: JSONReadTool {
             if message.lowercased().contains("auth") {
                 throw ToolFailureReason.authRequired
             }
-            throw ToolFailureReason.backendError(message)
+            throw ToolFailureReason.backendError(errorWords(error))
         }
     }
 }
@@ -160,7 +160,7 @@ struct GetVOSpaceNodeTool: JSONReadTool {
         } catch VOSpaceError.invalidPath {
             throw ToolFailureReason.invalidArgument("path must not contain '..' segments")
         } catch {
-            throw ToolFailureReason.backendError("\(error)")
+            throw ToolFailureReason.backendError(errorWords(error))
         }
     }
 }

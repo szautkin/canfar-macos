@@ -64,7 +64,7 @@ struct SetSearchFocusTool: AITool {
             let bytes = try JSONEncoder().encode(body)
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

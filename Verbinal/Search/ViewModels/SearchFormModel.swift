@@ -201,6 +201,11 @@ final class SearchFormModel {
     @discardableResult
     func executeSearch() async -> SearchOutcome {
         let attribution = takeAttribution()
+        // A date not searched as typed is said, not dropped or rolled over (QA 79, 79-S-2).
+        if let problem = TemporalBuilder.dateProblem(formState.observationDate) {
+            self.query.fail(Problem(.refused, problem.said, retry: false))
+            return .refused(String(localized: "Not sent: \(problem.said)"))
+        }
 
         let query = ADQLBuilder.buildQuery(
             formState: formState,

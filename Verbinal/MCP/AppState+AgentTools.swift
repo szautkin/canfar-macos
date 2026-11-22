@@ -155,7 +155,8 @@ extension AppState {
         tools.append(makeGetFITSSpectrumTool(store: observationStore))
 
         // Write tools — saved queries + observation notes
-        tools.append(SaveQueryTool())
+        let savedQueries = searchModel.savedQueryStore
+        tools.append(SaveQueryTool(named: { name in await MainActor.run { savedQueries.queries.first { $0.name == name }?.id.uuidString } }))
         tools.append(UpdateSavedQueryTool())
         tools.append(DeleteSavedQueryTool())
         // A note is a Research record's, keyed by its publisher ID — a cutout's is its original's.

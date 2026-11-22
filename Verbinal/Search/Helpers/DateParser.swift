@@ -162,7 +162,20 @@ private func parseISO(_ input: String, granularity: DateGranularity) throws -> D
     guard let date = formatter.date(from: normalized) else {
         throw SearchError.parseError("Invalid ISO date: \"\(input)\"")
     }
+    // The formatter rolls a day the calendar has not over: "2023-02-29" was
+    // searched as 1–2 March (QA 79, 79-S-2). The date read is the one written.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let read = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+    let readParts = [read.year, read.month, read.day, read.hour, read.minute, read.second].compactMap { $0 }
+    let written = input.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.prefix(6)
+    guard Array(readParts.prefix(written.count)) == Array(written) else { throw NoSuchDate(written: input) }
     return date
+}
+
+/// A date written in the right form that the calendar has not: `2023-02-29`.
+struct NoSuchDate: Error, Equatable {
+    let written: String
 }
 
 /// Add one unit of granularity to a Date (UTC).

@@ -36,6 +36,42 @@ enum TemporalBuilder {
         return clauses
     }
 
+    // MARK: - What is typed
+
+    /// Why a typed observation date is not searched as written, in the
+    /// person's words and in English. Such a date was dropped from the query
+    /// unsaid, or rolled over (2023-02-29 searched 1–2 March), and a range
+    /// written backwards went to CADC backwards (QA 79, 79-S-2, 79-S-3).
+    struct DateProblem: Equatable {
+        let said: String
+        let english: String
+    }
+
+    static func dateProblem(_ text: String) -> DateProblem? {
+        let input = text.trimmingCharacters(in: .whitespaces)
+        guard !input.isEmpty else { return nil }
+        let notADate = DateProblem(
+            said: String(localized: "“\(input)” is not a date: write a day as 2020-01-01, a range as 2020..2021, or a bound as > 2019"),
+            english: "“\(input)” is not a date: write a day as 2020-01-01, a range as 2020..2021, or a bound as > 2019")
+        guard let raw = parseRangeRaw(input) else { return notADate }
+        let parts = [raw.lowerRaw, raw.upperRaw, raw.valueRaw].compactMap { $0 }
+        do {
+            for part in parts { _ = try parseSingleDate(part) }
+        } catch let missing as NoSuchDate {
+            return DateProblem(said: String(localized: "The calendar has no \(missing.written): check the day and the month"),
+                               english: "The calendar has no \(missing.written): check the day and the month")
+        } catch {
+            return notADate
+        }
+        guard parts.count == (raw.operand == .range ? 2 : 1) else { return notADate }
+        if raw.operand == .range, let low = raw.lowerRaw, let high = raw.upperRaw,
+           let from = try? dateToMJDValue(low), let to = try? dateToMJDValue(high), from > to {
+            return DateProblem(said: String(localized: "“\(input)” runs backwards: give the earlier date first, \(high)..\(low)"),
+                               english: "“\(input)” runs backwards: give the earlier date first, \(high)..\(low)")
+        }
+        return nil
+    }
+
     // MARK: - Date Clause
 
     private enum TimeUtype {

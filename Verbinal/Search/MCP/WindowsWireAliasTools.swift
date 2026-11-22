@@ -40,7 +40,7 @@ struct RunSearchTool: AITool {
             let bytes = try JSONEncoder().encode(SetSearchFormTool.Output(outcome))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -111,7 +111,7 @@ struct SetSearchConstraintsTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -161,7 +161,7 @@ struct ExecuteADQLQueryTool: AITool {
             let bytes = try JSONEncoder().encode(SetADQLEditorTool.Output(outcome))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -218,7 +218,7 @@ struct LoadRecentSearchTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true, target: target))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -272,7 +272,7 @@ struct RunSavedQueryTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true, target: target))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

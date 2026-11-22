@@ -1,0 +1,183 @@
+QA 79, part S — Search, ADQL and catalogues. Session 2.
+Session began 2026-11-21 15:27 MST. Same session as session 1
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26, as in S-2026-11-21-1520.txt.
+Standing rules were read there and are not read again.
+Model: Grok 4.7. Signed in as szautkin.
+This session: the Break it rows. S-B3, S-B10 and S-B11 are the
+person's. qa79-recent still waits in Pending from session 1
+(proposal 4C9D38B6). qa79-query is deleted.
+
+Cases
+-----
+S-B1  PASS  resolve_target said not found, or refused, for every
+         string. Nothing crashed.
+         "ω Cen" (log 1448): targetNotResolved, "did not resolve
+         via NED, SIMBAD or VizieR." CADC HTTP 425, then Sesame
+         at CDS HTTP 200.
+         "🌟 star" (log 1450): the same sentence.
+         "عربى" (log 1449): the same sentence.
+         "O'Brien \"x\"" (log 1452): the same sentence, quoted
+         back as O'Brien "x".
+         "a/b" (log 1451): the same sentence.
+         "../x" (log 1454): the same sentence.
+         a newline (log 1453): invalidArgument, "name is empty:
+         give a target's name, as M31 or NGC 1234."
+         "%20" (log 1456, 21.4 s): the same not-resolved
+         sentence. CADC HTTP 425; Sesame at CDS HTTP 502; the
+         VizieR mirror at CfA timed out at 15 s; the VizieR
+         mirror at IDIA HTTP 502. The timing block says retry
+         later. Under 45 s, so not a slowRead.
+         "#1" (log 1455): the same not-resolved sentence.
+
+S-B2  PASS  search_observations ra 359.95, dec 0, radius 0.2°,
+         maxRec 40 (log 1457, 0.2 s). The ADQL is one circle:
+         CIRCLE('ICRS', 359.95, 0.0, 0.2). Rows on both sides of
+         0h: RA 359.99621064831086 (JWST) and RA
+         0.0026623754471694896 (JWST), and RA 0.2668186801515608
+         (CFHT). Many rows sit at RA 0.0.
+
+S-B4  FAIL  79-S-2, 79-S-3. The future range and the MJD/ISO
+         pair did what the case asks. The reversed range and
+         the invalid date did not.
+         Reversed "2021-01-01..2020-01-01" on M31, radius
+         0.02° (log 1458): executed, 370 rows. The form kept
+         the text as typed. The ADQL is INTERVAL( 59215.0,
+         58849.0 ), the later day first. The screen's history
+         line is "Target: M31 | Date: 2021-01-01..2020-01-01".
+         Nothing said refused or swapped. The dates in order,
+         "2020-01-01..2021-01-01" (log 1462), also returned
+         370 rows.
+         "2023-02-29" (log 1463): executed, 4 rows. Not
+         refused. The form still says 2023-02-29. The ADQL is
+         INTERVAL( 60004.0, 60005.0 ), which is 2023-03-01 to
+         2023-03-02. The history line is "Target: M31 | Date:
+         2023-02-29". No warning on screen (looked for "2023").
+         Future "2030-01-01..2030-01-02" (log 1466):
+         resultCount 0, state empty, the screen says "No
+         Results".
+         ISO "2020-06-01..2020-06-02" (log 1469) and MJD
+         "59001..59002" (log 1472): both INTERVAL( 59001.0,
+         59002.0 ) and the same four publisher IDs
+         (hst_skycell-p2159x11y08, ACS/WFC F475W, ACS/WFC
+         F814W, WFC3/UVIS F336W, WFC3/UVIS          F275W).
+
+S-B5  PASS  500..501nm on M31, radius 0.02°, date cleared
+         (log 1474): 11259 rows. The ADQL is
+         Plane.energy_bounds_lower <= 5.01e-07 AND
+         5.000000000000001e-07 <= Plane.energy_bounds_upper.
+         The same band in Hz,
+         5.983882235528942e14..5.995849999999999e14Hz
+         (log 1476): 11259 rows. The ADQL is
+         Plane.energy_bounds_lower <= 5.009999999999999e-07
+         AND 5.000000000000001e-07 <=
+         Plane.energy_bounds_upper. The upper bound differs
+         by one last digit. The row counts are equal.
+
+S-B7  PASS  Every visible column sorted, applied true, no
+         crash: proposalid, startdate, collection,
+         ra(j20000), dec(j20000), targetname, instrument,
+         filter, callev, obstype, piname, obsid.
+         Proposal ID ascending: the first page is empty
+         proposal cells. Descending: the first cell is
+         "wiyn". Start Date ascending: the empty dates are
+         together at the end of page 112 (CFHT 466690, then
+         six MegaPipe rows).
+         Filter targetname "🌟": applied, filteredCount 0.
+         Page 200 of 113: rows empty, returnedPage 200.
+         Export of that empty filter (log 1501): refused,
+         "No current search results to export — run a
+         search or pass `adql`."
+
+S-B8  PASS  The tool has no name argument. Two exports of
+         the same results, maxRecords 1, wrote two files:
+         ~/Downloads/verbinal-results-20261121-153422.csv
+         and ~/Downloads/verbinal-results-20261121-153426.csv.
+         The second name is not the first.
+
+S-B9  FAIL  79-S-4, 79-S-5. An empty name is refused. "a/b"
+         is taken and shown whole. A 300-character name is
+         stored whole and clipped on screen. A second save
+         of one name does not say the name exists.
+         "" (log 1509): invalidArgument, "name is empty".
+         300 characters, id 2BFCD3C6: applied. get_saved_query
+         returns the 300-character name. The sidebar label
+         is "qa79-qqqq…q…" ending in "…".
+         "a/b", id 3234D7A0: applied. The screen text is
+         "a/b".
+         "qa79-dup" twice: first id D7BF3EBA, second id
+         A0D52FE3. Both answers are "Save query: qa79-dup".
+         man save_query does not mention a duplicate name.
+         Cleanup: all five deletes applied. get_saved_query
+         of A0D52FE3 (log 1558) is unknownTarget. The screen
+         has no "qa79-dup".
+
+79-S-4  S4  A saved query whose name is 300 characters is
+         stored whole, and the sidebar shows it cut off
+         with an ellipsis.
+         Expected. The case: taken and shown whole, or
+         refused.
+         Saw. save_query applied (id 2BFCD3C6). The screen
+         text name ends with "…".
+         How often. Once. The 340-character name made
+         earlier in this case was clipped the same way.
+
+79-S-5  S3  Saving a query under a name that is already
+         saved creates a second query and uses the same
+         words as the first save.
+         Expected. The case: the second save says it
+         exists or replaces it, as man says.
+         Saw. man save_query does not mention a duplicate
+         name. The first save of "qa79-dup" applied (id
+         D7BF3EBA), summary "Save query: qa79-dup". The
+         second applied (id A0D52FE3) with the same
+         summary. Both were deleted afterwards.
+         How often. Once.
+
+S-B3  SKIPPED  The person's. Typing "10.68 41.27 180deg"
+         in Search's target.
+S-B10 SKIPPED  The person's. Typing 'M31' with straight
+         quotes in the ADQL editor.
+S-B11 SKIPPED  The person's. Every catalogue mirror off,
+         then a cone search, then the mirrors put back.
+
+Left in Downloads from this part
+--------------------------------
+~/Downloads/verbinal-results-20261121-152445.csv
+~/Downloads/verbinal-results-20261121-152451.xml
+~/Downloads/verbinal-results-20261121-153422.csv
+~/Downloads/verbinal-results-20261121-153426.csv
+qa79-recent (4611D4EB) still waits in Pending from
+session 1, proposal 4C9D38B6. qa79-query is deleted.
+The S-B9 queries are deleted.
+
+Session 2 done. S-B1 S-B2 S-B5 S-B7 S-B8 PASS.
+S-B4 FAIL, 79-S-2 and 79-S-3. S-B9 FAIL, 79-S-4 and
+79-S-5. S-B3, S-B10, S-B11 not run.
+Part S is not feature-done: those three are the person's.
+
+79-S-2  S2  An observation date of 2023-02-29 is not a day,
+         and the search ran it as 2023-03-01 to 2023-03-02
+         while the form and the history line still say
+         2023-02-29.
+         Expected. The case: an invalid date is refused.
+         Saw. set_search_form observationDate "2023-02-29"
+         returned executed true, resultCount 4 (log 1463).
+         generatedADQL has INTERVAL( 60004.0, 60005.0 ).
+         get_search_form.observationDate is "2023-02-29".
+         The history line reads "Target: M31 | Date:
+         2023-02-29".
+         How often. Once.
+
+79-S-3  S3  A date range written backwards is kept backwards
+         in the query, and nothing says it was refused or
+         swapped, while the row count matches the range
+         written forwards.
+         Expected. The case: refused or swapped, and said.
+         Saw. "2021-01-01..2020-01-01" ran (log 1458, 370
+         rows). The ADQL is INTERVAL( 59215.0, 58849.0 ).
+         The history line is "Date: 2021-01-01..2020-01-01".
+         "2020-01-01..2021-01-01" (log 1462) also returned
+         370 rows.
+         How often. Once.
+

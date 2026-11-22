@@ -207,6 +207,12 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertFalse(local.text.contains("is not a FITS file"), local.text)
     }
 
+    /// QA 79, 79-V-1: the SED of one band was "The SED: 1 bands".
+    func testTheSEDsBandCountIsPlural() {
+        XCTAssertEqual(String(localized: "The SED: \(1) bands"), "The SED: 1 band")
+        XCTAssertEqual(String(localized: "The SED: \(3) bands"), "The SED: 3 bands")
+    }
+
     func testStorageOpensAFileInTheViewerChosenOrTheOneItIsFor() async throws {
         MockURLProtocol.requestHandler = { request in
             let url = request.url ?? URL(string: "https://ws-uv.canfar.net/")!

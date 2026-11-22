@@ -61,7 +61,7 @@ struct CopyToClipboardTool: AITool {
         } catch let failure as ToolFailureReason {
             return .failed(failure)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

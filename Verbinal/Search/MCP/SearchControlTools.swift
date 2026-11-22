@@ -245,7 +245,7 @@ struct SetSearchFormTool: AITool {
             let bytes = try JSONEncoder().encode(Output(outcome))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -281,7 +281,7 @@ struct ResetSearchFormTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -317,7 +317,7 @@ struct CancelSearchTool: AITool {
         do {
             return .data(try JSONEncoder().encode(Output(cancelled: stopped)))
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -407,7 +407,7 @@ struct RefreshDataTrainTool: AITool {
                 applied: true, lastRefreshedISO: result.lastRefreshedISO))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -459,7 +459,7 @@ struct SelectSearchTabTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -525,7 +525,7 @@ struct QuickSearchTool: AITool {
                 searchError: outcome.searchError))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

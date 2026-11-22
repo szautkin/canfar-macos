@@ -191,3 +191,19 @@ final class CubeAccuracyTests: XCTestCase {
         return data
     }
 }
+
+/// QA 79 C-B1b: a CGPS cube's velocity axis names no CUNIT3, so its values
+/// are FITS's default m/s; the probe's tools gave its unit as "".
+final class CubeAxisUnitTests: XCTestCase {
+    func testAnAxisUnitIsWhatItsValuesAreIn() {
+        func axis(_ ctype: String, _ cunit: String) -> SpectralWCS {
+            SpectralWCS(ctype: ctype, cunit: cunit, restfrq: nil, table: nil, crval: -6e4, crpix: 1, cdelt: -824.4)
+        }
+        XCTAssertEqual(axis("VELO-LSR", "").valueUnit, "m/s")
+        XCTAssertEqual(axis("VRAD", "").valueUnit, "m/s")
+        XCTAssertEqual(axis("VRAD", "km/s").valueUnit, "km/s", "what the file says, kept")
+        XCTAssertEqual(axis("FREQ", "").valueUnit, "Hz")
+        XCTAssertEqual(axis("WAVE", "").valueUnit, "m")
+        XCTAssertEqual(axis("STOKES", "").valueUnit, "")
+    }
+}

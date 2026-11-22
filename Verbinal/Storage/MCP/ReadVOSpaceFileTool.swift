@@ -110,7 +110,7 @@ struct ReadVOSpaceFileTool: JSONReadTool {
             if message.lowercased().contains("auth") {
                 throw ToolFailureReason.authRequired
             }
-            throw ToolFailureReason.backendError(message)
+            throw ToolFailureReason.backendError(errorWords(error))
         }
 
         let contentType = VOSpaceContentType.of(path: args.path, stated: result.statedContentType)

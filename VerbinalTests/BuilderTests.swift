@@ -67,11 +67,41 @@ final class DateParserTests: XCTestCase {
     func testInvalidDateThrows() {
         XCTAssertThrowsError(try parseSingleDate("not-a-date"))
     }
+
+    /// QA 79, 79-S-2: 2023-02-29 was read as 1 March and searched. A day the
+    /// calendar has not is refused; one it has is read as written.
+    func testADayTheCalendarHasNotIsRefused() throws {
+        for written in ["2023-02-29", "2023-04-31"] {
+            XCTAssertThrowsError(try parseSingleDate(written), written) { XCTAssertEqual($0 as? NoSuchDate, NoSuchDate(written: written)) }
+        }
+        for written in ["2023-13-01", "2023-01-01T24:00"] {
+            XCTAssertThrowsError(try parseSingleDate(written), "refused, whether rolled over or not read")
+        }
+        for written in ["2024-02-29", "2023-02-28", "2023-12-31T23:59:59.5", "2023", "2023-02", "2018-09-22 21:45"] {
+            XCTAssertNoThrow(try parseSingleDate(written), written)
+        }
+    }
 }
 
 // MARK: - TemporalBuilder Tests
 
 final class TemporalBuilderTests: XCTestCase {
+
+    /// QA 79, 79-S-2 and 79-S-3: what a typed date cannot be searched as is
+    /// said, never dropped from the query or rolled over.
+    func testATypedDateNotSearchedAsWrittenIsSaid() {
+        XCTAssertEqual(TemporalBuilder.dateProblem("2023-02-29")?.english,
+                       "The calendar has no 2023-02-29: check the day and the month")
+        XCTAssertEqual(TemporalBuilder.dateProblem("2021-01-01..2020-01-01")?.english,
+                       "“2021-01-01..2020-01-01” runs backwards: give the earlier date first, 2020-01-01..2021-01-01")
+        XCTAssertEqual(TemporalBuilder.dateProblem("next tuesday")?.english,
+                       "“next tuesday” is not a date: write a day as 2020-01-01, a range as 2020..2021, or a bound as > 2019")
+        XCTAssertEqual(TemporalBuilder.dateProblem("2020..")?.english,
+                       "“2020..” is not a date: write a day as 2020-01-01, a range as 2020..2021, or a bound as > 2019")
+        for fine in ["", "  ", "2020-01-01..2021-01-01", "59001..59002", "> 2019", "<= 2020-06", "2024-02-29", "2020"] {
+            XCTAssertNil(TemporalBuilder.dateProblem(fine), fine)
+        }
+    }
 
     func testDateRangeClause() {
         let clauses = TemporalBuilder.buildWhere(date: "2020..2021", preset: .none, exposure: "", timeSpan: "")

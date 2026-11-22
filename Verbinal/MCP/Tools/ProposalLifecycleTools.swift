@@ -74,7 +74,7 @@ struct ListPendingProposalsTool: AITool {
             let bytes = try JSONEncoder().encode(Output(proposals: items))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -141,7 +141,7 @@ struct GetProposalStateTool: AITool {
                                                         applyingSince: since.map { ISO8601DateFormatter().string(from: $0) }))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -202,7 +202,7 @@ struct WithdrawProposalTool: AITool {
                                                         state: didWithdraw ? nil : await context.proposals.state(uuid).rawValue))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }

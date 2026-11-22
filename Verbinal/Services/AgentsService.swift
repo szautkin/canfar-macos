@@ -346,7 +346,7 @@ final class AgentsService {
         } catch {
             // The reason stays on the proposal, for the strip and
             // get_proposal_state, however the apply was started (QA N7).
-            let failure = error as? ProposalApplyError ?? .backendError("\(error)")
+            let failure = error as? ProposalApplyError ?? .backendError(errorWords(error))
             failedBefore.insert(id)
             _ = await proposals.markApplyFailed(id, reason: failure.message)
             await refreshPending()

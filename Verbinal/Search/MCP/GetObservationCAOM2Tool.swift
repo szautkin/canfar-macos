@@ -131,7 +131,7 @@ struct GetObservationCAOM2Tool: JSONReadTool {
             if message.contains("observationNotFound") {
                 throw ToolFailureReason.unknownTarget(trimmed)
             }
-            throw ToolFailureReason.backendError(message)
+            throw ToolFailureReason.backendError(errorWords(error))
         }
     }
 

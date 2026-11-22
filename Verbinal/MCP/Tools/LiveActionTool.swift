@@ -37,7 +37,7 @@ struct LiveActionTool<Args: Decodable & Sendable>: AITool {
         do {
             return .data(try JSONEncoder().encode(Output(applied: true)))
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -65,7 +65,7 @@ struct LiveViewTool<Args: Decodable & Sendable, Output: Encodable & Sendable>: A
         switch await perform(args) {
         case .failure(let reason): return .failed(reason)
         case .success(let output):
-            do { return .data(try JSONEncoder().encode(output)) } catch { return .failed(.backendError("\(error)")) }
+            do { return .data(try JSONEncoder().encode(output)) } catch { return .failed(.backendError(errorWords(error))) }
         }
     }
 }

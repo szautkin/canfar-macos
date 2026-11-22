@@ -1,0 +1,104 @@
+QA 79, part V — Spec Viewer. Session 1.
+Session began 2026-11-21 16:06 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Before V6, list_ui_targets for "assistant" on every
+window returned no targets. The activity bar's assistant
+count was not on screen. Not stopped.
+
+Cases
+-----
+V6  PASS  The line was on screen, listed, picked out,
+        and then gone. The mark that was already there
+        (total 1) was left.
+        annotate_spectrum x 1400, text "qa79 line":
+        id m2, author agent, at 1400 Å.
+        list_spectrum_annotations: that mark, total 2.
+        select_annotation viewer spec: applied.
+        On screen: "qa79 line", "line · 1400 Å — by the
+        assistant".
+        remove_annotation m2: removed 1. The list for
+        "qa79" is empty, total 1. The screen has no
+        "qa79".
+
+V7  PASS  CSV and ECSV hold the same 1024 rows, and
+        Spec Viewer reads the same values from both and
+        from the FITS file. The figure was not exported:
+        the plan says ask, and there is no yes. The
+        Export sheet is the person's.
+        CSV ~/Downloads/WDFS0458-56-20261121-160702.csv
+        ECSV ~/Downloads/WDFS0458-56-20261121-160702.ecsv
+        Both opened: 1024 points, range 1119.424126764281
+        to 1715.8069538592886 Å, flux erg s⁻¹ cm⁻² Å⁻¹.
+        The files' numbers match on every row. At
+        1138.6869150737884 Å, get_spectrum of the FITS
+        (16CF237B), the CSV (F240A88D) and the ECSV
+        (56454C8E) each gives flux
+        1.0705150687347759e-13, σ 5.55526524575415e-14,
+        and the next point 2.5217354991820783e-14.
+
+V8  PASS  get_spec_image maxPixels 768: a picture 768 ×
+        635 of WDFS0458-56, the ECSV, wavelength in Å and
+        flux in erg s⁻¹ cm⁻² Å⁻¹, 1024 points, in vacuum.
+        close_spectrum of that source: it is gone. The
+        FITS file and the CSV stay open.
+
+V-B1 PASS  No crash. The zero and the negative are kept
+        and not drawn, and the screen says so. One band
+        is drawn. The missing flux was not kept as a
+        point.
+        qa79-vb1.csv: 100 nm, 1.2 Jy, band g; 200 nm,
+        0; 400 nm, -0.5; 800 nm, flux empty.
+        get_spec_view: photometry, three points, those
+        values, selectedKind photometry.
+        On screen: "2 points at or below zero are not
+        drawn on log axes." and "The SED: 1 bands".
+        79-V-1 S4. The SED's name says "The SED: 1 bands"
+        when one band is drawn. How often: once, this
+        table. Looked on every window; a Session Logs
+        sheet was in front.
+
+V-B2 PASS  Each opened. None crashed.
+        Descending qa79-vb2-desc.csv: 3 points, range
+        300 to 500 nm. It was written 500, 400, 300.
+        Duplicates qa79-vb2-dup.csv: both points at
+        400 nm kept, flux 1 and 2, then 500 nm flux 3.
+        One point qa79-vb2-one.csv: one point, 400 nm,
+        flux 1.
+        All NaN qa79-vb2-nan.csv: opened. The source
+        lists 2 points, range 400 to 500 nm.
+        get_spectrum returns points 0 and empty
+        segments. The screen names the file and
+        "Text table".
+
+V-B4 PASS  The two points come back as they were.
+        In Å: x 1400.0311576957743, flux
+        2.1020498167621804e-14, σ
+        1.020986303686903e-15; and x
+        1400.6141767904535, flux
+        2.041088008515341e-14, σ
+        9.791467936199217e-16.
+        In Hz the same fluxes and σ, at
+        2141327043702442.2 Hz and
+        2140435695767286.8 Hz. The flux unit stayed
+        erg s⁻¹ cm⁻² Å⁻¹.
+        Back in Å, both x, flux and σ match the first
+        read.
+
+V-B3 SKIPPED  No spectrum of a million points.
+        UVES at 88.79°, +7.41° (log 1834): 0 rows.
+        SPIRou 2572988s.fits, 80795520 bytes, record
+        17BE17A3. Extension 1 is a BINTABLE,
+        UniformWavelength, 307001 rows. open_spectrum
+        (log 1852): "2572988s.fits holds no spectrum,
+        image or photometry Spec Viewer can read".
+        The STIS spectrum open here has 1024 points.
+        The 1.2 GB raw 2572988r.fits was not downloaded.
+
+Session 1 done. V6 V7 V8 V-B1 V-B2 V-B4 PASS.
+V-B3 SKIPPED. V7's figure was not exported (ask, no
+yes). V7's sheet and V9 are the person's.
+Finding 79-V-1. The qa79 files and the exports stay
+until the part's clean-up. Session 2 is V-B5 to V-B10.

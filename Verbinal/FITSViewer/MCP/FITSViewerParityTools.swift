@@ -61,7 +61,7 @@ struct SelectHDUTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true, hduIndex: args.hduIndex))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -109,7 +109,7 @@ struct FITSAutoCutTool: AITool {
                 applied: true, minCut: cuts.min, maxCut: cuts.max))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -183,7 +183,7 @@ struct StartBlinkTool: AITool {
                     alignedWithWCS: started.alignedWithWCS))
                 return .data(bytes)
             } catch {
-                return .failed(.backendError("\(error)"))
+                return .failed(.backendError(errorWords(error)))
             }
         }
     }
@@ -250,7 +250,7 @@ struct SetBlinkTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -288,7 +288,7 @@ struct StopBlinkTool: AITool {
             let bytes = try JSONEncoder().encode(Output(applied: true))
             return .data(bytes)
         } catch {
-            return .failed(.backendError("\(error)"))
+            return .failed(.backendError(errorWords(error)))
         }
     }
 }
@@ -416,7 +416,7 @@ struct SetTabSyncTool: AITool {
                     fieldsApart: state.fieldsApart.isEmpty ? nil : state.fieldsApart))
                 return .data(bytes)
             } catch {
-                return .failed(.backendError("\(error)"))
+                return .failed(.backendError(errorWords(error)))
             }
         }
     }
@@ -464,7 +464,7 @@ struct SearchAtCrosshairTool: AITool {
                 let bytes = try JSONEncoder().encode(Output(applied: true, raDeg: ra, decDeg: dec))
                 return .data(bytes)
             } catch {
-                return .failed(.backendError("\(error)"))
+                return .failed(.backendError(errorWords(error)))
             }
         }
     }

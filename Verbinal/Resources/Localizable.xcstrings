@@ -4650,6 +4650,16 @@
         }
       }
     },
+    "The calendar has no %@: check the day and the month" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le calendrier n’a pas de %@ : vérifiez le jour et le mois"
+          }
+        }
+      }
+    },
     "The clip needs each channel's σ: every channel is used." : {
       "localizations" : {
         "fr" : {
@@ -5052,10 +5062,40 @@
     },
     "The SED: %lld bands" : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The SED: %lld band"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The SED: %lld bands"
+                }
+              }
+            }
+          }
+        },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La SED : %lld bandes"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La SED : %lld bande"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La SED : %lld bandes"
+                }
+              }
+            }
           }
         }
       }
@@ -5938,6 +5978,16 @@
         }
       }
     },
+    "“%@” is not a date: write a day as 2020-01-01, a range as 2020..2021, or a bound as > 2019" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est pas une date : écrivez un jour comme 2020-01-01, un intervalle comme 2020..2021, ou une borne comme > 2019"
+          }
+        }
+      }
+    },
     "“%@” is only on this Mac: copy it to your storage first" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5976,6 +6026,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« Configurer Claude Desktop » accorde un accès ponctuel au dossier de configuration de Claude, puis fait pointer l'entrée %@ vers cette application, lancée en mode MCP. Seule cette entrée est modifiée ; une sauvegarde .bak est d'abord écrite. Redémarrez Claude Desktop après la mise à jour. Le bouton « Configurer Claude Desktop » en un clic est la voie normale — les autres boutons sont des solutions manuelles pour des configurations avancées."
+          }
+        }
+      }
+    },
+    "“%@” runs backwards: give the earlier date first, %@..%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » va à rebours : donnez d’abord la date la plus ancienne, %2$@..%3$@"
           }
         }
       }

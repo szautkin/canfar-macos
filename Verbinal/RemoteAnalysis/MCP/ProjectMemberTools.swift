@@ -160,7 +160,7 @@ extension AppState {
                 url = try await self.specFileURL(path: args.path, record: args.downloaded_observation_id, file: args.file, store: store)
             } catch let failure as ToolFailureReason {
                 return .failure(failure)
-            } catch { return .failure(.backendError("\(error)")) }
+            } catch { return .failure(.backendError(errorWords(error))) }
             await MainActor.run { self.navigateTo(.remoteAnalysis) }
             if let name = args.missing {
                 guard let entry = await MainActor.run(body: { session.projectMissing.first { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.id == name } }) else {
@@ -238,7 +238,7 @@ extension AppState {
             chosen = try await runProduct(run: id, product: product)
         } catch let failure as ToolFailureReason {
             return .failure(failure)
-        } catch { return .failure(.backendError("\(error)")) }
+        } catch { return .failure(.backendError(errorWords(error))) }
         navigateTo(.remoteAnalysis)
         let name = (chosen.path as NSString).lastPathComponent
         do {

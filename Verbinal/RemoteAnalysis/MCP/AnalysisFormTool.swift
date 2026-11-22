@@ -106,7 +106,7 @@ extension AppState {
             } catch let reason as ToolFailureReason {
                 return .failure(reason)
             } catch {
-                return .failure(.backendError("\(error)"))
+                return .failure(.backendError(errorWords(error)))
             }
         }
     }

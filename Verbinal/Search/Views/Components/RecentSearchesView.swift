@@ -81,6 +81,7 @@ struct RecentSearchesView: View {
                     Text(search.name)
                         .font(.caption2.bold())
                         .lineLimit(1)
+                        .help(search.name)  // a long name is cut on one line: whole on hover (QA 79, 79-S-4)
                         .onTapGesture(count: 2) {
                             editingId = search.id
                             editingName = search.name

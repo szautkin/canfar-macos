@@ -167,7 +167,7 @@ struct OpenSessionTool: AITool {
                 let bytes = try JSONEncoder().encode(Output(applied: true, connectURL: url))
                 return .data(bytes)
             } catch {
-                return .failed(.backendError("\(error)"))
+                return .failed(.backendError(errorWords(error)))
             }
         }
     }
