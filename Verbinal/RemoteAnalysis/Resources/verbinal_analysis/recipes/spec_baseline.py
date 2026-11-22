@@ -36,7 +36,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_baseline"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NEEDS = ["numpy", "astropy"]
 
 ORDERS = range(0, 8)
@@ -92,14 +92,15 @@ def measured(found, source):
     }
 
 
-def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20):
+def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20, seed=None):
     """The baseline of ``y`` against ``x``: a polynomial of ``order`` through
     the channels outside ``exclude`` ([from, to] pairs in ``x``'s unit) — or,
     with none, those clipping at ``clip`` × the robust rms keeps, each run of
     channels clipped grown by one each side — weighted by 1/``sigma`` when
     given. Answers the baseline, the subtracted spectrum and its σ, which
     channels were fitted, their rms and count, the polynomial about the fitted
-    channels' middle, and what to warn of."""
+    channels' middle, and what to warn of. It draws nothing at random: ``seed``
+    is taken, as every recipe's is, and unused."""
     import numpy
 
     x = numpy.asarray(x, dtype=float)
@@ -169,7 +170,14 @@ def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20):
     baseline = polynomial(x - centre)
     subtracted = y - baseline
     left = subtracted[fitted]
-    rms = float(numpy.sqrt(numpy.sum(left ** 2) / max(1, left.size - (order + 1))))
+    dof = max(1, left.size - (order + 1))
+    if sigma is not None:
+        # Inverse-variance weighted residual rms: a single flagged/high-error channel
+        # kept by scaled clipping must not inflate the reported noise floor.
+        w = weights[fitted] ** 2
+        rms = float(numpy.sqrt(numpy.sum(w * left ** 2) / numpy.sum(w) * (left.size / dof)))
+    else:
+        rms = float(numpy.sqrt(numpy.sum(left ** 2) / dof))
     if fitted.sum() < 0.2 * usable.sum():
         warnings.append(("fewFitted", f"Only {int(fitted.sum())} of {int(usable.sum())} channels are fitted: "
                                       "the baseline is drawn from little of the spectrum.",

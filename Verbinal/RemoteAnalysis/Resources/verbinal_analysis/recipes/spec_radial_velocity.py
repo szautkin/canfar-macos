@@ -51,7 +51,7 @@ from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, aligned as _al
 from .spec_stack_epochs import same_units as in_first_units
 
 ANALYSIS = "spec_radial_velocity"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 CORRECTIONS = ("auto", "none")
@@ -312,8 +312,10 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
                                         f"read from.", {"name": f"rv_{index + 1}"}))
         sigma_errors.append(errors_kms)
         sigma_stretches.append(stretches_kms)
-        # Velocities add to first order: v + c + v c / speed of light.
-        rv.append(measured_kms + corrections[index] - corrections[0] + measured_kms * corrections[index] / C_KMS)
+        # Exact Doppler ratio: (1 + v_meas/c) * (1 + b_i/c) / (1 + b_0/c) - 1,
+        # so equal barycentric corrections b_i == b_0 cancel identically.
+        rv.append(C_KMS * ((1.0 + measured_kms / C_KMS) * (1.0 + corrections[index] / C_KMS)
+                           / (1.0 + corrections[0] / C_KMS) - 1.0))
         sigma_rv.append(sigma_kms)
         peaks.append(peak)
 

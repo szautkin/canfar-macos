@@ -81,6 +81,7 @@ final class AnalysisWarningsTests: XCTestCase {
              "Moment 0 is 2.4σ: no line is detected at 3σ, and its centroid and dispersion are not given."),
             (note("noCentroid", "x"), "Too few channels are above the clip for a centroid."),
             (note("noDispersion", "x"), "The weighted spread is not positive: the noise in the window's wings outweighs the line. Narrow the band, or set a clip."),
+            (note("absorptionLine", "x"), "Moment 0 is negative: this looks like an absorption feature. Line moments is for emission lines; Peak and clip target positive flux."),
         ]
         for (warning, english) in expected {
             XCTAssertEqual(AnalysisWarnings.said(warning, analysis: "spec_line_moments"), english, warning.code)

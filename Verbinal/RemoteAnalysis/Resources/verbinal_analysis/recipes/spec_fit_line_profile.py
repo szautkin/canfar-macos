@@ -23,6 +23,7 @@ or, with no draws, the fit's covariance.
 """
 
 import hashlib
+import itertools
 import math
 
 from .. import inputs
@@ -30,7 +31,7 @@ from ..envelope import Failure, InvalidInput, Result, remedy
 from ..known_answers import case
 
 ANALYSIS = "spec_fit_line_profile"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 #: Gaussian FWHM per σ.
@@ -233,7 +234,7 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
             own = spreads[index][key]
             component[f"{key}_errors_sigma"] = own
             component[f"{key}_sigma"] = None if own is None else own * scale
-        if component["fwhm"] < 2.5 * float(numpy.median(numpy.diff(x))):
+        if component["fwhm"] < 2.5 * float(numpy.median(numpy.abs(numpy.diff(numpy.sort(x))))):
             warnings.append(("narrowerThanSampling",
                              f"Component {index + 1}'s FWHM is under 2.5 channels: it may be unresolved.",
                              {"component": index + 1}))
@@ -348,6 +349,15 @@ def _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, contin
     rng = numpy.random.default_rng(int(hashlib.sha256(str(seed).encode()).hexdigest()[:16], 16))
     samples = []
     failed = 0
+    best_centres = [c["centre"] for c in _derived(best, components, profile, continuum, xs, ys, x0)]
+
+    def matched(derived):
+        if components <= 1:
+            return derived
+        perm = min(itertools.permutations(range(components)),
+                   key=lambda order: sum(abs(derived[j]["centre"] - best_centres[i]) for i, j in enumerate(order)))
+        return [derived[j] for j in perm]
+
     if draws > 0:
         for _ in range(draws):
             noisy = f + rng.normal(0.0, scaled_sigma)
@@ -356,7 +366,7 @@ def _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, contin
             except Exception:
                 failed += 1
                 continue
-            samples.append(_derived(refit, components, profile, continuum, xs, ys, x0))
+            samples.append(matched(_derived(refit, components, profile, continuum, xs, ys, x0)))
     else:
         covariance = getattr(getattr(best, "cov_matrix", None), "cov_matrix", None)
         if covariance is not None:
@@ -368,7 +378,7 @@ def _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, contin
                 parameters = numpy.array(best.parameters)
                 parameters[positions] = drawn
                 trial.parameters = parameters
-                samples.append(_derived(trial, components, profile, continuum, xs, ys, x0))
+                samples.append(matched(_derived(trial, components, profile, continuum, xs, ys, x0)))
     spreads = []
     for index in range(components):
         spread = {}

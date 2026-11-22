@@ -152,6 +152,8 @@ enum AnalysisWarnings {
             return String(localized: "Too few channels are above the clip for a centroid.")
         case ("spec_line_moments", "noDispersion"):
             return String(localized: "The weighted spread is not positive: the noise in the window's wings outweighs the line. Narrow the band, or set a clip.")
+        case ("spec_line_moments", "absorptionLine"):
+            return String(localized: "Moment 0 is negative: this looks like an absorption feature. Line moments is for emission lines; Peak and clip target positive flux.")
         case ("spec_line_moments", "notOnZero"):
             // Plan 68 T2: a continuum under the window.
             if let level = note.number("level") {

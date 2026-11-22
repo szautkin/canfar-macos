@@ -32,7 +32,7 @@ from ..frames import OBSERVED, air_to_vacuum, correction, media, shifted
 from ..known_answers import case
 
 ANALYSIS = "spec_stack_epochs"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 COMBINES = ("mean", "median")
@@ -192,13 +192,14 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
     steps = [float(numpy.median(numpy.diff(x[(x >= lower) & (x <= upper)]))) if ((x >= lower) & (x <= upper)).sum() > 1
              else float("inf") for x in xs]
     base = 0 if grid == "first" else int(numpy.argmax(steps))
-    centres = xs[base][(xs[base] >= lower) & (xs[base] <= upper)]
+    centres = numpy.unique(xs[base][(xs[base] >= lower) & (xs[base] <= upper)])
     if len(centres) < 3:
         raise InvalidInput("sources", "The stretch all the spectra share holds fewer than 3 points.")
     edges = _edges(centres)
 
     epochs, variances = [], []
     for x, y, sigma in zip(xs, ys, sigmas):
+        x, y, sigma = _merge_duplicates(x, y, sigma)
         flux, variance = resample(x, y, sigma, edges)
         epochs.append(flux)
         variances.append(variance)
@@ -274,6 +275,27 @@ def _in_one_frame(xs, observations, frames, warnings):
         warnings.append(("mixedFrames", "These epochs are corrected to different frames: heliocentric and barycentric "
                                         "differ by up to 13 m/s.", {}))
     return out, corrections, frames_in
+
+
+def _merge_duplicates(x, y, sigma):
+    """Merge identical sorted ``x`` values (e.g., overlapping echelle orders)
+    so bin edges are strictly increasing and never produce zero-width bins."""
+    import numpy
+
+    if len(x) < 2 or not numpy.any(numpy.diff(x) == 0):
+        return x, y, sigma
+    ux, inv = numpy.unique(x, return_inverse=True)
+    if sigma is not None:
+        w = numpy.where(numpy.isfinite(y) & numpy.isfinite(sigma) & (sigma > 0), 1.0 / numpy.where(sigma > 0, sigma, 1.0) ** 2, 0.0)
+        wsum = numpy.bincount(inv, weights=w)
+        ysum = numpy.bincount(inv, weights=w * numpy.where(numpy.isfinite(y), y, 0.0))
+        my = numpy.where(wsum > 0, ysum / numpy.where(wsum > 0, wsum, 1.0), numpy.nan)
+        ms = numpy.where(wsum > 0, 1.0 / numpy.sqrt(numpy.where(wsum > 0, wsum, 1.0)), numpy.nan)
+        return ux, my, ms
+    fin = numpy.isfinite(y).astype(float)
+    cnt = numpy.bincount(inv, weights=fin)
+    ysum = numpy.bincount(inv, weights=numpy.where(numpy.isfinite(y), y, 0.0))
+    return ux, numpy.where(cnt > 0, ysum / numpy.where(cnt > 0, cnt, 1.0), numpy.nan), None
 
 
 def _edges(centres):

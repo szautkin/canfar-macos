@@ -39,4 +39,24 @@ final class AnalysisPackageBundleTests: XCTestCase {
         XCTAssertEqual(Double(line.dropFirst("LEAST_Z = ".count)), reach.leastZ)
         XCTAssertNotNil(SpectrumAnalyses.templateRedshift.parameter(reach.zmax), "its largest redshift is one of its parameters")
     }
+
+    /// Every CANFAR recipe's Show Code entry function must accept `seed=`, because
+    /// AnalysisPython.script always passes it (QA astronomer audit S6).
+    func testEveryRecipeFunctionAcceptsSeedForShowCode() throws {
+        let package = try XCTUnwrap(Bundle.main.url(forResource: "verbinal_analysis", withExtension: nil))
+        let functions: [(String, String)] = [
+            ("spec_fit_line_profile", "def fit_profile("),
+            ("spec_line_moments", "def line_moments("),
+            ("spec_normalize_continuum", "def normalize_continuum("),
+            ("spec_baseline", "def fit_baseline("),
+            ("spec_stack_epochs", "def stack_epochs("),
+            ("spec_radial_velocity", "def radial_velocities("),
+            ("spec_template_redshift", "def template_redshift("),
+        ]
+        for (id, prefix) in functions {
+            let text = try String(contentsOf: package.appendingPathComponent("recipes/\(id).py"), encoding: .utf8)
+            let line = try XCTUnwrap(text.split(separator: "\n").first { $0.hasPrefix(prefix) }, "\(id): missing \(prefix)")
+            XCTAssertTrue(line.contains("seed="), "\(id): \(line) must accept seed= for Show Code")
+        }
+    }
 }

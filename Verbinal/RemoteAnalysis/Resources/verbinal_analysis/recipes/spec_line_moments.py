@@ -57,7 +57,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_line_moments"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NEEDS = ["numpy", "astropy"]
 
 #: Channels a window needs.
@@ -212,6 +212,10 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, baselineChannels=None, seed=No
                                             "and its centroid and dispersion are not given.",
                              {"snr": round(abs(m0) / m0_sigma, 1)}))
             return found
+
+    if m0 < 0:
+        warnings.append(("absorptionLine", "Moment 0 is negative: this looks like an absorption feature. "
+                                           "Line moments is for emission lines; Peak and clip target positive flux.", {}))
 
     s = float(numpy.sum(y[used] * dx[used]))
     if channels_used < 2 or s == 0:

@@ -36,7 +36,7 @@ from ..envelope import InvalidInput, Result
 from ..known_answers import case
 
 ANALYSIS = "spec_normalize_continuum"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 METHODS = ("spline", "median")
@@ -241,7 +241,22 @@ def _fit(x, y, errors, keep, method, spacing):
         smooth = median_filter(ys, size=min(spacing | 1, len(ys)), mode="nearest")
         return numpy.interp(x, xs, smooth)
     from scipy.interpolate import LSQUnivariateSpline
-    weights = None if errors is None else 1.0 / numpy.where(errors[keep] > 0, errors[keep], numpy.inf)
+    errs = None if errors is None else errors[keep]
+    # Overlapping echelle orders can repeat wavelengths; LSQUnivariateSpline requires strictly increasing xs.
+    if len(xs) > 1 and numpy.any(numpy.diff(xs) == 0):
+        ux, inv = numpy.unique(xs, return_inverse=True)
+        if errs is not None:
+            w = numpy.where(errs > 0, 1.0 / numpy.where(errs > 0, errs, 1.0) ** 2, 0.0)
+            wsum = numpy.bincount(inv, weights=w)
+            ok = wsum > 0
+            xs = ux[ok]
+            ys = numpy.bincount(inv, weights=w * ys)[ok] / wsum[ok]
+            errs = 1.0 / numpy.sqrt(wsum[ok])
+        else:
+            cnt = numpy.bincount(inv)
+            xs = ux
+            ys = numpy.bincount(inv, weights=ys) / cnt
+    weights = None if errs is None else 1.0 / numpy.where(errs > 0, errs, numpy.inf)
     if weights is not None and not numpy.all(numpy.isfinite(weights)):
         weights = None
     spline = LSQUnivariateSpline(xs, ys, _knots(x, xs, spacing), w=weights, k=3)
