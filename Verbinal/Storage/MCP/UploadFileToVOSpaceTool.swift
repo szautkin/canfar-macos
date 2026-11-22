@@ -53,6 +53,7 @@ struct UploadFileToVOSpaceTool: JSONWriteTool {
         guard !isDirectory.boolValue else {
             throw ToolFailureReason.invalidArgument("localPath is a directory; point at a regular file")
         }
+        guard Self.canRead(fileURL) else { throw ToolFailureReason.notReadable(Self.outsideSandbox(args.localPath)) }
         let remotePath = args.remotePath.trimmingCharacters(in: .whitespaces)
         guard !remotePath.isEmpty else {
             throw ToolFailureReason.invalidArgument("remotePath is empty")
@@ -73,6 +74,22 @@ struct UploadFileToVOSpaceTool: JSONWriteTool {
 
     /// Tilde + sandbox Downloads mapping so the applier PUT reads a path
     /// the sandboxed process can actually open (same helper as `open_local_file`).
+    /// Whether the app can read the file: macOS lets it read Downloads and
+    /// the folders the person granted. A file in the project's folder was
+    /// refused only at apply, "couldn't be copied because you don't have
+    /// permission to access “tmp”", which named the wrong place (QA 79, 79-T-2).
+    static func canRead(_ url: URL) -> Bool {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        try? handle.close()
+        return true
+    }
+
+    static func outsideSandbox(_ path: String) -> String {
+        "Verbinal cannot read '\(path)': it is outside the app sandbox. Only ~/Downloads and folders the person has granted are readable. Copy the file into Downloads, or ask the person to grant its folder in Storage, then retry."
+    }
+
     static func resolveLocalFileURL(_ path: String) -> URL {
         #if os(macOS)
         if let url = LocalFolderAccessStore.readableURL(for: path, directory: false) {
@@ -129,6 +146,9 @@ struct UploadFileToVOSpaceApplier: ProposalApplier, ResultReportingApplier {
         guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDirectory),
               !isDirectory.boolValue else {
             throw ProposalApplyError.backendError("local file missing: \(payload.localPath)")
+        }
+        guard UploadFileToVOSpaceTool.canRead(fileURL) else {
+            throw ProposalApplyError.backendError(UploadFileToVOSpaceTool.outsideSandbox(payload.localPath))
         }
         let staged: URL
         do {

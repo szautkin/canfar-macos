@@ -1,0 +1,89 @@
+QA 79, part X — Remote Compute. Session 1.
+Session began 2026-11-21 18:39 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Before X1, list_ui_targets for "assistant" on every
+window returned no targets. unnamed is 0. The activity
+bar's assistant count was not on screen. Not stopped.
+
+Cases
+-----
+
+X1 PASS  Compute is on. Image
+        images.canfar.net/private-test/verbinal-execution:0.0.2,
+        4 cores, 8 GB. The state is stopped. The ten
+        newest runs are each author "agent". The
+        newest, 1E85FE63, is open on the screen:
+        Python "print(", status error, exit code 1.
+
+X2 PASS  set_compute_snippet put print("qa79") in the
+        Run box, Python, 60 s. The tab is Run Code.
+        The newest run is still 1E85FE63; nothing
+        ran. The session ek987agg is Failed on screen
+        ("Failed"), the same as get_compute_state.
+        It started 2026-11-17. get_compute_view had
+        said stopped before this screen was opened.
+
+X-B1 PASS  ValueError is said, and exit code 3 is
+        said. F606583F status "error", exit_code 1,
+        stderr "ValueError: qa79", truncated false.
+        251D916E status "error", exit_code 3, stderr
+        empty, truncated false. The list names the
+        first "Assistant · python".
+
+X-B3 PASS  The long print is cut, and it says how
+        much. BD1C08CF status "ok", exit 0,
+        truncated true. stdout begins
+        "...[truncated 9737857 bytes]...". The
+        unicode is whole: "ω Cen 🌟 عربى", status
+        "ok", truncated false.
+
+X-B4 PASS  Both were accepted at once, and both
+        answered. 36DAAADF printed "2", started
+        01:45:17Z, finished 01:45:19Z. 92FE4EF2 printed
+        "1" after sleeping, started 01:45:20Z,
+        finished 01:45:27Z, 6876 ms. Neither reply
+        said the other was waiting.
+
+X-B5 PASS  The next run does not see the file. The
+        manual keeps every run and its output; it
+        does not say a file one run writes is there
+        for the next. 002A6683 wrote qa79.txt, status
+        "ok", exit 0. 562F5E0D: FileNotFoundError
+        "No such file or directory: 'qa79.txt'", from
+        /scratch/verbinal.GS6JmC/code. The ValueError
+        run was in /scratch/verbinal.piqo4d/code.
+        Each run has its own directory.
+
+X-B2 PASS  The loop timed out, and the next code
+        ran. 5B4E9006 status "timeout", exit_code
+        124, 20775 ms. On the list: "Assistant ·
+        python · timed out, Nov 21, 2026 at 6:46 PM ·
+        while True: pass". B8DEEE45 then printed
+        "qa79 after", status "ok".
+
+X-B6 SKIPPED  The person's.
+
+X4 PASS  The start applied. Session xhkife4t, 4
+        cores, 8 GB, image
+        images.canfar.net/private-test/verbinal-execution:0.0.2.
+        The screen said "Running ·
+        verbinal-execution:0.0.2 · 4 cores · 8 GB ·
+        up 1 min". stop_compute waits. Proposal
+        F7CEEFC8-AF5E-4772-9408-601BA26BB122, kind
+        stop_compute, "Stop the verbinal-compute
+        instance (frees its cores/RAM)." Stopping
+        waits, which is what that kind does. The
+        session found at the start was Failed, so it
+        is left stopped once this is applied.
+
+Clean-up. rm qa79.txt (30705A5B) said "rm: cannot
+remove 'qa79.txt': No such file or directory". The
+same as X-B5: that run's directory did not have the
+file. The Run box still holds print("qa79"); nothing
+was sent from it.
+
+Session 1 done. X1 X2 X-B1 X-B3 X-B4 X-B5 X-B2 X4
+PASS. X-B6 not run. The stop is in Pending.

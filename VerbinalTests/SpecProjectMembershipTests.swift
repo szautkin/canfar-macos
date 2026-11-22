@@ -101,6 +101,7 @@ final class SpecProjectMembershipTests: XCTestCase {
         XCTAssertEqual(back?.id, entryB.id, "the same entry, not a new one")
         XCTAssertEqual(back?.facts, SourceFacts(medium: .air), "what was said of it, back with it")
         XCTAssertEqual(model.selected?.url.lastPathComponent, "b.csv", "shown again")
+        XCTAssertEqual(model.selected?.id, bID, "under the id the tools knew it by (QA 79, 79-P-6)")
         XCTAssertTrue(session.showsLayout)
     }
 

@@ -17,14 +17,18 @@ import VerbinalKit
 
 final class FindImagesWithPackagesShapingTests: XCTestCase {
 
+    /// `withManifest`, when given, is what a store answers an empty query
+    /// with — every image probed with a manifest, as `JSONManifestStore.search`
+    /// does; else `searchResult` answers every query.
     private func makeTool(
         searchResult: [String] = [],
         catalogue: [(id: String, types: [String])] = [],
         discovered: [String] = [],
+        withManifest: [String]? = nil,
         partial: [PartialMatch] = []
     ) -> FindImagesWithPackagesTool {
         FindImagesWithPackagesTool(
-            search: { _ in searchResult },
+            search: { query in query.isEmpty ? (withManifest ?? searchResult) : searchResult },
             catalogue: { catalogue },
             discoveredIDs: { discovered },
             searchPartial: { _, _, _ in partial }
@@ -153,7 +157,8 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
                 (id: "head:b", types: ["headless"]),
                 (id: "note:a", types: ["notebook"]),
             ],
-            discovered: ["head:a", "note:a"]
+            discovered: ["head:a", "note:a"],
+            withManifest: ["head:a", "note:a"]
         )
         var args = FindImagesWithPackagesTool.Args()
         args.type = "headless"
@@ -163,6 +168,23 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         XCTAssertEqual(out.coverage.total, 2,
             "type-filtered coverage.total must be only headless catalogue entries")
         XCTAssertEqual(out.coverage.discovered, 1)
+    }
+
+    /// QA 79, 79-K-5: the card said 222 of 448 discovered, the tool 299 —
+    /// it counted failed probes and images gone from the catalogue.
+    func testCoverageCountsTheCataloguesImagesWithAManifestAsTheCardDoes() async throws {
+        let tool = makeTool(
+            searchResult: ["a"],
+            catalogue: [(id: "a", types: ["notebook"]), (id: "b", types: ["notebook"]), (id: "c", types: ["notebook"])],
+            discovered: ["a", "b", "gone"],
+            withManifest: ["a", "gone"]
+        )
+        var args = FindImagesWithPackagesTool.Args()
+        args.python = ["astropy"]
+        let out = try await tool.handle(args, context: ctx())
+        XCTAssertEqual(out.coverage.total, 3)
+        XCTAssertEqual(out.coverage.discovered, 1, "b failed, and gone is not in the catalogue")
+        XCTAssertEqual(out.coverage.matching, 1)
     }
 
     func testTypeFilterIsCaseInsensitive() async throws {

@@ -63,7 +63,11 @@ extension AppState {
             for product in removal.products {
                 try await storage.deleteNode(username: username, path: product)
             }
-            try await storage.deleteNode(username: username, path: removal.folder, recursive: true)
+            // A run whose folder never reached storage is deleted all the same: "Not found" kept it
+            // listed, and nothing could take it out (QA 79, 79-P-8).
+            if try await storage.node(username: username, path: removal.folder) != nil {
+                try await storage.deleteNode(username: username, path: removal.folder, recursive: true)
+            }
         } else {
             let what = "the run \(id) and its products, on this Mac"
             do {

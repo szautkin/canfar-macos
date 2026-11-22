@@ -31,12 +31,12 @@ struct iOSSessionRow: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Text(verbatim: SessionDisplay.localizedStatus(session.status))
+                Text(verbatim: SessionDisplay.localizedStatus(of: session))
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(SessionDisplay.statusColor(session.status).opacity(0.15))
-                    .foregroundStyle(SessionDisplay.statusColor(session.status))
+                    .background(SessionDisplay.statusColor(of: session).opacity(0.15))
+                    .foregroundStyle(SessionDisplay.statusColor(of: session))
                     .clipShape(Capsule())
             }
 

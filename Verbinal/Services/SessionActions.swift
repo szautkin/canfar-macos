@@ -31,6 +31,8 @@ struct ListedSession: Decodable, Sendable, Equatable {
     var name: String?
     var image: String?
     var appid: String?
+    /// When CANFAR ends it (`SessionLife.isExpired`).
+    var expiryTime: String?
 
     var isDesktopApp: Bool { type.lowercased() == "desktop-app" }
     /// Going already: the delete took.

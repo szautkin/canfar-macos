@@ -110,7 +110,8 @@ final class AgentsService {
     /// Whether an assistant's change applies at once: its kind, by what it
     /// acts on, and the person's setting for that kind.
     private func decide(_ proposal: PendingProposal) async -> AutoApplyDecision {
-        ChangeCatalog.decision(kind: await resolveKind(proposal), permissions: permissions)
+        let kind = await resolveKind(proposal)
+        return ChangeCatalog.endedSessionDecision(proposal) ?? ChangeCatalog.decision(kind: kind, permissions: permissions)
     }
 
     func resolveKind(_ proposal: PendingProposal) async -> ChangeKind {

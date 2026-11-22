@@ -317,7 +317,8 @@ extension AppState {
             arguments["sources"] = .array(entry.sources.map { .string($0) })
         }
         if let band = request.band { arguments["band"] = AnalysisSetup.toolBand(band, in: analysisWorkspace) }
-        return AnalysisToolCall(tool: entry.analysis, arguments: arguments)
+        return AnalysisToolCall(tool: entry.analysis, arguments: arguments,
+                                unit: AnalysisToolCall.unit(of: arguments, descriptor, in: analysisWorkspace))
     }
 
     func analysisRun(_ args: GetAnalysisRunTool.Args) async throws -> AnalysisTools.Run {

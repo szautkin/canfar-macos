@@ -134,7 +134,8 @@ final class SpecViewerModel {
     /// holds none of them: the document says why, and, when a word from the
     /// person would open it, `openRemedy` holds that word.
     @discardableResult
-    func openItem(_ url: URL, said: SourceFacts = SourceFacts(), by: MadeBy = .person) async -> SpecItem? {
+    /// `id`, when given, is the one it had before: Put It Back (QA 79, 79-P-6).
+    func openItem(_ url: URL, said: SourceFacts = SourceFacts(), by: MadeBy = .person, id: UUID = UUID()) async -> SpecItem? {
         openRemedy = nil
         if let open = item(at: url) {
             selectedID = open.id
@@ -150,17 +151,17 @@ final class SpecViewerModel {
             return nil
         case .success(.spectra(let choices)):
             var source = SpecSource(url: url, identity: identity(url), choices: choices,
-                                    facts: SourceFacts(medium: said.medium, spectralUnit: said.spectralUnit, frame: said.frame))
+                                    facts: SourceFacts(medium: said.medium, spectralUnit: said.spectralUnit, frame: said.frame), id: id)
             source.factsBy = SourceFacts.authors([:], from: SourceFacts(), to: source.facts, by: by)
             sources.append(source)
             item = .spectrum(source)
         case .success(.image(let facts)):
-            let image = SpecImage(url: url, identity: identity(url), facts: facts)
+            let image = SpecImage(url: url, identity: identity(url), facts: facts, id: id)
             images.append(image)
             item = .image(image)
         case .success(.photometry(let table)):
             var points = SpecPhotometry(url: url, identity: identity(url), table: table,
-                                        facts: SourceFacts(magnitudes: table.magnitudes == .said ? said.magnitudes : nil))
+                                        facts: SourceFacts(magnitudes: table.magnitudes == .said ? said.magnitudes : nil), id: id)
             points.factsBy = SourceFacts.authors([:], from: SourceFacts(), to: points.facts, by: by)
             photometry.append(points)
             item = .photometry(points)

@@ -223,8 +223,10 @@ public enum AnalysisCautions {
     /// What stops a run before anything is sent (plan 65), said as a caution
     /// is, with no remedy: a band that holds none of a spectrum's points, and
     /// a spectrum wholly outside what the analysis's library can reach.
+    /// `parametersUnit` is the unit its spectral parameters are in without a
+    /// band; with one, they are in the band's.
     public static func refusals(for descriptor: AnalysisDescriptor, sources: [Source], band: AnalysisBand?,
-                                parameters: [String: JSONValue] = [:]) -> [AnalysisCaution] {
+                                parameters: [String: JSONValue] = [:], parametersUnit: String? = nil) -> [AnalysisCaution] {
         let analysis = descriptor.id
         // Spectra compared must be on one axis and share a stretch of it (QA 2026-11-14: a star in nm
         // and a radio cube in GHz, an echelle against a velocity cut, were offered as a stack).
@@ -239,6 +241,18 @@ public enum AnalysisCautions {
                     "band": .string(said(band.lower...band.upper, MeasuredText.unit(band.unit))),
                     "name": .string(source.name),
                     "extent": .string(said(whole, spectrum.spectralUnit.label)),
+                ])
+            }
+            // Windows to leave out, none over any of its points: fitted through the line, it is no
+            // baseline. The recipe refused it, after a session ran it (QA 79, 79-P-1).
+            let windowsUnit = band?.unit ?? parametersUnit
+            let windows = leftOut(descriptor, parameters)
+            if !windows.isEmpty, windows.allSatisfy({ holdsNone($0, unit: windowsUnit, spectrum, within: range) }) {
+                let unit = windowsUnit.map { MeasuredText.unit($0) } ?? spectrum.spectralUnit.label
+                return refusal("windowsMissSource", analysis: analysis, source: source, args: [
+                    "windows": .string(windows.map { said($0, unit) }.joined(separator: ", ")),
+                    "name": .string(source.name),
+                    "extent": .string(said(extent, spectrum.spectralUnit.label)),
                 ])
             }
             guard let reach = descriptor.inputs.reach, let z = zmax(of: reach, descriptor, parameters),
@@ -323,8 +337,26 @@ public enum AnalysisCautions {
 
     /// The windows `context`'s parameters leave out of the axis, in the unit runs are set up in.
     private static func leftOut(_ context: Context) -> [ClosedRange<Double>] {
-        context.descriptor.parameters.flatMap { parameter -> [ClosedRange<Double>] in
-            guard case .ranges(.spectral, _) = parameter.kind, case .array(let items)? = context.parameters[parameter.name] else { return [] }
+        leftOut(context.descriptor, context.parameters)
+    }
+
+    /// Whether `window`, in `unit` (the spectrum's when nil), holds none of
+    /// the spectrum's points within `range`. One in a unit that cannot be put
+    /// on its axis is not judged: nothing can be said of it here.
+    private static func holdsNone(_ window: ClosedRange<Double>, unit: String?, _ spectrum: Spectrum1D,
+                                  within range: ClosedRange<Double>?) -> Bool {
+        let converted = unit.map { AnalysisBand(lower: window.lowerBound, upper: window.upperBound, unit: $0).range(in: spectrum.spectralUnit) }
+            ?? window
+        guard let converted else { return false }
+        let lower = max(converted.lowerBound, range?.lowerBound ?? -.infinity)
+        let upper = min(converted.upperBound, range?.upperBound ?? .infinity)
+        guard lower <= upper else { return true }
+        return spectrum.extent(over: lower...upper) == nil
+    }
+
+    private static func leftOut(_ descriptor: AnalysisDescriptor, _ parameters: [String: JSONValue]) -> [ClosedRange<Double>] {
+        descriptor.parameters.flatMap { parameter -> [ClosedRange<Double>] in
+            guard case .ranges(.spectral, _) = parameter.kind, case .array(let items)? = parameters[parameter.name] else { return [] }
             return items.compactMap { item in
                 guard case .array(let ends) = item, ends.count == 2, let a = ends[0].number, let b = ends[1].number else { return nil }
                 return min(a, b)...max(a, b)
@@ -433,6 +465,8 @@ public enum AnalysisWording {
     /// What stops a run before it is sent (plan 65).
     public static let refusals: [String: Wording] = [
         "bandMissesSource": .init("The band, %@, holds none of %@'s points, which cover %@.", ["band", "name", "extent"]),
+        "windowsMissSource": .init("None of the windows, %@, holds any of %@'s points, which cover %@: fitted through the line, it would be no baseline. Give the windows over its lines.",
+                                   ["windows", "name", "extent"]),
         "notOneAxis": .init("%@ is on a velocity axis and %@ is not: they cannot be put on one axis.", ["name", "other"]),
         "noSharedStretch": .init("These spectra share no stretch of the axis: %@ covers %@, and %@ covers %@.",
                                  ["name", "extent", "other", "otherExtent"]),

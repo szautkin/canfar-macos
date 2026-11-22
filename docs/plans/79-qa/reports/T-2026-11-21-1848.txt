@@ -1,0 +1,183 @@
+QA 79, part T — storage and the sync. Session 1.
+Session began 2026-11-21 18:48 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+The compute session is stopped: get_compute_state
+state "stopped". Before T1, list_ui_targets for
+"assistants" on every window returned no targets.
+The word Assistant on screen is the Remote Compute
+run list. unnamed is 0. Not stopped. Pending Changes
+is open; the person applied the stop there.
+
+Cases
+-----
+
+T1 PASS  The quota matches the Portal card.
+        get_storage_quota: usedBytes 162395150923,
+        usedGB 162.395150923, quotaBytes
+        200000000000, quotaGB 200, usagePercent
+        81.20. Portal: "162.40 GB" and "200.00 GB".
+        Home listed, truncated at 50. qa_test.txt is
+        a data node, 5 bytes, text/plain, private.
+        Storage is open at
+        Verbinal-Analysis/16293-2422/runs/20261117-144509-a6bc,
+        and the screen names that folder.
+        The home listing warns that .vnc, .config,
+        .bashrc, .token and .globus-init.sh are
+        public and of a kind that usually holds
+        secrets. Not changed.
+
+T2 PASS  The note uploaded and came back. 65 bytes
+        at verbinal-qa-74/qa79-notes.txt. The read is
+        "qa79-notes: the first sentence. The second
+        sentence starts here." From offset 12, 53
+        bytes: "the first sentence. The second
+        sentence starts here."
+
+T4 BLOCKED  No group URI is known, so group read
+        was not proposed. verbinal-qa-74 is
+        unchanged. Sharing waits for the person.
+
+T6 PASS  The kinds are listed, each with whether it
+        is kept. Declared and synced: Research (180),
+        Marks (44), Sky bookmarks (3), Workflows (61),
+        Saved queries (46), Guides (8), Batch job
+        history (98), added images (0), Results (3),
+        and the ones Verbinal keeps anyway. Off:
+        Recent searches, Remote Compute history,
+        Recent launches, Portal launch defaults.
+        Eight conflicts, all batch job history,
+        bothChanged against NRC-023053. Each says
+        "Changed differently on NRC-023053 and on
+        this Mac. The version in your storage is
+        kept;         this Mac's waits for you." Not chosen.
+
+T5 PARTIAL  All three opened in the viewer named.
+        The spectrum is known by its storage
+        identity. The image and the cube are known
+        by a temporary path on this Mac.
+        Spec Viewer, ofsb27010_x1d.fits, identity
+        "vos:Verbinal-Results/research/ofsb27010_x1d.fits",
+        1024 points, WDFS0458-56.
+        FITS Viewer, state open, 721×361,
+        hst_11030_57_wfpc2_f555w_wf_19_drz.cutout-37dba33f.fits,
+        path under tmp/verbinal-download-7379E977-….
+        Cube Viewer, state open, 4×4×1957,
+        jcmth20240902_00030_01_reduced001_nit_000.fits,
+        path under tmp/verbinal-download-EE7769A5-….
+        Looked on every window for "vos:" and for
+        "Verbinal-Results": neither is shown.
+        79-T-1 S2. get_fits_view, get_cube_view and
+        list_open_tabs do not give the vos: identity
+        Spec Viewer gives.
+
+T3 PASS  The person said to use a report. The F
+        report is 1706 bytes. The node
+        verbinal-qa-74/qa79-t3.txt is 1706 bytes.
+        The download is ~/Downloads/qa79-t3.txt,
+        1706 bytes, the same bytes.
+        The repo path was refused first, log 2159:
+        "cannot stage local file: “F-2026-11-21-1558.txt”
+        couldn’t be copied because you don’t have
+        permission to access “tmp”." A copy in
+        Downloads then uploaded. 79-T-2 S3. The
+        refusal names "tmp", not the folder that
+        could not be read.
+
+T-B1 FAIL  A name with # was stored under a
+        different name. The others were listed as
+        given, or refused with a reason.
+        Space, café, % and ? were refused, logs
+        2171, 2175, 2182, 2186: "CANFAR storage
+        cannot take the name “…”: no spaces, no
+        letters with accents, and no [ ] { } < > |
+        ; ? or marks like them. Letters, digits and
+        - _ . ( ) + are safe."
+        qa79+.txt, .qa79-dot and the 255-character
+        name listed as given.
+        qa79#hash.txt was accepted (log 2178) and
+        is not a node (log 2198, unknownTarget).
+        The folder lists "qa79", 4 bytes, whose
+        text is "hash". 79-T-3 S2.
+
+T-B2 PASS  Twenty folders, one under the last.
+        The bottom, …/d19/d20, listed empty. The
+        top, verbinal-qa-74/qa79-deep, was deleted
+        with its children. It is now unknownTarget.
+T-B3 PASS  The second write replaced the first.
+        man does not say which must happen. The
+        first upload was 10 bytes, "first text".
+        The second applied as "Upload 11-byte text"
+        and was not refused. The file now reads
+        "second text", 11 bytes.
+
+T-B4 PASS  A zero-byte file went up and came
+        down. The node qa79-empty.txt is 0 bytes.
+        The download is ~/Downloads/qa79-empty.txt,
+        0 bytes. Storage answered HTTP 204.
+
+T-B5 PASS  Past the end, a missing path, and ".."
+        are all said, and nothing left the home.
+        Reading qa79-twice.txt from offset 100
+        returned 0 bytes; totalBytes is still 11.
+        qa79-missing.txt is unknownTarget.
+        "verbinal-qa-74/../qa79-twice.txt" was
+        refused before any request: "path must not
+        contain '..' segments".
+
+T-B6 PASS  Two sources, each its own, and the
+        sync changed neither. qa79-a/same.csv is
+        72CA772E, flux 1 at 400 nm, identity
+        vos:verbinal-qa-74/qa79-a/same.csv.
+        qa79-b/same.csv is 701C7FC0, flux 2 at
+        400 nm, identity
+        vos:verbinal-qa-74/qa79-b/same.csv.
+        After sync_storage both fluxes were the
+        same. The sync imported 11 Remote Compute
+        runs and sent nothing of these files.
+
+T-B7 PASS  The second download took a new name.
+        ~/Downloads/qa79-t3-2026-11-22T020616Z.txt
+        and ~/Downloads/qa79-t3-2026-11-22T020621Z.txt.
+        The earlier ~/Downloads/qa79-t3.txt is
+        still there.
+
+T-B9 PASS  The quota and the Portal card agree.
+        usedBytes 162395152774, 1851 more than at
+        T1. usedGB 162.395152774. The card says
+        "162.40 GB" and "200.00 GB". 1851 bytes is
+        under the hundredth of a GB the card shows.
+
+T8 SKIPPED  The person's.
+
+T-B8 SKIPPED  The person's.
+
+T-B10 SKIPPED  The person's.
+
+T-B11 SKIPPED  The person's.
+
+T9  The files this part made in verbinal-qa-74
+        were deleted, except qa79. That delete
+        waits: proposal
+        538AA8F5-E9F7-4C07-8520-1ADB762203A4,
+        "Delete from VOSpace: verbinal-qa-74/qa79".
+        It is the 4-byte file "hash", left when
+        qa79#hash.txt was stored under another
+        name, so it was not removed as something
+        the assistant made. qa74-v1.csv, fb11-a
+        and fb11-b stay. Downloads left:
+        ~/Downloads/qa79-t3.txt
+        ~/Downloads/qa79-empty.txt
+        ~/Downloads/qa79-t3-2026-11-22T020616Z.txt
+        ~/Downloads/qa79-t3-2026-11-22T020621Z.txt
+
+Session done for the cases an assistant can run.
+T1 T2 T3 T6 T-B2 T-B3 T-B4 T-B5 T-B6 T-B7 T-B9
+PASS. T5 PARTIAL (79-T-1). T-B1 FAIL (79-T-3).
+79-T-2 on the upload from the project folder.
+T4 not proposed. T7, T8, T-B8, T-B10, T-B11
+not run.
+
+T7  not run  The person's Pause.

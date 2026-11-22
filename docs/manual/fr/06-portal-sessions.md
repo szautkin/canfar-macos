@@ -45,7 +45,9 @@ message ; ce qu’elle montrait reste.
 **Sessions actives** liste vos sessions, actualisées d’elles-mêmes (un compte à rebours mène à la
 prochaine actualisation), ou tout de suite avec son bouton d’actualisation. Chaque carte montre :
 
-- le nom de la session, son image, et son état (en attente, en cours, en échec…) ;
+- le nom de la session, son image, et son état (en attente, en cours, en échec…). Une session prend
+  fin à son heure d’expiration ; CANFAR la liste alors en échec jusqu’à ce qu’elle soit supprimée, et sa
+  carte indique **Expirée** ;
 - quand elle a démarré et quand elle expire ;
 - son processeur (**UC**) et sa RAM, et le GPU quand elle en a un : ce qui lui a été attribué, ou,
   pour une session flexible (**FLEX**), ce qu’elle utilise en ce moment (**utilisé**).
@@ -58,7 +60,8 @@ Ses boutons :
   (ordonnancement, téléchargement de l’image, erreurs), et les **Journaux** du conteneur, avec
   **Copier**.
 - **Supprimer** arrête la session et la supprime, après confirmation. Le travail non enregistré qu’elle
-  contient est perdu.
+  contient est perdu. Une session terminée (expirée, en échec ou achevée) ne contient plus de travail :
+  la supprimer ne fait qu’effacer sa carte.
 
 Verbinal envoie une notification quand une session que vous avez lancée est prête, ou n’a pas pu
 démarrer.
@@ -130,5 +133,6 @@ haut (**Default**, **Popular**, **Ajoutées**, puis chaque type) les filtrent, a
 
 Il peut lire la charge de la plateforme, vos sessions avec leurs événements et journaux, les images et
 vos lancements récents ; ouvrir le formulaire de lancement et le remplir ; lancer, renouveler et ouvrir
-des sessions ; et les supprimer, ce qui vous attend sauf si vous l’avez autorisé. Il ne lance qu’avec
-une image de la liste.
+des sessions ; et les supprimer, ce qui vous attend sauf si vous l’avez autorisé. Supprimer une session
+déjà terminée, une session expirée par exemple, s’applique tout de suite : cela n’arrête aucun travail.
+Il ne lance qu’avec une image de la liste.

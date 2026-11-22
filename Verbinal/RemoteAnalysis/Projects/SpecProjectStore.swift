@@ -66,7 +66,7 @@ final class SpecProjectStore {
     /// The person's storage, for a project's files kept there (`vos:`).
     @ObservationIgnored private(set) var remote: (any StorageRemote)?
     @ObservationIgnored private var hasStorage: () -> Bool? = { nil }
-    @ObservationIgnored private let macPlace: any LocalProjectPlace
+    @ObservationIgnored let macPlace: any LocalProjectPlace
     @ObservationIgnored private let persistence: DiskPersistence<DeviceState>?
     @ObservationIgnored let changes: ChangeLog
     @ObservationIgnored private(set) var device: DeviceState
@@ -468,8 +468,11 @@ final class SpecProjectStore {
             project = try SpecProjectFile(data: data).project
         }
         let file = SpecProjectFile(project: project, rev: 1, device: device.device)
+        let files = macFiles(of: name)
         try await changes.run("copy_project_to_storage",
-                              "the project “\(name)” to your CANFAR storage at \(storagePlace.location(to.name))") {
+                              "the project “\(name)” and its \(files.count) run and product files to your CANFAR storage at \(storagePlace.location(to.name))") {
+            // Its runs' folders and products first, project.json last: a copy cut short is no project there (79-P-7).
+            try await self.copyFiles(files, of: name, to: to.name, in: storagePlace)
             try await storagePlace.write(try file.data(), to.name)
         }
         cache(file, to, unsent: false)
@@ -503,6 +506,7 @@ final class SpecProjectStore {
             throw Problem(.refused, String(localized: "“\(name)” on this Mac is not a copy of “\(stored.name)” in your storage: they were made apart. Nothing was removed."), retry: false)
         }
         guard open?.entry != entry else { throw Problem(.refused, String(localized: "“\(name)” is open from this Mac: close it first"), retry: false) }
+        if let why = await keptOnlyHere(name, as: stored.name) { throw Problem(.refused, why, retry: false) }
         try await changes.run("remove_project_from_mac", "the project “\(name)” on this Mac") {
             try await macPlace.remove(name)
         }

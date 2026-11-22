@@ -41,6 +41,18 @@ enum SessionDisplay {
         }
     }
 
+    /// A session's status as a person reads it: CANFAR lists an expired
+    /// session as Failed until it is deleted, and it reads Expired (the
+    /// person, 2026-11-21).
+    static func localizedStatus(of session: Session, now: Date = Date()) -> String {
+        session.isFailed && session.isExpired(now: now) ? String(localized: "Expired") : localizedStatus(session.status)
+    }
+
+    /// An expired session is grey, as one that ended: nothing went wrong in it.
+    static func statusColor(of session: Session, now: Date = Date()) -> Color {
+        session.isFailed && session.isExpired(now: now) ? .gray : statusColor(session.status)
+    }
+
     // MARK: - Type Color
 
     static func typeColor(_ type: String) -> Color {

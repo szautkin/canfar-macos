@@ -74,11 +74,18 @@ struct SetToolDescriptionTool: JSONWriteTool {
         """#
     )
 
+    /// The tools there are, asked before anything waits (QA 79, 79-W-1).
+    var toolNames: @Sendable () async -> Set<String> = { [] }
+
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         let name = args.toolName.trimmingCharacters(in: .whitespaces)
         let desc = args.description.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw ToolFailureReason.invalidArgument("toolName is empty") }
         guard !desc.isEmpty else { throw ToolFailureReason.invalidArgument("description is empty") }
+        let names = await toolNames()
+        guard names.isEmpty || names.contains(name) else {
+            throw ToolFailureReason.unknownTarget("No tool is named '\(name)': tools/list gives their names")
+        }
         return try ProposalPlan.encoding(
             kind: "set_tool_description",
             summary: "Override the advertised description of '\(name)'",
@@ -119,8 +126,23 @@ struct ClearToolDescriptionTool: JSONWriteTool {
 
 // MARK: - add / update / delete guide tools
 
+/// A guide's name may not be a tool's: it would hide that tool. Asked
+/// before anything waits — a guide named describe_app waited in Pending,
+/// to be refused only when the person approved it (QA 79, 79-W-1).
+enum GuideName {
+    static func check(_ name: String, against tools: Set<String>) throws {
+        let slug = AIGuideService.slug(name.trimmingCharacters(in: .whitespaces))
+        guard !tools.contains(slug) else {
+            throw ToolFailureReason.invalidArgument("'\(slug)' is a tool's name: a guide named so would hide that tool. Name it otherwise.")
+        }
+    }
+}
+
 struct AddGuideToolTool: JSONWriteTool {
     static let verbClass: VerbClass = .standingInstruction
+
+    /// The tools there are, for a name that would be one of them.
+    var toolNames: @Sendable () async -> Set<String> = { [] }
 
     struct Args: Decodable, Sendable {
         let name: String
@@ -156,6 +178,7 @@ struct AddGuideToolTool: JSONWriteTool {
         guard !args.description.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw ToolFailureReason.invalidArgument("description is empty")
         }
+        try GuideName.check(name, against: await toolNames())
         return try ProposalPlan.encoding(
             kind: "add_guide_tool",
             summary: "Add guide tool '\(name)'",
@@ -201,11 +224,15 @@ struct UpdateGuideToolTool: JSONWriteTool {
     /// A guide by its name, for an `id` that is one (plan 36 1.5).
     var findGuide: @Sendable (_ name: String) async -> UUID? = { _ in nil }
 
+    /// The tools there are, for a name that would be one of them.
+    var toolNames: @Sendable () async -> Set<String> = { [] }
+
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         let id = try await GuideReference.id(args.id, lookup: findGuide)
         guard !args.name.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw ToolFailureReason.invalidArgument("name is empty")
         }
+        try GuideName.check(args.name, against: await toolNames())
         return try ProposalPlan.encoding(
             kind: "update_guide_tool",
             summary: "Update guide tool '\(args.name)'",

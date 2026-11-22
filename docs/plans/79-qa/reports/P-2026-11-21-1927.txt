@@ -1,0 +1,465 @@
+QA 79, part P — Remote Analysis. Session 1.
+Session began 2026-11-21 19:27 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Before P1, list_ui_targets for "2 assistants" on
+every window returned no targets. unnamed is 0.
+Not stopped. No runs in this session. The storage
+project 16293-2422 is only read.
+
+Cases
+-----
+
+P1 PASS  qa79-project is on this Mac, open, and
+        its notes are "QA 79. Made on this Mac."
+        The screen shows that title, those notes,
+        Sources 0, Runs 0, and "Saved 7:28 PM".
+        The bar reads "1 assistant".
+        16293-2422 is listed in storage and was
+        not changed.
+
+P2 PASS  Three members. A path,
+        WDFS0458-56-20261121-160702.csv. A
+        Research record, the DAO spectrum
+        dao_r122_1990_001645. A Spec Viewer
+        source, ofsb27010_x1d.fits. The project
+        lists all three. The bar says "An
+        assistant added
+        dao_r122_1990_001645-2026-11-21T042248Z.fits."
+        and         offers Remove from Project.
+
+P3 PASS  The view is panel "analyses", part
+        "analysis", spectral unit "nm". On screen
+        the Analyses segment is showing, the
+        spectral-unit control's help is
+        "Wavelength (nm)", and the pane says
+        "Choose an analysis to set it up and run
+        it."
+
+P4 PASS  The image is
+        images.canfar.net/private-test/verbinal-execution:0.0.2,
+        state verified. The check on the session
+        succeeded: "5 of 5 packages usable, known
+        answers 13 of 13 right. Every CANFAR
+        analysis can run." The seven analyses are
+        Fit line profile, Line moments, Normalize
+        continuum, Baseline, Stack epochs, Radial
+        velocity, and Template redshift, each
+        ready. The cached lists recommend
+        openscience:latest, lacking 0. The
+        current image has no cached package list
+        (lookedInside false); the session check
+        is the one that says it         is ready.
+
+P5 PASS  Each analysis on a source that suits
+        it is ready, and a caution names the
+        call that fixes it.
+        Fit line profile, band 120–123 nm, on
+        WDFS0458-56: ready.
+        Line moments, the same band: ready, and
+        "band ends are at about 1.75e-14, not at
+        zero". The remedy is Baseline, then the
+        subtracted spectrum.
+        Normalize continuum: ready.
+        Baseline: ready.
+        Stack epochs of the csv and the FITS:
+        ready. The csv "does not say whether it
+        is in air or vacuum", and the calls are
+        set_analysis_source_facts medium air or
+        vacuum. Both "are not in a frame", and
+        the call is spec_stack_epochs with
+        frames asTheyAre.
+        Radial velocity of the same two: ready.
+        The csv "may be off by 83 km/s", with the
+        same medium calls, and correction none.
+        Template redshift on WDFS0458-56: ready.
+        A band given as 1200–1235 while the axis
+        is nm was refused: "holds none of
+        WDFS0458-56's points, which cover
+        1119.42–1715.81 Å."
+
+P-gz PASS  1941103i.fits is a member. It is
+        read as Spec Viewer reads it: rox 39,
+        ESPaDOnS, 213,758 points, four choices
+        (Normalized, UnNormalized, and the two
+        without autowave correction). Normalize
+        continuum on it is ready. No run.
+
+P-B1 PASS  All seven analyses, each with a band
+        outside the spectrum, of zero width, and
+        in the wrong units, refused before a
+        run.
+        Outside, 1–2 nm: "holds none of" the
+        spectrum's points (rox 39 covers
+        369.28–1048.15 nm; the csv covers
+        1119.42–1715.81 Å).
+        Zero width: "The band must go from a
+        lower to a higher value."
+        Wrong units, 5000–5100 while the axis is
+        nm: "holds none of" those points.
+        Nothing started.
+
+P-B2 FAIL  79-P-1 S2. The words are a refusal,
+        and it is also a failed run.
+        spec_baseline exclude [[1, 2]] on
+        rox 39, log 2698: "None of the windows
+        (1–2) holds any of the spectrum's
+        channels, which run from 369.28 to
+        1048.15: fitted through the line, it
+        would be no baseline. Give the windows
+        over its lines."
+        The log says Baseline on verbinal-compute
+        succeeded in 5.4 s, then "Baseline was
+        refused after 16 s". list_analysis_runs
+        lists it as failed, id
+        20261122-023421-7595, record empty.
+        A refusal was due before a job.
+
+P-B3 PASS  Stacking the air spectrum (rox 39)
+        with the vacuum spectrum (WDFS0458-56)
+        says "These spectra are in air and in
+        vacuum: they are put in vacuum." It also
+        refuses them: they share no stretch
+        (369.28–1048.15 nm and 1119.42–1715.81
+        Å). No run.
+        Radial velocity with one spectrum, log
+        2703: "Radial velocity takes from 2 to 50
+        spectra; 1 named."
+
+P-B4 FAIL  79-P-2 S2. The titles are refused or
+        kept, and said, and the kept project
+        lists another project's failed run.
+        Empty, log 2704: "Name the project."
+        300 a's, log 2710: "The item couldn't be
+        saved because the file name … is
+        invalid." Nothing created.
+        "a/b" was kept: title a/b, folder a_b.
+        "🌟", log 2707: "A project's name needs
+        a letter or a digit."
+        "16293-2422", log 2716: "There is a
+        project "16293-2422" in your CANFAR
+        storage already: one name, one project.
+        Name it "16293-2422 2026-11-21"?" The
+        storage project was not changed.
+        While a/b was open, list_analysis_runs
+        named that empty project as the owner of
+        failed run 20261122-023421-7595, and its
+        runs count was 1. Reopening qa79-project
+        listed the same run there, summary
+        "rox 39 · Normalized · 2016-06-20".
+        Delete of a/b waited ("Delete the
+        project "a/b" and its 1 run").
+        Withdrawn (4C8A12B6), because that run
+        is the one qa79-project also lists.
+        a/b is still on this Mac.
+
+P-B8 PASS  “WDFS0458-56” names 2 sources open
+        in Remote Analysis: WDFS0458-56 · SCI ·
+        2026-05-06 (id 36DF8576); WDFS0458-56 ·
+        SCI · 2026-05-06 (id AADC5201). Give its
+        id. Log 2730.
+        The two are the storage copy and
+        ~/Downloads/ofsb27010_x1d.fits, added so
+        the title is shared. Before that add,
+        the same words selected the one source
+        whose title is exactly that.
+
+Session 1 done. No planned run was
+started. The failed baseline
+20261122-023421-7595 remains.
+16293-2422 was opened and read
+(rev 89, 22 runs). It was not changed.
+
+The six runs, in qa79-project
+--------------------------------
+1. Baseline on
+   jcmth20260506_00030_01_reduced001_obs_000.fits,
+   the spectrum titled 16293-2422
+   (230.425–230.661 GHz). Whole spectrum.
+2. Line moments on that run's subtracted
+   spectrum.
+3. Fit line profile on WDFS0458-56,
+   band 120–123 nm.
+4. Normalize continuum on WDFS0458-56.
+5. Radial velocity of two ESPaDOnS or two
+   SPIRou epochs of one star.
+6. Template redshift of a CADC quasar
+   whose z is known.
+Stack epochs is not one of the six.
+
+Run 1. Baseline 20261122-024004-5d21
+        on 16293-2422, applied. 21 s.
+        channels 6918. rms 0.0705595 K.
+        polynomial 0.00158741 − 0.010917
+        (x − 230.542896), x in GHz.
+        The rms value has a unit and no σ.
+        Product
+        products/20261122-024004-5d21_baseline.ecsv.
+
+Run 2. Line moments 20261122-024122-f123
+        on the subtracted spectrum, band
+        230.512–230.562 GHz. 16 s.
+        m0 0.101862 ± 0.000093 K GHz.
+        m1 230.541795 ± 0.000013 GHz.
+        m2 0.003555 ± 0.000037 GHz.
+        fwhm 0.008372 ± 0.000087 GHz.
+        peak 20.303 ± 0.068 K.
+        peakAt 230.544 GHz, no σ.
+        snr 1093.59. channels 1638.
+        sigmaCovers: the channels' noise and
+        the baseline's. baselineChannels 6918
+        filled from run 1.
+        The stored call's band is
+        [1300268.29, 1300550.33], not the
+        GHz band that was run.
+
+Run 3. Fit line profile
+        20261122-024223-5222 on
+        WDFS0458-56, 120–123 nm. 20 s.
+        centre 1216.15 ± 0.15 Å.
+        amplitude (−1.568 ± 0.060) × 10⁻¹⁴
+        erg s⁻¹ cm⁻² Å⁻¹.
+        fwhm 14.17 ± 0.64 Å.
+        flux (−2.37 ± 0.19) × 10⁻¹³
+        erg s⁻¹ cm⁻².
+        chi2r 1.47. sigmaScale 1.
+        Product
+        products/20261122-024223-5222_profile.ecsv.
+
+Run 4. Normalize continuum
+        20261122-024259-13ea on
+        WDFS0458-56. 19 s.
+        continuumFraction 0.918.
+        rms 0.0636. snr 15.72.
+        These three are given as numbers,
+        with no σ.
+        Product
+        products/20261122-024259-13ea_normalized.ecsv.
+
+Run 5. Radial velocity
+        20261122-024407-cd8e of Betelgeuse
+        ESPaDOnS 1525350 (2012-02-14) and
+        1573200 (2012-09-26). The call
+        returned at 40 s still applying;
+        the job succeeded at 52 s.
+        epochs 2.
+        rv of the first 0 km/s.
+        rv of the second 2.94 ± 0.12 km/s.
+        span 2.94 ± 0.12 km/s.
+        It says the σ is from the scatter
+        across the spectrum, 0.122 km/s,
+        not the errors' 0.00112.
+        Products
+        products/20261122-024407-cd8e_ccfs.ecsv
+        and
+        products/20261122-024407-cd8e_velocities.ecsv.
+
+Run 6. Template redshift
+        20261122-024614-78fa on the CADC
+        COS spectrum of 3C 273,
+        hst_12038_cos_3c273_g130m_lbgl_cspec.fits,
+        1176–1428 Å. 22 s.
+        z 0.01917 ± 0.00091.
+        template Broad-line AGN (Mrk 817).
+        alternatives 0.0523, 0.0010, 0.0341,
+        0.0920, 0.0640.
+        3C 273's redshift is 0.158. This
+        file's header has no redshift card.
+        0.158 is about 153 σ from 0.01917.
+        None of the alternatives is 0.158.
+        Lyα at 0.158 falls near 1408 Å,
+        inside this spectrum.
+
+P6 FAIL  79-P-3 S2. Five runs gave the
+        values the manual names, and the
+        fitted ones have σ. Template
+        redshift is not within a few σ of
+        the known z. See run 6.
+        79-P-4 S3. Two values whose tools
+        say ± σ came back without one.
+        Baseline rms is 0.0705595 K, no σ
+        (run 1). Line moments peakAt is
+        230.544 GHz, no σ (run 2).
+        79-P-5 S2. Line moments' stored
+        call band is [1300268.29,
+        1300550.33]. The run's own band is
+        230.512–230.562 GHz. The call is
+        what runs it again.
+        Stack epochs was not run. The six
+        runs are these. 16293-2422 was not
+        changed.
+
+P7 PASS  list_analysis_runs: 7 runs, oldest
+        first, in qa79-project. The failed
+        baseline has no record. The six
+        finished runs have records and
+        summaries.
+        get_analysis_run of the line fit
+        gives its provenance, values with σ,
+        and the product.
+        get_analysis_code of that run: recipe
+        verbinal_analysis/recipes/spec_fit_line_profile.py,
+        package 1.5.0, version 1.1.0, and a
+        Python script that calls the recipe
+        with this run's values and seed.
+        Exported, applied:
+        ~/Downloads/20261122-024223-5222_values-20261121-194745.ecsv
+        (centre, fwhm, amplitude and flux,
+        each with σ).
+        ~/Downloads/spec_fit_line_profile_runs-20261121-194745.csv
+        (one row, the same values, columns
+        centre_1 and centre_1_sigma).
+
+P8 PASS  The line-fit profile was refused:
+        "holds no spectrum: a table of
+        values." The normalized spectrum of
+        run 20261122-024259-13ea was added
+        once. The same call again left that
+        one member, and it is selected
+        (id EFFF13E4, made by that run).
+
+P-B9 PASS  The storage product
+        vos:Verbinal-Analysis/16293-2422/products/20261114-184828-0fe6_baseline.ecsv
+        is open in Spec Viewer (id
+        4580728B, 7,742 points).
+        add_to_project run of
+        20261114-184828-0fe6, log 2838:
+        "No run 20261114-184828-0fe6 in
+        qa79-project." That run is in
+        16293-2422, which was not opened
+        for a write.
+        The Spec Viewer source was added
+        once. Adding it again, log 2840:
+        "is in the project qa79-project
+        already." One member. Spec Viewer
+        still has the same source, the
+        same vos identity, and the same
+        7,742 points.
+
+Session 2 done. P6 FAIL. P7 P8 P-B9
+PASS.
+
+P-B6 SKIPPED  No run of the six was left
+        to close the project on.
+
+P-B7  The member
+        20261114-184828-0fe6_baseline.ecsv
+        was taken out. Before that: id
+        FFD94056, choice subtracted, medium
+        vacuum (read), frame barycentric
+        (read), 7,742 points.
+        The bar's button is "Put It Back",
+        id analysis.removed.putBack, help
+        "The same entry, as it was",
+        enabled. select_ui does not press
+        a button. Waiting for that press.
+        The person pressed Put It Back.
+
+P-B7 FAIL  79-P-6 S2. Choice, facts and
+        the vos identity came back. The id
+        did not.
+        It is selected again: choice
+        subtracted, medium vacuum (read),
+        frame barycentric (read), 7,742
+        points, identity
+        vos:Verbinal-Analysis/16293-2422/products/20261114-184828-0fe6_baseline.ecsv.
+        The id is D9A64430. It was
+        FFD94056.
+
+P-B5 PASS  The 3C 273 file this session
+        downloaded was removed from this
+        Mac. The research record stayed
+        (B24F693B). Reopening qa79-project
+        lists it as missing:
+        hst_12038_cos_3c273_g130m_lbgl_cspec.fits.
+        It was downloaded again into the
+        same record and found with
+        add_to_project missing. missing is
+        empty, and the file is a member
+        again.
+
+P9  qa79-project is in CANFAR storage
+        at Verbinal-Analysis/qa79-project/project.json,
+        open from there, 7 runs, missing
+        empty. The Mac copy stays.
+        Removing it waits, proposal
+        3BD5DEB7: "Remove the project
+        qa79-project from this Mac; it stays
+        in your CANFAR storage."
+        The person removed it.
+
+P9 FAIL  79-P-7 S2. The project is only
+        in storage, and the Mac copy is
+        gone. 16293-2422 was not changed.
+        Verbinal-Analysis/qa79-project holds
+        only project.json. Reopening it,
+        two products are missing:
+        20261122-024004-5d21_baseline.ecsv
+        and
+        20261122-024259-13ea_normalized.ecsv.
+        They were in the Mac copy and were
+        not copied. Removing that copy
+        removed them.
+
+P10  Two run deletes wait in Pending.
+        20261122-023421-7595, proposal
+        CCD38D5E. 20261122-024004-5d21,
+        proposal FBDAFF95. Each says 0
+        products, and storage has no such
+        folder (HTTP 404).
+        The other five runs were not
+        proposed: perTurnProposalCapExceeded(8).
+        The project is not deleted yet.
+        The person applied both. Each
+        failed: "Couldn't apply this
+        proposal: Not found:
+        Verbinal-Analysis/qa79-project/runs/20261122-023421-7595"
+        and the same for
+        20261122-024004-5d21.
+        Both proposals were withdrawn.
+        79-P-8 S2. A run whose folder was
+        never copied cannot be deleted.
+        Storage answers Not found, and the
+        run stays listed.
+        The project was closed. Deleting
+        the project itself is the cleanup
+        that can still run.
+        delete_project waits, proposal
+        34C632EA: "Delete the project
+        “qa79-project” and its 7 runs from
+        your CANFAR storage; the 12 files it
+        refers to stay". 16293-2422 was not
+        opened or changed.
+        The person applied it. Proposal
+        34C632EA is applied. qa79-project
+        is not in list_projects. Storage
+        answers HTTP 404, "NodeNotFound",
+        for Verbinal-Analysis/qa79-project
+        (log 2919). 16293-2422 is still
+        listed, place storage.
+
+P10 FAIL  79-P-8 S2. delete_analysis_run
+        of a run whose folder was never
+        copied fails "Not found", and the
+        run stays. delete_project then
+        removed qa79-project, as
+        removeFromStorage says: it waited,
+        and the person applied it. The
+        folder is gone. 16293-2422 was
+        not touched. a/b, made in P-B4,
+        is still on this Mac; its delete
+        was withdrawn.
+
+P-B10 not run. It is the person's:
+        sign out while a run is going.
+
+Session 3 done. The agent's cases of
+P are written.
+
+Stopped before Z. describe_app
+buildCommit is e8deba26. The rules now
+require 5872b64a or later, and name
+e8deba26 as older. Rebuild and launch,
+then the short checks, then Z.

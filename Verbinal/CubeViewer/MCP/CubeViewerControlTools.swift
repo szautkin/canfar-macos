@@ -29,6 +29,10 @@ struct GetCubeViewTool: JSONReadTool {
         /// Why it failed, when `state` is `failed`.
         var problem: String?
         let fileName: String?
+        /// Where it came from, as every device knows it — `vos:<path>` for
+        /// the person's storage, `caom:` for a Research record — as
+        /// get_spec_view gives it; nil for a file only this Mac has (QA 79, 79-T-1).
+        var identity: String?
         /// Cube dimensions: nx × ny spatial pixels, nz spectral channels.
         let nx: Int?
         let ny: Int?

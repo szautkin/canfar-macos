@@ -47,7 +47,7 @@ struct SessionCardView: View {
                 Spacer()
 
                 // Status badge
-                Text(verbatim: SessionDisplay.localizedStatus(session.status))
+                Text(verbatim: SessionDisplay.localizedStatus(of: session))
                     .font(.caption2)
                     .fontWeight(.semibold)
                     .padding(.horizontal, 8)
@@ -134,7 +134,7 @@ struct SessionCardView: View {
 
     // MARK: - Display Helpers
 
-    private var statusColor: Color { SessionDisplay.statusColor(session.status) }
+    private var statusColor: Color { SessionDisplay.statusColor(of: session) }
     private var typeColor: Color { SessionDisplay.typeColor(session.sessionType) }
     private var typeImageAsset: String? { SessionDisplay.typeImageAsset(session.sessionType) }
     private var typeIcon: String { SessionDisplay.typeIcon(session.sessionType) }

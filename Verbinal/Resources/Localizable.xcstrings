@@ -580,6 +580,16 @@
         }
       }
     },
+    "A project's name is at most %lld characters" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nom d’un projet compte au plus %lld caractères"
+          }
+        }
+      }
+    },
     "A project's name needs a letter or a digit" : {
       "localizations" : {
         "fr" : {
@@ -1200,12 +1210,12 @@
         }
       }
     },
-    "CANFAR storage cannot take the name “%@”: no spaces, no letters with accents, and no [ ] { } < > | ; ? or marks like them. Letters, digits and - _ . ( ) + are safe." : {
+    "CANFAR storage cannot take the name “%@”: no spaces, no letters with accents, and no [ ] { } < > | ; ? # or marks like them. Letters, digits and - _ . ( ) + are safe." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le stockage CANFAR n’accepte pas le nom « %@ » : ni espaces, ni lettres accentuées, ni [ ] { } < > | ; ? ou signes semblables. Les lettres, les chiffres et - _ . ( ) + sont sûrs."
+            "value" : "Le stockage CANFAR n’accepte pas le nom « %@ » : ni espaces, ni lettres accentuées, ni [ ] { } < > | ; ? # ou signes semblables. Les lettres, les chiffres et - _ . ( ) + sont sûrs."
           }
         }
       }
@@ -8406,6 +8416,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "une deuxième instruction après « ; » — une requête est un seul SELECT"
+          }
+        }
+      }
+    },
+    "A session's name is at most %lld characters." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nom d’une session compte au plus %lld caractères."
           }
         }
       }
@@ -16253,6 +16273,16 @@
         }
       }
     },
+    "Files of “%@” on this Mac are not in your storage (%lld, such as %@): removing this copy would remove them. Nothing was removed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des fichiers de « %@ » sur ce Mac ne sont pas dans votre stockage (%lld, dont %@) : supprimer cette copie les supprimerait. Rien n’a été supprimé."
+          }
+        }
+      }
+    },
     "Files other apps sent to Verbinal, such as Mail or AirDrop. Deleting one removes Verbinal's copy only." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -22296,6 +22326,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun des autres fichiers de l'observation ne peut être découpé avec celui-ci : une découpe sur cet ordinateur prend ceux à côté du fichier, sur les mêmes pixels."
+          }
+        }
+      }
+    },
+    "None of the windows, %@, holds any of %@'s points, which cover %@: fitted through the line, it would be no baseline. Give the windows over its lines." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune des fenêtres, %@, ne contient de point de %@, qui couvre %@ : ajustée à travers la raie, ce ne serait pas une ligne de base. Placez les fenêtres sur ses raies."
           }
         }
       }
@@ -35630,6 +35670,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre stockage n’a pas pu dire si sa copie de %1$@ s’y trouve ; celle-ci reste donc : %2$@"
+          }
+        }
+      }
+    },
+    "Your storage could not be read to check that it holds every file of “%@”. Nothing was removed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre stockage n’a pas pu être lu pour vérifier qu’il contient chaque fichier de « %@ ». Rien n’a été supprimé."
           }
         }
       }

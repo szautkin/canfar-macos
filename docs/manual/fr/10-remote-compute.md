@@ -48,7 +48,8 @@ arrêtez la session : la suivante démarre sur cette image.
 
 - **Arrêter la session** demande confirmation : l’arrêt supprime la session et tout ce qui s’y exécute.
   Le code envoyé mais pas encore exécuté reste dans la boîte de réception et s’exécute au prochain
-  démarrage.
+  démarrage. Une session expirée est en **Échec** : CANFAR la liste ainsi jusqu’à ce qu’elle soit
+  supprimée, et l’arrêt la supprime.
 - **Actualiser** relit l’état de la session ; **Réglages** ouvre **Réglages ▸ Calcul IA**.
 - Quand la session en cours n’a pas la taille que demande **Réglages ▸ Calcul IA**, une bannière le dit ;
   le code va quand même à la session telle quelle. **Redémarrer avec les nouveaux réglages** l’arrête et
@@ -96,5 +97,6 @@ Il peut lire l’état de la session et les exécutions, démarrer la session, e
 sortie, vous montrer une exécution, et mettre du code dans la zone **Exécuter du code** pour que vous
 l’exécutiez. Exécuter du code utilise votre allocation, au titre de
 **Utiliser votre allocation CANFAR : sessions et calcul** ; arrêter la session relève de
-**Arrêter un travail en cours sur CANFAR**, qui vous attend par défaut. L’image de calcul et sa taille
-restent à vous de les régler.
+**Arrêter un travail en cours sur CANFAR**, qui vous attend par défaut. Arrêter une session déjà
+terminée, en échec ou expirée, s’applique tout de suite : cela n’arrête aucun travail. L’image de calcul
+et sa taille restent à vous de les régler.

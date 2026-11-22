@@ -44,7 +44,8 @@ showed before stays.
 **Active Sessions** lists your sessions, refreshed by itself (it counts down to the next refresh), or
 now with its refresh button. Each card shows:
 
-- the session's name, its image, and its status (pending, running, failed…);
+- the session's name, its image, and its status (pending, running, failed…). A session ends at its expiry
+  time; CANFAR then lists it as failed until it is deleted, and its card says **Expired**;
 - when it started and when it expires;
 - its CPU and RAM, and GPU when it has one: what it was given, or, for a flexible session (**FLEX**),
   what it is using now (**in use**).
@@ -55,7 +56,8 @@ Its buttons:
 - **Renew** extends its lifetime.
 - **Events** shows **Events / Logs**: the platform's events for the session (scheduling, pulling the
   image, errors), and the container's **Logs**, with **Copy**.
-- **Delete** stops the session and deletes it, after asking. Unsaved work in it is lost.
+- **Delete** stops the session and deletes it, after asking. Unsaved work in it is lost. A session that
+  has ended (expired, failed or completed) holds no work: deleting it only clears its card.
 
 Verbinal sends a notification when a session you launched is ready, or fails to start.
 
@@ -122,4 +124,5 @@ empties the list.
 
 It can read the platform load, your sessions and their events and logs, the images and your recent
 launches; open the launch form and fill it; launch, renew and open sessions; and delete them, which
-waits for you unless you allowed it. It launches only with an image from the list.
+waits for you unless you allowed it. Deleting a session that has already ended, such as an expired one,
+applies at once: it stops no work. It launches only with an image from the list.

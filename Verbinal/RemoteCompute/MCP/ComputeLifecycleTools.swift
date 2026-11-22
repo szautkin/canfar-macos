@@ -129,11 +129,17 @@ struct StopComputeTool: JSONWriteTool {
 
     typealias Args = EmptyArgs
 
-    struct Payload: Codable, Sendable {}
+    struct Payload: Codable, Sendable {
+        /// Only an ended session was there — failed or expired: clearing it stops no work.
+        var ended: Bool? = nil
+    }
+
+    /// No compute session is live, and one has ended.
+    var endedOnly: @Sendable () async -> Bool = { false }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "stop_compute",
-        description: "Tear down the `verbinal-compute` instance by name (no session id needed) — frees its cores/RAM. Idempotent: a clean no-op if none is running. Use this to release resources when you're done, or to change the instance size (stop, then `start_compute` with the new size). IMPORTANT — stop is NOT cancel: a `run_code` request you've already dropped that hasn't produced a result yet stays queued in the /arc inbox, so it WILL re-execute (possibly re-running side-effecting code) the next time the instance starts.",
+        description: "Tear down the `verbinal-compute` instance by name (no session id needed) — frees its cores/RAM. Idempotent: a clean no-op if none is running. Use this to release resources when you're done, or to change the instance size (stop, then `start_compute` with the new size). IMPORTANT — stop is NOT cancel: a `run_code` request you've already dropped that hasn't produced a result yet stays queued in the /arc inbox, so it WILL re-execute (possibly re-running side-effecting code) the next time the instance starts. A session that has ended — failed, or expired (CANFAR lists it as Failed until it is deleted) — is deleted too; when only such a one is there, it applies at once, with no permission needed: it holds no work.",
         schema: #"""
         {
           "type": "object",
@@ -144,7 +150,13 @@ struct StopComputeTool: JSONWriteTool {
     )
 
     func plan(_ args: EmptyArgs, context: AIToolContext) async throws -> ProposalPlan {
-        try ProposalPlan.encoding(
+        if await endedOnly() {
+            return try ProposalPlan.encoding(
+                kind: "stop_compute",
+                summary: "Delete the ended \(RunCodeContract.sessionName) session (failed or expired): it holds no work.",
+                payload: Payload(ended: true))
+        }
+        return try ProposalPlan.encoding(
             kind: "stop_compute",
             summary: "Stop the \(RunCodeContract.sessionName) instance (frees its cores/RAM).",
             payload: Payload()

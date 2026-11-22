@@ -42,7 +42,8 @@ analyses are not sent to it, as they would never run. Choose an image with the r
 Compute**, then stop the session: the next one starts on that image.
 
 - **Stop Session** asks first: stopping deletes the session and anything running in it. Code sent but
-  not yet run stays in the inbox and runs when the session starts again.
+  not yet run stays in the inbox and runs when the session starts again. A session that has expired is
+  **Failed**: CANFAR lists it so until it is deleted, and stopping deletes it.
 - **Refresh** reads the session's state again; **Settings** opens **Settings ▸ AI Compute**.
 - When the running session is not the size **Settings ▸ AI Compute** asks for, a banner says so; code
   still goes to the session as it is. **Restart with New Settings** stops it and starts one with the
@@ -87,5 +88,6 @@ is taken when Verbinal can read it again.
 It can read the session's state and the runs, start the session, run code and read its output, show you
 a run, and put code in the **Run Code** box for you to run. Running code uses your allocation, as
 **Use your CANFAR allocation: sessions and compute**; stopping the session is
-**Stop running work on CANFAR**, which waits for you by default. The compute image and its size stay
-yours to set.
+**Stop running work on CANFAR**, which waits for you by default. Stopping a session that has already
+ended, failed or expired, applies at once: it stops no work. The compute image and its size stay yours to
+set.

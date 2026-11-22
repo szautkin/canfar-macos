@@ -226,8 +226,7 @@ struct DashboardView: View {
         if let preferredType {
             routeHeadless = (preferredType.lowercased() == "headless")
         } else {
-            let types = image.types.map { $0.lowercased() }
-            routeHeadless = types.contains("headless") && !types.contains { $0 != "headless" }
+            routeHeadless = AppState.LaunchFormTab.forImage(types: image.types) == .headless
         }
 
         if routeHeadless {

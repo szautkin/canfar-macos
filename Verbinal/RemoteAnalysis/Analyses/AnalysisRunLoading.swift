@@ -96,7 +96,8 @@ enum AnalysisRunLoading {
             arguments["sources"] = .array(run.inputs.map { .string($0.identity) })
         }
         if let band = run.band { arguments["band"] = AnalysisSetup.toolBand(band, in: viewer) }
-        return AnalysisToolCall(tool: descriptor.id, arguments: arguments)
+        return AnalysisToolCall(tool: descriptor.id, arguments: arguments,
+                                unit: AnalysisToolCall.unit(of: arguments, descriptor, in: viewer))
     }
 }
 

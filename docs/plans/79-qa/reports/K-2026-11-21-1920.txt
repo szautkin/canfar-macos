@@ -1,0 +1,67 @@
+QA 79, part K — Portal, batch jobs, Image Discovery. Session 2.
+Session began 2026-11-21 19:20 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Session 1 is K-2026-11-21-1913.txt. During it the
+activity bar read "1 assistant". Nothing is running.
+
+Cases
+-----
+
+K7 PASS  search_packages "astropy" found 11
+        names. Python includes astropy,
+        asdf-astropy, astropy-healpix. dpkg
+        includes python3-astropy. Images with
+        both astropy and numpy: 162.
+        jwst-notebook:26.07.17 has astropy
+        8.0.1, asdf-astropy 0.11.0,
+        astropy-healpix 2.0.0, on ubuntu 22.04,
+        Python 3.11.6. The manifest says 600
+        Python packages and 576 dpkg, probed
+        2026-09-02, and says the probe is older.
+        Failures are listed with reasons:
+        "Probe timed out", "Probe submit failed:
+        The Internet connection appears to be
+        offline.", and "poll: The Internet
+        connection appears to be offline."
+        Logs of cd0mf0ul, log 2563: "CANFAR no
+        longer lists probe job cd0mf0ul, so its
+        logs and events are gone — list_probe_failures
+        and list_job_history keep its reason".
+
+K8 PASS  search_image_registry "astro" found
+        43. The first is
+        images.canfar.net/astroai/base:26.11,
+        type headless. It was added, and the
+        Added tab changed from "Added 0" to
+        "Added 1". list_my_images then held that
+        one image. remove_registry_image applied.
+        The list is empty again and the tab says
+        "Added 0".
+
+K5 PASS  qa79-nb launched, renewed, opened, and
+        is gone. id mas9e5hv, notebook,
+        astroml:latest, 1 core, 1 GB, log 2591.
+        It was Pending, and the note said its
+        container had started. Renew moved the
+        expiry from 2026-11-26 02:24:35Z to
+        02:24:41Z. It then read Running, and the
+        card says "Running" and "qa79-nb".
+        open_session applied. delete_session
+        applied. list_sessions is empty.
+
+K-B2 SKIPPED  One notebook was running during
+        K5, and the account was not at its
+        session limit.
+
+K-B4 SKIPPED  No desktop app was launched in
+        qa79-nb.
+
+K-B7 SKIPPED  The person's.
+
+Session 2 done for the agent. K7 K8 K5 PASS.
+P was not started: the activity bar read
+"2 assistants".
+

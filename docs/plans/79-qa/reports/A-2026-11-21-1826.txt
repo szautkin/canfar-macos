@@ -10,3 +10,30 @@ bar's assistant count was not on screen. Not stopped.
 
 Cases
 -----
+
+A8 PASS  The person pressed Sync Now. Task 22,
+        started by the person at 2026-11-22T01:38:18Z,
+        stage "Waiting for your CANFAR storage…".
+        pause_activity at 01:38:29Z: status paused,
+        pausedBy assistant. On screen, Settings ▸
+        Storage: "Paused by your assistant".
+        resume_activity: status running, the same
+        stage, the same start.
+
+A10 SKIPPED  The person's.
+
+A-B6 SKIPPED  The person's.
+
+A-B7 SKIPPED  The person's.
+
+A-B8 SKIPPED  The person's.
+
+Clean-up. delete_saved_query
+2F0333BD-7212-4E05-9AEA-8DCC3EEC6A70 applied.
+list_saved_queries no longer has that id. A second
+query named qa74-a9 remains, id
+DFA9826D-C985-4AA0-8B7E-87A67D7A9EF1, and
+qa74-b9-empty remains. No menu, sheet or hint was
+opened.
+
+Session 1 done. A8 PASS. A10, A-B6, A-B7, A-B8 not run.

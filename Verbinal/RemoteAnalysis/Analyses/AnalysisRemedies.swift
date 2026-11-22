@@ -12,6 +12,18 @@ import VerbinalKit
 struct AnalysisToolCall: Codable, Equatable, Sendable {
     let tool: String
     let arguments: [String: JSONValue]
+    /// The unit its `band` and spectral values are written in: the one
+    /// Remote Analysis shows now, as the tool takes them. A radio line's
+    /// band read 1300268–1300550 with nothing saying nm (QA 79, 79-P-5).
+    var unit: String? = nil
+
+    /// What `unit` says of a call with `arguments`: the unit shown, when it
+    /// gives a band or a value on the spectral axis.
+    @MainActor
+    static func unit(of arguments: [String: JSONValue], _ descriptor: AnalysisDescriptor, in viewer: SpecViewerModel) -> String? {
+        guard arguments["band"] != nil || descriptor.givesSpectralValues(arguments) else { return nil }
+        return viewer.shownSpectralUnit?.label
+    }
 }
 
 /// A remedy as the person presses it and as an assistant is told to make it

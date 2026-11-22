@@ -21,11 +21,13 @@ final class StorageNameTests: XCTestCase {
 
     func testWhatStorageTookAndRefusedWhenAsked() {
         // Each answered 404 — a name it took — when asked for live.
-        for name in ["probe_a-b.c", "a(b)+c", "a#b", "a&b=c@d!e$f*g~h", "jw01558-o002_t004_miri_ch3-short_x1d.fits", "a,b"] {
+        for name in ["probe_a-b.c", "a(b)+c", "a&b=c@d!e$f*g~h", "jw01558-o002_t004_miri_ch3-short_x1d.fits", "a,b"] {
             XCTAssertNil(StorageName.problem(name), name)
         }
-        // 500, 400, or the path cut short.
-        for name in ["NGC 6720 North", "a[b]", "Nébuleuse", "a;b", "a?b", "50%", "tab\there", "line\nbreak"] {
+        // 500, 400, or the path cut short. "a#b" was in the list above: read
+        // live, it answered 404 as "a" would, which said nothing of the name;
+        // written live, "qa79#hash.txt" became "qa79" (QA 79, 79-T-3).
+        for name in ["NGC 6720 North", "a[b]", "Nébuleuse", "a;b", "a?b", "50%", "tab\there", "line\nbreak", "a#b"] {
             XCTAssertNotNil(StorageName.problem(name), name)
         }
         XCTAssertTrue(StorageName.problem("NGC 6720 North")?.contains("NGC 6720 North") == true, "it says which name")
@@ -87,7 +89,15 @@ final class StorageNameTests: XCTestCase {
             return (HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, Data())
         }
         let service = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
-        try await service.createFolder(username: "me", parentPath: "", folderName: "run#2")
-        XCTAssertTrue(body.contains("vos://cadc.nrc.ca~arc/home/me/run%232"), body)
+        try await service.createFolder(username: "me", parentPath: "", folderName: "run(2)")
+        XCTAssertTrue(body.contains("vos://cadc.nrc.ca~arc/home/me/run(2)"), body)
+        // "run#2" was the name here, its URI written run%232. Storage takes
+        // "#" for a URI's fragment, encoded or not (QA 79, 79-T-3): refused.
+        body = ""
+        do {
+            try await service.createFolder(username: "me", parentPath: "", folderName: "run#2")
+            XCTFail("a # in a folder's name")
+        } catch VOSpaceError.unsafeName {}
+        XCTAssertEqual(body, "", "storage is not asked")
     }
 }

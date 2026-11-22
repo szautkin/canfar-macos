@@ -287,6 +287,9 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
         public let isUncertainty: Bool
         /// It is a width on the spectral axis — a FWHM — not a place on it.
         public let isWidth: Bool
+        /// It comes with a σ. Not so a channel's place, a stretch's ends, or
+        /// an rms, which the tools had said were "± σ" (QA 79, 79-P-4).
+        public let hasSigma: Bool
         /// The spectra a product's table holds, the one the run was for
         /// first: what opens it in Spec Viewer (plan 66 piece 0). None for a
         /// table of values.
@@ -294,7 +297,7 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
 
         public init(_ name: String, _ title: String, _ kind: OutputKind,
                     perComponent: Bool = false, optional: Bool = false, uncertainty: Bool = false, width: Bool = false,
-                    spectra: [ProductSpectrum] = []) {
+                    sigma: Bool = true, spectra: [ProductSpectrum] = []) {
             self.name = name
             self.title = title
             self.kind = kind
@@ -302,6 +305,7 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
             self.optional = optional
             self.isUncertainty = uncertainty
             self.isWidth = width
+            self.hasSigma = sigma
             self.spectra = spectra
         }
 

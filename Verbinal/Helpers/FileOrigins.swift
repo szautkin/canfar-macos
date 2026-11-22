@@ -68,6 +68,13 @@ final class FileOrigins {
         research(url) ?? fromStorage[FileIdentity.key(url)] ?? FileIdentity.key(url)
     }
 
+    /// The identity of the file at `url` when every device knows it — from
+    /// storage, or a Research record's — nil for one only this Mac has.
+    func sharedIdentity(of url: URL) -> String? {
+        let identity = identity(of: url)
+        return Self.isPortable(identity) ? identity : nil
+    }
+
     /// Whether `identity` names the file on every device, not only here.
     nonisolated static func isPortable(_ identity: String) -> Bool {
         identity.hasPrefix("vos:") || identity.hasPrefix("caom:")

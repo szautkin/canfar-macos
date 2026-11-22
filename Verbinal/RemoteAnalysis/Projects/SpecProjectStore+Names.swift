@@ -87,8 +87,15 @@ extension SpecProjectStore {
     nonisolated static func problem(with name: String) -> String? {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return String(localized: "Name the project") }
         if keptName(name).isEmpty { return String(localized: "A project's name needs a letter or a digit") }
+        // Its folder takes the name and, when it is taken, a time: within what a folder's name may
+        // hold. 300 characters failed as the file system says it (QA 79, 79-P-2).
+        if name.count > maxNameLength || keptName(name).utf8.count > maxNameLength {
+            return String(localized: "A project's name is at most \(maxNameLength) characters")
+        }
         return nil
     }
+
+    nonisolated static let maxNameLength = 200
 
     /// The name a project named `name` is kept under, here and in storage
     /// alike: its folder's, one CANFAR storage can take (`StorageName`) —

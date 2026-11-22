@@ -269,7 +269,7 @@ final class AIGuideService {
     /// alphanumerics, with spaces/dashes/dots/underscores collapsed to a single
     /// `_`, trimmed of leading/trailing underscores. Non-ASCII letters are
     /// dropped (the agent-facing name must be wire-safe).
-    static func slug(_ s: String) -> String {
+    nonisolated static func slug(_ s: String) -> String {
         var out = ""
         for ch in s.lowercased() {
             if ch.isASCII, ch.isLetter || ch.isNumber {

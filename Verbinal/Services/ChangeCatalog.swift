@@ -65,7 +65,9 @@ enum ChangeCatalog {
         if kindByCall.contains(tool) {
             return "Its kind is what each call does, as said above; whether that applies at once or waits in Pending is the person's setting for that kind. `get_current_view.permissions` gives every kind."
         }
-        return kind(ofTool: tool).map { AutoApplyPolicy.toolSentence(forChange: $0, permissions: permissions) }
+        let sentence = kind(ofTool: tool).map { AutoApplyPolicy.toolSentence(forChange: $0, permissions: permissions) }
+        guard ["delete_session", "stop_compute"].contains(tool), let sentence else { return sentence }
+        return sentence + " A session that has already ended applies at once whatever the setting: it stops no work."
     }
 
     /// This proposal's kind: its tool's — a choice on a sync conflict by
@@ -133,7 +135,18 @@ enum ChangeCatalog {
 
     /// Whether it applies at once under `permissions`, and the rule that says so.
     static func decision(for proposal: PendingProposal, permissions: ChangePermissions) -> AutoApplyDecision {
-        decision(kind: kind(of: proposal), permissions: permissions)
+        endedSessionDecision(proposal) ?? decision(kind: kind(of: proposal), permissions: permissions)
+    }
+
+    /// Deleting a session that has ended — failed, expired, completed —
+    /// stops no work: it needs no permission, whatever the setting for
+    /// stopping work (the person, 2026-11-21). Nil for any other change.
+    static func endedSessionDecision(_ proposal: PendingProposal) -> AutoApplyDecision? {
+        struct Ended: Decodable { let ended: Bool? }
+        guard ["delete_session", "stop_compute"].contains(proposal.toolName),
+              (try? JSONDecoder().decode(Ended.self, from: proposal.payload))?.ended == true else { return nil }
+        return AutoApplyDecision(appliesAtOnce: true,
+                                 rule: "applies at once: the session had already ended, so removing it stops no work and needs no permission")
     }
 
     static func decision(kind: ChangeKind, permissions: ChangePermissions) -> AutoApplyDecision {

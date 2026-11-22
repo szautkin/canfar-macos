@@ -427,6 +427,10 @@ final class SessionLaunchModel {
             refuse(String(localized: "Session name is required"))
             return
         }
+        guard SessionNameRule.problem(sessionName) == nil else {
+            refuse(String(localized: "A session's name is at most \(SessionNameRule.maxLength) characters."))
+            return
+        }
 
         let imageId: String
         if useCustomImage {

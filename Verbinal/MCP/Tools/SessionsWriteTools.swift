@@ -48,7 +48,7 @@ struct LaunchSessionTool: JSONWriteTool {
           "required": ["type", "name", "image"],
           "properties": {
             "type":  { "type": "string", "enum": ["notebook", "desktop", "firefly", "carta", "contributed"] },
-            "name":  { "type": "string", "minLength": 1 },
+            "name":  { "type": "string", "minLength": 1, "maxLength": 63, "description": "Letters, digits and '-', at most 63 characters." },
             "image": { "type": "string", "minLength": 1 },
             "cores": { "type": "integer", "minimum": 1 },
             "ram":   { "type": "integer", "minimum": 1 },
@@ -61,6 +61,7 @@ struct LaunchSessionTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        if let problem = SessionNameRule.problem(args.name) { throw ToolFailureReason.invalidArgument(problem) }
         let cores = args.cores ?? 2
         let ram = args.ram ?? 8
         let gpus = args.gpus ?? 0
@@ -168,11 +169,29 @@ struct DeleteSessionTool: JSONWriteTool {
         let id: String
         /// One desktop app to stop, instead of the whole session.
         var app: String?
+        /// The session had already ended — failed, expired, completed — when
+        /// asked: removing it stops no work, so it needs no permission.
+        var ended: Bool?
     }
+
+    /// What CANFAR lists under an id, asked before anything is proposed.
+    enum Lookup: Sendable, Equatable {
+        /// Pending or running: deleting it stops work.
+        case live
+        /// Ended, with its status and what is said of it.
+        case ended(status: String, expired: Bool)
+        /// Not on the account: a typo, or a session already gone.
+        case notListed
+        /// Not asked: signed out, or no answer. As live, to be safe.
+        case unknown
+    }
+
+    /// The session `id` as CANFAR lists it now.
+    var lookup: @Sendable (_ id: String) async -> Lookup = { _ in .unknown }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "delete_session",
-        description: "End a Skaha session by id, whatever its type — notebook, desktop, carta, firefly, contributed or a headless job, running or finished. Ending a desktop stops its apps too. To stop one app in a desktop, pass the desktop's `id` and the app's `app` id (list_sessions lists them in `desktopApps`). The platform is asked afterwards whether it is gone: CANFAR answers a delete it could not make as it does one it made, so a session still running fails the apply with that said.",
+        description: "End a Skaha session by id, whatever its type — notebook, desktop, carta, firefly, contributed or a headless job, running or finished. Ending a desktop stops its apps too. To stop one app in a desktop, pass the desktop's `id` and the app's `app` id (list_sessions lists them in `desktopApps`). The platform is asked afterwards whether it is gone: CANFAR answers a delete it could not make as it does one it made, so a session still running fails the apply with that said. A session that has ended — failed, expired (CANFAR lists it as Failed until it is deleted) or completed — holds no work: deleting it applies at once, with no permission needed. An id CANFAR does not list is refused.",
         schema: #"""
         {
           "type": "object",
@@ -190,12 +209,24 @@ struct DeleteSessionTool: JSONWriteTool {
         guard !args.id.isEmpty else {
             throw ToolFailureReason.invalidArgument("id is empty")
         }
-        let app = args.app?.trimmingCharacters(in: .whitespaces)
-        return try ProposalPlan.encoding(
-            kind: "delete_session",
-            summary: app.map { "Stop desktop app \($0) of session \(args.id)" } ?? "Terminate session \(args.id)",
-            payload: Payload(id: args.id, app: app?.isEmpty == true ? nil : app)
-        )
+        let app = (args.app?.trimmingCharacters(in: .whitespaces)).flatMap { $0.isEmpty ? nil : $0 }
+        if let app {
+            return try ProposalPlan.encoding(kind: "delete_session", summary: "Stop desktop app \(app) of session \(args.id)",
+                                             payload: Payload(id: args.id, app: app))
+        }
+        switch await lookup(args.id) {
+        case .notListed:
+            // It waited in Pending to be refused there (QA 79, 79-K-4).
+            throw ToolFailureReason.unknownTarget("No session \(args.id) on the account: list_sessions lists them")
+        case .ended(let status, let expired):
+            return try ProposalPlan.encoding(
+                kind: "delete_session",
+                summary: "Delete session \(args.id), \(expired ? "expired" : status.lowercased()): it holds no work",
+                payload: Payload(id: args.id, ended: true))
+        case .live, .unknown:
+            return try ProposalPlan.encoding(kind: "delete_session", summary: "Terminate session \(args.id)",
+                                             payload: Payload(id: args.id))
+        }
     }
 }
 

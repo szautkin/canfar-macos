@@ -71,7 +71,12 @@ extension SpecProjectSession {
         projectMissing = []
         assistantNote = nil
         pendingAdd = nil
-        try await projects.create(projectSnapshot(of: SpecProject(title: name, created: Date())), in: place)
+        // Its own runs, none yet: the project still open is the one it is made from, and its runs
+        // were carried into it — an empty project listed another's failed run, and deleting it
+        // would have deleted that run (QA 79, 79-P-2).
+        var made = projectSnapshot(of: SpecProject(title: name, created: Date()))
+        made.runs = []
+        try await projects.create(made, in: place)
         if workspace.isEmpty { tile?.detailPane = .project }
     }
 

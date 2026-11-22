@@ -89,7 +89,7 @@ public enum SpectrumAnalyses {
             .init("m2", "Dispersion", .value(.spectral), optional: true, width: true),
             .init("fwhm", "FWHM of a Gaussian of that dispersion", .value(.spectral), optional: true, width: true),
             .init("peak", "Peak", .value(.flux)),
-            .init("peakAt", "Peak at", .value(.spectral)),
+            .init("peakAt", "Peak at", .value(.spectral), sigma: false),
             .init("snr", "S/N of the integrated intensity", .value(.none), optional: true),
             .init("channels", "Channels", .value(.none)),
             .init("channelsUsed", "Channels in moments 1 and 2", .value(.none)),
@@ -157,7 +157,7 @@ public enum SpectrumAnalyses {
                   suggested: .bandMarks),
         ],
         outputs: [
-            .init("rms", "Residual rms", .value(.flux)),
+            .init("rms", "Residual rms", .value(.flux), sigma: false),
             .init("channels", "Channels fitted", .value(.none)),
             .init("polynomial", "Polynomial", .text),
             .init("baseline", "Baseline", .series),
@@ -198,8 +198,8 @@ public enum SpectrumAnalyses {
         ],
         outputs: [
             .init("epochs", "Epochs", .value(.none)),
-            .init("lower", "From", .value(.spectral)),
-            .init("upper", "To", .value(.spectral)),
+            .init("lower", "From", .value(.spectral), sigma: false),
+            .init("upper", "To", .value(.spectral), sigma: false),
             .init("snr", "Median S/N", .value(.none), optional: true),
             .init("stack", "Stack", .series),
             .init("table", "Stack, its σ and each epoch resampled", .product(fileExtension: "ecsv"),

@@ -40,14 +40,17 @@ struct ListSessionsTool: JSONReadTool {
             let cpuUsage: String
             let gpuAllocated: String
             /// What the status leaves out — `get_session` on a session still
-            /// Pending once its container has started (plan 17 A5, QA N10).
+            /// Pending once its container has started (plan 17 A5, QA N10);
+            /// of an ended one, that it holds no work and how it goes.
             var note: String?
+            /// Past its expiry time: CANFAR ended it, and lists it as Failed until it is deleted.
+            var expired: Bool?
         }
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_sessions",
-        description: "List the user's currently running interactive Skaha sessions (notebook/desktop/firefly/carta/contributed), and in `desktopApps` the apps running in their desktops — each under its desktop's session id, with its own `app` id (`delete_session` with both stops one app). Headless jobs are listed by list_headless_jobs.",
+        description: "List the user's interactive Skaha sessions (notebook/desktop/firefly/carta/contributed) as CANFAR lists them — pending, running, or ended — and in `desktopApps` the apps running in their desktops, each under its desktop's session id, with its own `app` id (`delete_session` with both stops one app). CANFAR ends a session at its expiry time and lists it as Failed until it is deleted: such a session has `expired: true`, and an ended one a `note` — it holds no work, and delete_session removes it with no permission needed. Headless jobs are listed by list_headless_jobs.",
         schema: #"""
         {
           "type": "object",
@@ -68,7 +71,7 @@ struct ListSessionsTool: JSONReadTool {
                 guard let app = listed.appid else { return nil }
                 return .init(session: listed.id, app: app, name: listed.name, image: listed.image, status: listed.status)
             }
-            return Output(sessions: raw.map(Self.item), desktopApps: apps)
+            return Output(sessions: raw.map { Self.item($0) }, desktopApps: apps)
         } catch {
             let msg = "\(error)"
             if msg.lowercased().contains("auth") { throw ToolFailureReason.authRequired }
@@ -77,8 +80,8 @@ struct ListSessionsTool: JSONReadTool {
     }
 
     /// One session as the session tools give it.
-    static func item(_ s: SessionOut) -> Output.Item {
-        Output.Item(
+    static func item(_ s: SessionOut, now: Date = Date()) -> Output.Item {
+        var item = Output.Item(
             id: s.id, name: s.name, type: s.type,
             status: s.status, image: s.image,
             connectURL: s.connectURL,
@@ -90,6 +93,10 @@ struct ListSessionsTool: JSONReadTool {
             cpuUsage: s.cpuUsage,
             gpuAllocated: s.gpuAllocated
         )
+        // An expired session read as Failed, and nothing said how it goes (the person, 2026-11-21).
+        item.note = SessionLife.note(status: s.status, expiresTime: s.expiresTime, now: now)
+        item.expired = SessionLife.hasEnded(s.status) && SessionLife.isExpired(s.expiresTime, now: now) ? true : nil
+        return item
     }
 }
 
@@ -104,7 +111,7 @@ struct GetSessionTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_session",
-        description: "Look up one session by id. Returns the same shape as list_sessions[i]; a session still `Pending` whose container has already started carries a `note` saying so — CANFAR says Pending until the session is ready.",
+        description: "Look up one session by id. Returns the same shape as list_sessions[i]; a session still `Pending` whose container has already started carries a `note` saying so — CANFAR says Pending until the session is ready. An ended one says so in its `note`, and an expired one has `expired: true`: delete_session removes it with no permission needed.",
         schema: #"""
         {
           "type": "object",

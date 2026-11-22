@@ -1,0 +1,78 @@
+QA 79, part W — Workflows and the AI Guide. Session 1.
+Session began 2026-11-21 19:09 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+verbinal-qa-74/qa79 is gone (unknownTarget). Before
+W1, list_ui_targets for "2 assistants" on every
+window returned no targets. unnamed is 0. Not stopped.
+
+Cases
+-----
+
+W1 PASS  Nine built-in templates are listed, and
+        the local copies. The template
+        builtin:assistant-discovery-setup is 4
+        steps, none done. use_workflow made
+        local:qa79-wf. set_workflow_step index 0
+        said "Update workflow step 1"; that step is
+        done. update_workflow put "QA79." in the
+        copy and left it with 2 steps. save_workflow
+        made local:qa79-mine, one step. The
+        template's text and its four undone steps
+        are unchanged.
+
+W2 PASS  Six guides, each with a body. They are
+        the standing rules: headless_jobs_rules,
+        storage_rules, cds_vizier_queries,
+        verbinal_three_tier_data_model,
+        spectral_line_measurement_pitfalls,
+        canfar_storage_and_network_facts.
+
+W-B1 PASS  No steps were refused. One hundred
+        steps were kept. A template's name was
+        kept as a different local workflow. The
+        script is stored as text.
+        qa79-nosteps, log 2384: "name, text, and
+        at least one `- [ ]` / `- [x]` checklist
+        step are required".
+        local:qa79-hundred has totalSteps 100.
+        A save named "Set up the assistant for
+        discovery work" became
+        local:set-up-the-assistant-for-discovery-work.
+        The built-in template is still 4 steps,
+        none done.
+        local:qa79-script step body is
+        "<script>alert(1)</script>".         Nothing ran.
+
+W-B2 PASS  All three were said, and the
+        template is unchanged: 4 steps, none done.
+        Index -1, log 2403: "set_workflow_step:
+        `index` is at least 0, not -1".
+        Index 5 on qa79-mine, log 2407:
+        "invalidStep(5, count: 1)".
+        The template, log 2411: "notLocal".
+
+W-B3 PASS  The second copy took a new id,
+        local:qa79-wf-2. The first, local:qa79-wf,
+        remains.
+
+W-B4 FAIL  A guide named describe_app was not
+        refused. It waited in Pending: "Add guide
+        tool 'describe_app'", proposal
+        26509887-54CB-4112-A253-292123D4D984.
+        79-W-1 S2. The proposal was withdrawn.
+        The guide list is still the six standing
+        rules.
+
+W3 SKIPPED  Only on the person's word.
+
+W4 PASS  The workflows this part made were
+        deleted at once: qa79-wf, qa79-mine,
+        qa79-wf-2, qa79-hundred, qa79-script, and
+        the local copy saved under the template's
+        title. qa79-wf is now "no workflow".
+
+Session 1 done. W1 W2 W-B1 W-B2 W-B3 W4 PASS.
+W-B4 FAIL. W3 not run.

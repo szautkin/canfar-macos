@@ -260,7 +260,8 @@ extension AppState {
                 let host = self.fitsTabHost
                 let tabs = host.tabPaths.enumerated().map { index, path in
                     ListOpenTabsTool.Output.Tab(
-                        index: index, path: path, isActive: index == host.activeTabIndex)
+                        index: index, path: path, identity: FileOrigins.shared.sharedIdentity(of: URL(fileURLWithPath: path)),
+                        isActive: index == host.activeTabIndex)
                 }
                 let cube = self.cubeViewer
                 return ListOpenTabsTool.Output(
@@ -269,7 +270,9 @@ extension AppState {
                     cubeOpen: cube.hasData,
                     cubeFileName: cube.hasData ? cube.fileName : nil,
                     cubeTabs: self.cubeTabHost.tabPaths.enumerated().map {
-                        .init(index: $0.offset, path: $0.element, isActive: $0.offset == self.cubeTabHost.activeTabIndex)
+                        .init(index: $0.offset, path: $0.element,
+                              identity: FileOrigins.shared.sharedIdentity(of: URL(fileURLWithPath: $0.element)),
+                              isActive: $0.offset == self.cubeTabHost.activeTabIndex)
                     },
                     activeCubeTabIndex: self.cubeTabHost.activeTabIndex)
             }
@@ -330,6 +333,7 @@ extension AppState {
         return GetFITSViewTool.Output(
             isOpen: true,
             filePath: tab.fileURL?.path,
+            identity: tab.fileURL.flatMap { FileOrigins.shared.sharedIdentity(of: $0) },
             hduIndex: tab.selectedHDUIndex,
             imageWidth: tab.table == nil ? hdu.header.naxis1 : nil,
             imageHeight: tab.table == nil ? hdu.header.naxis2 : nil,

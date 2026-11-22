@@ -107,7 +107,7 @@ struct FindImagesWithPackagesTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "find_images_with_packages",
-        description: "Search the user's local image-content cache for images that contain ALL listed packages / capabilities (intersection). Free — no Skaha jobs run. `capabilities` filters on behavioural flags the probe detects beyond raw package names — `fitsio`, `photutils-iterative-psf`, `gpu`, `python3`, `conda`, `rscript`. Optional `type` (notebook/desktop/carta/firefly/contributed/headless) narrows to images launchable as that session type. Returns five complementary fields: (1) `imageIDs` — strict-match hits you can launch right now; (2) `candidatesToProbe` — up to 10 unprobed catalogue images that fit the `type` filter, your next-step shortlist when matches are empty; (3) `allDiscovered` — every image the user has probed (matched or not) so you can see what knowledge already exists; (4) `coverage` — how many of the catalogue have been probed at all; (5) `partialMatches` — ranked near-miss images with a `score` (0.0–1.0 fraction of constraints satisfied) and `missing` list, populated ONLY when `imageIDs` is empty AND you supplied filters. Use partialMatches when over-specifying drops you to zero hits: an image with 5 of 6 packages plus pip-installable missing is often the right pick. When `imageIDs` is empty but `candidatesToProbe` is non-empty, the answer is \"unknown, but here's what to probe next\" — call `discover_image_packages` on one of them.",
+        description: "Search the user's local image-content cache for images that contain ALL listed packages / capabilities (intersection). Free — no Skaha jobs run. `capabilities` filters on behavioural flags the probe detects beyond raw package names — `fitsio`, `photutils-iterative-psf`, `gpu`, `python3`, `conda`, `rscript`. Optional `type` (notebook/desktop/carta/firefly/contributed/headless) narrows to images launchable as that session type. Returns five complementary fields: (1) `imageIDs` — strict-match hits you can launch right now; (2) `candidatesToProbe` — up to 10 unprobed catalogue images that fit the `type` filter, your next-step shortlist when matches are empty; (3) `allDiscovered` — every image the user has probed (matched or not) so you can see what knowledge already exists; (4) `coverage` — how many of the catalogue's images there are, and how many have a manifest (as the Portal's images card counts them); (5) `partialMatches` — ranked near-miss images with a `score` (0.0–1.0 fraction of constraints satisfied) and `missing` list, populated ONLY when `imageIDs` is empty AND you supplied filters. Use partialMatches when over-specifying drops you to zero hits: an image with 5 of 6 packages plus pip-installable missing is often the right pick. When `imageIDs` is empty but `candidatesToProbe` is non-empty, the answer is \"unknown, but here's what to probe next\" — call `discover_image_packages` on one of them.",
         schema: #"""
         {
           "type": "object",
@@ -241,15 +241,13 @@ struct FindImagesWithPackagesTool: JSONReadTool {
         // Coverage counts the scoped universe when a type
         // filter is in play, so "discovered 2 of 8 headless" is
         // honest rather than "discovered 18 of 220 catalogue".
-        let coverageTotal: Int
-        let coverageDiscovered: Int
-        if typeFilter == nil {
-            coverageTotal = catRows.count
-            coverageDiscovered = allDiscovered.count
-        } else {
-            coverageTotal = scopedCatalogueSet.count
-            coverageDiscovered = probedSetForType.count
-        }
+        // Discovered is what the images card counts: the catalogue's
+        // images with a manifest. Failed probes and images gone from the
+        // catalogue were counted too — 299 of 448 here, 222 on the card
+        // (QA 79, 79-K-5).
+        let withManifest = query.isEmpty ? Set(matchedIDs) : Set(await search(PackageQuery()))
+        let coverageTotal = scopedCatalogueSet.count
+        let coverageDiscovered = scopedCatalogueSet.intersection(withManifest).count
 
         return Output(
             imageIDs: scopedMatches,

@@ -332,6 +332,36 @@ final class AnalysisCautionTests: XCTestCase {
     /// held none of its points; check_analysis said "ready", with "has no
     /// error column" — it has one. The run would only have been refused on
     /// CANFAR.
+    /// QA 79, 79-P-1: Baseline's windows 1–2 on rox 39, in nm from 369 to
+    /// 1048, were refused by the recipe after a session ran it.
+    func testBaselineWindowsThatHoldNoneOfASpectrumsPointsAreRefusedBeforeTheRun() {
+        let rox = spanning("rox 39", [369.28, 500, 700, 1048.15], .nanometres)
+        let away: [String: JSONValue] = ["exclude": .array([.array([.double(1), .double(2)])])]
+        let refused = AnalysisCautions.refusals(for: SpectrumAnalyses.baseline, sources: [rox], band: nil, parameters: away,
+                                                parametersUnit: "nm")
+        XCTAssertEqual(refused.map(\.code), ["windowsMissSource"])
+        XCTAssertEqual(refused.first?.text, "None of the windows, 1–2 nm, holds any of rox 39's points, which cover 369.28–1048.15 nm: "
+                       + "fitted through the line, it would be no baseline. Give the windows over its lines.")
+
+        let oneOn: [String: JSONValue] = ["exclude": .array([.array([.double(1), .double(2)]), .array([.double(690), .double(710)])])]
+        XCTAssertEqual(AnalysisCautions.refusals(for: SpectrumAnalyses.baseline, sources: [rox], band: nil, parameters: oneOn,
+                                                 parametersUnit: "nm"), [], "one window over its points: the empty one is a warning")
+        let inAngstrom: [String: JSONValue] = ["exclude": .array([.array([.double(6900), .double(7100)])])]
+        XCTAssertEqual(AnalysisCautions.refusals(for: SpectrumAnalyses.baseline, sources: [rox], band: nil, parameters: inAngstrom,
+                                                 parametersUnit: "Angstrom"), [], "690–710 nm, given in Å")
+        XCTAssertEqual(AnalysisCautions.refusals(for: SpectrumAnalyses.baseline, sources: [rox], band: nil), [], "no windows: clipped")
+    }
+
+    /// QA 79, 79-P-4: the tools said every value with a unit came "± σ";
+    /// Baseline's rms and Line moments' peak channel came without one.
+    func testAValueGivenWithoutASigmaIsNotSaidToHaveOne() {
+        let baseline = AnalysisSchema.description(of: SpectrumAnalyses.baseline)
+        XCTAssertTrue(baseline.contains("(Residual rms, the spectrum's flux unit, no σ)"), baseline)
+        let moments = AnalysisSchema.description(of: SpectrumAnalyses.lineMoments)
+        XCTAssertTrue(moments.contains("(Peak at, the spectrum's spectral unit, no σ)"), moments)
+        XCTAssertTrue(moments.contains("(Peak, the spectrum's flux unit, ± σ)"), moments)
+    }
+
     func testABandThatHoldsNoneOfASpectrumsPointsIsRefusedNotSaidToLackErrors() {
         let vega = source("Vega")
         let away = AnalysisBand(lower: 230.53, upper: 230.545, unit: "Angstrom")

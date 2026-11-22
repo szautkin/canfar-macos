@@ -8,6 +8,17 @@ import AppKit
 import Foundation
 import VerbinalKit
 
+extension AppState.LaunchFormTab {
+    /// The tab a catalogue image goes to with no type chosen: Headless for a
+    /// headless-only image, Standard for any other. The form and
+    /// show_launch_form's answer both read it: the answer said the tab the
+    /// form was on before, "headless", while it showed Standard (QA 79, 79-K-1).
+    static func forImage(types: [String]) -> AppState.LaunchFormTab {
+        let types = types.map { $0.lowercased() }
+        return types.contains("headless") && !types.contains { $0 != "headless" } ? .headless : .standard
+    }
+}
+
 /// Sessions, headless jobs, recent launches, and platform load / quota.
 extension AppState {
     // MARK: - Sessions
@@ -28,6 +39,18 @@ extension AppState {
             let raw = try await self.sessionService.getSessions()
             return raw.map(Self.flatten)
         }, events: { id in try await service.getSessionEvents(id: id) })
+    }
+
+    /// The session `id` as CANFAR lists it now, of any type — a headless job
+    /// too, which delete_session ends — live, ended, or not there.
+    func sessionLookup(_ id: String) async -> DeleteSessionTool.Lookup {
+        guard let listed = try? await sessionService.listing() else { return .unknown }
+        let matches = listed.filter { $0.id == id }
+        guard !matches.isEmpty else { return .notListed }
+        // A desktop's apps share its id: the desktop's own entry says what it is.
+        guard let session = matches.first(where: { !$0.isDesktopApp }) else { return .live }
+        let status = session.status ?? ""
+        return SessionLife.hasEnded(status) ? .ended(status: status, expired: SessionLife.isExpired(session.expiryTime ?? "")) : .live
     }
 
     func makeListSessionImagesTool() -> ListSessionImagesTool {
@@ -147,10 +170,13 @@ extension AppState {
                 let trimmed = args.image?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let image = trimmed?.isEmpty == false ? trimmed : nil
                 let tab = args.tab.flatMap { ShowLaunchFormTool.tabs[$0.lowercased()] }
-                let inCatalogue = image.map { id in self.canfarImagesModel?.allImages.contains { $0.id == id } ?? false }
+                let match = image.flatMap { id in self.canfarImagesModel?.allImages.first { $0.id == id } }
+                let inCatalogue = image.map { _ in match != nil }
+                // Where the form puts the image, as it does: a catalogue one by its types, any other on Advanced.
+                let byImage = image.map { _ in match.map { LaunchFormTab.forImage(types: $0.types) } ?? .advanced }
                 let resources = LaunchResources(type: args.resources?.lowercased(), cores: args.cores, ram: args.ram, gpus: args.gpus)
                 // The tab it shows judges the GPUs: Standard one, Advanced the options (plan 42).
-                let shows = tab ?? (inCatalogue == false ? .advanced : self.launchFormTab)
+                let shows = tab ?? byImage ?? self.launchFormTab
                 if let refusal = self.sessionLaunchModelForTools?.refusal(resources, tab: shows == .standard ? .standard : .advanced) {
                     throw ToolFailureReason.invalidArgument(refusal)
                 }
@@ -158,8 +184,7 @@ extension AppState {
                 self.launchFormRequest = LaunchFormRequest(tab: tab, image: image, resources: resources)
                 self.agentsService.activityStore.append(.live(
                     kind: "show_launch_form", summary: "Opened the launch form", origin: .external(clientID: "show_launch_form")))
-                let shownTab = tab ?? (inCatalogue == false ? .advanced : self.launchFormTab)
-                return LaunchFormShown(shown: true, tab: ShowLaunchFormTool.tabs.first { $0.value == shownTab }?.key, image: image,
+                return LaunchFormShown(shown: true, tab: ShowLaunchFormTool.tabs.first { $0.value == shows }?.key, image: image,
                                        imageSource: inCatalogue.map { $0 ? "catalogue" : "custom" })
             }
         })

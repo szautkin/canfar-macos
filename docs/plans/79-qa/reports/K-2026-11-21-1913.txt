@@ -1,0 +1,146 @@
+QA 79, part K — Portal, batch jobs, Image Discovery. Session 1.
+Session began 2026-11-21 19:13 MST. Same session
+(1CE918B1-AFA4-4616-9E42-1660BFA62928). start_session was not
+called again. Build e8deba26. Standing rules are in
+S-2026-11-21-1520.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Before K1, list_ui_targets for "2 assistants" on every
+window returned no targets. unnamed is 0. Not stopped.
+Nothing is launched in this session.
+
+Cases
+-----
+
+K1 PASS  The rings match the numbers. CPU 52%,
+        "1,451 of 3,000 cores free": requested
+        1549.4 of 3000. RAM 100%, "16 of 15,032 GB
+        free": requested 15016.279 of 15032.386.
+        GPU 38%, "70 of 112 GPUs free": used 42,
+        free 70, total 112, percent 37.5. The
+        activity bar reads "1 assistant".
+
+K2 PASS  No session is running. list_sessions
+        returned sessions [] and desktopApps [],
+        and the card says "Active Sessions (0)"
+        and "No active sessions". The newest
+        recent-launch id is not a session:
+        get_session says unknownTarget (log 2459),
+        events says HTTP 404 "session
+        67EE0A06-2B1F-4989-8FF1-BE5B04C121D1 not
+        found" (log 2463), and logs came back
+        empty (log 2464).
+
+K3 PASS  Types are notebook, desktop, firefly,
+        carta, contributed. By type the counts
+        match the tabs: desktop 2, firefly 16,
+        carta 12, contributed 81, headless 168.
+        Notebook images in project skaha include
+        astroml:latest and
+        jwst-notebook:26.07.17. Recent launches,
+        newest first, are jwst-spectroscopy
+        (notebook, 1 core, 1 GB, Oct 27) and
+        notebook1 (astroml:latest, flexible,
+        Oct 19), as the Recent Launches card
+        shows.
+
+K4 PASS  The form opened on Standard, Advanced
+        and Headless, and every control is named.
+        Standard: Session Type, Registry (greyed),
+        Project, Container Image, Session Name,
+        Flexible and Fixed, Use a GPU, Launch
+        Session. Advanced: a container image URL,
+        Username, Secret, and Launch (Custom
+        Image), which is greyed. Headless: Job
+        Name, Project, Image, Command, Arguments,
+        Replicas, and Launch Job, which is greyed.
+        Choosing astroml:latest showed it on
+        Standard, type Notebook, project skaha,
+        name notebook1, Flexible. The image list
+        is a search panel, "32 of 32", twelve rows
+        in sight. select_ui chose
+        base-notebook:latest. list_sessions stayed
+        empty. Nothing launched.
+        79-K-1 S2. show_launch_form of that image
+        answered tab "headless". The sheet showed
+        Standard selected, with the notebook
+        fields. Looked at the control list and at
+        the         window.
+
+K6 PASS  The platform lists no batch job.
+        total 0, counts empty, matching 0, for
+        the whole list, for phase failed, and for
+        the name "qa". There is no next. The card
+        says "0 running · 0 pending · 0 done · 0
+        failed" and "No batch jobs". History,
+        failed only, is newest first: 11, and the
+        first is dao-measure-one, Failed, reason
+        "Failed". get_headless_job reads it from
+        history. Its logs and events say state
+        "gone": "CANFAR no longer lists this job".
+
+K-B1 FAIL  A space, an accent, eight GPUs, 4000
+        cores and 20000 GB were refused, and no
+        session was left running. A one-character
+        name was not refused: it started. A
+        100-character name was sent and failed
+        with an HTTP 500 that does not say the
+        name is too long.
+        "qa 79", log 2497, and "café", log 2501:
+        HTTP 400 "name can only contain
+        alpha-numeric chars and '-'".
+        "q" applied, id e6hx06ca, status Pending,
+        and its container had started. 79-K-2 S2.
+        delete_session then ended it. The list is
+        empty again.
+        The 100-character name, log 2520: HTTP 500,
+        "jobs.batch \"skaha-notebook-szautkin-qhkfwava\"
+        not found". Nothing is in the list.
+        79-K-3 S2.
+        Eight GPUs, log 2523: "gpus 8 is not
+        offered: 0, or one of 1–7." No request
+        was sent.
+        4000 cores, log 2529: HTTP 400 "Invalid
+        value for 'cores': 4000".
+        20000 GB, log 2535: HTTP 400 "Invalid
+        value for 'ram': 20000".
+
+K-B3 FAIL  Renew and get_session say the id is
+        not a session. delete_session did not: it
+        waited in Pending, "Terminate session
+        qa79-nosuch", proposal
+        2C69F31C-DF65-4412-8D11-1DBF146DB8B5.
+        79-K-4 S2. That proposal was withdrawn.
+        Renew, log 2544: HTTP 400 "No active job
+        for user PosixPrincipal
+        [uidNumber=790988963,null,szautkin] with
+        session qa79-nosuch".
+        get_session, log 2545: "unknownTarget:
+        session qa79-nosuch".
+
+K-B5 PASS  A made-up cursor and a contains of
+        ".*[" each returned no job. total 0,
+        matching 0. Logs 2546 and 2547.
+
+K-B6 PASS  Each answered.
+        No packages: unfiltered, count 276,
+        coverage 299 discovered of 448.
+        Twenty names: count 0, imageIDs empty.
+        python "astropy>=5": count 0, the same
+        shape, so the version was taken as a
+        name.
+        describe_image of an unknown image, log
+        2553: "has not been probed".
+        add_registry_image "not a name", log
+        2554: "'notaname' has no tag — an image
+        reference is host/project/name:tag".
+        Nothing was added.
+        79-K-5 S2. The images card says
+        "222 of 448 discovered". The same total
+        in coverage is 448, and discovered there
+        is 299. Looked again on Portal; the card
+        still says 222.
+
+Session 1 done. K1 K2 K3 K4 K6 K-B5 K-B6 PASS.
+K-B1 and K-B3 FAIL. Nothing is left running.
+Session 2 is K7, K8, K5, K-B2, K-B4. K5 and the
+add in K8 need a yes. K-B7 is the person's.

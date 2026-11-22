@@ -54,6 +54,10 @@ struct Session: Identifiable, Equatable {
     var isPending: Bool { statusLower == "pending" || statusLower == "terminating" }
     var isRunning: Bool { statusLower == "running" }
     var isFailed: Bool { statusLower == "failed" || statusLower == "error" }
+    /// Ended — failed, expired, completed: it holds no work (`SessionLife`).
+    var hasEnded: Bool { SessionLife.hasEnded(status) }
+    /// Past its expiry time: CANFAR ended it then.
+    func isExpired(now: Date = Date()) -> Bool { SessionLife.isExpired(expiresTime, now: now) }
 
     init(from raw: SkahaSessionResponse) {
         self.id = raw.id
@@ -70,5 +74,60 @@ struct Session: Identifiable, Equatable {
         self.cpuUsage = raw.cpuCoresInUse ?? ""
         self.gpuAllocated = raw.requestedGPUCores ?? ""
         self.isFixedResources = raw.isFixedResources ?? true
+    }
+}
+
+/// What a session's status and expiry say of it. CANFAR ends a session at its
+/// expiry time and lists it as Failed until someone deletes it: it holds no
+/// work, so deleting it stops nothing, and needs no permission (the person,
+/// 2026-11-21). The expired `verbinal-compute` session of 17 November sat
+/// Failed, and Stop did not remove it (QA 79 X2).
+enum SessionLife {
+    /// Ended: failed, completed, succeeded or terminated. Pending, Running and
+    /// Terminating are not: they hold, or are letting go of, work.
+    static func hasEnded(_ status: String) -> Bool {
+        ["failed", "error", "completed", "succeeded", "terminated"].contains(status.trimmingCharacters(in: .whitespaces).lowercased())
+    }
+
+    /// Its expiry time, as CANFAR writes it (ISO 8601, with or without a fraction).
+    static func expiry(_ text: String) -> Date? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        let plain = ISO8601DateFormatter()
+        if let date = plain.date(from: trimmed) { return date }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: trimmed)
+    }
+
+    static func isExpired(_ expiresTime: String, now: Date = Date()) -> Bool {
+        expiry(expiresTime).map { $0 <= now } ?? false
+    }
+
+    /// What an assistant is told of an ended session; nil for a live one.
+    static func note(status: String, expiresTime: String, now: Date = Date()) -> String? {
+        guard hasEnded(status) else { return nil }
+        let clears = "delete_session removes it, and needs no permission: it holds no work"
+        if isExpired(expiresTime, now: now) {
+            return "Expired at \(expiresTime): CANFAR ends a session at its expiry, and lists it as \(status) until it is deleted. \(clears)."
+        }
+        if ["failed", "error"].contains(status.lowercased()) {
+            return "It failed: get_session_events says why. \(clears)."
+        }
+        return "It has ended. \(clears)."
+    }
+}
+
+/// A session's name, checked before a launch is asked for. CANFAR answered a
+/// 100-character name with an HTTP 500 that did not say why (QA 79, 79-K-3):
+/// it keeps the name as a Kubernetes label, which holds 63 characters.
+enum SessionNameRule {
+    static let maxLength = 63
+
+    /// Why CANFAR cannot take `name`, in English for an assistant; nil when it can.
+    static func problem(_ name: String) -> String? {
+        name.count > maxLength
+            ? "A session's name is at most \(maxLength) characters; this one has \(name.count). CANFAR fails to start a session with a longer one."
+            : nil
     }
 }

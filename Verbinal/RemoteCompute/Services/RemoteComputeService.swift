@@ -256,13 +256,25 @@ final class RemoteComputeService {
         return nil
     }
 
-    /// Deletes the running or starting session; false when there is none.
+    /// Deletes the running or starting session, and every compute session
+    /// that has ended; false when there is none. An expired session, which
+    /// CANFAR lists as Failed until it is deleted, stayed: Stop deleted only
+    /// a live one (QA 79 X2, the person 2026-11-21).
     @discardableResult
     func stop() async throws -> Bool {
-        guard let session = try await warmSession() else { return false }
-        try await sessions.deleteSession(id: session.id)
+        let ours = try await sessions.getSessions().filter(Self.isComputeSession)
+        let going = ours.filter { RunCodeContract.isLive($0.status) || $0.hasEnded }
+        for session in going { try await sessions.deleteSession(id: session.id) }
+        guard !going.isEmpty else { return false }
         sessionChanges += 1
         return true
+    }
+
+    /// No compute session is live, and one has ended: stopping only clears
+    /// what holds no work, so it needs no permission.
+    func onlyEndedSessions() async -> Bool {
+        guard let ours = try? await sessions.getSessions().filter(Self.isComputeSession) else { return false }
+        return !ours.contains { RunCodeContract.isLive($0.status) } && ours.contains { $0.hasEnded }
     }
 
     // MARK: - Runs

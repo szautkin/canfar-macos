@@ -134,6 +134,6 @@ enum WorkflowFormat {
 }
 
 enum WorkflowError: LocalizedError { case notLocal, missing(String), invalidStep(Int, count: Int)
-    var errorDescription: String? { switch self { case .notLocal: "Workflow is read-only; use_workflow first."; case .missing(let id): "No workflow '\(id)'. Call list_workflows."; case .invalidStep(let index, let count): "Workflow has \(count) steps; step \(index) does not exist." } }
+    var errorDescription: String? { switch self { case .notLocal: "Workflow is read-only; use_workflow first."; case .missing(let id): "No workflow '\(id)'. Call list_workflows."; case .invalidStep(let index, let count): "Workflow has \(count == 1 ? "1 step" : "\(count) steps"); step \(index) does not exist." } }
 }
 private extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }

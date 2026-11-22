@@ -17,6 +17,8 @@ extension SpecProjectSession {
     struct Removed: Equatable, Sendable {
         let entry: SpecProject.Source
         let url: URL
+        /// Its id in Remote Analysis, the tools' `id`: put back, it has it again.
+        var shownID: UUID? = nil
     }
 
     /// A file another screen would add to the open project, waiting for
@@ -80,7 +82,7 @@ extension SpecProjectSession {
         projectSourceIDs[id] = nil
         if assistantNote?.what == .added(id) { assistantNote = nil }
         projectMayHaveChanged()
-        return Removed(entry: entry, url: url)
+        return Removed(entry: entry, url: url, shownID: id)
     }
 
     /// Takes a member this Mac could not find out of the open project.
@@ -100,7 +102,7 @@ extension SpecProjectSession {
     /// Puts back what Remove from Project took: the same entry — its id, the
     /// spectrum chosen, what was said of it and by whom — shown again.
     func restore(_ removed: Removed) async {
-        guard projects.open != nil, let opened = await workspace.openItem(removed.url) else { return }
+        guard projects.open != nil, let opened = await workspace.openItem(removed.url, id: removed.shownID ?? UUID()) else { return }
         show(removed.entry, as: opened)
         workspace.selectedID = opened.id
         projectMayHaveChanged()

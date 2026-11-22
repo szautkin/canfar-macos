@@ -53,7 +53,18 @@ struct AnalysisSetup: Equatable {
     /// What stops it before anything is sent (plan 65): a band that holds
     /// none of a source's points, a spectrum its library cannot reach.
     var refusals: [AnalysisCaution] {
-        AnalysisCautions.refusals(for: descriptor, sources: cautionSources, band: band, parameters: parameters)
+        AnalysisCautions.refusals(for: descriptor, sources: cautionSources, band: band, parameters: parameters,
+                                  parametersUnit: spectralParametersUnit)
+    }
+
+    /// The input a refusal is about, as a run's failure names it.
+    static func input(of refusal: AnalysisCaution, _ descriptor: AnalysisDescriptor) -> String {
+        switch refusal.code {
+        case "bandMissesSource": return "band"
+        case "windowsMissSource":
+            return descriptor.parameters.first { if case .ranges(.spectral, _) = $0.kind { true } else { false } }?.name ?? "parameters"
+        default: return "sources"
+        }
     }
 
     /// The parameters' unit a run with no band carries: only when a parameter on the spectral axis is
@@ -145,7 +156,7 @@ extension AppState {
         _ = try runner.call(for: request)
         // What can find nothing is said before signing in or a session is asked for.
         if let refusal = setup.refusals.first {
-            throw .invalidInput(input: refusal.code == "bandMissesSource" ? "band" : "sources", why: refusal.text)
+            throw .invalidInput(input: AnalysisSetup.input(of: refusal, setup.descriptor), why: refusal.text)
         }
         // A run is kept in the open project, and none is made for it (plan 67 D3).
         if projectSession.projects.open == nil { throw .invalidInput(input: "project", why: await noProjectSaid(setup)) }

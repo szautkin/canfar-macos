@@ -57,6 +57,7 @@ extension AppState {
                 return GetCubeViewTool.Output(
                     isOpen: true, state: "open",
                     fileName: model.fileName,
+                    identity: model.fileURL.flatMap { FileOrigins.shared.sharedIdentity(of: $0) },
                     nx: model.nx, ny: model.ny, nz: model.nz,
                     channel: model.channel,
                     viewMode: model.viewMode == .slice ? "slice" : "volume",

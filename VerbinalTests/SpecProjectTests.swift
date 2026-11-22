@@ -598,6 +598,41 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(store.entries, [.init(name: "NGC_6720_North", place: .storage)])
     }
 
+    /// QA 79, 79-P-7: a copy to storage wrote only project.json, and
+    /// removing the Mac copy removed two products that were nowhere else.
+    func testACopyToStorageTakesTheRunsAndProductsAndTheMacCopyStaysWhileOneIsOnlyHere() async throws {
+        let macRoot = folder.appendingPathComponent("mac")
+        let mac = MacProjectPlace(root: macRoot)
+        try await mac.write(try SpecProjectFile(project: project("Runs"), rev: 2, device: SyncDevice(id: "m", name: "Mac")).data(), "Runs")
+        try await mac.writeFile(Data("record".utf8), "runs/r1/run.json", of: "Runs")
+        try await mac.writeFile(Data("baseline".utf8), "products/r1_baseline.ecsv", of: "Runs")
+        let remote = FakeStorage()
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { true })
+        await store.refresh()
+
+        try await store.copyToStorage("Runs")
+        let paths = await remote.paths()
+        XCTAssertTrue(paths.contains("\(StorageProjectPlace.folder)/Runs/runs/r1/run.json"), "\(paths)")
+        XCTAssertTrue(paths.contains("\(StorageProjectPlace.folder)/Runs/products/r1_baseline.ecsv"), "\(paths)")
+        _ = try await stored(remote, StorageProjectPlace.path("Runs"))
+
+        // One made here since, as an export: only this Mac has it, and the copy stays.
+        try await mac.writeFile(Data("export".utf8), "products/r1_export.csv", of: "Runs")
+        if store.open?.entry == .init(name: "Runs", place: .mac) { store.close() }
+        do {
+            try await store.removeFromMac("Runs")
+            XCTFail("a product only this Mac has")
+        } catch let problem as Problem {
+            XCTAssertTrue(problem.message.contains("products/r1_export.csv"), problem.message)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: macRoot.appendingPathComponent("Runs/products/r1_export.csv").path))
+
+        await remote.put(Data("export".utf8), "\(StorageProjectPlace.folder)/Runs/products/r1_export.csv")
+        try await store.removeFromMac("Runs")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: macRoot.appendingPathComponent("Runs").path))
+    }
+
     func testAProjectMadeApartUnderANameLikeAnothersIsNeverTakenForItsCopy() async throws {
         // As found live: "NGC 6720 North", with its runs, on this Mac; a new
         // "NGC_6720_North" in storage was offered as its copy, to remove.

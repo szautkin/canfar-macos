@@ -82,7 +82,9 @@ public enum AnalysisSchema {
             let name = "`\(output.keys.pattern)`"
             let what: String
             switch output.kind {
-            case .value(let unit): what = unit == .none ? "\(name) (\(output.title))" : "\(name) (\(output.title), \(unit.description), ± σ)"
+            case .value(let unit):
+                what = unit == .none ? "\(name) (\(output.title))"
+                    : output.hasSigma ? "\(name) (\(output.title), \(unit.description), ± σ)" : "\(name) (\(output.title), \(unit.description), no σ)"
             case .text: what = "\(name) (\(output.title), in words)"
             case .series: what = "the series \(name) (\(output.title))"
             case .product(let fileExtension): what = "the product \(name) (\(output.title), .\(fileExtension))"

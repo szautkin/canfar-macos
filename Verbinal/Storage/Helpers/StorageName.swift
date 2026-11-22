@@ -17,15 +17,17 @@ enum StorageName {
     /// What a name Verbinal makes may hold beyond A–Z, a–z and 0–9.
     static let marks: Set<Character> = ["-", "_", ".", "(", ")", "+"]
 
-    /// What storage refuses, or takes for something else, in a name.
-    static let refused: Set<Character> = ["[", "]", "{", "}", "<", ">", "\"", "\\", "^", "`", "|", ";", "?", "%"]
+    /// What storage refuses, or takes for something else, in a name. "#"
+    /// is taken for a URI's fragment, sent as %23 or not: "qa79#hash.txt"
+    /// was written as "qa79" (QA 79, 79-T-3).
+    static let refused: Set<Character> = ["[", "]", "{", "}", "<", ">", "\"", "\\", "^", "`", "|", ";", "?", "%", "#"]
 
     /// Why storage cannot take `name`; nil when it can.
     static func problem(_ name: String) -> String? {
         let bad = name.unicodeScalars.contains { !$0.isASCII || $0.properties.isWhitespace || $0.value < 0x20 || $0.value == 0x7F }
             || name.contains(where: refused.contains)
         guard bad else { return nil }
-        return String(localized: "CANFAR storage cannot take the name “\(name)”: no spaces, no letters with accents, and no [ ] { } < > | ; ? or marks like them. Letters, digits and - _ . ( ) + are safe.")
+        return String(localized: "CANFAR storage cannot take the name “\(name)”: no spaces, no letters with accents, and no [ ] { } < > | ; ? # or marks like them. Letters, digits and - _ . ( ) + are safe.")
     }
 
     /// `title` as a name storage can take: accents dropped, every other

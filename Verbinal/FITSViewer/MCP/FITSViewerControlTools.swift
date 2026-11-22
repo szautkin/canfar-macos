@@ -27,6 +27,10 @@ struct GetFITSViewTool: JSONReadTool {
         /// Why it failed, when `state` is `failed`.
         var problem: String?
         let filePath: String?
+        /// Where it came from, as every device knows it — `vos:<path>` for
+        /// the person's storage, `caom:` for a Research record — as
+        /// get_spec_view gives it; nil for a file only this Mac has (QA 79, 79-T-1).
+        var identity: String?
         let hduIndex: Int?
         let imageWidth: Int?
         let imageHeight: Int?
@@ -434,13 +438,15 @@ struct ListOpenTabsTool: JSONReadTool {
         struct Tab: Encodable, Sendable {
             let index: Int
             let path: String
+            /// Where it came from, as get_fits_view's `identity`.
+            var identity: String?
             let isActive: Bool
         }
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_open_tabs",
-        description: "List open viewer documents: FITS and Cube Viewer tabs (0-based index, path, active flag), plus active document summaries.",
+        description: "List open viewer documents: FITS and Cube Viewer tabs (0-based index, path, `identity` — `vos:<path>` for a file from the person's storage, `caom:` for a Research record's — and active flag), plus active document summaries.",
         schema: #"""
         {
           "type": "object",

@@ -197,7 +197,7 @@ extension AppState {
         tools.append(LaunchSessionTool(offer: { @MainActor [weak self] in
             self?.portalImageCacheService.cache?.context?.gpuOffer
         }))
-        tools.append(DeleteSessionTool())
+        tools.append(DeleteSessionTool(lookup: { [weak self] id in await self?.sessionLookup(id) ?? .unknown }))
         tools.append(DeleteSessionsBulkTool())
         tools.append(ClearResearchArchiveTool())
 
@@ -232,7 +232,7 @@ extension AppState {
         // (`stop_compute`). Resources are an instance property set on
         // start; `run_code` still self-launches at the Settings default.
         tools.append(StartComputeTool())
-        tools.append(StopComputeTool())
+        tools.append(StopComputeTool(endedOnly: { [weak self] in await self?.remoteCompute.onlyEndedSessions() ?? false }))
 
         // Platform & quota reads — the dashboard widgets as tools.
         tools.append(makeGetPlatformLoadTool())
@@ -252,14 +252,18 @@ extension AppState {
         // AI Guide management — the AI Guide screen's actions as tools
         // (Windows parity). Proposal-gated like every other write.
         tools.append(makeListGuideToolsTool())
-        tools.append(SetToolDescriptionTool())
+        let toolNames: @Sendable () async -> Set<String> = { @MainActor [weak self] in
+            Set(self?.aiGuideToolInputs().map(\.name) ?? [])
+        }
+        tools.append(SetToolDescriptionTool(toolNames: toolNames))
         tools.append(ClearToolDescriptionTool())
-        tools.append(AddGuideToolTool())
+        tools.append(AddGuideToolTool(toolNames: toolNames))
         let findGuide: @Sendable (String) async -> UUID? = { @MainActor [weak self] name in
             self?.aiGuideService.guides.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
         }
         var updateGuide = UpdateGuideToolTool()
         updateGuide.findGuide = findGuide
+        updateGuide.toolNames = toolNames
         tools.append(updateGuide)
         var deleteGuide = DeleteGuideToolTool()
         deleteGuide.findGuide = findGuide

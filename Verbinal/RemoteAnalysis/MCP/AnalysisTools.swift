@@ -302,7 +302,7 @@ struct ListAnalysisRunsTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_analysis_runs",
-        description: "The analysis runs of the project open in Remote Analysis, oldest first: each run's id, analysis, version, engine, when it finished, its sources, whether it can be reused (its sources had checksums), its record's path in the project, and `summary`, what tells it from the others as its row in the runs list says it — its sources and one telling value. A run that failed is listed too, with `failed` (why) and `call` (the analysis tool's call that asks it again, to change and call); it has no record. get_analysis_run reads one whole. Read-only.",
+        description: "The analysis runs of the project open in Remote Analysis, oldest first: each run's id, analysis, version, engine, when it finished, its sources, whether it can be reused (its sources had checksums), its record's path in the project, and `summary`, what tells it from the others as its row in the runs list says it — its sources and one telling value. A run that failed is listed too, with `failed` (why) and `call` (the analysis tool's call that asks it again, to change and call; its `unit` is the unit its band is written in, the one Remote Analysis shows now); it has no record. get_analysis_run reads one whole. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }
@@ -317,7 +317,7 @@ struct GetAnalysisRunTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_analysis_run",
-        description: "One analysis run of the project open in Remote Analysis, by its id (list_analysis_runs, or an analysis tool's answer): its provenance — analysis, version, engine, method, sources with their checksums, band, every parameter — and what it gave: values with σ and unit, warnings — each with its remedies as the calls that apply them, as the result's buttons do — products (paths in the project), and the versions it ran with; `call`, the analysis tool's call that makes it again, to change and call (the result's Change and Run Again). Its series (the model, the residuals…) come as point counts unless `series` is true. Read-only.",
+        description: "One analysis run of the project open in Remote Analysis, by its id (list_analysis_runs, or an analysis tool's answer): its provenance — analysis, version, engine, method, sources with their checksums, band, every parameter — and what it gave: values with σ and unit, warnings — each with its remedies as the calls that apply them, as the result's buttons do — products (paths in the project), and the versions it ran with; `call`, the analysis tool's call that makes it again, to change and call (the result's Change and Run Again) — its `unit` is the unit its band and spectral values are written in, the one Remote Analysis shows now, as the tool takes them. Its series (the model, the residuals…) come as point counts unless `series` is true. Read-only.",
         schema: #"""
         {
           "type": "object",

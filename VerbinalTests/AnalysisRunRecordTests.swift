@@ -88,6 +88,20 @@ final class AnalysisRunRecordTests: XCTestCase {
         XCTAssertEqual(snapshot.runs.map(\.id), ["20261109-104233-0001"], "a save of the viewer carries the runs it did not make")
     }
 
+    /// QA 79, 79-P-2: a project made while another was open listed that
+    /// one's failed run as its own, and deleting it would have deleted it.
+    func testANewProjectHasNoneOfTheOpenProjectsRuns() async throws {
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let tile = RemoteAnalysisModel(workspace: model, projects: store())
+        let session = tile.session
+        try await session.createProject(named: "First", in: .mac, adding: true)
+        _ = try await runner(ProjectRunLog(projects: session.projects), FixtureEngine(kind: .canfar)).run(request())
+        XCTAssertEqual(session.projects.open?.project.runs.count, 1)
+        try await session.createProject(named: "Second", in: .mac, adding: true)
+        XCTAssertEqual(session.projects.open?.project.title, "Second")
+        XCTAssertEqual(session.projects.open?.project.runs.map(\.id), [], "the runs stay in the project they ran in")
+    }
+
     func testTwoDevicesRunsAreBothKeptInTheOrderTheyFinished() throws {
         func run(_ id: String, at seconds: TimeInterval) throws -> SpecProject.Run {
             let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { id }).call(for: request())
