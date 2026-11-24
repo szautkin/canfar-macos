@@ -87,6 +87,100 @@ final class AssistantMadeTests: XCTestCase {
         XCTAssertEqual(unknown, .removeFromStorage, "cannot tell: it may write over a file")
     }
 
+    // MARK: - An upload's folder (QA 80, 80-F-1)
+
+    private func storage(_ answer: @escaping (URL) -> (Int, String)) -> VOSpaceBrowserService {
+        MockURLProtocol.requestHandler = { request in
+            let (status, body) = answer(request.url!)
+            return (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        return VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
+    }
+
+    private func node(_ path: String, container: Bool) -> String {
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  uri="vos://cadc.nrc.ca~arc/home/qa/\(path)"
+                  xsi:type="\(container ? "vos:ContainerNode" : "vos:DataNode")">
+          <vos:properties/><vos:nodes/>
+        </vos:node>
+        """
+    }
+
+    /// A folder that is not there was "cannot say", so an upload into it was
+    /// taken for one that may write over a file: it waited as "Remove or
+    /// replace", then failed with HTTP 404.
+    func testAFolderNotThereHoldsNothing() async {
+        defer { MockURLProtocol.requestHandler = nil }
+        let missing = storage { _ in (404, "NodeNotFound") }
+        let gone = await AppState.node(at: "qa80-fb5/text.fits", files: missing, username: "qa")
+        XCTAssertEqual(gone.map { $0 == nil }, true, "nothing there, not \"cannot say\"")
+        let refused = storage { _ in (403, "PermissionDenied") }
+        let unknown = await AppState.node(at: "qa80-fb5/text.fits", files: refused, username: "qa")
+        XCTAssertNil(unknown.map { $0 == nil }, "storage did not say: cannot say")
+    }
+
+    func testTheFolderAnUploadWritesInto() async {
+        defer { MockURLProtocol.requestHandler = nil }
+        let missing = await AppState.uploadFolder(of: "/home/qa/qa80-fb5/text.fits",
+                                                  files: storage { _ in (404, "NodeNotFound") }, username: "qa")
+        XCTAssertEqual(missing, .missing("qa80-fb5"), "named from home")
+        let there = await AppState.uploadFolder(of: "verbinal-qa-74/qa80.txt",
+                                                files: storage { _ in (200, self.node("verbinal-qa-74", container: true)) },
+                                                username: "qa")
+        XCTAssertEqual(there, .there)
+        let file = await AppState.uploadFolder(of: "notes.txt/inner.txt",
+                                               files: storage { _ in (200, self.node("notes.txt", container: false)) },
+                                               username: "qa")
+        XCTAssertEqual(file, .file("notes.txt"))
+        let home = await AppState.uploadFolder(of: "top.txt", files: storage { _ in (500, "") }, username: "qa")
+        XCTAssertEqual(home, .there, "the home folder is always there: not asked")
+        let signedOut = await AppState.uploadFolder(of: "a/b.txt", files: storage { _ in (404, "") }, username: "")
+        XCTAssertEqual(signedOut, .unknown)
+    }
+
+    private var context: AIToolContext {
+        AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+    }
+
+    /// Refused when proposed, in words, by each upload: nothing waits.
+    func testAnUploadStorageWouldRefuseIsRefusedWhenProposed() async throws {
+        let missing = UploadTextToVOSpaceTool(folder: { _ in .missing("verbinal-qa-74/qa80-fb5") })
+        do {
+            _ = try await missing.plan(.init(vospace_path: "verbinal-qa-74/qa80-fb5/text.fits", content: "x"), context: context)
+            XCTFail("a folder not there is refused")
+        } catch let reason as ToolFailureReason {
+            XCTAssertEqual(reason.description, "unknownTarget: No folder verbinal-qa-74/qa80-fb5 in your storage: "
+                           + "make it first with vospace_mkdir, then upload")
+        }
+        let file = UploadToVOSpaceTool(folder: { _ in .file("notes.txt") })
+        do {
+            _ = try await file.plan(.init(downloaded_observation_id: UUID().uuidString, vospace_path: "notes.txt/x.fits"),
+                                    context: context)
+            XCTFail("a file is not a folder")
+        } catch let reason as ToolFailureReason {
+            XCTAssertEqual(reason.description,
+                           "invalidArgument: notes.txt is a file in your storage, not a folder: upload into a folder")
+        }
+        let asked = OSAllocatedUnfairLock(initialState: false)
+        let hash = UploadTextToVOSpaceTool(folder: { _ in asked.withLock { $0 = true }; return .there })
+        do {
+            _ = try await hash.plan(.init(vospace_path: "verbinal-qa-74/qa80#hash.txt", content: "hash"), context: context)
+            XCTFail("storage cannot take a #")
+        } catch let reason as ToolFailureReason {
+            XCTAssertTrue(reason.description.hasPrefix("invalidArgument: CANFAR storage cannot take the name “qa80#hash.txt”"),
+                          reason.description)
+        }
+        XCTAssertFalse(asked.withLock { $0 }, "a name refused is not asked about")
+        let there = UploadTextToVOSpaceTool(folder: { _ in .there })
+        let plan = try await there.plan(.init(vospace_path: "verbinal-qa-74/qa80.txt", content: "x"), context: context)
+        XCTAssertEqual(plan.kind, "upload_text_to_vospace")
+        let unknown = UploadTextToVOSpaceTool()
+        _ = try await unknown.plan(.init(vospace_path: "a/b.txt", content: "x"), context: context)
+    }
+
     func testTheStoreKeepsWhatWasMadeAndForgetsWhatWasRemoved() throws {
         let folder = "VerbinalTests-\(UUID().uuidString)"
         let persistence = DiskPersistence<[AssistantMadeStore.Entry]>(subdirectory: folder, fileName: "made.json",

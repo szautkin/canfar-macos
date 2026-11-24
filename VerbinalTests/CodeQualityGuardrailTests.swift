@@ -83,7 +83,6 @@ final class CodeQualityGuardrailTests: XCTestCase {
         "Verbinal/Services/AgentsService.swift": 660,
         "Verbinal/Views/ContentView.swift": 662,
         "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift": 661,
-        "Verbinal/Storage/MCP/VOSpaceWriteTools.swift": 639,
         "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift": 622,
     ]
 

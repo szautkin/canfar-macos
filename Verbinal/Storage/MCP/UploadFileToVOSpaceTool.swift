@@ -25,9 +25,12 @@ struct UploadFileToVOSpaceTool: JSONWriteTool {
         let remotePath: String
     }
 
+    /// The folder the upload writes into, as storage lists it now.
+    var folder: UploadCheck.Lookup = { _ in .unknown }
+
     let definition = AIToolDefinition.withStaticSchema(
         name: "upload_file_to_vospace",
-        description: "Upload a local file by path. The MCP call only sends the path (bytes stay on disk). The app starts a streaming PUT immediately and this tool returns without waiting for the transfer — poll `list_vospace_path` until the node size is > 0. `localPath` must be an existing regular file; `remotePath` is inside the user's VOSpace. A 10-minute app-side deadline still applies to the PUT.",
+        description: "Upload a local file by path. The MCP call only sends the path (bytes stay on disk). The app starts a streaming PUT immediately and this tool returns without waiting for the transfer — poll `list_vospace_path` until the node size is > 0. `localPath` must be an existing regular file; `remotePath` is inside the user's VOSpace, in a folder that is there (`vospace_mkdir` makes one), every name one storage can take: either is refused before anything is proposed. A 10-minute app-side deadline still applies to the PUT.",
         schema: #"""
         {
           "type": "object",
@@ -61,6 +64,7 @@ struct UploadFileToVOSpaceTool: JSONWriteTool {
         guard !remotePath.split(separator: "/").contains("..") else {
             throw ToolFailureReason.invalidArgument("remotePath must not contain '..' segments")
         }
+        try await UploadCheck.check(remotePath, folder: folder)
         let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
         let sizeBytes = (attributes?[.size] as? Int64) ?? 0
         let sizeText = ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)

@@ -181,8 +181,11 @@ extension AppState {
         tools.append(DeleteDownloadedObservationTool())
 
         // Write tools — VOSpace
-        tools.append(UploadToVOSpaceTool())
-        tools.append(UploadTextToVOSpaceTool())
+        let uploadFolder: UploadCheck.Lookup = { [weak self] path in
+            await self?.uploadFolder(of: path, files: vospace) ?? .unknown
+        }
+        tools.append(UploadToVOSpaceTool(folder: uploadFolder))
+        tools.append(UploadTextToVOSpaceTool(folder: uploadFolder))
         tools.append(ClearUserSiteTool())
         let downloadVOSpace = DownloadFromVOSpaceTool()
         tools.append(downloadVOSpace)
@@ -242,7 +245,7 @@ extension AppState {
         // FITS bookmarks (Windows-parity names).
         tools.append(RenewSessionTool())
         tools.append(ExportSearchResultsTool())
-        tools.append(UploadFileToVOSpaceTool())
+        tools.append(UploadFileToVOSpaceTool(folder: uploadFolder))
         tools.append(ExportResearchBundleTool())
         tools.append(SaveFITSBookmarkTool())
         tools.append(DeleteFITSBookmarkTool())

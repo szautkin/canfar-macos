@@ -29,12 +29,39 @@ extension AppState {
     }
 
     /// The node at a VOSpace path, from its folder's listing: `.some(nil)`
-    /// when nothing is there, nil when VOSpace cannot say.
+    /// when nothing is there — its folder too may not be — nil when VOSpace
+    /// cannot say. A folder not there had been "cannot say", so an upload into
+    /// it was taken for one that may write over a file (QA 80, 80-F-1).
     nonisolated static func node(at path: String, files: VOSpaceBrowserService, username: String) async -> VOSpaceNode?? {
         let parent = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
-        guard let nodes = try? await files.listNodes(username: username, path: parent) else { return nil }
-        return .some(nodes.first { $0.name == name })
+        do {
+            let nodes = try await files.listNodes(username: username, path: parent)
+            return .some(nodes.first { $0.name == name })
+        } catch NetworkError.httpError(404, _) {
+            return .some(nil)
+        } catch {
+            return nil
+        }
+    }
+
+    /// The folder an upload to `path` writes into, as storage lists it now.
+    func uploadFolder(of path: String, files: VOSpaceBrowserService) async -> UploadFolder {
+        await Self.uploadFolder(of: path, files: files, username: username)
+    }
+
+    nonisolated static func uploadFolder(of path: String, files: VOSpaceBrowserService, username: String) async -> UploadFolder {
+        guard !username.isEmpty, let relative = try? VOSpaceRelativePath.normalize(path, username: username) else {
+            return .unknown
+        }
+        let parent = (relative as NSString).deletingLastPathComponent
+        guard !parent.isEmpty else { return .there }
+        do {
+            guard let node = try await files.node(username: username, path: parent) else { return .missing(parent) }
+            return node.type == .dataNode ? .file(parent) : .there
+        } catch {
+            return .unknown
+        }
     }
 
     /// Every path under a VOSpace folder — none under a file — at most 500;
