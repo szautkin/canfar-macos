@@ -437,6 +437,16 @@
         }
       }
     },
+    "%lld cautions — review before running" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld mises en garde — à revoir avant de lancer"
+          }
+        }
+      }
+    },
     "%lld of %lld Monte Carlo refits did not converge; each σ comes from the rest." : {
       "localizations" : {
         "fr" : {
@@ -2930,6 +2940,16 @@
         }
       }
     },
+    "Moment 0 is negative: this looks like an absorption feature. Line moments is for emission lines; Peak and clip target positive flux." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le moment 0 est négatif : cela ressemble à une raie d'absorption. Moments de raie est fait pour les raies d'émission ; Pic et le seuil visent un flux positif."
+          }
+        }
+      }
+    },
     "Moments 1 and 2 take only the channels above this many σ; 0 takes them all. Moment 0 always takes them all." : {
       "localizations" : {
         "fr" : {
@@ -3326,6 +3346,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sur ce Mac, dans le projet « %@ », runs/%@/run.json"
+          }
+        }
+      }
+    },
+    "On your compute session (%@); usually %lld–%lld s." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur votre session de calcul (%@) ; d'ordinaire %lld à %lld s."
           }
         }
       }

@@ -538,7 +538,7 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(AnalysisResultView.said(measured, as: output), "72.6%")
     }
 
-    func testDerivedSourceListDetailIncludesShortRunId() throws {
+    func testDerivedSourceListDetailIncludesShortRunId() {
         let ecsv = """
         # %ECSV 1.0
         # ---
@@ -556,7 +556,7 @@ final class AnalysisInspectorTests: XCTestCase {
         655.0 0.2
         """
         let url = URL(fileURLWithPath: "/tmp/20261114-184828-0fe6_baseline.ecsv")
-        let choices = try SpectrumFile.read(data: Data(ecsv.utf8), url: url)
+        let choices = SpectrumFile.read(data: Data(ecsv.utf8), url: url)
         let source = SpecSource(url: url, identity: "vos:p/20261114-184828-0fe6_baseline.ecsv", choices: choices)
         XCTAssertEqual(source.listDetail, "Subtracted (0fe6) · 2026-05-06")
     }
