@@ -15,27 +15,9 @@ struct FITSViewerRootView: View {
     private var tabHost: FITSTabHostModel { appState.fitsTabHost }
 
     var body: some View {
-        Group {
-            if tabHost.tabs.isEmpty {
-                ContentUnavailableView {
-                    Label("FITS Viewer", systemImage: "star.circle")
-                } description: {
-                    Text("Open a FITS file to view astronomical images.")
-                } actions: {
-                    #if os(macOS)
-                    Button("Open FITS File") {
-                        let model = tabHost.addTab()
-                        Task { await model.openWithPicker() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityLabel(Text("Open a FITS file"))
-                    .opens("Open FITS File")
-                    #endif
-                }
-            } else {
-                FITSTabView(tabHost: tabHost)
-            }
-        }
+        // With no tab, the tabs' own empty state: its recent files and its Open
+        // button. A second one here offered no recent file (QA 80, 80-Z-9).
+        FITSTabView(tabHost: tabHost)
         .environment(\.fitsToast, toastManager)
         .toast(toastManager)
         .onChange(of: tabHost.activeTab?.pendingToast) { _, message in
