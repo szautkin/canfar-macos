@@ -68,6 +68,10 @@ extension AppState {
             DeleteSessionsBulkApplier(deleteAll: { [sessionActions] ids in await sessionActions.delete(ids: ids) },
                                       activity: activity),
             ClearResearchArchiveApplier(store: observationStore, activity: activity),
+            // Recent Launches' Remove and Clear, and the image list's Clear Cache (QA 80).
+            RemoveRecentLaunchApplier(store: recentLaunchStore, activity: activity),
+            ClearRecentLaunchesApplier(store: recentLaunchStore, activity: activity),
+            ClearImageCacheApplier(clear: { [weak self] in self?.portalImageCacheService.clear() }, activity: activity),
             // Remote compute — all through the one service the Remote
             // Compute screen uses, so a run is remembered as the assistant's.
             RunCodeApplier(
@@ -125,6 +129,11 @@ extension AppState {
         )
         appliers.append(imageDiscoveryApplier)
         appliers.append(ClearProbeFailuresApplier(
+            resolveCoordinator: { [weak self] in
+                await self?.imageDiscoveryCoordinator
+            },
+            activity: activity))
+        appliers.append(ClearImageManifestsApplier(
             resolveCoordinator: { [weak self] in
                 await self?.imageDiscoveryCoordinator
             },

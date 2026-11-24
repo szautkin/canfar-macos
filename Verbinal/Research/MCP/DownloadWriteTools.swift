@@ -341,7 +341,7 @@ struct DeleteDownloadedObservationTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "delete_downloaded_observation",
-        description: "Remove a downloaded observation's metadata, optionally deleting the local file.",
+        description: "Delete a Research record, as Research's Delete does with `deleteFile` true: the record goes from Research, and its files on this Mac with it. With `deleteFile` false (the default) only the record goes and its files stay where they are. Its note is kept either way. `remove_downloaded_file` removes a file and keeps the record.",
         schema: #"""
         {
           "type": "object",

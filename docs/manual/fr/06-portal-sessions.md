@@ -135,4 +135,6 @@ Il peut lire la charge de la plateforme, vos sessions avec leurs événements et
 vos lancements récents ; ouvrir le formulaire de lancement et le remplir ; lancer, renouveler et ouvrir
 des sessions ; et les supprimer, ce qui vous attend sauf si vous l’avez autorisé. Supprimer une session
 déjà terminée, une session expirée par exemple, s’applique tout de suite : cela n’arrête aucun travail.
-Il ne lance qu’avec une image de la liste.
+Il peut retirer un lancement des lancements récents, ou vider la liste, et effacer la liste d’images
+gardée sur ce Mac (Réglages ▸ Portail ▸ **Vider le cache**) ; chacun est un type de modification que
+vous réglez. Il ne lance qu’avec une image de la liste.

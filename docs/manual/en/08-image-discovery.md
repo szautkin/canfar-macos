@@ -67,4 +67,6 @@ The search uses the registry and the credentials of **Settings ▸ Image Discove
 
 It can find images by the packages they contain, read an image's packages and versions, read probe
 failures and logs, search the registry, and add or remove images in your list. Probing an image runs a
-job on your allocation; it is a kind of change you can set to **Ask me**.
+job on your allocation; it is a kind of change you can set to **Ask me**. It can also forget every image
+looked into, as **Settings ▸ Image Discovery** ▸ **Clear** does — finding them again takes a probe each —
+which waits for you unless you allowed **Clear or delete everything at once**.

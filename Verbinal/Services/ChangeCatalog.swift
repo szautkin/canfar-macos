@@ -38,14 +38,16 @@ enum ChangeCatalog {
         put(.standingInstruction, ["add_guide_tool", "update_guide_tool", "delete_guide_tool",
                                    "set_tool_description", "clear_tool_description"])
         put(.removeNotesAndSaved, ["delete_saved_query", "remove_recent_search", "delete_workflow",
-                                   "delete_fits_bookmark", "remove_registry_image", "clear_probe_failures"])
+                                   "delete_fits_bookmark", "remove_registry_image", "clear_probe_failures",
+                                   "remove_recent_launch"])
         put(.removeFilesOnMac, ["remove_downloaded_file", "delete_downloaded_observation", "remove_research_file_from_mac",
                                 "remove_project_from_mac"])
         put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage", "delete_analysis_run",
                                  "remove_analysis_package", "delete_project"])
         put(.stopWork, ["delete_session", "stop_compute"])
         put(.everythingAtOnce, ["clear_recent_searches", "clear_research_archive", "clear_user_site",
-                                "delete_sessions_bulk", "delete_session_logs"])
+                                "delete_sessions_bulk", "delete_session_logs", "clear_recent_launches",
+                                "clear_image_cache", "clear_image_manifests"])
         return table
     }()
 

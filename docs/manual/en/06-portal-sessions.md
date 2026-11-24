@@ -125,4 +125,6 @@ empties the list.
 It can read the platform load, your sessions and their events and logs, the images and your recent
 launches; open the launch form and fill it; launch, renew and open sessions; and delete them, which
 waits for you unless you allowed it. Deleting a session that has already ended, such as an expired one,
-applies at once: it stops no work. It launches only with an image from the list.
+applies at once: it stops no work. It can remove a launch from Recent Launches, or empty the list, and
+clear the image list kept on this Mac (Settings ▸ Portal ▸ **Clear Cache**); each is a kind of change you
+set. It launches only with an image from the list.

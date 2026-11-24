@@ -76,4 +76,6 @@ La recherche utilise le registre et les identifiants de **Réglages ▸ Découve
 Il peut trouver des images d’après les paquets qu’elles contiennent, lire les paquets d’une image et
 leurs versions, lire les échecs et les journaux des sondes, chercher dans le registre, et ajouter ou
 retirer des images de votre liste. Sonder une image lance une tâche sur votre allocation ; c’est un type
-de modification que vous pouvez régler sur **Me demander**.
+de modification que vous pouvez régler sur **Me demander**. Il peut aussi oublier toutes les images
+examinées, comme **Réglages ▸ Découverte d'images** ▸ **Effacer** — les retrouver demande une sonde
+chacune —, ce qui vous attend sauf si vous avez autorisé **Tout effacer ou supprimer d’un coup**.

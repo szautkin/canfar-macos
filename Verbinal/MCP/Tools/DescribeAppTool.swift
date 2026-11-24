@@ -364,10 +364,14 @@ struct DescribeAppTool: JSONReadTool {
         annotated publication PNG to Downloads, like
         `export_cube_figure`).
       * **Sessions**: `get_session_events`, `get_session_logs`,
-        `open_session` (opens the connect URL in the user's browser).
+        `open_session` (opens the connect URL in the user's browser);
+        `remove_recent_launch`, `clear_recent_launches` (Recent
+        Launches' Remove and Clear) and `clear_image_cache` (Settings ▸
+        Portal ▸ Clear Cache) — writes.
       * **Image discovery diagnostics**: `list_probe_failures`,
         `get_probe_logs`, `get_image_manifest`,
-        `clear_probe_failures` (write). `search_packages` says what
+        `clear_probe_failures` and `clear_image_manifests` (Settings ▸
+        Image Discovery ▸ Clear) — writes. `search_packages` says what
         packages are called; `describe_image` lists a probed image's
         packages with versions.
       * **Remote compute**: `get_compute_state` (set up? session

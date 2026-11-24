@@ -243,6 +243,10 @@ Locked until the person signs in (plan 69). Its plot, lines, marks and Export ar
 | Connect button (opens browser) | `open_session` | live |
 | Headless jobs (logs/events/launch) | pre-existing batch | mixed |
 | Batch Jobs ▸ History (finished jobs CANFAR has removed, and why) | `list_job_history` (`failedOnly`) | read |
+| Recent Launches ▸ a launch's Remove (from the list on this Mac; no session touched) | `remove_recent_launch` `id` (from `list_recent_launches`) | write (destructive) |
+| Recent Launches ▸ Clear | `clear_recent_launches` | write (destructive, everything at once) |
+| Recent Launches ▸ Filter… | — presentation: `list_recent_launches` gives every launch | — |
+| Settings ▸ Portal ▸ Image Cache ▸ Clear Cache (fetched again when next needed) | `clear_image_cache` | write (destructive, everything at once) |
 
 ## Image discovery
 
@@ -254,6 +258,7 @@ Locked until the person signs in (plan 69). Its plot, lines, marks and Export ar
 | Manifest detail | `get_image_manifest` (counts), `describe_image` (packages and versions, `filter`) | read |
 | Package filter pane: what the packages are called | `search_packages` (`ecosystem`) | read |
 | Dismiss error / Clear all errors | `clear_probe_failures` | write (destructive) |
+| Settings ▸ Image Discovery ▸ Image Discovery Cache ▸ Clear (every image looked into; running probes carry on) | `clear_image_manifests` | write (destructive, everything at once) |
 | Images card ▸ Find in Registry… ▸ Search | `search_image_registry` | read |
 | Find in Registry ▸ Add | `add_registry_image` (`types`) | write |
 | Find in Registry ▸ Your images; the card's Added tab | `list_my_images`; `list_session_images` includes them | read |
@@ -273,6 +278,7 @@ Locked until the person signs in (plan 69). Its plot, lines, marks and Export ar
 | Type code in the Run code box (the person presses Run) | `set_compute_snippet` | live |
 | Open Folder in Storage | `show_storage_folder` `.verbinal/exec` | live |
 | Settings (the image is the person's to set) | `open_settings` `aiCompute` | live |
+| verbinal-execution on GitHub (a link) | — the person's: it opens the browser | — |
 
 ## Storage (VOSpace)
 
@@ -288,12 +294,16 @@ Locked until the person signs in (plan 69). Its plot, lines, marks and Export ar
 | Settings ▸ Storage ▸ Conflicts: Keep This Mac's, Keep the Other's, OK, Remove It | `resolve_sync_conflict` | write |
 | Settings ▸ Storage: Your Work in VOSpace (one switch per collection, plan 36 3.2) | — the person's own; `list_storage_kinds` reports `declared` | — |
 | Settings ▸ Storage: Show in Storage | `show_storage_folder` with the kind's folder | live |
+| Settings ▸ Storage: Pause, Resume (the sync, where it is) | `pause_activity`, `resume_activity` with the sync's `id` from `list_activity` — the bar's Pause and Resume too | live |
 
 ## Shell / navigation / settings
 
 | UI interaction | Tool | Kind |
 |---|---|---|
 | Navigate between modes (now incl. AI Guide) | `navigate_to` (`aiGuide` added) | live |
+| Each screen's toolbar ▸ Go back (to Home) | `navigate_to` `landing` | live |
+| Home ▸ the banner "AI agent used …" ▸ Dismiss agent activity | — the person's: it says what an assistant is doing, and an assistant does not hide it | — |
+| Home ▸ Addons ("Browse the App Store") | — the person's: it opens the Mac App Store, another app | — |
 | Current view incl. Search sub-tab + result counts | `get_current_view` (enriched) | read |
 | Activity bar: what is running, who started it, its stage, what failed and why | `list_activity` | read |
 | Activity bar: how far a task has got ("120 of 288"), Pause and Resume on one that can wait (plan 40) | `list_activity` (`done`, `total`, `pausable`, `pausedBy`), `pause_activity`, `resume_activity` | live |
@@ -328,6 +338,10 @@ Locked until the person signs in (plan 69). Its plot, lines, marks and Export ar
 | A file's badge menu: Move to Storage… / Move to This Mac… | the send or get, then the matching remove | write |
 | Research Data menu: Move into the Database… / Move Back to a File… | — the person's alone: no assistant moves Research's records | — |
 | Settings ▸ General ▸ Downloads (the download folder) | — the person's own; each download's answer says where it went | — |
+| Settings ▸ General ▸ Downloads ▸ Show in Finder | — the person's: it opens the Finder; each download's answer says where it went | — |
+| Research detail and list row ▸ Delete (the record, and its files on this Mac; its note stays) | `delete_downloaded_observation` `deleteFile: true` | write (destructive) |
+| Research detail ▸ Reveal in Finder | — the person's: it opens the Finder; the paths are `get_downloaded_observation` → `files` | — |
+| Research detail ▸ View on CADC | — the person's: it opens the browser; the record is `get_observation_caom2`, its files `get_data_links` | — |
 | Select a record, detail open | `show_research_observation` | live |
 | Cutout record: Original Observation | `show_research_observation` with its publisher id | live |
 | Cut Out… (Search and Research detail): the editor, its file, region, band, checks, size | `show_cutout_editor`; `get_cutout_options` | live/read |
@@ -376,6 +390,7 @@ Locked until the person signs in (plan 69). Its plot, lines, marks and Export ar
 |---|---|---|
 | Each connected assistant: its client, session, bridge and calls (plan 52 C1) | `describe_app` → `connection`: its own, never another's | read |
 | Close / Close All (C2) | — the person's own | — |
+| Settings ▸ AI Agent ▸ Activity History ▸ Clear | — the person's: it is the record of what assistants did, and an assistant does not erase it | — |
 | Turning off Allow external AI agents closes every bridge (C3) | — the person's own | — |
 | Settings ▸ MCP Clients ▸ Other Assistants: each client's settings and the prompt (D) | — for a person, or an assistant not yet connected; AGENTS.md has the same | — |
 | Diagnostics ▸ Leftover sockets ▸ Remove (B3) | — the person's own | — |

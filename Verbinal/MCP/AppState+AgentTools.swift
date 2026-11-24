@@ -114,6 +114,12 @@ extension AppState {
         tools.append(ListSessionTypesTool())
         tools.append(makeListSessionImagesTool())
         tools.append(makeListRecentLaunchesTool(store: recentLaunchStore))
+        // Recent Launches' Remove and Clear; Settings ▸ Portal's Clear Cache (QA 80).
+        tools.append(RemoveRecentLaunchTool(launch: { @MainActor [recentLaunchStore] id in
+            recentLaunchStore.launches.first { $0.id == UUID(uuidString: id) }?.name
+        }))
+        tools.append(ClearRecentLaunchesTool())
+        tools.append(ClearImageCacheTool())
 
         // Headless / batch domain — read + write
         tools.append(makeListHeadlessJobsTool())
@@ -141,6 +147,7 @@ extension AppState {
         tools.append(makeGetProbeLogsTool())
         tools.append(ArrivingNoteTool(wrapped: makeGetImageManifestTool(), note: arriving))
         tools.append(ClearProbeFailuresTool())
+        tools.append(ClearImageManifestsTool())
         // What is inside probed images, and images the catalogue does not list.
         tools.append(ArrivingNoteTool(wrapped: makeSearchPackagesTool(), note: arriving))
         tools.append(ArrivingNoteTool(wrapped: makeDescribeImageTool(), note: arriving))
