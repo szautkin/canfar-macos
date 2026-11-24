@@ -1,0 +1,69 @@
+QA 80, part F — FITS Viewer. Session 1.
+Session began 2026-11-21 20:44 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+F-B5c PASS  The answer ends "text.fits is not
+        a FITS file: it does not begin with
+        SIMPLE, as every FITS file does".
+        No AstronomyOpenError(. No
+        backendError(". Nothing waits in
+        Pending. Log 3001, whole answer:
+        backendError: auto-apply failed, and
+        nothing waits in Pending (proposal
+        BCA0D8EC-1182-434A-A551-2D7D1EF2B8BD):
+        text.fits is not a FITS file: it does
+        not begin with SIMPLE, as every FITS
+        file does.
+        80-F-1 S2. The first upload, into a
+        folder that was not there, waited as
+        "Remove or replace in your CANFAR
+        storage — you ask to approve this
+        kind". Apply failed: "Couldn't apply
+        this proposal: upload_text failed:
+        Upload failed: HTTP 404: not found:
+        parent container
+        /home/szautkin/verbinal-qa-74/qa80-fb5".
+        Proposal 4E8C546F, withdrawn.
+        verbinal-qa-74 itself is there.
+        After vospace_mkdir qa80-fb5
+        (applied, 22593EC9), the same upload
+        applied at once (B58738CD).
+        The folder was then deleted. It
+        applied at once (33E2802C), and
+        storage answers NodeNotFound for
+        verbinal-qa-74/qa80-fb5 (log 3016).
+
+F-T1c PASS  Storage file
+        verbinal-qa-74/fb11-a/qa74-same.fits.
+        get_fits_view identity
+        vos:verbinal-qa-74/fb11-a/qa74-same.fits,
+        beside the temporary filePath.
+        list_open_tabs gives that same
+        identity. The downloaded file
+        1941103i.fits, record E5975B78,
+        identity
+        caom:ivo://cadc.nrc.ca/CFHT?1941103/1941103i/1941103i.fits
+        in both answers. Its path is
+        ~/Downloads/1941103i.fits, not used
+        as the identity. Both tabs closed.
+
+F-B4 SKIPPED  The person's, and their yes.
+F-B8 SKIPPED  The person's.
+F-B12 SKIPPED  The person's.
+F-B13 SKIPPED  The person's.
+
+Clean-up: qa80-fb5 is gone. qa74-same.fits
+was only opened. The two FITS tabs are
+closed.
+
+Session 1 done. F-B5c F-T1c PASS. 80-F-1.

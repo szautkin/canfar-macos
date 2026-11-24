@@ -1,0 +1,355 @@
+QA 80, part Z — Sweeps.
+Session 1. Session began 2026-11-21 21:24 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2.
+connection.since 2026-11-22T03:38:52Z.
+bridgeVersion 1.4.2.
+Standing rules are in S-2026-11-21-2039.txt
+and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar, before this part: "1 assistant".
+list_apps: 19 areas, 286 tools.
+Text only. No pictures.
+
+Cases
+-----
+
+Z1  Landing, 21 controls, unnamed 0.
+    Tiles for Search, Research, Portal,
+    Storage, FITS, Cube, Spec, Workflows,
+    AI Guide, Remote Compute and Remote
+    Analysis are navigate_to. Settings is
+    open_settings. The file browser is
+    open_ui. Pending changes opens
+    "Pending Changes". About Verbinal is
+    the About sheet, the person's. The
+    account menu is sign-in, the person's.
+    Activity and "1 assistant" are
+    list_activity and Connected Assistants.
+
+80-Z-1  S3  Z1. The home screen's
+    "Dismiss agent activity" has no tool,
+    and it is not in "Intentionally not
+    exposed". It closes the "AI agent is
+    working" toast. Expected: a tool, or
+    a line that it is the person's.
+    Oracle: agent-ui-parity.md. Seen once
+    on Landing. search_tools "dismiss"
+    has no such tool.
+
+80-Z-2  S3  Z1. The Addons tile
+    (home.addons, "Browse the App Store")
+    has no tool, and it is not in
+    "Intentionally not exposed". It opens
+    the Mac App Store. The notebook note
+    says the addon is outside this
+    catalog, which is not this tile.
+    Expected: a tool, or a line that it
+    is the person's. Seen once. search_tools
+    "addon" has no such tool.
+
+    AI Assistant opens the sheet
+    "AI Assistant Setup", which open_ui
+    lists, so that tile has a tool.
+
+    Search form, unnamed 0. Fields,
+    Preset, Resolver, Intent, the data
+    train and its Refresh, Spatial cutout,
+    Spectral cutout, Public only, Search
+    and Reset match set_search_form,
+    refresh_data_train and
+    reset_search_form. The side lists'
+    Load, Remove and Run match the recent
+    and saved-query tools. Save Current
+    Query is save_query.
+
+    Results, 30000 rows. Sort headers,
+    Filters, Rows per page, Previous and
+    Next, Columns and Export match
+    set_results_view and
+    export_search_results. A cell is
+    quick_search. Preview is
+    get_preview_image. Display unit is
+    columnUnits. Clear clears a filter.
+
+    ADQL, unnamed 0. The query field,
+    Generate from Form, Execute and Save
+    Query match set_adql_editor and
+    save_query.
+
+80-Z-3  S3  Z1. On Results, eight buttons
+    have no name (unnamed 8). They sit in
+    Proposal ID (x≈878) and P.I. Name
+    (x≈990), on rows whose cells are
+    empty, and they are still buttons.
+    A control with no name is a bug.
+    The form and ADQL name every control.
+
+80-Z-4  S3  Z1. "Go back" is on the
+    Search toolbar. It calls navigateBack.
+    navigate_to names a screen; it does
+    not go back. No tool, and it is not
+    in "Intentionally not exposed".
+    The same button is on each mode's
+    toolbar. Seen on Search.
+
+    Research, unnamed 0. The list, its
+    filter and a record's notes match
+    list_downloaded_observations and
+    update_observation_note. Open in Spec
+    Viewer, Cut Out…, Move To…, Remove
+    File… and Export match their tools.
+    Research data is the person's menu,
+    as the matrix says. Copy Details is
+    copy_to_clipboard. A "Created by"
+    badge opens Assistant Attribution,
+    which is text.
+
+80-Z-5  S3  Z1. Research detail, rox 39:
+    "Reveal in Finder" has no tool. It
+    shows the files in the Finder. The
+    path is in get_downloaded_observation.
+    Not in "Intentionally not exposed".
+    Plan 57 said this row was still to
+    be written.
+
+80-Z-6  S3  Z1. "View on CADC" has no
+    tool. It opens the observation's page
+    in the browser (manual 03). The
+    record is get_observation_caom2.
+    Not in "Intentionally not exposed".
+
+80-Z-7  S2  Z1. "Delete" on a Research
+    record removes that observation and
+    its files. No tool does that one
+    record. remove_downloaded_file keeps
+    the observation. clear_research_archive
+    clears every record, which is not
+    this button. Not in the matrix.
+
+    Portal, unnamed 0. Refresh on the
+    load, storage, jobs and sessions
+    cards is the matching read. Launch
+    Session, Open, Renew, Events and
+    Delete match show_launch_form,
+    open_session, renew_session,
+    get_session_events and delete_session.
+    The image chips, Use this image and
+    Inspect match list_session_images,
+    show_launch_form and describe_image.
+    Find in Registry and More Inspection
+    open sheets open_ui names. Relaunch
+    is launch_session. A compute session
+    verbinal-compute is running; it was
+    not stopped.
+
+80-Z-8  S3  Z1. A recent launch's Remove
+    drops that row from the list on this
+    Mac (store.remove). list_recent_launches
+    reads the list. No tool removes one
+    row. It is not Delete on a live
+    session. Not in the matrix.
+
+    Storage, unnamed 0, home folder.
+    New folder, Upload, Download, Delete,
+    Go up, Refresh and Home match
+    vospace_mkdir, upload_file_to_vospace,
+    download_vospace_file, delete_vospace_node
+    and list_vospace_path. Make All Private
+    is set_vospace_acl; it was off because
+    nothing here is shared. Name, Size and
+    Modified reorder that same list. Upload
+    was disabled while the folder was busy.
+    The rows are the nodes.
+
+    FITS Viewer, empty, unnamed 0. The
+    one control is "Open a FITS file",
+    which is open_fits_file and
+    open_local_file. No file was opened,
+    so the stretch, marks and export
+    controls were not on screen.
+
+80-Z-9  S2  Z1. The matrix says the empty
+    FITS screen offers recently opened
+    files. list_recent_fits returns
+    eight, the first 1941103i.fits. The
+    screen's only words are "Open a FITS
+    file to view astronomical images."
+    No recent file is a control.
+
+    Cube Viewer, the CGPS tab, unnamed 0.
+    Slice and Volume, the colours,
+    Stretch, the window, Auto, 99.9% and
+    Full Range, Play and the channels,
+    Spectrum, Send to Spec Viewer, Draw,
+    Shape, the mark style, Export and
+    Export Figure… match set_cube_view,
+    annotate_cube, show_cube_spectrum,
+    open_spectrum and export_cube_figure.
+    Cube Viewer guide opens with open_ui.
+    Clear All and the marks Export are
+    off, with no mark.
+
+    Spec Viewer, rox 39 open, unnamed 0.
+    Spectral unit, Flux unit, ±1σ,
+    Smoothing, Line lists, Redshift, Zoom,
+    Fit, Move, Select Band, Mark Line,
+    Export…, How to Work the Plot, the
+    Spectrum choice, Wavelengths, Axis
+    unit, Frame, Open… and Add to Project
+    match set_spec_view, set_spectrum_facts,
+    export_spectrum, open_spectrum,
+    open_ui and add_to_project. Flux unit
+    is off: "This flux is normalized: it
+    has no physical unit to be shown in
+    another."
+
+    Remote Analysis, no project open,
+    unnamed 0. New Project… and Open
+    Project match create_project and
+    open_project. The inspector is not
+    on screen until a project is open.
+    16293-2422 was not opened.
+
+    Workflows, unnamed 0. The template
+    "Set up the assistant for discovery
+    work" is open. New Workflow, Use this
+    workflow, and the step buttons match
+    save_workflow, use_workflow and
+    set_workflow_step. Overview is a
+    second view of the protocol
+    get_workflow reads. The rows are
+    list_workflows. Nothing was saved
+    or checked.
+
+    AI Guide, unnamed 0. New Guide and
+    Edit match add_guide_tool and
+    update_guide_tool. The category tiles
+    open a category's tool descriptions,
+    which set_tool_description writes,
+    and their counts match list_apps
+    (Foundational 13, Search 38, Saved
+    Queries 5, Research 16, Downloads 7,
+    FITS 31, Spec 12, Remote Analysis 39,
+    Cube 14, Storage 20). Filter tools…
+    is search_tools. Tiles and See
+    Everything are two layouts of that
+    same list. Nothing was edited.
+
+    Remote Compute, unnamed 0. The
+    session is running, so Start Session
+    is off and Stop Session is on. They
+    match start_compute and stop_compute.
+    Refresh is get_compute_state. Settings
+    is open_settings. Open Folder in
+    Storage is show_storage_folder.
+    Selected Run and Run Code match
+    get_compute_view; the run rows are
+    list_compute_runs. The Run button is
+    the person's, as the matrix says.
+    The session was not stopped.
+
+80-Z-10  S3  Z1. "verbinal-execution on
+    GitHub" is a link. It opens that
+    page in the browser. No tool does,
+    and it is not in "Intentionally not
+    exposed". Same kind of gap as
+    View on CADC (80-Z-6).
+    Settings ▸ General also has
+    "Show in Finder" for the download
+    folder. Same gap. Change… and Use
+    Downloads are the person's, as the
+    matrix says for the download folder.
+
+    Settings, unnamed 0 on General, AI
+    Agent, Storage and Endpoints. The
+    section buttons are open_settings.
+    Language, Restart Now, the permission
+    pairs, Allow external AI agents,
+    Close, Follow agent activity, the
+    snackbar, the sound, Clear, the idle
+    end, Session Instructions and the
+    endpoint fields are the person's
+    settings. get_current_view.permissions
+    and describe_app read the ones the
+    matrix names. Show Session Logs opens
+    the log sheet. Storage conflicts offer
+    Keep This Mac's and Keep the Other's,
+    which are resolve_sync_conflict.
+    Eight job-history conflicts are
+    listed. None was resolved. The keep
+    switches are the person's; 
+    list_storage_kinds reads them. Show
+    in Storage is show_storage_folder.
+    Sync Now is sync_storage. Catalogue
+    switches, Go Up, Go Down, Check Now,
+    Add Mirror… and Restore Defaults
+    match set_catalogue_mirrors and
+    check_catalogue_mirrors. Nothing
+    there was changed.
+
+80-Z-11  S3  Z1. Settings ▸ Storage has
+    Pause, "Stop syncing where it is,
+    until you resume it". Sync Now is
+    sync_storage. No tool pauses it, and
+    it is not in the matrix. It was not
+    pressed.
+
+    Settings Portal, unnamed 0. Session
+    Type, Project, Container Image,
+    Preset and Clear All Defaults are
+    the person's launch defaults.
+    Refresh Now re-fetches the catalogue,
+    which list_session_images reads.
+    Nothing was changed.
+
+80-Z-12  S3  Z1. Settings ▸ Portal,
+    Clear Cache: "Delete the cached
+    image list; next open will re-fetch."
+    No tool does that. Not in the matrix.
+    It was not pressed.
+
+    Settings Image Discovery, unnamed 0.
+    Registry host, Username, Secret,
+    Save, Remove Secret, Save Secret,
+    Test Connection, Inspector image and
+    Reset to Defaults are the person's
+    credentials and settings. The matrix
+    keeps registry credentials with the
+    person. Nothing was changed.
+
+80-Z-13  S3  Z1. Settings ▸ Image
+    Discovery, Clear: "Drop every cached
+    image manifest; in-flight probes keep
+    running." clear_probe_failures clears
+    errors, not these manifests. No tool
+    does this. Not in the matrix. It was
+    not pressed.
+
+    Settings AI Compute, unnamed 0. The
+    image, Recent, Cores, RAM and the
+    registry secret are the person's;
+    get_compute_config reads the image.
+    Packages, Show in Storage, Show
+    Code…, Remove…, Remove Older
+    Versions…, Check Again, Get Ready
+    and Verify Now match get_compute_env,
+    show_storage_folder, get_analysis_code,
+    remove_analysis_package,
+    get_analysis_package,
+    suggest_analysis_images and
+    verify_compute_env. None was pressed.
+
+    Then list_ui_targets of MCP Clients
+    did not answer, and the next call
+    did not either. describe_app then
+    said the bridge was not connected.
+    Stopped there.
+
+Z1  In progress. Still to list: Settings
+    MCP Clients and About; the FITS
+    toolbar with a file open; Remote
+    Analysis with a project open.
+    The bridge closed before those.

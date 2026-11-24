@@ -1,0 +1,45 @@
+QA 80, part C — Cube Viewer. Session 1.
+Session began 2026-11-21 20:50 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+C-B1c PASS  Opened
+        ~/Downloads/CGPS_MF1_HI_line_image.cutout-d627e300.fits.
+        54 × 54 × 272, channel 136. The screen
+        says "-53.40 km/s". Both
+        get_cube_channel_profile and
+        probe_cube_spectrum at pixel 27, 27
+        give spectralAxis type VELO-LSR, unit
+        "m/s". That channel's axis value is
+        -53404.319824 m/s. The flux unit is
+        "K (Tb)".
+
+C-T1c PASS  The cutout is in storage at
+        verbinal-qa-74/qa80-cube.fits,
+        1,595,520 bytes. Opened in the Cube
+        Viewer. get_cube_view identity
+        vos:verbinal-qa-74/qa80-cube.fits.
+        Its tab in list_open_tabs has that
+        identity, beside a temporary path.
+        The file was deleted. It is not in
+        verbinal-qa-74.
+
+C-B4 SKIPPED  The person's.
+
+Clean-up. The storage cube is gone. The
+storage tab was closed. The downloaded
+cutout's tab cannot be closed: "That tab
+cannot be closed — the Cube Viewer always
+keeps one." Log 3038. It stays on
+CGPS_MF1_HI_line_image.cutout-d627e300.fits.
+
+Session 1 done. C-B1c C-T1c PASS.

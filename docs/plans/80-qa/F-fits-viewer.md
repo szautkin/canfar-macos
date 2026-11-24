@@ -8,6 +8,9 @@
 
 - QA 79's F is done but for F-B5c, which no session ran, and the person's.
 - **Session 1:** F-B5c, F-T1c. **(person):** F-B4, F-B8, F-B12, F-B13.
+- **Run 2026-11-21** (`reports/F-2026-11-21-2044.txt`, `468de60f`): F-B5c, F-T1c PASS. 80-F-1 (an upload
+  into a folder not there waited as "Remove or replace", then HTTP 404): refused when proposed,
+  `2d534cc4`. The person's F-B4, F-B8, F-B12, F-B13 move to QA 81.
 
 ## What we want to know
 

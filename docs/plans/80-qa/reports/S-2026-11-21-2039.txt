@@ -1,0 +1,95 @@
+QA 80, part S — Search. Session 1.
+Session began 2026-11-21 20:39 MST.
+start_session "QA 80, S" answered alreadyStarted.
+Session 1CE918B1-AFA4-4616-9E42-1660BFA62928,
+allowed at 2026-11-22T01:18:50Z. The bridge
+kept it. describe_app connection.since
+2026-11-22T03:38:52Z. Build 468de60f, no +.
+serverVersion 1.4.2. c5eeb241 is an ancestor.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+Allowed: notesAndSaved, filesOnMac,
+addToStorage, allocationSessions,
+allocationBatch, removeAssistantMade.
+Waiting: sharing, settings,
+standingInstruction, removeNotesAndSaved,
+removeFilesOnMac, removeFromStorage,
+stopWork, everythingAtOnce.
+autoApplyEnabled true. followAgentActivity on.
+
+Standing rules, read this session:
+headless_jobs_rules — do not start a
+headless job unless directed; always use
+run_code.
+storage_rules — store observations in
+CANFAR VOSpace, in a folder named for the
+person or the chat, not on this Mac.
+cds_vizier_queries — vizier_cone_search
+only; CADC for observations.
+verbinal_three_tier_data_model — this Mac,
+VOSpace, and a session are three places;
+the viewers read this Mac.
+spectral_line_measurement_pitfalls —
+weight by the ERR array; wrap right
+ascension; scale a fit; check a mosaic
+pedestal.
+canfar_storage_and_network_facts — quota
+is 200 GB decimal; urllib works; ask
+get_data_links where a file is.
+
+Cases
+-----
+
+S-B4b PASS  2023-02-29, log 2943: "observationDate:
+        The calendar has no 2023-02-29: check
+        the day and the month". The form stayed
+        empty and results stayed empty.
+        2021-01-01..2020-01-01, log 2946:
+        "observationDate: “2021-01-01..2020-01-01”
+        runs backwards: give the earlier date
+        first, 2020-01-01..2021-01-01". Neither
+        asked CADC. 2024-02-29 was taken:
+        observationDate 2024-02-29, target M31,
+        radius 0.02, not searching.
+
+S11b PASS  The date left by S-B4b was cleared,
+        then M31 at 0.01 degrees ran. CADC
+        answered 30,000 rows, the cap
+        (maxRecordReached). VOTable, log 2955:
+        "30000 rows × 48 columns: every column
+        of the query, as CADC wrote it".
+        CSV: "30000 rows × 12 columns: the
+        columns shown in the results table —
+        set_results_view shows or hides them".
+        One row of the same table: "1 row × 12
+        columns: the columns shown in the
+        results table — set_results_view shows
+        or hides them". Files:
+        ~/Downloads/verbinal-results-20261121-204212.xml
+        ~/Downloads/verbinal-results-20261121-204216.csv
+        ~/Downloads/verbinal-results-20261121-204225.csv
+
+S-B9b PASS  The second save: "Save query:
+        qa80-dup; a query of that name is
+        saved already, 6056EB62-A8FC-43B8-AB65-C62343EEE517:
+        both are kept". Ids 6056EB62 and
+        ED975F06. Both deletes applied at
+        once. Each id is then unknownTarget.
+        80-S-1 S3. delete_saved_query says
+        it waits, of the kind "Remove notes
+        and saved things on this Mac", and
+        that kind is set to ask. Both
+        queries this session saved were
+        deleted at once. Proposals
+        4259B727 and 02C4F728, applied true.
+
+S-B3 SKIPPED  The person's: type a target.
+S-B10 SKIPPED  The person's: quotes in
+        the ADQL editor.
+S-B11 SKIPPED  The person's: mirrors off.
+
+Clean-up: both qa80-dup queries are gone.
+The three export files stay in Downloads.
+
+Session 1 done. S-B4b S11b S-B9b PASS.
+80-S-1.

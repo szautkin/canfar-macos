@@ -8,6 +8,10 @@
 
 - Not started in QA 79. Run it when this round's other reports are in: Z2 reads them.
 - **Session 1:** Z1. **Session 2:** Z2, Z3, Z6, Z7. **(person):** Z4, Z5.
+- **Run 2026-11-21** (`reports/Z-2026-11-21-2124.txt`, `468de60f`): Z1 half run, 80-Z-1 to 80-Z-13;
+  then `list_ui_targets` on Settings ▸ MCP Clients ended the app (fixed `0c366698`). Fixed: 80-Z-3
+  `4cdefe94`, 80-Z-9 `be49b0c5`; tools for 80-Z-8, 12, 13 and matrix rows for the rest, `1b737e65`.
+  Z1's rest, Z2, Z3, Z6, Z7, Z4 and Z5 move to QA 81.
 
 ## What we want to know
 

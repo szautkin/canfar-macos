@@ -20,6 +20,9 @@ with the person's yes, in session 2. **The person:** the yes; P-B10; P6's decisi
   P-B7c, P9c, P-C1, P10c. **(person):** P-B10.
 - Left by QA 79: the project `a/b` on this Mac (folder `a_b`), which lists qa79-project's failed run
   20261122-023421-7595 — made by the bug 79-P-2 fixed. Its delete is in P10c.
+- **Run 2026-11-21** (`reports/P-2026-11-21-2108.txt`, `468de60f`), two sessions: P-B2c, P-B4c, P-D1,
+  P-D2, P-R1, P-B7c, P9c, P-C1 PASS; P10c done (`a/b` stays). No finding. P-B10 and P6's decision
+  move to QA 81, with 1.6.0 and the Inspector's changes, which no round has seen.
 
 ## What we want to know
 

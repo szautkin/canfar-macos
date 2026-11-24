@@ -57,6 +57,13 @@ Each part is one file. A case keeps its QA 76 number; a check of a fix adds a le
 | Z | [Sweeps](./Z-sweeps.md), last | 2 × 30 min | Z4, Z5 | none |
 | G | [The Mac app](./G-mac-app.md) | yours | all of it | none |
 
+## Closed, 2026-11-24
+
+Run on 2026-11-21 on `468de60f`, every part but G and R. Each part's **Status** says what passed. Its
+findings — 80-F-1, 80-S-1, 80-T-1, 80-Z-1 to 80-Z-13, and Z's stop on Settings ▸ MCP Clients — are fixed
+in `0c366698`, `2d534cc4`…`be49b0c5` and `1b737e65`. What is left, and the checks of those fixes, are
+[QA 81](../81-qa/README.md).
+
 ## Where each part starts
 
 | Part | Starts at | Then |

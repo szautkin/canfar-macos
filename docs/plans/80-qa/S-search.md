@@ -8,6 +8,9 @@
 
 - QA 79's S is done but for these: the checks of `5872b64a`'s fixes, which no session ran, and the person's.
 - **Session 1:** S-B4b, S11b, S-B9b. **(person):** S-B3, S-B10, S-B11.
+- **Run 2026-11-21** (`reports/S-2026-11-21-2039.txt`, build `468de60f`): S-B4b, S11b, S-B9b PASS.
+  80-S-1 (a delete said it waits; the queries an assistant saved were deleted at once, rightly):
+  the descriptions say so, `f42c5898`. The person's S-B3, S-B10, S-B11 move to QA 81.
 
 ## What we want to know
 

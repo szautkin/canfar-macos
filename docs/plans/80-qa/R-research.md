@@ -8,6 +8,7 @@
 - QA 79's R is done (`../79-qa/reports/R-2026-11-21-1537.txt`), no findings. **Settings ▸ Storage ▸ Results is
   still off from R6: turn it back on first.**
 - **Left:** R8 with your yes; R-B2, R-B6, R-B9.
+- **QA 80:** not run. Every case moves to QA 81's page of the person's cases.
 
 ## Cases
 

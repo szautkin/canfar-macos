@@ -1,0 +1,35 @@
+QA 80, part A — The assistant's surface.
+Session 1. Session began 2026-11-21 21:23 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +,
+read at the start of P and still this
+session. serverVersion 1.4.2.
+connection.since 2026-11-22T03:38:52Z.
+Standing rules are in S-2026-11-21-2039.txt
+and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+A-C1  PASS  qa74-a9
+      (DFA9826D-C985-4AA0-8B7E-87A67D7A9EF1)
+      and qa74-b9-empty
+      (BFE6AA5B-C1DF-40B9-8ACC-DFF6E75C70AC)
+      are gone. The twelve Astronomy
+      queries are still listed. Both
+      deletes applied at once, log 3313:
+      "the person allows \"Remove what an
+      assistant made\"". The tool still
+      says a delete waits. Same as 80-S-1.
+      No other query was touched.
+
+A10   SKIPPED  The person's.
+A-B6  SKIPPED  The person's.
+A-B7  SKIPPED  The person's.
+A-B8  SKIPPED  The person's.
+
+The agent's part of A is done.
+A-C1 PASS.

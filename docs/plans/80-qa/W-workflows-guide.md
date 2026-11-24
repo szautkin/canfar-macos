@@ -9,6 +9,8 @@
 - QA 79's W ran on `e8deba26`: W1, W2, W-B1, W-B2, W-B3, W4 PASS; W-B4 FAIL (79-W-1). W-B2's words,
   "invalidStep(5, count: 1)" and "notLocal", were fixed in `5872b64a`, a build W did not run.
 - **Session 1:** W-B4c, W-B2c, W4. **(person's word):** W3.
+- **Run 2026-11-21** (`reports/W-2026-11-21-2055.txt`, `468de60f`): W-B4c, W-B2c PASS; W4 done (its
+  deletes applied at once: 80-S-1). W3 moves to QA 81.
 
 ## Cases
 

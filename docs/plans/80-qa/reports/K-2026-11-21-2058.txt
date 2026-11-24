@@ -1,0 +1,81 @@
+QA 80, part K — Portal and Image Discovery.
+Session 1. Session began 2026-11-21 20:58 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+K-B3c PASS  Refused at once, log 3135:
+        "No session qa80-nosuch on the account:
+        list_sessions lists them". Pending is
+        empty. Nothing was sent to be deleted.
+
+K-B1c PASS  Image
+        images.canfar.net/skaha/astroml-notebook:latest.
+        100 characters, log 3138: "A session's
+        name is at most 63 characters; this
+        one has 100. CANFAR fails to start a
+        session with a longer one."
+        64 characters, log 3139: the same,
+        "this one has 64." Neither asked
+        CANFAR. Pending is empty. The only
+        session listed is verbinal-compute,
+        running, which these calls did not
+        start.
+
+K4c PASS  Headless opened, tab "headless",
+        then closed. The notebook-only image
+        images.canfar.net/skaha/astroml-notebook:latest
+        answered tab "standard", imageSource
+        "catalogue". The sheet is Launch
+        Session, with Standard, and the
+        notebook fields: Session Type,
+        Registry greyed, Container Image,
+        Use a GPU, Launch Session. Its image
+        list is "32 of 32", and
+        astroml-notebook:latest is in sight.
+        The form is closed. The only session
+        is still verbinal-compute, running.
+        Nothing launched.
+
+K-B6c PASS  No packages, log 3156:
+        coverage.discovered 222,
+        coverage.total 448.
+        python astropy, log 3155: the same
+        222 and 448. The images card says
+        "Canfar Images, 222 of 448 discovered".
+
+K-E1 PASS  One session, log 3159 and
+        get_session log 3158, the same:
+        verbinal-compute, contributed,
+        Running, id fhem5iws, image
+        images.canfar.net/private-test/verbinal-execution:0.0.2,
+        started 2026-11-22T02:31:04Z, expires
+        2026-11-26T02:31:04Z. No note, no
+        expired. list_sessions says an ended
+        one has expired true and a note that
+        it holds no work and delete_session
+        removes it with no permission.
+        get_session says an ended one says so
+        in its note, an expired one has
+        expired true, and delete_session
+        removes it with no permission.
+        delete_session says an ended session
+        holds no work and deleting it applies
+        at once, with no permission, whatever
+        the setting.
+
+K-E2 SKIPPED  No ended session is listed.
+
+K-B7 SKIPPED  The person's.
+
+Session 1 done. K-B3c K-B1c K4c K-B6c
+K-E1 PASS. Nothing launched. The launch
+form is closed.

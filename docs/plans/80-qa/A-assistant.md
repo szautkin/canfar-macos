@@ -8,6 +8,8 @@
 - QA 79's A is done (on `e8deba26`): A8 PASS. Left from earlier rounds: a second saved query `qa74-a9`
   (DFA9826D-C985-4AA0-8B7E-87A67D7A9EF1) and `qa74-b9-empty`.
 - **Left:** A-C1, then A10, A-B6, A-B7, A-B8, whenever they suit you.
+- **Run 2026-11-21** (`reports/A-2026-11-21-2123.txt`, `468de60f`): A-C1 PASS; both old queries gone.
+  A10, A-B6, A-B7, A-B8 move to QA 81.
 
 ## Cases
 

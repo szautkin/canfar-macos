@@ -1,0 +1,58 @@
+QA 80, part X — Remote Compute.
+Session 1. Session began 2026-11-21 21:02 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+X-E1 PASS  get_compute_state log 3162:
+        state "running", sessionStatus
+        "Running", id fhem5iws, image
+        images.canfar.net/private-test/verbinal-execution:0.0.2,
+        sessionCores 4, sessionRam 8.59,
+        uptimeMinutes 91, runner
+        "answering". list_sessions log 3163
+        lists that one session, Running,
+        the same image, no note and no
+        expired. It is not Failed and not
+        expired, so it was not stopped.
+        stop_compute says an ended session
+        — failed, or expired, which CANFAR
+        lists as Failed until deleted — is
+        deleted too, and when only such a
+        one is there it applies at once,
+        with no permission: it holds no work.
+
+X-E2  The person said yes. start_compute
+        1 core, 1 GB, log 3167, applied
+        0F768F7A. The note: "Kept the
+        verbinal-compute session already
+        running, which has 4 cores and 8 GB."
+        It stayed Running (log 3171).
+        stop_compute of that live session
+        waits, log 3169, proposal
+        A0A9F789-D2D2-4FB4-99A6-30490292C9AC,
+        "Stop the verbinal-compute instance
+        (frees its cores/RAM)." Pending
+        holds that one. stopWork is Ask.
+        It did not apply at once.
+        The person applied it.
+        get_proposal_state: applied.
+        get_compute_state log 3213: state
+        "stopped". list_sessions log 3214:
+        no session. Pending is empty.
+
+X-E2 PASS  The live stop waited, as
+        stopping work asks. It is stopped
+        now.
+
+X-B6 SKIPPED  The person's.
+
+Session 1 done. X-E1 X-E2 PASS.

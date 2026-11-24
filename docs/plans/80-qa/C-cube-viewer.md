@@ -8,6 +8,8 @@
 
 - QA 79's C is done but for C-B1c, which no session ran, and the person's.
 - **Session 1:** C-B1c, C-T1c. **(person):** C-B4.
+- **Run 2026-11-21** (`reports/C-2026-11-21-2050.txt`, `468de60f`): C-B1c, C-T1c PASS, no finding. C-B4
+  moves to QA 81.
 
 ## What we want to know
 

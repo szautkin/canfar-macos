@@ -1,0 +1,46 @@
+QA 80, part W — Workflows and the AI Guide.
+Session 1. Session began 2026-11-21 20:55 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+W-B4c PASS  Each refused at once. Pending
+        is empty.
+        describe_app, log 3098: "'describe_app'
+        is a tool's name: a guide named so
+        would hide that tool. Name it
+        otherwise."
+        Describe App, log 3100: the same
+        words.
+        no_such_tool, log 3101: "No tool is
+        named 'no_such_tool': tools/list
+        gives their names".
+
+W-B2c PASS  The copy is local:qa80-wf,
+        four steps. The one-step workflow
+        is local:qa80-one. Step 5, log 3113:
+        "Workflow has 1 step; step 5 does not
+        exist." The built-in, log 3117:
+        "Workflow is read-only; use_workflow
+        first." Neither answer has
+        invalidStep( or notLocal. The
+        template still has 4 steps, none
+        done.
+
+W3 SKIPPED  The person's word. Not given.
+
+W4  Both copies deleted, applied at once
+        (5B31BB6F, E74F759A). Each id is
+        then "no workflow". The tool says a
+        delete waits; these applied, as
+        80-S-1. The template is unchanged.
+
+Session 1 done. W-B4c W-B2c PASS.

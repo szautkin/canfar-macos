@@ -16,6 +16,8 @@ when a session of theirs has ended.
   card says **Expired**, and deleting it applies at once, whatever Settings ▸ AI Agent says for stopping
   work (the person's decision, 2026-11-21). A live session's delete waits as before.
 - **Session 1:** K-B3c, K-B1c, K4c, K-B6c, K-E1, then K-E2 if an ended session is listed. **(person):** K-B7.
+- **Run 2026-11-21** (`reports/K-2026-11-21-2058.txt`, `468de60f`): K-B3c, K-B1c, K4c, K-B6c, K-E1
+  PASS. K-E2 SKIPPED: no session had ended. K-E2 and K-B7 move to QA 81.
 
 ## Cases
 

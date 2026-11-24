@@ -1,0 +1,29 @@
+QA 80, part V — Spec Viewer. Session 1.
+Session began 2026-11-21 20:52 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+V-B1b PASS  The same table as V-B1:
+        100 nm, 1.2 Jy, band g; 200 nm, 0;
+        400 nm, -0.5; 800 nm, flux empty.
+        On screen, item "The SED: 1 band",
+        in the area spec.sed. The file was
+        deleted. qa74-v1.csv stays. The
+        source was closed. Spec Viewer is
+        empty.
+
+V7 SKIPPED  The person's sheet.
+V9 SKIPPED  The person's.
+V-B3 SKIPPED  As the plan says: no reader
+        for the SPIRou s product.
+
+Session 1 done. V-B1b PASS.

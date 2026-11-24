@@ -7,6 +7,7 @@
 ## Status, 2026-11-21
 
 Not started in QA 79. **First:** G5, G6, G-B1, G-B6.
+- **QA 80:** not run. Every case moves to QA 81's page of the person's cases.
 
 ## What we want to know
 

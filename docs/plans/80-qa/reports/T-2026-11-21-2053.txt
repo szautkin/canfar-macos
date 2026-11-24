@@ -1,0 +1,82 @@
+QA 80, part T — Storage. Session 1.
+Session began 2026-11-21 20:53 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+
+Cases
+-----
+
+T-B1c PASS  Refused at once, log 3060.
+        Nothing waits in Pending. Whole
+        answer: backendError: auto-apply
+        failed, and nothing waits in Pending
+        (proposal 2DF73CF8-47C8-423D-9A4E-206D23A0DC45):
+        upload_text failed: CANFAR storage
+        cannot take the name “qa80#hash.txt”:
+        no spaces, no letters with accents,
+        and no [ ] { } < > | ; ? # or marks
+        like them. Letters, digits and
+        - _ . ( ) + are safe.
+        verbinal-qa-74 lists qa74-v1.csv,
+        fb11-a and fb11-b. No qa80 node.
+
+T3c PARTIAL  80-T-1 S3. Refused when
+        proposed. Nothing waits in Pending.
+        No word of "tmp". Log 3064. The
+        answer is clipped at 200 characters:
+        notReadable: Verbinal cannot read
+        '/Users/szautkin/projects/canfar-mac/docs/plans/80-qa/README.md':
+        it is outside the app sandbox. Only
+        ~/Downloads and folders the person
+        has granted are readable. Copy the
+        file in… (truncated).
+        The sentence's end, "into Downloads,
+        or ask the person to grant its
+        folder in Storage, then retry.", is
+        not in the answer.
+
+T5c PASS  The image
+        verbinal-qa-74/fb11-a/qa74-same.fits:
+        identity vos:verbinal-qa-74/fb11-a/qa74-same.fits
+        in get_fits_view and on its tab.
+        fb11-b/qa74-same.fits is a 2D image,
+        refused as a cube (log 3075). The
+        CGPS cutout was put at
+        verbinal-qa-74/qa80-cube.fits and
+        opened. identity
+        vos:verbinal-qa-74/qa80-cube.fits
+        in get_cube_view and on its tab.
+        The spectrum qa74-v1.csv: identity
+        vos:verbinal-qa-74/qa74-v1.csv in
+        get_spec_view. list_open_tabs lists
+        FITS and cube tabs, not that
+        spectrum. Each identity is vos:,
+        beside a temporary path. qa74-v1.csv
+        was only opened.
+
+T4 SKIPPED  The person's group.
+T7 SKIPPED  The person's.
+T8 SKIPPED  The person's.
+T-B8 SKIPPED  The person's.
+T-B10 SKIPPED  The person's, a second Mac.
+T-B11 SKIPPED  The person's.
+
+T9  qa80-cube.fits deleted, applied
+        (94C67D38). No other file was made.
+        No node named qa80 or qa79 is in
+        verbinal-qa-74, so the 4-byte qa79
+        file is not there to ask about.
+        qa74-v1.csv, fb11-a and fb11-b stay.
+        The image tab and the storage cube
+        tab are closed. The spectrum is
+        closed. The downloaded CGPS tab
+        stays: the Cube Viewer keeps one.
+
+Session 1 done. T-B1c PASS. T3c PARTIAL,
+80-T-1. T5c PASS.

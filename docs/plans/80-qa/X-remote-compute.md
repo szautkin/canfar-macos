@@ -11,6 +11,9 @@
   deleted only a live one, and an expired session stayed listed as Failed. When only such a one is there,
   `stop_compute` applies at once, with no permission: it holds no work.
 - **Session 1:** X-E1, then X-E2 with the person's yes. **(person):** X-B6.
+- **Run 2026-11-21** (`reports/X-2026-11-21-2102.txt`, `468de60f`): X-E1 PASS (the session was
+  running: the description read), X-E2 PASS (a live stop waited; the person applied it). The
+  stop of an ended session, and X-B6, move to QA 81.
 
 ## Cases
 

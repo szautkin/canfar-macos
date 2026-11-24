@@ -1,0 +1,182 @@
+QA 80, part P — Remote Analysis.
+Session 1. Session began 2026-11-21 21:08 MST.
+Same session 1CE918B1-AFA4-4616-9E42-1660BFA62928.
+start_session was not called again.
+describe_app buildCommit 468de60f, no +.
+serverVersion 1.4.2. connection.since
+2026-11-22T03:38:52Z. Standing rules are in
+S-2026-11-21-2039.txt and were not read again.
+Model: Grok 4.7. Signed in as szautkin.
+Activity bar: "1 assistant".
+No runs in this session. 16293-2422 is
+only read. The stop of verbinal-compute,
+A0A9F789, is still in Pending.
+
+Cases
+-----
+
+P-B2c PASS  Opened
+        ~/Downloads/1941103i.fits, log 3174.
+        rox 39, ESPaDOnS, axis nm, air,
+        369.28–1048.15 nm, 213758 points,
+        choice Normalized. No project was
+        open, so qa80-host was made on this
+        Mac (2CC36557, applied) and the
+        spectrum added. check_analysis and
+        spec_baseline, log 3184, the same
+        words: "None of the windows, 1–2 nm,
+        holds any of rox 39 · Normalized ·
+        2016-06-20's points, which cover
+        369.28–1048.15 nm: fitted through
+        the line, it would be no baseline.
+        Give the windows over its lines."
+        Refused in 0.2 s. No request to
+        CANFAR. list_analysis_runs: no run.
+        list_activity: Idle, no compute task.
+
+P-B4c PASS  300 characters, log 3187:
+        "A project's name is at most 200
+        characters". No such project is
+        listed. 16293-2422 opened from
+        storage, log 3193: 22 runs, rev 89,
+        eight sources. It was not changed.
+        qa80-empty, BBE4FB48, applied, is
+        open on this Mac, sources empty,
+        runs 0. None of 16293-2422's runs.
+
+P-D1 PASS  spec_baseline: rms is "(Residual
+        rms, the spectrum's flux unit, no σ)".
+        spec_line_moments: peakAt is "(Peak
+        at, the spectrum's spectral unit, no
+        σ)"; m0, m1, m2, fwhm and peak are
+        "± σ". spec_stack_epochs: lower is
+        "(From, the spectrum's spectral unit,
+        no σ)", upper "(To, the spectrum's
+        spectral unit, no σ)". Run
+        20261115-002942-0c55, log 3207, line
+        moments: m0, m1, m2, fwhm and peak
+        each have a σ; peakAt is 230.54367
+        GHz with no σ. 16293-2422 still rev
+        89.
+
+P-D2 PASS  That run's call.unit is "GHz".
+        Its band is 230.508–230.557, the
+        same numbers as band.lower and
+        band.upper, unit GHz. The view's
+        spectral unit is GHz. A failed run,
+        20261117-143925-0e60, also has
+        call.unit "GHz", and its exclude
+        windows are written in that unit.
+        The project was only read.
+
+Session 1 done. P-B2c P-B4c P-D1 P-D2
+PASS. No run was started. qa80-host and
+qa80-empty are on this Mac. 16293-2422
+is open and unchanged, rev 89.
+
+Session 2. The person said yes to the
+two runs. The compute stop was applied
+first: state stopped, no session listed.
+
+P-R1 PASS  qa80-project, FCD57E65, on
+        this Mac. rox 39 added,
+        1941103i.fits, axis nm,
+        369.28–1048.15. The view was set
+        to nm. Baseline, exclude 656–657 nm,
+        job DC1FC4EF, run
+        20261122-041441-c80c, finished.
+        Residual rms 1.02569 normalized.
+        Record runs/20261122-041441-c80c/run.json.
+        Product products/20261122-041441-c80c_baseline.ecsv.
+        call.unit nm. Normalize continuum,
+        job ECF8226F, run
+        20261122-041626-85d3, finished.
+        S/N 22.2843. Record
+        runs/20261122-041626-85d3/run.json.
+        Product products/20261122-041626-85d3_normalized.ecsv.
+        list_analysis_runs: those two,
+        both with records. The stopped
+        session was started again by the
+        first run.
+
+P-B7c  In progress. Before removal the
+        source id was
+        7248823A-BA16-4B32-B5E8-8000CA00C5C7,
+        choice hdu0/0 Normalized, facts air,
+        nm, heliocentric. Removed from
+        qa80-project. The bar shows Put It
+        Back. Waiting for the person to
+        press it.
+
+P-B7c PASS  After Put It Back the id is
+        7248823A-BA16-4B32-B5E8-8000CA00C5C7,
+        the same. Choice hdu0/0 Normalized.
+        Facts air, nm, heliocentric, as before.
+
+P9c PASS  Closed, then copied, log 3256,
+        proposal E4BE33A5, applied. The Mac
+        copy stays, and storage is listed
+        too. Verbinal-Analysis/qa80-project
+        holds project.json (2108 bytes),
+        runs/20261122-041441-c80c/run.json,
+        runs/20261122-041626-85d3/run.json,
+        and both products:
+        20261122-041441-c80c_baseline.ecsv
+        (25912065 bytes) and
+        20261122-041626-85d3_normalized.ecsv
+        (25615993 bytes).
+
+P-C1  Storage half. Opened from storage,
+        log 3266: two runs, missing empty,
+        place storage. Both records read,
+        logs 3271 and 3269. The baseline
+        product is open as a source,
+        20261122-041441-c80c_baseline.ecsv,
+        log 3274.
+        The Mac copy is still listed.
+        Removing it waits, log 3264,
+        proposal 47F5210D-F541-4445-8965-844ED02EE548,
+        "Remove the project “qa80-project”
+        from this Mac; it stays in your
+        CANFAR storage". removeFilesOnMac
+        is Ask.
+        The person applied it.
+        get_proposal_state: applied.
+        list_projects log 3281: qa80-project
+        is storage only. The Mac copy is
+        gone. Pending is empty.
+
+P-C1 PASS  The Mac copy went, after it
+        waited. From storage: two runs,
+        missing empty, both records read,
+        and the baseline product opened.
+
+P10c  The two run deletes applied
+        (462CA985, 589676D6). list_analysis_runs:
+        no run. runs/ and products/ are
+        empty. No "Not found", and nothing
+        stayed listed. qa80-empty and
+        qa80-host applied (5F15F6C1,
+        061D63E9) and are not listed.
+        a/b stays. 16293-2422 is still
+        listed and was not opened.
+        The storage project waits,
+        1944FB23-A008-455D-A97F-BF78D333A3E7:
+        "Delete the project “qa80-project”
+        and its 0 runs from your CANFAR
+        storage; the 2 files it refers to
+        stay".
+        The person applied it.
+        get_proposal_state: applied.
+        qa80-project is not listed.
+        Its storage folder is NodeNotFound,
+        log 3312. Pending is empty.
+        16293-2422 is still listed.
+
+P-B10 SKIPPED  The person's.
+
+Session 2 done. P-R1 P-B7c P9c P-C1
+PASS. P10c: the runs and the projects
+made here are gone. a/b stays.
+
+P-B10 SKIPPED  The person's.

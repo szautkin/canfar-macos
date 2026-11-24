@@ -9,6 +9,8 @@
 - QA 79's V is done but for V-B1b, which no session ran, and the person's. V-B3 stays SKIPPED: CADC's SPIRou
   `s` products (`2572988s.fits`) are not read; a reader for them is the person's decision.
 - **Session 1:** V-B1b. **(person):** V7's sheet, V9.
+- **Run 2026-11-21** (`reports/V-2026-11-21-2052.txt`, `468de60f`): V-B1b PASS. V7, V9 move to QA 81;
+  V-B3 stays the person's decision.
 
 ## Cases
 

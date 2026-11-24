@@ -9,6 +9,9 @@
 - QA 79's T ran on `e8deba26`: T1–T3, T6, T-B2–T-B7, T-B9 PASS. T5 PARTIAL (79-T-1), T-B1 FAIL (79-T-3),
   79-T-2 on T3's first try. T4 BLOCKED: no group was known. All three fixed in `c5eeb241`.
 - **Session 1:** T-B1c, T3c, T5c, T9. **(person):** T4 with a group you name, T7, T8, T-B8, T-B10, T-B11.
+- **Run 2026-11-21** (`reports/T-2026-11-21-2053.txt`, `468de60f`): T-B1c, T5c PASS; T9 done (no `qa79`
+  file was left). T3c PARTIAL: 80-T-1, the refusal cut at 200 characters, fixed in `b0756e17`.
+  The person's T4, T7, T8, T-B8, T-B10, T-B11 move to QA 81.
 
 ## What we want to know
 
