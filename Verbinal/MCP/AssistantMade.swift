@@ -42,7 +42,8 @@ enum AssistantMade {
         }
     }
 
-    /// What a removal removes; nil for a change that removes nothing these keys name.
+    /// What a removal removes; nil for a change that removes nothing these
+    /// keys name. Its tools are `ChangeCatalog.removesWhatAnAssistantMade`.
     static func removed(by proposal: PendingProposal, username: String) -> [String]? {
         let payload = fields(proposal.payload)
         let key: String? = switch proposal.toolName {
@@ -59,7 +60,8 @@ enum AssistantMade {
         return key.map { [$0] }
     }
 
-    /// An upload's VOSpace key: what it would write over.
+    /// An upload's VOSpace key: what it would write over. Its tools are
+    /// `ChangeCatalog.uploadsOverAFile`.
     static func uploadTarget(of proposal: PendingProposal, username: String) -> String? {
         let payload = fields(proposal.payload)
         switch proposal.toolName {

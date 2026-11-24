@@ -87,6 +87,35 @@ final class AssistantMadeTests: XCTestCase {
         XCTAssertEqual(unknown, .removeFromStorage, "cannot tell: it may write over a file")
     }
 
+    /// A delete said it waits, and the queries an assistant saved were deleted
+    /// at once, rightly (QA 80, 80-S-1): the description says which.
+    func testADeleteSaysWhenWhatItRemovesIsAnAssistants() {
+        let rule = ChangeCatalog.toolRule("delete_saved_query", permissions: .defaults) ?? ""
+        XCTAssertTrue(rule.contains("The person asks to approve it: it waits in Pending until they do."), rule)
+        XCTAssertTrue(rule.contains("When all it removes is what an assistant made, it is of the kind \"Remove what an assistant made\" "
+                                    + "instead: the person allows that without asking: it applies at once."), rule)
+        let asks = ChangeCatalog.toolRule("delete_vospace_node", permissions: .askForEverything) ?? ""
+        XCTAssertTrue(asks.hasSuffix("instead: the person asks to approve that: it waits in Pending."), asks)
+        let upload = ChangeCatalog.toolRule("upload_file_to_vospace", permissions: .defaults) ?? ""
+        XCTAssertTrue(upload.contains("An upload over a file that is there replaces it: of the kind \"Remove or replace in your CANFAR storage\""),
+                      upload)
+        let save = ChangeCatalog.toolRule("save_query", permissions: .defaults) ?? ""
+        XCTAssertFalse(save.contains("assistant made"), save)
+        let ended = ChangeCatalog.toolRule("delete_session", permissions: .defaults) ?? ""
+        XCTAssertTrue(ended.hasSuffix("A session that has already ended applies at once whatever the setting: it stops no work."), ended)
+    }
+
+    /// The tools named are the ones `removed(by:)` and `uploadTarget(of:)` read, and no others.
+    func testTheToolsWhoseKindDependsOnWhatTheyActOnAreNamed() {
+        let fields = ["id": "X", "imageID": "X", "path": "a/b", "vospacePath": "a/b", "remotePath": "a/b"]
+        for tool in ChangeCatalog.kindByTool.keys {
+            let removes = AssistantMade.removed(by: proposal(tool, fields), username: "qa") != nil
+            XCTAssertEqual(removes, ChangeCatalog.removesWhatAnAssistantMade.contains(tool), tool)
+            let uploads = AssistantMade.uploadTarget(of: proposal(tool, fields), username: "qa") != nil
+            XCTAssertEqual(uploads, ChangeCatalog.uploadsOverAFile.contains(tool), tool)
+        }
+    }
+
     // MARK: - An upload's folder (QA 80, 80-F-1)
 
     private func storage(_ answer: @escaping (URL) -> (Int, String)) -> VOSpaceBrowserService {

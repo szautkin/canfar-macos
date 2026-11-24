@@ -57,6 +57,18 @@ enum ChangeCatalog {
     static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_project",
                                           "export_analysis_run", "export_analysis_table", "delete_analysis_run", "delete_project"]
 
+    /// Tools whose removal, of only what an assistant made, is "Remove what an
+    /// assistant made" (plan 30 A6): the ones `AssistantMade.removed(by:)` reads.
+    static let removesWhatAnAssistantMade: Set<String> = [
+        "delete_saved_query", "delete_workflow", "delete_fits_bookmark", "remove_registry_image",
+        "delete_downloaded_observation", "remove_downloaded_file", "remove_research_file_from_mac",
+        "delete_session", "delete_vospace_node",
+    ]
+
+    /// Uploads, which replace a file that is there: the ones
+    /// `AssistantMade.uploadTarget(of:)` reads.
+    static let uploadsOverAFile: Set<String> = ["upload_text_to_vospace", "upload_to_vospace", "upload_file_to_vospace"]
+
     /// The closing sentence of a proposing tool's description: its kind, and
     /// what the person's setting does with it now. Live, plan 46 L8:
     /// move_research_files said it "applies at once", its tool's kind, while
@@ -65,9 +77,29 @@ enum ChangeCatalog {
         if kindByCall.contains(tool) {
             return "Its kind is what each call does, as said above; whether that applies at once or waits in Pending is the person's setting for that kind. `get_current_view.permissions` gives every kind."
         }
-        let sentence = kind(ofTool: tool).map { AutoApplyPolicy.toolSentence(forChange: $0, permissions: permissions) }
-        guard ["delete_session", "stop_compute"].contains(tool), let sentence else { return sentence }
-        return sentence + " A session that has already ended applies at once whatever the setting: it stops no work."
+        guard var sentence = kind(ofTool: tool).map({ AutoApplyPolicy.toolSentence(forChange: $0, permissions: permissions) }) else {
+            return nil
+        }
+        // What it acts on can change its kind (plan 30 A6). Unsaid, a delete of a
+        // query an assistant saved said it waits, and applied at once (QA 80, 80-S-1).
+        if removesWhatAnAssistantMade.contains(tool) {
+            sentence += " When all it removes is what an assistant made, it is of the kind \"\(ChangeKind.removeAssistantMade.title)\" instead: "
+                + Self.verdict(.removeAssistantMade, permissions: permissions) + "."
+        }
+        if uploadsOverAFile.contains(tool) {
+            sentence += " An upload over a file that is there replaces it: of the kind \"\(ChangeKind.removeFromStorage.title)\" ("
+                + Self.verdict(.removeFromStorage, permissions: permissions) + "), or \"\(ChangeKind.removeAssistantMade.title)\" when an assistant made that file ("
+                + Self.verdict(.removeAssistantMade, permissions: permissions) + ")."
+        }
+        if ["delete_session", "stop_compute"].contains(tool) {
+            sentence += " A session that has already ended applies at once whatever the setting: it stops no work."
+        }
+        return sentence
+    }
+
+    /// What the person's setting does with a kind, in a few words.
+    private static func verdict(_ kind: ChangeKind, permissions: ChangePermissions) -> String {
+        permissions.allows(kind) ? "the person allows that without asking: it applies at once" : "the person asks to approve that: it waits in Pending"
     }
 
     /// This proposal's kind: its tool's — a choice on a sync conflict by
