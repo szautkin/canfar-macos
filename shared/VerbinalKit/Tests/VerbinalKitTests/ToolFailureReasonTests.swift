@@ -9,8 +9,8 @@ import XCTest
 /// any interpolated input.
 final class ToolFailureReasonTests: XCTestCase {
 
-    /// Longer than every clip: backendError keeps 500 (plan 36 2.6, a VizieR
-    /// reason and its ADQL), the others 200 or less.
+    /// Longer than every clip: a refusal in the app's words and a service's
+    /// reason keep 500 (plan 36 2.6, QA 80 80-T-1), the others 200 or less.
     private let huge = String(repeating: "A", count: 1000)
 
     func testDescriptionTruncatesOverlongInput() {
@@ -21,6 +21,7 @@ final class ToolFailureReasonTests: XCTestCase {
             .unsupportedIdScheme(huge),
             .planePublisherIdNotSupported(huge),
             .backendError(huge),
+            .notReadable(huge),
         ]
         for reason in cases {
             let desc = reason.description
@@ -47,6 +48,18 @@ final class ToolFailureReasonTests: XCTestCase {
                     ToolFailureReason.perTurnProposalCapExceeded(limit: 8).auditTag,
                     ToolFailureReason.notImplemented.auditTag] {
             XCTAssertFalse(tag.contains("A"), "auditTag must not contain interpolated input")
+        }
+    }
+
+    /// A refusal's way on comes after the path it names: at 200 characters
+    /// "Copy the file into Downloads…" was cut (QA 80, 80-T-1).
+    func testARefusalWithAPathKeepsItsWayOn() {
+        let path = "/Users/someone/projects/canfar-mac/docs/plans/80-qa/" + String(repeating: "deeper/", count: 10) + "README.md"
+        let words = "Verbinal cannot read '\(path)': it is outside the app sandbox. Only ~/Downloads and folders the person "
+            + "has granted are readable. Copy the file into Downloads, or ask the person to grant its folder in Storage, then retry."
+        XCTAssertGreaterThan(words.count, 300)
+        for reason in [ToolFailureReason.notReadable(words), .invalidArgument(words), .unknownTarget(words)] {
+            XCTAssertTrue(reason.description.hasSuffix("then retry."), reason.description)
         }
     }
 

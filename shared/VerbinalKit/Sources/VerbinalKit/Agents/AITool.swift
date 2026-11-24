@@ -187,10 +187,16 @@ public enum ToolFailureReason: Sendable, Equatable, CustomStringConvertible {
         return String(value.prefix(max)) + "… (truncated)"
     }
 
+    /// A refusal in the app's own words, with what it was given inside it: a
+    /// path, a name. At 200 the way on was what was cut — a note's (75-FIX-9),
+    /// an unreadable file's "Copy the file into Downloads…" (QA 80, 80-T-1) —
+    /// so it is bounded as a service's reason is.
+    public static let wordsMax = 500
+
     public var description: String {
         switch self {
-        case .invalidArgument(let msg): return "invalidArgument: \(Self.clip(msg))"
-        case .unknownTarget(let what): return "unknownTarget: \(Self.clip(what))"
+        case .invalidArgument(let msg): return "invalidArgument: \(Self.clip(msg, max: Self.wordsMax))"
+        case .unknownTarget(let what): return "unknownTarget: \(Self.clip(what, max: Self.wordsMax))"
         case .targetNotResolved(let name):
             return "targetNotResolved: '\(Self.clip(name, max: 120))' did not resolve via NED, SIMBAD or VizieR. Try a different spelling, or pass `ra`+`dec` directly."
         case .unsupportedIdScheme(let id):
@@ -200,13 +206,13 @@ public enum ToolFailureReason: Sendable, Equatable, CustomStringConvertible {
         case .authRequired: return "authRequired"
         case .perTurnProposalCapExceeded(let limit): return "perTurnProposalCapExceeded(\(limit))"
         // A service's reason runs long (VizieR names every unresolved column): 500 (plan 36 2.6).
-        case .backendError(let msg): return "backendError: \(Self.clip(msg, max: 500))"
+        case .backendError(let msg): return "backendError: \(Self.clip(msg, max: Self.wordsMax))"
         case .notImplemented: return "notImplemented"
         case .previewNotFound(let msg): return "previewNotFound: \(Self.clip(msg))"
         case .previewTooLarge(let bytes): return "previewTooLarge: \(bytes) bytes exceeds the max_bytes cap"
         case .upstreamTimeout(let msg): return "upstreamTimeout: \(Self.clip(msg))"
         case .contentTypeMismatch(let msg): return "contentTypeMismatch: \(Self.clip(msg))"
-        case .notReadable(let msg): return "notReadable: \(Self.clip(msg))"
+        case .notReadable(let msg): return "notReadable: \(Self.clip(msg, max: Self.wordsMax))"
         case .observationNotFound(let id, let path):
             if let path, !path.isEmpty {
                 return "observationNotFound: '\(Self.clip(id, max: 80))' (last known path: \(Self.clip(path, max: 120)))"

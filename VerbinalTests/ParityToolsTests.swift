@@ -191,6 +191,27 @@ final class ParityToolsTests: XCTestCase {
         } catch { XCTFail("unexpected: \(error)") }
     }
 
+    /// A file Verbinal cannot read is refused when proposed, the way on whole
+    /// after its path (QA 80, 80-T-1: cut at 200 characters).
+    func testUploadFilePlanRefusesAnUnreadableFileSayingWhatToDo() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("parity-unreadable-\(UUID().uuidString).md")
+        try Data("x".utf8).write(to: temp)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: temp.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: temp.path)
+            try? FileManager.default.removeItem(at: temp)
+        }
+        do {
+            _ = try await UploadFileToVOSpaceTool().plan(.init(localPath: temp.path, remotePath: "verbinal-qa-74/qa80-t3.md"),
+                                                         context: ctx())
+            XCTFail("an unreadable file is refused")
+        } catch let reason as ToolFailureReason {
+            XCTAssertTrue(reason.description.hasPrefix("notReadable: Verbinal cannot read '\(temp.path)'"), reason.description)
+            XCTAssertTrue(reason.description.hasSuffix(
+                "Copy the file into Downloads, or ask the person to grant its folder in Storage, then retry."), reason.description)
+        }
+    }
+
     func testUploadFilePlanAcceptsRealFile() async throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("parity-up-\(UUID().uuidString).bin")
         try Data(repeating: 7, count: 128).write(to: temp)
