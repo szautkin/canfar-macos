@@ -16,6 +16,14 @@ enum HostedContentView {
     /// assistant reads them — once `id` is among them, or after five seconds
     /// without it. The Terms stand accepted, for `test`.
     static func pointTargets(_ state: AppState, waitingFor id: String, in test: XCTestCase) async throws -> Set<String> {
+        let shown = try await elements(state, until: { $0.contains { $0.stable && $0.id == id } }, in: test)
+        return Set(shown.filter(\.stable).map(\.id))
+    }
+
+    /// Everything `ContentView` shows for `state`, as `list_ui_targets` reads
+    /// it — once `enough` says so, or after five seconds.
+    static func elements(_ state: AppState, until enough: ([UIElement]) -> Bool,
+                         in test: XCTestCase) async throws -> [UIElement] {
         try await AXReadable.require()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -25,14 +33,14 @@ enum HostedContentView {
         defer { window.close() }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
-        var ids: Set<String> = []
+        var shown: [UIElement] = []
         for _ in 0..<25 {
             let snapshot = source.snapshot()
             let mine = snapshot.windows.first { $0.number == window.windowNumber }
-            ids = Set((mine.map { snapshot.elements(in: $0.index) } ?? []).filter(\.stable).map(\.id))
-            if ids.contains(id) { break }
+            shown = mine.map { snapshot.elements(in: $0.index) } ?? []
+            if enough(shown) { break }
             try await Task.sleep(for: .milliseconds(200))
         }
-        return ids
+        return shown
     }
 }

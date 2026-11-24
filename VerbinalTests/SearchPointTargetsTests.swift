@@ -36,4 +36,21 @@ final class SearchPointTargetsTests: XCTestCase {
             XCTAssertTrue(targets.contains(id), "\(id) in \(targets.sorted())")
         }
     }
+
+    /// A cell with no value is still a button: it had no name (QA 80, 80-Z-3,
+    /// eight in Proposal ID and P.I. Name). It says its column and that it is empty.
+    func testAnEmptyCellIsNamed() async throws {
+        let state = AppState()
+        state.currentMode = .search
+        state.searchModel.resultsModel.loadResults(headers: ["Collection", "Target Name", "Proposal ID", "P.I. Name"],
+                                                   rows: [["HST", "M31", "", ""], ["CFHT", "M31", "11095", "Abraham"]],
+                                                   query: "SELECT 1", maxRec: 10)
+        state.searchModel.selectedTab = .results
+        let shown = try await HostedContentView.elements(state, until: { $0.contains { $0.name == "Abraham" } }, in: self)
+        let said = shown.map { "\($0.kind) \($0.name ?? "—")" }
+        XCTAssertTrue(shown.contains { $0.kind == .button && $0.name == "Abraham" }, "a cell with a value: its value. \(said)")
+        XCTAssertTrue(shown.contains { $0.kind == .button && $0.name == "Proposal ID: no value" }, "\(said)")
+        XCTAssertTrue(shown.contains { $0.kind == .button && $0.name == "P.I. Name: no value" }, "\(said)")
+        XCTAssertFalse(shown.contains { $0.kind == .button && ($0.name ?? "").isEmpty }, "no button without a name: \(said)")
+    }
 }

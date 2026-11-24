@@ -478,6 +478,9 @@ struct SearchResultsView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // An empty cell is still a button: with no words it had no name
+        // (QA 80, 80-Z-3: eight in Proposal ID and P.I. Name).
+        .accessibilityLabel(formatted.isEmpty ? Text("\(col.label): no value") : Text(formatted))
         .contextMenu {
             if !formatted.isEmpty {
                 Button("Copy “\(formatted)”") { PlatformClipboard.copy(formatted) }

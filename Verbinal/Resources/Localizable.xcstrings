@@ -407,6 +407,16 @@
         }
       }
     },
+    "%@: no value" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : aucune valeur"
+          }
+        }
+      }
+    },
     "%@: the project refers to each file where it is. Start Empty closes them; their files stay." : {
       "localizations" : {
         "fr" : {
