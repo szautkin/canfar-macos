@@ -133,6 +133,69 @@ final class SpecProjectDeleteTests: XCTestCase {
         XCTAssertTrue(why.contains("deleted"), why)
     }
 
+    // MARK: - Starting another project (QA 81)
+
+    private func sources(of name: String, in remote: FakeStorage) async throws -> [String] {
+        let stored = await remote.file(StorageProjectPlace.path(name))
+        let data = try XCTUnwrap(stored, "\(name) in storage")
+        return try SpecProjectFile(data: data).project.sources.map(\.name)
+    }
+
+    /// A storage project made empty while another was open: closing what was
+    /// open settled into a save of the project still open — making one in
+    /// storage takes seconds, longer than a save waits — and wrote it with
+    /// nothing in it. 16293-2422 lost its eight sources so.
+    func testStartingAnEmptyProjectNeverEmptiesTheOneOpen() async throws {
+        let remote = FakeStorage()
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { true })
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let session = RemoteAnalysisModel(workspace: model, projects: store).session
+        _ = await model.open(try spectrumFile("a.csv"))
+        _ = await model.open(try spectrumFile("b.csv"))
+        try await session.createProject(named: "Kept", in: .storage, adding: true)
+        let before = try await sources(of: "Kept", in: remote)
+        XCTAssertEqual(before.sorted(), ["a.csv", "b.csv"])
+
+        await remote.setWriteDelay(.milliseconds(1500))
+        try await session.createProject(named: "Fresh", in: .storage, adding: false)
+        await remote.setWriteDelay(.zero)
+        try await Task.sleep(for: SpecProjectSession.projectSaveDelay * 3)
+        let after = try await sources(of: "Kept", in: remote)
+        XCTAssertEqual(after.sorted(), before.sorted(), "the project that was open keeps its sources")
+        XCTAssertEqual(store.open?.entry.name, "Fresh")
+        let fresh = try await sources(of: "Fresh", in: remote)
+        XCTAssertEqual(fresh, [], "the new one starts empty")
+    }
+
+    /// Made empty, and storage did not take it: what was open is closed, as
+    /// asked, and never saved as the empty screen.
+    func testAProjectNotMadeLeavesTheOneOpenAsItWas() async throws {
+        let remote = FakeStorage()
+        let store = store()
+        store.signedIn(remote: remote, hasStorage: { true })
+        let model = SpecViewerModel(identity: { FileIdentity.key($0) })
+        let session = RemoteAnalysisModel(workspace: model, projects: store).session
+        _ = await model.open(try spectrumFile("a.csv"))
+        try await session.createProject(named: "Kept", in: .storage, adding: true)
+        let before = try await sources(of: "Kept", in: remote)
+
+        await remote.setWriteDelay(.milliseconds(1200))
+        let failing = Task { try await session.createProject(named: "Never", in: .storage, adding: false) }
+        try await Task.sleep(for: .milliseconds(300))
+        await remote.setDown(true)
+        do {
+            try await failing.value
+            XCTFail("storage was down")
+        } catch {}
+        await remote.setDown(false)
+        await remote.setWriteDelay(.zero)
+        try await Task.sleep(for: SpecProjectSession.projectSaveDelay * 3)
+        let after = try await sources(of: "Kept", in: remote)
+        XCTAssertEqual(after, before, "never saved as the empty screen")
+        XCTAssertNil(store.open, "what was open is closed, as asked")
+    }
+
     // MARK: - A file: Delete…, through its owner (D2)
 
     /// Delete… on a file only this Mac has: it names the other projects

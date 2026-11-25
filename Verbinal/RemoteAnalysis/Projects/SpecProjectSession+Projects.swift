@@ -66,6 +66,13 @@ extension SpecProjectSession {
         if let why = SpecProjectStore.problem(with: name) { throw Problem(.refused, why, retry: false) }
         await projects.refresh()
         if let why = await projects.titleTaken(name, in: place) { throw Problem(.refused, why, retry: false) }
+        // Nothing done from here is saved to the project still open. Starting empty closes what is
+        // open, and the close settled into a save of that project; a project made in storage takes
+        // seconds, longer than the save waits, so the save wrote the project still open with
+        // nothing in it — 16293-2422 lost its eight sources (QA 81).
+        loadingProject = true
+        defer { loadingProject = false }
+        let kept = (ids: projectSourceIDs, missing: projectMissing)
         if !adding { closeAll() }
         projectSourceIDs = [:]
         projectMissing = []
@@ -76,7 +83,19 @@ extension SpecProjectSession {
         // would have deleted that run (QA 79, 79-P-2).
         var made = projectSnapshot(of: SpecProject(title: name, created: Date()))
         made.runs = []
-        try await projects.create(made, in: place)
+        do {
+            try await projects.create(made, in: place)
+        } catch {
+            if adding {
+                // Still open, as it was: its sources keep their ids.
+                (projectSourceIDs, projectMissing) = kept
+            } else {
+                // What was open is closed, as asked: never saved as the empty screen.
+                projects.close()
+            }
+            throw error
+        }
+        projectSave?.cancel()
         onProjectChanged?()
         if workspace.isEmpty { tile?.detailPane = .project }
     }

@@ -18,9 +18,12 @@ final class SpecProjectTests: XCTestCase {
     actor FakeStorage: StorageRemote {
         var files: [String: Data] = [:]
         var down = false
+        /// How long a write takes: storage's take seconds.
+        var writeDelay: Duration = .zero
         /// Every path read, in order.
         private(set) var reads: [String] = []
         func setDown(_ value: Bool) { down = value }
+        func setWriteDelay(_ value: Duration) { writeDelay = value }
         func put(_ data: Data, _ path: String) { files[path] = data }
         func file(_ path: String) -> Data? { files[path] }
 
@@ -39,6 +42,8 @@ final class SpecProjectTests: XCTestCase {
             return data
         }
         func write(_ data: Data, to path: String) async throws {
+            // Down when it ends, as a write cut off on the way.
+            if writeDelay > .zero { try await Task.sleep(for: writeDelay) }
             if down { throw URLError(.notConnectedToInternet) }
             files[path] = data
         }
