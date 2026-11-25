@@ -1,0 +1,18 @@
+QA 82 — Part X: Remote Compute
+Date: 2026-11-24 19:57 MST
+Build: d9d0f4bb (clean, later than d413189a; read via describe_app in this session)
+Server: 1.4.2
+Session ID: 2C9822C7-7522-48D0-9843-20F3E1A5F5D1
+Agent / Model: Antigravity / Gemini 4 Neon
+Connected assistants: 1 assistant at session start (re-verified before first case)
+Standing rules: read in T-2026-11-24-1939.txt (same session & build)
+Permissions (get_current_view.permissions):
+  Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+  Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+
+---
+X-E1b  SKIPPED  get_compute_state (token 214) reads state:"running", sessionStatus:"Running", sessionId:"lnhqrku6", runner:"answering", analyses:"ready", uptimeMinutes:4242; list_sessions (token 215) lists verbinal-compute (lnhqrku6) as Running (expires 2026-11-26T04:15:22Z). No failed or expired compute session exists (QA 82 rule 9).
+
+Findings: none.
+Clean-up: nothing created in Part X.
+Part done

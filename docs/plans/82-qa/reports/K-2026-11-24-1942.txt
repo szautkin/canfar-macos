@@ -1,0 +1,21 @@
+QA 82 — Part K: Portal and Image Discovery
+Date: 2026-11-24 19:42 MST
+Build: d9d0f4bb (clean, later than d413189a; read via describe_app in this session)
+Server: 1.4.2
+Session ID: 2C9822C7-7522-48D0-9843-20F3E1A5F5D1
+Agent / Model: Antigravity / Gemini 4 Neon
+Connected assistants: 1 assistant
+Standing rules: read in T-2026-11-24-1939.txt (same session & build)
+Permissions (get_current_view.permissions):
+  Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+  Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+
+---
+K-Z8b  PASS  User picked qa-31-ui (id D2E4A8DF-C0C7-4FE9-8BFA-11D91C6ADBAD). remove_recent_launch returned summary "Remove the launch “qa-31-ui” from Recent Launches on this Mac" and waited in Pending (decision token 35: held for "Remove notes and saved things on this Mac"). After user applied it, only qa-31-ui was removed (10 -> 9 entries in list_recent_launches and Portal Recent Launches card via list_ui_targets, unnamed 0); list_sessions unchanged (verbinal-compute Running). Log action line (token 37) reads "Removed the launch “qa-31-ui” from Recent Launches on this Mac — ..." (one verb).
+K-Z12  PASS  User approved clear_image_cache. Before: list_my_images count 0; Settings > Portal read "Cached 23 hours ago" / "448 images cached for szautkin". clear_image_cache waited in Pending ("Delete the image list kept on this Mac; it is fetched again when needed"); after user applied it, Settings > Portal read "No cache on disk" (Clear Cache disabled). Log action line (token 52) reads "Deleted the image list kept on this Mac; it is fetched again when needed — ..." (one verb). Note: because Portal was already the active tab with images loaded in memory, close_settings + navigate_to(portal) + show_launch_form/close left "No cache on disk"; leaving to Landing and re-entering Portal + show_launch_form/close triggered re-fetch, after which Settings > Portal read "Cached 16 seconds ago" / "450 images cached for szautkin". list_my_images unchanged (count 0).
+K-E2  SKIPPED  list_sessions (token 77) lists only verbinal-compute (lnhqrku6, status Running, expires 2026-11-26T04:15:22Z); no ended (failed/expired/completed) session exists (QA 82 rule 9).
+
+Findings: none.
+Outside the cases: In K-Z12, clearing the image cache while Portal was already the active tab left Portal's in-memory image list populated, so navigate_to(portal) + show_launch_form/close did not repopulate the on-disk cache until navigating away (Landing) and returning to Portal.
+Clean-up: Pending empty; Settings closed.
+Part done

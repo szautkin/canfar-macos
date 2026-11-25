@@ -1,0 +1,25 @@
+QA 82 — Part T: Storage, and the log's words
+Date: 2026-11-24 19:39 MST
+Build: d9d0f4bb (clean, later than d413189a)
+Server: 1.4.2
+Session ID: 2C9822C7-7522-48D0-9843-20F3E1A5F5D1
+Agent / Model: Antigravity / Gemini 4 Neon
+Connected assistants: 1 assistant (verified via list_ui_targets after user closed second assistant)
+Standing rules read (first QA 82 session):
+  - headless_jobs_rules
+  - storage_rules
+  - cds_vizier_queries
+  - verbinal_three_tier_data_model
+  - spectral_line_measurement_pitfalls
+  - canfar_storage_and_network_facts
+Permissions (get_current_view.permissions):
+  Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+  Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+
+---
+T-L1  PASS  vospace_mkdir (token 21), upload_text_to_vospace (token 24), delete_vospace_node recursive=true (token 27) all applied at once under Auto-apply (removeAssistantMade allowed). get_session_log(only:"actions") lines each start with one verb: (20) "Created VOSpace folder: verbinal-qa-74/qa82-l — ...", (23) "Uploaded 1-byte text to VOSpace: verbinal-qa-74/qa82-l/a.txt — ...", (26) "Deleted from VOSpace, with all it holds: verbinal-qa-74/qa82-l/ (up to 100 nodes) — ...". Decision (token 25) summary reads "Delete from VOSpace, with all it holds: verbinal-qa-74/qa82-l/ (up to 100 nodes)" with "with all it holds" and the 100-node cap.
+T9  PASS  list_vospace_path("verbinal-qa-74") (token 31) confirms verbinal-qa-74/qa82-l is gone; qa74-v1.csv, fb11-a/, and fb11-b/ remain intact. Pending is empty.
+
+Findings: none.
+Clean-up: verbinal-qa-74/qa82-l and a.txt created and removed; Pending empty.
+Part done

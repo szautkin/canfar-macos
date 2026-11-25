@@ -10,6 +10,10 @@ session of 10 minutes. **Allocation:** none. **The person:** a row for K-Z8b, a 
   `remove_recent_launch` (K-Z8b, no row chosen) and `clear_image_cache` (K-Z12, no yes). K-E2 waits for a
   session that has ended.
 - **Session 1:** K-Z8b, K-Z12, then K-E2 if a session has ended.
+- **Run 2026-11-24** (`reports/K-2026-11-24-1942.txt`, `d9d0f4bb`): K-Z8b, K-Z12 PASS, both applied by the
+  person. K-E2 SKIPPED: no session had ended. Noted, not a bug: the cache on disk is fetched again when the
+  Portal is next opened, as the manual says; while the Portal stays open, the launch form uses the list it
+  has, so the plan's "navigate_to portal" while on the Portal did not fetch it.
 
 ## Cases
 

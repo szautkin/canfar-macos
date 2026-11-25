@@ -34,6 +34,13 @@ QA 80's fixes passed, and verbinal_analysis 1.6.0 was seen working. It found:
 | P | [Remote Analysis](./P-remote-analysis.md) | 2 × 30 min | the yes for P-R1 | none |
 | — | [The person's cases](./persons-cases.md) | yours | S, F, C, V, T, W, K, X, P, A, R, Z, G | as each says |
 
+## Run, 2026-11-24
+
+Every agent part ran on `d9d0f4bb`: every case PASS but those waiting for a session that has ended (K-E2,
+X-E1b), SKIPPED. No finding. 16293-2422 has 4 of its 8 sources back; the other four are named in
+[P's Status](./P-remote-analysis.md). Left: those four (the person's call), K-E2 and X-E1b when a session
+has ended, and [the person's cases](./persons-cases.md).
+
 ## Where each part starts
 
 | Part | Starts at | Then |

@@ -14,6 +14,12 @@ nothing is run. **The person:** the yes for P-R1, which changes their project 16
   naming the sources it ran on.
 - 81-Z-1: Remote Analysis's refusals named Spec Viewer's tools; fixed in `9cc06caa`.
 - **Session 1:** P-RACEc, P-U1a, P-Z1c. **Session 2:** P-R1, with the person's yes.
+- **Run 2026-11-24** (`reports/P-2026-11-24-1948.txt`, `d9d0f4bb`): P-RACEc, P-U1a (6 cautions folded),
+  P-Z1c, P-R1 PASS. P-R1 put back 4 sources — the 3 spectra and the one product its runs name — at
+  rev 93. **Not yet back:** the session logs of QA 80 and of 2026-11-22 show every opening of
+  16293-2422 fetched four products as sources; three are not back — the baseline products of runs
+  `20261114-184828-0fe6`, `20261117-143833-3c51` and `20261117-144412-c726` — and one spectrum, most
+  likely `1573200i` as hdu0/1, which its runs also used. The person's call.
 
 ## What we want to know
 

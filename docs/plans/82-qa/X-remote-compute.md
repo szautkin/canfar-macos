@@ -10,6 +10,8 @@ none. **The person:** X-B6, in [the person's cases](./persons-cases.md).
   has seen: `stop_compute` of a compute session that has ended, applied at once.
 - **Run only when** `get_compute_state` reads failed, or `list_sessions` lists `verbinal-compute` as Failed
   or expired. Else write SKIPPED with the state read (rule 9).
+- **Run 2026-11-24** (`reports/X-2026-11-24-1957.txt`, `d9d0f4bb`): X-E1b SKIPPED, the compute session
+  running. Still waiting for an ended one.
 
 ## Cases
 

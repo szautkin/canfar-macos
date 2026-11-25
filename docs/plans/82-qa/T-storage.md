@@ -11,6 +11,7 @@ one session of 10 minutes. **Allocation:** none.
   tools did so ("Made Create VOSpace folder…", "Deleted Terminate session…"). The log now takes the verb
   a summary starts with (`d413189a`).
 - **Session 1:** T-L1, T9.
+- **Run 2026-11-24** (`reports/T-2026-11-24-1939.txt`, `d9d0f4bb`): T-L1, T9 PASS — each change line one verb.
 
 ## Cases
 
