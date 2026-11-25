@@ -190,21 +190,23 @@ final class AppState {
     /// lproj to load for string-catalog lookups. SwiftUI `Text` literals
     /// pick up the new language only after the next launch — live locale
     /// switching isn't supported on macOS for string resolution.
-    ///
-    /// Swift property observers don't fire when a class assigns to the
-    /// property inside its own initializer (before super.init), so the
-    /// load in `init()` safely bypasses the restart-required bookkeeping.
     var preferredLocaleIdentifier: String = "system" {
         didSet {
             guard preferredLocaleIdentifier != oldValue else { return }
             writePreferenceToDisk()
-            languageChangePendingRelaunch = true
         }
     }
 
-    /// True when the user has changed the language since launch but hasn't
-    /// relaunched yet. Drives the restart banner in the Settings General tab.
-    private(set) var languageChangePendingRelaunch: Bool = false
+    /// The language this launch reads its strings in: the one saved when it
+    /// started.
+    @ObservationIgnored private var launchedLocaleIdentifier = "system"
+
+    /// True when the language chosen is not the one this launch reads, so a
+    /// relaunch is needed. Drives the restart banner in the Settings General
+    /// tab. It was a flag set by the preference's didSet, which fires in
+    /// `init` too for an @Observable class: every launch in French said
+    /// "Restart required" (QA 82). Chosen back, it needs no restart.
+    var languageChangePendingRelaunch: Bool { preferredLocaleIdentifier != launchedLocaleIdentifier }
 
     /// Effective locale for date/number/currency formatting. Does NOT change
     /// which lproj Bundle.main reads from; that's driven by AppleLanguages
@@ -300,10 +302,9 @@ final class AppState {
         MXMetricManager.shared.add(MetricKitSubscriber.shared)
         #endif
 
-        // Restore saved language preference. didSet does NOT fire for this
-        // assignment (Swift rule: property observers skipped inside the
-        // declaring class's own init), so no spurious "restart required".
+        // Restore saved language preference: the one this launch reads.
         if let stored = UserDefaults.standard.string(forKey: Self.preferredLocaleKey) {
+            launchedLocaleIdentifier = stored
             self.preferredLocaleIdentifier = stored
         }
 
