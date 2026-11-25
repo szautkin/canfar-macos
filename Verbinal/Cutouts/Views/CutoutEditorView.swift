@@ -81,6 +81,9 @@ struct CutoutEditorView: View {
         }
     }
 
+    /// The images list's height: every row up to eight, then eight and the rest scrolled.
+    static func imagesHeight(_ count: Int) -> CGFloat { CGFloat(min(count, 8)) * 22 }
+
     private var sketchRegion: SkyRegion? {
         if case .success(let spec) = model.spec { return spec.region }
         return nil
@@ -108,11 +111,19 @@ struct CutoutEditorView: View {
             if model.imageNames.count > 1 {
                 LabeledContent("Images") {
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(model.imageNames, id: \.self) { name in
-                            Toggle(name, isOn: Binding(
-                                get: { model.chosenImages.contains(name) },
-                                set: { if $0 { model.chosenImages.insert(name) } else { model.chosenImages.remove(name) } }))
+                        // A mosaic's 36 CCDs pushed Cancel and Download Cutout off the screen (QA 82,
+                        // 82-H-3): past a few, the list scrolls in its own height.
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(model.imageNames, id: \.self) { name in
+                                    Toggle(name, isOn: Binding(
+                                        get: { model.chosenImages.contains(name) },
+                                        set: { if $0 { model.chosenImages.insert(name) } else { model.chosenImages.remove(name) } }))
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .frame(height: Self.imagesHeight(model.imageNames.count))
                         Text("None ticked: every image the region falls on")
                             .font(.caption2).foregroundStyle(.secondary)
                     }

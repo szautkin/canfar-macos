@@ -6,6 +6,7 @@
 
 import XCTest
 import CoreGraphics
+import SwiftUI
 import VerbinalKit
 @testable import Verbinal
 
@@ -30,6 +31,27 @@ final class CutoutEditorTests: XCTestCase {
             sources: { ([], []) }, hints: hints, initial: initial)
         model.present(sources: sources ?? [source()], problems: [])
         return model
+    }
+
+    /// A mosaic's 36 CCDs made the sheet taller than the screen, Cancel and
+    /// Download Cutout out of reach (QA 82, 82-H-3): the list scrolls, and
+    /// the sheet keeps the height it has with eight.
+    func testAMosaicsImagesScrollAndTheSheetFits() {
+        func sheetHeight(images count: Int) -> CGFloat {
+            let images = (0..<count).map { String(format: "ccd%02d,%d", $0, $0) }
+            let file = LocalCutoutFile(artifactID: "cadc:CFHT/745234p.fits.fz",
+                                       footprint: .box(ra: 10.68, dec: 41.27, width: 1, height: 1),
+                                       boundingCircle: .circle(ra: 10.68, dec: 41.27, radius: 0.71), images: images)
+            let source = LocalCutoutSource(url: URL(fileURLWithPath: "/tmp/745234p.fits.fz"), localFile: file,
+                                           fitsFile: nil, wholeFileBytes: 1_000_000, unavailable: nil)
+            let model = editor(hints: CutoutHints(ra: 10.68, dec: 41.27, radius: 0.02), sources: [source])
+            XCTAssertEqual(model.imageNames.count, count)
+            return NSHostingView(rootView: CutoutEditorView(model: model, download: { _ in })).fittingSize.height
+        }
+        let eight = sheetHeight(images: 8)
+        let mosaic = sheetHeight(images: 36)
+        XCTAssertEqual(mosaic, eight, accuracy: 1, "the list scrolls; the sheet keeps its height")
+        XCTAssertLessThan(mosaic, 700, "its buttons in reach on a laptop's screen")
     }
 
     func testItOpensOnTheSearchesTargetAndChecksAsYouType() throws {
