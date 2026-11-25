@@ -20,6 +20,10 @@ nothing is run. **The person:** the yes for P-R1, which changes their project 16
   16293-2422 fetched four products as sources; three are not back — the baseline products of runs
   `20261114-184828-0fe6`, `20261117-143833-3c51` and `20261117-144412-c726` — and one spectrum, most
   likely `1573200i` as hdu0/1, which its runs also used. The person's call.
+- **Session H** (`reports/H-2026-11-24-2013.txt`): the three baseline products are back (rev 96, 7 sources).
+  `1573200i` as hdu0/1 was refused — a project holds a file once — so the eighth was not it. Handout 72's
+  report names the eight: the eighth is `Betelgeuse_-150-150kms-20261113-073016.ecsv`, a velocity cut in
+  `~/Downloads`. Its `add_to_project` `path` is the person's to say yes to.
 
 ## What we want to know
 

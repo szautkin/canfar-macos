@@ -1,0 +1,55 @@
+QA 82 — Session H: Clean-up and the person's cases
+Date: 2026-11-24 20:13 MST
+Build: d9d0f4bb (clean, later than d413189a; read via describe_app)
+Server: 1.4.2
+Session ID: 2C9822C7-7522-48D0-9843-20F3E1A5F5D1 (continuing existing allowed session)
+Agent / Model: Antigravity / Gemini 4 Neon
+Connected assistants: 1 assistant (re-verified via list_ui_targets after user closed second assistant)
+Standing rules: read in T-2026-11-24-1939.txt (same session & build)
+Permissions (get_current_view.permissions):
+  Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+  Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+
+---
+Step 1 (Start)  DONE  describe_app confirmed buildCommit d9d0f4bb, serverVersion 1.4.2; session 2C9822C7 active; activity.assistants verified as "1 assistant" after closing second assistant.
+Step 2 (Pending)  DONE  list_pending_proposals returned []; list_projects (token 254) confirmed qa82-fresh, qa82-keep, and qa82-u1a are all applied and gone.
+Step 3 (16293-2422)  PARTIAL  Opened 16293-2422 (storage, rev 93, 4 sources, token 227). Added baseline products (table / Subtracted) of 20261114-184828-0fe6 (token 230), 20261117-143833-3c51 (token 235), and 20261117-144412-c726 (token 240). Opened 1573200i-2026-09-21T015137Z.fits in Spec Viewer with choice hdu0/1 (Research identity preserved, token 243); add_to_project(source) refused (token 244): "invalidArgument: 1573200i-2026-09-21T015137Z.fits is in the project “16293-2422” already." Did not add anything else in its place. list_projects (token 254) + get_analysis_view confirm 7 sources (each once), missing [], 22 runs, rev 96, status saved, nothing else changed.
+Step 4 (K-E2)  SKIPPED  list_sessions (token 255) lists only verbinal-compute (lnhqrku6, status Running, expires 2026-11-26T04:15:22Z); no ended session.
+Step 4 (X-E1b)  SKIPPED  get_compute_state (token 256) reads state:"running", sessionStatus:"Running", runner:"answering", uptimeMinutes:4258; no failed or expired compute session.
+Step 5 (Z6b)  PASS  User searched ~/Downloads/Verbinal session log 2026-11-24 1821.txt and confirmed their CADC password is not in it. Settings > AI Agent > Recent Activity (verified both via list_ui_targets and user screenshot) shows only tool name, kind ("data"), client, and duration — no call arguments ("Hashes and outcomes only — call arguments are never logged.").
+G5  PARTIAL  Sign out locked all 4 account tiles (Portal, Remote Compute, Storage, Remote Analysis showed "Sign in to access this feature"; header "Logged out"; get_auth_state isAuthenticated:false) while the other 8 tiles stayed open. Sign in with Remember me OFF unlocked all tiles and opened Storage (207 items, get_auth_state isAuthenticated:true, username szautkin). Expiry half could not be triggered: signing out on the CADC website did not invalidate Verbinal's independent session token (CADC auth flow, not an app failure).
+G6  FAIL  Swept all 12 main screens (Home, Portail, Calcul à distance, Stockage, Analyse à distance, Rechercher, Recherche, Visionneuse FITS, Visionneuse Cube, Visionneuse Spec, Flux de travail, Guide IA) and all 9 Settings sections (Général, Portail, Agent IA, Découverte d'images, Calcul IA, Stockage, Clients MCP, Points d'accès, À propos) in French via list_ui_targets(kind:"all"). French decimals work cleanly (162,52 Go, 81,3 %, 200,00 Go, 80,8 Mo, 7,5 Mo, 9,4 Mo, 11,2 Mo) and unnamed:0 everywhere, but numerous untranslated English strings remain (finding 82-H-1) and two Settings panes triggered slowRead (finding 82-H-2).
+
+Finding 82-H-1 (S4): Untranslated English strings in French locale (case G6; oracle: QA 76 rule "English on a French Mac" / G6 PASS "All in French"). Observed every time across screens after Language > Français + Restart Now:
+  - Portail: image filter pills "Default 2", "Popular 3", "Desktop 2", "Contributed 83", "Headless 171" (beside French "Ajoutées 0"); tooltips "Manifest cached" and "Not yet inspected".
+  - Rechercher: tab segment "Results" (between "Rechercher" and "ADQL"); Data Train column header "Filtrer" (verb) and tooltip "Actualiser le data train depuis le CADC".
+  - Stockage: root breadcrumb button "Home".
+  - Recherche: disclosure label "CFHT, 34 éléments, expanded".
+  - Guide IA: counters "284 tools", "2 overridden", "18 categories" and all category tiles ("Foundational, 13 tools", "Search & Archive, 38 tools", "Storage (VOSpace), 20 tools, has overrides", etc.).
+  - Réglages > Portail: all 3 section footers in English ("These selections are automatically applied…", "Optional. When set, the launch form starts…", "Cached container image metadata…").
+  - Réglages > Agent IA: 4 section footers in English ("When enabled, MCP-compatible AI clients…", "Follow agent activity jumps…", "View live activity in Console.app…", "Persistent breadcrumb of agent applies…"), plus "Succeeded"/"data" in Activité récente.
+  - Réglages > Découverte d'images: "299 entries" and footer "Per-image package manifests learned by running small probe jobs…".
+  - Réglages > Calcul IA: footer "These credentials are stored separately from the Image Discovery tab's…".
+  - Réglages > Stockage: conflict titles "Historique des tâches en lot: the batch job …" and "1 éléments".
+  - Réglages > Clients MCP: entire Diagnostic section in English ("MCP server enabled", "External AI agents are allowed.", "Listener running", "The socket server is up.", "Listener health", "No listener errors.", "App Group container", "Socket published", "Sidecar published", "Leftover sockets", "Tools registered", "Claude Desktop installed", "Claude config registered", "Update Config", "Points elsewhere…").
+  - Réglages > Points d'accès: section headers ("Authentication", "Science Platform", "Archive & Data"), field labels ("IVOA registry (reg)", "Login (CADC AC)", "Account (Science Platform AC)", "Science Platform (Skaha)", "Storage (VOSpace nodes)", "Archive (TAP / DataLink)", "External web (browser)"), badges ("Default", "Resolved"), and all 3 section footers in English.
+
+Finding 82-H-2 (S3): slowRead reported by list_ui_targets on Settings > Calcul IA and Settings > Stockage (case G6; oracle: QA 76 rule 11 "An answer with slowRead is a finding: copy it whole").
+  - settings.aiCompute (list_ui_targets kind:"all", includeScrolled:true, limit:500): "slowRead":"Reading the screen took 1.2 s, over 858 elements."
+  - settings.storage (list_ui_targets kind:"all", includeScrolled:true, limit:500): "slowRead":"Reading the screen took 1.2 s, over 860 elements."
+  Frequency: observed once on each pane in this sweep (every time read with includeScrolled:true).
+
+Finding 82-H-3 (S2): Cutout Editor sheet overflows screen height with no scroll view on multi-extension FITS files (e.g. 36-CCD MegaPrime 745234p.fits.fz), clipping action buttons off-screen (discovered during G-B6; oracle: QA 76 rule "clipped or overlapping" / G4 "sheets fit").
+  - Steps: show_cutout_editor(publisherId:"ivo://cadc.nrc.ca/CFHT?745234/745234p", cutBy:"local") (token 330).
+  - Observed: All 36 CCD checkboxes (ccd00,0..ccd35,35) render in a non-scrollable vertical stack reaching y=838; summary lines land at y=863 and y=880; the bottom Cancel / Download Cutout buttons are pushed completely off-screen below the Dock and do not even appear in list_ui_targets(includeScrolled:true). Confirmed by user screenshot.
+  - Frequency: every time on 36-extension MegaPrime files.
+G-B6  PASS  In French locale: (1) Search Rayon "0,5" with target M31 parsed as 0.5° (get_search_form searchRadius:0.5, ADQL CIRCLE('ICRS', 10.68479292, 41.269065, 0.5)) and ran cleanly; (2) Launch Session (Avancé, Fixe) Cœurs CPU is a stepper+slider (no free-text field); (3) Cutout Editor (C130512_0053_SCI.fits, token 333) Rayon (′) "0,5" parsed as 0.5′ and updated preview/summary to "r 30″ @ 211.23598°, +54.43530°" / "Environ 23 ko sur 16,8 Mo". (Testing multi-extension MegaPrime 745234p.fits.fz first uncovered finding 82-H-3.)
+
+Outside the cases / Person's notes:
+- Person's design note (during G-B6): The intended design is that an agent should be able to 100% control any UI component as a user (including typing into modal text fields and pressing buttons on modals and other UI components), exempting only certain Settings (e.g. security/auth/permissions settings that stay user-only). Currently, open_ui/select_ui/close_ui cannot type into text fields or press arbitrary action buttons, and show_cutout_editor only accepts JSON numbers rather than raw UI field input.
+- Réglages > Général still displayed the "Redémarrage requis" / "Redémarrer maintenant" banner even after restarting Verbinal into French.
+- During the French sweep, Diagnostics in Settings > Agent IA showed "3 actifs" while Connected Assistants listed 2 rows and activity.assistants read "2 assistants".
+- G5 follow-up note: When Verbinal restarted into French after the Remember-me-OFF sign-in, the sign-in sheet appeared with the exact localized session-ended message ("Votre session CADC a pris fin. Connectez-vous pour continuer."); signing in with Remember me ON persisted across the subsequent restart back to English.
+
+Clean-up: Language restored to English and restarted (verified signed in as szautkin on Home, unnamed 0); Pending empty; nothing created in verbinal-qa-74/ during Session H.
+Stopped at G-B1: reached the ~40-call session cap after completing Steps 1–5, G5, G6, G-B6, and restoring English.

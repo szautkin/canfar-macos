@@ -8,6 +8,15 @@ Every case here waited in QA 80 and QA 81 for you, or needs your hands, your wor
 They are QA 80's own rows, unchanged but for names: what you make is `qa82-…`. Nothing here is urgent but G5, G6,
 G-B1 and G-B6, the Mac app's first.
 
+
+## Status, 2026-11-24
+
+- **Session H** (`reports/H-2026-11-24-2013.txt`, `d9d0f4bb`), the agent guiding the person: Z6b PASS; G5
+  PARTIAL (locks and unlocks; the expiry could not be brought about); G6 FAIL — English on a French Mac,
+  82-H-1, fixed `18b23faa`; G-B6 PASS ("0,5" read as one half). Found on the way: 82-H-2, slowRead at
+  1.2 s (`4aab686b`); 82-H-3, the cutout editor past the screen on a 36-CCD file (`1b0c3f41`); "Restart
+  required" after a restart (`e24869ea`); "3 actifs" against "2 assistants" (`4cc42ade`). Stopped at G-B1.
+
 ## Your decisions, not cases
 
 - **16293-2422's sources.** It lost them on 2026-11-22 (fixed in `7cd97afb`). P-R1 lists what its runs ran

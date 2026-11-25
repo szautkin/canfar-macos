@@ -41,6 +41,11 @@ X-E1b), SKIPPED. No finding. 16293-2422 has 4 of its 8 sources back; the other f
 [P's Status](./P-remote-analysis.md). Left: those four (the person's call), K-E2 and X-E1b when a session
 has ended, and [the person's cases](./persons-cases.md).
 
+**Session H, the same day:** the clean-up and the person's cases, the agent guiding — see
+[the person's cases](./persons-cases.md). 16293-2422 has 7 of 8 sources; the eighth is named in
+[P's Status](./P-remote-analysis.md). Its findings are fixed in `1b0c3f41`…`4aab686b`; their checks, and
+the person's cases from G-B1, are [QA 83](../83-qa/README.md).
+
 ## Where each part starts
 
 | Part | Starts at | Then |
