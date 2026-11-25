@@ -153,7 +153,7 @@ extension AppState {
         if let band = args.band {
             guard descriptor.inputs.band == .optional else {
                 throw ToolFailureReason.invalidArgument(descriptor.inputs.band == .required
-                    ? "\(descriptor.id) always runs on the band selected (set_spec_view band)."
+                    ? "\(descriptor.id) always runs on the band selected (set_analysis_view band)."
                     : "\(descriptor.id) takes no band.")
             }
             guard ["whole", "selected"].contains(band) else { throw ToolFailureReason.invalidArgument("band is whole or selected") }
@@ -162,7 +162,7 @@ extension AppState {
         if let keys = args.sources {
             let inputs = descriptor.inputs
             guard !(inputs.data == .spectrum && inputs.count.upperBound == 1) else {
-                throw ToolFailureReason.invalidArgument("\(descriptor.id) runs on the spectrum selected: set_spec_view source selects it.")
+                throw ToolFailureReason.invalidArgument("\(descriptor.id) runs on the spectrum selected: set_analysis_view source selects it.")
             }
             let open = AppState.openSources(of: inputs.data, in: viewer)
             var ids: [UUID] = []

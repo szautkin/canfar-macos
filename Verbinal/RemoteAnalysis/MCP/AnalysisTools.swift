@@ -68,7 +68,7 @@ struct AnalysisTool: JSONWriteTool {
         let inputs = descriptor.inputs
         if inputs.data == .spectrum, inputs.count.upperBound == 1 {
             common["source"] = .object(["type": .string("string"),
-                                        "description": .string("The spectrum: its id from get_spec_view's sources. Without it, the one selected.")])
+                                        "description": .string("The spectrum: its id from get_analysis_view's sources. Without it, the one selected.")])
         } else {
             let count = inputs.count
             let takes = count.lowerBound == count.upperBound ? "\(count.lowerBound)" : "\(count.lowerBound) to \(count.upperBound)"

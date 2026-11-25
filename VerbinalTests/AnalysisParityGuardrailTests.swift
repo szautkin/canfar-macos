@@ -299,6 +299,23 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         let noBand = try await call(state, SetAnalysisFormTool.name, ["analysis": .string(SpectrumAnalyses.fitLineProfile.id),
                                                                            "band": .string("whole")])
         XCTAssertFalse(noBand.ok, "a fit always runs on the band selected")
+        // Remote Analysis's own tool, never Spec Viewer's: set_spec_view changes another screen (QA 81, 81-Z-1).
+        XCTAssertTrue(noBand.text.contains("(set_analysis_view band)"), noBand.text)
+        XCTAssertFalse(noBand.text.contains("set_spec_view"), noBand.text)
+        let oneSource = try await call(state, SetAnalysisFormTool.name, ["analysis": .string(baseline.id),
+                                                                              "sources": .array([.string("a.csv")])])
+        XCTAssertTrue(oneSource.text.contains("set_analysis_view source selects it"), oneSource.text)
+    }
+
+    /// An analysis of one spectrum names where its `source` id is read: Remote
+    /// Analysis's view, not Spec Viewer's (QA 81, 81-Z-1).
+    func testAnAnalysisSaysWhereItsSourceIdIsRead() throws {
+        let common = AnalysisTool.common(for: SpectrumAnalyses.baseline)
+        guard case .object(let source)? = common["source"], case .string(let said)? = source["description"] else {
+            return XCTFail("no source: \(common.keys.sorted())")
+        }
+        XCTAssertTrue(said.contains("get_analysis_view"), said)
+        XCTAssertFalse(said.contains("get_spec_view"), said)
     }
 
     /// The sources of an analysis of several are ticked as the person ticks them.
