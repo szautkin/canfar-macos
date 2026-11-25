@@ -21,6 +21,10 @@
     assistant does), 80-Z-2 (Addons opens the App Store), 80-Z-5 (Reveal in Finder), 80-Z-6 (View on CADC),
     80-Z-10 (the GitHub link, Show in Finder). The same for Settings ▸ AI Agent ▸ Activity History ▸ Clear.
 - **Session 1:** Z1b. **Session 2:** Z2, Z3. **Session 3:** Z6, Z7.
+- **Run 2026-11-24** (`reports/Z-2026-11-24-1810.txt`, `…-1815.txt`, `4a6a2ebe`): Z1b PASS (Settings ▸
+  MCP Clients answers; no control without a tool or a row; `unnamed` 0 everywhere), Z3, Z7 PASS,
+  Z6 PASS for the assistant's half (the person's search of the exported log is left), Z2
+  PARTIAL: 81-Z-1, Remote Analysis naming Spec Viewer's set_spec_view, fixed `9cc06caa`.
 
 ## What we want to know
 

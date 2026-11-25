@@ -10,6 +10,7 @@
   the FITS Viewer said only "Open a FITS file to view astronomical images." and offered no recent file,
   while the parity matrix says its empty screen does (`be49b0c5`).
 - **Session 1:** F-Z9c.
+- **Run 2026-11-24** (`reports/F-2026-11-24-1740.txt`, `4a6a2ebe`): F-Z9c PASS.
 
 ## Cases
 

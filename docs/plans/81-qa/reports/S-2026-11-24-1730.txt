@@ -1,0 +1,39 @@
+QA 81 · S — Search
+Started: 2026-11-24 17:30 MST (2026-11-25T00:30Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Assistants check: activity.assistants showed "2 assistants" (second is idle cursor-vscode 1.0.0 with no session/calls); paused and notified user per rule 2; user instructed "keep working".
+
+Permissions (get_current_view.permissions, autoApplyEnabled: true):
+- notesAndSaved: allowed
+- filesOnMac: allowed
+- addToStorage: allowed
+- allocationSessions: allowed
+- allocationBatch: allowed
+- sharing: ask me
+- settings: ask me
+- standingInstruction: ask me (not settable)
+- removeAssistantMade: allowed
+- removeNotesAndSaved: ask me
+- removeFilesOnMac: ask me
+- removeFromStorage: ask me
+- stopWork: ask me
+- everythingAtOnce: ask me
+
+=== Cases ===
+S-B9c  PASS  man delete_saved_query names both kinds and current settings ("Remove notes and saved things on this Mac" -> waits in Pending; "When all it removes is what an assistant made, it is of the kind \"Remove what an assistant made\" instead: the person allows that without asking: it applies at once."); save_query qa81-s1 (id 9E7528B1-8290-4118-9EE0-42181E9A0B31) and delete_saved_query applied at once; get_session_log token 2039 confirms rule "the person allows \"Remove what an assistant made\"".
+S-Z3c  PASS  set_search_form M31 (searchRadius 0.01, execute: true) returned 30,000 results (logToken 2044); select_search_tab results; list_ui_targets (487 targets, next: None) reports unnamed: 0. Cross-checked against get_search_results (50 rows): row 0 has empty Proposal ID and P.I. Name, appearing as buttons "Proposal ID: no value" and "P.I. Name: no value"; populated cells appear as buttons named by their values (e.g., "M12BU26", "Walter Gear", 68 matched buttons).
+
+=== Findings ===
+None.
+
+=== Clean-up ===
+- Saved query qa81-s1 (id 9E7528B1-8290-4118-9EE0-42181E9A0B31) created and deleted in S-B9c.
+- Search form reset with reset_search_form (applied: true).
+- Note: set_search_form with execute: true auto-added an M31 recent search entry (expected by set_search_form's design).
+- Pending proposals: empty.
+
+Part done

@@ -1,0 +1,22 @@
+QA 81 · X — Remote Compute
+Started: 2026-11-24 17:59 MST (2026-11-25T00:59Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Assistants check: activity.assistants showed "2 assistants" (idle cursor-vscode 1.0.0 with no session/calls; user instructed to keep working).
+
+Permissions (get_current_view.permissions, autoApplyEnabled: true):
+- stopWork: ask me (all others unchanged from K-2026-11-24-1745.txt)
+
+=== Cases ===
+X-E1b  SKIPPED  get_compute_state returned state: "running", sessionId: "lnhqrku6", sessionStatus: "Running", uptimeMinutes: 4124, runner: "answering", analyses: "ready" (logToken 2096); list_sessions likewise lists verbinal-compute as Running (expires 2026-11-26T04:15:22Z). No failed or expired compute session present (rule 9).
+
+=== Findings ===
+None.
+
+=== Clean-up ===
+None needed (read-only). Pending proposals: empty.
+
+Part done

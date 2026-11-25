@@ -1,0 +1,53 @@
+QA 81 · T — Storage
+Started: 2026-11-24 07:48 MST (2026-11-24T14:48:24Z)
+Build: 4a6a2ebe (clean, no +)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6
+Model: Gemini 4 Neon (Antigravity)
+Assistants check: initially "2 assistants"; paused per rule 2; re-checked "1 assistant" (unnamed: 0).
+
+Standing rules read (first QA 81 session):
+- headless_jobs_rules
+- storage_rules
+- cds_vizier_queries
+- verbinal_three_tier_data_model
+- spectral_line_measurement_pitfalls
+- canfar_storage_and_network_facts
+
+Permissions (get_current_view.permissions, autoApplyEnabled: true):
+- notesAndSaved (Notes and saved things on this Mac): allowed
+- filesOnMac (Files saved on this Mac): allowed
+- addToStorage (Add to your CANFAR storage): allowed
+- allocationSessions (Use your CANFAR allocation: sessions and compute): allowed
+- allocationBatch (Use your CANFAR allocation: batch jobs and image probes): allowed
+- sharing (Sharing: who may read or write your files): ask me
+- settings (Verbinal's settings): ask me
+- standingInstruction (What every assistant is told): ask me (not settable)
+- removeAssistantMade (Remove what an assistant made, destructive): allowed
+- removeNotesAndSaved (Remove notes and saved things on this Mac, destructive): ask me
+- removeFilesOnMac (Remove files on this Mac, destructive): ask me
+- removeFromStorage (Remove or replace in your CANFAR storage, destructive): ask me
+- stopWork (Stop running work on CANFAR, destructive): ask me
+- everythingAtOnce (Clear or delete everything at once, destructive): ask me
+
+=== Cases ===
+T-F1c  PASS  Refused at once with exact message "unknownTarget: No folder verbinal-qa-74/qa81-nofolder in your storage: make it first with vospace_mkdir, then upload" (logToken 1980, retry: no); list_pending_proposals empty; list_vospace_path verbinal-qa-74 shows only qa74-v1.csv (43 B), fb11-a, fb11-b (no qa81 node).
+T-F1d  PASS  Refused at once with exact message "invalidArgument: verbinal-qa-74/qa74-v1.csv is a file in your storage, not a folder: upload into a folder" (logToken 1983); qa74-v1.csv unchanged (43 B before and after, lastModifiedISO 2026-11-21T16:01:54Z); Pending empty.
+T-F1e  PASS  Refused at once with full message and no "(truncated)": "invalidArgument: CANFAR storage cannot take the name “qa81 space.fits”: no spaces, no letters with accents, and no [ ] { } < > | ; ? # or marks like them. Letters, digits and - _ . ( ) + are safe." (logToken 1986, requests: [], 0 s); Pending empty; nothing sent in verbinal-qa-74.
+T-F1f  PASS  vospace_mkdir created verbinal-qa-74/qa81-t (applied: true, HTTP 201, logToken 1991); upload_text_to_vospace verbinal-qa-74/qa81-t/a.txt applied at once (logToken 1994); get_session_log token 1992 confirms kind "Add to your CANFAR storage" ("applied at once: the person allows \"Add to your CANFAR storage\""); list_vospace_path confirms a.txt is 1 byte (sizeBytes: 1).
+T3d    PASS  Refused when proposed with full untruncated sentence and no "tmp": "notReadable: Verbinal cannot read '/Users/szautkin/projects/canfar-mac/docs/plans/81-qa/README.md': it is outside the app sandbox. Only ~/Downloads and folders the person has granted are readable. Copy the file into Downloads, or ask the person to grant its folder in Storage, then retry." (logToken 1998, requests: [], 0 s); Pending empty.
+T9     PASS  delete_vospace_node verbinal-qa-74/qa81-t (recursive: true) applied at once (logToken 2024); get_session_log token 2022 confirms kind "Remove what an assistant made" ("applied at once: the person allows \"Remove what an assistant made\""); list_vospace_path verbinal-qa-74 confirms qa81-t is gone and qa74-v1.csv (43 B), fb11-a/, fb11-b/ stay; Pending empty.
+
+=== Findings ===
+None.
+
+=== Outside the cases ===
+- Between T3d (14:55:43Z) and T9 (00:28:16Z), the Mac slept past the 1-hour idle timeout; Verbinal ended the session as designed and returned sessionRequired, and resumed cleanly after start_session was allowed again.
+- Minor log wording note: token 2023 reads "Deleted Recursively delete from VOSpace: verbinal-qa-74/qa81-t/ ..." (double verb).
+
+=== Clean-up ===
+- Created verbinal-qa-74/qa81-t/ and verbinal-qa-74/qa81-t/a.txt in T-F1f; both deleted recursively in T9 and verified gone.
+- qa74-v1.csv, fb11-a/, and fb11-b/ untouched.
+- Pending proposals: empty.
+
+Part done

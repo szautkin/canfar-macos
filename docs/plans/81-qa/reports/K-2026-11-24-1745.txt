@@ -1,0 +1,41 @@
+QA 81 · K — Portal and Image Discovery
+Started: 2026-11-24 17:45 MST (2026-11-25T00:45Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Assistants check: activity.assistants showed "2 assistants" (idle cursor-vscode 1.0.0 with no session/calls; user instructed to keep working).
+
+Permissions (get_current_view.permissions, autoApplyEnabled: true):
+- notesAndSaved: allowed
+- filesOnMac: allowed
+- addToStorage: allowed
+- allocationSessions: allowed
+- allocationBatch: allowed
+- sharing: ask me
+- settings: ask me
+- standingInstruction: ask me (not settable)
+- removeAssistantMade: allowed
+- removeNotesAndSaved: ask me
+- removeFilesOnMac: ask me
+- removeFromStorage: ask me
+- stopWork: ask me
+- everythingAtOnce: ask me
+
+=== Cases ===
+K-Z8a  PASS  man on remove_recent_launch, clear_recent_launches, clear_image_cache, clear_image_manifests matches each control, what stays (no session stopped; added images and launch defaults stay; running probes carry on), and kinds ("Remove notes and saved things on this Mac" for remove_recent_launch; "Clear or delete everything at once" for the other three). list_recent_launches returned 10 entries. remove_recent_launch with 00000000-0000-0000-0000-000000000000 refused at once ("unknownTarget: No recent launch 00000000-0000-0000-0000-000000000000: list_recent_launches lists them", logToken 2061); with "qa81" refused at once ("invalidArgument: id is not a launch's id: list_recent_launches gives them", logToken 2062). Pending empty.
+K-Z8c  PASS  clear_recent_launches waited in Pending (id 058EA2A9-FCF3-484A-BFB5-EC253F4ED712, summary "Empty Recent Launches on this Mac"); get_session_log token 2064 confirms kind "Clear or delete everything at once". Read in list_pending_proposals, withdrawn at once (withdrew: true), Pending empty, and list_recent_launches still lists all 10 launches.
+K-Z13  PASS  find_images_with_packages coverage before: {total: 450, discovered: 222, matching: 276} (allDiscovered: 299). clear_image_manifests waited in Pending (id 5BADB99B-7B3B-43F6-AD47-328F6ADC72FB, summary "Forget every image looked into, and what each has installed"); get_session_log token 2073 confirms kind "Clear or delete everything at once". Read in list_pending_proposals, withdrawn at once (withdrew: true), Pending empty, and find_images_with_packages coverage after is identical ({total: 450, discovered: 222, matching: 276}, allDiscovered: 299).
+K-E2   SKIPPED  list_sessions returned only 1 session (verbinal-compute, id lnhqrku6, status Running, expires 2026-11-26T04:15:22Z); no ended (failed, expired, or completed) session present (rule 9).
+K-Z8b  SKIPPED  Asked person which recent launch may go; none chosen ("next"), so nothing removed.
+K-Z12  PASS  (Proposed then withdrawn per plan fallback / rule 10, as no apply yes was given.) list_my_images count: 0 before and after. Settings ▸ Portal (list_ui_targets includeScrolled: true, unnamed: 0) read "Cached 21 hours ago" / "448 images cached for szautkin". clear_image_cache waited in Pending (id 3270A08B-E92B-43A3-8DC7-956259CAB376, summary "Delete the image list kept on this Mac; it is fetched again when needed"); get_session_log token 2086 confirms kind "Clear or delete everything at once". Read in list_pending_proposals, withdrawn at once (withdrew: true), Pending empty.
+
+=== Findings ===
+None.
+
+=== Clean-up ===
+- All three test proposals (K-Z8c, K-Z13, K-Z12) withdrawn; Pending proposals empty.
+- Settings closed (close_settings applied: true).
+
+Part done

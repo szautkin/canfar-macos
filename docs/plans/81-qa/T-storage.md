@@ -10,6 +10,9 @@
   characters). F's F-B5c found 80-F-1: an upload into a folder not there waited as "Remove or replace",
   then failed with HTTP 404. Both fixed (`2d534cc4`, `b0756e17`).
 - **Session 1:** T-F1c, T-F1d, T-F1e, T-F1f, T3d, T9.
+- **Run 2026-11-24** (`reports/T-2026-11-24-0748.txt`, `4a6a2ebe`): T-F1c, T-F1d, T-F1e, T-F1f, T3d,
+  T9 PASS. Outside the cases: the log read "Deleted Recursively delete from VOSpace…" — a
+  summary not starting with its verb; every such line fixed in `d413189a`.
 
 ## What we want to know
 

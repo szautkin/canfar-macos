@@ -11,6 +11,8 @@ none. **The person:** X-B6, in [the person's cases](./persons-cases.md).
   that has ended, applied at once.
 - **Run only when** `get_compute_state` reads failed, or `list_sessions` lists `verbinal-compute` as Failed
   or expired. Else write SKIPPED with the state read (rule 9).
+- **Run 2026-11-24** (`reports/X-2026-11-24-1759.txt`, `4a6a2ebe`): X-E1b SKIPPED, the compute
+  session running. It goes to QA 82, still waiting for an ended one.
 
 ## Cases
 

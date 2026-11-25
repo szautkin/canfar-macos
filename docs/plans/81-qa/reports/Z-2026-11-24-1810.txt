@@ -1,0 +1,29 @@
+QA 81 · Z — Sweeps across the app (Session 1: Z1b)
+Started: 2026-11-24 18:10 MST (2026-11-25T01:10Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Assistants check: activity.assistants showed "2 assistants" (idle cursor-vscode 1.0.0 with no session/calls; user instructed to keep working).
+
+Permissions (get_current_view.permissions, autoApplyEnabled: true):
+- Same as P-2026-11-24-1801.txt (non-destructive + removeAssistantMade allowed; all other destructive + sharing/settings/standingInstruction ask me).
+
+=== Cases ===
+Z1b    PASS  Parity sweep from where QA 80 stopped against docs/agent-ui-parity.md:
+  - Settings ▸ MCP Clients: list_ui_targets (includeScrolled: true) answered cleanly with no crash (28 controls, unnamed: 0; QA 80 crash fix 0c366698 verified); all controls covered by agent-ui-parity.md lines 395, 419, 424.
+  - Settings ▸ About: 10 controls, unnamed: 0 (9 tabs + Features… covered by open_ui / line 427).
+  - FITS Viewer with 1941103i.fits open: 49 controls on toolbar & side panel (unnamed: 0) + 19 interactive controls on Export Figure sheet (unnamed: 0); all covered by agent-ui-parity.md lines 112-133 & 416. Tab closed cleanly.
+  - Remote Analysis with Mac project qa81-z open: Project pane (17 controls, unnamed: 0), Project menu (5 items: New Project…, Open Project, Copy to CANFAR Storage…, Close Project, Delete Project…), Analyses/Inspector pane (26 controls, unnamed: 0); all covered by agent-ui-parity.md lines 194-231.
+  - QA 80 re-checks: Landing (unnamed: 0; 80-Z-1 line 305, 80-Z-2 line 306), Results (S-Z3c unnamed: 0, 80-Z-3 fixed), Research (95 controls, unnamed: 0; 80-Z-5/6/7 lines 342-344), Portal & Recent Launches (78 controls, unnamed: 0; 80-Z-8 Remove/Clear lines 246-247), Empty FITS Viewer (F-Z9c; 80-Z-9 fixed), Settings ▸ Portal (K-Z12; 80-Z-12 line 249), Settings ▸ Image Discovery (21 controls, unnamed: 0; 80-Z-13 Clear line 261), Settings ▸ Storage (44 controls, unnamed: 0; 80-Z-11 Pause line 297), Settings ▸ AI Agent (53 controls, unnamed: 0; Activity History Clear line 393), Go back (80-Z-4 line 304), GitHub/Finder links (80-Z-10 lines 281/341/385).
+  - Zero unnamed controls and zero uncovered controls found.
+
+=== Findings ===
+None.
+
+=== Clean-up ===
+- Export Figure sheet closed; 1941103i.fits FITS tab closed; Settings closed.
+- Mac project qa81-z: delete_project proposal D1FEFA47-ECA0-4116-9EC5-B15D1A8C3A41 is waiting in Pending ("Remove files on this Mac") for the person to Apply.
+
+Stopped at Z2: Session 1 (Z1b) complete; Z2 and Z3 are Session 2.

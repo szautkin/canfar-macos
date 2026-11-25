@@ -1,0 +1,36 @@
+QA 81 · Z — Sweeps across the app (Sessions 2 & 3: Z2, Z3, Z7, Z6)
+Started: 2026-11-24 18:15 MST (2026-11-25T01:15Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Assistants check: activity.assistants showed "2 assistants" (idle cursor-vscode 1.0.0 with no session/calls; user instructed to keep working).
+
+=== Cases ===
+Z2     PARTIAL  Scanned all 55 report files across docs/plans/7?-qa/reports/ and docs/plans/8?-qa/reports/ (17 unique typed refusals). No internal code leaks (nil, Optional(, DecodingError, stack traces) and no "(truncated)" refusals on build 4a6a2ebe. Found 81-Z-1 (logToken 2106, 2113): set_analysis_form(analysis: "spec_line_moments" / "spec_fit_line_profile", band: "whole") in Remote Analysis refuses naming Spec Viewer's tool "(set_spec_view band)" instead of Remote Analysis's "(set_analysis_view band)".
+
+Finding 81-Z-1 (S3):
+- Case: Z2 (originally observed in P-U1a, logTokens 2106 and 2113).
+- Steps: In Remote Analysis with a project and spectrum open (e.g. qa81-p with 1941103i.fits), call set_analysis_form(analysis: "spec_line_moments", band: "whole") or set_analysis_form(analysis: "spec_fit_line_profile", band: "whole").
+- Expected (oracle: QA 76 rules "a refusal naming the wrong screen or no tool that helps"; Z2 "Each names the screen it is about and a tool that helps; never another screen's name"; agent-ui-parity.md Remote Analysis): refusal should name set_analysis_view band (Remote Analysis's steering tool), not set_spec_view band (Spec Viewer's tool, which does not change Remote Analysis's band).
+- Happened: "invalidArgument: spec_line_moments always runs on the band selected (set_spec_view band)." (logToken 2106; explain_log_entry story: "18:02:56 Called set_analysis_form — failed: invalidArgument: spec_line_moments always runs on the band selected (set_spec_view band)., in 0.0 s. It failed inside Verbinal, without asking CADC or CANFAR."). Same for spec_fit_line_profile (logToken 2113).
+- Frequency: every time (2 of 2).
+Z3     PASS  Audited 236 unique session log entries (tokens 1964..2200) via get_session_log (limit 100 per page). Every accepted write/decision/action carries its exact why (the only write without why is token 2016, rejected with sessionRequired before argument parsing after sleep). All 7 slow calls (>=2 s: tokens 2044, 2102, 2103, 2127, 2142, 2158, 2185) carried a timing block. explain_log_entry on 5 varied tokens (1992, 2024, 2044, 2073, 2158) returned complete causal stories with causes, effects, and request timings.
+Z7     PASS  All 6 pairs agree exactly:
+  1. Storage card ("162.52 GB", "81.3%", "200.00 GB") vs get_storage_quota (usedGB: 162.520, usagePercent: 81.26%, quotaGB: 200, quotaBytes: 200000000000, logToken 2210).
+  2. Batch Jobs card ("0 running · 0 pending · 0 done · 0 failed, No batch jobs") vs list_headless_jobs (total: 0, counts: {}, jobs: [], logToken 2211).
+  3. Platform Load card (CPU "47%, 1,590 of 3,000 cores free"; RAM "83%, 2,573 of 15,032 GB free"; GPU "44%, 63 of 112 GPUs free") vs get_platform_load (cores 1409.65/3000 = 47.0%, ram 12459.7/15032.386 = 82.9%, gpu 49/112 = 43.8% & 63 free, logToken 2212).
+  4. Research badge (3C273 / B24F693B-1828-4569-A2E9-502A1C85F7D0: "Where hst_12038_cos_3c273_g130m_lbgl_cspec.fits is: On this Mac and in your storage", 694 KB, Verbinal-Results/research/hst_12038_cos_3c273_g130m_lbgl_cspec.fits) vs list_vospace_path Verbinal-Results/research (hst_12038_cos_3c273_g130m_lbgl_cspec.fits, sizeBytes: 694080).
+  5. Images card ("Canfar Images, 222 of 450 discovered") vs find_images_with_packages coverage ({discovered: 222, total: 450}).
+  6. Recent Launches card (10 rows in exact order, matching CPU/RAM/GPU counts) vs list_recent_launches (10 entries in identical order).
+Z6     PASS  Automated privacy scan across all 236 session-log entries (tokens 1964..2200) and describe_app found zero passwords, tokens, cookies, PEM keys, or authorization headers. With person's approval, export_session_log(format: "text") wrote "/Users/szautkin/Downloads/Verbinal session log 2026-11-24 1821.txt" (applied: true, proposalID 850FD465-86EC-4B6D-8174-1D2F8B3BE6C6) for the person's password search and Settings ▸ AI Agent ▸ Recent Activity check.
+
+=== Findings ===
+- 81-Z-1 (S3): set_analysis_form(analysis: "spec_line_moments" / "spec_fit_line_profile", band: "whole") in Remote Analysis refuses naming Spec Viewer's tool "(set_spec_view band)" instead of Remote Analysis's "(set_analysis_view band)" (logTokens 2106, 2113; every time).
+
+=== Clean-up ===
+- Exported log file left in ~/Downloads for the person's Z6 password check: "/Users/szautkin/Downloads/Verbinal session log 2026-11-24 1821.txt".
+- Pending proposals: empty (person confirmed earlier qa81-other and qa81-z deletes applied).
+
+Part done

@@ -23,6 +23,13 @@ and P6's decision are in [the person's cases](./persons-cases.md).
   - `92f66f9a`: opening, making or closing a project clears the Inspector's result, ticks and values.
 - **Session 1, no runs:** P-161a, P-U1a, P-U1b, P-U2, P-92. **Session 2, the person's yes:** P-S1, P-S4
   (with P-U3), P-S5, P-S6, P10d.
+- **Run 2026-11-24**, two sessions (`reports/P-2026-11-24-1801.txt`, `…-1821.txt`, `4a6a2ebe`):
+  P-161a, P-U1b, P-U2, P-92, P-S1, P-S4 (with P-U3), P-S5, P-S6, P10d PASS — 1.6.0 seen
+  working. P-U1a SKIPPED: line analyses always take the band selected, so the plan's
+  "band whole" was refused, and one caution was the most found. **16293-2422 had no
+  sources** (rev 90): emptied on 2026-11-22 when a storage project was made, empty, while
+  it was open — a save of the project still open (fixed `7cd97afb`). Its refusal naming
+  set_spec_view: 81-Z-1, fixed `9cc06caa`.
 
 ## What we want to know
 

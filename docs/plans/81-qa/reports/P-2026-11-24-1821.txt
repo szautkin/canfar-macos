@@ -1,0 +1,30 @@
+QA 81 · P — Remote Analysis (Session 2)
+Started: 2026-11-24 18:21 MST (2026-11-25T01:21Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Prior Part P report: P-2026-11-24-1801.txt (P-161a, P-U1b, P-U2, P-92 PASS; P-U1a SKIPPED; qa81-p with 1941103i.fits Normalized already set up).
+Allocation approval: Person explicitly approved all needed CANFAR runs and run_code ("you have my approval for everything that you need").
+
+=== Cases ===
+P-S1   PASS  spec_baseline on rox 39 · Normalized (exclude [[656, 657]] nm) finished (run 20261125-012201-5b1b, job 3FAE072E-B300-4662-8CFF-C5E867807BC6, 44.1 s). get_analysis_run confirms env.verbinal_analysis "1.6.0", recipe version "1.2.0", rms = 0.21639807589290944 normalized with no σ (channels = 213239). Different from QA 80's unweighted 1.5.0 value (1.02569), as expected with 1/σ weighting.
+P-S4   PASS  Switched rox 39 to UnNormalized (hdu0/1) and ran spec_normalize_continuum (run 20261125-012336-e6ff, job D35D032B-C097-4436-8270-904492559FC1, 44.8 s, verbinal_analysis 1.6.0, recipe 1.4.0). Finished cleanly with no non-increasing wavelength error across ESPaDOnS's 37 overlapping orders. get_analysis_run: continuumFraction = 0.9306692615013239, rms = 0.04508908590508256, snr = 22.17831610303897. P-U3 verified via list_ui_targets (unnamed: 0) on Result pane: "Scatter about 1" = "0.0450891", "S/N of the continuum" = "22.1783", "Share taken as continuum" = "93.1%" (matches 0.930669 * 100).
+P-S5   PASS  list_line_lists gave Na D2 at 5889.951 A air (588.9951 nm) in stellar list. On raw rox 39 · Normalized, flux in 588.8-589.2 nm stays positive (+0.155 to +0.650, continuum ~1), so added P-S1's baseline-subtracted product (Subtracted, run 20261125-012201-5b1b) to qa81-p and ran spec_line_moments over [588.8, 589.2] nm (run 20261125-012613-9645, 17.2 s, verbinal_analysis 1.6.0, recipe 1.2.0). m0 = -0.17407260310111622 +/- 0.0007312043635034604 normalized nm (negative); get_analysis_run warnings and Result screen (list_ui_targets, unnamed: 0) both show exact text: "Moment 0 is negative: this looks like an absorption feature. Line moments is for emission lines; Peak and clip target positive flux." Also confirmed P-U3 value +/- sigma on single lines (e.g. "-0.17407 ± 0.00073", "588.99731 ± 0.00051", "0.10452 ± 0.00026", "0.24612 ± 0.00061", "-0.225 ± 0.034").
+P-S6   PASS  get_analysis_code(analysis: "spec_baseline", run: "20261125-012201-5b1b") confirmed spec_baseline.py 1.6.0 defines fit_baseline(..., seed=None); because qa81-p is a Mac project its snippet uses placeholder spectrum.ecsv, so also read get_analysis_code on storage project qa-astro-audit's spec_baseline 1.2.0 run 20261122-160318-2543 (recorded rms 0.04686019918465026 Jy) and ran its generated python as given via run_code (execution_id 5935446A-A80E-42C2-8A90-25C74158D252, logToken 2271/2274). Finished with exit_code 0, stderr "", no TypeError about seed; printed: "rms = 0.04686019918465026  Jy" and "channels = 144" — exact match to the last digit.
+P10d   PASS  Proposed delete_analysis_run for all 3 runs of qa81-p (20261125-012613-9645, 20261125-012336-e6ff, 20261125-012201-5b1b) and delete_project qa81-p (place: mac) — each waits in Pending as permissions says ("Remove files on this Mac": ask me). close_spectrum rox 39 applied cleanly (Spec Viewer state: "empty", sources: []). 16293-2422 and a/b untouched.
+
+=== Findings ===
+None.
+
+=== Clean-up ===
+- Spec Viewer: rox 39 closed (empty).
+- Waiting in Pending for the person to Apply (4 proposals):
+  - 4FF0D3D9-04A9-470B-9DCB-916B1D55C45F: delete run 20261125-012613-9645 from qa81-p
+  - 722DBCE1-2B91-4589-96E2-A00F58ED4700: delete run 20261125-012336-e6ff from qa81-p
+  - CFD0A23C-142C-407B-95EA-66E80695B2B5: delete run 20261125-012201-5b1b from qa81-p
+  - C9355667-A150-449E-B37B-C2C9762DC59B: delete project qa81-p from this Mac
+- 16293-2422, 16293-2422_2, qa-astro-audit, and a/b untouched.
+
+Part done

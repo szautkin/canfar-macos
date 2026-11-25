@@ -1,0 +1,35 @@
+QA 81 · F — FITS Viewer
+Started: 2026-11-24 17:40 MST (2026-11-25T00:40Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Assistants check: activity.assistants showed "2 assistants" (idle cursor-vscode 1.0.0 with no session/calls; user instructed "keep working").
+
+Permissions (get_current_view.permissions, autoApplyEnabled: true):
+- notesAndSaved: allowed
+- filesOnMac: allowed
+- addToStorage: allowed
+- allocationSessions: allowed
+- allocationBatch: allowed
+- sharing: ask me
+- settings: ask me
+- standingInstruction: ask me (not settable)
+- removeAssistantMade: allowed
+- removeNotesAndSaved: ask me
+- removeFilesOnMac: ask me
+- removeFromStorage: ask me
+- stopWork: ask me
+- everythingAtOnce: ask me
+
+=== Cases ===
+F-Z9c  PASS  list_open_tabs showed 0 open FITS tabs (fitsTabs: []); list_recent_fits returned 8 files; navigated to fitsViewer and ran list_ui_targets (kind: all, unnamed: 0): screen displays text "No FITS file open", text "Open a FITS file or drag one here.", button "Open FITS File…", text "RECENTLY OPENED", and 8 buttons matching list_recent_fits in exact order (hst_12309_01_wfc3_uvis_f658n_ibh601_drc.fits, C130512_0053_SCI.fits, C130512_0053_SCI.cutout-d47e1601.fits, 1941103i.fits, qa78-1941103i.fits.gz, 1096224f.fits.fz, 1525350i.fits, ofsb27010_x1d.fits). Old string "Open a FITS file to view astronomical images." is absent.
+
+=== Findings ===
+None.
+
+=== Clean-up ===
+None needed (read-only navigation and inspection). Pending proposals: empty.
+
+Part done

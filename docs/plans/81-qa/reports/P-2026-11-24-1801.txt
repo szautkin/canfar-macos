@@ -1,0 +1,45 @@
+QA 81 · P — Remote Analysis (Session 1)
+Started: 2026-11-24 18:01 MST (2026-11-25T01:01Z)
+Build: 4a6a2ebe (clean, no +, read live via describe_app)
+Server: 1.4.2 (bridge 1.4.2)
+Session: 16013C28-1EE9-403E-9C44-4BB86547C5E6 (continued in same chat per user instruction)
+Model: Gemini 4 Neon (Antigravity)
+Standing rules: read in first QA 81 session (see T-2026-11-24-0748.txt).
+Assistants check: activity.assistants showed "2 assistants" (idle cursor-vscode 1.0.0 with no session/calls; user instructed to keep working).
+
+Permissions (get_current_view.permissions, autoApplyEnabled: true):
+- notesAndSaved: allowed
+- filesOnMac: allowed
+- addToStorage: allowed
+- allocationSessions: allowed
+- allocationBatch: allowed
+- sharing: ask me
+- settings: ask me
+- standingInstruction: ask me (not settable)
+- removeAssistantMade: allowed
+- removeNotesAndSaved: ask me
+- removeFilesOnMac: ask me
+- removeFromStorage: ask me
+- stopWork: ask me
+- everythingAtOnce: ask me
+
+=== Cases ===
+P-161a  PASS  get_analysis_package: version "1.6.0", folder ".verbinal/analysis/1.6.0", here "deployed", others ["1.0.0","1.1.0","1.2.0","1.3.0","1.4.0","1.5.0"] (logToken 2098). get_compute_env: state "verified", package "1.6.0", 13/13 known answers passed, all 7 CANFAR analyses ready.
+P-U1a  SKIPPED  Created Mac project qa81-p (addOpen: false), opened 1941103i.fits (Normalized) and added it. Both spec_line_moments and spec_fit_line_profile refused band: "whole" (always run on selected band); with band [655, 658] nm, check_analysis gave 1 caution for spec_line_moments (normalizedFlux) and 0 cautions for spec_fit_line_profile. list_ui_targets (unnamed: 0) confirmed the 1 caution shows unfolded above Run. Fewer than 3 cautions, so SKIPPED per plan.
+P-U1b  PASS  16293-2422 (rev 90) currently has 0 sources (items: []), so verified both rules read-only across 16293-2422_2 (rev 11 before & after) and qa-astro-audit (rev 15 before & after). On 16293-2422_2 with 16293-2422 (GHz) selected, set_analysis_form spec_stack_epochs ticked 16293-2422 · Spectrum (GHz, wavelength/frequency axis) and Betelgeuse · Normalized (nm, wavelength/frequency axis), and unticked Betelgeuse · ECSV table (km/s, velocity axis). On qa-astro-audit with QA-Astro-CustomBaseline (nm) selected, it ticked QA-Astro-Line · ECSV table (nm, file spectrum) and QA-Astro-CustomBaseline · ECSV table (nm, file spectrum), and unticked QA-Astro-Line · Subtracted (nm, derived product from Baseline run 20261122-145621-866c). Nothing run; all project revs unchanged.
+P-U2   PASS  Verified on qa-astro-audit (since 16293-2422 has 0 sources): set_analysis_view panel spectrum, list_ui_targets (unnamed: 0) and list_analysis_runs confirm the derived baseline product reads "Subtracted (866c)" matching Baseline run 20261122-145621-866c (no date suffix as the synthetic ECSV has no dateObs), while the file's own spectra read "ECSV table" with no run id.
+P-92   PASS  With qa-astro-audit open, loaded Baseline run 20261122-145621-866c via set_analysis_form(fromRun) and set non-default values (order: 3, exclude: 655.5–657 nm). Created Mac project qa81-other (addOpen: false, logToken 2158). In qa81-other, set_analysis_form({}) returned sources: [], order: 1 (default), exclude: [] (default), cautions: [], waiting: "Open a spectrum to run it on."; get_analysis_view returned state: "empty", sources: [], analysesPart: "analysis" (no result shown, no failure said); list_ui_targets (unnamed: 0) confirmed Sources: 0, Runs: 0. qa-astro-audit (rev 15), 16293-2422_2 (rev 11), and 16293-2422 (rev 90) unchanged. Proposed delete_project qa81-other (id 8457669B-A98D-4443-9907-EFB246C1B159, waits in Pending under "Remove files on this Mac", logToken 2162–2163).
+
+=== Findings ===
+None.
+
+=== Outside the cases ===
+- Minor refusal wording note: set_analysis_form(analysis: "spec_line_moments" / "spec_fit_line_profile", band: "whole") answered "invalidArgument: ... always runs on the band selected (set_spec_view band)." (logTokens 2106, 2113) — mentions set_spec_view instead of set_analysis_view (though Remote Analysis uses set_analysis_view).
+- Storage project 16293-2422 (rev 90, last modified 2026-11-22T14:52:17Z) currently has items: [] (0 sources, 22 runs); P-U1b, P-U2, and P-92 were therefore verified read-only using 16293-2422_2 (rev 11) and qa-astro-audit (rev 15).
+
+=== Clean-up ===
+- Mac project qa81-p (with 1941103i.fits Normalized) kept for Part P Session 2 (P-S1..P10d).
+- Mac project qa81-other: delete_project proposal 8457669B-A98D-4443-9907-EFB246C1B159 is waiting in Pending for the person to Apply.
+- 16293-2422, 16293-2422_2, qa-astro-audit, and a/b untouched.
+
+Stopped at P-S1: Session 1 complete; Session 2 needs the person's yes for three CANFAR analysis runs (P-S1, P-S4, P-S5) and one run_code (P-S6).

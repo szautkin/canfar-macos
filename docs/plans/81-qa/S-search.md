@@ -11,6 +11,7 @@
   says so (`f42c5898`). Z found 80-Z-3 on Results: eight buttons with no name, the empty cells of Proposal
   ID and P.I. Name (`4cdefe94`).
 - **Session 1:** S-B9c, S-Z3c.
+- **Run 2026-11-24** (`reports/S-2026-11-24-1730.txt`, `4a6a2ebe`): S-B9c, S-Z3c PASS.
 
 ## Cases
 

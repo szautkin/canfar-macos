@@ -41,6 +41,13 @@ QA 79 it checked passed, but T3c, in part. It found 80-F-1, 80-S-1, 80-T-1 and, 
 | Z | [Sweeps](./Z-sweeps.md), last | 3 × 30 min | — | none |
 | — | [The person's cases](./persons-cases.md) | yours | S, F, C, V, T, W, K, X, P, A, R, Z, G | as each says |
 
+## Closed, 2026-11-24
+
+Run on 2026-11-24 on `4a6a2ebe`, every agent part, in one chat. Each part's **Status** says what passed.
+Found: 16293-2422 emptied by a project made while it was open (`7cd97afb`), 81-Z-1 (`9cc06caa`), and
+log lines with two verbs (`d413189a`). What is left — the applies no one said yes to, the cases
+that wait for an ended session, P-U1a, the person's cases — is [QA 82](../82-qa/README.md).
+
 ## Where each part starts
 
 | Part | Starts at | Then |

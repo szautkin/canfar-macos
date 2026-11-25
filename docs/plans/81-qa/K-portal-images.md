@@ -13,6 +13,9 @@ nothing is launched or probed. **The person:** a word for K-Z8b, a yes for K-Z12
   `clear_recent_launches` (Recent Launches' Remove and Clear, 80-Z-8), `clear_image_cache` (Settings ▸
   Portal ▸ Clear Cache, 80-Z-12), `clear_image_manifests` (Settings ▸ Image Discovery ▸ Clear, 80-Z-13).
 - **Session 1:** K-Z8a, K-Z8b, K-Z8c, K-Z12, K-Z13, then K-E2 if a session of the person's has ended.
+- **Run 2026-11-24** (`reports/K-2026-11-24-1745.txt`, `4a6a2ebe`): K-Z8a, K-Z8c, K-Z13 PASS; K-Z12
+  PASS as proposed then withdrawn (no yes to apply). K-Z8b SKIPPED: the person chose no row.
+  K-E2 SKIPPED: no session had ended. The applies left go to QA 82.
 
 ## What we want to know
 
