@@ -332,7 +332,7 @@ struct DownloadedFilesView: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(collection), \(count) items, \(isCollapsed ? "collapsed" : "expanded")")
+        .accessibilityLabel("\(collection), \(count) items, \(isCollapsed ? String(localized: "collapsed") : String(localized: "expanded"))")
     }
 
     private func observationRow(_ obs: DownloadedObservation) -> some View {

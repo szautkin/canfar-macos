@@ -207,10 +207,7 @@ private struct AgentsSettingsTab: View {
             } header: {
                 Text("MCP Server")
             } footer: {
-                Text("When enabled, MCP-compatible AI clients (Claude Desktop, etc.) " +
-                     "can call into Verbinal, which runs as a local MCP server. " +
-                     "Read tools run directly; what an assistant changes follows " +
-                     "the settings below.")
+                Text("When enabled, MCP-compatible AI clients (Claude Desktop, etc.) can call into Verbinal, which runs as a local MCP server. Read tools run directly; what an assistant changes follows the settings below.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -235,9 +232,7 @@ private struct AgentsSettingsTab: View {
                 } header: {
                     Text("Autonomy")
                 } footer: {
-                    Text("Follow agent activity jumps the window to where an assistant's change is visible (the explicit `navigate_to` tool ignores this toggle). " +
-                         "Activity snackbar flashes a banner at the top of the window whenever an agent uses a tool; " +
-                         "the sounds mark when one starts and when it has gone quiet, for when you are looking elsewhere.")
+                    Text("Follow agent activity jumps the window to where an assistant's change is visible (the explicit `navigate_to` tool ignores this toggle). Activity snackbar flashes a banner at the top of the window whenever an agent uses a tool; the sounds mark when one starts and when it has gone quiet, for when you are looking elsewhere.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -249,8 +244,7 @@ private struct AgentsSettingsTab: View {
                 } header: {
                     Text("Diagnostics")
                 } footer: {
-                    Text("View live activity in Console.app via " +
-                         "`log show --predicate 'subsystem == \"com.codebg.Verbinal.agent\"'`.")
+                    Text("View live activity in Console.app via `log show --predicate 'subsystem == \"com.codebg.Verbinal.agent\"'`.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -271,9 +265,7 @@ private struct AgentsSettingsTab: View {
                 } header: {
                     Text("Activity History")
                 } footer: {
-                    Text("Persistent breadcrumb of agent applies, rejections, and " +
-                         "live UI ops. Bodies / payloads are never stored — only " +
-                         "the same compact summary that showed in the proposal strip.")
+                    Text("Persistent breadcrumb of agent applies, rejections, and live UI ops. Bodies / payloads are never stored — only the same compact summary that showed in the proposal strip.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -338,7 +330,7 @@ private struct AgentsSettingsTab: View {
                             .accessibilityLabel(accessibilityLabel(for: entry))
                         Text(entry.toolName)
                             .font(.caption.monospaced())
-                        Text(entry.outcome.tag)
+                        Text(Self.outcomeWords(for: entry))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         if !entry.originLabel.isEmpty, entry.originLabel != "user" {
@@ -384,10 +376,21 @@ private struct AgentsSettingsTab: View {
     /// conveys state, not just the adjacent tool name.
     private func accessibilityLabel(for entry: AuditEntry) -> String {
         switch entry.outcome {
-        case .ok, .data: return "Succeeded"
-        case .proposed: return "Proposed"
-        case .applied: return "Applied"
-        case .failed: return "Failed"
+        case .ok, .data: return String(localized: "Succeeded")
+        case .proposed: return String(localized: "Proposed")
+        case .applied: return String(localized: "Applied")
+        case .failed: return String(localized: "Failed")
+        }
+    }
+
+    /// What became of a call, in the person's words: it showed the code's
+    /// tag ("data", "ok") on a French Mac too (QA 82, G6).
+    static func outcomeWords(for entry: AuditEntry) -> String {
+        switch entry.outcome {
+        case .ok, .data: String(localized: "answered")
+        case .proposed: String(localized: "proposed")
+        case .applied: String(localized: "applied")
+        case .failed: String(localized: "failed")
         }
     }
 }

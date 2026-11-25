@@ -17,7 +17,7 @@ extension WorkflowStore {
                 changedAt: { $0.modified },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] in self?.removeFile(slug: $0) },
-                title: { "the workflow \"\(WorkflowFormat.parse($0.text).title)\"" })),
+                title: { String(localized: "the workflow “\(WorkflowFormat.parse($0.text).title)”") })),
             watch: { [weak self] in _ = self?.changeID })
     }
 }

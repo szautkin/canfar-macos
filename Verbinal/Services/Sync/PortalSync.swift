@@ -17,7 +17,7 @@ extension RecentLaunchStore {
                 changedAt: { $0.launchedAt },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] key in UUID(uuidString: key).map { self?.remove(id: $0) } },
-                title: { "the recent launch \($0.name)" })),
+                title: { String(localized: "the recent launch \($0.name)") })),
             watch: { [weak self] in _ = self?.launches })
     }
 }

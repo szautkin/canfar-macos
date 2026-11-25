@@ -26,6 +26,16 @@
         }
       }
     },
+    " (loopback — sandbox blocked spawning: %@; helper binary not exercised)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (boucle locale — le bac à sable a empêché le lancement : %@ ; le programme n'a pas été exécuté)"
+          }
+        }
+      }
+    },
     " · %@ free" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -43,6 +53,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ (du fichier)"
+          }
+        }
+      }
+    },
+    "%@ (may be from a previous session)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (peut venir d'une session précédente)."
           }
         }
       }
@@ -373,6 +393,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@, %2$@, depuis %3$@"
+          }
+        }
+      }
+    },
+    "%@, %lld tools" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %lld outils"
+          }
+        }
+      }
+    },
+    "%@, %lld tools, has overrides" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %lld outils, comporte des remplacements"
           }
         }
       }
@@ -730,6 +770,16 @@
         }
       }
     },
+    "Account (Science Platform AC)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compte (AC de la plateforme scientifique)"
+          }
+        }
+      }
+    },
     "Actions of this run" : {
       "localizations" : {
         "fr" : {
@@ -850,6 +900,16 @@
         }
       }
     },
+    "Agent Control" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôle de l'agent"
+          }
+        }
+      }
+    },
     "An assistant added %@." : {
       "localizations" : {
         "fr" : {
@@ -950,6 +1010,16 @@
         }
       }
     },
+    "answered" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "répondu"
+          }
+        }
+      }
+    },
     "Answered in %@ s" : {
       "localizations" : {
         "fr" : {
@@ -986,6 +1056,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Température d’antenne TA*"
+          }
+        }
+      }
+    },
+    "App Group %@ does not resolve — entitlement/provisioning issue." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le groupe d'apps %@ est introuvable — un problème de droits ou de profil."
+          }
+        }
+      }
+    },
+    "App Group container" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conteneur du groupe d'apps"
+          }
+        }
+      }
+    },
+    "App identity, auth, service health, and current view." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identité de l'app, connexion, état des services et vue actuelle."
+          }
+        }
+      }
+    },
+    "Applied" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appliquée"
+          }
+        }
+      }
+    },
+    "applied" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "appliqué"
+          }
+        }
+      }
+    },
+    "Archive & Data" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive et données"
+          }
+        }
+      }
+    },
+    "Archive (TAP / DataLink)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive (TAP / DataLink)"
           }
         }
       }
@@ -1066,6 +1206,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Au plus ce nombre de tours d’écrêtage et de nouvel ajustement."
+          }
+        }
+      }
+    },
+    "Authentication" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authentification"
           }
         }
       }
@@ -1226,6 +1376,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NAG à raies larges (Mrk 817)"
+          }
+        }
+      }
+    },
+    "Browse, read, upload, and tidy files in VOSpace." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parcourir, lire, envoyer et ranger des fichiers dans VOSpace."
           }
         }
       }
@@ -1410,6 +1570,16 @@
         }
       }
     },
+    "Checking the MCP server…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification du serveur MCP…"
+          }
+        }
+      }
+    },
     "Checking your CANFAR storage: its projects show here when it answers" : {
       "localizations" : {
         "fr" : {
@@ -1466,6 +1636,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisir une autre analyse"
+          }
+        }
+      }
+    },
+    "Claude config registered" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration de Claude enregistrée"
+          }
+        }
+      }
+    },
+    "Claude Desktop installed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Desktop installé"
+          }
+        }
+      }
+    },
+    "Claude Desktop not found (other MCP clients still work)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Desktop introuvable (les autres clients MCP fonctionnent quand même)."
           }
         }
       }
@@ -1540,6 +1740,16 @@
         }
       }
     },
+    "collapsed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "replié"
+          }
+        }
+      }
+    },
     "Combine" : {
       "localizations" : {
         "fr" : {
@@ -1566,6 +1776,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cône"
+          }
+        }
+      }
+    },
+    "Config not readable: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration illisible : %@."
+          }
+        }
+      }
+    },
+    "Contributed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contribuées"
           }
         }
       }
@@ -1646,6 +1876,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de regarder dans votre stockage : il n’y est peut-être pas."
+          }
+        }
+      }
+    },
+    "Could not spawn helper: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lancer le programme : %@."
+          }
+        }
+      }
+    },
+    "Couldn't reach the MCP server over its socket — make sure it's enabled, then verify by connecting your AI client (which launches Verbinal in MCP mode)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur MCP n'a pas répondu par sa prise — vérifiez qu'il est activé, puis connectez votre client d'IA (qui lance Verbinal en mode MCP)."
           }
         }
       }
@@ -1756,6 +2006,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprime le projet et ses exécutions ; les fichiers auxquels il renvoie restent"
+          }
+        }
+      }
+    },
+    "Desktop" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bureau"
           }
         }
       }
@@ -1880,6 +2140,16 @@
         }
       }
     },
+    "Enable" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer"
+          }
+        }
+      }
+    },
     "Energy (%@)" : {
       "localizations" : {
         "fr" : {
@@ -1930,6 +2200,16 @@
         }
       }
     },
+    "expanded" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "déplié"
+          }
+        }
+      }
+    },
     "Export All Runs" : {
       "localizations" : {
         "fr" : {
@@ -1960,12 +2240,52 @@
         }
       }
     },
+    "External AI agents are allowed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les agents IA externes sont autorisés."
+          }
+        }
+      }
+    },
+    "External web (browser)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web externe (navigateur)"
+          }
+        }
+      }
+    },
     "failed: %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "échec : %@"
+          }
+        }
+      }
+    },
+    "Find images by the packages they contain." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des images d'après les paquets qu'elles contiennent."
+          }
+        }
+      }
+    },
+    "Find observations in CADC and VizieR, then fetch their data." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des observations dans le CADC et VizieR, puis récupérer leurs données."
           }
         }
       }
@@ -2046,6 +2366,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flux, continu retiré"
+          }
+        }
+      }
+    },
+    "Follow agent activity jumps the window to where an assistant's change is visible (the explicit `navigate_to` tool ignores this toggle). Activity snackbar flashes a banner at the top of the window whenever an agent uses a tool; the sounds mark when one starts and when it has gone quiet, for when you are looking elsewhere." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivre l'activité de l'agent amène la fenêtre là où se voit la modification d'un assistant (l'outil `navigate_to` ignore ce réglage). La bannière d'activité s'affiche en haut de la fenêtre chaque fois qu'un agent utilise un outil ; les sons marquent quand il commence et quand il s'est tu, pour quand vous regardez ailleurs."
+          }
+        }
+      }
+    },
+    "Follow and author reusable research protocols." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivre et écrire des protocoles de recherche réutilisables."
+          }
+        }
+      }
+    },
+    "Foundational" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fondamentaux"
           }
         }
       }
@@ -2210,6 +2560,16 @@
         }
       }
     },
+    "Grant access to the Claude folder to check/repair the config." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Donnez accès au dossier de Claude pour vérifier ou réparer la configuration."
+          }
+        }
+      }
+    },
     "Grid" : {
       "localizations" : {
         "fr" : {
@@ -2270,6 +2630,16 @@
         }
       }
     },
+    "Headless / Batch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Headless / en lot"
+          }
+        }
+      }
+    },
     "Heliocentric" : {
       "localizations" : {
         "fr" : {
@@ -2286,6 +2656,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "héliocentrique"
+          }
+        }
+      }
+    },
+    "Helper crashed with signal %lld." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le programme a planté avec le signal %lld."
+          }
+        }
+      }
+    },
+    "Helper exited %lld%@%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le programme s'est terminé avec le code %lld%@%@"
+          }
+        }
+      }
+    },
+    "Helper killed by SIGTRAP — it can’t initialize its sandbox container (missing embedded Info.plist / code-sign issue). The app needs rebuilding/updating." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le programme a été arrêté par SIGTRAP : il ne peut pas préparer son conteneur de bac à sable (Info.plist manquant ou problème de signature). L'app doit être reconstruite ou mise à jour."
+          }
+        }
+      }
+    },
+    "Helper launch self-test" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autotest du serveur MCP"
+          }
+        }
+      }
+    },
+    "Helper not found/executable at %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programme introuvable ou non exécutable à %@."
           }
         }
       }
@@ -2416,6 +2836,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans « %@ »"
+          }
+        }
+      }
+    },
+    "initialize round-trip OK — %@%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aller-retour initialize réussi — %@%@"
+          }
+        }
+      }
+    },
+    "Inspect and withdraw the agent's pending proposals." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Examiner et retirer les propositions en attente de l'agent."
+          }
+        }
+      }
+    },
+    "Inspect downloaded observations and their notes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Examiner les observations téléchargées et leurs notes."
           }
         }
       }
@@ -2690,6 +3140,16 @@
         }
       }
     },
+    "IVOA registry (reg)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registre IVOA (reg)"
+          }
+        }
+      }
+    },
     "Kept as “%@”: CANFAR storage takes no spaces or accents in a name." : {
       "localizations" : {
         "fr" : {
@@ -2770,6 +3230,26 @@
         }
       }
     },
+    "Last probe failed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dernière sonde a échoué"
+          }
+        }
+      }
+    },
+    "Launch and manage interactive compute sessions." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancer et gérer des sessions de calcul interactives."
+          }
+        }
+      }
+    },
     "Leave it out" : {
       "localizations" : {
         "fr" : {
@@ -2796,6 +3276,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exclure les bandes telluriques"
+          }
+        }
+      }
+    },
+    "Leftover sockets" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prises restantes"
           }
         }
       }
@@ -2840,6 +3330,26 @@
         }
       }
     },
+    "Listener health" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "État de l'écoute"
+          }
+        }
+      }
+    },
+    "Listener running" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écoute en marche"
+          }
+        }
+      }
+    },
     "Loading the projects in your CANFAR storage…" : {
       "localizations" : {
         "fr" : {
@@ -2856,6 +3366,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Localiser…"
+          }
+        }
+      }
+    },
+    "Login (CADC AC)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion (CADC AC)"
           }
         }
       }
@@ -2916,6 +3436,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Température de lobe principal Tmb"
+          }
+        }
+      }
+    },
+    "Manifest cached" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manifeste en cache"
+          }
+        }
+      }
+    },
+    "MCP server enabled" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serveur MCP activé"
           }
         }
       }
@@ -3050,6 +3590,26 @@
         }
       }
     },
+    "No claude_desktop_config.json yet — create the entry." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore de claude_desktop_config.json — créez l'entrée."
+          }
+        }
+      }
+    },
+    "No listener errors." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune erreur d'écoute."
+          }
+        }
+      }
+    },
     "No other project refers to it." : {
       "localizations" : {
         "fr" : {
@@ -3076,6 +3636,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun projet n’est ouvert dans Analyse à distance."
+          }
+        }
+      }
+    },
+    "No response within timeout — helper started but didn’t answer%@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de réponse à temps — le programme a démarré mais n'a pas répondu%@."
           }
         }
       }
@@ -3140,12 +3710,42 @@
         }
       }
     },
+    "No tools registered — restart the listener." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun outil enregistré — redémarrez l'écoute."
+          }
+        }
+      }
+    },
+    "No “%@” entry — add it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas d'entrée « %@ » — ajoutez-la."
+          }
+        }
+      }
+    },
     "None: as observed" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune : tel qu’observé"
+          }
+        }
+      }
+    },
+    "None: every socket file has a running Verbinal." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune : chaque fichier de prise a un Verbinal en marche."
           }
         }
       }
@@ -3286,6 +3886,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non dit"
+          }
+        }
+      }
+    },
+    "Not yet inspected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore examinée"
           }
         }
       }
@@ -3480,6 +4090,16 @@
         }
       }
     },
+    "Open spectra, read what was read, and steer the plot: units, range, band." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir des spectres, lire ce qui a été lu et piloter le graphique : unités, étendue, bande."
+          }
+        }
+      }
+    },
     "Open the run's project to open its products" : {
       "localizations" : {
         "fr" : {
@@ -3506,6 +4126,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez d’abord les spectres : Ouvrir… sous les sources."
+          }
+        }
+      }
+    },
+    "Open, steer, and probe the 3D spectral-cube viewer." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir, piloter et sonder la visionneuse de cubes spectraux 3D."
           }
         }
       }
@@ -3580,12 +4210,32 @@
         }
       }
     },
+    "Override" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacement"
+          }
+        }
+      }
+    },
     "Part" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partie"
+          }
+        }
+      }
+    },
+    "Path set but socket file is missing: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chemin défini, mais le fichier de prise manque : %@"
           }
         }
       }
@@ -3620,6 +4270,26 @@
         }
       }
     },
+    "Per-image package manifests learned by running small probe jobs inside Skaha containers. Stored at Application Support/Verbinal/ImageDiscovery/manifests/. Clearing wipes the local cache; in-flight probes will repopulate when they complete." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les manifestes de paquets de chaque image, appris en lançant de petites tâches de sonde dans des conteneurs Skaha. Gardés dans Application Support/Verbinal/ImageDiscovery/manifests/. Effacer vide le cache local ; les sondes en cours le rempliront quand elles se termineront."
+          }
+        }
+      }
+    },
+    "Persistent breadcrumb of agent applies, rejections, and live UI ops. Bodies / payloads are never stored — only the same compact summary that showed in the proposal strip." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un historique durable de ce que les agents ont appliqué, de ce qui a été refusé et de leurs opérations en direct sur l'interface. Les contenus ne sont jamais gardés — seulement le même court résumé que montrait la bande des propositions."
+          }
+        }
+      }
+    },
     "Photometry" : {
       "localizations" : {
         "fr" : {
@@ -3630,12 +4300,52 @@
         }
       }
     },
+    "Points at a dev build: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désigne une version de développement : %@"
+          }
+        }
+      }
+    },
+    "Points at the live socket." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désigne la prise active."
+          }
+        }
+      }
+    },
+    "Points at this app’s MCP server." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désigne le serveur MCP de cette app."
+          }
+        }
+      }
+    },
     "Points between the spline's knots, or in the median's window: wider follows the continuum less closely, and lines less." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Points entre les nœuds de la spline, ou dans la fenêtre de la médiane : plus large suit le continuum de moins près, et les raies moins."
+          }
+        }
+      }
+    },
+    "Points elsewhere (%@) — update to this build." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désigne un autre endroit (%@) — mettez-la à jour pour cette version."
           }
         }
       }
@@ -3670,12 +4380,62 @@
         }
       }
     },
+    "Popular" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Populaires"
+          }
+        }
+      }
+    },
     "Probes each service's /availability endpoint for reachability, at the addresses in use now, not unsaved edits. The catalogue mirrors are checked below." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Interroge le point /availability de chaque service pour savoir s’il est joignable, aux adresses en usage maintenant, sans les modifications non enregistrées. Les miroirs de catalogues sont vérifiés plus bas."
+          }
+        }
+      }
+    },
+    "Projects, and the analyses run on CANFAR: check, run and read them; steer Remote Analysis's screen." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les projets et les analyses lancées sur CANFAR : les vérifier, les lancer et les lire ; piloter l'écran Analyse à distance."
+          }
+        }
+      }
+    },
+    "Proposed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proposée"
+          }
+        }
+      }
+    },
+    "proposed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "proposé"
+          }
+        }
+      }
+    },
+    "Pull observations into the local research archive." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récupérer des observations dans l'archive de recherche locale."
           }
         }
       }
@@ -3810,6 +4570,16 @@
         }
       }
     },
+    "Read FITS headers and WCS; open, steer, and probe the viewer." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire les en-têtes FITS et le WCS ; ouvrir, piloter et sonder la visionneuse."
+          }
+        }
+      }
+    },
     "Reading the result" : {
       "localizations" : {
         "fr" : {
@@ -3940,6 +4710,16 @@
         }
       }
     },
+    "Research & Notes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche et notes"
+          }
+        }
+      }
+    },
     "Research keeps it: it is deleted there, by Research's rules — never its last copy without asking." : {
       "localizations" : {
         "fr" : {
@@ -3960,6 +4740,16 @@
         }
       }
     },
+    "Resolved" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résolu"
+          }
+        }
+      }
+    },
     "Rest" : {
       "localizations" : {
         "fr" : {
@@ -3976,6 +4766,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Longueur d'onde au repos (Å)"
+          }
+        }
+      }
+    },
+    "Results (%lld)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultats (%lld)"
+          }
+        }
+      }
+    },
+    "Reveal" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher"
+          }
+        }
+      }
+    },
+    "Run agent-authored code on a warm remote session." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancer le code écrit par un agent sur une session distante déjà prête."
           }
         }
       }
@@ -4006,6 +4826,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exécutez-la, et Cette exécution et En Python montrent la requête de l’exécution et son code."
+          }
+        }
+      }
+    },
+    "Running but no socket path." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En marche, mais sans chemin de prise."
           }
         }
       }
@@ -4100,6 +4930,16 @@
         }
       }
     },
+    "Save, recall, and edit reusable ADQL queries." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer, rappeler et modifier des requêtes ADQL réutilisables."
+          }
+        }
+      }
+    },
     "Saved %@, at %@" : {
       "localizations" : {
         "fr" : {
@@ -4140,12 +4980,42 @@
         }
       }
     },
+    "Science Platform" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plateforme scientifique"
+          }
+        }
+      }
+    },
+    "Science Platform (Skaha)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plateforme scientifique (Skaha)"
+          }
+        }
+      }
+    },
     "scipy least-squares cubic spline on fixed knots (LSQUnivariateSpline) or running median through the continuum points, found against a running median and then by iterative asymmetric σ-clipping; σ the larger of each point's error and the continuum points' scatter; the S/N from that scatter's robust measure, 1.4826 × the median absolute deviation, widened for the tails the clipping cut" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "spline cubique aux moindres carrés sur nœuds fixes de scipy (LSQUnivariateSpline) ou médiane glissante passant par les points du continuum, trouvés par rapport à une médiane glissante puis par écrêtage σ asymétrique itératif ; σ le plus grand de l’erreur de chaque point et de la dispersion des points du continuum ; le S/B tiré de la mesure robuste de cette dispersion, 1,4826 × l’écart absolu médian, élargie pour les queues que l’écrêtage a coupées"
+          }
+        }
+      }
+    },
+    "Search & Archive" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche et archive"
           }
         }
       }
@@ -4190,12 +5060,42 @@
         }
       }
     },
+    "Server + MCP protocol reachable (%@). Your AI client launches Verbinal itself in MCP mode (Verbinal.app/Contents/MacOS/Verbinal mcp); this in-app test validates the live server over its socket. Finish by configuring your client above, fully restarting it, and confirming the Verbinal tools appear." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serveur et protocole MCP joignables (%@). Votre client d'IA lance lui-même Verbinal en mode MCP (Verbinal.app/Contents/MacOS/Verbinal mcp) ; ce test vérifie le serveur actif par sa prise. Terminez en configurant votre client ci-dessus, en le redémarrant complètement et en vérifiant que les outils de Verbinal y apparaissent."
+          }
+        }
+      }
+    },
+    "Server is enabled but the listener didn’t come up." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur est activé, mais l'écoute n'a pas démarré."
+          }
+        }
+      }
+    },
     "Sesame address (optional)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adresse de Sesame (facultative)"
+          }
+        }
+      }
+    },
+    "Session Log" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Journal de session"
           }
         }
       }
@@ -4216,6 +5116,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Part prise comme continuum"
+          }
+        }
+      }
+    },
+    "Shared container resolves (%@)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le conteneur partagé est trouvé (%@)."
           }
         }
       }
@@ -4270,6 +5180,66 @@
         }
       }
     },
+    "Sidecar (%@) differs from the live socket — stale." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fichier compagnon (%@) diffère de la prise active : il est périmé."
+          }
+        }
+      }
+    },
+    "Sidecar not readable: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichier compagnon illisible : %@."
+          }
+        }
+      }
+    },
+    "Sidecar present (%@) but listener not running." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichier compagnon présent (%@), mais l'écoute n'est pas en marche."
+          }
+        }
+      }
+    },
+    "Sidecar probe returned no result." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lecture du fichier compagnon n'a rien donné."
+          }
+        }
+      }
+    },
+    "Sidecar probe timed out — App Group I/O may be wedged." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lecture du fichier compagnon a expiré — les entrées-sorties du groupe d'apps sont peut-être bloquées."
+          }
+        }
+      }
+    },
+    "Sidecar published" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichier compagnon publié"
+          }
+        }
+      }
+    },
     "Sign in to read your CANFAR storage" : {
       "localizations" : {
         "fr" : {
@@ -4286,6 +5256,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connectez-vous pour voir ce qui se trouve dans votre stockage CANFAR."
+          }
+        }
+      }
+    },
+    "Skaha launches sessions; the storage base is the VOSpace nodes root the file browser starts from." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skaha lance les sessions ; la base du stockage est la racine des nœuds VOSpace d'où part le navigateur de fichiers."
+          }
+        }
+      }
+    },
+    "Skipped — listener not running." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoré — l'écoute n'est pas en marche."
+          }
+        }
+      }
+    },
+    "Skipped — server disabled." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoré — serveur désactivé."
           }
         }
       }
@@ -4326,6 +5326,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lissage"
+          }
+        }
+      }
+    },
+    "Socket files left by Verbinal runs that quit, crashed or were stopped: %lld. Each assistant waiting for Verbinal tries them." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers de prise laissés par des Verbinal qui ont quitté, planté ou été arrêtés : %lld. Chaque assistant qui attend Verbinal les essaie."
+          }
+        }
+      }
+    },
+    "Socket published" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prise publiée"
           }
         }
       }
@@ -4490,6 +5510,16 @@
         }
       }
     },
+    "Start the MCP server first (Allow external AI agents)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrez d'abord le serveur MCP (Autoriser les agents IA externes)."
+          }
+        }
+      }
+    },
     "Started on your compute session by" : {
       "localizations" : {
         "fr" : {
@@ -4510,6 +5540,16 @@
         }
       }
     },
+    "Steer the app's views and focus the search field." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piloter les vues de l'app et placer le curseur dans le champ de recherche."
+          }
+        }
+      }
+    },
     "Still blocked: %@. Choose another image, above." : {
       "localizations" : {
         "fr" : {
@@ -4520,12 +5560,42 @@
         }
       }
     },
+    "Storage (VOSpace nodes)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stockage (nœuds VOSpace)"
+          }
+        }
+      }
+    },
+    "Storage (VOSpace)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stockage (VOSpace)"
+          }
+        }
+      }
+    },
     "Strasbourg, France" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Strasbourg, France"
+          }
+        }
+      }
+    },
+    "Submit batch jobs and follow their logs and events." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soumettre des tâches en lot et suivre leurs journaux et leurs événements."
           }
         }
       }
@@ -4620,6 +5690,16 @@
         }
       }
     },
+    "The archive base hosts TAP (argus), CAOM2 metadata, DataLink, and direct downloads. External URLs open in the browser." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La base de l'archive héberge TAP (argus), les métadonnées CAOM2, DataLink et les téléchargements directs. Les adresses externes s'ouvrent dans le navigateur."
+          }
+        }
+      }
+    },
     "The archive gave the details of %lld of %lld" : {
       "localizations" : {
         "fr" : {
@@ -4656,6 +5736,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La bande, %@, ne contient aucun point de %@, qui couvre %@."
+          }
+        }
+      }
+    },
+    "the batch job %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la tâche en lot %@"
           }
         }
       }
@@ -4900,6 +5990,26 @@
         }
       }
     },
+    "the image %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l'image %@"
+          }
+        }
+      }
+    },
+    "The instruction tools you wrote in the AI Guide: each answers with your text." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les outils d'instructions que vous avez écrits dans le Guide IA : chacun répond avec votre texte."
+          }
+        }
+      }
+    },
     "The line windows, left out of the fit; without any, the line is found and left out by clipping at 3σ." : {
       "localizations" : {
         "fr" : {
@@ -4910,12 +6020,32 @@
         }
       }
     },
+    "The login service validates CADC credentials; the account service backs the science platform." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service de connexion valide les identifiants CADC ; le service des comptes sert la plateforme scientifique."
+          }
+        }
+      }
+    },
     "the marked line" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "la raie marquée"
+          }
+        }
+      }
+    },
+    "the marks on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "les marques sur %@"
           }
         }
       }
@@ -5020,6 +6150,26 @@
         }
       }
     },
+    "the recent launch %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le lancement récent %@"
+          }
+        }
+      }
+    },
+    "the recent search “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la recherche récente « %@ »"
+          }
+        }
+      }
+    },
     "The recipe as it runs, and every file of the package, read-only — in Remote Analysis" : {
       "localizations" : {
         "fr" : {
@@ -5056,6 +6206,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le décalage varie le long du spectre plus que l'ajustement ne le permet : son σ inclut cette dispersion, %@."
+          }
+        }
+      }
+    },
+    "the Remote Compute run %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l'exécution du calcul à distance %@"
           }
         }
       }
@@ -5120,6 +6280,16 @@
         }
       }
     },
+    "the saved query “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la requête enregistrée « %@ »"
+          }
+        }
+      }
+    },
     "The scatter between stretches" : {
       "localizations" : {
         "fr" : {
@@ -5166,6 +6336,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "the sky bookmark “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le signet du ciel « %@ »"
+          }
+        }
+      }
+    },
+    "The socket server is up." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur de prise est en marche."
           }
         }
       }
@@ -5360,6 +6550,16 @@
         }
       }
     },
+    "the workflow “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le flux de travail « %@ »"
+          }
+        }
+      }
+    },
     "There is a project “%@” in your CANFAR storage already: one name, one project. Name it “%@”?" : {
       "localizations" : {
         "fr" : {
@@ -5386,6 +6586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il y a déjà un projet « %@ » à cet endroit : un nom, un projet. Le nommer « %@ » ?"
+          }
+        }
+      }
+    },
+    "These credentials are stored separately from the Image Discovery tab's — setting one does not fill in the other." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces identifiants sont gardés à part de ceux de l'onglet Découverte d'images : définir les uns ne remplit pas les autres."
           }
         }
       }
@@ -5560,12 +6770,42 @@
         }
       }
     },
+    "Tools registered" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils enregistrés"
+          }
+        }
+      }
+    },
+    "Tools registered at listener start: %lld." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils enregistrés au démarrage de l'écoute : %lld."
+          }
+        }
+      }
+    },
     "Tools registered: %lld" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outils enregistrés : %lld"
+          }
+        }
+      }
+    },
+    "Turn on “Allow external AI agents”." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez « Autoriser les agents IA externes »."
           }
         }
       }
@@ -5730,6 +6970,26 @@
         }
       }
     },
+    "View & Navigation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue et navigation"
+          }
+        }
+      }
+    },
+    "View live activity in Console.app via `log show --predicate 'subsystem == \"com.codebg.Verbinal.agent\"'`." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voyez l'activité en direct dans Console.app avec `log show --predicate 'subsystem == \"com.codebg.Verbinal.agent\"'`."
+          }
+        }
+      }
+    },
     "VizieR address" : {
       "localizations" : {
         "fr" : {
@@ -5770,12 +7030,32 @@
         }
       }
     },
+    "What happened in each assistant session, why, and how long: read, explain, export, delete." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui s'est passé dans chaque session d'assistant, pourquoi et combien de temps : lire, expliquer, exporter, supprimer."
+          }
+        }
+      }
+    },
     "What σ covers" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce que couvre σ"
+          }
+        }
+      }
+    },
+    "When enabled, MCP-compatible AI clients (Claude Desktop, etc.) can call into Verbinal, which runs as a local MCP server. Read tools run directly; what an assistant changes follows the settings below." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activé, les clients d'IA compatibles MCP (Claude Desktop, etc.) peuvent appeler Verbinal, qui fonctionne comme un serveur MCP local. Les outils de lecture répondent directement ; ce qu'un assistant modifie suit les réglages ci-dessous."
           }
         }
       }
@@ -5906,6 +7186,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre session de calcul exécute %@, sur laquelle l’exécuteur de Verbinal ne répond pas : choisissez une image qui l’a dans Réglages ▸ Calcul IA, puis arrêtez la session."
+          }
+        }
+      }
+    },
+    "Your guide tools" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos outils guides"
           }
         }
       }
@@ -6350,10 +7640,60 @@
     "%@ · %lld items · %@" : {
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %#@items@ · %3$@"
+          },
+          "substitutions" : {
+            "items" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ · %2$lld éléments · %3$@"
+            "value" : "%1$@ · %#@items@ · %3$@"
+          },
+          "substitutions" : {
+            "items" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg élément"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg éléments"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -7421,10 +8761,40 @@
     "%lld categories" : {
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld category"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld categories"
+                }
+              }
+            }
+          }
+        },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld catégories"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld catégorie"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld catégories"
+                }
+              }
+            }
           }
         }
       }
@@ -7463,10 +8833,40 @@
     },
     "%lld entries" : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entry"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entries"
+                }
+              }
+            }
+          }
+        },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld entrées"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entrée"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entrées"
+                }
+              }
+            }
           }
         }
       }
@@ -7706,10 +9106,40 @@
     "%lld overridden" : {
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld overridden"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld overridden"
+                }
+              }
+            }
+          }
+        },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld remplacés"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld remplacé"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld remplacés"
+                }
+              }
+            }
           }
         }
       }
@@ -7854,10 +9284,40 @@
     "%lld tools" : {
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tool"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tools"
+                }
+              }
+            }
+          }
+        },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld outils"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld outil"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld outils"
+                }
+              }
+            }
           }
         }
       }
@@ -16412,7 +17872,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Filtrer"
+            "value" : "Filtre"
           }
         }
       }
@@ -19721,7 +21181,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chargement du data train…"
+            "value" : "Chargement du train de données…"
           }
         }
       }
@@ -19732,7 +21192,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chargement du data train…"
+            "value" : "Chargement du train de données…"
           }
         }
       }
@@ -25869,7 +27329,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actualiser le data train depuis le CADC"
+            "value" : "Actualiser le train de données depuis le CADC"
           }
         }
       }

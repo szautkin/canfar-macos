@@ -26,7 +26,7 @@ struct AIGuideCategoryCard: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label(category.title, systemImage: category.systemImage)
+                    Label(category.shownTitle, systemImage: category.systemImage)
                         .font(.headline)
                         .lineLimit(1)
                     Spacer()

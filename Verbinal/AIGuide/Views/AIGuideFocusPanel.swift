@@ -36,7 +36,7 @@ struct AIGuideFocusPanel: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Label(category.title, systemImage: category.systemImage)
+                    Label(category.shownTitle, systemImage: category.systemImage)
                         .font(.title3.weight(.semibold))
                         .lineLimit(1)
                     if rows.contains(where: \.isOverridden) {
@@ -54,10 +54,10 @@ struct AIGuideFocusPanel: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .help("Close \(category.title)")
-                    .accessibilityLabel("Close \(category.title)")
+                    .help("Close \(category.shownTitle)")
+                    .accessibilityLabel("Close \(category.shownTitle)")
                 }
-                Text(category.summary)
+                Text(category.shownSummary)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

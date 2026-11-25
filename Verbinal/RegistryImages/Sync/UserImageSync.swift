@@ -17,7 +17,7 @@ extension UserImageStore {
                 changedAt: { $0.addedAt ?? .distantPast },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] in _ = self?.remove($0) },
-                title: { "the image \($0.id)" })),
+                title: { String(localized: "the image \($0.id)") })),
             watch: { [weak self] in _ = self?.images })
     }
 }

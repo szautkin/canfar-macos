@@ -18,7 +18,7 @@ extension ComputeRunStore {
                 changedAt: { $0.finishedAt ?? $0.submittedAt },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] in self?.remove(id: $0) },
-                title: { "the Remote Compute run \($0.id)" })),
+                title: { String(localized: "the Remote Compute run \($0.id)") })),
             watch: { [weak self] in _ = self?.runs })
     }
 }

@@ -17,7 +17,7 @@ extension JobHistoryStore {
                 changedAt: { $0.finishedAt },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] in self?.remove(id: $0) },
-                title: { "the batch job \($0.name.isEmpty ? $0.id : $0.name)" })),
+                title: { String(localized: "the batch job \($0.name.isEmpty ? $0.id : $0.name)") })),
             watch: { [weak self] in _ = self?.jobs })
     }
 }

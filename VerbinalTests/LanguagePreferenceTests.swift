@@ -41,6 +41,25 @@ final class LanguagePreferenceTests: XCTestCase {
         XCTAssertFalse(state.languageChangePendingRelaunch, "chosen back: the launch's own language")
     }
 
+    /// QA 82 G6: words that read English on a French Mac — from each place it
+    /// listed — have their French in the app as built.
+    func testTheWordsG6FoundInEnglishHaveTheirFrench() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"), "the app has French")
+        let french = try XCTUnwrap(Bundle(path: path))
+        let keys = [
+            "These selections are automatically applied whenever you open the Portal tab. They are stored per-user under Application Support.",
+            "Popular", "Manifest cached", "Results (%lld)", "collapsed", "answered", "the batch job %@",
+            "MCP server enabled", "No listener errors.", "Update Config", "Login (CADC AC)", "Archive & Data", "Resolved",
+            "Foundational", "Find images by the packages they contain.", "Bridges connected: %lld, assistants: %lld",
+        ]
+        for key in keys {
+            let said = french.localizedString(forKey: key, value: "\u{27C2}", table: "Localizable")
+            XCTAssertNotEqual(said, "\u{27C2}", "no French for “\(key)”")
+            XCTAssertNotEqual(said, key, "“\(key)” is English in French")
+        }
+        XCTAssertEqual(french.localizedString(forKey: "Filter", value: nil, table: "Localizable"), "Filtre", "a filter, not to filter")
+    }
+
     func testALaunchWithNoChoiceFollowsTheSystem() {
         UserDefaults.standard.removeObject(forKey: "VerbinalPreferredLocale")
         let state = AppState()

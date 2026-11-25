@@ -14,7 +14,7 @@ struct BreadcrumbSegment: Identifiable, Equatable {
     /// Build breadcrumb segments from a relative path.
     /// e.g. "folder/sub/deep" → [("Home", ""), ("folder", "folder"), ("sub", "folder/sub"), ("deep", "folder/sub/deep")]
     static func fromPath(_ path: String) -> [BreadcrumbSegment] {
-        var segments = [BreadcrumbSegment(name: "Home", path: "")]
+        var segments = [BreadcrumbSegment(name: String(localized: "Home"), path: "")]
         guard !path.isEmpty else { return segments }
 
         let parts = path.split(separator: "/").map(String.init)

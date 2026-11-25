@@ -44,13 +44,13 @@ enum FixAction: Sendable, Equatable {
 
     var title: String {
         switch self {
-        case .enableServer:     "Enable"
-        case .restartServer:    "Restart"
-        case .grantConfigAccess: "Grant Access…"
-        case .updateConfig:     "Update Config"
-        case .revealHelper:     "Reveal"
-        case .openClaude:       "Open Claude"
-        case .removeLeftoverSockets: "Remove"
+        case .enableServer:     String(localized: "Enable")
+        case .restartServer:    String(localized: "Restart")
+        case .grantConfigAccess: String(localized: "Grant Access…")
+        case .updateConfig:     String(localized: "Update Config")
+        case .revealHelper:     String(localized: "Reveal")
+        case .openClaude:       String(localized: "Open Claude")
+        case .removeLeftoverSockets: String(localized: "Remove")
         }
     }
 }

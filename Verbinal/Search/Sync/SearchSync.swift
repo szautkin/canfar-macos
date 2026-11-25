@@ -17,7 +17,7 @@ extension SavedQueryStore {
                 changedAt: { $0.changedAt ?? $0.savedAt },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] key in UUID(uuidString: key).map { self?.remove(id: $0) } },
-                title: { "the saved query \"\($0.name)\"" })),
+                title: { String(localized: "the saved query “\($0.name)”") })),
             watch: { [weak self] in _ = self?.queries })
     }
 }
@@ -31,7 +31,7 @@ extension RecentSearchStore {
                 changedAt: { $0.changedAt ?? $0.savedAt },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] key in UUID(uuidString: key).map { self?.remove(id: $0) } },
-                title: { "the recent search \"\($0.name)\"" })),
+                title: { String(localized: "the recent search “\($0.name)”") })),
             watch: { [weak self] in _ = self?.searches })
     }
 }

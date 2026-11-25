@@ -20,6 +20,12 @@ enum AIGuideCatalog {
         let systemImage: String
         /// One-line tile copy for the launchpad (UI only; no logic, no MCP).
         let summary: String
+
+        /// Its title and summary as the screen shows them, in the person's
+        /// language; `title` stays English for the tools that name it
+        /// (list_apps). Both were English on a French Mac (QA 82, G6).
+        var shownTitle: String { Bundle.main.localizedString(forKey: title, value: title, table: nil) }
+        var shownSummary: String { Bundle.main.localizedString(forKey: summary, value: summary, table: nil) }
     }
 
     /// Ordered categories — the order the widgets render top-to-bottom.

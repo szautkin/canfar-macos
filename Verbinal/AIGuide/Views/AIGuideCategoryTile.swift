@@ -36,9 +36,10 @@ struct AIGuideCategoryTile: View {
         // type-checker's complexity budget.
         Button(action: onOpen) { card }
             .buttonStyle(.plain)
-            .help("Open \(category.title) — \(toolCount) tools")
+            .help("Open \(category.shownTitle) — \(toolCount) tools")
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(category.title), \(toolCount) tools" + (hasOverrides ? ", has overrides" : ""))
+            .accessibilityLabel(hasOverrides ? String(localized: "\(category.shownTitle), \(toolCount) tools, has overrides")
+                                              : String(localized: "\(category.shownTitle), \(toolCount) tools"))
             .accessibilityHint("Opens this category to edit its tool descriptions")
             .accessibilityAddTraits(.isButton)
     }
@@ -54,11 +55,11 @@ struct AIGuideCategoryTile: View {
 
     private var cardBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(category.title, systemImage: category.systemImage)
+            Label(category.shownTitle, systemImage: category.systemImage)
                 .font(.headline)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text(category.summary)
+            Text(category.shownSummary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)

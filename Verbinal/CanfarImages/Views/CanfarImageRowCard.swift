@@ -155,9 +155,9 @@ struct CanfarImageRowCard: View {
 
     private var statusHelp: String {
         switch row.status {
-        case .discovered: return "Manifest cached"
-        case .failed:     return row.failureMessage ?? "Last probe failed"
-        case .unknown:    return "Not yet inspected"
+        case .discovered: return String(localized: "Manifest cached")
+        case .failed:     return row.failureMessage ?? String(localized: "Last probe failed")
+        case .unknown:    return String(localized: "Not yet inspected")
         }
     }
 }

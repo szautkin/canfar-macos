@@ -128,7 +128,7 @@ struct EndpointsSettingsTab: View {
 
     // MARK: - Endpoint groups
 
-    private func endpointsSection(title: String, fields: [EndpointField], footer: String) -> some View {
+    private func endpointsSection(title: LocalizedStringKey, fields: [EndpointField], footer: LocalizedStringKey) -> some View {
         Section {
             ForEach(fields) { field in
                 endpointRow(for: field)
@@ -196,7 +196,7 @@ struct EndpointsSettingsTab: View {
 
     private func sourceBadge(for field: EndpointField) -> some View {
         let source = registry.source(for: field)
-        let (label, tint): (String, Color) = switch source {
+        let (label, tint): (LocalizedStringKey, Color) = switch source {
         case .override: ("Override", .orange)
         case .resolved: ("Resolved", .blue)
         case .defaultValue: ("Default", .secondary)

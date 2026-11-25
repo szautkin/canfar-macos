@@ -18,7 +18,7 @@ extension BookmarkStore {
                 changedAt: { $0.savedAt },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] key in UUID(uuidString: key).map { self?.remove(id: $0) } },
-                title: { "the sky bookmark \"\($0.label)\"" })),
+                title: { String(localized: "the sky bookmark “\($0.label)”") })),
             watch: { [weak self] in _ = self?.bookmarks })
     }
 }

@@ -111,7 +111,7 @@ struct AIGuideView: View {
 
     /// Human title for a category id, for the flat-search card subtitle.
     private func categoryTitle(_ id: String) -> String {
-        AIGuideCatalog.allCategories.first { $0.id == id }?.title ?? AIGuideCatalog.guides.title
+        AIGuideCatalog.allCategories.first { $0.id == id }?.shownTitle ?? AIGuideCatalog.guides.shownTitle
     }
 
     /// The grouped `(category, rows)` pair for a category id, or `nil`.
@@ -348,7 +348,7 @@ struct AIGuideView: View {
                     : .scale(scale: 0.3, anchor: anchorPoint(for: g.category.id)).combined(with: .opacity))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .accessibilityLabel("\(g.category.title) details")
+        .accessibilityLabel("\(g.category.shownTitle) details")
         .accessibilityFocused($a11yPanel)
     }
 

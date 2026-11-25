@@ -73,8 +73,7 @@ struct PortalSettingsTab: View {
             } header: {
                 Text("Defaults")
             } footer: {
-                Text("These selections are automatically applied whenever you open the Portal tab. " +
-                     "They are stored per-user under Application Support.")
+                Text("These selections are automatically applied whenever you open the Portal tab. They are stored per-user under Application Support.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -88,8 +87,7 @@ struct PortalSettingsTab: View {
                 } header: {
                     Text("Resource Defaults")
                 } footer: {
-                    Text("Optional. When set, the launch form starts with these resource settings. " +
-                         "CPU / RAM / GPU options are populated from the CANFAR context.")
+                    Text("Optional. When set, the launch form starts with these resource settings. CPU / RAM / GPU options are populated from the CANFAR context.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -101,8 +99,7 @@ struct PortalSettingsTab: View {
             } header: {
                 Text("Image Cache")
             } footer: {
-                Text("Cached container image metadata makes the Portal tab feel instant. " +
-                     "The cache refreshes automatically every 24 hours.")
+                Text("Cached container image metadata makes the Portal tab feel instant. The cache refreshes automatically every 24 hours.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

@@ -105,6 +105,24 @@ final class CodeQualityGuardrailTests: XCTestCase {
         XCTAssertEqual(problems, [])
     }
 
+    // MARK: - Words a person reads are in the catalogue (QA 82, G6)
+
+    /// `Text("…" + "…")` is a String, not a key: shown as written, in
+    /// English on a French Mac — eight Settings footers were. One literal,
+    /// or String(localized:), is looked up.
+    func testNoTextIsBuiltByJoiningLiterals() throws {
+        let joined = try NSRegularExpression(pattern: #"Text\("[^"\n]*"\s*\+"#)
+        var found: [String] = []
+        for (path, text) in Self.sources(in: ["Verbinal"]) {
+            let range = NSRange(text.startIndex..., in: text)
+            for match in joined.matches(in: text, range: range) {
+                let line = text[..<Range(match.range, in: text)!.lowerBound].filter { $0 == "\n" }.count + 1
+                found.append("\(path):\(line)")
+            }
+        }
+        XCTAssertEqual(found, [], "join the words into one literal, or use String(localized:)")
+    }
+
     // MARK: - Loose state flags (plan 38)
 
     /// The loose flags plan 38 replaced (47 when it began, 2026-10-13): a

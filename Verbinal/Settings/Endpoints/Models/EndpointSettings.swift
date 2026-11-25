@@ -22,13 +22,13 @@ enum EndpointField: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .loginBaseURL: return "Login (CADC AC)"
-        case .skahaBaseURL: return "Science Platform (Skaha)"
-        case .acBaseURL: return "Account (Science Platform AC)"
-        case .storageBaseURL: return "Storage (VOSpace nodes)"
-        case .archiveBaseURL: return "Archive (TAP / DataLink)"
-        case .externalBaseURL: return "External web (browser)"
-        case .registryBaseURL: return "IVOA registry (reg)"
+        case .loginBaseURL: return String(localized: "Login (CADC AC)")
+        case .skahaBaseURL: return String(localized: "Science Platform (Skaha)")
+        case .acBaseURL: return String(localized: "Account (Science Platform AC)")
+        case .storageBaseURL: return String(localized: "Storage (VOSpace nodes)")
+        case .archiveBaseURL: return String(localized: "Archive (TAP / DataLink)")
+        case .externalBaseURL: return String(localized: "External web (browser)")
+        case .registryBaseURL: return String(localized: "IVOA registry (reg)")
         }
     }
 

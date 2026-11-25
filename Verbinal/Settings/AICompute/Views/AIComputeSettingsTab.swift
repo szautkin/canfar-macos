@@ -58,7 +58,7 @@ struct AIComputeSettingsTab: View {
                 onSaveSecret: saveSecret,
                 onClearSecret: clearSecret,
                 onTestConnection: testCredentials,
-                credentialsFooterNote: "These credentials are stored separately from the Image Discovery tab's — setting one does not fill in the other."
+                credentialsFooterNote: String(localized: "These credentials are stored separately from the Image Discovery tab's — setting one does not fill in the other.")
             )
             footerSection
         }

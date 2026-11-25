@@ -99,11 +99,7 @@ struct ImageDiscoverySettingsTab: View {
             } header: {
                 Text("Image Discovery Cache")
             } footer: {
-                Text("Per-image package manifests learned by running " +
-                     "small probe jobs inside Skaha containers. Stored at " +
-                     "Application Support/Verbinal/ImageDiscovery/manifests/. " +
-                     "Clearing wipes the local cache; in-flight probes will " +
-                     "repopulate when they complete.")
+                Text("Per-image package manifests learned by running small probe jobs inside Skaha containers. Stored at Application Support/Verbinal/ImageDiscovery/manifests/. Clearing wipes the local cache; in-flight probes will repopulate when they complete.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -283,9 +279,8 @@ fileprivate struct ImageDiscoveryCacheRow: View {
 
     private var label: String {
         switch count {
-        case nil: return "Loading…"
-        case .some(let n) where n == 1: return "1 entry"
-        case .some(let n): return "\(n) entries"
+        case nil: return String(localized: "Loading…")
+        case .some(let n): return String(localized: "\(n) entries")
         }
     }
 }

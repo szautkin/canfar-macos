@@ -36,7 +36,7 @@ struct SearchRootView: View {
 
     private var resultsTabLabel: String {
         let count = searchModel.resultsModel.totalRows
-        return count > 0 ? "Results (\(count))" : "Results"
+        return count > 0 ? String(localized: "Results (\(count))") : String(localized: "Results")
     }
 
     // MARK: - Tab Bar

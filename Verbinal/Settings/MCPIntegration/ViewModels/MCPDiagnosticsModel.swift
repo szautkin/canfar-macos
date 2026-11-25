@@ -6,6 +6,7 @@
 
 #if os(macOS)
 import Foundation
+import VerbinalKit
 import Observation
 import Darwin            // SIGTRAP
 import MCPCore           // SocketSidecar, SocketTransport
@@ -76,7 +77,7 @@ final class MCPDiagnosticsModel {
         if agents.isRunning {
             if let path = agents.socketPath {
                 out.append(FileManager.default.fileExists(atPath: path)
-                    ? check("socketPublished", "Socket published", .pass, path)
+                    ? check("socketPublished", "Socket published", .pass, "\(path)")
                     : check("socketPublished", "Socket published", .warn, "Path set but socket file is missing: \(path)", fix: .restartServer))
             } else {
                 out.append(check("socketPublished", "Socket published", .fail, "Running but no socket path.", fix: .restartServer))
@@ -92,17 +93,17 @@ final class MCPDiagnosticsModel {
         let dead = SocketSidecar.deadSockets().count
         out.append(dead == 0
             ? check("leftoverSockets", "Leftover sockets", .pass, "None: every socket file has a running Verbinal.")
-            : check("leftoverSockets", "Leftover sockets", .warn, "\(dead) socket file\(dead == 1 ? "" : "s") left by Verbinal runs that quit, crashed or were stopped. Each assistant waiting for Verbinal tries them.", fix: .removeLeftoverSockets))
+            : check("leftoverSockets", "Leftover sockets", .warn, "Socket files left by Verbinal runs that quit, crashed or were stopped: \(dead). Each assistant waiting for Verbinal tries them.", fix: .removeLeftoverSockets))
 
         // 7. Tools registered (snapshotted at listener start)
         let n = agents.tools.count
         out.append(n > 0
-            ? check("toolsRegistered", "Tools registered", .pass, "\(n) tool\(n == 1 ? "" : "s") registered at listener start.")
+            ? check("toolsRegistered", "Tools registered", .pass, "Tools registered at listener start: \(n).")
             : check("toolsRegistered", "Tools registered", .fail, "No tools registered — restart the listener.", fix: .restartServer))
 
         // 8. Claude Desktop installed
         if let app = settings.claudeAppURL() {
-            out.append(check("claudeInstalled", "Claude Desktop installed", .pass, app.path))
+            out.append(check("claudeInstalled", "Claude Desktop installed", .pass, "\(app.path)"))
         } else {
             out.append(check("claudeInstalled", "Claude Desktop installed", .warn, "Claude Desktop not found (other MCP clients still work).", fix: .openClaude))
         }
@@ -138,7 +139,7 @@ final class MCPDiagnosticsModel {
             }
         case .failure(let error):
             return check("sidecar", "Sidecar published", agents.isRunning ? .fail : .warn,
-                         "Sidecar not readable: \(error).", fix: agents.isRunning ? .restartServer : nil)
+                         "Sidecar not readable: \(errorWords(error)).", fix: agents.isRunning ? .restartServer : nil)
         case .none:
             return check("sidecar", "Sidecar published", .warn, "Sidecar probe returned no result.")
         }
@@ -176,9 +177,11 @@ final class MCPDiagnosticsModel {
         }
     }
 
-    private func check(_ id: String, _ title: String, _ status: DiagnosticStatus,
-                       _ detail: String, fix: FixAction? = nil) -> DiagnosticCheck {
-        DiagnosticCheck(id: id, title: title, status: status, detail: detail, fix: fix)
+    /// Its title and detail in the person's language: they were English on a
+    /// French Mac (QA 82, G6).
+    private func check(_ id: String, _ title: String.LocalizationValue, _ status: DiagnosticStatus,
+                       _ detail: String.LocalizationValue, fix: FixAction? = nil) -> DiagnosticCheck {
+        DiagnosticCheck(id: id, title: String(localized: title), status: status, detail: String(localized: detail), fix: fix)
     }
 
     // MARK: - Fix dispatch
@@ -250,7 +253,7 @@ final class MCPDiagnosticsModel {
         do { helperPath = try settings.resolveHelperPath() }
         catch {
             selfTest = check("selfTest", "Helper launch self-test", .fail,
-                             (error as? MCPConfigError)?.errorDescription ?? "\(error)", fix: .revealHelper)
+                             "\((error as? MCPConfigError)?.errorDescription ?? errorWords(error))", fix: .revealHelper)
             return
         }
 
@@ -304,7 +307,7 @@ final class MCPDiagnosticsModel {
     }
 
     private func selfTestCheck(_ outcome: SelfTestOutcome, viaLoopback: Bool, spawnReason: String?) -> DiagnosticCheck {
-        let suffix = viaLoopback ? " (loopback — sandbox blocked spawning: \(spawnReason ?? "?"); helper binary not exercised)" : ""
+        let suffix = viaLoopback ? String(localized: " (loopback — sandbox blocked spawning: \(spawnReason ?? "?"); helper binary not exercised)") : ""
         switch outcome {
         case .ok(let info):
             return check("selfTest", "Helper launch self-test", viaLoopback ? .warn : .pass,
@@ -313,10 +316,10 @@ final class MCPDiagnosticsModel {
             return check("selfTest", "Helper launch self-test", .fail,
                          "Helper killed by SIGTRAP — it can’t initialize its sandbox container (missing embedded Info.plist / code-sign issue). The app needs rebuilding/updating.", fix: .revealHelper)
         case .signal(let s):
-            return check("selfTest", "Helper launch self-test", .fail, "Helper crashed with signal \(s).", fix: .revealHelper)
+            return check("selfTest", "Helper launch self-test", .fail, "Helper crashed with signal \(Int(s)).", fix: .revealHelper)
         case .exited(let code, let stderr):
-            let tail = stderr.isEmpty ? "" : " — \(stderr.suffix(200))"
-            return check("selfTest", "Helper launch self-test", .fail, "Helper exited \(code)\(tail)\(suffix)")
+            let tail = stderr.isEmpty ? "" : " — " + String(stderr.suffix(200))
+            return check("selfTest", "Helper launch self-test", .fail, "Helper exited \(Int(code))\(tail)\(suffix)")
         case .timeout:
             return check("selfTest", "Helper launch self-test", .warn,
                          "No response within timeout — helper started but didn’t answer\(suffix).", fix: .restartServer)

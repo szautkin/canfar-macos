@@ -55,11 +55,11 @@ struct AIGuideSummaryHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                statChip("\(totalTools) tools", "wrench.and.screwdriver")
+                statChip(String(localized: "\(totalTools) tools"), "wrench.and.screwdriver")
                 if overriddenCount > 0 {
-                    statChip("\(overriddenCount) overridden", "pencil.circle")
+                    statChip(String(localized: "\(overriddenCount) overridden"), "pencil.circle")
                 }
-                statChip("\(categoryCount) categories", "rectangle.3.group")
+                statChip(String(localized: "\(categoryCount) categories"), "rectangle.3.group")
             }
         }
     }

@@ -79,15 +79,15 @@ enum CanfarImagesTab: String, CaseIterable, Identifiable, Sendable {
     /// Title shown in the segmented picker.
     var title: String {
         switch self {
-        case .default:     return "Default"
-        case .popular:     return "Popular"
+        case .default:     return String(localized: "Default")
+        case .popular:     return String(localized: "Popular")
         case .mine:        return String(localized: "Added")
-        case .notebook:    return "Notebook"
-        case .desktop:     return "Desktop"
+        case .notebook:    return String(localized: "Notebook")
+        case .desktop:     return String(localized: "Desktop")
         case .carta:       return "CARTA"
         case .firefly:     return "Firefly"
-        case .contributed: return "Contributed"
-        case .headless:    return "Headless"
+        case .contributed: return String(localized: "Contributed")
+        case .headless:    return String(localized: "Headless")
         }
     }
 

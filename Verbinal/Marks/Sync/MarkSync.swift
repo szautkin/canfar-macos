@@ -18,7 +18,7 @@ extension MarkStore {
                 changedAt: { $0.changedAt },
                 keep: { [weak self] in self?.keep($0) },
                 remove: { [weak self] in self?.removeSet($0) },
-                title: { "the marks on \(MarkStore.describe(target: $0.target))" })),
+                title: { String(localized: "the marks on \(MarkStore.describe(target: $0.target))") })),
             watch: { [weak self] in _ = self?.marksByKey })
     }
 }
