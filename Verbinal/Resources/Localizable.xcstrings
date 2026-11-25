@@ -530,6 +530,16 @@
         }
       }
     },
+    "A bridge is a Verbinal mcp process an assistant's app started. Connected Assistants lists the assistants that began a session through one." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une passerelle est un processus Verbinal mcp lancé par l'app d'un assistant. Assistants connectés liste les assistants qui ont ouvert une session par l'une d'elles."
+          }
+        }
+      }
+    },
     "A catalogue search asks these in turn, mirrors that answered lately first, and moves on when one does not answer. CDS is asked through TAP; a mirror without TAP through VizieR's own interface. The answer says which one gave it." : {
       "localizations" : {
         "fr" : {
@@ -1196,6 +1206,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lissé par boxcar, %lld canaux"
+          }
+        }
+      }
+    },
+    "Bridges connected: %lld, assistants: %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passerelles connectées : %lld, assistants : %lld"
           }
         }
       }
@@ -5536,6 +5556,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop peu de canaux sont au-dessus du seuil pour un centroïde."
+          }
+        }
+      }
+    },
+    "Tools registered: %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils enregistrés : %lld"
           }
         }
       }

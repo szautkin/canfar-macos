@@ -72,6 +72,14 @@ final class SettingsReadTests: XCTestCase {
         XCTAssertTrue(names.contains { $0.contains("The session failed") }, "\(names)")
     }
 
+    /// Diagnostics said "3 active" beside the bar's "2 assistants" (QA 82):
+    /// each count now says what it counts.
+    func testDiagnosticsSaysWhatEachCountIs() {
+        XCTAssertEqual(SettingsDiagnostics.connected(bridges: 3, assistants: 2), "Bridges connected: 3, assistants: 2")
+        XCTAssertEqual(SettingsDiagnostics.tools(284), "Tools registered: 284")
+        XCTAssertTrue(SettingsDiagnostics.connectedHelp.contains("Connected Assistants"))
+    }
+
     /// The prompt and recipes on MCP Clients: selectable, and read whole by
     /// an assistant (plan 52 D4).
     func testTheAssistantPromptIsReadWhole() async throws {

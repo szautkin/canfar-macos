@@ -44,7 +44,7 @@ explains each part.
 | **Autonomy** ▸ **Follow agent activity** | The window goes where an assistant's change shows. On. |
 | **Autonomy** ▸ **Show activity snackbar** | A banner at the top of the window while an assistant works. On. |
 | **Autonomy** ▸ **Play a sound when an agent starts and stops** | Off. |
-| **Diagnostics** | How many assistants are connected, and how many tools are registered. |
+| **Diagnostics** | How many bridges are connected — each `Verbinal mcp` an assistant's app started — and how many assistants began a session through one, as Connected Assistants lists them; and how many tools are registered. |
 | **Activity History** | A short summary of each change and view an assistant made; **Clear** empties it. |
 | **Recent Activity** | The last five calls: what each was and how it ended, never its arguments. |
 | **Sessions** ▸ **End an idle session after** | How long an allowed session lasts without a call: **15 minutes**, **1 hour** (the default), **4 hours**, **12 hours** or **1 day**. A session continues when Verbinal restarts. |

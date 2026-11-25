@@ -311,11 +311,12 @@ private struct AgentsSettingsTab: View {
 
     private var diagnosticsRow: some View {
         HStack {
-            Label("\(appState.agentsService.connectionCount) active",
+            Label(SettingsDiagnostics.connected(bridges: appState.agentsService.connectionCount,
+                                                assistants: appState.assistantConnections.connections.count),
                   systemImage: "personalhotspot")
+                .help(SettingsDiagnostics.connectedHelp)
             Spacer()
-            Label("\(appState.agentsService.tools.count) tool\(appState.agentsService.tools.count == 1 ? "" : "s") registered",
-                  systemImage: "wrench.and.screwdriver")
+            Label(SettingsDiagnostics.tools(appState.agentsService.tools.count), systemImage: "wrench.and.screwdriver")
         }
         .font(.callout)
     }
@@ -392,6 +393,22 @@ private struct AgentsSettingsTab: View {
 }
 
 // MARK: - About tab
+
+/// Settings ▸ AI Agent ▸ Diagnostics, in words. "3 active" stood beside the
+/// activity bar's "2 assistants" (QA 82, session H): it counted bridges —
+/// every `Verbinal mcp` connected — and the bar counts assistants, those
+/// that began a session through one. Each count says which it is.
+enum SettingsDiagnostics {
+    static func connected(bridges: Int, assistants: Int) -> String {
+        String(localized: "Bridges connected: \(bridges), assistants: \(assistants)")
+    }
+
+    static let connectedHelp = String(localized: "A bridge is a Verbinal mcp process an assistant's app started. Connected Assistants lists the assistants that began a session through one.")
+
+    static func tools(_ count: Int) -> String {
+        String(localized: "Tools registered: \(count)")
+    }
+}
 
 private struct AboutSettingsTab: View {
     @Environment(AppState.self) private var appState

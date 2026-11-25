@@ -45,7 +45,7 @@ Comment les assistants IA joignent Verbinal et ce qu’ils peuvent faire.
 | **Autonomie** ▸ **Suivre l'activité de l'agent** | La fenêtre va là où la modification d’un assistant se voit. Activé. |
 | **Autonomie** ▸ **Afficher la bannière d’activité** | Une bannière en haut de la fenêtre pendant qu’un assistant travaille. Activé. |
 | **Autonomie** ▸ **Jouer un son quand un agent commence et s'arrête** | Désactivé. |
-| **Diagnostic** | Combien d’assistants sont connectés, et combien d’outils sont enregistrés. |
+| **Diagnostic** | Combien de passerelles sont connectées — chaque `Verbinal mcp` lancé par l’app d’un assistant — et combien d’assistants ont ouvert une session par l’une d’elles, comme les liste Assistants connectés ; et combien d’outils sont enregistrés. |
 | **Historique d'activité** | Un court résumé de chaque modification et de chaque vue faite par un assistant ; **Effacer** le vide. |
 | **Activité récente** | Les cinq derniers appels : ce que chacun était et comment il a fini, jamais ses arguments. |
 | **Sessions** ▸ **Terminer une session inactive après** | Combien de temps une session autorisée dure sans appel : **15 minutes**, **1 heure** (par défaut), **4 heures**, **12 heures** ou **1 jour**. Une session continue quand Verbinal redémarre. |
