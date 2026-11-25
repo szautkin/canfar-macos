@@ -110,10 +110,31 @@ final class ChangeLogTests: XCTestCase {
     }
 
     func testASummaryBecomesTheObjectOfItsVerb() {
-        XCTAssertEqual(ChangeVerb.object(of: "Delete session q9p87ajc", kind: "delete_session"), "session q9p87ajc")
-        XCTAssertEqual(ChangeVerb.object(of: "Download 5 observations from JWST", kind: "download_observations_bulk"),
-                       "5 observations from JWST")
-        XCTAssertEqual(ChangeVerb.object(of: "M31 to Research", kind: "save_observation_to_research"), "M31 to Research",
-                       "kept when it does not start with its verb")
+        XCTAssertTrue(ChangeVerb.said("Delete session q9p87ajc", kind: "delete_session") == ("deleted", "session q9p87ajc"))
+        XCTAssertTrue(ChangeVerb.said("Download 5 observations from JWST", kind: "download_observations_bulk")
+                      == ("downloaded", "5 observations from JWST"))
+        XCTAssertTrue(ChangeVerb.said("M31 to Research", kind: "save_observation_to_research") == ("saved", "M31 to Research"),
+                      "kept whole, with its kind's verb, when it starts with none")
+    }
+
+    /// A summary's own verb, not its kind's before the whole summary: the log
+    /// read "Deleted Terminate session x", "Made Create VOSpace folder: /a"
+    /// (QA 81).
+    func testASummarysOwnVerbIsTheOneSaid() {
+        let cases: [(String, String, String)] = [
+            ("Terminate session q9p87ajc", "delete_session", "Terminated session q9p87ajc"),
+            ("Create VOSpace folder: /a", "vospace_mkdir", "Created VOSpace folder: /a"),
+            ("Empty Recent Launches on this Mac", "clear_recent_launches", "Emptied Recent Launches on this Mac"),
+            ("Forget every image looked into", "clear_image_manifests", "Forgot every image looked into"),
+            ("Delete the ended verbinal-compute session", "stop_compute", "Deleted the ended verbinal-compute session"),
+            ("Override the advertised description of 'x'", "set_tool_description", "Overrode the advertised description of 'x'"),
+            ("Update workflow step 2", "set_workflow_step", "Updated workflow step 2"),
+        ]
+        for (summary, kind, line) in cases {
+            let said = ChangeVerb.said(summary, kind: kind)
+            let change = Change(kind: kind, verb: said.verb, what: said.object, startedBy: .assistant,
+                                cause: Cause(), started: Date(), finished: Date(), outcome: .done, failure: nil, task: nil)
+            XCTAssertEqual(change.sentence, line)
+        }
     }
 }

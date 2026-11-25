@@ -59,17 +59,18 @@ final class RecursiveDeleteVOSpaceTests: XCTestCase {
         XCTAssertFalse(payload.recursive)
     }
 
-    /// `recursive: true` must change the summary to include both
-    /// the "Recursively" verb AND the cap — the human approver
-    /// reading the strip needs to see that a folder will be
-    /// wiped, not just one file.
+    /// `recursive: true` must change the summary to say the folder goes
+    /// with all it holds, AND the cap — the human approver reading the
+    /// strip needs to see that a folder will be wiped, not just one file.
+    /// It starts with its verb: "Recursively delete…" was logged
+    /// "Deleted Recursively delete…" (QA 81).
     func testRecursivePlanSummary() async throws {
         let tool = DeleteVOSpaceNodeTool()
         let plan = try await tool.plan(
             .init(path: "compact-groups/v1", recursive: true),
             context: ctx()
         )
-        XCTAssertTrue(plan.summary.contains("Recursively"),
+        XCTAssertTrue(plan.summary.hasPrefix("Delete ") && plan.summary.contains("with all it holds"),
                       "summary must signal recursion; got: \(plan.summary)")
         XCTAssertTrue(plan.summary.contains("compact-groups/v1"),
                       "summary must name the path; got: \(plan.summary)")

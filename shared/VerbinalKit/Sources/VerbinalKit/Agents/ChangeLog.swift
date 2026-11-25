@@ -108,30 +108,30 @@ public final class ChangeLog: Sendable {
     public func applying<T>(_ proposal: PendingProposal, by actor: ApplyActor,
                             _ work: () async throws -> T) async rethrows -> T {
         let cause = Cause.applying(proposal, by: actor)
+        let said = ChangeVerb.said(proposal.summary, kind: proposal.kind)
         return try await Cause.$current.withValue(cause) {
-            try await measure(proposal.kind, ChangeVerb.object(of: proposal.summary, kind: proposal.kind),
-                              cause: cause, task: nil, work)
+            try await measure(proposal.kind, said.object, verb: said.verb, cause: cause, task: nil, work)
         }
     }
 
-    private func measure<T>(_ kind: String, _ what: String, cause: Cause, task: Int?,
+    private func measure<T>(_ kind: String, _ what: String, verb: String? = nil, cause: Cause, task: Int?,
                             _ work: () async throws -> T) async rethrows -> T {
         let started = Date()
         do {
             let result = try await work()
-            emit(kind, what, cause: cause, started: started, outcome: .done, failure: nil, task: task)
+            emit(kind, what, verb: verb, cause: cause, started: started, outcome: .done, failure: nil, task: task)
             return result
         } catch {
             let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
-            emit(kind, what, cause: cause, started: started, outcome: cancelled ? .cancelled : .failed,
+            emit(kind, what, verb: verb, cause: cause, started: started, outcome: cancelled ? .cancelled : .failed,
                  failure: cancelled ? nil : Self.words(error), task: task)
             throw error
         }
     }
 
-    private func emit(_ kind: String, _ what: String, cause: Cause, started: Date,
+    private func emit(_ kind: String, _ what: String, verb: String? = nil, cause: Cause, started: Date,
                       outcome: Change.Outcome, failure: String?, task: Int?) {
-        let change = Change(id: UUID(), kind: kind, verb: ChangeVerb.of(kind: kind) ?? ChangeVerb.fallback,
+        let change = Change(id: UUID(), kind: kind, verb: verb ?? ChangeVerb.of(kind: kind) ?? ChangeVerb.fallback,
                             what: what, startedBy: Initiator.current, cause: cause, started: started,
                             finished: Date(), outcome: outcome, failure: failure, task: task ?? cause.task)
         observers.notify(change)
@@ -169,6 +169,9 @@ public enum ChangeVerb {
         "mkdir": "made", "move": "moved", "open": "opened", "remove": "removed", "rename": "renamed",
         "renew": "renewed", "request": "requested", "resolve": "resolved", "run": "ran", "save": "saved", "send": "sent", "set": "set",
         "start": "started", "stop": "stopped", "update": "updated", "upload": "uploaded", "use": "used", "verify": "verified",
+        // Verbs a summary starts with, though its kind names another (QA 81: "Deleted Terminate session x").
+        "check": "checked", "dismiss": "dismissed", "empty": "emptied", "forget": "forgot", "override": "overrode",
+        "revert": "reverted", "terminate": "terminated", "wipe": "wiped",
     ]
 
     /// When a kind has no verb in the table.
@@ -181,12 +184,15 @@ public enum ChangeVerb {
         kind.lowercased().split(separator: "_").lazy.compactMap { table[String($0)] }.first
     }
 
-    /// A proposal's summary as the object of its verb: "Delete session x"
-    /// → "session x". A summary that does not start with its verb is kept.
-    public static func object(of summary: String, kind: String) -> String {
+    /// What the log says a proposal did: the verb its summary starts with —
+    /// "Terminate session x" is "terminated", not its kind's "deleted" before
+    /// the whole summary ("Deleted Terminate session x", QA 81) — and the rest
+    /// as its object. A summary that starts with no verb keeps its kind's.
+    public static func said(_ summary: String, kind: String) -> (verb: String, object: String) {
         let words = summary.split(separator: " ", maxSplits: 1)
-        guard let first = words.first, words.count == 2,
-              let past = table[first.lowercased()], past == of(kind: kind) else { return summary }
-        return String(words[1])
+        if let first = words.first, words.count == 2, let past = table[first.lowercased()] {
+            return (past, String(words[1]))
+        }
+        return (of(kind: kind) ?? fallback, summary)
     }
 }

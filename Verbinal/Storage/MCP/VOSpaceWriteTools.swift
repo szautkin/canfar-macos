@@ -131,7 +131,7 @@ struct DeleteVOSpaceNodeTool: JSONWriteTool {
         }
         let recursive = args.recursive ?? false
         let summary = recursive
-            ? "Recursively delete from VOSpace: \(args.path)/ (and everything beneath, up to \(VOSpaceBrowserService.recursiveDeleteCap) nodes)"
+            ? "Delete from VOSpace, with all it holds: \(args.path)/ (up to \(VOSpaceBrowserService.recursiveDeleteCap) nodes)"
             : "Delete from VOSpace: \(args.path)"
         return try ProposalPlan.encoding(
             kind: "delete_vospace_node",
