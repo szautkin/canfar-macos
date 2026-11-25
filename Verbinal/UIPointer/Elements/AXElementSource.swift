@@ -46,7 +46,10 @@ final class AXElementSource: UIElementSource {
     /// over a second on a busy Mac, and were missed at 1 s.
     static let answerTime: Float = 3
     /// A read this slow is told, with its slowest element, even when whole.
-    static let slowRead: Duration = .seconds(1)
+    /// At 1 s it told of Settings panes read whole, scrolled part and all —
+    /// 860 elements in 1.2 s, the usual pace (QA 82, 82-H-2); a hold is
+    /// seconds more.
+    static let slowRead: Duration = .seconds(2)
     private let maxNodes: Int
     private let readTime: Duration
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "UIPointer")
