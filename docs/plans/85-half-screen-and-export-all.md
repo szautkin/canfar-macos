@@ -6,7 +6,7 @@ person, 2026-11-26).
 
 ## Status, 2026-11-26
 
-- **D5 done:** `a2ef7439`. **D6 done:** the commit after it. Both with their tests; the gates green (the Mac
+- **D5 done:** `a2ef7439`. **D6 done:** `68e935a6`. Both with their tests; the gates green (the Mac
   suite, the kit, iOS).
 - **Seen on screen:** in [QA 84](./84-qa/README.md), which had not started: its Q-D5 to Q-D6b.
 

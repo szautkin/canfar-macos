@@ -1,11 +1,12 @@
 # QA 84 — plan 84's fixes to see, and the person's cases from S-B3
 
-**Date:** 2026-11-25. **Build:** branch `1_4_3` at `35400a6f` or later, built and launched by the person
+**Date:** 2026-11-25. **Build:** branch `1_4_3` at `68e935a6` or later, built and launched by the person
 (later commits that change only `docs/` need no rebuild).
 
 QA 83 ([its README](../83-qa/README.md)) saw QA 82's fixes pass. Its session H, the agent guiding the
 person, found 83-H-1 to 83-H-9; [plan 84](../84-qa-83-fixes.md) says what each was. Fixed since, and the
-person's decisions built:
+person's decisions built — D5 and D6 by [plan 85](../85-half-screen-and-export-all.md), before this round
+started:
 
 | Finding | What was wrong | Fixed: what you should see | Case |
 |---|---|---|---|
@@ -18,6 +19,8 @@ person's decisions built:
 | D7 | About ▸ Features… opened over Settings | on the main window | Q-D7 |
 | D4, 83-H-8 | four tiles a line; Addons out of sight | five a line, Addons in sight | Q-D4 |
 | D8 | an old Verbinal answered, unseen | Diagnostics and `describe_app` say another copy runs | Q-D8 |
+| D5 | Home narrowed to 460, the rest stopped at 900 | 720 on every screen: half a laptop's screen | Q-D5, Q-D5b, Q-D5c |
+| D6 | Export All… wrote Research and Search only | everything that is yours, each with its count | Q-D6, Q-D6b |
 | 83-H-1, D2 | English on a French Mac: conflicts, session types, dates, templates | French | Q-F6 |
 | 83-H-3 | Show in Finder opened two windows | seen once more, with you | R1 |
 | 83-H-9 | Tab did not move through Launch Session | seen with Keyboard navigation on | R2 |
