@@ -55,7 +55,7 @@ Portal, Storage and Remote Analysis ask you to sign in first when you are signed
 |---|---|---|
 | **What Verbinal Can Do…** | | An overview of the main features |
 | **Connect an AI Agent…** | | The assistant setup |
-| **Verbinal Help** | ⌘? | Verbinal's page on GitHub, which leads to this manual |
+| **Verbinal Help** | ⌘? | This manual, at docs.verbinal.com, in Verbinal's language |
 | **Report an Issue** | | A new issue on GitHub |
 
 ## Shortcuts by screen

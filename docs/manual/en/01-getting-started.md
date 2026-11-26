@@ -177,7 +177,7 @@ The **Help** menu has:
 
 - **What Verbinal Can Do…**: an overview of its main features, each with a button to open it.
 - **Connect an AI Agent…**: the assistant setup, as the **AI Assistant** tile opens it.
-- **Verbinal Help** (⌘?): Verbinal's page on GitHub, which leads to this manual.
+- **Verbinal Help** (⌘?): this manual, at docs.verbinal.com, in Verbinal's language.
 - **Report an Issue**: a new issue on GitHub, in your browser.
 
 ![About Verbinal](../images/en/01-getting-started/about.png)

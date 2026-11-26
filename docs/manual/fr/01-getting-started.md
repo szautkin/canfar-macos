@@ -190,7 +190,7 @@ Le menu **Aide** contient :
 - **Ce que Verbinal peut faire…** : un aperçu de ses principales fonctions, chacune avec un bouton
   pour l’ouvrir.
 - **Connecter un agent IA…** : la configuration de l’assistant, comme l’ouvre la tuile **Assistant IA**.
-- **Aide Verbinal** (⌘?) : la page de Verbinal sur GitHub, qui mène à ce manuel.
+- **Aide Verbinal** (⌘?) : ce manuel, sur docs.verbinal.com, dans la langue de Verbinal.
 - **Signaler un problème** : un nouveau ticket sur GitHub, dans votre navigateur.
 
 ![À propos de Verbinal](../images/fr/01-getting-started/about.png)

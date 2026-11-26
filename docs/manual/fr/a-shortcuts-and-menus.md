@@ -55,7 +55,7 @@ Portail, Stockage et Analyse à distance demandent d’abord de se connecter qua
 |---|---|---|
 | **Ce que Verbinal peut faire…** | | Un aperçu des principales fonctions |
 | **Connecter un agent IA…** | | La configuration de l’assistant |
-| **Aide Verbinal** | ⌘? | La page de Verbinal sur GitHub, qui mène à ce manuel |
+| **Aide Verbinal** | ⌘? | Ce manuel, sur docs.verbinal.com, dans la langue de Verbinal |
 | **Signaler un problème** | | Un nouveau ticket sur GitHub |
 
 ## Raccourcis par écran

@@ -14,7 +14,12 @@ import Darwin
 /// APP's home, not the observatory it talks to.
 enum AppLinks {
     static let website = URL(string: "https://verbinal.com")!
-    static let help = URL(string: "https://github.com/szautkin/canfar-macos#readme")!
+    /// The manual, in the language Verbinal shows: Help opened the GitHub
+    /// README (the person, QA 83: docs.verbinal.com).
+    static func help(language: String? = Bundle.main.preferredLocalizations.first) -> URL {
+        let page = language?.hasPrefix("fr") == true ? "fr" : "en"
+        return URL(string: "https://docs.verbinal.com/\(page)/00-contents/")!
+    }
     static let newIssue = URL(string: "https://github.com/szautkin/canfar-macos/issues/new")!
 }
 

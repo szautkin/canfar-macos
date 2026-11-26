@@ -182,7 +182,7 @@ struct VerbinalApp: App {
                     appState.activeSheet = .mcpSetupWizard
                 }
                 Divider()
-                Button("Verbinal Help") { NSWorkspace.shared.open(AppLinks.help) }
+                Button("Verbinal Help") { NSWorkspace.shared.open(AppLinks.help()) }
                     .keyboardShortcut("?", modifiers: .command)
                 Button("Report an Issue") { NSWorkspace.shared.open(AppLinks.newIssue) }
             }
