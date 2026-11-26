@@ -5080,6 +5080,16 @@
         }
       }
     },
+    "Service locations are pulled from the registry's resource-caps document, cached locally, and re-checked every %lld hours. Overrides always win over resolved values." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les emplacements des services proviennent du document resource-caps du registre, sont mis en cache localement et revérifiés toutes les %lld heures. Les remplacements l'emportent toujours sur les valeurs résolues."
+          }
+        }
+      }
+    },
     "Sesame address (optional)" : {
       "localizations" : {
         "fr" : {

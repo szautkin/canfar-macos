@@ -115,4 +115,16 @@ final class EndpointResolutionTests: XCTestCase {
         XCTAssertTrue(EndpointsSettingsTab.isUnsaved("https://127.0.0.1:9/arc/nodes/home", saved: nil))
         XCTAssertTrue(EndpointsSettingsTab.isUnsaved("", saved: "https://a.org/x"), "cleared, not kept yet")
     }
+
+    /// QA 83, 83-H-2: the pane said "re-checked daily"; the registry is
+    /// asked again every 6 hours, as the manual says.
+    func testTheRegistryFooterSaysHowOftenItIsAskedAgain() throws {
+        XCTAssertEqual(EndpointRegistryService.freshFor, 6 * 3600)
+        XCTAssertTrue(EndpointsSettingsTab.registryFooter.contains("re-checked every 6 hours"), EndpointsSettingsTab.registryFooter)
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let french = try XCTUnwrap(Bundle(path: path)).localizedString(
+            forKey: "Service locations are pulled from the registry's resource-caps document, cached locally, and re-checked every %lld hours. Overrides always win over resolved values.",
+            value: "\u{27C2}", table: "Localizable")
+        XCTAssertTrue(french.contains("toutes les %lld heures"), french)
+    }
 }

@@ -120,7 +120,7 @@ struct EndpointsSettingsTab: View {
         } header: {
             Text("IVOA Registry")
         } footer: {
-            Text("Service locations are pulled from the registry's resource-caps document, cached locally, and re-checked daily. Overrides always win over resolved values.")
+            Text(Self.registryFooter)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -356,6 +356,13 @@ struct EndpointsSettingsTab: View {
     }
 
     /// Typed, and not what is kept: blank is no override.
+    /// How often the registry is asked again, from the one constant: it
+    /// said "daily" while it was every 6 hours (QA 83, 83-H-2).
+    static var registryFooter: String {
+        let hours = Int(EndpointRegistryService.freshFor / 3600)
+        return String(localized: "Service locations are pulled from the registry's resource-caps document, cached locally, and re-checked every \(hours) hours. Overrides always win over resolved values.")
+    }
+
     static func isUnsaved(_ typed: String, saved: String?) -> Bool {
         EndpointOverrides.normalize(typed) != saved
     }
