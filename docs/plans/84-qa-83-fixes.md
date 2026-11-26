@@ -11,7 +11,10 @@
   `547e164a`, F6b and F6c `1c4b47b5`. **Tier 2 done:** `7c6b40b5`. Each with a test that fails without it.
 - **F3 changed on the way:** Help opens docs.verbinal.com, but ⌘? is left as it was. Typed as this Mac's
   layout types it and sent through the app's own key path, it reaches Verbinal Help (asking the menu
-  directly matches nothing; the app's key path allows for the ⇧). What beeped is **R4**.
+  directly matches nothing; the app's key path allows for the ⇧). **R4:** the same in the Finder — macOS's
+  Show Help menu takes ⌘? first; not Verbinal's to fix.
+- **Settings' flash** (the person, after F5): it showed at its kept frame on the other display, then
+  moved. `d9ee51b1` places it unseen: its kept frame forgotten at launch and as it closes.
 - **Next:** QA 84 for F1–F6 on screen and R1–R4; the person's cases from S-B3; the decisions D1–D8.
 
 ## Where QA 83 stands
@@ -91,9 +94,9 @@
   test that pressing one presses only it. If not, the person says what the two windows show.
 - **R2 Tab.** With Keyboard navigation on, Tab through Launch Session. Any control it skips is a bug (the
   custom `SearchablePicker` first). G8's PASS should name the setting.
-- **R4 ⌘?.** The person presses ⌘? on Home, then in Search with a text field focused; the agent says
-  whether a browser page opened. If it beeps: which keys (⌘⇧/ or ⌘/), which window was in front, what
-  had the focus.
+- **R4 ⌘?.** Closed, not Verbinal's (the person, 2026-11-25): ⌘? does nothing in the Finder either.
+  macOS's own Show Help menu shortcut (⇧⌘/, on by default) takes the key before any app sees it; sent
+  straight to Verbinal, it reaches Verbinal Help (the test). Verbinal Help is clicked in the Help menu.
 - **R3 Addons.** `list_ui_targets` `includeScrolled` true on Home, or the person scrolls. Expected: Addons
   last, out of sight. D4 brings it into sight.
 
