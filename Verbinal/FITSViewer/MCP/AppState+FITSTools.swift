@@ -299,14 +299,13 @@ extension AppState {
         }
     }
 
-    /// Closes the tab at `index` (or the active one). Returns why not, or nil.
+    /// Closes the tab at `index` (or the active one); why not, or nil. By the tab: a last cube closed is a new, empty tab.
     @MainActor
     private static func closeTab<Host: ViewerTabHosting>(in host: Host, at index: Int?) -> String? {
         let target = index ?? host.activeTabIndex
         guard host.tabs.indices.contains(target) else {
             return host.tabs.isEmpty ? "No tabs are open" : "No tab \(target) — list_open_tabs gives 0…\(host.tabs.count - 1)"
         }
-        // By the tab, not the count: the Cube Viewer's last tab closed is a new, empty one.
         let closing = host.tabs[target]
         host.closeTab(at: target)
         return host.tabs.contains { $0 === closing } ? "That tab is empty: the Cube Viewer keeps one, with nothing open in it" : nil
