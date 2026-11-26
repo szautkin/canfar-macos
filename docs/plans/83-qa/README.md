@@ -25,7 +25,9 @@ where the report stops.
 
 ## Before the first session (the person)
 
-1. Build and launch from the commit above or later; sign in to CADC.
+1. **Quit every Verbinal first** (⌘Q until none is left in the Dock): after a Restart Now, Verbinal runs
+   outside Xcode, and Run would start the new build beside the old one. Then build and launch from the
+   commit above or later; sign in to CADC.
 2. **Settings ▸ AI Agent ▸ Connected Assistants:** one assistant only, the QA one.
 3. Pending empty.
 4. Keep in Downloads `1941103i.fits` and `Betelgeuse_-150-150kms-20261113-073016.ecsv`; have the MegaPrime

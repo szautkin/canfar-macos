@@ -1,0 +1,60 @@
+QA 83 — Part H (Session 2): The person's cases from G-B1
+Date: 2026-11-25 18:30 MST
+Build: 1ca53be4+ (uncommitted changes; verified via describe_app)
+Server: 1.4.2 (bridgeVersion: 1.4.2)
+Session ID: 30F17655-D443-4944-8A22-9CCD25D19E0D (continuing allowed session)
+Agent / Model: Antigravity / Gemini 4 Neon
+Standing rules: read in H-2026-11-25-1736.txt (same build)
+Permissions (get_current_view.permissions):
+  Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+  Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+Pending proposals at start: 0
+
+---
+G-B1  PASS  User turned Wi-Fi off, visited screens, ran search and opened Storage (offline reported cleanly, no hang), then turned Wi-Fi back on ("it works"). Verified recovery via tools: Search results loaded (134 rows), list_activity Idle (0 failed, storage sync succeeded), isAuthenticated:true.
+G1  PARTIAL  Audited all 9 Settings panes in English against docs/manual/en/14-settings.md (unnamed:0, no slowRead). Every control listed in the manual exists, but 5 manual-vs-app mismatches found (83-H-2), General > Show in Finder opens two Finder windows for Downloads (83-H-3), Settings opens on the wrong display in a multi-monitor setup (83-H-4), and About > Features… opens a modal sheet on top of the Settings window (UX note).
+
+Finding 83-H-2 (S3): docs/manual/en/14-settings.md disagrees with the live Settings UI (case G1; oracle: QA 76 rule "The manual — a difference is a bug in the app or in the manual"). Verified via list_ui_targets(kind:all, includeScrolled:true) across all 9 panes:
+  1. Line 3 states "It has eight sections", but Settings (and the chapter itself) has 9 sections.
+  2. AI Compute table omits the entire Analyses section (Verbinal's analysis code 1.6.0, Show in Storage, Show Code…, Remove…, Remove Older Versions…, Check Again, Get Ready for Analyses…, Verify Now).
+  3. MCP Clients table omits the entire Other Assistants section (Copy Prompt, OpenAI Codex, Cursor, Gemini CLI, Windsurf, VS Code / GitHub Copilot) and Claude Code's Reveal Config button.
+  4. AI Agent table has no row for Connected Assistants (Close / Close All; only mentioned in passing under Diagnostics).
+  5. Endpoints line 134 states the IVOA Registry is re-checked "every 6 hours", whereas the app footer reads "re-checked daily".
+  Frequency: every time.
+
+Finding 83-H-3 (S2): Settings > General > Show in Finder opens two separate Finder windows for the same Downloads folder in different representations (case G1; oracle: 14-settings.md "Show in Finder shows it"). Observed directly by the user. Frequency: observed when clicked.
+
+Finding 83-H-4 (S3): Opening Settings on a multi-display Mac places the Settings window on a different display from the main Verbinal window rather than on the same display (case G1; oracle: macOS window placement / G-B7 "sheets follow the window"). Observed directly by the user. Frequency: every time on multi-display.
+
+Outside the cases / UX note (from G1):
+- Settings > About > Features… opens a modal sheet on top of the Settings window (modal-on-modal feels awkward).
+G2  FAIL  User tested shortcuts and menus against docs/manual/en/a-shortcuts-and-menus.md: most worked, but Go > Image Discovery… (⌘8) does nothing from Home (only works inside Portal, 83-H-5), Help > Verbinal Help (⌘?) only beeps (83-H-6), and FITS Viewer cannot close a tab when only one tab is open (83-H-7). Signed-out Go checks not run (stayed signed in). Also noted: 01-getting-started.md's Go table omits Spec Viewer (⌘9) and Remote Analysis.
+
+Finding 83-H-5 (S2): Go > Image Discovery… (⌘8) does not open from Home — only opens when already on the Portal screen (case G2; oracle: a-shortcuts-and-menus.md "Go > Image Discovery… ⌘8" and 01-getting-started.md "The Go menu reaches every screen from anywhere"). Observed by user. Frequency: every time from Home.
+
+Finding 83-H-6 (S2): Help > Verbinal Help (⌘?) fails with a system beep and opens nothing (case G2; oracle: a-shortcuts-and-menus.md "Verbinal Help ⌘?"). Observed by user. Frequency: every time.
+
+Finding 83-H-7 (S2): In FITS Viewer, the last remaining open tab cannot be closed (case G2; oracle: a-shortcuts-and-menus.md "FITS Viewer: ⌘W Close the tab"). Observed by user. Frequency: every time with 1 tab open.
+
+Person's design notes (from G2):
+- Help > Verbinal Help should open https://docs.verbinal.com/ (instead of GitHub).
+- Consider changing ⌘8 from Image Discovery to Remote Analysis.
+G3  PARTIAL  Home tile reflow 4 -> 3 -> 2 works when narrowing the window. However, no "Addons" tile is present on Home (list_ui_targets shows 12 tiles only; differs from docs/manual/en/01-getting-started.md line 63 & G3 PASS "Addons last"), and user noted other screens do not respect a consistent half-screen minimum width.
+
+Finding 83-H-8 (S3): Home screen shows 12 tiles with no "Addons" tile, disagreeing with docs/manual/en/01-getting-started.md ("Addons — The Mac App Store, to find Verbinal add-ons") and G3 PASS ("Addons last") (case G3; oracle: 01-getting-started.md). Verified via list_ui_targets on landing (12 tiles: Portal, Remote Compute, Storage, Remote Analysis, Search, Research, FITS Viewer, Cube Viewer, Spec Viewer, Workflows, AI Guide, AI Assistant). Frequency: every time on this build.
+
+Person's design notes (from G3):
+- Prefer 5 tiles per row on Home at wide width, reflowing 5 -> 4 -> 3 -> 2.
+- Minimum app width on a macOS laptop should be half the screen width, and all sub-screens should respect it (currently they do not).
+G4  PASS  Leaving 2-tile narrow Home widens the window to ~3-tile (~900 pt) width across sub-screens (confirming G3's auto-widening behavior); full width / full screen looks clean with nothing clipped or overlapping.
+G7  PASS  User verified Dark & Light appearance, Increase contrast, and Reduce motion (Accessibility > Motion) on Portal and other screens ("it works"): readable and nothing spins on Portal's cards with Reduce motion on.
+G8  PARTIAL  VoiceOver works on Home, Search and Portal (all controls named, unnamed:0 in list_ui_targets), but pressing Tab in the Launch Session form does not move between controls (83-H-9).
+
+Finding 83-H-9 (S2): Pressing Tab inside the Portal Launch Session sheet does not navigate across controls (case G8; oracle: G8 PASS "Tab reaches each"). Observed by user after opening Launch Session via open_ui. Frequency: every time.
+G9  PASS  File > Export All… opened Export Data sheet (Research: 171 observations, 46 notes; Search: 13 saved, 57 recent; unnamed:0) and exported bundle Verbinal-Export-2026-11-25_190722 cleanly ("Export complete"), matching a-shortcuts-and-menus.md.
+
+Person's design notes (from G9):
+- File > Export All… currently only includes Research and Search. User suggests expanding Export All… to include other user-created data in Verbinal: Remote Analysis projects (and runs/notes), Workflows, image/cube/spec marks & sky bookmarks, AI Guide customizations (custom guide tools, tool description overrides, session instructions), added container images, and optionally Portal launch defaults / recent launches / batch & Remote Compute history.
+
+Clean-up: Pending empty (list_pending_proposals: []); nothing created in verbinal-qa-74/; Export All sheet closed cleanly; language English; signed in as szautkin. (Note: user's exported bundle Verbinal-Export-2026-11-25_190722 stays for the user to keep or delete.)
+Stopped at G-B2: completed G-B1, G1, G2, G3, G4, G7, G8, G9 in Session 2 (~40 min). Next session starts at G-B2 in docs/plans/83-qa/persons-cases.md (remaining in G: G-B2, G-B3, G-B4, G-B5, G-B7, then S-B3 onward).

@@ -1,0 +1,34 @@
+QA 83 — Part H: The fixes of QA 82, then the person's cases
+Date: 2026-11-25 17:36 MST
+Build: 1ca53be4+ (uncommitted changes; read via describe_app)
+Server: 1.4.2 (bridgeVersion: 1.4.2, connected since 2026-11-26T00:36:56Z)
+Session ID: 30F17655-D443-4944-8A22-9CCD25D19E0D (allowedAt: 2026-11-26T00:39:11Z)
+Agent / Model: Antigravity / Gemini 4 Neon
+Standing rules read: headless_jobs_rules, storage_rules, cds_vizier_queries, verbinal_three_tier_data_model, spectral_line_measurement_pitfalls, canfar_storage_and_network_facts
+Permissions (get_current_view.permissions):
+  Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+  Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+Pending proposals at start: 0
+
+---
+Note: activity.assistants showed "2 assistants" at start; user explicitly said "it's ok proceed" for both proceeding and Q-R8.
+Q-H3  PASS  show_cutout_editor(745234p, local, token 19) opened Cut Out sheet fitting window (buttons at y=482: Cancel [20,482,66,24], Download Cutout [411,482,129,24], both in sight); images list showed ccd00,0–ccd09,9 in sight (ccd09,9 partial h=10) and ccd10,10–ccd35,35 (26 CCDs) scrolled with inSight:false; unnamed:0; closed cleanly via close_ui.
+Q-DG  PASS  Settings > AI Agent Diagnostics reads "Bridges connected: 3, assistants: 2" (help: "A bridge is a Verbinal mcp process an assistant's app started. Connected Assistants lists the assistants that began a s…") and "Tools registered: 284"; M=2 matches activity.assistants ("2 assistants"); unnamed:0.
+Q-SR  PASS  open_settings aiCompute (59 elements, unnamed:0) and storage (117 elements, unnamed:0) each read with list_ui_targets(kind:all, includeScrolled:true, limit:500) in ~1 s with no slowRead.
+Q-R8  PASS  With user's yes: open_project("16293-2422", storage, token 36) -> add_to_project(/Users/szautkin/Downloads/Betelgeuse_-150-150kms-20261113-073016.ecsv) -> list_projects (token 40) confirms 8 unique sources, missing:[], 22 runs, rev:97, status:saved, nothing else changed.
+Q-RB  PASS  After relaunch in French, Réglages > Général showed no "Redémarrage requis" banner (22 elements, unnamed:0); choosing English immediately showed "Restart required" + "Restart Now" (26 elements); choosing Français again removed the banner (22 elements).
+Q-G6  PARTIAL  Swept all 9 Settings panes (Général, Portail, Agent IA, Découverte d'images, Calcul IA, Stockage, Clients MCP, Points d'accès, À propos; includeScrolled:true) and all 12 main screens (Accueil, Portail, Calcul à distance, Stockage, Analyse à distance, Rechercher, Recherche, Visionneuse FITS, Visionneuse Cube, Visionneuse Spec, Flux de travail, Guide IA) in French via list_ui_targets(kind:all). unnamed:0 and no slowRead anywhere; French decimals everywhere (162,53 Go, 81,3 %, 200,00 Go, 7,5 Mo, 9,4 Mo, 11,2 Mo, 80,8 Mo, 212,9 Mo, 3 455 caractères). Nearly all 82-H-1 items are fixed (Rechercher "Résultats"/"Filtre"/"train de données", Stockage "Accueil", Recherche "déplié", Guide IA counters & categories, Réglages > Portail/Agent IA/Découverte d'images/Calcul IA/Clients MCP/Points d'accès, Réglages > Stockage "1 élément"), but 2 items from 82-H-1 remain English (Finding 83-H-1). Restored English and restarted (verified Landing in English, signed in as szautkin, unnamed:0).
+
+Finding 83-H-1 (S4): Residual untranslated English strings in French locale (case Q-G6; oracle: QA 76 rule "English on a French Mac" / Q-G6 PASS "No English where QA 82's G6 found it"). No slow/failed calls (no logToken). Observed every time after Language > Français + Restart Now:
+  - Portail (screen: portal): image filter pill "Headless 172" remains English beside French pills ("Par défaut 2", "Populaires 3", "Ajoutées 0", "Calepin 173", "Bureau 2", "Contribuées 83"). Recent Launches cards also show raw session type "notebook" (on qa79-nb and q).
+  - Réglages > Stockage (screen: settings.storage): all 8 batch-job conflict titles still read "Historique des tâches en lot: the batch job <name>" (drao-replica-probe-2, drao-replica-probe-1, drao-content-reverse-2, drao-content-3, drao-research-4, drao-morphology-1, drao-morphology-3, drao-morphology-4). ("1 éléments" is fixed to "1 élément".)
+  Frequency: every time.
+
+Outside the cases / Minor French-locale notes (not in QA 82's 82-H-1 list):
+- Rechercher (screen: search): Recent Searches / Saved Queries row timestamps show "Nov 24, 20:27", "Nov 23, 21:52", "Nov 2, 21:43" (capitalized English-style "Nov" vs Portail's "nov. 21, 21:15" / "21 nov. 2026").
+- Flux de travail (screen: workflows): built-in template titles under MODÈLES remain in English (UI chrome is 100% French).
+- Recherche (screen: research): cutout summary tooltips show decimal points ("Découpe : r 10.8″ @ 150.54800°, +2.59400°") while file sizes use French commas.
+- Réglages > Agent IA (screen: settings.agent): client hover in Activité récente reads "client external/47c22c".
+
+Clean-up: Language restored to English and restarted (verified via get_current_view & list_ui_targets: Landing, isAuthenticated:true, username:szautkin, unnamed:0); Pending empty (list_pending_proposals: []); nothing created in verbinal-qa-74/ (only user-approved 8th source added to 16293-2422 in Q-R8).
+Stopped at G-B1: completed all six QA 82 fix checks (Q-H3, Q-DG, Q-SR, Q-R8, Q-RB, Q-G6) and reached the ~45 min / ~40+ call session cap. Next session starts at G-B1 in docs/plans/83-qa/persons-cases.md.

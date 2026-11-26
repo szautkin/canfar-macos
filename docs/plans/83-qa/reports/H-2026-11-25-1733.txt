@@ -1,0 +1,10 @@
+QA 83 — Part H: The fixes of QA 82, then the person's cases
+Date: 2026-11-25 17:33 MST
+Build: d9d0f4bb (read via describe_app — OLDER than required 4aab686b+)
+Server: 1.4.2 (bridgeVersion: 1.4.2, connected since 2026-11-26T00:33:11Z)
+Session ID: not started (stopped at QA 83 rule 1 build check)
+Agent / Model: Antigravity / Gemini 4 Neon
+Permissions: not read (stopped at build check)
+
+---
+Stopped at Q-H3: After rebuild, `describe_app` still returned `buildCommit: "d9d0f4bb"` (listed in QA 83 rule 1 as older than required `4aab686b`+ on branch `1_4_3`). Per rule 1, stopped at once without starting a session and asked the person to verify the running Verbinal binary/commit and relaunch the new build.

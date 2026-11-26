@@ -9,8 +9,13 @@ part's plan. These are the differences; QA 82's are kept, with this round's buil
    `e24869ea` `1b0c3f41` `72ed2a9b` `d9d0f4bb` `d413189a` `9cc06caa` `7cd97afb` `4a6a2ebe` `1d484bc9` `1b737e65` `95bc34af` `be49b0c5` `4cdefe94` `f42c5898` `b0756e17` `2d534cc4` `92f66f9a`
    `05eea02e` `8310529e` `0c366698` `4cc42ade` `18b23faa`
    `468de60f` `c5eeb241` `0e03ad02` `5872b64a` `e8deba26` `9810bda5` and every earlier one.
-   A later commit that changes only `docs/` (`5730dd25` and after) is as good as `4aab686b`.
+   A later commit that changes only `docs/` (`5730dd25` and after) is as good as `4aab686b`. A `+` after
+   the commit (`1ca53be4+`) is Xcode rewriting the string catalog during the build: as good as without.
    Write the `buildCommit` you read, not one copied from a report.
+   **An older build after the person rebuilt** is a second Verbinal still running: Restart Now (Settings ▸
+   General ▸ Language) relaunches Verbinal outside Xcode, and Xcode's next Run starts the new build beside
+   it, while your bridge stays with the one it found first. Ask the person to quit every Verbinal (⌘Q until
+   none is left in the Dock), then Run once from Xcode; call `describe_app` again.
 2. **One assistant.** Before the first case, `list_ui_targets`: if the activity bar's assistants control
    reads "2 assistants", stop, and ask the person to close the other in Settings ▸ AI Agent ▸ Connected
    Assistants. Go on when it reads one.
