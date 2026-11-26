@@ -60,4 +60,18 @@ final class AppWindowsTests: XCTestCase {
         XCTAssertFalse(state.launchFormPresented, "it does not come back with the next main window")
         XCTAssertNil(state.activeSheet)
     }
+
+    /// About ▸ Features… opened its sheet over Settings (QA 83; plan 84 D7):
+    /// Settings closes, and the main window comes forward to show it.
+    func testLeavingSettingsBringsTheMainWindowForward() {
+        let places = UIWindowPlaces()
+        let windows = AppWindows(places: places) { _ in }
+        let main = window(.main, in: places, x: 100)
+        let settings = window(.settings, in: places, x: 420)
+        defer { main.close(); settings.close() }
+        XCTAssertTrue(settings.isVisible)
+        windows.leaveSettings()
+        XCTAssertFalse(settings.isVisible, "Settings closes")
+        XCTAssertTrue(main.isVisible, "the main window shows the sheet")
+    }
 }

@@ -434,6 +434,8 @@ private struct AboutSettingsTab: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Features…") {
+                // On the main window, not over Settings (plan 84 D7).
+                appState.appWindows?.leaveSettings()
                 appState.activeSheet = .features
             }
             .controlSize(.small)

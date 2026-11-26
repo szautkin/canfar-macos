@@ -55,6 +55,15 @@ final class AppWindows {
         }
     }
 
+    /// From Settings, to what the main window shows: Settings closes and the
+    /// main window comes forward. About ▸ Features… opened its sheet over
+    /// Settings — a sheet on a sheet (QA 83; plan 84 D7).
+    func leaveSettings() {
+        for window in places.windows(.settings) { window.close() }
+        showMain()
+        places.windows(.main).first?.makeKeyAndOrderFront(nil)
+    }
+
     deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
