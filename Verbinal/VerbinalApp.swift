@@ -191,6 +191,7 @@ struct VerbinalApp: App {
         Settings {
             SettingsView()
                 .uiWindowPlace(.settings)
+                .opensOnTheMainWindowsDisplay()
                 .environment(appState)
                 .environment(\.locale, appState.locale)
         }
