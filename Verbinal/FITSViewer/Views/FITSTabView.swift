@@ -318,17 +318,17 @@ struct FITSTabView: View {
             .accessibilityLabel(Text(title))
             .accessibilityHint(Text("Switch to this FITS tab"))
 
-            if tabHost.hasMultipleTabs {
-                Button {
-                    tabHost.closeTab(at: index)
-                } label: {
-                    Image(systemName: "xmark").font(.caption2)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(Text("Close tab"))
-                .accessibilityHint(Text("Close \(title)"))
+            // Every tab, the last too: closed, the viewer is empty, with its
+            // recent files (QA 83, 83-H-7).
+            Button {
+                tabHost.closeTab(at: index)
+            } label: {
+                Image(systemName: "xmark").font(.caption2)
             }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(Text("Close tab"))
+            .accessibilityHint(Text("Close \(title)"))
         }
         .padding(.horizontal, 2)
     }

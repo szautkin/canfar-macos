@@ -96,6 +96,30 @@ final class ViewerLayoutTests: XCTestCase {
         XCTAssertTrue(elements.contains { $0.kind == .button && $0.name == "Open FITS File…" }, "\(said)")
     }
 
+    /// QA 83, 83-H-7: the last tab had no ×, so it could not be closed.
+    func testTheLastFITSTabHasItsClose() async throws {
+        try await AXReadable.require()
+        let state = AppState()
+        _ = state.fitsTabHost.addTab()
+        let window = NSWindow(contentRect: NSRect(x: 140, y: 120, width: 900, height: 700), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: FITSViewerRootView().environment(state)
+            .frame(width: 900, height: 700).uiWindowPlace(.main))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        let source = AXElementSource(screenName: { _, _, _ in "fits" })
+        await source.ready()
+        try await Task.sleep(for: .milliseconds(500))
+
+        let snapshot = source.snapshot()
+        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber }, "the window is listed")
+        let elements = snapshot.elements(in: ref.index)
+        XCTAssertEqual(state.fitsTabHost.tabCount, 1)
+        XCTAssertTrue(elements.contains { $0.kind == .button && $0.name == "Close tab" },
+                      "\(elements.map { "\($0.kind) \($0.name ?? "—")" })")
+    }
+
     func testWithAFileOpenTheControlsAreBesideItAndFit() {
         let state = AppState()
         let tab = state.fitsTabHost.addTab()

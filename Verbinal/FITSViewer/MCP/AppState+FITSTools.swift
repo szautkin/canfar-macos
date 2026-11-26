@@ -306,9 +306,10 @@ extension AppState {
         guard host.tabs.indices.contains(target) else {
             return host.tabs.isEmpty ? "No tabs are open" : "No tab \(target) — list_open_tabs gives 0…\(host.tabs.count - 1)"
         }
-        let before = host.tabs.count
+        // By the tab, not the count: the Cube Viewer's last tab closed is a new, empty one.
+        let closing = host.tabs[target]
         host.closeTab(at: target)
-        return host.tabs.count < before ? nil : "That tab cannot be closed — the Cube Viewer always keeps one"
+        return host.tabs.contains { $0 === closing } ? "That tab is empty: the Cube Viewer keeps one, with nothing open in it" : nil
     }
 
     private func fitsViewSnapshot() -> GetFITSViewTool.Output {

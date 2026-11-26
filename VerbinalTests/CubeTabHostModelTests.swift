@@ -39,6 +39,28 @@ final class CubeTabHostModelTests: XCTestCase {
         XCTAssertTrue(host.activeTab.hasData)
     }
 
+    /// QA 83, 83-H-7: a lone cube could not be closed — no tabs showed, and
+    /// the host kept it. Closed, the viewer is empty, with one tab.
+    func testTheLastCubeClosesAndTheViewerIsEmpty() async throws {
+        let host = CubeTabHostModel()
+        XCTAssertFalse(host.showsTabs, "nothing open: no tabs to show")
+        let url = try FITSTestFixtures.writeCube()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let err = await host.openFileDiscardingFailure(url: url)
+        XCTAssertNil(err)
+        XCTAssertTrue(host.showsTabs, "one cube: its tab, with its ×")
+
+        let cube = host.activeTab
+        host.closeTab(at: 0)
+        XCTAssertEqual(host.tabs.count, 1)
+        XCTAssertFalse(host.activeTab === cube, "the cube is closed")
+        XCTAssertFalse(host.activeTab.hasData)
+        XCTAssertFalse(host.showsTabs)
+        let empty = host.activeTab
+        host.closeTab(at: 0)
+        XCTAssertTrue(host.activeTab === empty, "an empty tab stays as it is")
+    }
+
     func testFailedOpenRestoresPreviouslyFocusedTab() async throws {
         let host = CubeTabHostModel()
         let first = host.activeTab

@@ -82,7 +82,7 @@ enum ViewerTabActions {
         LiveActionTool(
             definition: AIToolDefinition.withStaticSchema(
                 name: "close_tab",
-                description: "Close a viewer tab. `kind`: fits or cube. `index` is the 0-based position list_open_tabs reports; omit it to close the active tab. Closing shifts the indices of later tabs, so close from the highest index down when closing several. The Cube Viewer always keeps one tab. Live-applied; no proposal.",
+                description: "Close a viewer tab. `kind`: fits or cube. `index` is the 0-based position list_open_tabs reports; omit it to close the active tab. Closing shifts the indices of later tabs, so close from the highest index down when closing several. The last cube closed leaves the Cube Viewer one empty tab. Live-applied; no proposal.",
                 schema: #"""
                 {
                   "type": "object",

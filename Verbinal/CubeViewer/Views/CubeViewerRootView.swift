@@ -20,7 +20,7 @@ struct CubeViewerRootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if tabHost.tabs.count > 1 {
+            if tabHost.showsTabs {
                 cubeTabs
             }
             Group {
@@ -59,13 +59,11 @@ struct CubeViewerRootView: View {
                             tabHost.activeTabIndex = index
                         }
                         .buttonStyle(.plain)
-                        if tabHost.tabs.count > 1 {
-                            Button { tabHost.closeTab(at: index) } label: {
-                                Image(systemName: "xmark").font(.caption2)
-                            }
-                            .accessibilityLabel(Text("Close tab"))
-                            .buttonStyle(.plain)
+                        Button { tabHost.closeTab(at: index) } label: {
+                            Image(systemName: "xmark").font(.caption2)
                         }
+                        .accessibilityLabel(Text("Close tab"))
+                        .buttonStyle(.plain)
                     }
                     .font(.caption)
                     .padding(.horizontal, 7).padding(.vertical, 4)

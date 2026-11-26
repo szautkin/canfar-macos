@@ -29,11 +29,22 @@ final class CubeTabHostModel {
         return model
     }
 
+    /// The last tab closed leaves the viewer empty, as the FITS Viewer does:
+    /// it keeps one tab, with nothing in it (QA 83, 83-H-7).
     func closeTab(at index: Int) {
-        guard tabs.indices.contains(index), tabs.count > 1 else { return }
+        guard tabs.indices.contains(index) else { return }
+        guard tabs.count > 1 else {
+            if tabs[index].fileURL != nil { tabs = [CubeViewerModel()] }
+            activeTabIndex = 0
+            return
+        }
         tabs.remove(at: index)
         activeTabIndex = min(activeTabIndex, tabs.count - 1)
     }
+
+    /// Whether the tabs show: two or more, or the one with a cube in it,
+    /// whose × closes it.
+    var showsTabs: Bool { tabs.count > 1 || tabs.first?.fileURL != nil }
 }
 
 extension CubeTabHostModel: ViewerTabHosting {}
