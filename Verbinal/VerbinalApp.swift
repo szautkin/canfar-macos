@@ -117,14 +117,14 @@ struct VerbinalApp: App {
 
                 // AI features. The AI Guide route exists independent of the
                 // landing-tile toggle. Image Discovery has no AppMode — it's a
-                // dashboard sheet — so we drive its existing binding directly.
+                // sheet on Portal — so Portal first (openImageDiscovery).
                 Button("AI Guide") {
                     appState.navigateTo(.aiGuide)
                 }
                 .keyboardShortcut("7", modifiers: .command)
 
                 Button("Image Discovery…") {
-                    appState.showImageDiscoverySheet = true
+                    appState.openImageDiscovery()
                 }
                 .keyboardShortcut("8", modifiers: .command)
             }

@@ -429,7 +429,11 @@ final class AppState {
 
     // Navigation state
     var currentMode: AppMode = .landing
-    var pendingModeAfterLogin: AppMode?
+    var pendingModeAfterLogin: AppMode? {
+        didSet { if pendingModeAfterLogin != .portal { discoveryAfterLogin = false } }
+    }
+    /// Image Discovery, asked for signed out: on Portal once signed in (QA 83, 83-H-5).
+    var discoveryAfterLogin = false
 
     /// Direction of the last mode change, used by the iOS-only directional
     /// slide transition (forward pushes from the trailing edge, back pulls

@@ -75,6 +75,9 @@ extension AppState {
             // already moved to a free module, do not steal them back.
             if currentMode == .landing {
                 navigateTo(pending)
+                #if os(macOS)
+                if pending == .portal, discoveryAfterLogin { showImageDiscoverySheet = true }
+                #endif
             }
             pendingModeAfterLogin = nil
         }

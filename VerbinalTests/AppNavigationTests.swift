@@ -273,4 +273,37 @@ final class AppNavigationTests: XCTestCase {
         XCTAssertTrue(AppState.LaunchFormTab.advanced.isBoundBySessionLimit)
         XCTAssertFalse(AppState.LaunchFormTab.headless.isBoundBySessionLimit)
     }
+
+    /// QA 83, 83-H-5: Go ▸ Image Discovery… (⌘8) from Home showed nothing —
+    /// the sheet hangs on Portal — and came up on the next visit there.
+    func testImageDiscoveryFromHomeOpensOnPortal() {
+        let state = AppState()
+        state.updateAuthState(username: "alice", userInfo: nil)
+        XCTAssertEqual(state.currentMode, .landing)
+        state.openImageDiscovery()
+        XCTAssertEqual(state.currentMode, .portal, "where the sheet is")
+        XCTAssertTrue(state.showImageDiscoverySheet)
+    }
+
+    func testImageDiscoverySignedOutOpensOnceSignedIn() {
+        let state = AppState()
+        state.openImageDiscovery()
+        XCTAssertEqual(state.currentMode, .landing)
+        XCTAssertTrue(state.showLoginSheet, "Portal is locked: sign in first")
+        XCTAssertFalse(state.showImageDiscoverySheet, "no sheet waiting where none shows")
+        state.updateAuthState(username: "alice", userInfo: nil)
+        XCTAssertEqual(state.currentMode, .portal)
+        XCTAssertTrue(state.showImageDiscoverySheet, "what was asked for, once signed in")
+        XCTAssertFalse(state.discoveryAfterLogin)
+    }
+
+    func testImageDiscoveryAskedSignedOutIsForgottenOnAnotherScreen() {
+        let state = AppState()
+        state.openImageDiscovery()
+        state.navigateTo(.search)
+        XCTAssertFalse(state.discoveryAfterLogin, "the person went elsewhere")
+        state.updateAuthState(username: "alice", userInfo: nil)
+        XCTAssertEqual(state.currentMode, .search)
+        XCTAssertFalse(state.showImageDiscoverySheet)
+    }
 }

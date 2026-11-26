@@ -168,7 +168,7 @@ struct FeaturesSheet: View {
 
     private func openImageDiscovery() {
         dismiss()
-        appState.showImageDiscoverySheet = true
+        appState.openImageDiscovery()
     }
 }
 
