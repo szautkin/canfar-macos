@@ -17,7 +17,7 @@ every Mac app (Edit, Window) work as usual.
 
 | Item | Shortcut | What it does |
 |---|---|---|
-| **Export All…** | ⇧⌘E | [Export Data](03-research.md#exporting-everything): your observations, notes and searches as a bundle |
+| **Export All…** | ⇧⌘E | [Export Data](03-research.md#exporting-everything): everything that is yours as a bundle: observations and notes, projects, marks, workflows, searches, guides… |
 
 ### View
 

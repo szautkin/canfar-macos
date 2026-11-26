@@ -29,6 +29,16 @@ protocol StorageKind: Sendable {
     /// Each conflict's item as it reads here now, by conflict id; none for
     /// an item gone.
     func titles(of conflicts: [SyncConflict]) async -> [String: String]
+    /// The kind's items as this device has them, for Export All (plan 85
+    /// D6); nil for a kind that is not items of the person's.
+    func exported() async -> ExportedItems?
+}
+
+/// A collection's items for Export All: each as the sync writes it, by its
+/// file name, and what each is, as the person reads it.
+struct ExportedItems: Sendable, Equatable {
+    var files: [String: Data] = [:]
+    var titles: [String] = []
 }
 
 extension StorageKind {
@@ -44,6 +54,8 @@ extension StorageKind {
     func resolve(_ conflict: SyncConflict, choosing choice: SyncConflict.Choice) async {}
 
     func titles(of conflicts: [SyncConflict]) async -> [String: String] { [:] }
+
+    func exported() async -> ExportedItems? { nil }
 }
 
 /// What a kind's sync is given.

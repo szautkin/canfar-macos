@@ -242,6 +242,13 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
 
     // MARK: - Reading and writing, checked
 
+    /// The items this device has, each as the sync writes it (plan 85 D6).
+    func exported() async -> ExportedItems? {
+        let items = await collection.items().filter { $0.removedAt == nil }.sorted { $0.fileName < $1.fileName }
+        return ExportedItems(files: Dictionary(items.map { ($0.fileName, $0.encoded()) }, uniquingKeysWith: { first, _ in first }),
+                             titles: items.map(collection.title(of:)))
+    }
+
     private func read(_ name: String, _ context: StorageKindContext) async -> Item? {
         guard let data = try? await context.remote.read("\(context.folder)/\(name)") else { return nil }
         return try? Item.decode(data)

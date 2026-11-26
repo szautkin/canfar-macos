@@ -17,7 +17,7 @@ Verbinal partage avec toutes les apps Mac (Édition, Fenêtre) fonctionnent comm
 
 | Élément | Raccourci | Ce qu’il fait |
 |---|---|---|
-| **Tout exporter…** | ⇧⌘E | [Exporter les données](03-research.md#tout-exporter) : vos observations, notes et recherches en un paquet |
+| **Tout exporter…** | ⇧⌘E | [Exporter les données](03-research.md#tout-exporter) : tout ce qui est à vous en un paquet : observations et notes, projets, marques, flux de travail, recherches, guides… |
 
 ### Présentation
 

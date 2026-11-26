@@ -47,6 +47,56 @@
         }
       }
     },
+    "%lld projects" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld project"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld projects"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld projet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld projets"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld saved, %lld recent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld enregistrées, %lld récentes"
+          }
+        }
+      }
+    },
     "-" : {
       "shouldTranslate" : false
     },
@@ -202,6 +252,16 @@
         }
       }
     },
+    "Remote Analysis projects" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projets d’Analyse à distance"
+          }
+        }
+      }
+    },
     "Run the same processing over many files with headless replicas on the CANFAR science platform." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -209,6 +269,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appliquer le même traitement à de nombreux fichiers avec des répliques sans interface sur la plateforme scientifique CANFAR."
+          }
+        }
+      }
+    },
+    "Saved and recent searches" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherches enregistrées et récentes"
           }
         }
       }

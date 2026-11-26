@@ -204,32 +204,6 @@ extension AppState {
             storagePath: obs.storagePath
         )
     }
-
-    /// Headless twin of the Export dialog's happy path: Research module →
-    /// timestamped bundle in ~/Downloads, optional zip-and-upload to
-    /// VOSpace `Verbinal-Exports/`.
-    func runResearchBundleExport(
-        includeFileCopies: Bool,
-        uploadToVOSpace: Bool,
-        vospace: VOSpaceBrowserService,
-        observationStore: ObservationStore,
-        noteStore: ObservationNoteStore
-    ) async throws {
-        let downloads = DownloadsFolder.url
-        let exporter = ResearchExporter(observationStore: observationStore, noteStore: noteStore)
-        let service = ExportService()
-        let options = ExportOptions(includeFileCopies: includeFileCopies)
-        guard let bundleURL = await service.exportAll(to: downloads, modules: [exporter], options: options) else {
-            throw ProposalApplyError.backendError(service.export.problem?.message ?? "export failed")
-        }
-        if uploadToVOSpace {
-            guard !username.isEmpty else {
-                throw ProposalApplyError.backendError("Sign in to CADC before uploading to VOSpace")
-            }
-            _ = try await service.uploadBundleToVOSpace(
-                bundleURL: bundleURL, vospace: vospace, username: username)
-        }
-    }
 }
 
 extension ObservationStore {

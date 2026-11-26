@@ -177,12 +177,28 @@ vérifie avant de basculer.
 
 ![Exporter les données](../images/fr/03-research/export.png)
 
-**Fichier ▸ Tout exporter…** (⇧⌘E), ou le bouton d’exportation de Recherche, ouvre
-**Exporter les données** : un paquet de votre travail, à archiver, à partager, ou à donner à un
-assistant IA.
+**Fichier ▸ Tout exporter…** (⇧⌘E) ouvre **Exporter les données** : un paquet de tout ce qui est à
+vous, à archiver, à partager, ou à donner à un assistant IA. Le bouton d’exportation de Recherche l’ouvre
+pour Recherche et les recherches.
 
-1. Sous **Modules**, cochez ce qu’il faut inclure : **Research** (vos observations et vos notes) et
-   **Search** (vos recherches enregistrées et récentes) ; ces deux noms restent en anglais dans l’app.
+1. Sous **Modules**, cochez ce qu’il faut inclure ; depuis le menu Fichier, tout est coché, chacun avec son
+   compte :
+   - **Recherche** : vos observations et vos notes ;
+   - **Projets d’Analyse à distance** : chaque projet de ce Mac en entier, avec ses exécutions et leurs
+     produits ; chacun de votre stockage CANFAR, son `project.json` tel que ce Mac l’a lu en dernier (ses
+     exécutions restent dans votre stockage) ;
+   - **Marques sur les images**, **Signets du ciel**, **Flux de travail** (les vôtres ; les modèles
+     viennent avec Verbinal) ;
+   - **Recherches enregistrées et récentes** ;
+   - **Guides pour les assistants** : vos guides, les descriptions d’outils que vous avez écrites, vos
+     consignes de session ;
+   - **Historique du calcul à distance**, **Historique des tâches en lot**, **Les images que vous avez
+     ajoutées**, **Lancements récents** et **Valeurs de lancement par défaut du Portail** (celles de votre
+     compte : déconnecté, il n’y en a aucune à écrire).
+
+   Chacun est la liste que Réglages ▸ Stockage peut garder dans votre stockage, telle qu’il l’y garde. Vos
+   résultats — téléchargements, découpes, exports de recherche et figures — sont déjà des fichiers, dans
+   Téléchargements et dans votre stockage.
 2. Sous **Options**, **Inclure les fichiers téléchargés** copie aussi les fichiers FITS et les calepins
    dans le paquet ; il devient bien plus gros.
 3. Cliquez sur **Exporter…**, choisissez un dossier, et cliquez sur **Exporter ici**. Verbinal y crée un

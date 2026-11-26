@@ -158,11 +158,21 @@ the file again, reads them back and checks them before it switches.
 
 ![Export Data](../images/en/03-research/export.png)
 
-**File ▸ Export All…** (⇧⌘E), or the export button in Research, opens **Export Data**: a bundle of your
-work that you can archive, share, or give to an AI assistant.
+**File ▸ Export All…** (⇧⌘E) opens **Export Data**: a bundle of everything that is yours, to archive,
+share, or give to an AI assistant. The export button in Research opens it for Research and Search.
 
-1. Under **Modules**, tick what to include: **Research** (your observations and notes) and **Search**
-   (your saved and recent searches).
+1. Under **Modules**, tick what to include; from the File menu, everything is ticked, each with its count:
+   - **Research**: your observations and notes;
+   - **Remote Analysis projects**: each project on this Mac whole, with its runs and their products; each in
+     your CANFAR storage, its `project.json` as this Mac last read it (its runs stay in your storage);
+   - **Marks on images**, **Sky bookmarks**, **Workflows** (your own; the templates come with Verbinal);
+   - **Saved and recent searches**;
+   - **Guides for assistants**: your guides, the tool descriptions you wrote, your session instructions;
+   - **Remote Compute history**, **Batch job history**, **Your added images**, **Recent launches** and
+     **Portal launch defaults** (your account's: signed out, there are none to write).
+
+   Each is the list Settings ▸ Storage can keep in your storage, as it keeps it there. Your results —
+   downloads, cutouts, search exports and figures — are files already, in Downloads and your storage.
 2. Under **Options**, **Include downloaded files** copies the FITS and notebook files into the bundle
    too; it makes it much larger.
 3. Click **Export…**, choose a folder, and click **Export Here**. Verbinal makes a folder named with the

@@ -35,8 +35,13 @@ struct ExportModuleOutput {
     var markdownFiles: [String: String] = [:]
     /// External files to copy into the bundle (when options.includeFileCopies is true).
     var attachedFiles: [URL] = []
+    /// Folders copied whole, by their path in the module's folder (a project's
+    /// `mac/<name>`, with its runs): the person's work, so always (plan 85 D6).
+    var folders: [String: URL] = [:]
     /// Summary counts shown in the manifest (e.g. ["observations": 42, "notes": 12]).
     var itemCounts: [String: Int] = [:]
+    /// What the README says of the module beside its counts: what it leaves where it is.
+    var note: String?
 }
 
 /// User-configurable export behavior.
@@ -78,6 +83,7 @@ struct ExportManifest: Codable {
         var displayName: String
         var files: [String]
         var itemCounts: [String: Int]
+        var note: String?
     }
 
     struct ClaudeHints: Codable {

@@ -18,9 +18,11 @@ struct ExportDialogView: View {
         let id = UUID()
         let moduleID: String
         let displayName: String
-        let itemCountLabel: String
+        var itemCountLabel: String
         let module: ExportableModule
         var isEnabled: Bool
+        /// Its count, read as the sheet opens, when it is not known at once (plan 85 D6).
+        var count: (@MainActor () async -> String)?
     }
 
     let availableModules: [ModuleSelection]
@@ -67,7 +69,16 @@ struct ExportDialogView: View {
             Divider()
             footer
         }
-        .frame(width: 480, height: 420)
+        .frame(width: 480, height: 540)
+        .task { await readCounts() }
+    }
+
+    private func readCounts() async {
+        for index in selections.indices {
+            guard let count = selections[index].count else { continue }
+            let label = await count()
+            if selections.indices.contains(index) { selections[index].itemCountLabel = label }
+        }
     }
 
     // MARK: - Sections

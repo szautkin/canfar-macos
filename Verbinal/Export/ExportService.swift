@@ -54,17 +54,27 @@ final class ExportService {
 
                 var files: [String] = []
 
-                // Sort by filename for deterministic, reproducible output.
+                // Sort by filename for deterministic, reproducible output. A name with
+                // folders in it is written into them (`items/…`, plan 85 D6).
                 for (filename, data) in output.jsonFiles.sorted(by: { $0.key < $1.key }) {
                     let fileURL = moduleDir.appendingPathComponent(filename)
+                    try Self.makeFolder(of: fileURL)
                     try data.write(to: fileURL, options: .atomic)
-                    files.append("\(module.moduleID)/\(filename)")
+                    files.append(Self.listed(filename, in: module.moduleID))
                 }
 
                 for (filename, text) in output.markdownFiles.sorted(by: { $0.key < $1.key }) {
                     let fileURL = moduleDir.appendingPathComponent(filename)
+                    try Self.makeFolder(of: fileURL)
                     try text.write(to: fileURL, atomically: true, encoding: .utf8)
-                    files.append("\(module.moduleID)/\(filename)")
+                    files.append(Self.listed(filename, in: module.moduleID))
+                }
+
+                for (path, folder) in output.folders.sorted(by: { $0.key < $1.key }) {
+                    let destination = moduleDir.appendingPathComponent(path, isDirectory: true)
+                    try Self.makeFolder(of: destination)
+                    try FileManager.default.copyItem(at: folder, to: destination)
+                    files.append(Self.listed(path + "/", in: module.moduleID))
                 }
 
                 if options.includeFileCopies && !output.attachedFiles.isEmpty {
@@ -92,8 +102,9 @@ final class ExportService {
                     ExportManifest.Module(
                         id: module.moduleID,
                         displayName: module.displayName,
-                        files: files.sorted(),
-                        itemCounts: output.itemCounts
+                        files: Array(Set(files)).sorted(),
+                        itemCounts: output.itemCounts,
+                        note: output.note
                     )
                 )
             }
@@ -213,6 +224,17 @@ final class ExportService {
 
     // MARK: - Helpers
 
+    private static func makeFolder(of url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+
+    /// `path` as the manifest lists it: a file, or the first folder it is in
+    /// — a collection's items are its `items/`, not each of hundreds.
+    static func listed(_ path: String, in module: String) -> String {
+        guard let slash = path.firstIndex(of: "/") else { return "\(module)/\(path)" }
+        return "\(module)/\(path[...slash])"
+    }
+
     private static func bundleName() -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd_HHmmss"
@@ -242,7 +264,8 @@ final class ExportService {
                 .sorted { $0.key < $1.key }
                 .map { "\($0.value) \($0.key)" }
                 .joined(separator: ", ")
-            md += "- **\(module.displayName)** (`\(module.id)/`) — \(counts.isEmpty ? "no items" : counts)\n"
+            md += "- **\(module.displayName)** (`\(module.id)/`) — \(counts.isEmpty ? "no items" : counts)"
+            md += module.note.map { ". \($0)\n" } ?? "\n"
         }
         md += "\n"
 

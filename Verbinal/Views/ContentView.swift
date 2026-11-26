@@ -418,10 +418,10 @@ struct ContentView: View {
 
     #if os(macOS)
     /// Global export dialog — can be opened via ⌘⇧E from anywhere in the app.
-    /// Exposes whichever modules are currently populated.
+    /// Everything that is the person's, each chosen (plan 85 D6).
     private var globalExportDialog: some View {
         ExportDialogView(
-            availableModules: buildGlobalExportModules(),
+            availableModules: appState.exportAllSelections(),
             exportService: researchModel.exportService,
             onVOSpaceUpload: { bundleURL in
                 let vospace = VOSpaceBrowserService(
@@ -444,49 +444,6 @@ struct ContentView: View {
                 )
             }
         )
-    }
-
-    private func buildGlobalExportModules() -> [ExportDialogView.ModuleSelection] {
-        var modules: [ExportDialogView.ModuleSelection] = []
-
-        modules.append(
-            ExportDialogView.ModuleSelection(
-                moduleID: "research",
-                displayName: "Research",
-                itemCountLabel: ResearchExporter.itemCountLabel(
-                    observations: researchModel.observationStore.observations.count,
-                    notes: researchModel.noteStore.notes.count
-                ),
-                module: ResearchExporter(
-                    observationStore: researchModel.observationStore,
-                    noteStore: researchModel.noteStore
-                ),
-                isEnabled: true
-            )
-        )
-
-        let saved = searchModel.savedQueryStore.queries.count
-        let recent = searchModel.recentSearchStore.searches.count
-        let searchLabel: String
-        if saved == 0 && recent == 0 {
-            searchLabel = "empty"
-        } else {
-            searchLabel = "\(saved) saved, \(recent) recent"
-        }
-        modules.append(
-            ExportDialogView.ModuleSelection(
-                moduleID: "search",
-                displayName: "Search",
-                itemCountLabel: searchLabel,
-                module: SearchExporter(
-                    savedQueryStore: searchModel.savedQueryStore,
-                    recentSearchStore: searchModel.recentSearchStore
-                ),
-                isEnabled: false
-            )
-        )
-
-        return modules
     }
     #endif
 

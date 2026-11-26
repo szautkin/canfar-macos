@@ -4,6 +4,12 @@
 notes in QA 83 ([`H-2026-11-25-1830`](./83-qa/reports/H-2026-11-25-1830.txt), G3 and G9); "work on them" (the
 person, 2026-11-26).
 
+## Status, 2026-11-26
+
+- **D5 done:** `a2ef7439`. **D6 done:** the commit after it. Both with their tests; the gates green (the Mac
+  suite, the kit, iOS).
+- **Seen on screen:** in [QA 84](./84-qa/README.md), which had not started: its Q-D5 to Q-D6b.
+
 ## D5 — one least width, half a laptop's screen
 
 **The note:** "Minimum app width on a macOS laptop should be half the screen width, and all sub-screens should
@@ -35,7 +41,7 @@ and leaving Home widened a narrower window (`MainWindowMinimum.swift`).
 - **The manual,** en and fr (`01-getting-started.md`): the window narrows to half a laptop's screen, on every
   screen; Home's tiles five, four, then three a line.
 
-**To see on screen (QA 85):** every screen at the window's narrowest; Remote Analysis's Analyses pane the first
+**To see on screen (QA 84, Q-D5 to Q-D5c):** every screen at the window's narrowest; Remote Analysis's Analyses pane the first
 time after a launch; with System Settings ▸ Appearance ▸ Show scroll bars ▸ Always, Home's and Portal's scroll
 bars are in sight (the test host draws them just past the edge, at every width — 1178 too — so it is not D5's;
 seen once on screen before anything is changed).
@@ -61,9 +67,8 @@ own store.
   Settings ▸ Storage names it, in its order, with Remote Analysis's projects after Research. A collection added
   to the sync later is in Export All, or a test fails (`ExportAllTests`).
   - Research and Search keep their own exporters: their Markdown says more.
-  - Every other collection writes its items as the sync keeps them (`<id>.json`) and a list of them by name
-    (`<id>.md`), through one exporter (`WorkCollectionExporter`): what is read back into Verbinal is what was
-    written.
+  - Every other collection writes its items as the sync writes them — one file each, in `<id>/items/` — and a
+    list of them by name (`<id>.md`), through one exporter (`WorkCollectionExporter`).
   - **Results** are not in it: they are files, in Downloads and in your storage already.
   - **Projects:** each project on this Mac, its whole folder — `project.json`, its runs and their products; each
     in your CANFAR storage, its `project.json` as this Mac last read it, its runs and products staying in your
@@ -77,11 +82,11 @@ own store.
 - **The manual,** en and fr (`a-shortcuts-and-menus.md`, the Research chapter's Export): what Export All
   writes.
 
-**To see on screen (QA 85):** File ▸ Export All… lists every collection with its count; the bundle has a folder
+**To see on screen (QA 84, Q-D6 and Q-D6b):** File ▸ Export All… lists every collection with its count; the bundle has a folder
 for each, and the person's projects whole; `export_research_bundle` with `modules: ["all"]` writes the same.
 
 ## Order
 
 1. D5, a commit, gates green: the Mac suite, the kit, iOS.
 2. D6, a commit, the same.
-3. QA 85: D5 and D6 on screen, after QA 84's session (it is not changed by either).
+3. D5 and D6 on screen in QA 84 (Q-D5 to Q-D6b), which had not started.

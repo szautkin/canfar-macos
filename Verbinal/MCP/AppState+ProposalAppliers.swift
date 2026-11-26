@@ -167,15 +167,9 @@ extension AppState {
             },
             activity: activity))
         appliers.append(ExportResearchBundleApplier(
-            run: { [weak self] includeCopies, uploadVOSpace in
+            run: { [weak self] includeCopies, uploadVOSpace, modules in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                try await self.runResearchBundleExport(
-                    includeFileCopies: includeCopies,
-                    uploadToVOSpace: uploadVOSpace,
-                    vospace: vospace,
-                    observationStore: observationStore,
-                    noteStore: noteStore
-                )
+                try await self.runExport(modules, includeFileCopies: includeCopies, uploadToVOSpace: uploadVOSpace)
             },
             activity: activity))
         appliers.append(SaveFITSBookmarkApplier(
