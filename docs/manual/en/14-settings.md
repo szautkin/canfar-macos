@@ -1,6 +1,6 @@
 # Settings
 
-Open Settings with ⌘, or the gear button in the toolbar. It has eight sections; each is described here
+Open Settings with ⌘, or the gear button in the toolbar. It has nine sections; each is described here
 with every setting in it. Settings are yours alone: an AI assistant can read some of them, never change
 them.
 
@@ -39,6 +39,7 @@ explains each part.
 | Setting | What it does |
 |---|---|
 | **MCP Server** ▸ **Allow external AI agents** | Off until you turn it on. On, it starts the local MCP server; the line below says **Listening**, with where. |
+| **Connected Assistants** | Each assistant connected now, by its app: its session, its bridge and its calls. **Close** ends its session and its bridge, and its app shows the Verbinal server ended; **Close All**, with two or more. With none, the prompt to give an assistant so it sets itself up. |
 | **What an assistant may do without asking** | For each kind of change, **Allowed** or **Ask me**. **What every assistant is told** is **Always asks**. |
 | **What removes, replaces or stops** | The same, for the kinds that remove or stop something. **Restore Defaults** puts every kind back. |
 | **Autonomy** ▸ **Follow agent activity** | The window goes where an assistant's change shows. On. |
@@ -51,7 +52,7 @@ explains each part.
 | **Session Instructions** | What every new session's approval window starts with, up to 250 words; **Reset** restores Verbinal's own. |
 | **Session Logs** ▸ **Show Session Logs…** | Every assistant session, what happened and why; **End Session** ends an allowed one. |
 
-The kinds and **Autonomy** show while **Allow external AI agents** is on, and the sections from **Diagnostics** to **Recent Activity** while the server runs.
+The kinds and **Autonomy** show while **Allow external AI agents** is on, and **Connected Assistants** and the sections from **Diagnostics** to **Recent Activity** while the server runs.
 
 ## Image Discovery
 
@@ -81,6 +82,8 @@ The session [Remote Compute](10-remote-compute.md) runs code in.
 | **Compute Resources** ▸ **Cores**, **RAM (GB)** | The size of that session. The smallest starts fastest; the sizes offered come from CANFAR. |
 | **Registry** and **Credentials** | As in Image Discovery: the registry the compute image is pulled from, and your username and secret for it. |
 | **Reset to Defaults** | Clears the compute image, the registry host, the username and the secret. |
+| **Analyses** | Whether the compute image is ready for Remote Analysis's CANFAR analyses, and **Packages**: each one it needs, and the known answers it computed. **Get Ready for Analyses…** opens, in Remote Analysis, the images suggested and what each lacks; **Verify Now** checks the image on your compute session, starting it when it is stopped (about 1–2 minutes). |
+| **Analyses** ▸ **Verbinal's analysis code** | The version in your CANFAR storage, and its folder. **Show in Storage**, **Show Code…** (read-only, in Remote Analysis), **Remove…** (the next analysis puts it back), **Remove Older Versions…** and **Check Again**. |
 
 ## Storage
 
@@ -121,7 +124,8 @@ How each assistant program reaches Verbinal.
 | **Diagnostics** | Checks each link between an assistant and Verbinal when you open the tab, each with a fix where there is one. |
 | **MCP Server Self-Test** | **Run MCP Server Check** checks that the server answers. The final proof is restarting your client and seeing Verbinal's tools. |
 | **Claude Desktop Configuration** | **Configure Claude Desktop** adds Verbinal to Claude Desktop's configuration in one click. **Grant Access…**, **Update Config**, **Copy Snippet**, **Reveal Config** and **Open Claude** do it by hand. Restart Claude Desktop afterwards. |
-| **Claude Code** | Whether Claude Code is installed. **Copy Command** copies the `claude mcp add` command for this Mac; **Copy JSON Snippet** copies the entry to paste into `~/.claude.json`. |
+| **Claude Code** | Whether Claude Code is installed. **Copy Command** copies the `claude mcp add` command for this Mac; **Copy JSON Snippet** copies the entry to paste into `~/.claude.json`; **Reveal Config** shows that file in the Finder. |
+| **Other Assistants** | For OpenAI Codex, Cursor, Gemini CLI, Windsurf and VS Code (GitHub Copilot): each one's settings for Verbinal, and its file, with **Copy**. **Copy Prompt** copies a prompt for any other assistant: pasted in its chat, it adds Verbinal to its own settings, then asks you to start a session. |
 
 ## Endpoints
 

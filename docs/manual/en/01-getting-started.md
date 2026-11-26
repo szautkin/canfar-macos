@@ -133,9 +133,11 @@ The **Go** menu reaches every screen from anywhere:
 | **Research** | ⌘2 |
 | **FITS Viewer** | ⌘3 |
 | **Cube Viewer** | ⌘4 |
+| **Spec Viewer** | ⌘9 |
 | **Workflows** | — |
 | **Portal** | ⌘5 |
 | **Storage** | ⌘6 |
+| **Remote Analysis** | — |
 | **AI Guide** | ⌘7 |
 | **Image Discovery…** | ⌘8 |
 

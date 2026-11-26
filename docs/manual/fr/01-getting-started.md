@@ -142,9 +142,11 @@ Le menu **Aller** mène à chaque écran, d’où que vous soyez :
 | **Recherche** | ⌘2 |
 | **Visionneuse FITS** | ⌘3 |
 | **Visionneuse Cube** | ⌘4 |
+| **Visionneuse Spec** | ⌘9 |
 | **Flux de travail** | — |
 | **Portail** | ⌘5 |
 | **Stockage** | ⌘6 |
+| **Analyse à distance** | — |
 | **Guide IA** | ⌘7 |
 | **Découverte d'images…** | ⌘8 |
 

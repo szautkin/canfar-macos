@@ -1,6 +1,6 @@
 # Réglages
 
-Ouvrez les réglages avec ⌘, ou le bouton en forme d’engrenage de la barre d’outils. Ils comptent huit
+Ouvrez les réglages avec ⌘, ou le bouton en forme d’engrenage de la barre d’outils. Ils comptent neuf
 sections ; chacune est décrite ici avec tous ses réglages. Les réglages sont à vous seul : un assistant
 IA peut en lire certains, jamais les modifier.
 
@@ -40,6 +40,7 @@ Comment les assistants IA joignent Verbinal et ce qu’ils peuvent faire.
 | Réglage | Ce qu’il fait |
 |---|---|
 | **Serveur MCP** ▸ **Autoriser les agents IA externes** | Désactivé tant que vous ne l’activez pas. Activé, il démarre le serveur MCP local ; la ligne en dessous indique **À l'écoute**, et où. |
+| **Assistants connectés** | Chaque assistant connecté, par son app : sa session, sa passerelle et ses appels. **Fermer** met fin à sa session et à sa passerelle, et son app indique que le serveur Verbinal s’est arrêté ; **Tout fermer**, à partir de deux. Sans aucun, l’invite à donner à un assistant pour qu’il se configure lui-même. |
 | **Ce qu’un assistant peut faire sans demander** | Pour chaque type de modification, **Autorisé** ou **Me demander**. **Les consignes données à chaque assistant** est sur **Demande toujours**. |
 | **Ce qui supprime, remplace ou arrête** | De même, pour les types qui suppriment ou arrêtent quelque chose. **Rétablir les valeurs par défaut** remet chaque type. |
 | **Autonomie** ▸ **Suivre l'activité de l'agent** | La fenêtre va là où la modification d’un assistant se voit. Activé. |
@@ -52,8 +53,8 @@ Comment les assistants IA joignent Verbinal et ce qu’ils peuvent faire.
 | **Instructions de session** | Ce par quoi commence la fenêtre d’autorisation de chaque nouvelle session, jusqu’à 250 mots ; **Réinitialiser** rétablit celles de Verbinal. |
 | **Journaux de session** ▸ **Afficher les journaux de session…** | Chaque session d’assistant, ce qui s’est passé et pourquoi ; **Terminer la session** met fin à une session autorisée. |
 
-Les types et **Autonomie** s’affichent quand **Autoriser les agents IA externes** est activé, et les
-sections de **Diagnostic** à **Activité récente** quand le serveur tourne.
+Les types et **Autonomie** s’affichent quand **Autoriser les agents IA externes** est activé, et
+**Assistants connectés** et les sections de **Diagnostic** à **Activité récente** quand le serveur tourne.
 
 ## Découverte d'images
 
@@ -83,6 +84,8 @@ La session dans laquelle le [Calcul à distance](10-remote-compute.md) exécute 
 | **Ressources de calcul** ▸ **Cœurs**, **RAM (Go)** | La taille de cette session. La plus petite démarre le plus vite ; les tailles proposées viennent de CANFAR. |
 | **Registre** et **Identifiants** | Comme dans Découverte d’images : le registre d’où l’image de calcul est tirée, et votre nom d’utilisateur et votre secret pour lui. |
 | **Réinitialiser** | Efface l’image de calcul, l’hôte du registre, le nom d’utilisateur et le secret. |
+| **Analyses** | Si l’image de calcul est prête pour les analyses CANFAR d’Analyse à distance, et **Paquets** : chacun de ceux qu’il lui faut, et les réponses connues qu’elle a calculées. **Préparer les analyses…** ouvre, dans Analyse à distance, les images suggérées et ce qui manque à chacune ; **Vérifier maintenant** vérifie l’image sur votre session de calcul, en la démarrant si elle est arrêtée (1 à 2 minutes environ). |
+| **Analyses** ▸ **Code d’analyse de Verbinal** | La version dans votre stockage CANFAR, et son dossier. **Afficher dans Stockage**, **Afficher le code…** (en lecture seule, dans Analyse à distance), **Supprimer…** (la prochaine analyse le remet), **Supprimer les anciennes versions…** et **Vérifier de nouveau**. |
 
 ## Stockage
 
@@ -124,7 +127,8 @@ Comment chaque programme assistant joint Verbinal.
 | **Diagnostic** | Vérifie chaque maillon entre un assistant et Verbinal quand vous ouvrez l’onglet, chacun avec une réparation quand il y en a une. |
 | **Autotest du serveur MCP** | **Lancer la vérification du serveur MCP** vérifie que le serveur répond. La preuve finale est de redémarrer votre client et d’y voir les outils de Verbinal. |
 | **Configuration de Claude Desktop** | **Configurer Claude Desktop** ajoute Verbinal à la configuration de Claude Desktop en un clic. **Autoriser l’accès…**, **Mettre à jour la configuration**, **Copier l'extrait**, **Afficher la config** et **Ouvrir Claude** le font à la main. Redémarrez ensuite Claude Desktop. |
-| **Claude Code** | Si Claude Code est installé. **Copier la commande** copie la commande `claude mcp add` pour ce Mac ; **Copier l'extrait JSON** copie l’entrée à coller dans `~/.claude.json`. |
+| **Claude Code** | Si Claude Code est installé. **Copier la commande** copie la commande `claude mcp add` pour ce Mac ; **Copier l'extrait JSON** copie l’entrée à coller dans `~/.claude.json` ; **Afficher la config** montre ce fichier dans le Finder. |
+| **Autres assistants** | Pour OpenAI Codex, Cursor, Gemini CLI, Windsurf et VS Code (GitHub Copilot) : les réglages de chacun pour Verbinal, et son fichier, avec **Copier**. **Copier l'invite** copie une invite pour tout autre assistant : collée dans sa conversation, elle ajoute Verbinal à ses propres réglages, puis vous demande de démarrer une session. |
 
 ## Points d'accès
 
