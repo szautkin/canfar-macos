@@ -619,7 +619,7 @@ final class ImageDiscoveryModel {
 
     nonisolated private static let absoluteFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "MMM d"
+        f.setLocalizedDateFormatFromTemplate("MMMd")   // "Nov 24", "24 nov." (QA 83)
         return f
     }()
 

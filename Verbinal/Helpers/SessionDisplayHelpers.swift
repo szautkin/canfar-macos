@@ -66,6 +66,22 @@ enum SessionDisplay {
         }
     }
 
+    // MARK: - Type Name
+
+    /// A session type as the person reads it — "Calepin" in French, not the
+    /// platform's "notebook" (QA 83, 83-H-1); an unknown one as it is.
+    static func typeName(_ type: String) -> String {
+        switch type.lowercased() {
+        case "notebook": String(localized: "Notebook")
+        case "desktop": String(localized: "Desktop")
+        case "carta": "CARTA"
+        case "firefly": "Firefly"
+        case "contributed": String(localized: "sessionType.contributed", defaultValue: "Contributed")
+        case "headless": String(localized: "Headless")
+        default: type
+        }
+    }
+
     // MARK: - Type Image Asset
 
     static func typeImageAsset(_ type: String) -> String? {
@@ -178,9 +194,7 @@ enum SessionDisplay {
         }
     }
 
-    private static let displayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "MMM d, HH:mm"
-        return f
-    }()
+    /// The Mac's language and order: "MMM d, HH:mm" put French words in
+    /// English order, "nov. 21, 21:15" (QA 83).
+    private static let displayFormatter = SharedFormatters.monthDayShortTime
 }

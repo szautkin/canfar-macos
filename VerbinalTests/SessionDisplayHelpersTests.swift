@@ -117,6 +117,23 @@ final class SessionDisplayHelpersTests: XCTestCase {
         XCTAssertEqual(SessionDisplay.typeIcon("mystery"), "questionmark.square")
     }
 
+    // MARK: - Type Names
+
+    /// QA 83, 83-H-1: Recent Launches showed the platform's "notebook" on a
+    /// French Mac. A type reads as the person names it, in each language.
+    func testSessionTypesAreNamedAsThePersonReadsThem() throws {
+        XCTAssertEqual(SessionDisplay.typeName("notebook"), "Notebook")
+        XCTAssertEqual(SessionDisplay.typeName("Desktop"), "Desktop")
+        XCTAssertEqual(SessionDisplay.typeName("contributed"), "Contributed")
+        XCTAssertEqual(SessionDisplay.typeName("carta"), "CARTA")
+        XCTAssertEqual(SessionDisplay.typeName("somethingNew"), "somethingNew", "an unknown type as it is")
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let french = try XCTUnwrap(Bundle(path: path))
+        XCTAssertEqual(french.localizedString(forKey: "Notebook", value: nil, table: "Localizable"), "Calepin")
+        XCTAssertEqual(french.localizedString(forKey: "sessionType.contributed", value: nil, table: "Localizable"), "Contribuée")
+        XCTAssertEqual(french.localizedString(forKey: "Query — %@", value: nil, table: "Localizable"), "Requête — %@")
+    }
+
     // MARK: - Time Formatting
 
     func testFormatTimeParsesFractionalSeconds() {

@@ -120,7 +120,7 @@ struct RecentLaunchesView: View {
                         .fontWeight(.medium)
                         .lineLimit(1)
 
-                    Text(launch.type)
+                    Text(verbatim: SessionDisplay.typeName(launch.type))
                         .font(.caption2)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)

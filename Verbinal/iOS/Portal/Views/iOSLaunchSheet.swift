@@ -158,7 +158,7 @@ struct iOSLaunchSheet: View {
                 HStack(spacing: 6) {
                     Text(launch.name)
                         .fontWeight(.medium)
-                    Text(launch.type.capitalized)
+                    Text(verbatim: SessionDisplay.typeName(launch.type))
                         .font(.caption2)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)

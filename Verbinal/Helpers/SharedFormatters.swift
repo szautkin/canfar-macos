@@ -103,15 +103,21 @@ enum SharedFormatters {
         return f
     }()
 
-    /// Compact `MMM d, HH:mm` (e.g., "Apr 27, 10:30"). Used by the search side
-    /// panels (recent searches / saved queries) for per-row timestamps. POSIX
-    /// locale keeps the literal month-abbreviation pattern stable.
-    static let monthDayShortTime: DateFormatter = {
+    /// Compact month, day and 24-hour time — "Apr 27, 10:30", "27 avr., 10:30"
+    /// — for the search side panels' rows (recent searches, saved queries),
+    /// in the app's language. It was `en_US_POSIX`: English on a French Mac
+    /// (QA 83).
+    static let monthDayShortTime = monthDayShortTime(in: .current)
+
+    static func monthDayShortTime(in locale: Locale) -> DateFormatter {
         let f = DateFormatter()
-        f.dateFormat = "MMM d, HH:mm"
-        f.locale = Locale(identifier: "en_US_POSIX")
+        f.locale = locale
+        // The language's month and day, then the time: a template of both
+        // says "Mar 15 at 10:30".
+        let day = DateFormatter.dateFormat(fromTemplate: "MMMd", options: 0, locale: locale) ?? "MMM d"
+        f.dateFormat = "\(day), HH:mm"
         return f
-    }()
+    }
 
     // MARK: - Bytes
 

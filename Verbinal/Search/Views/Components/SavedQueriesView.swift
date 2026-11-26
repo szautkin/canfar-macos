@@ -31,7 +31,7 @@ struct SavedQueriesView: View {
                 // Save current button
                 if !currentQuery.isEmpty {
                     Button {
-                        let name = "Query \u{2014} \(SharedFormatters.monthDayShortTime.string(from: Date()))"
+                        let name = String(localized: "Query — \(SharedFormatters.monthDayShortTime.string(from: Date()))")
                         store.save(SavedQuery(name: name, adql: currentQuery))
                     } label: {
                         Label("Save Current Query", systemImage: "bookmark")

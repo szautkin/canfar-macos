@@ -371,7 +371,7 @@ final class SearchFormModel {
     // MARK: - Save Query
 
     func saveQuery(_ adql: String) {
-        let name = "Query \u{2014} \(SharedFormatters.monthDayShortTime.string(from: Date()))"
+        let name = String(localized: "Query — \(SharedFormatters.monthDayShortTime.string(from: Date()))")
         savedQueryStore.save(SavedQuery(name: name, adql: adql))
     }
 

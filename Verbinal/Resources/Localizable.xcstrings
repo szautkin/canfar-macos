@@ -4500,6 +4500,16 @@
         }
       }
     },
+    "Query — %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requête — %@"
+          }
+        }
+      }
+    },
     "Radial velocity" : {
       "localizations" : {
         "fr" : {
@@ -5106,6 +5116,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Journal de session"
+          }
+        }
+      }
+    },
+    "sessionType.contributed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contributed"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contribuée"
           }
         }
       }
