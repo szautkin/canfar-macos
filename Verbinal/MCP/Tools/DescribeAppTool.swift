@@ -35,6 +35,8 @@ struct DescribeAppTool: JSONReadTool {
         var sessionEndsAfterIdle: String? = nil
         /// The caller's own connection (plan 52 C7); never another assistant's.
         var connection: Connection? = nil
+        /// Other copies of Verbinal running here: a bridge reaches one (plan 84 D8).
+        var otherVerbinals: [OtherVerbinal]? = OtherVerbinals.now()
 
         struct Connection: Encodable, Sendable, Equatable {
             /// When it connected, ISO 8601.
@@ -51,7 +53,7 @@ struct DescribeAppTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "describe_app",
-        description: "Get a prose overview of Verbinal's capabilities, tool surface, and proposal model — call this once at the start of a session; `serverVersion` and `buildCommit` say which build answers. It opens with the person's standing rules (`standingRules`: their own guide tools; call each for its whole text and follow it); `connection` says since when you are connected and which Verbinal your bridge runs from. With `app` (an area id from list_apps), get that area's tools with a one-line summary each instead; `man` gives one tool's arguments.",
+        description: "Get a prose overview of Verbinal's capabilities, tool surface, and proposal model — call this once at the start of a session; `serverVersion` and `buildCommit` say which build answers. It opens with the person's standing rules (`standingRules`: their own guide tools; call each for its whole text and follow it); `connection` says since when you are connected and which Verbinal your bridge runs from; `otherVerbinals`, other copies of Verbinal running — yours may be an old one: ask the person to quit all but one. With `app` (an area id from list_apps), get that area's tools with a one-line summary each instead; `man` gives one tool's arguments.",
         schema: #"""
         {
           "type": "object",

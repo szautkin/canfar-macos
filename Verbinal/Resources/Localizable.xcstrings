@@ -71,6 +71,16 @@
         }
       }
     },
+    "Another Verbinal is running, since %@: an assistant may reach it instead of this one. Quit it (⌘Q in its window), then reconnect the assistant." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre Verbinal tourne, depuis le %@ : un assistant risque de le joindre au lieu de celui-ci. Quittez-le (⌘Q dans sa fenêtre), puis reconnectez l’assistant."
+          }
+        }
+      }
+    },
     "Archival imaging reconnaissance (CFHT MegaCam)" : {
       "extractionState" : "manual",
       "localizations" : {

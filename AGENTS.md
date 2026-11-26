@@ -122,7 +122,8 @@ The `Verbinal mcp` process your client started is your bridge.
   **Allow external AI agents**. The calls you have waiting are answered with why, the bridge exits, and
   your client shows the server ended. Ask the person to reconnect it in your client.
 - **`describe_app` → `connection`** says since when you are connected and which Verbinal your bridge
-  runs from.
+  runs from. **`otherVerbinals`**, when it is there, lists other copies of Verbinal running on this
+  Mac: your bridge reaches one of them, maybe an old one. Ask the person to quit all but one.
 
 ## Once you are connected
 

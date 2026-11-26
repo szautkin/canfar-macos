@@ -302,13 +302,23 @@ private struct AgentsSettingsTab: View {
     }
 
     private var diagnosticsRow: some View {
-        HStack {
-            Label(SettingsDiagnostics.connected(bridges: appState.agentsService.connectionCount,
-                                                assistants: appState.assistantConnections.connections.count),
-                  systemImage: "personalhotspot")
-                .help(SettingsDiagnostics.connectedHelp)
-            Spacer()
-            Label(SettingsDiagnostics.tools(appState.agentsService.tools.count), systemImage: "wrench.and.screwdriver")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(SettingsDiagnostics.connected(bridges: appState.agentsService.connectionCount,
+                                                    assistants: appState.assistantConnections.connections.count),
+                      systemImage: "personalhotspot")
+                    .help(SettingsDiagnostics.connectedHelp)
+                Spacer()
+                Label(SettingsDiagnostics.tools(appState.agentsService.tools.count), systemImage: "wrench.and.screwdriver")
+            }
+            // Another copy running beside this one (plan 84 D8), looked at again every few seconds.
+            TimelineView(.periodic(from: .now, by: 5)) { _ in
+                if let others = OtherVerbinals.now() {
+                    Label(OtherVerbinals.warning(others), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .font(.callout)
     }
