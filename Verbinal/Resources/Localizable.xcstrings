@@ -60,6 +60,204 @@
         }
       }
     },
+    "A survey on CANFAR: from a query to candidates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un relevé sur CANFAR : d’une requête aux candidats"
+          }
+        }
+      }
+    },
+    "Archival imaging reconnaissance (CFHT MegaCam)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnaissance d’images d’archive (CFHT MegaCam)"
+          }
+        }
+      }
+    },
+    "Archival stellar spectroscopy (DAO Plaskett / CFHT ESPaDOnS)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spectroscopie stellaire d’archive (DAO Plaskett / CFHT ESPaDOnS)"
+          }
+        }
+      }
+    },
+    "Batch reprocessing on CANFAR (headless jobs)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retraitement en série sur CANFAR (tâches en lot)"
+          }
+        }
+      }
+    },
+    "Before requesting new telescope time: prove what the archive already holds for each target, and document the gap your proposal fills." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant de demander du temps de télescope : montrer ce que l’archive contient déjà pour chaque cible, et documenter le manque que votre demande comble."
+          }
+        }
+      }
+    },
+    "Catalogue cross-match sample builder (VizieR × CADC)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échantillon par appariement de catalogues (VizieR × CADC)"
+          }
+        }
+      }
+    },
+    "Define a sample from a VizieR catalogue, find which members have CADC archival data, and build a prioritized target list." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Définir un échantillon à partir d’un catalogue VizieR, trouver les membres qui ont des données d’archive au CADC et construire une liste de cibles par priorité."
+          }
+        }
+      }
+    },
+    "Explore a JCMT line cube in 3D, probe spectra at the cores, and produce moment maps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explorer un cube de raie JCMT en 3D, sonder les spectres aux cœurs et produire des cartes de moments."
+          }
+        }
+      }
+    },
+    "Find multi-epoch imaging of a field, build light curves, and search for variability." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des images d’un champ à plusieurs époques, construire des courbes de lumière et chercher la variabilité."
+          }
+        }
+      }
+    },
+    "Gather archival spectra of a star across epochs and measure radial velocities and line strengths." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réunir les spectres d’archive d’une étoile à plusieurs époques et mesurer ses vitesses radiales et l’intensité de ses raies."
+          }
+        }
+      }
+    },
+    "Give the assistant two standing guides — claims with their evidence, and the work kept in CANFAR — before a search for new objects." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Donner à l’assistant deux guides permanents — les affirmations avec leurs preuves, et le travail gardé dans CANFAR — avant de chercher de nouveaux objets."
+          }
+        }
+      }
+    },
+    "Observing-proposal due diligence (CFHT / Gemini call)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifications avant une demande de temps (appel CFHT / Gemini)"
+          }
+        }
+      }
+    },
+    "Run the same processing over many files with headless replicas on the CANFAR science platform." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appliquer le même traitement à de nombreux fichiers avec des répliques sans interface sur la plateforme scientifique CANFAR."
+          }
+        }
+      }
+    },
+    "Select data with ADQL, process every target in batch jobs next to the data, and keep the candidates with the evidence for each." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionner des données en ADQL, traiter chaque cible en tâches en lot à côté des données, et garder les candidats avec les preuves de chacun."
+          }
+        }
+      }
+    },
+    "Set up the assistant for discovery work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparer l’assistant pour un travail de découverte"
+          }
+        }
+      }
+    },
+    "Spectral-cube kinematics of a molecular cloud (JCMT)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinématique d’un nuage moléculaire en cube spectral (JCMT)"
+          }
+        }
+      }
+    },
+    "Variable-star time-series photometry (CFHT / NEOSSat)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photométrie en séries temporelles d’étoiles variables (CFHT / NEOSSat)"
+          }
+        }
+      }
+    },
+    "What imaging already exists for my object? Find, vet, and download the best CFHT MegaCam data." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelles images existent déjà pour mon objet ? Trouver, examiner et télécharger les meilleures données CFHT MegaCam."
+          }
+        }
+      }
+    },
     "—" : {
       "shouldTranslate" : false
     },

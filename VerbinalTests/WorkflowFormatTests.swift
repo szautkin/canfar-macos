@@ -203,4 +203,26 @@ final class WorkflowFormatTests: XCTestCase {
         }
         XCTAssertEqual(unknown, [])
     }
+
+    /// QA 83: the built-in templates' titles were English on a French Mac.
+    /// Each one's title and summary have their French on screen; the person's
+    /// own workflows read as they wrote them (plan 84 D2).
+    @MainActor
+    func testEveryTemplatesTitleAndSummaryHaveTheirFrench() throws {
+        let store = WorkflowStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("wf-\(UUID().uuidString)"))
+        let templates = store.listBuiltIn()
+        XCTAssertGreaterThanOrEqual(templates.count, 9)
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let french = try XCTUnwrap(Bundle(path: path))
+        for template in templates {
+            for words in [template.document.title, template.document.description] {
+                let said = french.localizedString(forKey: words, value: "\u{27C2}", table: "Localizable")
+                XCTAssertNotEqual(said, "\u{27C2}", "no French for “\(words)”")
+            }
+            XCTAssertEqual(template.shownTitle, template.document.title, "English in the test host")
+        }
+        let mine = WorkflowInfo(id: "local:x", source: .local, document: WorkflowFormat.parse("# Set up the assistant for discovery work\n"),
+                                rawText: "")
+        XCTAssertEqual(mine.shownTitle, "Set up the assistant for discovery work", "the person's own, as written")
+    }
 }

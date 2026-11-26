@@ -140,7 +140,7 @@ struct WorkflowsView: View {
         List(selection: $selectedID) {
                 Section(String(localized: "Wf_TemplatesHeader")) {
                     ForEach(store.listBuiltIn()) { item in
-                        Text(item.document.title).tag(item.id)
+                        Text(verbatim: item.shownTitle).tag(item.id)
                     }
                 }
                 Section(String(localized: "Wf_MyWorkflowsHeader")) {
@@ -257,7 +257,7 @@ struct WorkflowsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    Text(item.document.title).font(.title.bold())
+                    Text(verbatim: item.shownTitle).font(.title.bold())
                     #if os(macOS)
                     if let attribution = item.agentAttribution {
                         AgentAttributionBadge(attribution: attribution)
@@ -281,7 +281,7 @@ struct WorkflowsView: View {
                     }
                 }
                 if !item.document.description.isEmpty {
-                    Text(item.document.description).foregroundStyle(.secondary)
+                    Text(verbatim: item.shownDescription).foregroundStyle(.secondary)
                 }
                 ProgressView(
                     value: Double(item.document.doneCount),

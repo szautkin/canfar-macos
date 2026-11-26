@@ -12,6 +12,17 @@ struct WorkflowInfo: Sendable, Identifiable {
     /// Kept in a sidecar JSON, never in the .workflow.md itself, so the
     /// file stays byte-compatible with the Windows dialect.
     var agentAttribution: AgentAttribution? = nil
+
+    /// A built-in template's title and summary as the person reads them — in
+    /// French on a French Mac (QA 83; plan 84 D2). Its steps stay as agents
+    /// read them, and the person's own workflows as they wrote them.
+    var shownTitle: String { shown(document.title) }
+    var shownDescription: String { shown(document.description) }
+
+    private func shown(_ words: String) -> String {
+        guard source == .builtIn, !words.isEmpty else { return words }
+        return Bundle.main.localizedString(forKey: words, value: words, table: "Localizable")
+    }
 }
 
 @Observable @MainActor
