@@ -1,0 +1,21 @@
+QA 83 — Part H (Session 3): Remaining G cases from G-B2
+Date: 2026-11-25 19:09 MST
+Build: 1ca53be4+ (uncommitted changes; verified via describe_app)
+Server: 1.4.2 (bridgeVersion: 1.4.2)
+Session ID: 30F17655-D443-4944-8A22-9CCD25D19E0D (continuing allowed session)
+Agent / Model: Antigravity / Gemini 4 Neon
+Standing rules: read in H-2026-11-25-1736.txt (same build)
+Permissions (get_current_view.permissions):
+  Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+  Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+Pending proposals at start: 0
+
+---
+G-B2  SKIPPED  Skipped by the person.
+G-B3  PARTIAL  Tested sign-out during storage sync: no error message, and sync resumed and finished cleanly after signing back in (list_activity task #5 succeeded in 54 s, "Nothing left to move", failed:0, Idle; isAuthenticated:true). Download, Move, and run halves not exercised.
+G-B4  PASS  Closing the main window with Settings open closed Settings with it, and clicking Verbinal in the Dock brought the main window back (also reproduced 83-H-4: Settings opened on the other monitor instead of the main window's display).
+G-B5  PASS  Quit Verbinal mid-sync and reopened: storage sync automatically started again on launch with no errors (verified via list_activity: task #1 "Syncing with your storage", pausable:true, failed:0). Note: with no pending items left to move, it appeared as a fresh startup sync pass rather than resuming a visible mid-batch count.
+G-B7  PARTIAL  Placed hint ring on home.search (point_at_ui, untilClosed:true); dragging the main window across displays moved the hint cleanly along with the window, and opening About Verbinal on the second display dismissed the hint and opened the sheet on that display. However, the Settings window still opens on the wrong monitor rather than following the main window's display (cross-reference Finding 83-H-4).
+
+Clean-up: Verified via get_current_view & list_pending_proposals: Landing, hints:[], presented:[], proposals:[], isAuthenticated:true (szautkin), English active, nothing created in verbinal-qa-74/.
+Stopped at S-B3: finished all remaining G (Mac app) cases (G-B2, G-B3, G-B4, G-B5, G-B7) in Session 3. Next session starts at S-B3 in docs/plans/83-qa/persons-cases.md (remaining sections: S, F, C, V, T, W, K, X, P, A, R, Z4/Z5).

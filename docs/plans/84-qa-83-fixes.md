@@ -2,8 +2,17 @@
 
 **Date:** 2026-11-25. **Branch:** `1_4_3`. **From:** QA 83 session H, reports
 [`H-2026-11-25-1736`](./83-qa/reports/H-2026-11-25-1736.txt) (QA 82's fixes) and
-[`H-2026-11-25-1830`](./83-qa/reports/H-2026-11-25-1830.txt) (the person's cases G-B1 … G9). Session 3
-(`H-2026-11-25-1909`, from G-B2) was still running when this was written.
+[`H-2026-11-25-1830`](./83-qa/reports/H-2026-11-25-1830.txt) (the person's cases G-B1 … G9) and
+[`H-2026-11-25-1909`](./83-qa/reports/H-2026-11-25-1909.txt) (G-B2 … G-B7: nothing new; 83-H-4 seen again).
+
+## Status, 2026-11-25
+
+- **Tier 1 done:** F1 `9a8e5f99`, F2 `d5cfc119`, F3 `825f07d6`, F4 `ec882323`, F5 `77f0ec91`, F6a
+  `547e164a`, F6b and F6c `1c4b47b5`. **Tier 2 done:** `7c6b40b5`. Each with a test that fails without it.
+- **F3 changed on the way:** Help opens docs.verbinal.com, but ⌘? is left as it was. Typed as this Mac's
+  layout types it and sent through the app's own key path, it reaches Verbinal Help (asking the menu
+  directly matches nothing; the app's key path allows for the ⇧). What beeped is **R4**.
+- **Next:** QA 84 for F1–F6 on screen and R1–R4; the person's cases from S-B3; the decisions D1–D8.
 
 ## Where QA 83 stands
 
@@ -22,7 +31,7 @@
 |---|---|---|---|
 | 83-H-5 | Go ▸ Image Discovery… (⌘8) does nothing from Home | The menu (`VerbinalApp.swift:126`) and the Features sheet (`FeaturesSheet.swift:169`) only set `showImageDiscoverySheet`; the sheet hangs on the Portal screen (`DashboardView.swift:46`). From elsewhere nothing shows, and the flag stays set: the sheet pops up later, on the next visit to Portal. | Bug: **F1** |
 | 83-H-7 | The last FITS tab cannot be closed | The close button shows only with two tabs or more (`FITSTabView.swift:321`; the Cube Viewer does the same, `CubeViewerRootView.swift:62`). ⌘W's hidden button does close it. | Bug: **F2** |
-| 83-H-6 | Help ▸ Verbinal Help (⌘?) beeps | Clicking it opens the GitHub README (`RuntimeInfo.swift:17`). ⌘? is `.keyboardShortcut("?", .command)` (`VerbinalApp.swift:186`); this Mac types with the Canadian layout. The beep's cause is not in the code: find it first. | Bug: **F3** |
+| 83-H-6 | Help ▸ Verbinal Help (⌘?) beeps | Clicking it opens the GitHub README (`RuntimeInfo.swift:17`). ⌘? is `.keyboardShortcut("?", .command)` (`VerbinalApp.swift:186`); this Mac types with the Canadian layout. Sent through the app's key path, ⌘? reaches the item (a test now says so). | The link: **F3**; the beep: **R4** |
 | 83-H-2.5 | Endpoints: the manual says "every 6 hours", the pane "re-checked daily" | `EndpointRegistryService.freshFor` is 6 × 3600 (`:62`). The pane's footer is what is wrong (`EndpointsSettingsTab.swift:123`), not the manual. | Bug: **F4** |
 | 83-H-4 | Settings opens on another display | A SwiftUI `Settings` scene reopens where it was last closed. Nothing places it by the main window. | Bug: **F5** |
 | 83-H-1 | English on a French Mac: conflict titles | A conflict keeps the sentence made when it was found (`CollectionKind.swift:314`, `SyncConflict.title`). These 8 were found in English: the French prefix is the collection's name, made when shown. | Bug: **F6a** |
@@ -82,6 +91,9 @@
   test that pressing one presses only it. If not, the person says what the two windows show.
 - **R2 Tab.** With Keyboard navigation on, Tab through Launch Session. Any control it skips is a bug (the
   custom `SearchablePicker` first). G8's PASS should name the setting.
+- **R4 ⌘?.** The person presses ⌘? on Home, then in Search with a text field focused; the agent says
+  whether a browser page opened. If it beeps: which keys (⌘⇧/ or ⌘/), which window was in front, what
+  had the focus.
 - **R3 Addons.** `list_ui_targets` `includeScrolled` true on Home, or the person scrolls. Expected: Addons
   last, out of sight. D4 brings it into sight.
 
@@ -103,7 +115,7 @@
 1. Tier 1, a commit each (F1 … F6), gates green: the Mac suite, the kit, iOS.
 2. Tier 2 in one docs commit.
 3. D3, D4, D7, D8 once decided: small, before QA 84.
-4. QA 84: F1–F6 on screen, R1–R3 with the person, then the person's cases from where session 3 stops. Its
+4. QA 84: F1–F6 on screen, R1–R4 with the person, then the person's cases from where session 3 stops. Its
    rules add: coordinates keep the point; "client" is French; G8 needs Keyboard navigation on; Home is
    read with `includeScrolled`.
 5. D5 and D6 as plans of their own.
