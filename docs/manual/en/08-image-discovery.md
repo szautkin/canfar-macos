@@ -10,7 +10,7 @@ Both need you to be signed in.
 
 ![Image Content Discovery](../images/en/08-image-discovery/image-discovery.png)
 
-Open **Image Content Discovery** with **Go ▸ Image Discovery…** (⌘8), the magnifying glass beside
+Open **Image Content Discovery** with **Go ▸ Image Discovery…**, the magnifying glass beside
 **Container Image** in the launch form, or the images card in Portal (the **discovered** count, or
 **More Inspection…**). The header says how many of the catalogue's images have been looked into.
 

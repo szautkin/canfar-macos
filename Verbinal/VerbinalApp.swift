@@ -115,10 +115,12 @@ struct VerbinalApp: App {
                 }
                 .keyboardShortcut("6", modifiers: .command)
 
-                // Locked like Portal and Storage (plan 69 D6, D7); ⌘0–⌘9 are all taken.
+                // Locked like Portal and Storage (plan 69 D6, D7). ⌘8: Go's numbers
+                // are screens, and Image Discovery is a sheet in Portal (plan 84 D3).
                 Button("Remote Analysis") {
                     appState.navigateOrPromptLogin(.remoteAnalysis)
                 }
+                .keyboardShortcut("8", modifiers: .command)
 
                 Divider()
 
@@ -133,7 +135,6 @@ struct VerbinalApp: App {
                 Button("Image Discovery…") {
                     appState.openImageDiscovery()
                 }
-                .keyboardShortcut("8", modifiers: .command)
             }
 
             // View menu additions — FITS-viewer zoom, targeting the

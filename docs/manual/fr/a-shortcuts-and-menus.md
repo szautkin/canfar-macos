@@ -43,9 +43,9 @@ Ils fonctionnent dans la Visionneuse FITS.
 | **Flux de travail** | |
 | **Portail** | ⌘5 |
 | **Stockage** | ⌘6 |
-| **Analyse à distance** | |
+| **Analyse à distance** | ⌘8 |
 | **Guide IA** | ⌘7 |
-| **Découverte d'images…** | ⌘8 |
+| **Découverte d'images…** | |
 
 Portail, Stockage et Analyse à distance demandent d’abord de se connecter quand vous ne l’êtes pas.
 

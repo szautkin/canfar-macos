@@ -44,6 +44,8 @@ final class MenuShortcutTypingTests: XCTestCase {
         defer { window.close() }
         NSApp.activate(ignoringOtherApps: true)
         try await Task.sleep(for: .milliseconds(300))
+        // macOS may keep another app in front while the person works in it.
+        guard NSApp.isActive else { throw XCTSkip("the test host could not come to the front") }
 
         let cg = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: key.code, keyDown: true))
         cg.flags = key.shift ? [.maskCommand, .maskShift] : .maskCommand
@@ -56,6 +58,18 @@ final class MenuShortcutTypingTests: XCTestCase {
         NSApp.sendEvent(event)
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(probe.pressed, ["Verbinal Help"], "⌘? as typed reaches it")
+    }
+
+    /// Plan 84 D3: ⌘8 is Remote Analysis's — Go's numbers are screens, and
+    /// Image Discovery is a sheet in Portal.
+    func testCommandEightIsRemoteAnalysis() async throws {
+        try await Task.sleep(for: .seconds(1))   // the scene's menus are built
+        let go = try XCTUnwrap(NSApp.mainMenu?.items.first { $0.title == "Go" }?.submenu)
+        let analysis = try XCTUnwrap(go.items.first { $0.title == "Remote Analysis" })
+        XCTAssertEqual(analysis.keyEquivalent, "8")
+        XCTAssertEqual(analysis.keyEquivalentModifierMask, .command)
+        let discovery = try XCTUnwrap(go.items.first { $0.title == "Image Discovery…" })
+        XCTAssertEqual(discovery.keyEquivalent, "", "a sheet, reached from Portal and this menu")
     }
 
     /// The manual, in the language Verbinal shows (the person: not GitHub).

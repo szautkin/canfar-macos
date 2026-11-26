@@ -43,9 +43,9 @@ These work in the FITS Viewer.
 | **Workflows** | |
 | **Portal** | ⌘5 |
 | **Storage** | ⌘6 |
-| **Remote Analysis** | |
+| **Remote Analysis** | ⌘8 |
 | **AI Guide** | ⌘7 |
-| **Image Discovery…** | ⌘8 |
+| **Image Discovery…** | |
 
 Portal, Storage and Remote Analysis ask you to sign in first when you are signed out.
 

@@ -137,9 +137,9 @@ The **Go** menu reaches every screen from anywhere:
 | **Workflows** | — |
 | **Portal** | ⌘5 |
 | **Storage** | ⌘6 |
-| **Remote Analysis** | — |
+| **Remote Analysis** | ⌘8 |
 | **AI Guide** | ⌘7 |
-| **Image Discovery…** | ⌘8 |
+| **Image Discovery…** | — |
 
 Remote Compute is reached from its Home tile. Every menu and shortcut is in
 [Keyboard shortcuts and menus](a-shortcuts-and-menus.md).

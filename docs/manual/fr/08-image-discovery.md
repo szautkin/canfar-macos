@@ -11,7 +11,7 @@ l’une et l’autre.
 
 ![Découverte de contenu d’image](../images/fr/08-image-discovery/image-discovery.png)
 
-Ouvrez **Découverte de contenu d'image** par **Aller ▸ Découverte d'images…** (⌘8), la loupe à côté de
+Ouvrez **Découverte de contenu d'image** par **Aller ▸ Découverte d'images…**, la loupe à côté de
 **Image du conteneur** dans le formulaire de lancement, ou la carte des images de Portail (le compte
 **découvertes**, ou **Plus d'inspection…**). L’en-tête dit combien d’images du catalogue ont été
 examinées.

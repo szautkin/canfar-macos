@@ -146,9 +146,9 @@ Le menu **Aller** mène à chaque écran, d’où que vous soyez :
 | **Flux de travail** | — |
 | **Portail** | ⌘5 |
 | **Stockage** | ⌘6 |
-| **Analyse à distance** | — |
+| **Analyse à distance** | ⌘8 |
 | **Guide IA** | ⌘7 |
-| **Découverte d'images…** | ⌘8 |
+| **Découverte d'images…** | — |
 
 Le Calcul à distance s’ouvre depuis sa tuile de l’accueil. Tous les menus et raccourcis sont dans
 [Raccourcis clavier et menus](a-shortcuts-and-menus.md).

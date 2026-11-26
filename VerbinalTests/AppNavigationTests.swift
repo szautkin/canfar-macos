@@ -274,7 +274,7 @@ final class AppNavigationTests: XCTestCase {
         XCTAssertFalse(AppState.LaunchFormTab.headless.isBoundBySessionLimit)
     }
 
-    /// QA 83, 83-H-5: Go ▸ Image Discovery… (⌘8) from Home showed nothing —
+    /// QA 83, 83-H-5: Go ▸ Image Discovery… from Home showed nothing —
     /// the sheet hangs on Portal — and came up on the next visit there.
     func testImageDiscoveryFromHomeOpensOnPortal() {
         let state = AppState()
