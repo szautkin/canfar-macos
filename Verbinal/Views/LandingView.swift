@@ -98,8 +98,9 @@ struct LandingView: View {
             // until sign-in; a tap remembers the destination and opens the
             // login sheet — then the archive and the viewers, then the addons
             // and the assistant. They flow as a wrapping flex box does, at
-            // full size: four to a line, three in a narrower window, then
-            // two (the person, 2026-11-18); a last short line is centred.
+            // full size: five to a line, then four, three and two in a
+            // narrower window (the person, 2026-11-18; five, QA 83); a last
+            // short line is centred.
             VStack(spacing: Self.gutter) {
                 ForEach(Self.lines(Self.tiles(aiGuide: showAIGuideTile), columns: Self.columnCount(availableWidth)),
                         id: \.self) { line in
@@ -126,8 +127,9 @@ struct LandingView: View {
     static let gutter: CGFloat = 20
     /// The narrowest the landing gets: two tiles side by side, with a gutter's margin each side.
     static let narrowestWidth = 2 * tileWidth + 3 * gutter
-    /// The most tiles on a line.
-    static let mostColumns = 4
+    /// The most tiles on a line: five, so that at full width the thirteen
+    /// are 5, 5, 3 and Addons is in sight (the person, QA 83; plan 84 D4).
+    static let mostColumns = 5
 
     /// The rows, in order (plan 69 D6). Remote Compute, Remote Analysis, the AI
     /// Guide and the AI Assistant are the Mac's; the AI Guide shows when its

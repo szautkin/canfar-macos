@@ -8,14 +8,18 @@ import XCTest
 @testable import Verbinal
 
 /// The launchpad's tiles (plan 69 D6) flow as a wrapping flex box does, at
-/// full size: four to a line, three in a narrower window, then two (the
-/// person, 2026-11-18, after rows of five broke into four and one, and then
-/// were squeezed to keep five).
+/// full size: five to a line, then four, three and two in a narrower window.
+/// Four was the most (the person, 2026-11-18, after rows of five broke into
+/// four and one, and then were squeezed to keep five); five again, flowing
+/// at full size (the person, QA 83; plan 84 D4).
 @MainActor
 final class LandingLayoutTests: XCTestCase {
-    func testFourToALineThenThreeThenTwo() {
-        for width: CGFloat in [880, 885, 900, 1200, 2400] {
-            XCTAssertEqual(LandingView.columnCount(width), 4, "\(width): four, never more")
+    func testFiveToALineThenFourThreeAndTwo() {
+        for width: CGFloat in [1080, 1200, 2400] {
+            XCTAssertEqual(LandingView.columnCount(width), 5, "\(width): five, never more")
+        }
+        for width: CGFloat in [880, 900, 1079] {
+            XCTAssertEqual(LandingView.columnCount(width), 4, "\(width)")
         }
         XCTAssertEqual(LandingView.columnCount(700), 3)
         XCTAssertEqual(LandingView.columnCount(500), 2)
@@ -42,6 +46,8 @@ final class LandingLayoutTests: XCTestCase {
         XCTAssertEqual(tiles, LandingView.rows(aiGuide: false).flatMap { $0 }, "the rows' order")
         XCTAssertEqual(LandingView.lines(tiles, columns: 4).map(\.count), [4, 4, 4], "the default twelve: three full lines")
         XCTAssertEqual(LandingView.lines(tiles, columns: 3).map(\.count), [3, 3, 3, 3])
+        XCTAssertEqual(LandingView.lines(LandingView.tiles(aiGuide: true), columns: 5).map(\.count), [5, 5, 3],
+                       "the thirteen at full width: Addons on the third line")
         XCTAssertEqual(LandingView.lines(tiles, columns: 2).map(\.count), [2, 2, 2, 2, 2, 2])
         let withGuide = LandingView.tiles(aiGuide: true)
         XCTAssertEqual(LandingView.lines(withGuide, columns: 4).map(\.count), [4, 4, 4, 1], "the last line shorter")

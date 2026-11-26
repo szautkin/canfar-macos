@@ -62,7 +62,7 @@ Home is where Verbinal opens. Each tile opens a part of the app:
 | **AI Assistant** | The setup that connects an AI assistant. [Chapter 12](12-ai-assistant.md) | — |
 | **Addons** | The Mac App Store, to find Verbinal add-ons | — |
 
-- The tiles are four to a line, in the table's order: three in a narrower window, then two. Home lets
+- The tiles are five to a line, in the table's order: four, three, then two in a narrower window. Home lets
   the window narrow to two tiles' width; any other screen widens it again to the room it needs.
 - While you are signed out, the tiles that need an account say **Locked**. Click one, sign in, and
   Verbinal takes you there.
