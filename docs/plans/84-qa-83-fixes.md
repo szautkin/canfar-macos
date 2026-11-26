@@ -95,8 +95,8 @@
 - **R2 Tab.** With Keyboard navigation on, Tab through Launch Session. Any control it skips is a bug (the
   custom `SearchablePicker` first). G8's PASS should name the setting.
 - **R4 ⌘?.** Closed, not Verbinal's (the person, 2026-11-25): ⌘? does nothing in the Finder either.
-  macOS's own Show Help menu shortcut (⇧⌘/, on by default) takes the key before any app sees it; sent
-  straight to Verbinal, it reaches Verbinal Help (the test). Verbinal Help is clicked in the Help menu.
+  Most likely macOS's own Show Help menu shortcut (⇧⌘/, on by default here) takes the key before an app
+  sees it; sent straight to Verbinal, it reaches Verbinal Help (the test). Verbinal Help is clicked in the Help menu.
 - **R3 Addons.** `list_ui_targets` `includeScrolled` true on Home, or the person scrolls. Expected: Addons
   last, out of sight. D4 brings it into sight.
 
