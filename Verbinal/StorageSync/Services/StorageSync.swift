@@ -511,7 +511,7 @@ actor StorageSync {
 
     // MARK: - Status
 
-    func status() -> Status {
+    func status() async -> Status {
         let manifest = state.manifest.flatMap { try? StorageManifest.decode($0) }
         let kinds = StorageKindCatalog.order.compactMap { id -> KindStatus? in
             guard let kind = catalog.kind(id) else { return nil }
@@ -525,6 +525,18 @@ actor StorageSync {
         }
         return Status(hasStorage: hasStorage, hasManifest: manifest != nil, kinds: kinds, lastSync: state.lastSync,
                       lastFailure: state.lastFailure, running: running != nil, paused: state.paused, progress: progress,
-                      conflicts: state.conflicts)
+                      conflicts: await titled(state.conflicts))
+    }
+
+    /// Each conflict named as its item reads here now, in the app's language:
+    /// a conflict keeps the words it was found with, and those were English
+    /// on a French Mac (QA 83, 83-H-1). An item gone keeps them.
+    private func titled(_ conflicts: [SyncConflict]) async -> [SyncConflict] {
+        var titles: [String: String] = [:]
+        for id in Set(conflicts.map(\.kind)) {
+            guard let kind = catalog.kind(id) else { continue }
+            titles.merge(await kind.titles(of: conflicts.filter { $0.kind == id })) { first, _ in first }
+        }
+        return conflicts.map { conflict in titles[conflict.id].map(conflict.titled) ?? conflict }
     }
 }

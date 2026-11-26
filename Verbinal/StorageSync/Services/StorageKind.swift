@@ -26,6 +26,9 @@ protocol StorageKind: Sendable {
     func sync(_ context: StorageKindContext) async throws -> StorageKindOutcome
     /// The person's choice on a conflict the kind reported (plan 45).
     func resolve(_ conflict: SyncConflict, choosing choice: SyncConflict.Choice) async
+    /// Each conflict's item as it reads here now, by conflict id; none for
+    /// an item gone.
+    func titles(of conflicts: [SyncConflict]) async -> [String: String]
 }
 
 extension StorageKind {
@@ -39,6 +42,8 @@ extension StorageKind {
     }
 
     func resolve(_ conflict: SyncConflict, choosing choice: SyncConflict.Choice) async {}
+
+    func titles(of conflicts: [SyncConflict]) async -> [String: String] { [:] }
 }
 
 /// What a kind's sync is given.

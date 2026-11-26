@@ -309,6 +309,13 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
 
     // MARK: - The person's say
 
+    func titles(of conflicts: [SyncConflict]) async -> [String: String] {
+        guard !conflicts.isEmpty else { return [:] }
+        let here = Dictionary(await collection.items().map { ($0.fileName, $0) }, uniquingKeysWith: { first, _ in first })
+        return Dictionary(conflicts.compactMap { conflict in here[conflict.fileName].map { (conflict.id, collection.title(of: $0)) } },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
     private func conflict(_ reason: SyncConflict.Reason, name: String, item: Item, revision: SyncRevision,
                           theirs: Item, fields: [SyncMerge.Conflict] = []) -> SyncConflict {
         let what = collection.title(of: item)

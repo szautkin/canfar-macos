@@ -146,6 +146,12 @@ struct SyncConflict: Codable, Equatable, Sendable, Identifiable {
     let at: Date
 
     var id: String { "\(kind)/\(fileName)" }
+
+    /// The same conflict, its item named anew.
+    func titled(_ title: String) -> SyncConflict {
+        SyncConflict(kind: kind, key: key, fileName: fileName, title: title, reason: reason, fields: fields,
+                     otherDevice: otherDevice, otherChangedAt: otherChangedAt, at: at)
+    }
 }
 
 extension SyncConflict {

@@ -102,6 +102,39 @@ final class SyncConflictsTests: XCTestCase {
         XCTAssertEqual(here, "M31 from B")
     }
 
+    /// QA 83, 83-H-1: a conflict kept the words it was found with — English
+    /// on a French Mac, after a restart into French. It is named as its
+    /// item reads here now, each time the sync says what waits.
+    func testAWaitingConflictIsNamedAsItsItemReadsNow() async throws {
+        let remote = FakeVOSpace()
+        let manifest = #"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { "research": { "folder": ".verbinal/research", "format": 1, "since": "2026-10-17T12:00:00Z" } } }"#
+        await remote.put(StorageManifest.path, Data(manifest.utf8))
+        let a = FakeResearch(), b = FakeResearch()
+        await a.set(item())
+        let syncA = StorageSync(remote: remote, catalog: catalog(a), stateFile: directory.appendingPathComponent("state-a.json"))
+        let syncB = StorageSync(remote: remote, catalog: catalog(b), stateFile: directory.appendingPathComponent("state-b.json"))
+        await syncA.sync(.signedIn)
+        await syncB.sync(.signedIn)
+        await b.set(item(note: "from B"))
+        await syncB.sync(.changed)
+        await a.set(item(note: "from A"))
+        await syncA.sync(.changed)
+        let first = await syncA.status()
+        let found = try XCTUnwrap(first.conflicts.first, "a conflict waits")
+        XCTAssertEqual(found.title, "M31")
+
+        await a.set(item(note: "from A", target: "M31, named again"))
+        let now = await syncA.status()
+        let waiting = try XCTUnwrap(now.conflicts.first)
+        XCTAssertEqual(waiting.id, found.id)
+        XCTAssertEqual(waiting.title, "M31, named again", "as it reads here now")
+
+        await a.drop(key)
+        let later = await syncA.status()
+        let gone = try XCTUnwrap(later.conflicts.first)
+        XCTAssertEqual(gone.title, "M31", "its item gone: the words it was found with")
+    }
+
     // MARK: - Chosen either way
 
     func testKeepingThisMacsSendsItAsANewRevision() async throws {
