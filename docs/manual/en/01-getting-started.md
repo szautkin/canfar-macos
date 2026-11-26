@@ -62,8 +62,9 @@ Home is where Verbinal opens. Each tile opens a part of the app:
 | **AI Assistant** | The setup that connects an AI assistant. [Chapter 12](12-ai-assistant.md) | — |
 | **Addons** | The Mac App Store, to find Verbinal add-ons | — |
 
-- The tiles are five to a line, in the table's order: four, three, then two in a narrower window. Home lets
-  the window narrow to two tiles' width; any other screen widens it again to the room it needs.
+- The tiles are five to a line, in the table's order: four, then three in a narrower window.
+- The window narrows to half a laptop's screen (720 points), on every screen: two Verbinal windows, or
+  Verbinal and another app, fit side by side on a 13-inch MacBook Air.
 - While you are signed out, the tiles that need an account say **Locked**. Click one, sign in, and
   Verbinal takes you there.
 - When an add-on such as Verbinal Pi (notebooks) is installed, its own tile takes the place of

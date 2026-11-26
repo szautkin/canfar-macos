@@ -66,9 +66,9 @@ L’accueil est l’écran où Verbinal s’ouvre. Chaque tuile ouvre une partie
 | **Assistant IA** | La configuration qui connecte un assistant IA. [Chapitre 12](12-ai-assistant.md) | — |
 | **Extensions** | Le Mac App Store, pour trouver des extensions de Verbinal | — |
 
-- Les tuiles sont cinq par ligne, dans l’ordre du tableau : quatre, trois, puis deux dans une fenêtre plus
-  étroite. L’accueil laisse la fenêtre se réduire à la largeur de deux tuiles ; tout autre écran l’élargit de
-  nouveau à la place qu’il lui faut.
+- Les tuiles sont cinq par ligne, dans l’ordre du tableau : quatre, puis trois dans une fenêtre plus étroite.
+- La fenêtre se réduit jusqu’à la moitié d’un écran de portable (720 points), sur chaque écran : deux
+  fenêtres de Verbinal, ou Verbinal et une autre app, tiennent côte à côte sur un MacBook Air 13 pouces.
 - Tant que vous n’êtes pas connecté, les tuiles qui demandent un compte indiquent **Verrouillé**.
   Cliquez sur l’une d’elles, connectez-vous, et Verbinal vous y conduit.
 - Quand une extension comme Verbinal Pi (calepins) est installée, sa propre tuile remplace

@@ -19,22 +19,10 @@ final class ViewerLayoutTests: XCTestCase {
 
     /// `view` in a window of `size`, laid out; `body` reads it before it closes.
     private func laidOut<V: View>(_ view: V, in size: CGSize, _ body: (NSView) throws -> Void) rethrows {
-        let host = NSHostingView(rootView: view.frame(maxWidth: .infinity, maxHeight: .infinity))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.orderFrontRegardless()
-        defer { window.close() }
-        let settled = Date().addingTimeInterval(0.6)
-        while Date() < settled { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        host.layoutSubtreeIfNeeded()
-        try body(host)
+        try LaidOut.window(view, size, body)
     }
 
-    private func splitViews(in view: NSView) -> [NSSplitView] {
-        (view as? NSSplitView).map { [$0] } ?? view.subviews.flatMap(splitViews)
-    }
+    private func splitViews(in view: NSView) -> [NSSplitView] { LaidOut.splitViews(in: view) }
 
     /// A split view's panes are no taller than the room it has — the
     /// overflow hid there: SwiftUI saw a 51-point view, AppKit a 1,320-point
@@ -137,36 +125,9 @@ final class ViewerLayoutTests: XCTestCase {
 
     // MARK: - Side panels keep to their width (2026-10-15)
 
-    /// The controls that reach past `host`'s edges — the segmented pickers,
-    /// sliders, steppers and buttons AppKit draws: content that will not shrink
-    /// to its pane is centred and cut at both edges.
-    private func controlsOutside(_ host: NSView) -> [String] {
-        var found: [String] = []
-        func walk(_ view: NSView) {
-            if view is NSControl, !view.isHiddenOrHasHiddenAncestor {
-                let frame = view.convert(view.bounds, to: host)
-                // A point and a half for a control that fills its pane exactly,
-                // settling after a screen's transition; a spill is tens.
-                if frame.minX < -1.5 || frame.maxX > host.bounds.width + 1.5 {
-                    found.append("\(type(of: view)) from \(frame.minX) to \(frame.maxX) of \(host.bounds.width)")
-                }
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(host)
-        return found
-    }
+    private func controlsOutside(_ host: NSView) -> [String] { LaidOut.controlsOutside(host) }
 
-    /// The controls in each split view's panes that reach past their pane.
-    private func controlsOutsideTheirPanes(_ host: NSView) -> [String] {
-        var found: [String] = []
-        for split in splitViews(in: host) {
-            for (index, pane) in split.arrangedSubviews.enumerated() {
-                found += controlsOutside(pane).map { "pane \(index): \($0)" }
-            }
-        }
-        return found
-    }
+    private func controlsOutsideTheirPanes(_ host: NSView) -> [String] { LaidOut.controlsOutsideTheirPanes(host) }
 
     /// Spec Viewer with a spectrum open: its list, its plot and what was read
     /// all fit, in a short window too (plan 55 tier 1.2).
@@ -216,10 +177,7 @@ final class ViewerLayoutTests: XCTestCase {
         }
     }
 
-    private func spin(_ seconds: TimeInterval) {
-        let until = Date().addingTimeInterval(seconds)
-        while Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-    }
+    private func spin(_ seconds: TimeInterval) { LaidOut.spin(seconds) }
 
     /// A real cube on its tab, with a mark on it, as a person has one.
     private func cubeWithAMark(in state: AppState) async throws {

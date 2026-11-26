@@ -30,14 +30,14 @@ struct RemoteAnalysisRootView: View {
             if session.showsLayout {
                 HSplitView {
                     sources
-                        .frame(minWidth: 170, idealWidth: 210, maxWidth: 300)
+                        .frame(minWidth: SpecPanes.listMin, idealWidth: 210, maxWidth: 300)
                     SpecPlotPane(model: model, overlay: appState.resultOverlay) { noSourceYet }
-                        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: SpecPanes.plotMin, maxWidth: .infinity, maxHeight: .infinity)
                     // From the top, whatever it shows: its tabs never move (the person, 2026-11-13: they jumped
                     // between Source, Analyses and Project in an empty project). Centred across: its width is its
                     // content's to say — a frame of its own let the split view squeeze the Inspector past it.
                     detail
-                        .frame(minWidth: 220, idealWidth: 280, maxWidth: 380, maxHeight: .infinity, alignment: .top)
+                        .frame(minWidth: SpecPanes.inspectorMin, idealWidth: 280, maxWidth: 380, maxHeight: .infinity, alignment: .top)
                 }
             } else {
                 switch model.document.state {

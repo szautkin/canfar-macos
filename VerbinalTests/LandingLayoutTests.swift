@@ -25,20 +25,16 @@ final class LandingLayoutTests: XCTestCase {
         XCTAssertEqual(LandingView.columnCount(500), 2)
         XCTAssertEqual(LandingView.columnCount(390), 2, "an iPhone: two at the least")
         XCTAssertEqual(LandingView.columnCount(0), 2, "the first layout pass")
-        let four = 4 * LandingView.tileWidth + 3 * LandingView.gutter
-        XCTAssertLessThanOrEqual(four, MainWindowSize.minWidth, "a window as narrow as other screens allow has four")
+        XCTAssertEqual(LandingView.columnCount(MainWindowSize.minWidth), 3, "the window's least width has three")
     }
 
-    /// The window narrows on the landing far enough to show three, then two (the person, 2026-11-18: "I
-    /// cannot make the viewport smaller"); every other screen keeps its 900 points.
-    func testTheLandingsWindowNarrowsToTwoTiles() {
-        let narrowest = MainWindowSize.minWidth(.landing)
-        XCTAssertEqual(LandingView.columnCount(narrowest), 2)
-        XCTAssertEqual(LandingView.columnCount(3 * LandingView.tileWidth + 2 * LandingView.gutter), 3)
-        XCTAssertLessThan(narrowest, 3 * LandingView.tileWidth + 2 * LandingView.gutter, "narrow enough for two")
-        for mode in AppMode.allCases where mode != .landing {
-            XCTAssertEqual(MainWindowSize.minWidth(mode), 900, "\(mode)")
-        }
+    /// The window narrows on Home as on every screen, to half a laptop's screen: three tiles a line (plan 85
+    /// D5, the person in QA 83). Home alone narrowed to two tiles' width before, and every other screen
+    /// stopped at 900 (the person, 2026-11-18: "I cannot make the viewport smaller").
+    func testHomeNarrowsAsEveryScreenDoesToThree() {
+        XCTAssertEqual(MainWindowSize.minWidth(.landing), MainWindowSize.minWidth)
+        XCTAssertEqual(LandingView.columnCount(MainWindowSize.minWidth(.landing)), 3)
+        XCTAssertLessThan(MainWindowSize.minWidth(.landing), 4 * LandingView.tileWidth + 3 * LandingView.gutter)
     }
 
     func testTheTilesFlowInOrderFillingEachLine() {

@@ -42,15 +42,15 @@ struct SpecViewerRootView<SourceAction: View>: View {
                         .help("A spectrum, an image or photometry: a FITS file, or a CSV or ECSV table")
                         .pointable("spec.addSource", opens: "Open in Spec Viewer")
                     }
-                    .frame(minWidth: 170, idealWidth: 210, maxWidth: 300)
+                    .frame(minWidth: SpecPanes.listMin, idealWidth: 210, maxWidth: 300)
                     SpecPlotPane(model: model) { EmptyView() }
-                        .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: SpecPanes.plotMin, maxWidth: .infinity, maxHeight: .infinity)
                     SpecSourcePane(model: model) { source in
                         sourceAction(source, false)
                             .padding(.horizontal, 10)
                             .padding(.top, 8)
                     }
-                    .frame(minWidth: 220, idealWidth: 280, maxWidth: 380, maxHeight: .infinity, alignment: .top)
+                    .frame(minWidth: SpecPanes.inspectorMin, idealWidth: 280, maxWidth: 380, maxHeight: .infinity, alignment: .top)
                 }
             } else {
                 switch model.document.state {
@@ -84,4 +84,17 @@ struct SpecViewerRootView<SourceAction: View>: View {
 extension SpecViewerRootView where SourceAction == EmptyView {
     /// Spec Viewer alone, offering nothing of another tile's.
     init() { self.init { _, _ in EmptyView() } }
+}
+
+/// The least widths of the three panes Spec Viewer and Remote Analysis share
+/// — what is open, the plot, the inspector — with their two dividers, inside
+/// the window's least width, half a laptop's screen (plan 85 D5): 712 of
+/// 720. 170, 360 and 220 came to 752. The inspector's 250: Remote
+/// Analysis's side pane, the first time it shows in a launch, keeps the
+/// width it was first laid out at, 250, until the window is resized — in a
+/// 220-point pane, centred and cut at both edges (`HalfScreenLayoutTests`).
+enum SpecPanes {
+    static let listMin: CGFloat = 150
+    static let plotMin: CGFloat = 310
+    static let inspectorMin: CGFloat = 250
 }
