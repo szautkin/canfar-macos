@@ -17,6 +17,13 @@ struct VerbinalApp: App {
     /// The Terms of Use acceptance, one for every window.
     @State private var legal = LegalAgreementService()
 
+    #if os(macOS)
+    init() {
+        // Settings opens by the main window, not where it last closed (QA 83, 83-H-4).
+        SettingsPlacement.forgetSavedFrame()
+    }
+    #endif
+
     #if os(iOS)
     init() {
         // Verbinal's notifications show while it is in front too (plan 47 1.4).

@@ -38,6 +38,18 @@ final class SettingsPlacementTests: XCTestCase {
         XCTAssertTrue(laptop.contains(placed), "\(placed) inside \(laptop)")
     }
 
+    /// The flash: moved only once it showed, Settings first appeared at its
+    /// kept frame on the other display. That frame is forgotten — at launch,
+    /// and as Settings closes — so it opens where the window in front is.
+    func testItsKeptFrameIsForgotten() {
+        let key = "NSWindow Frame \(SettingsPlacement.autosaveName)"
+        let kept = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(kept, forKey: key) }
+        UserDefaults.standard.set("2000 300 900 508 1512 0 2560 1415 ", forKey: key)
+        SettingsPlacement.forgetSavedFrame()
+        XCTAssertNil(UserDefaults.standard.object(forKey: key))
+    }
+
     func testNoMainWindowLeavesItAlone() {
         XCTAssertNil(SettingsPlacement.frame(for: NSRect(x: 2000, y: 100, width: 700, height: 600), mainWindow: nil,
                                              screens: [laptop, display]))
