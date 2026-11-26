@@ -14,6 +14,8 @@ their yes, their hands where a case says so.
 - 16293-2422 has 7 of its 8 sources; the eighth is a velocity cut in `~/Downloads`.
 - **Session 1:** Q-H3, Q-DG, Q-SR, Q-R8, then Q-RB and Q-G6 with the person. **Then:** the person's cases
   from G-B1, in [their page](./persons-cases.md)'s order.
+- **Closed, 2026-11-25.** Sessions 1–3 ran every check and the person's G cases (reports `H-2026-11-25-*`);
+  what they found is [plan 84](../84-qa-83-fixes.md). [QA 84](../84-qa/README.md) goes on from S-B3.
 
 ## Cases
 

@@ -15,7 +15,11 @@
   Show Help menu takes ⌘? first; not Verbinal's to fix.
 - **Settings' flash** (the person, after F5): it showed at its kept frame on the other display, then
   moved. `d9ee51b1` places it unseen: its kept frame forgotten at launch and as it closes.
-- **Next:** QA 84 for F1–F6 on screen and R1–R4; the person's cases from S-B3; the decisions D1–D8.
+- **The person's decisions** ("proceed" on the recommendations): D1 kept ("Headless"); D2 `73f0c4eb`, D3
+  `c92a415f`, D4 `3dc46671`, D7 `4d75d02a`, D8 `35400a6f`. D5 and D6 wait for plans of their own. The ⌘?
+  label on Verbinal Help stays.
+- **Next:** [QA 84](./84-qa/README.md): F1–F6 and D2–D8 on screen, R1–R2 with the person, then the
+  person's cases from S-B3. R3 is in its Q-D4.
 
 ## Where QA 83 stands
 
