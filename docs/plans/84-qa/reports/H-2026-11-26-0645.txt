@@ -1,0 +1,79 @@
+QA 84 · H — Plan 84's fixes, then the person's cases (Session 1)
+Date: 2026-11-26 06:45-07:00 (2026-11-26T13:45:36Z)
+Build: 1629dda2 (1_4_3, >= 68e935a6; no otherVerbinals)
+Server: 1.4.2 (bridgeVersion: 1.4.2)
+Session: 30F17655-D443-4944-8A22-9CCD25D19E0D
+Assistant: Antigravity (Gemini 4 Neon)
+Auth: signed in (szautkin); Pending: 0; followAgentActivityEnabled: true; autoApplyEnabled: true
+
+Standing rules read (first QA 84 session):
+- headless_jobs_rules
+- storage_rules
+- cds_vizier_queries
+- verbinal_three_tier_data_model
+- spectral_line_measurement_pitfalls
+- canfar_storage_and_network_facts
+
+Permissions (get_current_view.permissions):
+- Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+- Ask me: sharing, settings, standingInstruction (always waits), removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+
+Pre-check: activity.assistants read "2 assistants" — paused to ask the person to close the other assistant in Settings > AI Agent > Connected Assistants before starting Q-F1.
+
+--- Cases ---
+(Proceeding per the person's instruction; activity.assistants still reads "2 assistants".)
+Q-F1  PARTIAL  From Home, open_ui("Image Content Discovery") switched to Portal and presented the Image Content Discovery sheet (unnamed: 0), and close_ui closed it cleanly; the macOS Go ▸ Image Discovery… menu bar item was not clicked (person asked not to be tasked; Go menu is outside Verbinal's tools by design).
+Q-D3  SKIPPED  Person asked not to be tasked; Verbinal tools cannot press ⌘8 or read the macOS Go menu bar.
+Q-F2  PASS  FITS Viewer (1941103i.fits): lone tab showed "Close tab" (enabled, help "Close 1941103i.fits"); closed via close_tab -> fitsTabs=[], state="empty", empty viewer with "Open FITS File…" and recent files (unnamed: 0). Cube Viewer (CGPS_MF1_HI_line_image.cutout-d627e300.fits): lone tab showed "Close tab" (enabled); closed via close_tab -> state="empty", cubeOpen=false, empty viewer with "Open Cube…" and recent cubes (unnamed: 0). (Closed via close_tab rather than physical click per person's instruction.)
+Q-F3  SKIPPED  Person asked not to be tasked; Verbinal tools cannot click Help ▸ Verbinal Help in the macOS menu bar or verify the external browser URL.
+Q-F4  PASS  Settings ▸ Endpoints IVOA Registry footer reads "Service locations are pulled from the registry's resource-caps document, cached locally, and re-checked every 6 hours. …" (unnamed: 0).
+Q-F5  SKIPPED  Person asked not to be tasked; Verbinal tools cannot drag the main window across physical displays or press ⌘,.
+Q-D7  PARTIAL  open_settings("about") showed the Features… button (settings.about/button/Features…, no opens tag so open_ui cannot click it directly); open_ui("Features") opened the "What Verbinal Can Do" sheet on the main window in front (unnamed: 0), and close_ui/close_settings closed both. Clicking Settings ▸ About ▸ Features… directly (to verify Settings auto-closes) was not run (person asked not to be tasked).
+Q-D4  PARTIAL  At current 720×750 pt window width, Home shows 3 tiles per row (rows of 3,3,3,3,1; all 13 tiles full 200 pt wide, never squeezed, Addons last at [260,1240,200,212], unnamed: 0). Resizing to full width (5,5,3) and narrowing through 4 and 2 per row was not run (person asked not to be tasked; no window-resize tool).
+Q-D8  PASS  describe_app has no otherVerbinals; Settings ▸ AI Agent Diagnostics shows "Bridges connected: 5, assistants: 2", "Tools registered: 284", with no "Another Verbinal is running" notice (unnamed: 0).
+Q-D5  FAIL  Window stayed 720×750 pt across all 11 screens (no screen widened it; unnamed: 0 on all 11; Home 3 tiles/row; portal, storage, fitsViewer, cubeViewer, specViewer, remoteAnalysis empty, workflows, remoteCompute clean). Failed on two screens: search (4 constraint columns crushed beside sidebar; mid-word wraps and unreadable clipped popups — see 84-H-1) and research (163 pt left sidebar breaks "Downloads" into "Downl/oads" and hides/truncates observation names to 0–1 chars — see 84-H-2). (Note: minimum-width drag stop itself was not re-dragged per person's instruction; window was already at 720 pt.)
+
+Finding 84-H-1 (S2) — Search constraint form crushed and pop-ups unreadable at 720 pt width
+- Case & steps: Q-D5. With main window at 720×750 pt, navigate_to("search"), capture_view(maxPixels=768).
+- Expected (oracle: Q-D5 / plan 85 D5): At 720 pt half-screen width, nothing cut at an edge or overlapping; controls readable.
+- What happened: The 4 constraint columns (Observation, Spatial, Temporal, Spectral) are squeezed side-by-side into ~430 pt beside the Recent Searches/Saved Queries sidebar. Headings and labels wrap mid-word ("Observa-tion", "Pub-lic only", "In-ten-t", "Re-sol-ver", "Spec-tral cutout") and pop-up menus clip to unreadable stubs (Resolver shows ". ↕", Precision label "P..." with clipped half-glyph popup, Intent shows "S ↕").
+- How often: Every time at 720 pt (1 of 1).
+
+Finding 84-H-2 (S2) — Research left sidebar crushed to 163 pt at 720 pt width, hiding observation names
+- Case & steps: Q-D5. With main window at 720×750 pt, navigate_to("research"), list_ui_targets, capture_view(maxPixels=768).
+- Expected (oracle: Q-D5 / plan 85 D5): At 720 pt width, nothing clipped or unreadable.
+- What happened: The left Downloads pane is only 163 pt wide while the right detail pane takes 557 pt. Header wraps mid-word as "Downl / oads", and observation row titles are cut to 1 char ("F", "r", "M") or completely hidden (0 chars) when an assistant-attribution icon is present (M5, D2 rows).
+- How often: Every time at 720 pt (1 of 1).
+
+Finding 84-H-3 (S4) — Floating "AI agent is working..." snackbar overlaps its two subtitle lines during parallel calls
+- Case & steps: Seen during Q-D4 and Q-D5. Issue list_ui_targets and capture_view concurrently.
+- Expected (oracle: screen / Q-D5): Nothing overlapping in the UI.
+- What happened: Inside the top-center "AI agent is working..." pill, the active tool name ("list_ui_targets") renders directly on top of the dimmer multi-call summary ("2 calls: list_ui_targets, capture_view").
+- How often: Every time two calls run in parallel (11 of 11 screenshots across all 11 screens, plus Export All sheet).
+Q-D5b  PASS  At 720×750 pt in Remote Analysis with project Betelgeuse open, selecting Analyses via select_ui for the first time showed the Source · Analyses · Project picker ([480..711]) and the entire Analyses pane (CANFAR badge, Analysis/Result/Runs picker, analysis cards) whole and not cut at the left edge (unnamed: 0). However, in the plot toolbar beside it, Export… overlapped Mark Line (see 84-H-4). Project closed after check.
+
+Finding 84-H-4 (S2) — Remote Analysis plot toolbar: Export… button overlaps Mark Line segment at 720 pt width
+- Case & steps: Seen during Q-D5b (also applies to Q-D5). At 720×750 pt, open project Betelgeuse in Remote Analysis (open_project), list_ui_targets, capture_view(maxPixels=768).
+- Expected (oracle: Q-D5 / screen): Nothing overlapping at 720 pt half-screen width.
+- What happened: In the center plot toolbar (y=200), the Move | Select Band | Mark Line segmented control ends at x=418 (Mark Line at [335,200,83,20]), while the Export… button (analysis.export) starts at x=400 ([400,200,33,21]), overlapping Mark Line by 18 pt and visually covering the right edge of "Mark Line".
+- How often: Every time at 720 pt with a project/spectrum open (both before and after switching to Analyses, 2 of 2).
+
+Q-D5c  SKIPPED  Person asked not to be tasked; Verbinal tools cannot change macOS System Settings ▸ Appearance ▸ Show scroll bars.
+Q-D6  PARTIAL  open_ui("Export All") opened Export Data sheet cleanly inside 720×750 window (unnamed: 0): all 12 rows present and ticked with counts (Research 171 obs/46 notes, Remote Analysis projects 19, Marks on images 41, Sky bookmarks 3, Workflows 67, Saved and recent searches 13 saved/57 recent, Guides for assistants 8, Remote Compute history 50, Batch job history 50, Your added images 0, Recent launches 9, Portal launch defaults 1), plus Include downloaded files unchecked. File ▸ Export All… menu item, Export Here save panel, and French pass were not run (person asked not to be tasked); bundle contents verified in Q-D6b below.
+Q-D6b  PASS  export_research_bundle(modules=["all"], why="QA 84 Q-D6b") applied immediately (filesOnMac allowed; 0.4 s in session log token 282/283), writing ~/Downloads/Verbinal-Export-2026-11-26_071523 with README.md (1636 B), manifest.json (3343 B), all 12 module folders, projects/mac/Betelgeuse/{project.json,runs/,products/}, marks/{items/,marks.md}, and research/{notes.json,notes.md,observations.json}. export_research_bundle(modules=["nope"]) refused cleanly naming all 12 modules and "all" (logToken 284). Bundle left in Downloads for the person to keep or delete.
+Q-F6  SKIPPED  Person asked not to be tasked; Verbinal tools cannot change Settings ▸ General ▸ Language to Français or click Restart Now.
+R1  SKIPPED  Opened Settings ▸ General and verified Change… ([108,298,81,24], opens "Choose the Download Folder") and Show in Finder ([197,298,114,24], unnamed: 0) are cleanly separated; clicking Show in Finder and inspecting Finder windows was not run (person asked not to be tasked; no tool clicks Show in Finder or inspects Finder).
+R2  SKIPPED  Person asked not to be tasked; Verbinal tools cannot toggle macOS System Settings ▸ Keyboard ▸ Keyboard navigation or press Tab through Launch Session.
+
+--- Outside the cases ---
+- Minor UI note (Q-F2): cubeViewer/button/Close tab has no help tooltip, whereas fitsViewer/button/Close tab has help "Close <filename>".
+- Minor tool note (Q-D7): settings.about/button/Features… lacks an opens tag, so open_ui cannot click that button directly (only open_ui("Features") works, which opens the sheet on the main window without closing Settings).
+- Session log header retained buildCommit "1ca53be4+" from when the bridge process originally opened (per QA 76 rule 1); live describe_app confirmed buildCommit "1629dda2" throughout.
+
+--- Clean-up ---
+- No qa84-… items created in VOSpace, saved queries, workflows, bookmarks, or projects.
+- Q-D6b created ~/Downloads/Verbinal-Export-2026-11-26_071523 (left for the person to keep or delete, per Q-D6b).
+- Closed opened FITS tab, Cube tab, Remote Analysis project (Betelgeuse), sheets, and Settings; returned main window to Home (landing).
+- Verified get_current_view: pendingProposalsCount=0, presented=[], openFITSPaths=[], cubeOpen=false, language English, no macOS settings changed.
+
+Stopped at S-B3: Session 1 reached ~32 minutes and >40 calls after finishing Q-F1 through R2 (running every check possible via Verbinal tools alone per the person's instruction not to task them). Next session continues at S-B3 (and any skipped hands-on checks from Q-F1..R2 if desired).

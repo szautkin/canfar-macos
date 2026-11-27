@@ -13,6 +13,13 @@ their yes, their hands where a case says so.
   [plan 85](../85-half-screen-and-export-all.md).
 - **Session 1:** the cases below, Q-F1 to R2 (Q-D5 to Q-D6b with them). **Then:** the person's cases from S-B3, in
   [their page](./persons-cases.md)'s order.
+- **Done, 2026-11-26:** sessions 1 to 3 ([`H-2026-11-26-0645`](./reports/H-2026-11-26-0645.txt),
+  [`H-2026-11-26-0720`](./reports/H-2026-11-26-0720.txt), [`H-2026-11-26-1924`](./reports/H-2026-11-26-1924.txt))
+  ran every case a tool can run, to Z5, and found 84-H-1 to 84-H-4; [plan 86](../86-qa-84-fixes.md) fixed them
+  and the two notes.
+- **Session 4:** 84-H-1b to 84-N2b. **Then,** with the person: the second session's "Consolidated
+  User-Dependent Checklist", group by group — each case as its row here or on their page says, the
+  part a tool ran not run again.
 
 ## Cases
 
@@ -35,6 +42,12 @@ their yes, their hands where a case says so.
 | Q-F6 | **83-H-1, in French.** Ask the person: Settings ▸ General ▸ Language ▸ Français, **Restart Now**. Then `open_settings` storage (the conflicts), `navigate_to` portal (Recent Launches, session times), search (Recent Searches, Saved Queries), workflows (Templates), each `list_ui_targets` `kind` all `includeScrolled` true. Then English and **Restart Now** again. | Conflicts read "Historique des tâches en lot: la tâche en lot …"; Recent Launches' types "Calepin", "Bureau", "Contribuée"; dates as "24 nov., 20:27"; the templates' titles in French. Write any English still seen, with where (rules 12's exceptions are not findings). English again at the end. |
 | R1 | **83-H-3.** `open_settings` general. Ask the person to click **Show in Finder** under Downloads; at once `list_ui_targets`. Ask them what each window that opened shows. | One Finder window, showing Downloads. If two: whether "Choose the Download Folder" was listed (the Change… panel), and what each shows — write it as found. |
 | R2 | **83-H-9.** Ask the person to turn on System Settings ▸ Keyboard ▸ **Keyboard navigation**, then open Portal's **Launch Session** and press Tab through it. Then they may turn it off again. | Tab reaches every control of the form, in order. Write each one it skips. |
+| 84-H-1b | **84-H-1, fixed.** Ask the person to narrow the window as far as it goes. `navigate_to` search; `list_ui_targets`, `capture_view`. Then ask them to make it as wide as their screen; `capture_view`. | At its narrowest: the four constraint columns two a line, each whole — headings, labels and pop-ups (Resolver, Preset, Intent) read in full, none wrapped mid-word; Temporal and Spectral below, scrolled to. As wide as the screen: four a line. |
+| 84-H-2b | **84-H-2, fixed.** At the narrowest, `navigate_to` research; `list_ui_targets`, `capture_view`. | The downloads list about 260 points; "Downloads" on one line; each record's name readable (a long one ends in "…"), its size beside it; one an assistant kept shows its badge and its name. |
+| 84-H-4b | **84-H-4, fixed.** At the narrowest: Spec Viewer with a spectrum open, then Remote Analysis with a project open; each `list_ui_targets`, `capture_view`. Ask the person to choose the drag picker's band and drag one; `capture_view`. | The drag picker and Export… apart, nothing over anything; the picker may read Move · Band · Line. With a band: Mark Band and Clear Band in sight, on a line of their own if need be. |
+| 84-H-3b | **84-H-3, fixed.** Call `list_ui_targets` and `capture_view` at once; look at the capture. Ask the person whether the banner's words ever lie over one another while you work. | The banner: "AI agent is working…" over one line — the tool's name, or "N tool calls · <tool>" — never two over each other. |
+| 84-N1b | **note, fixed.** Cube Viewer with a cube open: `list_ui_targets`. | Its Close tab says "Close <file>", as FITS Viewer's does. |
+| 84-N2b | **note, fixed.** `open_settings` about; `list_ui_targets`; then `open_ui` "Features". | Features… listed as opening Features; Settings closes, and What Verbinal Can Do shows on the main window. `close_ui` it. |
 | S-B3 … | **The person's cases**, from S-B3, in [their page](./persons-cases.md)'s order. For each: say in a line or two what to do; set up with your tools what a tool can; wait; check with your tools wherever you can; write the verdict. "Skip" from the person is SKIPPED. | As each case's row says. |
 
 ## Clean-up

@@ -1,6 +1,6 @@
 # QA 84 — plan 84's fixes to see, and the person's cases from S-B3
 
-**Date:** 2026-11-25. **Build:** branch `1_4_3` at `68e935a6` or later, built and launched by the person
+**Date:** 2026-11-25. **Build:** branch `1_4_3` at `3a70e4c6` or later, built and launched by the person
 (later commits that change only `docs/` need no rebuild).
 
 QA 83 ([its README](../83-qa/README.md)) saw QA 82's fixes pass. Its session H, the agent guiding the
@@ -24,8 +24,14 @@ started:
 | 83-H-1, D2 | English on a French Mac: conflicts, session types, dates, templates | French | Q-F6 |
 | 83-H-3 | Show in Finder opened two windows | seen once more, with you | R1 |
 | 83-H-9 | Tab did not move through Launch Session | seen with Keyboard navigation on | R2 |
+| 84-H-1 | Search at 720: four columns of 93 points, words and pop-ups cut | two a line, each whole | 84-H-1b |
+| 84-H-2 | Research at 720: the list 180 points, names cut to a letter | the list never under 260; the name first | 84-H-2b |
+| 84-H-4 | Spec Viewer, Remote Analysis at 720: Export… over Mark Line | apart | 84-H-4b |
+| 84-H-3 | the banner's words over one another | one line, changed in place | 84-H-3b |
+| notes | Cube's Close tab said no file; Features by name showed behind Settings | "Close <file>"; Settings closes | 84-N1b, 84-N2b |
 
-Then your cases, from S-B3.
+Then your cases, from S-B3. The 84-H rows are this round's own findings, from its first three sessions,
+fixed by [plan 86](../86-qa-84-fixes.md): seen next, then the checklist the second session left for you.
 
 ## The part
 

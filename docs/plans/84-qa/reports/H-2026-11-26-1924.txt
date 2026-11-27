@@ -1,0 +1,53 @@
+QA 84 · H — Plan 85 (D5, D6) & remaining hands-on checks (Session 3)
+Date: 2026-11-26 19:24-07:00 (2026-11-27T02:24:19Z)
+Build: 1629dda2+ (1_4_3, >= 68e935a6; "+" from Xcode string catalog; no otherVerbinals)
+Server: 1.4.2 (bridgeVersion: 1.4.2)
+Session: 30F17655-D443-4944-8A22-9CCD25D19E0D
+Assistant: Antigravity (Gemini 4 Neon)
+Auth: signed in (szautkin); Pending: 0; followAgentActivityEnabled: true; autoApplyEnabled: true
+
+Standing rules: read in Session 1 (docs/plans/84-qa/reports/H-2026-11-26-0645.txt); same build commit 1629dda2.
+
+Permissions (get_current_view.permissions):
+- Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+- Ask me: sharing, settings, standingInstruction (always waits), removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+
+Prior reports: H-2026-11-26-0645.txt (Session 1), H-2026-11-26-0720.txt (Session 2).
+Plan focus: docs/plans/85-half-screen-and-export-all.md (remaining hands-on parts of Q-D5, Q-D5c, Q-D6; Q-D5b and Q-D6b already PASS), then remaining hands-on checks from H-checks-and-persons.md.
+
+Pre-check: activity.assistants reads "2 assistants" (window currently 1358×750 pt on Remote Analysis) — paused per Rule 2 before starting the first case.
+
+--- Cases ---
+(Proceeding per the person's instruction.)
+Q-D4  PARTIAL  Wide half verified at 1358×750 pt on Home (list_ui_targets includeScrolled=true, capture_view): 5, 5, 3 tiles per row (Portal..Search; Research..Workflows; AI Guide, AI Assistant, Addons), every tile full 200 pt wide, Addons last (unnamed: 0). Combined with Session 1's 720×750 pt check (3 tiles/row, all 200 pt wide), only slow manual narrowing through 4 tiles/row remains for the person.
+Q-D5  FAIL (supplemental Plan 85 D5 checks PASS)  Verified Plan 85 D5's additional autonomous oracles on build 1629dda2+: (1) Main-window sheets fit <= 720 pt: Export All (~480), Export Research (~480), Features (~560), AI Assistant Setup (~560), Export Spectrum (~580), Launch Session (max_x=600), Batch Jobs (max_x=583), Image Content Discovery (max_x=709). (2) EN & FR manuals (docs/manual/{en,fr}/01-getting-started.md) match Plan 85 ("five to a line... four, then three"; 720 pt on every screen). Session 1's 720 pt layout findings (84-H-1 Search, 84-H-2 Research, 84-H-4 Remote Analysis / Spec Viewer toolbar overlap) still stand on this same build. Manual minimum-width drag stop confirmation stays for the person.
+Q-D5c  SKIPPED  Person asked to consolidate manual help for later; changing macOS System Settings ▸ Appearance ▸ Show scroll bars requires the person.
+Q-D6  PARTIAL (all autonomous Plan 85 D6 oracles PASS)  Verified every autonomous D6 oracle beyond Session 1:
+  - Research's own Export button (open_ui("Export Research"), capture_view): shows only ✓ Research (ticked) and [ ] Search (unticked), matching Plan 85 and docs/manual/{en,fr}/03-research.md.
+  - Settings ▸ Storage toggles (open_settings("storage"), list_ui_targets, unnamed: 0) match Export All's 12 rows in exact order and naming (Remote Analysis projects inserted after Research; Saved queries + Recent searches combined; Results omitted).
+  - Inspected all 12 module folders in ~/Downloads/Verbinal-Export-2026-11-26_071523: 11 projects/mac/* (whole folders with project.json, runs/, products/) + 8 projects/storage/* (19 total; projects/storage/16293-2422/ holds project.json 20,750 B only, no network reads); bookmarks, computeHistory, guides, jobHistory, marks, portalDefaults, recentLaunches, workflows each contain <id>.md + items/; userImages (0 items) contains userImages.md; search/ has queries.md, saved_queries.json, recent_searches.json; research/ has notes.json, notes.md, observations.json.
+  - Manuals docs/manual/{en,fr}/a-shortcuts-and-menus.md and 03-research.md match Plan 85 D6 in both languages.
+  - Remaining for the person: clicking File ▸ Export All… -> Export… -> Downloads -> Export Here -> opening README.md, and French-pass row verification in Q-F6.
+Q-D6b  PASS (additional edge case checked)  Already PASS in Session 1; additionally tested export_research_bundle(modules=[], why="QA 84 Q-D6b empty modules list check") -> fell back to Research-only default, creating ~/Downloads/Verbinal-Export-2026-11-26_193116 with manifest.json (621 B), README.md (914 B), and research/. (Left in Downloads with Verbinal-Export-2026-11-26_071523 for the person to keep or delete.)
+
+--- Clean-up ---
+- Closed Export Research sheet, Settings, Launch Session, Batch Jobs, and AI Assistant Setup; returned Verbinal to Home (landing).
+- Verified get_current_view: mode="landing", presented=[], openFITSPaths=[], pendingProposalsCount=0, isAuthenticated=true (szautkin), language English.
+- Exports created in Downloads across Sessions 1 & 3 for the person to keep or delete:
+  - ~/Downloads/Verbinal-Export-2026-11-26_071523 (Q-D6b modules=["all"])
+  - ~/Downloads/Verbinal-Export-2026-11-26_193116 (Q-D6b modules=[] fallback check)
+
+--- Consolidated Help Needed From You Later ---
+Plan 85 (D5 & D6) hands-on items (~5 min):
+1. Q-D4 / Q-D5 (window resize): On Home (currently 1358×750 pt, 5-5-3 verified), slowly narrow through 4 tiles/row down until it stops; confirm it stops at 720 pt (3 tiles/row) with tiles never squeezed.
+2. Q-D5c (scroll bars): System Settings ▸ Appearance ▸ Show scroll bars ▸ Always -> check Home & Portal right-edge scroll bars while narrow & scrollable, then restore setting.
+3. Q-D6 (Export All UI flow): Choose File ▸ Export All… -> Export… -> Downloads -> Export Here -> open the new bundle's README.md (and keep/delete the QA export bundles in Downloads).
+4. Q-F6 (+ Q-D6 French rows): Settings ▸ General ▸ Language ▸ Français -> Restart Now -> check File ▸ Export All… 12 rows in French, plus Storage conflicts, Portal Recent Launches types & dates, Search lists, Workflows templates -> switch back to English + Restart Now.
+
+Remaining QA 84 / Plan 84 & Person's Cases (same consolidated groups as H-2026-11-26-0720.txt):
+- Menu/Shortcuts/Windowing: Q-F1 (Go ▸ Image Discovery…), Q-D3 (⌘8 + Go menu), Q-F3 (Help ▸ Verbinal Help), Q-D7 (Settings ▸ About ▸ Features… click), Q-F5 (two displays ⌘,), R1 (Show in Finder), R2 (Keyboard navigation + Tab in Launch Session).
+- Keyboard/Sliders/Finder: S-B10 (type 'M31'), X-B6 (type print('a')), F-B8 (fast sliders), F-B12 (delete open FITS in Finder), F-B13 (toggle supported filter, gzip 1525350i.fits, Open panel, Dock drag, delete .gz), R-B2 (paste 50k chars + tags).
+- Settings/Permissions/Approval: S-B11 (all mirrors off), T4 (group ACL), T7/T8 (Storage sync pause/toggle), W3 (standing instructions), V9 (16293-2422 Add/Remove), R8 (Export Research with files), A-B7/A-B8 (Ask me deletion & 30-proposal budget).
+- Lifecycle/Memory/Multi-client: Z6b (password grep + delete log), F-B4/C-B4/T-B8/Z5 (Activity Monitor memory & 10 FITS tabs), K-B7 (when >500 batch jobs exist), Z4/T-B11 (quit/reopen persistence), R-B9/R-B6 (DB Move), P-B10/G5 (sign-out mid-run & session expiry), A10/A-B6 (bridge close, idle expiry, 2 clients), T-B10 (two Macs).
+
+Stopped: All autonomous Plan 85 (D5, D6) and QA 84 checks complete on build 1629dda2+; remaining items require the person's hands/approvals and are consolidated above.

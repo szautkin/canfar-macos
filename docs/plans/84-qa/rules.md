@@ -4,12 +4,12 @@ For the QA assistant. QA 76's rules hold: read [them](../76-qa/rules.md) first, 
 part's plan. These are the differences; QA 83's are kept, with this round's build and names.
 
 1. **The build, every session.** Before the first case of **every** session — not only the first one —
-   call `describe_app` and read `buildCommit`. It must be `68e935a6` or a later one. If it is one of these,
+   call `describe_app` and read `buildCommit`. It must be `3a70e4c6` or a later one. If it is one of these,
    it is older: stop at once, write that in your report, and tell the person to rebuild.
-   `a2ef7439` `bfaf543c` `35400a6f` `73f0c4eb` `4d75d02a` `3dc46671` `c92a415f` `36da95da` `69713917` `d9ee51b1` `6a46f61d` `433b8267` `7c6b40b5`
+   `1629dda2` `68e935a6` `a2ef7439` `bfaf543c` `35400a6f` `73f0c4eb` `4d75d02a` `3dc46671` `c92a415f` `36da95da` `69713917` `d9ee51b1` `6a46f61d` `433b8267` `7c6b40b5`
    `1c4b47b5` `547e164a` `77f0ec91` `ec882323` `825f07d6` `d5cfc119` `9a8e5f99` `19536a02` `1ca53be4` `5730dd25`
    `4aab686b` and every one QA 83's rule 1 lists, and every earlier one.
-   A later commit that changes only `docs/` is as good as `68e935a6`. A `+` after the commit is Xcode
+   A later commit that changes only `docs/` is as good as `3a70e4c6`. A `+` after the commit is Xcode
    rewriting the string catalog during the build: as good as without. Write the `buildCommit` you read.
    **`otherVerbinals` in `describe_app`** (new this round) lists other copies of Verbinal running on this
    Mac. If it is there, stop: ask the person to quit every Verbinal (⌘Q until none is left in the Dock),

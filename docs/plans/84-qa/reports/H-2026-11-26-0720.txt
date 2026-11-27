@@ -1,0 +1,101 @@
+QA 84 · H — Person's cases from S-B3 (Session 2 — autonomous pass)
+Date: 2026-11-26 07:20-07:00
+Build: 1629dda2 (1_4_3, >= 68e935a6; no otherVerbinals)
+Server: 1.4.2
+Session: 30F17655-D443-4944-8A22-9CCD25D19E0D (continuing in same chat per person's instruction)
+Assistant: Antigravity (Gemini 4 Neon)
+Standing rules: read in Session 1 (docs/plans/84-qa/reports/H-2026-11-26-0645.txt); same build 1629dda2.
+Permissions (get_current_view.permissions):
+- Allowed: notesAndSaved, filesOnMac, addToStorage, allocationSessions, allocationBatch, removeAssistantMade
+- Ask me: sharing, settings, standingInstruction, removeNotesAndSaved, removeFilesOnMac, removeFromStorage, stopWork, everythingAtOnce
+Starting at: S-B3 (continuing from Session 1 report H-2026-11-26-0645.txt).
+Mode: Running everything possible via Verbinal's tools without tasking the person; consolidating all user-dependent steps for later.
+
+--- Cases ---
+S-B3  PASS  set_search_form(target="10.68 41.27 180deg", execute=true) answered executed=false, started=false in 0.1 s with zero network requests (get_session_log since=302; resolverStatus="idle"); reason shown on screen at search error slot ("a circle's radius is above 0 and at most 90 degrees, not 180.0", [252,692,172,26], unnamed: 0).
+S-B10  PARTIAL  set_adql_editor placed "...WHERE Observation.target_name = 'M31'" and validate_adql_query(editor) passed (valid=true, problems=[], straight quotes preserved). Physical keyboard typing of ' to verify macOS Smart Quotes suppression requires the person.
+S-B11  SKIPPED  Requires turning off all catalogue mirrors in Settings ▸ Endpoints (settings permission is Ask me; consolidated for user).
+F-B4  PARTIAL  Opened 338.6 MB CFHT MegaPrime 745234p.fits.fz in 3.9 s (logToken 312); all 36 image HDUs (2112×4644) listed (unnamed: 0). select_hdu(18) and select_hdu(36) each succeeded in 2.0 s (logTokens 315, 316) with recomputed cuts (HDU 1: 1186.8..1415.1 -> HDU 36: 1214.7..1432.7). Tab closed cleanly. Full 36-HDU sweep + watching Activity Monitor memory stays for the person.
+F-B8  SKIPPED  Requires physically dragging stretch and cut sliders fast for 10 seconds to test UI responsiveness (consolidated for user).
+F-B12  SKIPPED  Requires deleting an open file in Finder while open in FITS Viewer (destructive / external app; consolidated for user).
+F-B13  PARTIAL  list_local_folder(supportedOnly=true) lists qa78-1941103i.fits.gz (isFITS=true); File browser panel shows "Show only supported files" toggle and lists qa78-1941103i.fits.gz (7.5 MB, unnamed: 0); open_local_file opened qa78-1941103i.fits.gz in FITS Viewer identically to 1941103i.fits (213758×12, cuts -0.0227..1008.85). Toggling Show only supported files, gzip -k 1525350i.fits, Open FITS File… panel message/selection, Finder drag-to-Dock, and deleting the .gz files stay for the person.
+C-B4  PARTIAL  Opened 168.6 MB JWST NIRSpec cube jw09230-o004_t001_nirspec_g395h-f290lp_s3d.fits (53×55×3610) in 4.7 s (logToken 326); switched to volume mode, started playback (isPlaying=true, channel=1896), rotated camera +90°/+15° to (130.11°, 43.65°) cleanly with no freeze; stopped and closed tab. Watching Activity Monitor memory and testing an even larger fresh-downloaded cube (e.g. 830 MB dragons_FDF_clean_tot_Kgal.car.32bit.fits) stays for the person.
+V7  PASS  Opened spec-0520-52288-0266.fits, zoomed to 6500–6780 Å and flux [-5,60], selected band 6545–6595 Å, enabled Nebulae and galaxies line list (z=0), added close marks qa84-A (6560 Å), qa84-B (6568 Å), and qa84-band (6620–6680 Å), then opened Export Spectrum sheet (open_ui("spec.export"), capture_view). Verified: starts on "View on screen, 6500–6780 Å"; preview matches both wavelength (6500–6780 Å) and flux (-5..60) zoom; legend shows "Band: 6545–6595 Å", "Marks: 3", "Lines: Nebulae and galaxies", "Redshift: z = 0"; all mark labels (qa84-A, qa84-B staggered cleanly, qa84-band) and line labels ([N II], Hα, [S II]) written clearly (unnamed: 0). Note: Spec Viewer plot toolbar at 720 pt shows the same Export…/Mark Line overlap as Remote Analysis (84-H-4: Mark Line [335,260,83,20], Export… [400,260,33,21]). Closed sheet, removed all 3 qa84 marks, and closed spectrum.
+V9  SKIPPED  Involves modifying the person's project 16293-2422 via Spec Viewer Add to Project and Remote Analysis Remove from Project (consolidated for user).
+T4  SKIPPED  Requires the person to name a group URI and approve a sharing ACL change (sharing permission is Ask me; consolidated for user).
+T7  SKIPPED  Requires pausing sync in Settings ▸ Storage (only the person changes Settings; consolidated for user).
+T8  SKIPPED  Requires toggling Saved queries sync on/off in Settings ▸ Storage (only the person changes Settings; consolidated for user).
+T-B8  PARTIAL  .verbinal/manifests holds 288 items (not thousands): list_vospace_path listed all 288 in 7.2 s (logToken 361), show_storage_folder opened it on screen showing "288 items" (unnamed: 0). Manual scrolling smoothness (and testing a folder with thousands of items if available) stays for the person.
+T-B10  SKIPPED  Requires two Macs editing the same saved query before syncing (consolidated for user).
+T-B11  SKIPPED  Requires pausing sync in Settings ▸ Storage and quitting/reopening Verbinal (consolidated for user).
+W3  SKIPPED  Marked "(person's word only)"; standing instructions require the person's explicit go-ahead (consolidated for user).
+K-B7  SKIPPED  Precondition missing (rule 9): list_headless_jobs has 0 live jobs and list_job_history has 50 total (not >500 jobs to trigger "Show 500 More"). Batch Jobs sheet opened and closed responsively via open_ui/close_ui with 50 History rows.
+X-B6  SKIPPED  Requires physically typing print('a') quotes in the Run box and running code on the user's allocation (consolidated for user).
+P-B10  SKIPPED  Requires signing out and back in during a live Remote Analysis run (consolidated for user).
+A10  SKIPPED  Requires closing bridge in Connected Assistants, quitting/reopening Verbinal, and setting idle timeout to 15 min + waiting 16 min (consolidated for user).
+A-B6  SKIPPED  Requires a second active MCP client session proposing and attempting cross-session withdrawal (consolidated for user).
+A-B7  SKIPPED  Requires removals at Ask me, user deleting a folder in Storage before applying an assistant delete proposal (consolidated for user).
+A-B8  SKIPPED  notesAndSaved permission is currently Allowed (rule 10); requires the person to switch it to Ask me first to test the Pending proposal budget cap (consolidated for user).
+R8  SKIPPED  Plan explicitly requires the person's yes and target location before exporting all of Research with file copies (consolidated for user).
+R-B2  SKIPPED  50,000-char paste exceeds rule 9 (2,000-char limit) and mutates a Research record's notes/tags (consolidated for user).
+R-B6  SKIPPED  Requires quitting and reopening Verbinal during a Research Move (consolidated for user).
+R-B9  SKIPPED  Requires running Research menu ▸ Move into the Database… and Move Back to a File… (consolidated for user).
+Z6b  PARTIAL  Verified Settings ▸ AI Agent ▸ Recent Activity (in Session 1 Q-D8): shows "Hashes and outcomes only — call arguments are never logged." and entries list only tool name, status, client, and ms with no arguments. Searching ~/Downloads/Verbinal session log 2026-11-24 1821.txt for CADC password and deleting it stays for the person.
+Z4  SKIPPED  Requires noting state, quitting, and reopening Verbinal to verify persistence (consolidated for user).
+Z5  SKIPPED  Requires timing first screen openings, a large search, and 10 FITS tabs while watching Activity Monitor memory (consolidated for user).
+
+--- Outside the cases ---
+- Confirmed Finding 84-H-4 (Remote Analysis Export… overlapping Mark Line at 720 pt) also occurs in Spec Viewer at 720 pt (Mark Line [335,260,83,20] vs Export… [400,260,33,21], same 18 pt overlap in the shared spectrum plot toolbar).
+
+--- Clean-up ---
+- V7 temporary marks (qa84-A, qa84-B, qa84-band on spec-0520-52288-0266.fits) all removed (removed=1 each); Spec Viewer closed (marks total=0, state="empty").
+- Search form reset, ADQL editor cleared, MegaPrime FITS tab closed, qa78-.fits.gz FITS tab closed, File browser closed, JWST Cube tab stopped & closed, Storage returned to Home, Batch Jobs sheet closed, window returned to Home (landing).
+- Verified get_current_view & list_open_tabs: pendingProposalsCount=0, presented=[], openFITSPaths=[], cubeOpen=false, language English, no qa84-… data left behind.
+
+--- Consolidated User-Dependent Checklist (for later) ---
+Group 1 — Quick macOS Menu Bar, Shortcuts & Windowing (~5 min):
+- Q-F1 (remaining): From Home, click Go ▸ Image Discovery… in menu bar -> verify Portal + sheet open and nothing pops up later.
+- Q-D3: From Home, press ⌘8 -> verify Remote Analysis opens; open Go menu -> verify Image Discovery… has no shortcut.
+- Q-F3: Click Help ▸ Verbinal Help -> verify browser opens docs.verbinal.com English contents page.
+- Q-D7 (remaining): Settings ▸ About -> click Features… -> verify Settings closes and What Verbinal Can Do opens on main window.
+- Q-D4 (remaining): On Home, drag window to full width (verify 5, 5, 3 tiles; Addons last and in sight), then narrow slowly through 4, 3, 2 tiles per row.
+- Q-D5 (minimum stop): Verify window stops narrowing at 720 pt (already verified layout on all 11 screens; see findings 84-H-1, 84-H-2, 84-H-4).
+- Q-F5 (if 2 displays): Close Settings, drag main window to second display, press ⌘,; repeat back on first display (verify no flash on wrong display).
+- R1: Settings ▸ General -> click Show in Finder under Downloads -> verify only one Finder window opens showing Downloads (not Change… panel).
+
+Group 2 — Keyboard Input, Sliders & Finder/File Panel (~5–10 min):
+- S-B10 (remaining): Physically type 'M31' in ADQL editor -> verify straight quotes (no smart-quote substitution) and run query.
+- X-B6: Physically type print('a') in Remote Compute Run box -> verify straight quotes and run (uses compute session).
+- F-B8: Drag FITS stretch and cut sliders fast for 10 s -> verify smooth updates, no freeze.
+- F-B12: Delete an open FITS file in Finder, then change stretch and export a figure.
+- F-B13 (remaining): In File browser (⌘B), toggle "Show only supported files" off/on (qa78-1941103i.fits.gz stays); run `gzip -k ~/Downloads/1525350i.fits`; test Open FITS File… panel message (.fits.gz) + opening + dragging from Finder onto Dock icon; delete both .gz files after.
+- Q-D6 (remaining): Choose File ▸ Export All… -> Export… -> Downloads -> Export Here -> open README.md (and keep/delete Q-D6 + Q-D6b bundles).
+- R-B2: Paste 50,000 chars into a record's Notes field, test tag normalization " , ,, x " -> "x".
+
+Group 3 — macOS System Settings (restore after) (~5 min):
+- Q-D5c: System Settings ▸ Appearance ▸ Show scroll bars ▸ Always -> check Home & Portal scroll bars at right edge, then restore setting.
+- R2: System Settings ▸ Keyboard ▸ Keyboard navigation ON -> open Portal ▸ Launch Session -> press Tab through every control in order, note any skipped, then restore setting.
+
+Group 4 — Language Switch (French Pass + Restart Now) (~5–10 min):
+- Q-F6 (+ Q-D6 French row check): Settings ▸ General ▸ Language ▸ Français -> Restart Now -> check Settings ▸ Storage conflicts, Portal (Recent Launches types & dates), Search (Recent/Saved), Workflows (Templates), and File ▸ Export All… rows in French -> switch back to English + Restart Now.
+
+Group 5 — Verbinal Settings, Permissions & Destructive / Allocation Cases (coordinate with assistant if desired):
+- S-B11: Turn off all catalogue mirrors in Settings ▸ Endpoints -> run vizier_cone_search -> verify error names setting -> restore mirrors.
+- T4: Name a CANFAR group URI -> test set_vospace_acl group read on verbinal-qa-74 and revert.
+- T7 & T8: Settings ▸ Storage -> Pause sync + verify sync_storage/resume_activity (T7); toggle Saved queries sync on/off (T8).
+- W3: Give explicit go-ahead to test add_guide_tool / set_tool_description / delete_guide_tool / clear_tool_description always waiting in Pending.
+- V9: With 16293-2422 open in Remote Analysis, test Spec Viewer Add to Project -> Remote Analysis Remove from Project.
+- R8: Approve exporting all of Research with downloaded file copies (and choose destination).
+- A-B7 & A-B8: With removals / notesAndSaved set to Ask me, test deleted-before-apply failure (A-B7) and 30-proposal budget cap (A-B8), then restore permissions.
+
+Group 6 — App Lifecycle, Performance, Auth & Multi-Client / Multi-Mac:
+- Z6b (remaining): Search ~/Downloads/Verbinal session log 2026-11-24 1821.txt for CADC password (verify absent), then delete the file.
+- F-B4 (remaining), C-B4 (remaining), T-B8 (remaining), Z5: Watch Activity Monitor memory during full 36-HDU MegaPrime sweep, 830 MB / fresh large cube, scrolling a multi-thousand-item Storage folder, and opening/closing 10 FITS tabs.
+- K-B7: Retest Batch Jobs filter + "Show 500 More" only when >500 batch jobs exist.
+- Z4 & T-B11: Quit & reopen Verbinal to verify persistence (Z4) and paused sync staying paused (T-B11).
+- R-B9 & R-B6: Test Research menu Move into the Database… / Move Back to a File… (R-B9) and quitting mid-Move (R-B6).
+- P-B10 & G5 (expiry half): Sign out/in during a Remote Analysis run (P-B10); sign in with Remember me off and wait for / trigger CADC session expiry (G5).
+- A10 & A-B6: Connected Assistants Close bridge / Verbinal quit-reopen / 15-min idle expiry (A10); two active MCP clients testing proposal isolation (A-B6).
+- T-B10: Two-Mac sync conflict test on a saved query.
+
+Feature done (autonomous pass): All cases from Q-F1 through Z5 evaluated; every tool-drivable case/sub-case run and recorded across H-2026-11-26-0645.txt and H-2026-11-26-0720.txt. Remaining items consolidated above for the person.
