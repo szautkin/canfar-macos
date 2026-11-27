@@ -9,13 +9,20 @@ import SwiftUI
 struct SearchFormView: View {
     var searchModel: SearchFormModel
 
+    /// A constraint column's least width: its pop-ups whole beside their
+    /// labels. The four flow 4, 3, 2, then 1 a line as the form narrows —
+    /// two at 720, beside a scroll bar that is always shown; kept four a
+    /// line, they were 93 points each and cut (QA 84, 84-H-1).
+    static let columnMin: CGFloat = 180
+
     var body: some View {
         VStack(spacing: 0) {
             // Scrollable form content
             ScrollView {
                 VStack(spacing: 16) {
-                    // 4-column constraint row — top aligned
-                    HStack(alignment: .top, spacing: 12) {
+                    // The constraint columns, top aligned, as many a line as fit whole
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.columnMin), spacing: 12, alignment: .top)],
+                              alignment: .leading, spacing: 12) {
                         ObservationConstraintsView(formState: searchModel.formState)
                             .pointableArea("search.observation", label: String(localized: "Observation constraints"))
                             .frame(maxWidth: .infinity)

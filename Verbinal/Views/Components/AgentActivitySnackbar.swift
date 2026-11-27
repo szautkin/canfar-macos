@@ -26,7 +26,11 @@ struct AgentActivitySnackbar: View {
                 Spacer()
             }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: live.banner)
+        // A burst comes and goes with a spring; a call in it changes the words in
+        // place. Animated on every call, the last tool's name faded out over the
+        // new one's, and a capture_view, a call itself, caught it so each time
+        // (QA 84, 84-H-3).
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: live.banner?.id)
         .allowsHitTesting(live.banner != nil)
     }
 
@@ -53,6 +57,7 @@ struct AgentActivitySnackbar: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .contentTransition(.identity)
                 }
             }
             // A text, as it reads: a group with a label was not listed at all (75-FIX-3).

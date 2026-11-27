@@ -63,6 +63,8 @@ struct CubeViewerRootView: View {
                             Image(systemName: "xmark").font(.caption2)
                         }
                         .accessibilityLabel(Text("Close tab"))
+                        // Which tab, as the FITS Viewer's says (QA 84).
+                        .accessibilityHint(Text("Close \(tab.fileName.isEmpty ? String(localized: "Untitled") : tab.fileName)"))
                         .buttonStyle(.plain)
                     }
                     .font(.caption)

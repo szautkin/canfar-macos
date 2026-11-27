@@ -449,6 +449,7 @@ private struct AboutSettingsTab: View {
                 appState.activeSheet = .features
             }
             .controlSize(.small)
+            .opens("Features")
             Spacer()
         }
         .padding(24)

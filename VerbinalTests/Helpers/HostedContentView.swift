@@ -22,10 +22,11 @@ enum HostedContentView {
 
     /// Everything `ContentView` shows for `state`, as `list_ui_targets` reads
     /// it — once `enough` says so, or after five seconds.
-    static func elements(_ state: AppState, until enough: ([UIElement]) -> Bool,
-                         in test: XCTestCase) async throws -> [UIElement] {
+    /// `size` is the window's; `settle` waits out a screen's transition before the first read.
+    static func elements(_ state: AppState, size: CGSize = CGSize(width: 1200, height: 800), settle: Duration = .zero,
+                         until enough: ([UIElement]) -> Bool, in test: XCTestCase) async throws -> [UIElement] {
         try await AXReadable.require()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state))
@@ -33,6 +34,7 @@ enum HostedContentView {
         defer { window.close() }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
+        if settle > .zero { try await Task.sleep(for: settle) }
         var shown: [UIElement] = []
         for _ in 0..<25 {
             let snapshot = source.snapshot()

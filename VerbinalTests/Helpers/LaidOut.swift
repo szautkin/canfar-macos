@@ -6,6 +6,7 @@
 
 import AppKit
 import SwiftUI
+@testable import Verbinal
 
 /// A view laid out in a real window, and what AppKit made of it: the split
 /// views, and the controls that reach past their room. Sizes SwiftUI reports
@@ -76,6 +77,115 @@ enum LaidOut {
             }
         }
         return found
+    }
+
+    /// The controls drawn narrower than they ask (QA 84, 84-H-1): a pop-up
+    /// cut to "S ↕", a checkbox's title wrapped mid-word — inside its pane,
+    /// so `controlsOutside` does not see it. A text field asks no width; a
+    /// slider and a scroll bar take what they are given.
+    static func controlsSqueezed(_ host: NSView) -> [String] {
+        visibleControls(host).compactMap { control, _ in
+            guard !(control is NSTextField), !(control is NSSlider) else { return nil }
+            let asks = control.intrinsicContentSize.width
+            guard asks != NSView.noIntrinsicMetric, control.frame.width < asks - 1.5 else { return nil }
+            return "\(type(of: control)) \"\(name(control))\" \(Int(control.frame.width)) of the \(Int(asks)) it asks"
+        }
+    }
+
+    /// The controls that lie over one another (QA 84, 84-H-4): the plot's
+    /// Export… over its Mark Line. What a scroll view holds is seen where it
+    /// is in sight.
+    static func controlsOverlapping(_ host: NSView) -> [String] {
+        let controls = visibleControls(host)
+        var found: [String] = []
+        for (i, (a, aFrame)) in controls.enumerated() {
+            for (b, bFrame) in controls[(i + 1)...] {
+                let both = aFrame.intersection(bFrame)
+                guard !both.isNull, both.width > 1.5, both.height > 1.5 else { continue }
+                found.append("\(type(of: a)) \"\(name(a))\" \(rect(aFrame)) over \(type(of: b)) \"\(name(b))\" \(rect(bFrame))")
+            }
+        }
+        return found
+    }
+
+    /// Each control in sight, with the part of it in sight in `host`'s
+    /// coordinates; a control's own parts (a stepper's arrows) are its own.
+    private static func visibleControls(_ host: NSView) -> [(NSControl, NSRect)] {
+        var found: [(NSControl, NSRect)] = []
+        func walk(_ view: NSView) {
+            guard !view.isHiddenOrHasHiddenAncestor, view.alphaValue > 0.01 else { return }
+            if let control = view as? NSControl {
+                guard !(control is NSScroller) else { return }
+                var seen = control.convert(control.bounds, to: host).intersection(host.bounds)
+                var above = control.superview
+                while let view = above, !seen.isNull {
+                    if let clip = view as? NSClipView { seen = seen.intersection(clip.convert(clip.bounds, to: host)) }
+                    above = view.superview
+                }
+                if !seen.isNull, seen.width > 0, seen.height > 0 { found.append((control, seen)) }
+                return
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(host)
+        return found
+    }
+
+    private static func name(_ control: NSControl) -> String {
+        if let popUp = control as? NSPopUpButton { return popUp.titleOfSelectedItem ?? "" }
+        if let button = control as? NSButton, !button.title.isEmpty { return button.title }
+        if let segments = control as? NSSegmentedControl {
+            return (0..<segments.segmentCount).compactMap { segments.label(forSegment: $0) }.joined(separator: " | ")
+        }
+        return control.accessibilityLabel() ?? ""
+    }
+
+    private static func rect(_ frame: NSRect) -> String {
+        "[\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))]"
+    }
+
+    // MARK: - As an assistant reads the screen
+
+    /// The controls `list_ui_targets` lists that lie over one another, in
+    /// sight (QA 84, 84-H-4: the plot's Export… over Mark Line). SwiftUI
+    /// draws most of its controls itself, unseen by `controlsOverlapping`.
+    static func overlapping(_ elements: [UIElement]) -> [String] {
+        let controls = elements.filter { $0.kind.keptClear && !$0.visible.isNull && $0.visible.width > 0 }
+        var found: [String] = []
+        for (i, a) in controls.enumerated() {
+            for b in controls[(i + 1)...] {
+                let both = a.visible.intersection(b.visible)
+                guard !both.isNull, both.width > 1.5, both.height > 1.5,
+                      !a.visible.insetBy(dx: -1, dy: -1).contains(b.visible),
+                      !b.visible.insetBy(dx: -1, dy: -1).contains(a.visible) else { continue }
+                found.append("\(a.kind) \"\(a.name ?? a.id)\" \(rect(a.visible)) over \(b.kind) \"\(b.name ?? b.id)\" \(rect(b.visible))")
+            }
+        }
+        return found
+    }
+
+    /// The words drawn in less room than one of them takes at the smallest
+    /// size the app writes (QA 84, 84-H-1, 84-H-2): "Observa-tion" wrapped,
+    /// a pop-up cut to "S ↕", a record's name cut to one letter. A long name
+    /// cut short with "…" still holds its words; a file's name is a word of
+    /// its own, longer than these, and not looked at.
+    static func wordsCut(_ elements: [UIElement]) -> [String] {
+        let worded: Set<UIElementKind> = [.text, .toggle, .popUp, .segment, .radio, .tab]
+        let font = NSFont.systemFont(ofSize: 10)
+        return elements.compactMap { element in
+            guard worded.contains(element.kind), let name = element.name, !element.visible.isNull,
+                  element.visible.width >= element.frame.width - 0.5 else { return nil }
+            let words = name.split(whereSeparator: { $0.isWhitespace || $0 == "/" })
+                .map { $0.trimmingCharacters(in: .punctuationCharacters.union(.symbols)) }
+                .filter { (2...15).contains($0.count) && $0.allSatisfy { $0.isLetter || $0.isNumber } }
+            guard let widest = words.max(by: { width($0, font) < width($1, font) }),
+                  element.frame.width + 1 < width(widest, font) else { return nil }
+            return "\(element.kind) \"\(name)\" \(rect(element.frame)): \"\(widest)\" takes \(Int(width(widest, font)))"
+        }
+    }
+
+    private static func width(_ word: String, _ font: NSFont) -> CGFloat {
+        (word as NSString).size(withAttributes: [.font: font]).width
     }
 
     /// The split views wider than their room: panes whose least widths add up

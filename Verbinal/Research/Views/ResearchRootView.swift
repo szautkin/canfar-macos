@@ -31,9 +31,9 @@ struct ResearchRootView: View {
 
             GeometryReader { geometry in
                 HStack(spacing: 0) {
-                    // Left: File browser — 1/4 width, fixed
+                    // Left: the downloads, a quarter of the width and room for a name
                     DownloadedFilesView(model: researchModel, searchModel: searchModel)
-                        .frame(width: geometry.size.width * 0.25)
+                        .frame(width: ResearchPanes.listWidth(geometry.size.width))
 
                     Divider()
 
@@ -69,5 +69,16 @@ struct ResearchRootView: View {
             systemImage: "tray",
             description: Text("Download observations from Search to view them here.")
         )
+    }
+}
+
+/// How wide Research's list of downloads is: a quarter of the window, and
+/// never less than a record's name needs beside its size and places (QA 84,
+/// 84-H-2: a quarter of 720 cut a name to nothing).
+enum ResearchPanes {
+    static let listMin: CGFloat = 260
+
+    static func listWidth(_ width: CGFloat) -> CGFloat {
+        max(listMin, (width * 0.25).rounded())
     }
 }

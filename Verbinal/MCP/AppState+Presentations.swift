@@ -40,6 +40,10 @@ extension AppState {
         })
         for sheet in [ActiveSheet.about, .export, .agentProposals, .features, .mcpSetupWizard] {
             presentations.register(openable: .init(name: sheet.title, screen: nil) { [weak self] in
+                // As Settings ▸ About ▸ Features… opens it: Settings closes, the
+                // sheet on the main window in front (plan 84 D7). Opened by
+                // name, it showed behind Settings (QA 84).
+                if sheet == .features { self?.appWindows?.leaveSettings() }
                 self?.activeSheet = sheet
             })
         }

@@ -59,6 +59,8 @@ struct DownloadedFilesView: View {
             HStack {
                 Text("Downloads")
                     .font(.headline)
+                    .lineLimit(1)
+                    .layoutPriority(1)
                 Spacer()
                 Text("\(model.filteredObservations.count) files")
                     .font(.caption)
@@ -377,8 +379,11 @@ struct DownloadedFilesView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
+            // The name before its size: at 720 the size and badges took the
+            // row and left the name one letter (QA 84, 84-H-2).
+            .layoutPriority(1)
 
-            Spacer()
+            Spacer(minLength: 4)
 
             if let cutout = obs.cutout {
                 Image(systemName: "scissors")
@@ -391,11 +396,15 @@ struct DownloadedFilesView: View {
             // only file is its `_x1d` is kept, on the Mac and in storage.
             if obs.hasFiles {
                 if let size = obs.filesSize {
-                    Text(obs.allFiles.count > 1
-                         ? String(localized: "\(obs.allFiles.count) files · \(SharedFormatters.bytes(size))")
-                         : SharedFormatters.bytes(size))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                    // How many files, where there is room; the size always.
+                    ViewThatFits(in: .horizontal) {
+                        if obs.allFiles.count > 1 {
+                            Text(String(localized: "\(obs.allFiles.count) files · \(SharedFormatters.bytes(size))")).fixedSize()
+                        }
+                        Text(SharedFormatters.bytes(size)).fixedSize()
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
                 }
                 if obs.allFiles.contains(where: { model.transfer.isBusy($0.name, of: obs.id) }) {
                     ProgressView().controlSize(.mini)
