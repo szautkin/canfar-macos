@@ -119,6 +119,7 @@ Portail, Stockage et Analyse à distance demandent d’abord de se connecter qua
 
 | Raccourci | Ce qu’il fait |
 |---|---|
+| ⌃⇥, ⌃⇧⇥ | L’onglet suivant du formulaire de lancement, ou le précédent |
 | ⌘R | Actualiser les tâches en lot, ou les journaux d’une sonde |
 | ⌘⌫ | Effacer tous les filtres de paquets |
 | ⇧⌘C | Copier l’échec d’une sonde, ou le manifeste d’une image |

@@ -94,6 +94,10 @@ session apparaît alors dans **Sessions actives**. En cas d’échec, la fenêtr
   trouver une image d’après ce qu’elle contient.
 - Si un lancement devait remplacer une entrée des **Lancements récents** de même nom, Verbinal
   demande : **Remplacer** ou **Ignorer**.
+- **Au clavier :** ⌃⇥ passe à l’onglet suivant du formulaire (**Standard**, **Avancé**, **Headless**), et
+  ⌃⇧⇥ au précédent, depuis n’importe quel champ. Tab passe d’un champ de texte à l’autre. Pour atteindre
+  chaque commande avec Tab, menus, boutons et cases à cocher compris, activez **Navigation au clavier**
+  dans Réglages Système ▸ Clavier, comme pour toute app du Mac.
 
 ### Une image personnalisée
 

@@ -34,6 +34,37 @@ struct LaunchFormView: View {
     }
     private var selectedTab: Int { appState.launchFormTab.rawValue }
 
+    /// The tabs shown, in order: Headless only with its model.
+    private var tabs: [AppState.LaunchFormTab] {
+        headlessModel != nil ? [.standard, .advanced, .headless] : [.standard, .advanced]
+    }
+
+    /// ⌃⇥ and ⌃⇧⇥, the next tab and the one before, round, as in a tab view:
+    /// from any field, and whether or not Keyboard navigation is on in System
+    /// Settings ▸ Keyboard. Without it, Tab reaches only the text fields, never
+    /// the tabs. The keys' buttons are unseen, and out of the Tab order and of
+    /// VoiceOver: the segmented control is the tabs' one control.
+    private var tabKeys: some View {
+        ZStack {
+            Button { stepTab(by: 1) } label: { Text(verbatim: "Next tab") }
+                .keyboardShortcut(.tab, modifiers: .control)
+                .focusable(false)
+            Button { stepTab(by: -1) } label: { Text(verbatim: "Previous tab") }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                .focusable(false)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func stepTab(by step: Int) {
+        let tabs = tabs
+        let at = tabs.firstIndex(of: appState.launchFormTab) ?? 0
+        appState.launchFormTab = tabs[(at + step + tabs.count) % tabs.count]
+    }
+
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
@@ -67,6 +98,8 @@ struct LaunchFormView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(width: headlessModel != nil ? 280 : 200)
+                    .help("Next tab: ⌃⇥. The one before: ⌃⇧⇥.")
+                    .background { tabKeys }
 
                     if selectedTab == 0 {
                         standardForm

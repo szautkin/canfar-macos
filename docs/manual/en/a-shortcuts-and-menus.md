@@ -119,6 +119,7 @@ Portal, Storage and Remote Analysis ask you to sign in first when you are signed
 
 | Shortcut | What it does |
 |---|---|
+| ⌃⇥, ⌃⇧⇥ | The launch form's next tab, or the one before |
 | ⌘R | Refresh the batch jobs, or a probe's logs |
 | ⌘⌫ | Clear every package filter |
 | ⇧⌘C | Copy a probe's failure, or an image's manifest |

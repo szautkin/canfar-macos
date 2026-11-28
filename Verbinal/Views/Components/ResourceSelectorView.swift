@@ -114,9 +114,10 @@ struct ResourceSelectorView: View {
                     .help(gpuOffer.offersAny ? Text("0, or one of the counts the platform offers")
                                              : Text("This platform offers no GPUs"))
                     .named("GPUs", value: gpus)
-                    // The sliders' room, unseen: the stepper stands in the
-                    // cores' and RAM's column.
-                    Slider(value: .constant(0)).hidden().accessibilityHidden(true)
+                    // The sliders' room: the stepper stands in the cores' and
+                    // RAM's column. Empty space, not a hidden slider, which
+                    // could still take a stop in the Tab order.
+                    Spacer(minLength: 0)
                 }
                 // Greyed as a whole, label and count too, while none is offered.
                 .foregroundStyle(gpuOffer.offersAny ? .primary : .tertiary)

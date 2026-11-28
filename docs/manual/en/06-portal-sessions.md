@@ -87,6 +87,10 @@ then appears in **Active Sessions**. If it fails, the window says why.
   find an image by what it has installed.
 - If a launch would replace an entry of **Recent Launches** with the same name, Verbinal asks:
   **Replace** or **Skip**.
+- **From the keyboard:** ⌃⇥ goes to the form's next tab (**Standard**, **Advanced**, **Headless**), and
+  ⌃⇧⇥ to the one before, from any field. Tab moves between the text fields. To reach every control
+  with Tab, the menus, buttons and checkboxes too, turn on **Keyboard navigation** in System Settings ▸
+  Keyboard, as for every Mac app.
 
 ### A custom image
 

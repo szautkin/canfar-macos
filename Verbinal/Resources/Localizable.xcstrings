@@ -19678,6 +19678,16 @@
         }
       }
     },
+    "Next tab: ⌃⇥. The one before: ⌃⇧⇥." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onglet suivant : ⌃⇥. Le précédent : ⌃⇧⇥."
+          }
+        }
+      }
+    },
     "Next-best redshifts" : {
       "extractionState" : "stale",
       "localizations" : {
