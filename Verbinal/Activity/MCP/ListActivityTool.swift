@@ -28,7 +28,7 @@ struct ListActivityTool: JSONReadTool {
     struct Entry: Encodable, Sendable, Equatable {
         /// The task's id: what pause_activity and resume_activity take.
         let id: Int
-        /// discovery, launch, session, compute, storage, download or research.
+        /// discovery, launch, session, compute, storage, download, research, answer or analysis.
         let kind: String
         let label: String
         /// person, assistant or app — who set it going.

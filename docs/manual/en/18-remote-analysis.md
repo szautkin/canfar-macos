@@ -12,8 +12,10 @@ Spec Viewer's, and so is what its **Source** pane says of a file: see [Spec View
 ## Projects
 
 A project keeps spectra worked on together — images and photometry tables too — and how they are
-shown: their units, the line lists and z, and the one selected. It saves itself as you change them. It
-refers to each file where it is: nothing is moved or copied into it, and taking a file out of it never
+shown: their units, the line lists and z, and the one selected. It saves itself as you change them: the badge beside its title says when it
+was last saved. A save that takes over a second is on the activity bar at the bottom of the window
+while it runs; one that fails, or waits for your storage, stays there with **Retry**, and a warning
+sign shows beside the title. It refers to each file where it is: nothing is moved or copied into it, and taking a file out of it never
 deletes the file. Marks are not copied into it either: they stay with each file, so a file shows its
 marks in any project, and outside one.
 

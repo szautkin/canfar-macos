@@ -37,7 +37,16 @@ struct SpecProjectBar: View {
                 if let open = store.open {
                     Text(open.project.title).font(.callout.bold()).lineLimit(1).truncationMode(.middle)
                         .help(String(localized: "Kept in \(store.location(of: open.entry))"))
-                    SpecPlaceBadge(place: open.entry.place)
+                    SpecPlaceBadge(place: open.entry.place, saved: savedAt(store))
+                    // A save that failed, or waits for storage, on this line: never a line
+                    // of its own that pushes the sources down. The activity bar says it too, with Retry.
+                    if let why = saveProblem(store) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .help(why)
+                            .accessibilityLabel(Text(why))
+                    }
                 } else {
                     Text("No project").font(.callout).foregroundStyle(.secondary)
                 }
@@ -49,9 +58,6 @@ struct SpecProjectBar: View {
             }
             if let problem {
                 Text(problem).font(.caption2).foregroundStyle(.red).lineLimit(3)
-            }
-            if let line = statusLine(store) {
-                Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }
             if store.open == nil, let note = store.listNote {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -85,12 +91,17 @@ struct SpecProjectBar: View {
         .pointableArea("analysis.project", label: String(localized: "Project"))
     }
 
-    private func statusLine(_ store: SpecProjectStore) -> String? {
+    /// When the open project was last saved, said by its badge.
+    private func savedAt(_ store: SpecProjectStore) -> Date? {
+        if case .saved(let when) = store.status { return when }
+        return nil
+    }
+
+    /// Why the last save did not reach where the project is kept.
+    private func saveProblem(_ store: SpecProjectStore) -> String? {
         switch store.status {
-        case .idle: return nil
-        case .saving: return String(localized: "Saving…")
-        case .saved(let when): return String(localized: "Saved \(when.formatted(date: .omitted, time: .shortened))")
         case .waiting(let why), .failed(let why): return why
+        default: return nil
         }
     }
 }
@@ -213,13 +224,21 @@ struct SpecOpenProjectItems: View {
 /// Where a project is kept, as a badge.
 struct SpecPlaceBadge: View {
     let place: SpecProjectPlace
+    /// When the project was last saved, in this session: said with where it is kept.
+    var saved: Date? = nil
 
     var body: some View {
         Image(systemName: place == .storage ? "icloud" : "laptopcomputer")
             .font(.caption)
             .foregroundStyle(.secondary)
-            .help(Text(place == .storage ? "Kept in your CANFAR storage" : "Kept on this Mac"))
+            .help(help)
             .accessibilityLabel(Text(place.said))
+    }
+
+    private var help: Text {
+        guard let saved else { return Text(place == .storage ? "Kept in your CANFAR storage" : "Kept on this Mac") }
+        let time = saved.formatted(date: .omitted, time: .shortened)
+        return place == .storage ? Text("Kept in your CANFAR storage; saved at \(time)") : Text("Kept on this Mac; saved at \(time)")
     }
 }
 

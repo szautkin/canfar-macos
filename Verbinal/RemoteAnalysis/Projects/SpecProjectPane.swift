@@ -148,7 +148,11 @@ struct SpecProjectPane: View {
             do {
                 try await session.retitleProject(typed, of: entry)
             } catch {
-                if leaving { session.projects.tell(Problem(error).message) } else { problem = Problem(error).message }
+                if leaving {
+                    session.projects.tell(Problem(error).message, about: String(localized: "Rename the project to “\(typed)”"))
+                } else {
+                    problem = Problem(error).message
+                }
             }
             renaming = false
         }

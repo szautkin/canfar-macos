@@ -61,6 +61,48 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(registry.tasks[1].message, "HTTP 400: image not found")
     }
 
+    /// The person, 2026-11-28: a project's "Saved …" came and went over its
+    /// sources on every save. Its saves are work done again and again: a
+    /// quick one is not on the bar, a slow one is while it runs, a failed one
+    /// stays with Retry, and each takes the one before off the list.
+    func testRepeatedWorkIsOnTheBarWhenSlowOrFailedAndLeavesItsLatest() async throws {
+        let registry = TaskRegistry()
+        let saves = RepeatedWork(.analysis, tasks: registry, after: .milliseconds(50))
+
+        let quick = saves.began("Save “P”")
+        saves.ended(quick, failed: nil) {}
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(registry.tasks.count, 0, "a quick save is not news")
+
+        let slow = saves.began("Save “P” to your storage")
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(registry.tasks.map(\.label), ["Save “P” to your storage"], "a slow save is shown while it runs")
+        XCTAssertEqual(registry.tasks.first?.kind, .analysis)
+        XCTAssertEqual(registry.runningCount, 1)
+        saves.ended(slow, failed: nil) {}
+        XCTAssertEqual(registry.tasks.first?.progress, .succeeded)
+
+        var retried = 0
+        let failing = saves.began("Save “P” to your storage")
+        XCTAssertEqual(registry.tasks.count, 0, "the next takes the one before off the list")
+        saves.ended(failing, failed: "Kept on this Mac; it goes to your storage when it can be reached") { retried += 1 }
+        XCTAssertEqual(registry.tasks.count, 1, "a failure is shown at once")
+        let failed = try XCTUnwrap(registry.tasks.first)
+        XCTAssertEqual(failed.progress, .failed)
+        XCTAssertEqual(failed.message, "Kept on this Mac; it goes to your storage when it can be reached")
+        XCTAssertTrue(failed.canRetry)
+        XCTAssertNil(registry.retry(failed.id, by: .person))
+        XCTAssertEqual(retried, 1, "Retry saves again")
+
+        let older = saves.began("Save “P”")
+        let newer = saves.began("Save “P”")
+        saves.ended(older, failed: "overtaken") {}
+        XCTAssertEqual(registry.tasks.count, 0, "an overtaken save says nothing; the failure before is superseded")
+        saves.ended(newer, failed: nil) {}
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(registry.tasks.count, 0)
+    }
+
     func testFinishedTasksMakeRoomButRunningOnesNeverDo() {
         let registry = TaskRegistry()
         let kept = registry.begin(.discovery, "the long one")

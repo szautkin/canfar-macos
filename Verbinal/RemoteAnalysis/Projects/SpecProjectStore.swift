@@ -61,6 +61,8 @@ final class SpecProjectStore {
     private(set) var storageUnreachable = false
     private(set) var open: Open?
     private(set) var status = Status.idle
+    /// The saves on the activity bar: a slow one, a failed one (2026-11-28).
+    @ObservationIgnored let saveActivity = RepeatedWork(.analysis)
 
     @ObservationIgnored private var storagePlace: (any ProjectPlace)?
     /// The person's storage, for a project's files kept there (`vos:`).
@@ -273,10 +275,12 @@ final class SpecProjectStore {
         return file.project
     }
 
-    /// Says in the project's bar why something the person asked of the
-    /// open project was not done, when the place they asked is gone.
-    func tell(_ why: String) {
+    /// Says why something the person asked of the open project — `what` —
+    /// was not done, when the place they asked is gone: on the activity bar,
+    /// and by the project's title (2026-11-28: no line of its own there).
+    func tell(_ why: String, about what: String) {
         status = .failed(why)
+        TaskRegistry.shared.begin(.analysis, what).fail(why)
     }
 
     func close() {
@@ -289,11 +293,24 @@ final class SpecProjectStore {
     /// a newer revision from another device is merged first (plan 45: the
     /// field merge, storage's where both changed the same field); offline,
     /// it is kept here and sent with the next save.
-    func save(_ project: SpecProject) async {
-        guard var current = open, project != current.project || isUnsent(current.entry) else { return }
+    /// `force`: written again though nothing changed — the activity bar's Retry.
+    func save(_ project: SpecProject, force: Bool = false) async {
+        guard var current = open, force || project != current.project || isUnsent(current.entry) else { return }
         current.project = project
         open = current
         status = .saving
+        // How it ended, on the activity bar: slow, failed, or waiting for storage.
+        let number = saveActivity.began(current.entry.place == .storage ? String(localized: "Save “\(project.title)” to your storage")
+                                                                        : String(localized: "Save “\(project.title)”"))
+        defer {
+            let why: String? = switch status {
+            case .failed(let why), .waiting(let why): why
+            default: nil
+            }
+            saveActivity.ended(number, failed: why) { [weak self] in
+                Task { await self?.saveAgain() }
+            }
+        }
         do {
             let place = try place(current.entry.place)
             var next = project
@@ -335,6 +352,12 @@ final class SpecProjectStore {
             }
             status = .waiting(String(localized: "Kept on this Mac; it goes to your storage when it can be reached"))
         }
+    }
+
+    /// The open project written again, as it is: Retry on the activity bar.
+    func saveAgain() async {
+        guard let open else { return }
+        await save(open.project, force: true)
     }
 
     private func isUnsent(_ entry: Entry) -> Bool { device.cached[entry.id]?.unsent == true }

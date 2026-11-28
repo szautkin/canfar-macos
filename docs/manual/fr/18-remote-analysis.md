@@ -15,7 +15,10 @@ fichier : voir [Visionneuse Spec](17-spec-viewer.md).
 
 Un projet garde des spectres étudiés ensemble — et aussi des images et des tables de photométrie —,
 et la façon dont ils sont affichés : leurs unités, les listes de raies et z, et celui qui est
-sélectionné. Il s’enregistre à mesure que vous les changez. Il renvoie à chaque fichier là où il est :
+sélectionné. Il s’enregistre à mesure que vous les changez : le badge à côté de son titre dit quand
+il a été enregistré. Un enregistrement qui prend plus d’une seconde est sur la barre d’activité en bas
+de la fenêtre pendant qu’il a lieu ; celui qui échoue, ou qui attend votre stockage, y reste avec
+**Réessayer**, et un signe d’avertissement s’affiche à côté du titre. Il renvoie à chaque fichier là où il est :
 rien n’y est déplacé ni copié, et retirer un fichier du projet ne le supprime jamais. Les marques n’y
 sont pas copiées non plus : elles restent avec chaque fichier, qui montre ainsi ses marques dans tout
 projet, et hors de tout projet.

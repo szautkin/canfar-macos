@@ -25,6 +25,8 @@ enum TaskKind: String, Codable, Sendable {
     case research
     /// An assistant's call still working past its answer (plan 30 L).
     case answer
+    /// Remote Analysis's own work: a project saved, when it takes a while or fails.
+    case analysis
 }
 
 /// Where a task got to.

@@ -240,6 +240,14 @@ final class TaskRegistry {
         tasks.removeAll(where: \.isFinished)
     }
 
+    /// Takes one finished task off the list: work done again and again, a
+    /// project's saves, keeps only its latest, which says how it stands.
+    func forget(_ id: Int) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }), tasks[index].isFinished else { return }
+        retrying[id] = nil
+        tasks.remove(at: index)
+    }
+
     fileprivate func setStage(_ id: Int, _ stage: String) {
         guard let index = tasks.firstIndex(where: { $0.id == id }), !tasks[index].isFinished else { return }
         tasks[index].stage = stage
@@ -322,5 +330,81 @@ final class TaskHandle {
         guard !finished else { return }
         finished = true
         registry?.finish(id, progress, message)
+    }
+}
+
+/// Work done again and again, such as a project's saves, on the bar as the
+/// app's one place for what it is doing (the person, 2026-11-28: a project's
+/// "Saved …" line came and went on every save, and pushed its sources down).
+///
+/// A time that runs past `after` is on the bar while it runs; one that fails
+/// is there with Retry. A quick one is not news. Each time takes the one
+/// before off the bar, so the work leaves one entry, its latest; of times
+/// that overlap, the newest says how it stands.
+@MainActor
+final class RepeatedWork {
+    /// How long a time runs before the bar shows it.
+    nonisolated static let shownAfter: Duration = .seconds(1)
+
+    private let kind: TaskKind
+    private let tasks: TaskRegistry
+    private let after: Duration
+    private var label = ""
+    /// The newest time, by its number.
+    private var newest = 0
+    private var shown: TaskHandle?
+    private var last: Int?
+    private var waiting: Task<Void, Never>?
+
+    init(_ kind: TaskKind, tasks: TaskRegistry = .shared, after: Duration = RepeatedWork.shownAfter) {
+        self.kind = kind
+        self.tasks = tasks
+        self.after = after
+    }
+
+    /// It begins again, as `label`: on the bar if it runs a while. Answers
+    /// this time's number, for `ended`.
+    func began(_ label: String) -> Int {
+        waiting?.cancel()
+        if let shown {
+            // Still running when the next begins: the next says how it stands.
+            shown.abandon()
+            tasks.forget(shown.id)
+        }
+        if let last { tasks.forget(last) }
+        shown = nil
+        last = nil
+        newest += 1
+        self.label = label
+        waiting = Task { [weak self, after] in
+            try? await Task.sleep(for: after)
+            guard !Task.isCancelled, let self else { return }
+            self.show()
+        }
+        return newest
+    }
+
+    /// Time `number` ended: done, or failed with why, and what trying again
+    /// does. A time overtaken by a newer one says nothing.
+    func ended(_ number: Int, failed why: String?, retry: @escaping @MainActor () -> Void) {
+        guard number == newest else { return }
+        waiting?.cancel()
+        waiting = nil
+        if let why {
+            let handle = shown ?? show()
+            handle.offerRetry { _ in retry() }
+            handle.fail(why)
+        } else {
+            shown?.succeed()
+        }
+        shown = nil
+    }
+
+    @discardableResult
+    private func show() -> TaskHandle {
+        let handle = tasks.begin(kind, label)
+        shown = handle
+        last = handle.id
+        return handle
     }
 }

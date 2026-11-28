@@ -4074,6 +4074,16 @@
         }
       }
     },
+    "Add %@ to the project" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter %@ au projet"
+          }
+        }
+      }
+    },
     "Add %@ to “%@”?" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17060,6 +17070,16 @@
         }
       }
     },
+    "Kept in your CANFAR storage; saved at %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé dans votre stockage CANFAR ; enregistré à %@"
+          }
+        }
+      }
+    },
     "Kept on this Mac" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17088,6 +17108,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gardé sur ce Mac ; il ira dans votre stockage dès qu'il sera joignable"
+          }
+        }
+      }
+    },
+    "Kept on this Mac; saved at %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé sur ce Mac ; enregistré à %@"
           }
         }
       }
@@ -26265,6 +26295,16 @@
         }
       }
     },
+    "Rename the project to “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer le projet en « %@ »"
+          }
+        }
+      }
+    },
     "Rendering…" : {
       "localizations" : {
         "fr" : {
@@ -27741,6 +27781,26 @@
         }
       }
     },
+    "Save “%@” to your storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer « %@ » dans votre stockage"
+          }
+        }
+      }
+    },
+    "Save “%@”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer « %@ »"
+          }
+        }
+      }
+    },
     "Save, recall, and edit reusable ADQL queries." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27900,17 +27960,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrement dans %@"
-          }
-        }
-      }
-    },
-    "Saving…" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrement…"
           }
         }
       }

@@ -66,7 +66,7 @@ struct AddToProjectMenu: View {
             do throws(AddToProjectRefusal) {
                 try await appState.addToProject(file, by: .person)
             } catch {
-                appState.projectSession.projects.tell(error.message)
+                appState.projectSession.projects.tell(error.message, about: String(localized: "Add \(file.url.lastPathComponent) to the project"))
             }
         }
     }
@@ -80,7 +80,7 @@ struct AddToProjectMenu: View {
                 if !session.workspace.isOpen(file.url) { try await appState.addToProject(file, by: .person) }
                 appState.navigateTo(.remoteAnalysis)
             } catch {
-                session.projects.tell(Problem(error).message)
+                session.projects.tell(Problem(error).message, about: String(localized: "Add \(file.url.lastPathComponent) to the project"))
             }
         }
     }
