@@ -19,6 +19,7 @@ services you use, over HTTPS.
 | Your Research observations' names, collections and instruments | The Mac's Spotlight index |
 | Your Research observations' details and notes, when you keep Research in VOSpace | Your CANFAR storage, `.verbinal/research`, only while that folder is private |
 | What this Mac last saw of your storage, to sync only what changed | Verbinal's own folder |
+| Remote Analysis's projects with their runs, and the analysis code the runs use | Your CANFAR storage: `Verbinal-Analysis/<project>/` and `.verbinal/analysis`. A project you keep on this Mac stays in Verbinal's own folder |
 
 Verbinal's own folder is inside its sandbox: `~/Library/Containers/com.codebg.Verbinal`. Nothing there
 is shared with other apps.
@@ -33,16 +34,22 @@ Verbinal talks only to these, and only when you (or an assistant you allowed) us
   **Settings ▸ Endpoints**.
 - **CANFAR's image registry** (`images.canfar.net`, or the registry you set): to test your registry
   credentials and to search for images.
-- **VizieR at CDS**: only when an AI assistant searches a VizieR catalogue.
+- **VizieR and Sesame, at the catalogue mirrors**: CDS, CfA, IDIA and NAOJ, or a mirror you add, in
+  **Settings ▸ Endpoints ▸ Catalogues**. VizieR gets a catalogue search, when an AI assistant asks for one,
+  and **Check Now**; Sesame gets a target's name, when CADC's name resolver cannot place it.
+- **Other archives**: some collections CADC lists keep their files at their own archive, such as SDSS's at
+  sdss.org and TESS's at MAST. Downloading such a file asks that archive for it.
 
 Links such as **View on CADC** or **Report an Issue** open in your browser, which is outside Verbinal.
 
 ## AI assistants
 
 The MCP server is off until you turn on **Allow external AI agents**, and only programs on this Mac can
-reach it. An assistant you allow reads what its tools return: your observations, notes, sessions or
-files, as you let it. What it sends to its own service is between you and that service. The session log
-records what it did, and never your password. See
+reach it, and each assistant's session waits for you to allow it. An assistant you allow reads what its
+tools return: your observations, notes, sessions, files and pictures of Verbinal's windows, as you let it.
+Its app can send what it reads to the assistant's AI service, such as Anthropic's for Claude: that is
+under that service's own terms and privacy policy. The session log records what it did, and never your
+password. See
 [Working with an AI assistant](12-ai-assistant.md#what-stays-private).
 
 ## Removing your data

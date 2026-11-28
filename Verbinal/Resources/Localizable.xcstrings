@@ -31992,7 +31992,14 @@
       }
     },
     "The analyses on this Mac need none of this." : {
-
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les analyses sur ce Mac n’ont besoin de rien de tout cela."
+          }
+        }
+      }
     },
     "The archive answered for %lld of %lld" : {
       "extractionState" : "stale",

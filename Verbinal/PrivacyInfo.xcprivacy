@@ -14,9 +14,14 @@ Required-reason APIs used by the app:
       FileBrowser/ViewModels/FileBrowserModel.swift     — contentModificationDateKey, for displayed file rows
       Research/Services/DownloadService.swift           — FileManager.attributesOfItem, for .size of saved downloads
       FITSViewer/ViewModels/FITSViewerModel.swift       — fileSizeKey pre-mmap size guard
+      VerbinalKit MCPCore/SocketSidecar.swift           — contentModificationDateKey of the bridge's files, app group container
+      VerbinalKit Storage/AppSupport.swift              — contentModificationDateKey of old run folders, app container
+      VerbinalKit FITS/Gzip.swift                       — contentModificationDateKey of unpacked copies, app container cache
+      Workflows/Services/WorkflowStore.swift            — contentModificationDateKey of saved workflows, app container
     Reasons:
       DDA9.1 — display to user (FileBrowser rows)
       3B52.1 — user-granted via NSOpenPanel / NSSavePanel (downloads, FITS)
+      C617.1 — files inside the app container and its app group container (plan 87, 2026-11-27)
 
   NSPrivacyAccessedAPICategoryUserDefaults
     Sources:
@@ -25,7 +30,7 @@ Required-reason APIs used by the app:
     Reason:
       CA92.1 — access info from the same app
 
-APIs NOT used (verified by grep, 2026-04-17):
+APIs NOT used (verified by grep, 2026-04-17; again 2026-11-27, plan 87):
   NSPrivacyAccessedAPICategorySystemBootTime   — no systemUptime / mach_absolute_time usage
   NSPrivacyAccessedAPICategoryDiskSpace        — no volumeAvailableCapacityKey / volumeTotalCapacityKey usage
   NSPrivacyAccessedAPICategoryActiveKeyboard   — no keyboard introspection
@@ -93,6 +98,7 @@ Tracking:
             <array>
                 <string>3B52.1</string>
                 <string>DDA9.1</string>
+                <string>C617.1</string>
             </array>
         </dict>
     </array>

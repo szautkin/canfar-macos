@@ -19,6 +19,7 @@ du CADC et de CANFAR que vous utilisez, en HTTPS.
 | Les noms, collections et instruments de vos observations de Recherche | L’index Spotlight du Mac |
 | Les détails et les notes de vos observations, quand vous gardez Recherche dans VOSpace | Votre stockage CANFAR, `.verbinal/research`, seulement tant que ce dossier est privé |
 | Ce que ce Mac a vu en dernier de votre stockage, pour ne synchroniser que ce qui a changé | Le dossier propre à Verbinal |
+| Les projets d’Analyse à distance avec leurs exécutions, et le code d’analyse qu’elles utilisent | Votre stockage CANFAR : `Verbinal-Analysis/<projet>/` et `.verbinal/analysis`. Un projet que vous gardez sur ce Mac reste dans le dossier propre à Verbinal |
 
 Le dossier propre à Verbinal se trouve dans son bac à sable :
 `~/Library/Containers/com.codebg.Verbinal`. Rien de ce qu’il contient n’est partagé avec d’autres apps.
@@ -34,7 +35,13 @@ utilisez :
   qui liste les services. Leurs adresses sont dans **Réglages ▸ Points d'accès**.
 - **Le registre d’images de CANFAR** (`images.canfar.net`, ou celui que vous avez défini) : pour tester
   vos identifiants de registre et chercher des images.
-- **VizieR au CDS** : seulement quand un assistant IA cherche dans un catalogue VizieR.
+- **VizieR et Sesame, aux miroirs de catalogues** : le CDS, CfA, IDIA et NAOJ, ou un miroir que vous
+  ajoutez, dans **Réglages ▸ Points d'accès ▸ Catalogues**. VizieR reçoit une recherche dans un catalogue,
+  quand un assistant IA en demande une, et **Vérifier maintenant** ; Sesame reçoit le nom d’une cible,
+  quand le résolveur de noms du CADC ne le place pas.
+- **D’autres archives** : certaines collections que le CADC liste gardent leurs fichiers dans leur propre
+  archive, comme ceux de SDSS sur sdss.org et ceux de TESS au MAST. Télécharger un tel fichier le demande
+  à cette archive.
 
 Les liens comme **Voir sur le CADC** ou **Signaler un problème** s’ouvrent dans votre navigateur, qui est
 hors de Verbinal.
@@ -42,10 +49,12 @@ hors de Verbinal.
 ## Les assistants IA
 
 Le serveur MCP est désactivé tant que vous n’activez pas **Autoriser les agents IA externes**, et seuls
-les programmes de ce Mac peuvent le joindre. Un assistant que vous autorisez lit ce que ses outils
-renvoient : vos observations, notes, sessions ou fichiers, selon ce que vous lui permettez. Ce qu’il envoie
-à son propre service regarde vous et ce service. Le journal de session enregistre ce qu’il a fait, jamais
-votre mot de passe. Voir [Travailler avec un assistant IA](12-ai-assistant.md#ce-qui-reste-privé).
+les programmes de ce Mac peuvent le joindre, et la session de chaque assistant attend que vous
+l’autorisiez. Un assistant que vous autorisez lit ce que ses outils renvoient : vos observations, notes,
+sessions, fichiers et des images des fenêtres de Verbinal, selon ce que vous lui permettez. Son app peut
+envoyer ce qu’il lit au service d’IA de l’assistant, comme celui d’Anthropic pour Claude : cela relève
+des conditions et de la politique de confidentialité de ce service. Le journal de session enregistre ce
+qu’il a fait, jamais votre mot de passe. Voir [Travailler avec un assistant IA](12-ai-assistant.md#ce-qui-reste-privé).
 
 ## Supprimer vos données
 
