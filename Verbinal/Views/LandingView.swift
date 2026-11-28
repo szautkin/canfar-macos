@@ -89,7 +89,7 @@ struct LandingView: View {
                     .accessibilityHidden(true)
                 Text("Verbinal")
                     .font(.largeTitle.bold())
-                Text("A CANFAR Science Portal Companion")
+                Text("A CANFAR Science Platform Companion")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

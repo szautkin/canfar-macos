@@ -30,12 +30,12 @@ struct AboutSheet: View {
             // home screen); About, on the Mac, gives the long one. The iPhone
             // and iPad app has no Research, so it keeps the short form.
             #if os(macOS)
-            Text("A CANFAR Science Portal Companion\nand Integrated Research Environment")
+            Text("A CANFAR Science Platform Companion\nand Integrated Research Environment")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             #else
-            Text("A CANFAR Science Portal Companion")
+            Text("A CANFAR Science Platform Companion")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             #endif

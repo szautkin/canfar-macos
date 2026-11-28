@@ -100,12 +100,12 @@
     "-" : {
       "shouldTranslate" : false
     },
-    "- a CANFAR Science Portal Companion" : {
+    "- a CANFAR Science Platform Companion" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "— un compagnon du portail scientifique CANFAR"
+            "value" : "— un compagnon de la plateforme scientifique CANFAR"
           }
         }
       }
@@ -3384,22 +3384,22 @@
         }
       }
     },
-    "A CANFAR Science Portal Companion" : {
+    "A CANFAR Science Platform Companion" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un compagnon du portail scientifique CANFAR"
+            "value" : "Un compagnon de la plateforme scientifique CANFAR"
           }
         }
       }
     },
-    "A CANFAR Science Portal Companion\nand Integrated Research Environment" : {
+    "A CANFAR Science Platform Companion\nand Integrated Research Environment" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un compagnon du portail scientifique CANFAR\net un environnement de recherche intégré"
+            "value" : "Un compagnon de la plateforme scientifique CANFAR\net un environnement de recherche intégré"
           }
         }
       }

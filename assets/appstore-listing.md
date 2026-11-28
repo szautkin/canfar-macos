@@ -4,7 +4,7 @@
 Verbinal
 
 ## Subtitle (max 30 chars)
-CANFAR Science Portal Client
+CANFAR Platform Companion
 
 ## Description (max 4000 chars)
 Verbinal is a native macOS desktop companion for the CANFAR Science Portal — Canada's platform for astronomical research computing.
@@ -34,7 +34,7 @@ OPEN SOURCE
 Verbinal is open source under the Mozilla Public License 2.0. View the source code, report issues, or contribute at github.com/szautkin/canfar-macos.
 
 ## Keywords (max 100 chars, comma-separated)
-CANFAR,astronomy,science,sessions,notebook,CADC,research,computing,desktop,visualization
+CANFAR,astronomy,science,sessions,notebook,CADC,research,computing,desktop,visualization,portal
 
 ## Support URL
 https://github.com/szautkin/canfar-macos/issues
