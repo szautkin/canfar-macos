@@ -53,10 +53,12 @@ struct ActivityBar: View {
 /// The tasks in full, newest first.
 struct ActivityList: View {
     var registry: TaskRegistry
-    /// The rows' height, measured: a scroll view has none of its own, so the
-    /// popover, sized by it, cut its rows off at the bottom (the person,
-    /// 2026-11-28). The rows scroll past `rowsMax`.
-    @State private var rowsHeight: CGFloat = 0
+    /// Up to this many, the rows are the list, as tall as they are; more
+    /// scroll in `rowsMax`. A scroll view has no height of its own: the
+    /// popover, sized by one, cut its rows off (the person, 2026-11-28), and
+    /// one sized by the rows measured inside it showed none — at no height
+    /// nothing in it is drawn, so nothing was measured (25d755dc).
+    static let rowsUnscrolled = 8
     static let rowsMax: CGFloat = 360
 
     var body: some View {
@@ -74,24 +76,26 @@ struct ActivityList: View {
             } else {
                 // Redrawn each second while something runs, so its time grows.
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(Array(ActivitySummary.lines(registry.tasks, now: context.date).enumerated()), id: \.offset) { _, line in
-                                row(line)
-                            }
-                        }
-                        .background {
-                            GeometryReader { Color.clear.preference(key: ActivityRowsHeight.self, value: $0.size.height) }
-                        }
+                    let lines = ActivitySummary.lines(registry.tasks, now: context.date)
+                    if lines.count <= Self.rowsUnscrolled {
+                        rows(lines)
+                    } else {
+                        ScrollView { rows(lines) }
+                            .frame(height: Self.rowsMax)
                     }
-                    .frame(height: min(rowsHeight, Self.rowsMax))
-                    .onPreferenceChange(ActivityRowsHeight.self) { rowsHeight = $0 }
                 }
             }
         }
         .padding(12)
         .frame(width: 420)
-        .frame(maxHeight: 420)
+    }
+
+    private func rows(_ lines: [ActivitySummary.Line]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                row(line)
+            }
+        }
     }
 
     private func row(_ line: ActivitySummary.Line) -> some View {
@@ -165,12 +169,6 @@ struct ActivityList: View {
         case .refused: return .secondary
         }
     }
-}
-
-/// The activity list's rows, as tall as they are laid out.
-private struct ActivityRowsHeight: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 private extension TaskProgress {
