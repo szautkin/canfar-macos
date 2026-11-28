@@ -100,12 +100,12 @@
     "-" : {
       "shouldTranslate" : false
     },
-    "- a CANFAR Science Portal" : {
+    "- a CANFAR Science Portal Companion" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "— un portail scientifique CANFAR"
+            "value" : "— un compagnon du portail scientifique CANFAR"
           }
         }
       }
@@ -3390,6 +3390,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un compagnon du portail scientifique CANFAR"
+          }
+        }
+      }
+    },
+    "A CANFAR Science Portal Companion\nand Integrated Research Environment" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un compagnon du portail scientifique CANFAR\net un environnement de recherche intégré"
           }
         }
       }

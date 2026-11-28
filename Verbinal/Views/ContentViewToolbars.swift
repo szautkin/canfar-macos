@@ -31,7 +31,7 @@ extension ContentView {
                 .frame(width: 24, height: 24)
             Text("Verbinal")
                 .font(.headline)
-            Text("- a CANFAR Science Portal")
+            Text("- a CANFAR Science Portal Companion")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -263,7 +263,7 @@ extension ContentView {
                 .frame(width: 24, height: 24)
             Text("Verbinal")
                 .font(.headline)
-            Text("- a CANFAR Science Portal")
+            Text("- a CANFAR Science Portal Companion")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
