@@ -11,6 +11,9 @@ qaing it, run a full pre-publish in the store review" (the person, 2026-11-27, Q
 - **Fixed with this plan:** the privacy manifest's missing reason, one French line, and the privacy page
   (the manual's chapter 15 in English and French, and `PRIVACY.md`).
 - **Left:** the version number, QA 84's end, the release words, the archive.
+- **Legal apart (plan 88, 2026-11-28):** 1.4.3 keeps the Terms of Use as they are (text and version 1); the
+  clarified Terms and licence notices are 1.4.4's, on their own. The privacy page stays with 1.4.3: it says
+  what 1.4.3 does, and the site shows it when `main` is fast-forwarded at the release.
 - **Corrected, the same day:** "this app does not have AI services" (the person). The privacy page had
   been made to say an assistant's app can send what it reads to its AI service, naming Anthropic; it says
   again, as before this plan, that Verbinal has no AI service and sends nothing to one, and that what an
@@ -30,6 +33,7 @@ is still 1.4.2 (19), and QA 84 has not ended. The rest is words and the order of
 | U2 | QA 84 is in its fourth session; plan 86's fixes are not seen on screen yet | 2.1: the app reviewed is the app that ships | QA 84 to its end, its findings fixed |
 | U3 | The archive's stamp would read `3897b484+` | Xcode rewrote `Localizable.xcstrings` (559 lines) again; the Release build here was stamped with "+" | before Product ▸ Archive: a JSON check, `git checkout` the catalog, a clean tree |
 | U4 | App Store Connect's Privacy Policy URL | 5.1.1(i): a link in the metadata and in the app. verbinal.com links none; the manual's page is `https://docs.verbinal.com/en/15-privacy/`, and Help opens the manual | the person checks the field holds that address |
+| U5 | App Store Connect's new questions and terms | Age rating: Shared Location and Dating and Relationships, asked since 16 Nov 2026, "completed by January 12, 2027". The Developer Program License Agreement, updated 13 Oct 2026 | both No; the account holder accepts the agreement if not yet |
 
 ## Fixed with this plan
 
@@ -124,6 +128,12 @@ otherwise; each has a way out.
 > Without an account, Search (the CADC archive), Research and the FITS, Cube and Spec viewers work in full:
 > for example, Search ▸ Target "M31" ▸ Search, then a result's preview, Download, and Open in Research.
 > Portal, Remote Compute, Storage and Remote Analysis use a CADC account [the demo account above].
+>
+> New in 1.4.3 (Guideline 2.3.1(a)): **Spec Viewer** (Home ▸ Spec Viewer) opens 1D spectra from the
+> archive or a file, with line lists, measurements and exports. **Remote Analysis** (Home, with a CADC
+> account) runs Verbinal's named analyses on the person's CANFAR session, kept in projects, in their CANFAR
+> storage by default. **Catalogue mirrors** (Settings ▸ Endpoints ▸ Catalogues): VizieR and Sesame answer from CDS or
+> the mirrors at CfA, IDIA and NAOJ, in the order the person sets.
 >
 > AI assistants are optional and off by default. Settings ▸ AI Agent ▸ Allow external AI agents starts a
 > local MCP server that only programs on this Mac can reach (a socket in the app group container; no
