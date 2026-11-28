@@ -49,12 +49,12 @@ Links such as **View on CADC** or **Report an Issue** open in your browser, whic
 
 ## 4. AI assistants
 
-Verbinal contains no AI model. Its MCP server is off until you turn on **Allow external AI agents**
-(Settings ▸ AI Agent); only programs on this Mac can reach it, and each assistant's session waits for you
-to allow it. An assistant you allow reads what its tools return — your observations, notes, sessions,
-files and pictures of Verbinal's windows, as you let it — and its app can send that to the assistant's AI
-service (for Claude, Anthropic). That is governed by that service's own terms and privacy policy. An
-assistant never reads your password. Turning the setting off, or **Close** in Connected Assistants, ends
+Verbinal contains no AI model and no AI service, and sends nothing to one. Its MCP server is off until
+you turn on **Allow external AI agents** (Settings ▸ AI Agent); only programs on this Mac can reach it,
+and each assistant's session waits for you to allow it. An assistant you allow reads what its tools
+return — your observations, notes, sessions, files and pictures of Verbinal's windows, as you let it.
+Your assistant is its own program, which you install and connect: what it sends to its own service is
+between you and that service. An assistant never reads your password. Turning the setting off, or **Close** in Connected Assistants, ends
 an assistant's access at once.
 
 ## 5. Your choices and removing your data

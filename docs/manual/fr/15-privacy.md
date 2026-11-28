@@ -50,11 +50,11 @@ hors de Verbinal.
 
 Le serveur MCP est désactivé tant que vous n’activez pas **Autoriser les agents IA externes**, et seuls
 les programmes de ce Mac peuvent le joindre, et la session de chaque assistant attend que vous
-l’autorisiez. Un assistant que vous autorisez lit ce que ses outils renvoient : vos observations, notes,
-sessions, fichiers et des images des fenêtres de Verbinal, selon ce que vous lui permettez. Son app peut
-envoyer ce qu’il lit au service d’IA de l’assistant, comme celui d’Anthropic pour Claude : cela relève
-des conditions et de la politique de confidentialité de ce service. Le journal de session enregistre ce
-qu’il a fait, jamais votre mot de passe. Voir [Travailler avec un assistant IA](12-ai-assistant.md#ce-qui-reste-privé).
+l’autorisiez. Verbinal n’a aucun service d’IA et n’envoie rien à un tel service. Un assistant que vous
+autorisez lit ce que ses outils renvoient : vos observations, notes, sessions, fichiers et des images des
+fenêtres de Verbinal, selon ce que vous lui permettez. Votre assistant est un programme distinct : ce
+qu’il envoie à son propre service regarde vous et ce service. Le journal de session enregistre ce qu’il a
+fait, jamais votre mot de passe. Voir [Travailler avec un assistant IA](12-ai-assistant.md#ce-qui-reste-privé).
 
 ## Supprimer vos données
 

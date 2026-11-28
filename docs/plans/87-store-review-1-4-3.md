@@ -10,8 +10,12 @@ qaing it, run a full pre-publish in the store review" (the person, 2026-11-27, Q
   privacy page, and a universal Release build. No test was run: QA 84 has the app open.
 - **Fixed with this plan:** the privacy manifest's missing reason, one French line, and the privacy page
   (the manual's chapter 15 in English and French, and `PRIVACY.md`).
-- **Left:** the version number, QA 84's end, the release words, the archive. The sentences for
-  assistants (below) wait for the person's word.
+- **Left:** the version number, QA 84's end, the release words, the archive.
+- **Corrected, the same day:** "this app does not have AI services" (the person). The privacy page had
+  been made to say an assistant's app can send what it reads to its AI service, naming Anthropic; it says
+  again, as before this plan, that Verbinal has no AI service and sends nothing to one, and that what an
+  assistant (its own program) sends to its own service is between the person and that service. The two
+  in-app sentences proposed for 5.1.2(i) are dropped.
 
 ## Verdict
 
@@ -32,23 +36,11 @@ is still 1.4.2 (19), and QA 84 has not ended. The rest is words and the order of
 | Finding | Guideline | What was wrong | What was done |
 |---|---|---|---|
 | The privacy manifest's file dates | Privacy manifest, required-reason APIs | `contentModificationDateKey` is read of files in Verbinal's own container and app group (the bridge's sidecar, old run folders, unpacked gzip copies, saved workflows), and the manifest gave only 3B52.1 and DDA9.1. iOS's has C617.1 | `C617.1` added, the sources listed; the rest checked again: UserDefaults only `.standard` (CA92.1); no boot time, disk space or keyboard APIs |
-| The privacy page | 5.1.1(i), 5.1.2(i) | `PRIVACY.md` (March 2026) said Verbinal talks only to CANFAR and integrates no third party. The manual's page left out the catalogue mirrors (VizieR, Sesame), other archives (sdss.org, MAST), what Remote Analysis keeps in CANFAR storage, and that an assistant's app can send what it reads to its AI service | chapter 15, en and fr, says each; `PRIVACY.md` matches it and points to it. The site shows it when `main` gets it |
+| The privacy page | 5.1.1(i) | `PRIVACY.md` (March 2026) said Verbinal talks only to CANFAR and integrates no third party. The manual's page left out the catalogue mirrors (VizieR, Sesame), other archives (sdss.org, MAST) and what Remote Analysis keeps in CANFAR storage | chapter 15, en and fr, says each, and that Verbinal has no AI service and sends nothing to one; `PRIVACY.md` matches it and points to it. The site shows it when `main` gets it |
 | One line in English in French | 2.4.5(ix) | Get Ready's "The analyses on this Mac need none of this." had no French (the other 22 keys without French are Xcode's `%@` copies of translated `%lld` keys) | translated |
 
 ## Should do, before the release
 
-- **The assistant's reach, said where the person allows it (5.1.2(i)).** The guideline: "You must clearly
-  disclose where personal data will be shared with third parties, including with third-party AI, and
-  obtain explicit permission before doing so." The permission is there: the switch, off by default, and
-  each session's window. The words there say what an assistant may change, not where what it reads goes.
-  The Terms (§6) and the manual say it. 1.4.2 passed as it is. Proposed, en and fr:
-  - **Settings ▸ AI Agent**, after its footer: "An assistant reads what its tools return, and its app can
-    send that to its AI service, under that service's terms." — "Un assistant lit ce que ses outils
-    renvoient, et son app peut l’envoyer à son service d’IA, selon les conditions de ce service."
-  - **The session's window**, over Deny and Allow: "Allowed, it reads your observations, notes, files and
-    pictures of Verbinal's windows, as its tools return them; its app can send them to its AI service." —
-    "Autorisé, il lit vos observations, notes, fichiers et des images des fenêtres de Verbinal, comme ses
-    outils les renvoient ; son app peut les envoyer à son service d’IA."
 - **CI on Xcode 16.4.** None of the 187 commits has met it; `1_4_3` is not pushed. The store's archive is
   built here on Xcode 27.2, but the GitHub release is built there: push `release/1.4.3` and open the PR
   before the tag, as each of 1.4.0–1.4.2 needed (each failed CI first on 16.4 alone). It can run while
@@ -108,6 +100,10 @@ otherwise; each has a way out.
 - **5.1.1(v), accounts.** No account is made in the app, so no deletion is owed.
 - **Export compliance.** `ITSAppUsesNonExemptEncryption` NO stands: TLS by URLSession, and CryptoKit only
   for SHA-256 (12 uses: fingerprints, integrity).
+- **5.1.2(i), third-party AI.** Verbinal has no AI service and shares nothing with one. An assistant is
+  the person's own program on this Mac, which they install and connect; Verbinal answers its tools only
+  after the switch (off by default) and the person's Allow in each session's window. What the assistant
+  sends to its own service is between the person and that service, as the manual and the Terms (§6) say.
 - **Tracking.** None; `NSPrivacyTracking` false, no tracking domains. The manifest's collected types
   (User ID, Credentials: linked, app functionality, not tracking) are as App Store Connect's labels should
   stay: 1.4.3 adds nothing the developer receives.
@@ -133,7 +129,7 @@ otherwise; each has a way out.
 > local MCP server that only programs on this Mac can reach (a socket in the app group container; no
 > network port). An assistant's app, such as Claude Desktop, starts Verbinal's own binary with the
 > argument `mcp` as its bridge, and the person allows each assistant's session in a window. Verbinal
-> contains no AI model.
+> contains no AI model and no AI service, and sends nothing to one.
 >
 > Verbinal runs no downloaded code on the Mac. The Python files in Contents/Resources/verbinal_analysis are
 > its analysis recipes: Remote Analysis copies them to the person's CANFAR storage and runs them in the
@@ -146,7 +142,7 @@ files, every screen at half a laptop's width, Export All, the catalogue mirrors,
 
 1. QA 84 ends, its findings fixed (U2).
 2. 1.4.3 (20) and the `Info-iOS.plist` exclude; `xcodegen generate`; the gates; a commit (U1).
-3. The words: CHANGELOG, README, What's New; the assistant's sentences if the person wants them.
+3. The words: CHANGELOG, README, What's New.
 4. Push `release/1.4.3`, open the PR; CI green on Xcode 16.4.
 5. A clean tree (U3); Product ▸ Archive; Validate; Distribute; the privacy URL (U4) and the review notes;
    submit.

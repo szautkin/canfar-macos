@@ -45,10 +45,10 @@ Links such as **View on CADC** or **Report an Issue** open in your browser, whic
 ## AI assistants
 
 The MCP server is off until you turn on **Allow external AI agents**, and only programs on this Mac can
-reach it, and each assistant's session waits for you to allow it. An assistant you allow reads what its
-tools return: your observations, notes, sessions, files and pictures of Verbinal's windows, as you let it.
-Its app can send what it reads to the assistant's AI service, such as Anthropic's for Claude: that is
-under that service's own terms and privacy policy. The session log records what it did, and never your
+reach it, and each assistant's session waits for you to allow it. Verbinal has no AI service and sends
+nothing to one. An assistant you allow reads what its tools return: your observations, notes, sessions,
+files and pictures of Verbinal's windows, as you let it. Your assistant is its own program: what it sends
+to its own service is between you and that service. The session log records what it did, and never your
 password. See
 [Working with an AI assistant](12-ai-assistant.md#what-stays-private).
 
