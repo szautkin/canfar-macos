@@ -23,6 +23,10 @@ final class SpecProjectSession {
     @ObservationIgnored weak var tile: RemoteAnalysisModel?
     /// Sources of the open project this Mac could not open: kept in it.
     var projectMissing: [SpecProject.Source] = []
+    /// Sources of the project opening whose files are not read yet: listed
+    /// at once, each where it will be, until it is read (the person,
+    /// 2026-11-28: the list filled in slowly, one by one).
+    var projectOpening: [SpecProject.Source] = []
     /// A file another screen would add to the open project: the person is
     /// asked first (plan 67 4b decision 3).
     var pendingAdd: PendingAdd?

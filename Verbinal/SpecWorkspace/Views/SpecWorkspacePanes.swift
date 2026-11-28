@@ -17,6 +17,9 @@ import VerbinalKit
 /// project's members not found); each row's menu, `rowMenu`; under it, `footer`.
 struct SpecSourcesList<Top: View, More: View, RowMenu: View, Footer: View>: View {
     @Bindable var model: SpecViewerModel
+    /// Sources on their way in, each listed where it will be, with a
+    /// spinner, until its file is read: a project opening.
+    var waiting: [SpecWaitingSource] = []
     @ViewBuilder var top: () -> Top
     @ViewBuilder var more: () -> More
     @ViewBuilder var rowMenu: (_ id: UUID, _ file: URL) -> RowMenu
@@ -26,29 +29,33 @@ struct SpecSourcesList<Top: View, More: View, RowMenu: View, Footer: View>: View
         VStack(spacing: 0) {
             top()
             List(selection: $model.selectedID) {
-                if !model.sources.isEmpty {
+                if !model.sources.isEmpty || has(.spectrum) {
                     Section {
                         ForEach(model.sources) { source in
                             row(source.id, title: source.title, detail: source.listDetail, file: source.url)
                         }
+                        waitingRows(.spectrum)
                     } header: {
-                        Self.header(model.images.isEmpty && model.photometry.isEmpty ? "Sources" : "Spectra")
+                        Self.header(model.images.isEmpty && model.photometry.isEmpty && !has(.image) && !has(.photometry)
+                                    ? "Sources" : "Spectra")
                     }
                 }
-                if !model.images.isEmpty {
+                if !model.images.isEmpty || has(.image) {
                     Section {
                         ForEach(model.images) { image in
                             row(image.id, title: image.title, detail: image.listDetail, file: image.url)
                         }
+                        waitingRows(.image)
                     } header: {
                         Self.header("Images")
                     }
                 }
-                if !model.photometry.isEmpty {
+                if !model.photometry.isEmpty || has(.photometry) {
                     Section {
                         ForEach(model.photometry) { table in
                             row(table.id, title: table.title, detail: table.listDetail, file: table.url)
                         }
+                        waitingRows(.photometry)
                     } header: {
                         Self.header("Photometry")
                     }
@@ -71,6 +78,26 @@ struct SpecSourcesList<Top: View, More: View, RowMenu: View, Footer: View>: View
         Text(title).frame(minHeight: 20)
     }
 
+    private func has(_ kind: SourceKind) -> Bool { waiting.contains { $0.kind == kind } }
+
+    /// The sources of `kind` on their way in, after those read: the files
+    /// are read in the list's order, so each is where it will be. Not
+    /// selectable until read.
+    private func waitingRows(_ kind: SourceKind) -> some View {
+        ForEach(waiting.filter { $0.kind == kind }) { entry in
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: entry.name).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    Text("Opening…").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                ProgressView().controlSize(.small)
+            }
+            .help(Text(verbatim: entry.name))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     /// One source of any kind: selected by its id, its file named when the
     /// pointer rests on it, its menu the screen's.
     private func row(_ id: UUID, title: String, detail: String, file: URL) -> some View {
@@ -83,6 +110,14 @@ struct SpecSourcesList<Top: View, More: View, RowMenu: View, Footer: View>: View
         .contextMenu { rowMenu(id, file) }
         .pointableItem(title) { model.selectedID = id }
     }
+}
+
+/// A source on its way into the list: its file's name and its kind, as a
+/// project names it before the file is read.
+struct SpecWaitingSource: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let kind: SourceKind
 }
 
 /// What is selected, drawn: a spectrum's plot with its units over it and

@@ -132,6 +132,41 @@ final class ProjectMemberToolsTests: XCTestCase {
         XCTAssertFalse(unknown.ok)
     }
 
+    /// The person, 2026-11-28: a project's sources filled the list one by one,
+    /// the selection following each file read. Opening lists them all at
+    /// once, each until its file is read, and the selection is set once: the
+    /// first file read stands in until the project's own selection is read.
+    func testOpeningAProjectListsItsSourcesFirstAndHoldsItsSelection() async throws {
+        let state = AppState()
+        let model = state.analysisWorkspace
+        for name in ["a.csv", "b.csv", "c.csv"] {
+            let file = try spectrumFile(name)
+            _ = await model.open(file)
+        }
+        model.selectedID = model.sources.first { $0.url.lastPathComponent == "b.csv" }?.id
+        let name = try await project(state, adding: true)
+        defer { state.projectSession.closeProject() }
+        let saved = state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project))
+        XCTAssertEqual(saved.sources.map(\.name), ["a.csv", "b.csv", "c.csv"])
+        XCTAssertEqual(saved.view.selected, saved.sources[1].id, "the project keeps b selected")
+        state.projectSession.closeProject()
+
+        let entry = try XCTUnwrap(state.projectSession.projects.entries.first { $0.name == SpecProjectStore.keptName(name) })
+        var listed: [[String]] = []
+        var selected: [String?] = []
+        _ = try await state.projectSession.openProject(entry) { source in
+            listed.append(state.projectSession.projectOpening.map(\.name))
+            selected.append(model.sources.first { $0.id == model.selectedID }?.url.lastPathComponent)
+            return URL(fileURLWithPath: source.identity)
+        }
+        XCTAssertEqual(listed, [["a.csv", "b.csv", "c.csv"], ["b.csv", "c.csv"], ["c.csv"]], "listed at once, each until read")
+        XCTAssertEqual(selected, [nil, "a.csv", "b.csv"], "a stands in until b, the project's, is read; c never takes it")
+        XCTAssertEqual(state.projectSession.projectOpening, [])
+        XCTAssertEqual(model.sources.first { $0.id == model.selectedID }?.url.lastPathComponent, "b.csv")
+        let open = try await call(state, "list_projects", "{}")
+        XCTAssertEqual((open.body["open"] as? [String: Any])?["opening"] as? [String], [], "an assistant is told none is opening")
+    }
+
     /// add_to_project with `missing` is the person's Locate…: the same entry,
     /// found where it is now; remove_from_project takes a missing one out.
     func testAnAssistantLocatesOrRemovesAMemberNotOnThisMac() async throws {

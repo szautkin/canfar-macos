@@ -29,6 +29,8 @@ enum SpecProjectTools {
             let sources: [String]
             /// Its files this Mac could not open, kept in it.
             let missing: [String]
+            /// Its files still being read while it opens: listed, not open yet.
+            let opening: [String]
             /// How many analysis runs it keeps (list_analysis_runs lists them).
             let runs: Int
         }
@@ -111,7 +113,8 @@ enum SpecProjectTools {
                                         created: open.project.created.formatted(.iso8601), rev: open.rev, status: status,
                                         sources: (session.workspace.sources.map(\.url) + session.workspace.images.map(\.url) + session.workspace.photometry.map(\.url))
                                             .map(\.lastPathComponent),
-                                        missing: session.projectMissing.map(\.name), runs: open.project.runs.count)
+                                        missing: session.projectMissing.map(\.name), opening: session.projectOpening.map(\.name),
+                                        runs: open.project.runs.count)
                        })
     }
 }
@@ -122,7 +125,7 @@ struct ListSpecProjectsTool: JSONReadTool {
     typealias Output = SpecProjectTools.Listing
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_projects",
-        description: "Remote Analysis's projects — spectra worked on together, with their units, line lists and z — and where each is kept: `storage` (the person's CANFAR storage, Verbinal-Analysis/<name>/project.json) or `mac` (this Mac). `title` is the project's own, as the person reads it; `name` is its folder's, which stays as made when the title changes. `storage` says whether a project can go to storage now: `available`; or `signedOut`, `none` (an account without CANFAR storage) or `checking`, and then projects are kept on this Mac and `storageNote` says why. `open` is the project open: where its file is, its revision, whether it is saved, its spectra, and those this Mac could not open (`missing`, kept in it). `open` also gives its `notes`, when it was `created`, and how many analysis `runs` it keeps. Projects are Spec Viewer's for now: what it shows while one is open is what the project holds. add_to_project and remove_from_project change what it holds — a file is referred to where it is, never moved, copied or deleted — and update_project its title and notes. A project saves itself as the viewer changes; marks stay with each file. Read-only.",
+        description: "Remote Analysis's projects — spectra worked on together, with their units, line lists and z — and where each is kept: `storage` (the person's CANFAR storage, Verbinal-Analysis/<name>/project.json) or `mac` (this Mac). `title` is the project's own, as the person reads it; `name` is its folder's, which stays as made when the title changes. `storage` says whether a project can go to storage now: `available`; or `signedOut`, `none` (an account without CANFAR storage) or `checking`, and then projects are kept on this Mac and `storageNote` says why. `open` is the project open: where its file is, its revision, whether it is saved, its spectra, those this Mac could not open (`missing`, kept in it), and, while it opens, those still being read (`opening`: call again once it is empty). `open` also gives its `notes`, when it was `created`, and how many analysis `runs` it keeps. Projects are Spec Viewer's for now: what it shows while one is open is what the project holds. add_to_project and remove_from_project change what it holds — a file is referred to where it is, never moved, copied or deleted — and update_project its title and notes. A project saves itself as the viewer changes; marks stay with each file. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }

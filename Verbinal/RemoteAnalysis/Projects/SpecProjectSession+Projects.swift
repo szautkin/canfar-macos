@@ -136,10 +136,23 @@ extension SpecProjectSession {
         defer { loadingProject = false }
         let project = try await projects.open(entry)
         closeAll()
+        // Every source listed at once, until its file is read (the person,
+        // 2026-11-28), and the selection set once: the project's own, the
+        // first file read standing in until that one is. Each file read is
+        // selected by openItem; the list no longer follows it down.
+        projectOpening = project.sources
+        defer { projectOpening = [] }
+        // Without one, the list's first: its spectra come before its images and photometry.
+        let chosen = project.view.selected
+            ?? (project.sources.first { ($0.kind ?? .spectrum) == .spectrum } ?? project.sources.first)?.id
+        var held: UUID?
         var missing: [SpecProject.Source] = []
         for source in project.sources {
+            defer { projectOpening.removeAll { $0.id == source.id } }
             guard let url = await locate(source), let opened = await workspace.openItem(url) else { missing.append(source); continue }
             show(source, as: opened)
+            if held == nil || source.id == chosen { held = opened.id }
+            workspace.selectedID = held
         }
         projectMissing = missing
         if workspace.isEmpty { tile?.detailPane = .project }
@@ -150,7 +163,7 @@ extension SpecProjectSession {
         shown.lineLists = project.view.lineLists
         shown.lineMedium = project.view.lineMedium
         workspace.display = shown
-        workspace.selectedID = project.view.selected.flatMap { id in projectSourceIDs.first { $0.value == id }?.key } ?? workspace.sources.first?.id
+        workspace.selectedID = held
         workspace.refreshPlot()
         return missing
     }

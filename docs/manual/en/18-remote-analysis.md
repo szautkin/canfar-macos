@@ -42,7 +42,9 @@ marks in any project, and outside one.
 - **The project menu**, over the sources:
   - **New Project…**, as above.
   - **Open Project**: every project by its title, a cloud for storage and a laptop for this Mac. It
-    opens each file from where it is: your storage, Research, or this Mac.
+    opens each file from where it is: your storage, Research, or this Mac. Its sources are listed at
+    once, each with **Opening…** and a spinner until its file is read, and the source selected is the
+    one the project had selected.
   - **Copy to CANFAR Storage…**: a project made on this Mac, once you are signed in. It opens from
     storage after, and the copy on this Mac stays until you remove it.
   - **Remove the Copy on This Mac…**: only for a project that is in your storage too. It stays there.

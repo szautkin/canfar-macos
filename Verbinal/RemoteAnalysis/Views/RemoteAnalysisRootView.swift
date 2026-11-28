@@ -31,7 +31,9 @@ struct RemoteAnalysisRootView: View {
                 HSplitView {
                     sources
                         .frame(minWidth: SpecPanes.listMin, idealWidth: 210, maxWidth: 300)
-                    SpecPlotPane(model: model, overlay: appState.resultOverlay) { noSourceYet }
+                    SpecPlotPane(model: model, overlay: appState.resultOverlay) {
+                        if session.projectOpening.isEmpty { noSourceYet } else { projectOpening }
+                    }
                         .frame(minWidth: SpecPanes.plotMin, maxWidth: .infinity, maxHeight: .infinity)
                     // From the top, whatever it shows: its tabs never move (the person, 2026-11-13: they jumped
                     // between Source, Analyses and Project in an empty project). Centred across: its width is its
@@ -62,7 +64,8 @@ struct RemoteAnalysisRootView: View {
     /// The project's bar, then what is open — its members not found too.
     private var sources: some View {
         let list = SpecProjectListActions(session: session, undo: undoManager)
-        return SpecSourcesList(model: model) {
+        let waiting = session.projectOpening.map { SpecWaitingSource(id: $0.id, name: $0.name, kind: $0.kind ?? .spectrum) }
+        return SpecSourcesList(model: model, waiting: waiting) {
             SpecProjectBar(session: session, problem: projectProblem, actions: projectActions)
             Divider()
         } more: {
@@ -88,6 +91,15 @@ struct RemoteAnalysisRootView: View {
                 .controlSize(.regular)
                 .fixedSize()
         }
+    }
+
+    /// A project opening, before its first file is read: never "No source
+    /// yet" over a list of the sources on their way.
+    private var projectOpening: some View {
+        ProgressView {
+            Text("Opening \(session.projects.open?.project.title ?? "")…")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// A project with nothing shown yet (plan 67 4b).
@@ -126,7 +138,11 @@ struct RemoteAnalysisRootView: View {
             case .project:
                 SpecProjectPane(session: session, delete: projectActions.delete)
             case .spectrum:
-                SpecSourcePane(model: model) { _ in EmptyView() }
+                if model.isEmpty, !session.projectOpening.isEmpty {
+                    projectOpening
+                } else {
+                    SpecSourcePane(model: model) { _ in EmptyView() }
+                }
             }
         }
     }

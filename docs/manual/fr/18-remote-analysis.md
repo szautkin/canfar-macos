@@ -51,7 +51,9 @@ projet, et hors de tout projet.
   - **Nouveau projet…**, comme ci-dessus.
   - **Ouvrir un projet** : tous les projets par leur titre, un nuage pour le stockage et un portable
     pour ce Mac. Il ouvre chaque fichier depuis l’endroit où il se trouve : votre stockage, Recherche,
-    ou ce Mac.
+    ou ce Mac. Ses sources sont listées tout de suite, chacune avec **Ouverture…** et un indicateur
+    jusqu’à ce que son fichier soit lu, et la source sélectionnée est celle que le projet avait
+    sélectionnée.
   - **Copier dans le stockage CANFAR…** : un projet créé sur ce Mac, une fois connecté. Il s’ouvre
     ensuite depuis le stockage, et la copie sur ce Mac reste jusqu’à ce que vous la supprimiez.
   - **Supprimer la copie sur ce Mac…** : seulement pour un projet qui est aussi dans votre stockage. Il
