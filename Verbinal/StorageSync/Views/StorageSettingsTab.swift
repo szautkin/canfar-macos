@@ -76,7 +76,11 @@ struct StorageSettingsTab: View {
                     kindLabel(kind)
                     Spacer()
                     if kind.declared {
-                        Button("Show in Storage") { appState.showStorageFolder(kind.folder) }
+                        // Settings closes: Storage is the main window's, behind it (the person, 2026-11-28).
+                        Button("Show in Storage") {
+                            appState.appWindows?.leaveSettings()
+                            appState.showStorageFolder(kind.folder)
+                        }
                             .buttonStyle(.link)
                             .font(.caption)
                     }

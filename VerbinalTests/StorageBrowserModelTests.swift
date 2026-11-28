@@ -327,6 +327,41 @@ final class StorageBrowserNavigationTests: XCTestCase {
         XCTAssertEqual(model.statusMessage, model.listing.problem?.message, "the failure in the status bar")
     }
 
+    /// The person, 2026-11-28: Show in Storage, from Settings, on a slow
+    /// listing seemed unanswered. While another folder opens, the model says
+    /// which (the screen shows it instead of the last folder's files); once it
+    /// is listed, the list, its path and the breadcrumb are that folder's.
+    func testOpeningAnotherFolderIsSaidUntilItIsListed() async throws {
+        var calls = 0
+        let answer = DispatchSemaphore(value: 0)
+        let model = makeModel { request in
+            calls += 1
+            let url = request.url!
+            if calls == 2 { _ = answer.wait(timeout: .now() + 10) }
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    self.okListingXML(childName: calls == 1 ? "keep_me" : "run_1"))
+        }
+        await model.loadCurrentFolder()
+        XCTAssertEqual(model.listedPath, "")
+        XCTAssertNil(model.opening, "a folder listed is not opening")
+
+        let showing = Task { await model.show(".verbinal/exec") }
+        for _ in 0..<500 where model.opening == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.opening, ".verbinal/exec", "said while it opens")
+        XCTAssertEqual(model.nodes.map(\.name), ["keep_me"], "the list is still the last folder's")
+        XCTAssertEqual(model.listedPath, "")
+
+        answer.signal()
+        await showing.value
+        XCTAssertNil(model.opening)
+        XCTAssertEqual(model.listedPath, ".verbinal/exec")
+        XCTAssertEqual(model.currentPath, ".verbinal/exec")
+        XCTAssertEqual(model.nodes.map(\.name), ["run_1"])
+
+        await model.refresh()
+        XCTAssertNil(model.opening, "a refresh of the folder listed is not opening another")
+    }
+
     func testNavigateSuccessCommitsPath() async {
         var calls = 0
         let model = makeModel { request in

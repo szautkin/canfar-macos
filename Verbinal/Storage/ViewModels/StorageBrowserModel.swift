@@ -24,6 +24,14 @@ final class StorageBrowserModel {
 
     var nodes: [VOSpaceNode] = []
     var currentPath = ""
+    /// The folder `nodes` list, as a path from the home; nil before the first
+    /// listing. `currentPath` can be ahead of it while a folder opens.
+    private(set) var listedPath: String?
+    /// The folder a listing is opening, when it is another than the one
+    /// listed: the screen says so instead of showing the last folder's files
+    /// under the new folder's name (the person, 2026-11-28: Show in Storage
+    /// seemed unanswered while a slow listing ran). Nil once it is answered.
+    private(set) var opening: String?
     var selectedNode: VOSpaceNode?
     /// The folder's listing: loading, listed (when), or why not (plan 38) —
     /// and why an operation on it failed; the last listing stays.
@@ -109,8 +117,9 @@ final class StorageBrowserModel {
         currentPath = path
         // A listing stopped or failed leaves the list as it was, and so the
         // path, as navigateTo does: never a breadcrumb naming a folder the
-        // list is not (QA 77, 77-T-1).
-        if await loadFolder(at: path, commitPath: false) == .notShown, currentPath == path { currentPath = before }
+        // list is not (QA 77, 77-T-1). The folder listed, not the one before:
+        // that may be an earlier Show in Storage that never answered.
+        if await loadFolder(at: path, commitPath: false) == .notShown, currentPath == path { currentPath = listedPath ?? before }
     }
 
     func goUp() async {
@@ -155,15 +164,19 @@ final class StorageBrowserModel {
         // The last listing asked for is the one shown: an earlier one that
         // answers late must not replace it (its Attempt is not the newest).
         let attempt = listing.begin()
+        opening = path == listedPath ? nil : path
         do {
             let listed = try await service.listNodes(username: username, path: path)
             guard listing.finish(attempt, with: .success(Date())) else { return .overtaken }
             nodes = listed
+            listedPath = path
+            opening = nil
             if commitPath { currentPath = path }
             statusMessage = Self.itemCount(listed.count)
             return .shown
         } catch {
             guard listing.finish(attempt, with: .failure(error)) else { return .overtaken }
+            opening = nil
             // Keep the last successful listing + path; put the failure in
             // the status line so it's always visible (empty-state error
             // pane only covers the first-load / wiped-list case).

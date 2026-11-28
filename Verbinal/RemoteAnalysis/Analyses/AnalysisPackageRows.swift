@@ -34,7 +34,8 @@ struct AnalysisPackageRows: View {
                 state(deployer)
                 HStack {
                     Button("Show in Storage") {
-                        appState.appWindows?.showMain()
+                        // Settings closes, as Settings ▸ Storage's Show in Storage does.
+                        appState.appWindows?.leaveSettings()
                         appState.showStorageFolder(deployer.folder)
                     }
                     .disabled(appState.username.isEmpty)

@@ -16,8 +16,10 @@ struct StorageBrowserRootView: View {
     /// Boundary discriminator for the loading/error/empty/content cross-fade.
     /// The `&& nodes.isEmpty` guards mirror the prior branch order so a
     /// refresh over existing content never flashes the spinner/error pane.
+    /// Opening another folder shows the spinner: the list is the last
+    /// folder's until it answers.
     private var browserState: DataState {
-        if model.listing.isWorking && model.nodes.isEmpty { return .loading }
+        if model.listing.isWorking && (model.nodes.isEmpty || model.opening != nil) { return .loading }
         if model.listing.problem != nil && model.nodes.isEmpty { return .error }
         if model.nodes.isEmpty { return .empty }
         return .content
@@ -37,8 +39,14 @@ struct StorageBrowserRootView: View {
             // BOUNDARY only. Refreshing an already-populated folder keeps the
             // state at `.content`, so the list updates instantly with no fade.
             DataStateContainer(state: browserState) {
-                ProgressView("Loading…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView {
+                    if let opening = model.opening, !opening.isEmpty {
+                        Text("Opening \(opening)…")
+                    } else {
+                        Text("Loading…")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } empty: {
                 VStack(spacing: 8) {
                     Image(systemName: "folder")
