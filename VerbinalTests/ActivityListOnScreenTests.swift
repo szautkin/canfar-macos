@@ -15,6 +15,38 @@ import XCTest
 /// and points at it.
 @MainActor
 final class ActivityListOnScreenTests: XCTestCase {
+    /// The person, 2026-11-28: the list's popover cut its one row off at the
+    /// bottom: a scroll view has no height of its own, and the popover took
+    /// the list's. The list is as tall as its rows, up to `rowsMax`, then scrolls.
+    func testTheListIsAsTallAsItsRowsUpToItsMost() async throws {
+        func height(tasks count: Int) async throws -> CGFloat {
+            let registry = TaskRegistry()
+            // Held, so each stays running with its Pause.
+            let running = (0..<count).map { index in
+                let task = registry.begin(.storage, "Syncing with your storage \(index)", by: .app,
+                                          pausing: .init(pause: { _ in }, resume: { _ in }))
+                task.stage("Image package lists, 120 of 288")
+                return task
+            }
+            defer { running.forEach { $0.succeed() } }
+            let host = NSHostingView(rootView: ActivityList(registry: registry))
+            let window = NSWindow(contentRect: NSRect(x: 120, y: 200, width: 420, height: 600), styleMask: [.titled],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(400))
+            return host.fittingSize.height
+        }
+        let one = try await height(tasks: 1)
+        let three = try await height(tasks: 3)
+        let many = try await height(tasks: 40)
+        XCTAssertGreaterThan(three, one + 40, "each row adds its height: one \(one), three \(three)")
+        XCTAssertGreaterThan(many, three)
+        XCTAssertLessThanOrEqual(many, ActivityList.rowsMax + 80, "then it scrolls: \(many)")
+    }
+
     func testTheActivityListAndItsRetryAreRead() async throws {
         try await AXReadable.require()
         let registry = TaskRegistry()

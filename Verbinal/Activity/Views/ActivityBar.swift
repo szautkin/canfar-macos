@@ -53,6 +53,11 @@ struct ActivityBar: View {
 /// The tasks in full, newest first.
 struct ActivityList: View {
     var registry: TaskRegistry
+    /// The rows' height, measured: a scroll view has none of its own, so the
+    /// popover, sized by it, cut its rows off at the bottom (the person,
+    /// 2026-11-28). The rows scroll past `rowsMax`.
+    @State private var rowsHeight: CGFloat = 0
+    static let rowsMax: CGFloat = 360
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -75,7 +80,12 @@ struct ActivityList: View {
                                 row(line)
                             }
                         }
+                        .background {
+                            GeometryReader { Color.clear.preference(key: ActivityRowsHeight.self, value: $0.size.height) }
+                        }
                     }
+                    .frame(height: min(rowsHeight, Self.rowsMax))
+                    .onPreferenceChange(ActivityRowsHeight.self) { rowsHeight = $0 }
                 }
             }
         }
@@ -155,6 +165,12 @@ struct ActivityList: View {
         case .refused: return .secondary
         }
     }
+}
+
+/// The activity list's rows, as tall as they are laid out.
+private struct ActivityRowsHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 private extension TaskProgress {
