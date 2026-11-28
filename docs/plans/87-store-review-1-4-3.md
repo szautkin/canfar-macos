@@ -14,6 +14,12 @@ qaing it, run a full pre-publish in the store review" (the person, 2026-11-27, Q
 - **Legal apart (plan 88, 2026-11-28):** 1.4.3 keeps the Terms of Use as they are (text and version 1); the
   clarified Terms and licence notices are 1.4.4's, on their own. The privacy page stays with 1.4.3: it says
   what 1.4.3 does, and the site shows it when `main` is fast-forwarded at the release.
+- **2026-11-28, QA over:** "set the version to 1.4.3, we are done with QA" (the person). U1 and U2 are
+  done: 1.4.3 (20), and `Info-iOS.plist` left out of the Mac app, generated with xcodegen. The day's fixes
+  from the person's own QA are committed and tested (2,900 tests): the Platform Companion tagline,
+  ⌃⇥ in the launch form, Show in Storage, a project opening, its saves on the activity bar, and the
+  Activity popover. The store's words are in `~/Documents/submission_1_4_3/`. Left: the CHANGELOG and
+  README, CI, and the archive.
 - **Corrected, the same day:** "this app does not have AI services" (the person). The privacy page had
   been made to say an assistant's app can send what it reads to its AI service, naming Anthropic; it says
   again, as before this plan, that Verbinal has no AI service and sends nothing to one, and that what an

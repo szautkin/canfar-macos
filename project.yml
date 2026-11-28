@@ -14,8 +14,8 @@ settings:
     SWIFT_VERSION: "5.9"
     MACOSX_DEPLOYMENT_TARGET: "14.4"
     PRODUCT_BUNDLE_IDENTIFIER: com.codebg.Verbinal
-    MARKETING_VERSION: "1.4.2"
-    CURRENT_PROJECT_VERSION: "19"
+    MARKETING_VERSION: "1.4.3"
+    CURRENT_PROJECT_VERSION: "20"
     PRODUCT_NAME: Verbinal
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: A4ABW5VD88
@@ -75,6 +75,9 @@ targets:
           - "RemoteAnalysis/tests/**"
           # What only the iOS app bundles (its privacy manifest).
           - "iOS/**"
+          # The iOS app's Info.plist: copied into the Mac app's Resources
+          # when not left out (plan 87).
+          - "Info-iOS.plist"
       - path: Verbinal/Workflows/Resources/Workflows
         type: folder
         buildPhase: resources
