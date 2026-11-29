@@ -27,6 +27,8 @@ the Mac measures. Version 1.4.3 (20), as on the Mac.
 - **Opening a spectrum.** Spec's Open sheet lists the files it reads: Recent, your storage (a file there
   downloads first, with Cancel) and Files. A table opens in Spec from anywhere. A FITS file's page offers
   **View the Spectrum** when its headers show one, and a spectrum on this device opens in Spec at once.
+- **A sample spectrum** under Spec's Open, for everyone: GN-z11's Hγ line at redshift 10.6, the mean
+  of the galaxy's spaxels in the JWST NIRSpec cube sample (program 4528), with its credit.
 - The welcome card has a row for Spec.
 
 ### Not on iPhone and iPad

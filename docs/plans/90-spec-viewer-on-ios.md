@@ -88,11 +88,21 @@ now runs 14 of those classes. It leaves out `UnitMachineTextTests`, which is the
   - The controls' row on a narrow iPhone.
   - A storage download.
   - The shared figure.
-- **The Mac side is not built.** The shared files changed only by platform guards: `SpectrumPlotView`,
-  `SpectrumOverview`, `SpecFigure`, `FigureStyle`, `FigurePlate`, `PlatformHelpers`, `AppState`. Building the
-  Mac waits for the person's word.
-- **A sample spectrum.** Signed out, App Review has none to open: the two samples are an image and a cube. A
-  small public spectrum in `Verbinal/iOS/Samples` would let Spec be tried.
+- ~~**The Mac side is not built.**~~ Built and checked, 2026-11-29, at the person's word ("1 yes"). The shared
+  files changed only by platform guards: `SpectrumPlotView`, `SpectrumOverview`, `SpecFigure`, `FigureStyle`,
+  `FigurePlate`, `PlatformHelpers`, `AppState`. The Mac app builds with no warnings in them. The 32 classes that
+  cover them pass, 234 tests with none skipped: Spec Viewer, Remote Analysis, figures, layouts and parity.
+- ~~**A sample spectrum.**~~ Done, 2026-11-29 (the person: "2 yes").
+  `Verbinal/iOS/Samples/GN-z11-JWST-NIRSpec-spectrum.fits` (5,760 bytes) comes from the GN-z11 cube sample, so it
+  has the same public data and credit:
+  - The mean of the 13 spaxels within 2 pixels of where Hγ peaks in a line-minus-continuum map, at the field's
+    centre.
+  - All 80 channels, 5.011–5.063 µm, with the cube's own spectral WCS (`WAVE`, vacuum).
+  - No σ, as the cube has none.
+  - Its HISTORY says this, and its CHECKSUM and DATASUM hold.
+  - Spec's Open sheet lists it; FITS and Cube's sheets list the image and the cube (`iOSSample.place`).
+  - `SamplesTests` hold it to the rules of the other two: Hγ at z = 10.6 stands above the continuum, and it is
+    read as vacuum, with no σ.
 - **Out of scope here (D2):**
   - A cube's pixel spectrum from iOS Cube into Spec.
   - CSV and ECSV as document types, for Open in Verbinal from other apps (`Info-iOS.plist` declares FITS

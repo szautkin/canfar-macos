@@ -27,7 +27,7 @@ struct iOSWelcomeItem: Identifiable, Sendable {
         iOSWelcomeItem(id: "files", symbol: "folder", title: "Your files, on this device",
                        detail: "Open them from Files, Mail or AirDrop; keep them and share them.", needsAccount: false),
         iOSWelcomeItem(id: "samples", symbol: "sparkles", title: "Try it now",
-                       detail: "Two samples under Open: M31 from Hubble, GN-z11 from Webb.", needsAccount: false),
+                       detail: "Samples under Open: M31 from Hubble; GN-z11 from Webb, as a cube and as a spectrum.", needsAccount: false),
         iOSWelcomeItem(id: "account", symbol: "person.crop.circle", title: "Portal and Compute",
                        detail: "Your CANFAR sessions, your code and your storage, once you sign in.", needsAccount: true),
     ]

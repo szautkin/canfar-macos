@@ -102,8 +102,8 @@ struct iOSOpenSheet: View {
                     }
                 }
 
-                // Two small public files to try the viewers with (plan 49 D4): an image and a cube.
-                if opening == .fits { samples }
+                // Small public files to try the viewers with (plan 49 D4): an image and a cube, or a spectrum.
+                samples
             }
             .navigationTitle("Open")
             .navigationBarTitleDisplayMode(.inline)
@@ -132,10 +132,10 @@ struct iOSOpenSheet: View {
         .iosSheetChrome()
     }
 
-    /// Two small public files to try FITS and Cube with (plan 49 D4).
+    /// Small public files to try the place with (plan 49 D4, plan 90).
     private var samples: some View {
         Section {
-            ForEach(iOSSample.all) { sample in
+            ForEach(iOSSample.listed(forSpec: opening == .spectra)) { sample in
                 Button { openSample(sample) } label: {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {

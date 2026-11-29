@@ -321,6 +321,16 @@
         }
       }
     },
+    "GN-z11's H-gamma Line, at Redshift 10.6" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La raie H-gamma de GN-z11, à un décalage vers le rouge de 10,6"
+          }
+        }
+      }
+    },
     "Line lists at any redshift, units and ±1σ, and what the file says; share a figure." : {
       "localizations" : {
         "fr" : {
@@ -409,6 +419,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appliquer le même traitement à de nombreux fichiers avec des répliques sans interface sur la plateforme scientifique CANFAR."
+          }
+        }
+      }
+    },
+    "Samples under Open: M31 from Hubble; GN-z11 from Webb, as a cube and as a spectrum." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des exemples dans Ouvrir : M31 vu par Hubble ; GN-z11 vu par Webb, en cube et en spectre."
           }
         }
       }
@@ -35206,17 +35226,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deux appareils ont modifié la même chose différemment, ou l’un a retiré ce que l’autre a modifié. Tant que vous n’avez pas choisi, la version de votre stockage est conservée, et une modification l’emporte sur un retrait. Ce que vous choisissez va sur chaque appareil."
-          }
-        }
-      }
-    },
-    "Two samples under Open: M31 from Hubble, GN-z11 from Webb." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deux exemples dans Ouvrir : M31 vu par Hubble, GN-z11 vu par Webb."
           }
         }
       }

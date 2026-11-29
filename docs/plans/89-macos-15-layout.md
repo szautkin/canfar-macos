@@ -27,7 +27,9 @@ in three: Research's scroll view from 260.5 to 722.5 pt of 720. Nothing in the a
 in the full run of 2026-11-28 (2,900 tests): only Markdown and the six tests' first line. Something
 outside the code (the date, the time, this Mac's state) changes the width Research's detail asks for.
 Scroll bars here are overlay ones. It is left failing here, not marked: on macOS 26 and later the test
-stays strict.
+stays strict. **The same evening (about 16:25), it passed** in a run of the 32 Spec Viewer and Remote Analysis
+classes on `ios_1_4_3`, whose Research code is unchanged from `main`. Whatever moves the width is outside the
+code: the time of day, the date written in Research's detail, or the Mac's state.
 
 ## To do
 
