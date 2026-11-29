@@ -4,7 +4,9 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import VerbinalKit
 
@@ -80,13 +82,16 @@ struct SpectrumOverview<Model: SpectrumChartModel>: View {
             }
     }
 
+    /// The pointer's shape says what a drag does there; a touch has none.
     private func hover(_ phase: HoverPhase, _ brush: OverviewBrush) {
+        #if os(macOS)
         guard case .active(let point) = phase else { NSCursor.arrow.set(); return }
         switch brush.grip(at: point.x, shown: model.display.xRange) {
         case .low, .high: NSCursor.resizeLeftRight.set()
         case .window: (grip == nil ? NSCursor.openHand : NSCursor.closedHand).set()
         case .new: NSCursor.crosshair.set()
         }
+        #endif
     }
 
     // MARK: - Drawing

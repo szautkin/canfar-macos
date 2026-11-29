@@ -4,7 +4,9 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import VerbinalKit
 

@@ -26,7 +26,7 @@ final class WelcomeTests: XCTestCase {
     func testWhatWorksWithoutAnAccountComesFirst() {
         let free = iOSWelcomeItem.rows(needingAccount: false).map(\.id)
         let account = iOSWelcomeItem.rows(needingAccount: true).map(\.id)
-        XCTAssertEqual(free, ["fits", "cube", "files", "samples"])
+        XCTAssertEqual(free, ["fits", "cube", "spec", "files", "samples"])
         XCTAssertEqual(account, ["account"])
         XCTAssertEqual(iOSWelcomeItem.all.map(\.id), free + account, "the account's row comes after the rest")
     }

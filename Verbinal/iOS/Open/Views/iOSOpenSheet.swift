@@ -8,10 +8,31 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VerbinalKit
 
+/// What a place's Open sheet offers (plan 90): FITS files for FITS and Cube;
+/// for Spec, what Spec Viewer reads — FITS, and CSV, ECSV or text tables.
+enum iOSOpening {
+    case fits, spectra
+
+    func opens(name: String) -> Bool {
+        switch self {
+        case .fits: return FileHelper.isFITS(name: name)
+        case .spectra: return iOSSpecFiles.opens(name: name)
+        }
+    }
+
+    /// Why a file picked in Files does not open here.
+    func refusal(_ name: String) -> String {
+        switch self {
+        case .fits: return String(localized: "\(name) is not a FITS file.")
+        case .spectra: return String(localized: "\(name) is not a file Spec opens: a FITS file, or a CSV, ECSV or text table.")
+        }
+    }
+}
+
 /// Where a file to review comes from (plan 47 phase 3): what was opened
 /// lately, the person's CANFAR storage (read where it is), or a file on this
-/// device — the same sheet from FITS and Cube. Signed out (plan 49), storage
-/// asks to sign in; files on the device open as ever.
+/// device — the same sheet from FITS, Cube and Spec. Signed out (plan 49),
+/// storage asks to sign in; files on the device open as ever.
 struct iOSOpenSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +40,8 @@ struct iOSOpenSheet: View {
     var recents: iOSRecentFiles
     /// This device's files: a storage file here opens signed out.
     var files: DeviceFiles
+    /// The files the place it opens for takes.
+    var opening: iOSOpening = .fits
     /// The shell closes this sheet, then shows the sign-in sheet.
     var onSignIn: () -> Void
     var onOpen: (FileRef) -> Void
@@ -31,7 +54,7 @@ struct iOSOpenSheet: View {
             List {
                 if !recents.items.isEmpty {
                     Section("Recent") {
-                        ForEach(recents.items.prefix(8)) { file in
+                        ForEach(recents.items.filter { opening.opens(name: $0.name) }.prefix(8)) { file in
                             let locked = file.isRemote && !appState.isAuthenticated && !files.has(file)
                             Button { locked ? onSignIn() : open(file) } label: {
                                 HStack {
@@ -53,7 +76,7 @@ struct iOSOpenSheet: View {
                 Section {
                     if appState.isAuthenticated {
                         NavigationLink {
-                            iOSStorageFolderView(path: "", title: String(localized: "Home"), onOpen: open)
+                            iOSStorageFolderView(path: "", title: String(localized: "Home"), opening: opening, onOpen: open)
                         } label: {
                             Label("Home", systemImage: "house")
                         }
@@ -79,25 +102,8 @@ struct iOSOpenSheet: View {
                     }
                 }
 
-                // Two small public files to try the viewers with (plan 49 D4).
-                Section {
-                    ForEach(iOSSample.all) { sample in
-                        Button { openSample(sample) } label: {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(sample.title)
-                                    Text(verbatim: sample.credit).font(.caption).foregroundStyle(Color.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: sample.systemImage)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Samples")
-                } footer: {
-                    Text("Public data, cut down for Verbinal. Each file's header credits the observation.")
-                }
+                // Two small public files to try the viewers with (plan 49 D4): an image and a cube.
+                if opening == .fits { samples }
             }
             .navigationTitle("Open")
             .navigationBarTitleDisplayMode(.inline)
@@ -112,9 +118,9 @@ struct iOSOpenSheet: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     // A .fits.gz opens, read uncompressed (QA 76 V2).
-                    guard FileHelper.isFITS(name: url.lastPathComponent),
+                    guard opening.opens(name: url.lastPathComponent),
                           let file = FileRef.device(url) else {
-                        importProblem = String(localized: "\(url.lastPathComponent) is not a FITS file.")
+                        importProblem = opening.refusal(url.lastPathComponent)
                         return
                     }
                     open(file)
@@ -124,6 +130,28 @@ struct iOSOpenSheet: View {
             }
         }
         .iosSheetChrome()
+    }
+
+    /// Two small public files to try FITS and Cube with (plan 49 D4).
+    private var samples: some View {
+        Section {
+            ForEach(iOSSample.all) { sample in
+                Button { openSample(sample) } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(sample.title)
+                            Text(verbatim: sample.credit).font(.caption).foregroundStyle(Color.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: sample.systemImage)
+                    }
+                }
+            }
+        } header: {
+            Text("Samples")
+        } footer: {
+            Text("Public data, cut down for Verbinal. Each file's header credits the observation.")
+        }
     }
 
     private func open(_ file: FileRef) {

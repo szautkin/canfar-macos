@@ -444,12 +444,12 @@ final class AppState {
     enum NavDirection { case forward, back }
     private(set) var navDirection: NavDirection = .forward
 
-    /// The iOS app's four places (plan 47): its tab bar, or its iPad sidebar.
-    /// Not `AppMode` values, so they have their own selection, here so that
-    /// navigation can target one and the native transition animates it.
+    /// The iOS app's places (plan 47; Spec, plan 90): its tab bar, or its iPad
+    /// sidebar. Not `AppMode` values, so they have their own selection, here so
+    /// that navigation can target one and the native transition animates it.
     /// macOS does not use this.
     enum iOSDashboardTab: String, CaseIterable, Identifiable {
-        case portal, fits, cube, compute
+        case portal, fits, cube, spec, compute
         var id: String { rawValue }
     }
     var iOSDashboardTab: iOSDashboardTab = .portal
@@ -588,13 +588,14 @@ final class AppState {
         if let section { settingsSection = section }
         settingsRequest = SettingsRequest(action: action, serial: (settingsRequest?.serial ?? 0) + 1)
     }
+    /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'. On the Mac and,
+    /// since plan 90, on iPhone and iPad: Spec.
+    let specViewer = SpecViewerModel()
     #if os(macOS)
     /// Hoisted research archive (Mac only, plan 47 0.9) — same rationale as `searchModel`: MCP
     /// FITS tools and the Research UI must share one store so ids
     /// survive relaunch and in-session downloads are visible both ways.
     let researchModel = ResearchModel()
-    /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'. Mac only (D10).
-    let specViewer = SpecViewerModel()
     /// Remote Analysis (plan 69): its own workspace, its project, its screen.
     @ObservationIgnored private(set) lazy var remoteAnalysis = RemoteAnalysisModel()
     /// The analyses (plan 55 tier 2): the one runner, its engines, what is known of compute.

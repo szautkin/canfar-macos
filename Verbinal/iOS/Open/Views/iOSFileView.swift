@@ -15,6 +15,7 @@ struct iOSFileView: View {
     @Bindable var inspection: FileInspection
     @Environment(\.iOSViewImage) private var viewImage
     @Environment(\.iOSViewCube) private var viewCube
+    @Environment(\.iOSViewSpectrum) private var viewSpectrum
     @State private var selectedHDU = 0
     /// The person asked to see the image: it shows once the download is done.
     @State private var wantsToView = false
@@ -26,6 +27,8 @@ struct iOSFileView: View {
 
     private var hdus: [FITSHDUnit] { inspection.structure.value ?? [] }
     private var hdu: FITSHDUnit? { hdus.indices.contains(selectedHDU) ? hdus[selectedHDU] : hdus.first }
+    /// A spectrum a reader knows, from the headers alone: it opens in Spec (plan 90).
+    private var isSpectrum: Bool { !inspection.isCube && FITSContent.of(hdus) == .spectrum }
 
     /// In storage, not on this device, and signed out (plan 49): nothing to
     /// read until the person signs in.
@@ -73,10 +76,11 @@ struct iOSFileView: View {
         fileSection
     }
 
-    /// See the image: at once when the file is here; else after its download.
+    /// See the image, the cube or the spectrum: at once when the file is here;
+    /// else after its download.
     @ViewBuilder
     private var viewSection: some View {
-        if hdus.contains(where: \.isImage) || hdus.isEmpty {
+        if isSpectrum || hdus.contains(where: \.isImage) || hdus.isEmpty {
             Section {
                 Button {
                     if let url = inspection.local.value {
@@ -86,7 +90,7 @@ struct iOSFileView: View {
                         inspection.download()
                     }
                 } label: {
-                    Label(viewTitle, systemImage: inspection.isCube ? "cube" : "photo")
+                    Label(viewTitle, systemImage: inspection.isCube ? "cube" : isSpectrum ? "chart.xyaxis.line" : "photo")
                         .font(.headline)
                 }
                 .disabled(inspection.local.isWorking)
@@ -107,6 +111,9 @@ struct iOSFileView: View {
             }
             if inspection.isCube {
                 Label("A spectral cube: it opens in Cube.", systemImage: "cube")
+                    .foregroundStyle(.secondary)
+            } else if isSpectrum {
+                Label("A spectrum: it opens in Spec.", systemImage: "chart.xyaxis.line")
                     .foregroundStyle(.secondary)
             }
         }
@@ -223,18 +230,16 @@ struct iOSFileView: View {
         }
     }
 
-    /// A cube opens in Cube; an image in FITS.
+    /// A cube opens in Cube; a spectrum in Spec; an image in FITS.
     private func view(_ url: URL) {
-        if inspection.isCube { viewCube(url) } else { viewImage(url) }
+        if inspection.isCube { viewCube(url) } else if isSpectrum { viewSpectrum(url) } else { viewImage(url) }
     }
 
     private var viewTitle: LocalizedStringKey {
-        switch (inspection.isCube, inspection.local.value == nil) {
-        case (true, true): return "Download and View the Cube"
-        case (true, false): return "View the Cube"
-        case (false, true): return "Download and View the Image"
-        case (false, false): return "View the Image"
-        }
+        let here = inspection.local.value != nil
+        if inspection.isCube { return here ? "View the Cube" : "Download and View the Cube" }
+        if isSpectrum { return here ? "View the Spectrum" : "Download and View the Spectrum" }
+        return here ? "View the Image" : "Download and View the Image"
     }
 
     private var downloadButton: some View {

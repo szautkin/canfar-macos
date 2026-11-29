@@ -4,8 +4,12 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+// iOS draws the same plate for a shared figure (plan 90).
 #if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import SwiftUI
 
 /// The face a figure's words are set in. Serif is STIX Two, the journals'
@@ -16,12 +20,20 @@ enum FigureFace: String {
 
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         switch self {
-        case .serif where NSFont(name: "STIX Two Text", size: size) != nil:
+        case .serif where Self.hasSTIX(size):
             return .custom("STIX Two Text", fixedSize: size).weight(weight)
         case .serif: return .system(size: size, weight: weight, design: .serif)
         case .mono: return .system(size: size, weight: weight, design: .monospaced)
         case .sans: return .system(size: size, weight: weight)
         }
+    }
+
+    private static func hasSTIX(_ size: CGFloat) -> Bool {
+        #if os(macOS)
+        NSFont(name: "STIX Two Text", size: size) != nil
+        #else
+        UIFont(name: "STIX Two Text", size: size) != nil
+        #endif
     }
 }
 
@@ -140,5 +152,3 @@ enum FigureAttribution {
     /// When a figure was made, as its plate says it.
     static func made(_ date: Date = .now) -> String { date.formatted(date: .abbreviated, time: .shortened) }
 }
-
-#endif

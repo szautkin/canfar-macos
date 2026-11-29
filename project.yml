@@ -172,12 +172,13 @@ targets:
           # Spec Viewer is Mac only in 1.4.3 (plan 55 D10); its model, readers
           # and units are VerbinalKit's, so iOS can follow.
           - "SpecViewer/**"
-          # The spectrum chart Spec Viewer and Remote Analysis show (plan 69): Mac only with them.
-          - "SpectrumCharts/**"
-          # The spectra open, one selected, shown so: what both tiles work in (plan 69).
-          - "SpecWorkspace/**"
           # Remote Analysis, its tile (plan 69): Mac only, like the analyses.
           - "RemoteAnalysis/**"
+          # Spec Viewer's Mac screen parts (plan 90): the export sheet (a save panel), the
+          # three panes and the marks made there. iOS has its own screen, and shares a figure.
+          - "SpecWorkspace/Views/SpecExportView.swift"
+          - "SpecWorkspace/Views/SpecWorkspacePanes.swift"
+          - "SpecWorkspace/Views/SpecMarksSection.swift"
           # What only those use: cutouts (of Research's records), the image
           # catalogue (over Image Discovery), its Settings tab (its service
           # stays: AI Compute tests a registry login with it), and the facts
@@ -245,6 +246,7 @@ targets:
       - Verbinal/RemoteCompute/Models/RunCodeContract.swift
       - Verbinal/iOS/FITS/Models
       - Verbinal/iOS/Cube/Models
+      - Verbinal/iOS/Spec/Models
       - Verbinal/iOS/Files/Models
       - Verbinal/iOS/Files/Services/DeviceFiles.swift
       - Verbinal/iOS/Files/Services/FileOriginAttribute.swift

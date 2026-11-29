@@ -22,6 +22,8 @@ struct iOSWelcomeItem: Identifiable, Sendable {
                        detail: "Zoom, sky coordinates and checksums; share a picture or the file.", needsAccount: false),
         iOSWelcomeItem(id: "cube", symbol: "cube", title: "Explore spectral cubes",
                        detail: "Step through the channels, read a spectrum, see a moment map.", needsAccount: false),
+        iOSWelcomeItem(id: "spec", symbol: "chart.xyaxis.line", title: "Read spectra",
+                       detail: "Line lists at any redshift, units and ±1σ, and what the file says; share a figure.", needsAccount: false),
         iOSWelcomeItem(id: "files", symbol: "folder", title: "Your files, on this device",
                        detail: "Open them from Files, Mail or AirDrop; keep them and share them.", needsAccount: false),
         iOSWelcomeItem(id: "samples", symbol: "sparkles", title: "Try it now",

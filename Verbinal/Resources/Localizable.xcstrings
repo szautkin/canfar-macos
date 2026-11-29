@@ -47,6 +47,26 @@
         }
       }
     },
+    "%@ is a photometry table: Spec shows spectra. Photometry opens in Spec Viewer on the Mac." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est une table de photométrie : Spec montre des spectres. La photométrie s’ouvre dans la Visionneuse Spec, sur le Mac."
+          }
+        }
+      }
+    },
+    "%@ is not a file Spec opens: a FITS file, or a CSV, ECSV or text table." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas un fichier que Spec ouvre : un fichier FITS, ou une table CSV, ECSV ou texte."
+          }
+        }
+      }
+    },
     "%lld projects" : {
       "localizations" : {
         "en" : {
@@ -110,6 +130,16 @@
         }
       }
     },
+    "A spectrum: it opens in Spec." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un spectre : il s'ouvre dans Spec."
+          }
+        }
+      }
+    },
     "A survey on CANFAR: from a query to candidates" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -117,6 +147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un relevé sur CANFAR : d’une requête aux candidats"
+          }
+        }
+      }
+    },
+    "About This Spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À propos de ce spectre"
           }
         }
       }
@@ -186,6 +226,16 @@
         }
       }
     },
+    "Close This Spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer ce spectre"
+          }
+        }
+      }
+    },
     "Define a sample from a VizieR catalogue, find which members have CADC archival data, and build a prioritized target list." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -193,6 +243,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Définir un échantillon à partir d’un catalogue VizieR, trouver les membres qui ont des données d’archive au CADC et construire une liste de cibles par priorité."
+          }
+        }
+      }
+    },
+    "Download and View the Spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger et voir le spectre"
           }
         }
       }
@@ -208,6 +268,16 @@
         }
       }
     },
+    "Figure of the View" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figure de la vue"
+          }
+        }
+      }
+    },
     "Find multi-epoch imaging of a field, build light curves, and search for variability." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -215,6 +285,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trouver des images d’un champ à plusieurs époques, construire des courbes de lumière et chercher la variabilité."
+          }
+        }
+      }
+    },
+    "FITS, Cube, Spec and the files on this device stay. Downloads are copies of files in your storage; kept files stay either way." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FITS, Cube, Spec et les fichiers de cet appareil restent. Les téléchargements sont des copies de fichiers de votre stockage ; les fichiers conservés restent dans tous les cas."
           }
         }
       }
@@ -241,6 +321,36 @@
         }
       }
     },
+    "Line lists at any redshift, units and ±1σ, and what the file says; share a figure." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des listes de raies à tout décalage vers le rouge, les unités et ±1σ, et ce que dit le fichier ; partagez une figure."
+          }
+        }
+      }
+    },
+    "No files Spec opens here." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun fichier que Spec ouvre ici."
+          }
+        }
+      }
+    },
+    "No Spectrum Open" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun spectre ouvert"
+          }
+        }
+      }
+    },
     "Observing-proposal due diligence (CFHT / Gemini call)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -248,6 +358,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérifications avant une demande de temps (appel CFHT / Gemini)"
+          }
+        }
+      }
+    },
+    "Only Files Spec Opens" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seulement les fichiers que Spec ouvre"
+          }
+        }
+      }
+    },
+    "Pinch to zoom, drag to move along it, double-tap to see it whole; touch and hold to read it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pincez pour zoomer, glissez pour le parcourir, touchez deux fois pour le voir en entier ; touchez longuement pour le lire."
+          }
+        }
+      }
+    },
+    "Read spectra" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire des spectres"
           }
         }
       }
@@ -305,6 +445,46 @@
         }
       }
     },
+    "Shows the ±1σ band from the file's uncertainty" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche la bande ±1σ issue de l’incertitude du fichier"
+          }
+        }
+      }
+    },
+    "Sign in with your CADC account for the Portal, Compute and your storage. FITS, Cube, Spec and the files on this device need no account." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous avec votre compte CADC pour le Portail, le Calcul et votre stockage. FITS, Cube, Spec et les fichiers de cet appareil ne demandent aucun compte."
+          }
+        }
+      }
+    },
+    "Smooths what the plot draws, to see a weak line through the noise" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lisse ce que le graphique dessine, pour voir une raie faible à travers le bruit"
+          }
+        }
+      }
+    },
+    "Spec" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spec"
+          }
+        }
+      }
+    },
     "Spectral-cube kinematics of a molecular cloud (JCMT)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -316,6 +496,16 @@
         }
       }
     },
+    "The spectra you open to review appear here: a FITS spectrum such as an _x1d, a one-dimensional image, or a CSV or ECSV table." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les spectres que vous ouvrez pour les examiner apparaissent ici : un spectre FITS comme un _x1d, une image à une dimension, ou une table CSV ou ECSV."
+          }
+        }
+      }
+    },
     "Variable-star time-series photometry (CFHT / NEOSSat)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -323,6 +513,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photométrie en séries temporelles d’étoiles variables (CFHT / NEOSSat)"
+          }
+        }
+      }
+    },
+    "View the Spectrum" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir le spectre"
           }
         }
       }
@@ -13715,16 +13915,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visionneuse FITS (2D)"
-          }
-        }
-      }
-    },
-    "FITS, Cube and the files on this device stay. Downloads are copies of files in your storage; kept files stay either way." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FITS, Cube et les fichiers de cet appareil restent. Les téléchargements sont des copies de fichiers de votre stockage ; les fichiers conservés restent dans tous les cas."
           }
         }
       }
@@ -30013,16 +30203,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connectez-vous pour l’utiliser"
-          }
-        }
-      }
-    },
-    "Sign in with your CADC account for the Portal, Compute and your storage. FITS, Cube and the files on this device need no account." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connectez-vous avec votre compte CADC pour le Portail, le Calcul et votre stockage. FITS, Cube et les fichiers de cet appareil ne demandent aucun compte."
           }
         }
       }

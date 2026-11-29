@@ -6,12 +6,12 @@
 
 import SwiftUI
 
-/// Verbinal on iPhone and iPad: four places — Portal, FITS, Cube, Compute
-/// (plan 47). A tab bar on iPhone, a sidebar on iPad; one selection on
-/// `AppState`, so navigation can drive either. Everything else is in the
-/// menu, behind the button with the person's initials (plan 48). Signed in or
-/// out (plan 49): FITS, Cube and the files on the device need no account;
-/// Portal and Compute are locked until the person signs in.
+/// Verbinal on iPhone and iPad: five places — Portal, FITS, Cube, Spec,
+/// Compute (plans 47, 90). A tab bar on iPhone, a sidebar on iPad; one
+/// selection on `AppState`, so navigation can drive either. Everything else is
+/// in the menu, behind the button with the person's initials (plan 48). Signed
+/// in or out (plan 49): FITS, Cube, Spec and the files on the device need no
+/// account; Portal and Compute are locked until the person signs in.
 struct iOSShell: View {
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -41,6 +41,8 @@ struct iOSShell: View {
     @State private var fitsViewerShown = false
     /// Cube shows its viewer (a cube is open), not the file's page.
     @State private var cubeViewerShown = false
+    /// A file from storage on its way down, to open in Spec once here (plan 90).
+    @State private var specDownload: FileInspection?
 
     private var sessionFacts: [PortalAttention.SessionFacts] {
         (account?.sessions.sessions ?? []).map(\.attentionFacts)
@@ -73,7 +75,7 @@ struct iOSShell: View {
                          onSignOut: signOut)
         }
         .sheet(item: $openingFor, onDismiss: presentNextSheet) { place in
-            iOSOpenSheet(recents: recents, files: library.store,
+            iOSOpenSheet(recents: recents, files: library.store, opening: place == .spec ? .spectra : .fits,
                          onSignIn: { nextSheet = .login; openingFor = nil }) { file in open(file, in: place) }
         }
         // A file another app sent ("Open in Verbinal"): it opens in FITS.
@@ -92,6 +94,13 @@ struct iOSShell: View {
         })
         .environment(\.iOSViewImage, { url in viewImage(url) })
         .environment(\.iOSViewCube, { url in viewCube(url) })
+        .environment(\.iOSViewSpectrum, { url in viewSpectrum(url) })
+        // A file from storage, down: it opens in Spec.
+        .onChange(of: specDownload?.local.value) { _, url in
+            guard let url else { return }
+            specDownload = nil
+            viewSpectrum(url)
+        }
         // A reminder per running session, moved whenever the sessions change;
         // signed out, there are none.
         .onChange(of: account?.sessions.sessions ?? []) { _, _ in rescheduleReminders() }
@@ -106,21 +115,29 @@ struct iOSShell: View {
         }
     }
 
-    /// Opens `file` in a place, header first, and shows that place.
+    /// Opens `file` in a place, header first, and shows that place. Spec, and
+    /// a table from anywhere, opens it in Spec (plan 90).
     private func open(_ file: FileRef, in place: AppState.iOSDashboardTab) {
+        if place == .spec || iOSSpecFiles.isTable(name: file.name) {
+            openSpectrum(file)
+            return
+        }
         let inspection = FileInspection(
             file: file, storage: VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints),
             username: appState.username, files: library.store)
         if place == .cube { openedCube = inspection } else { openedFITS = inspection }
         appState.iOSDashboardTab = place == .cube ? .cube : .fits
-        // On this device already: straight to the image or the cube, whichever
-        // it is; from storage, its page first.
+        // On this device already: straight to the image, the cube or the
+        // spectrum, whichever it is; from storage, its page first.
         if let local = inspection.local.value {
             Task {
-                if await AppState.fitsIsCube(local) {
+                switch await AppState.fitsContent(local) {
+                case .cube:
                     openedCube = inspection
                     viewCube(local)
-                } else {
+                case .spectrum:
+                    viewSpectrum(local)
+                default:
                     openedFITS = inspection
                     viewImage(local)
                 }
@@ -145,6 +162,43 @@ struct iOSShell: View {
             Task { await host.tabs[index].open(url: url) }
         } else {
             Task { _ = await host.openNewTab(url: url) }
+        }
+    }
+
+    /// Opens `file` in Spec: at once when it is on this device; from storage,
+    /// once it has come down, the download on show with Cancel.
+    private func openSpectrum(_ file: FileRef) {
+        appState.iOSDashboardTab = .spec
+        specDownload?.cancelDownload()
+        let inspection = FileInspection(
+            file: file, storage: VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints),
+            username: appState.username, files: library.store)
+        if let local = inspection.local.value {
+            specDownload = nil
+            viewSpectrum(local)
+        } else {
+            specDownload = inspection
+            inspection.download()
+        }
+    }
+
+    /// Shows a local file in Spec. One that holds an image, not a spectrum,
+    /// goes to FITS; photometry is the Mac's (plan 90 D2).
+    private func viewSpectrum(_ url: URL) {
+        appState.iOSDashboardTab = .spec
+        let model = appState.specViewer
+        Task {
+            switch await model.openItem(url) {
+            case .image(let image)?:
+                model.close(image.id)
+                viewImage(url)
+            case .photometry(let table)?:
+                model.close(table.id)
+                model.document.send(.begin)
+                model.document.send(.failed(Problem(.refused, String(localized: "\(url.lastPathComponent) is a photometry table: Spec shows spectra. Photometry opens in Spec Viewer on the Mac."), retry: false)))
+            default:
+                break
+            }
         }
     }
 
@@ -279,6 +333,13 @@ struct iOSShell: View {
                 opened(openedCube, place: .cube, empty: "No Cube Open", icon: "cube",
                        description: "The data cubes you open to review appear here.")
             }
+        case .spec:
+            iOSSpecViewer(model: appState.specViewer, download: specDownload,
+                          onOpen: { openingFor = .spec },
+                          onCancelDownload: {
+                              specDownload?.cancelDownload()
+                              specDownload = nil
+                          })
         case .compute:
             if let computeHistory {
                 iOSComputeView(model: appState.remoteComputeModel, history: computeHistory)
@@ -398,6 +459,12 @@ extension iOSShell {
             if inspection.file.isRemote { inspection.forgetLocal() } else { closePage(place) }
         }
 
+        // Spec's spectra of those files close; one from storage can be opened again.
+        let spec = appState.specViewer
+        for source in spec.sources where isGone(source.url) {
+            spec.close(source.id)
+        }
+
         // A device file that goes leaves Recent too; a storage file stays there.
         for file in recents.items where isGone(file.deviceURL()) {
             recents.remove(file)
@@ -420,6 +487,11 @@ private struct iOSViewCubeKey: EnvironmentKey {
     static let defaultValue: @MainActor (URL) -> Void = { _ in }
 }
 
+/// Shows a local spectrum in Spec, from a file's page (plan 90).
+private struct iOSViewSpectrumKey: EnvironmentKey {
+    static let defaultValue: @MainActor (URL) -> Void = { _ in }
+}
+
 extension EnvironmentValues {
     var iOSOpenFile: @MainActor (FileRef) -> Void {
         get { self[iOSOpenFileKey.self] }
@@ -435,6 +507,11 @@ extension EnvironmentValues {
         get { self[iOSViewCubeKey.self] }
         set { self[iOSViewCubeKey.self] = newValue }
     }
+
+    var iOSViewSpectrum: @MainActor (URL) -> Void {
+        get { self[iOSViewSpectrumKey.self] }
+        set { self[iOSViewSpectrumKey.self] = newValue }
+    }
 }
 
 extension AppState.iOSDashboardTab {
@@ -443,6 +520,7 @@ extension AppState.iOSDashboardTab {
         case .portal: return "Portal"
         case .fits: return "FITS"
         case .cube: return "Cube"
+        case .spec: return "Spec"
         case .compute: return "Compute"
         }
     }
@@ -452,6 +530,7 @@ extension AppState.iOSDashboardTab {
         case .portal: return "rectangle.stack"
         case .fits: return "photo"
         case .cube: return "cube"
+        case .spec: return "chart.xyaxis.line"
         case .compute: return "terminal"
         }
     }

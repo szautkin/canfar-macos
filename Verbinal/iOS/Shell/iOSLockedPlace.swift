@@ -56,12 +56,12 @@ struct iOSLockedPlace: View {
 }
 
 extension AppState.iOSDashboardTab {
-    /// Portal and Compute are the person's CANFAR account; FITS and Cube
-    /// read files on the device and need none.
+    /// Portal and Compute are the person's CANFAR account; FITS, Cube and
+    /// Spec read files on the device and need none.
     var needsAccount: Bool {
         switch self {
         case .portal, .compute: return true
-        case .fits, .cube: return false
+        case .fits, .cube, .spec: return false
         }
     }
 
@@ -70,7 +70,7 @@ extension AppState.iOSDashboardTab {
         switch self {
         case .portal: return "Your CANFAR Sessions"
         case .compute: return "Your Compute Session"
-        case .fits, .cube: return ""
+        case .fits, .cube, .spec: return ""
         }
     }
 
@@ -78,7 +78,7 @@ extension AppState.iOSDashboardTab {
         switch self {
         case .portal: return "Sign in with your CADC account to see and launch your sessions, follow the platform's load, and check your storage."
         case .compute: return "Sign in with your CADC account to run code on CANFAR and read its results."
-        case .fits, .cube: return ""
+        case .fits, .cube, .spec: return ""
         }
     }
 

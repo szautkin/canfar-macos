@@ -6,6 +6,32 @@ in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased for iPhone and iPad]
+
+Spec, Spec Viewer's spectra on iPhone and iPad: a fifth place, for everyone,
+no account needed (see `docs/plans/90-spec-viewer-on-ios.md`). It reviews;
+the Mac measures. Version 1.4.3 (20), as on the Mac.
+
+### Added
+- **Spec**, after Cube in the tab bar and the iPad sidebar. It opens what Spec Viewer reads: HST and JWST
+  extracted spectra, SDSS, CFHT ESPaDOnS and SPIRou, JCMT spectra, one-dimensional images, and CSV, ECSV or
+  text tables, gzip-compressed too. Read by the same code as on the Mac.
+  - The plot by touch: pinch to zoom, drag to move along the spectrum, double-tap to see it whole, and touch
+    and hold to read the wavelength, flux and σ under your finger. The overview strip under it.
+  - The spectral and flux units, a velocity axis for radio spectra, ±1σ, smoothing for the eye, and the line
+    lists at any redshift.
+  - The spectra open, one shown: choose another, or close them.
+  - **About This Spectrum**: what was read from the file, what it did not say and was taken, and the facts you
+    give it (air or vacuum, the frame).
+  - **Share**: a figure of the view, on the plate the Mac's figures have, or the file itself.
+- **Opening a spectrum.** Spec's Open sheet lists the files it reads: Recent, your storage (a file there
+  downloads first, with Cancel) and Files. A table opens in Spec from anywhere. A FITS file's page offers
+  **View the Spectrum** when its headers show one, and a spectrum on this device opens in Spec at once.
+- The welcome card has a row for Spec.
+
+### Not on iPhone and iPad
+- Marks made on a spectrum, projects, Remote Analysis, and photometry tables: they stay on the Mac.
+
 ## [1.4.3] - 2026-11-29
 
 Verbinal opens your spectra, and measures them on CANFAR: **Spec Viewer**, a

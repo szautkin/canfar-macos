@@ -32,6 +32,15 @@ extension Color {
         #endif
     }
 
+    /// The window's own background: what a readout box over a plot is filled with.
+    static var windowBackground: Color {
+        #if os(macOS)
+        Color(nsColor: .windowBackgroundColor)
+        #else
+        Color(uiColor: .systemBackground)
+        #endif
+    }
+
     static var textFieldBackground: Color {
         #if os(macOS)
         Color(nsColor: .textBackgroundColor)

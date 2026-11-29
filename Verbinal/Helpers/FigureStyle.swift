@@ -6,6 +6,7 @@
 
 #if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 
 /// A figure's look, the same for every viewer's export (plan 56 part C —
@@ -159,6 +160,8 @@ struct FigureStyleControls: View {
     }
 }
 
+// The style is iOS's too, for a shared figure (plan 90); the sheets that save one are the Mac's.
+#if os(macOS)
 /// A figure as it will be saved, over a checkerboard where its background
 /// is transparent, so what shows through is seen.
 struct FigurePreview: View {

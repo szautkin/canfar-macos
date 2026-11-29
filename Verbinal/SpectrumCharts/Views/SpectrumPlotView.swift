@@ -4,7 +4,9 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import VerbinalKit
 
@@ -45,6 +47,11 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
     /// Drawn over the spectrum: a result on show (plan 59 2.7).
     var overlay: SpecPlotOverlay?
     @State private var pointer = SpecPlotPointer()
+    #if os(iOS)
+    /// A pinch's and a drag's last step: each change is applied as the step from it.
+    @State private var lastMagnification: CGFloat = 1
+    @State private var lastTranslation: CGFloat = 0
+    #endif
 
     var body: some View {
         GeometryReader { geometry in
@@ -70,6 +77,7 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
 
     private var named: String { data.spectrum.observation.object ?? title }
 
+    #if os(macOS)
     /// The plot's menu at `point` (the data area's own): a listed line under
     /// the pointer kept as a mark of the person's, a line mark here, and the
     /// mark under the pointer removed.
@@ -142,6 +150,46 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
                         },
                         disarm: { pointer.dragging = nil }))
     }
+
+    #else
+    /// The plot by touch (plan 90): pinch to zoom around the pinch, drag to
+    /// move along the spectrum, double-tap to see it whole, and touch and
+    /// hold to read what is under the finger, as long as it stays down.
+    private func capture(_ frame: SpecPlotFrame, lines: SpecLineOverlay) -> some View {
+        let width = Double(max(frame.plot.width, 1))
+        func value(_ point: CGPoint) -> Double { frame.x(atColumn: point.x) }
+        func read(_ point: CGPoint) {
+            let x = min(max(point.x, 0), frame.plot.width), y = min(max(point.y, 0), frame.plot.height)
+            pointer.location = CGPoint(x: x + frame.plot.minX, y: y + frame.plot.minY)
+        }
+        let pan = DragGesture(minimumDistance: 8)
+            .onChanged { change in
+                let step = change.translation.width - lastTranslation
+                lastTranslation = change.translation.width
+                model.pan(by: -Double(step) / width)
+            }
+            .onEnded { _ in lastTranslation = 0 }
+        let pinch = MagnifyGesture()
+            .onChanged { change in
+                let step = lastMagnification / max(change.magnification, 0.01)
+                lastMagnification = change.magnification
+                model.zoom(by: Double(step), around: value(change.startLocation))
+            }
+            .onEnded { _ in lastMagnification = 1 }
+        let hold = LongPressGesture(minimumDuration: 0.3)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { change in
+                if case .second(true, let drag?) = change { read(drag.location) }
+            }
+            .onEnded { _ in pointer.location = nil }
+        return Color.clear
+            .contentShape(Rectangle())
+            .gesture(pan)
+            .simultaneousGesture(pinch)
+            .highPriorityGesture(hold)
+            .onTapGesture(count: 2) { model.fit() }
+    }
+    #endif
 }
 
 /// The data: grid, axes, the ±1σ band, the flux, the selected band. Drawn
@@ -492,7 +540,7 @@ private struct SpectrumCursorLayer: View {
             let resolved = context.resolve(text)
             let size = resolved.measure(in: CGSize(width: 600, height: 40))
             let box = CGRect(x: frame.plot.minX + 6, y: frame.plot.minY + 6, width: size.width + 12, height: size.height + 6)
-            context.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.88)))
+            context.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(Color.windowBackground.opacity(0.88)))
             context.draw(resolved, at: CGPoint(x: box.minX + 6, y: box.midY), anchor: .leading)
         }
     }

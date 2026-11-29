@@ -8,7 +8,7 @@ import SwiftUI
 
 /// The app's menu, behind the button with the person's initials (plan 48,
 /// D1): who is signed in, then the files — on this device and in storage —
-/// the settings, help, and Sign Out. The four places keep the tab bar.
+/// the settings, help, and Sign Out. The five places keep the tab bar.
 /// Signed out (plan 49), Sign In comes first and what needs the account is
 /// locked.
 struct iOSMenuSheet: View {
@@ -77,7 +77,7 @@ struct iOSMenuSheet: View {
                            role: .destructive) { onSignOut(true) }
                 }
             } message: {
-                Text("FITS, Cube and the files on this device stay. Downloads are copies of files in your storage; kept files stay either way.")
+                Text("FITS, Cube, Spec and the files on this device stay. Downloads are copies of files in your storage; kept files stay either way.")
             }
             .task { await library.reload() }
         }
@@ -228,7 +228,7 @@ struct iOSMenuSheet: View {
     private func footer(_ section: iOSMenuEntry.Section) -> some View {
         switch section {
         case .account where !signedIn:
-            Text("Sign in with your CADC account for the Portal, Compute and your storage. FITS, Cube and the files on this device need no account.")
+            Text("Sign in with your CADC account for the Portal, Compute and your storage. FITS, Cube, Spec and the files on this device need no account.")
         case .settings where signedIn:
             if reminders.isDenied {
                 Text("Notifications are off for Verbinal. Turn them on in Settings ▸ Notifications.")

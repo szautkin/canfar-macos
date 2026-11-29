@@ -8,13 +8,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A folder of the person's storage: its folders, then its files newest
-/// first; FITS files only unless they ask for all. Open picks from it; Your
-/// Storage (plan 48 F2) manages it — the same list, with more actions.
+/// first; the files the place opens only (FITS, or Spec's), unless they ask
+/// for all. Open picks from it; Your Storage (plan 48 F2) manages it — the
+/// same list, with more actions.
 struct iOSStorageFolderView: View {
     @Environment(AppState.self) private var appState
 
     let path: String
     let title: String
+    /// Which files it lists, unless the person asks for all (plan 90).
+    var opening: iOSOpening = .fits
     var onOpen: (FileRef) -> Void
     /// Your Storage's actions; nil when the list is for picking.
     var manage: StorageActions?
@@ -39,12 +42,21 @@ struct iOSStorageFolderView: View {
 
     private var nodes: [VOSpaceNode] { listing.value ?? [] }
 
+    /// What an empty listing says: none of the files the place opens, or nothing at all.
+    private var noFiles: LocalizedStringKey {
+        guard fitsOnly else { return "Nothing here." }
+        return opening == .fits ? "No FITS files here." : "No files Spec opens here."
+    }
+
+    /// The filter: the files the place opens only.
+    private var onlyTheirs: LocalizedStringKey { opening == .fits ? "FITS Files Only" : "Only Files Spec Opens" }
+
     private var folders: [VOSpaceNode] {
         nodes.filter(\.isContainer).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var files: [VOSpaceNode] {
-        nodes.filter { !$0.isContainer && (!fitsOnly || $0.isFITS) }
+        nodes.filter { !$0.isContainer && (!fitsOnly || opening.opens(name: $0.name)) }
             .sorted { ($0.lastModified ?? .distantPast) > ($1.lastModified ?? .distantPast) }
     }
 
@@ -57,7 +69,7 @@ struct iOSStorageFolderView: View {
             uploadsSection
             ForEach(folders) { folder in
                 let link = NavigationLink {
-                    iOSStorageFolderView(path: folder.path, title: folder.name, onOpen: onOpen, manage: manage)
+                    iOSStorageFolderView(path: folder.path, title: folder.name, opening: opening, onOpen: onOpen, manage: manage)
                 } label: {
                     Label(folder.name, systemImage: "folder")
                 }
@@ -77,7 +89,7 @@ struct iOSStorageFolderView: View {
                 }
             }
             if case .ready = listing, folders.isEmpty, files.isEmpty {
-                Text(fitsOnly ? "No FITS files here." : "Nothing here.").foregroundStyle(.secondary)
+                Text(noFiles).foregroundStyle(.secondary)
             }
         }
         .overlay { if listing.isLoadingFirst { ProgressView() } }
@@ -220,7 +232,7 @@ struct iOSStorageFolderView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Toggle("FITS Files Only", isOn: $fitsOnly)
+                Toggle(onlyTheirs, isOn: $fitsOnly)
             } label: {
                 Label("Show", systemImage: "line.3.horizontal.decrease.circle")
             }

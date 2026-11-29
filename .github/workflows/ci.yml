@@ -84,7 +84,11 @@ jobs:
                    FITSSpectrumTests LinearCutTests RiceFixtureTests TileCompressionHeaderTests \
                    SIPDistortionTests ColormapTests CubeAccuracyTests CubeModelTests \
                    SexagesimalTests SimpleXMLParserTests KeychainStorageGenericTests \
-                   RequestLedgerTests DiskPersistenceTests ChangeLogTests RangeReadTests; do
+                   RequestLedgerTests DiskPersistenceTests ChangeLogTests RangeReadTests \
+                   FITSContentTests GzipTests LineListTests FluxUnitTests ProductSpectrumTests \
+                   SeparateImagesAndCubeReaderTests SpectralUnitTests SourceFactsTests \
+                   SpectrumShapesNotReadTests SpectrumBinningTests SpectrumSmoothingTests \
+                   SpectrumReaderTests SpectrumTableTests VelocityAxisTests; do
             only="$only -only-testing:VerbinalKitTests/$t"
           done
           xcodebuild test \
