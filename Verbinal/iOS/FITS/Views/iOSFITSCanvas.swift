@@ -61,6 +61,9 @@ struct iOSFITSCanvas: View {
                         .padding()
                 }
             }
+            // A zoomed image stays in its canvas: unclipped, it was drawn up under the
+            // navigation bar, over the file's name (iPad mini, 2026-11-29).
+            .clipped()
             .overlay {
                 iOSCanvasTouchLayer(
                     onTap: { withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() } },

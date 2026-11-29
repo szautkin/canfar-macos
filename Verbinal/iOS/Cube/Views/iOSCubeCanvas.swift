@@ -55,6 +55,8 @@ struct iOSCubeSliceCanvas: View {
                     Label(problem.message, systemImage: "exclamationmark.triangle").foregroundStyle(.white).padding()
                 }
             }
+            // A zoomed slice stays in its canvas, as the FITS image does (2026-11-29).
+            .clipped()
             .overlay {
                 iOSCanvasTouchLayer(
                     onTap: { withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() } },
