@@ -52,11 +52,14 @@ final class SpectrumSmoothingTests: XCTestCase {
     /// scatter measured on noise.
     func testTheNoiseLeftIsTheSigmaSaid() throws {
         let draws = noise(40000, seed: 2026_11_14)
+        // A Gaussian of σk channels: Σw² → 1/(2√π σk). In parts: Swift 6.1 (CI's Xcode 16.4) cannot
+        // type-check it inside the list.
+        let fwhmPerSigma: Double = 2 * (2 * log(2.0)).squareRoot()
+        let gaussianSumOfSquares: Double = 2 * Double.pi.squareRoot() * 10 / fwhmPerSigma
         let cases: [(SpectrumSmoothing, Double)] = [
             (.boxcar(3), 1 / 3.0.squareRoot()), (.boxcar(5), 1 / 5.0.squareRoot()), (.boxcar(9), 1.0 / 3),
             (.hanning, (3.0 / 8).squareRoot()),
-            // A Gaussian of σk channels: Σw² → 1/(2√π σk).
-            (.gaussian(fwhm: 10), 1 / (2 * Double.pi.squareRoot() * 10 / (2 * (2 * log(2.0)).squareRoot())).squareRoot()),
+            (.gaussian(fwhm: 10), 1 / gaussianSumOfSquares.squareRoot()),
         ]
         for (smoothing, expected) in cases {
             let smoothed = try spectrum(draws, sigma: Array(repeating: 1, count: draws.count)).smoothed(smoothing).segments[0]

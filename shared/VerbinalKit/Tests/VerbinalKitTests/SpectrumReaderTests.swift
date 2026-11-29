@@ -274,14 +274,21 @@ final class SpectrumReaderConformanceTests: XCTestCase {
         for url in urls {
             // As the viewers read it: a gzip uncompressed (QA 76 V2).
             let choices = SpectrumFile.read(data: try Gzip.mapped(url), url: url)
-            print("[real] \(url.lastPathComponent): " + (choices.isEmpty ? "no spectrum" : choices.map { c in
+            // In parts: Swift 6.1 (CI's Xcode 16.4) cannot type-check it as one expression.
+            let lines: [String] = choices.map { c -> String in
                 let s = c.spectrum
                 let range = s.spectralRange.map { String(format: "%.4g–%.4g", $0.lowerBound, $0.upperBound) } ?? "?"
-                return "\(c.name) [\(s.provenance.reader)] \(s.pointCount) pts in \(s.segments.count) segs, \(range) \(s.spectralUnit.label), "
-                    + "flux \(s.fluxUnit.label) (\(s.fluxUnit.kind.rawValue)), \(s.medium.rawValue)"
-                    + (s.observation.frameCorrection.map { ", \($0.frame) \(($0.velocity ?? .nan) / 1000) km/s applied" } ?? "")
-                    + (s.provenance.assumptions.isEmpty ? "" : "; assumed: " + s.provenance.assumptions.joined(separator: "; "))
-            }.joined(separator: " | ")))
+                var line = "\(c.name) [\(s.provenance.reader)] \(s.pointCount) pts in \(s.segments.count) segs, \(range) \(s.spectralUnit.label), "
+                line += "flux \(s.fluxUnit.label) (\(s.fluxUnit.kind.rawValue)), \(s.medium.rawValue)"
+                if let correction = s.observation.frameCorrection {
+                    line += ", \(correction.frame) \((correction.velocity ?? .nan) / 1000) km/s applied"
+                }
+                if !s.provenance.assumptions.isEmpty {
+                    line += "; assumed: " + s.provenance.assumptions.joined(separator: "; ")
+                }
+                return line
+            }
+            print("[real] \(url.lastPathComponent): " + (choices.isEmpty ? "no spectrum" : lines.joined(separator: " | ")))
         }
     }
 }
