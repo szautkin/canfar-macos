@@ -133,6 +133,13 @@ iPhone and iPad stay at 1.4.1.
 - And many more, from QA 76 to QA 84: see `docs/plans/74-qa-full-app.md` and `docs/plans/84-qa-83-fixes.md`
   to `docs/plans/86-qa-84-fixes.md`.
 
+### Known issues
+- Tests on macOS 15, run after the store published 1.4.3, find at the least window width (720
+  points): Research's detail pane past the window's edge, Search's Science and Calibration pop-up
+  cut, Spec Viewer's and Remote Analysis's small controls under 20 points tall, and a sheet's
+  picture for an assistant (`capture_view`) not the sheet. To be fixed in a coming release
+  (`docs/plans/89-macos-15-layout.md`).
+
 ## [1.4.2] - 2026-10-31
 
 Verbinal follows CADC's services where its registry says they are, live;

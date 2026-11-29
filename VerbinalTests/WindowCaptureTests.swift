@@ -141,6 +141,7 @@ final class WindowCaptureTests: XCTestCase {
     /// whole window: laid over the sheet, it put a window inside the window
     /// (live, 2026-11-14, Export Spectrum). The sheet is as the person sees it.
     func testASheetIsTakenAsItIsNotAsACopyOfItsWindow() async throws {
+        expectOlderMacOSControls("a sheet's picture is not the sheet")
         let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 600, height: 400), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

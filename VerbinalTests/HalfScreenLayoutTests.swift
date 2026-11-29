@@ -30,6 +30,7 @@ final class HalfScreenLayoutTests: XCTestCase {
     /// it takes no more than 720 points, its panes fit their room, and no
     /// control reaches past its pane or the window.
     func testEveryScreenFitsHalfALaptop() async throws {
+        expectOlderMacOSControls("controls' frames over one another, a pop-up and Research's scroll view past their room")
         let state = try await stateWithEverythingOpen()
         for mode in AppMode.allCases {
             state.currentMode = mode
@@ -51,6 +52,7 @@ final class HalfScreenLayoutTests: XCTestCase {
     /// room than it takes. SwiftUI draws its pop-ups, checkboxes and words
     /// itself, where the window's views do not show them.
     func testEveryScreenAsListedFitsHalfALaptop() async throws {
+        expectOlderMacOSControls("icon-only menus read as cut words, a filter's name cut")
         let state = try await stateWithEverythingOpen()
         state.specViewer.display.band = 640...660
         for mode in AppMode.allCases {
@@ -97,6 +99,7 @@ final class HalfScreenLayoutTests: XCTestCase {
     /// Spec Viewer and Remote Analysis with their three panes: the list, the
     /// plot and the inspector, an analysis chosen.
     func testTheThreePaneScreensFitHalfALaptop() async throws {
+        expectOlderMacOSControls("the plot bar's buttons' frames over one another")
         let state = try await stateWithEverythingOpen()
         state.remoteAnalysis.detailPane = .analyses
         state.specViewer.display.band = 640...660

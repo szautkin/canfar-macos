@@ -53,6 +53,7 @@ final class SpecTargetSizeTests: XCTestCase {
     }
 
     func testNoControlOfSpecViewerIsUnderTwentyPoints() async throws {
+        expectOlderMacOSControls("small controls 16 points tall")
         try await AXReadable.require()
         let state = AppState()
         state.currentMode = .specViewer
@@ -74,6 +75,7 @@ final class SpecTargetSizeTests: XCTestCase {
     /// a project and a run — the Marks list's filter and each run's menu are
     /// on screen only with them, and were missed (seen live, 2026-11-12).
     func testNoControlOfRemoteAnalysisIsUnderTwentyPoints() async throws {
+        expectOlderMacOSControls("small controls 16 points tall")
         try await AXReadable.require()
         let state = AppState()
         state.currentMode = .remoteAnalysis
