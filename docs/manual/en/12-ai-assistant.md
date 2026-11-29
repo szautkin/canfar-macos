@@ -259,7 +259,7 @@ never their arguments), and **Activity History** keeps a short summary of each c
 
 ## What an assistant can and cannot do
 
-An assistant has about two hundred tools: everything you can do on every screen in this manual. It
+An assistant has nearly 280 tools: everything you can do on every screen in this manual. It
 can see the window as you do, read what each control is, and point at it. Each chapter ends with what
 an assistant can do on that screen.
 

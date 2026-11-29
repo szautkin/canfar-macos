@@ -5,9 +5,9 @@ using Verbinal has asked to connect to it. It is not about working on Verbinal's
 `CONTRIBUTING.md` for that).
 
 Verbinal is a Mac app for the Canadian Astronomy Data Centre and the CANFAR science platform: archive
-search, FITS image and data-cube viewers, VOSpace storage, platform sessions and batch jobs, and Remote
-Compute. Everything a person can do in it, an agent can do too: about two hundred tools, over the Model
-Context Protocol (MCP).
+search, FITS image, data-cube and spectrum viewers, VOSpace storage, platform sessions and batch jobs,
+Remote Compute and Remote Analysis. Everything a person can do in it, an agent can do too: nearly 280
+tools, over the Model Context Protocol (MCP).
 
 ## How it connects
 

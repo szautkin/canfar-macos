@@ -1,6 +1,6 @@
 # Verbinal for macOS
 
-A native macOS desktop companion for the [CANFAR Science Portal](https://www.canfar.net/), built with SwiftUI and XcodeGen
+A native macOS companion for the [CANFAR Science Platform](https://www.canfar.net/), built with SwiftUI and XcodeGen
 — and, since 1.4.1, on iPhone and iPad too.
 
 Project home: **[verbinal.com](https://verbinal.com)**
@@ -37,14 +37,14 @@ screen, setting and shortcut of Verbinal 1.4.
   account, from the app or through your AI assistant. Every run and its output are kept,
   and a run survives signing out and quitting the app.
 - **CADC archive search** — build queries against the CADC TAP service (with a radius for
-  cone searches and VizieR beside CADC), review results in a sortable, filterable table,
+  cone searches, and VizieR beside CADC, from CDS or its mirrors in the order you set), review results in a sortable, filterable table,
   switch units (RA/Dec HMS·DMS, 14-unit spectral conversion), and open rich CAOM2
   observation detail — with an ADQL editor that checks your query as you type. Every row
   of a query of products has its publisher ID, so previews, details and downloads work for
   your own ADQL too.
 - **Research assistant** — a workspace that tracks your observations, with or without
   their files: download whole observations, choose individual files, or cut out just the
-  region you need. Keep each file on this Mac, in your CANFAR storage, or both, and move
+  region you need. Every file of an observation is kept, and opens in the viewer it is for. Keep each file on this Mac, in your CANFAR storage, or both, and move
   it with **Move To…**. Full-text search over notes and tags, and bundle export.
 - **VOSpace storage** — a native file browser to browse, upload, organise, share and
   manage your VOSpace files, with quota and usage at a glance and a warning when a
@@ -54,19 +54,30 @@ screen, setting and shortcut of Verbinal 1.4.
   assistants and more, the same on every Mac you sign in on. Changes are kept by
   revision, never by a clock, and a conflict waits for you to choose.
 - **FITS viewer** — hardware-accelerated, Metal-based rendering with pan/zoom, scaling
-  modes, WCS-aware pixel readout, and full zenithal projections (TAN/SIN/STG/ZEA).
+  modes, WCS-aware pixel readout, and full zenithal projections (TAN/SIN/STG/ZEA). Compressed
+  files open too (fpack, and gzip since 1.4.3).
   Marks on your images kept with the file and exported to DS9, plotted spectra (such as
   HST x1d), and figures of the whole image or a region.
 - **Cube Viewer** — explore FITS spectral cubes in 3D: a GPU ray-marched volume mode and
   a quantitative slice mode with WCS sky coordinates, spectral readout, and click-to-probe
-  spectra — plus publication-quality figure export to PNG/PDF.
+  spectra — plus publication-quality figure export to PNG/PDF. A pixel's spectrum, or a
+  region's, goes to Spec Viewer.
+- **Spec Viewer** (new in 1.4.3) — 1D spectra from HST and JWST, SDSS, CFHT ESPaDOnS and
+  SPIRou, JCMT and your own CSV or ECSV tables, no account needed: every point at every zoom,
+  any spectral or flux unit, a velocity axis for radio spectra, line lists at any redshift,
+  marks, and figures as the plot shows them. It says what it read from each file, and asks
+  for what the file leaves out.
+- **Remote Analysis** (new in 1.4.3) — measure spectra on CANFAR, in your own session: Fit
+  line profile, Line moments, Normalize continuum, Baseline, Stack epochs, Radial velocity
+  and Template redshift, each value with its σ and what may be wrong with it said first.
+  Every run is kept in a project in your CANFAR storage, with the Python that reproduces it.
 - **Workflows** — step-by-step research protocols (imaging, photometry, spectroscopy,
   cube kinematics, proposal preparation) as checklists you can copy, edit and track.
 - **Image content discovery** — find which CANFAR container image carries the Python,
   R, system, and OS-level packages your workflow needs, before you launch.
 - **AI assistant integration (MCP)** — a built-in Model Context Protocol server lets
   Claude Desktop, Claude Code and any other MCP client work in the app with you, through
-  about two hundred tools — on your terms:
+  nearly 280 tools — on your terms:
   - you allow each assistant session, and can give it instructions it must follow;
   - you choose, kind by kind, what an assistant may do without asking — deletes wait for
     you by default, and every change says why;
@@ -81,8 +92,9 @@ screen, setting and shortcut of Verbinal 1.4.
   for you, [AGENTS.md](AGENTS.md) shows how to connect any client, and
   [docs/MCP-Setup.md](docs/MCP-Setup.md) covers how it works inside.
 - **Privacy first** — no analytics or telemetry; credentials live in the macOS Keychain;
-  all traffic goes directly to CANFAR/CADC over HTTPS, to each service where CADC's
-  registry says it is (followed live, so a service that moves keeps working).
+  traffic goes directly to CANFAR/CADC over HTTPS, to each service where CADC's
+  registry says it is (followed live, so a service that moves keeps working) — and to
+  VizieR, Sesame and other archives only when you use them.
 - **Localized and accessible** — full English and French interfaces, with VoiceOver
   support.
 
@@ -201,14 +213,17 @@ VerbinalTests/        # Unit tests for parsing and other pure logic
 
 ## API Endpoints
 
-All communication is with CANFAR services over HTTPS. No telemetry, analytics, or third-party calls are present.
+Every request goes over HTTPS. CADC and CANFAR services are called where CADC's registry says they
+are; these are the usual addresses. No telemetry or analytics.
 
 | Service | Base URL | Purpose |
 |---------|----------|---------|
-| Auth | `ws-cadc.canfar.net/ac` | Login, token validation |
-| User info | `ws-uv.canfar.net/ac` | User profile retrieval |
-| Sessions | `ws-uv.canfar.net/skaha/v1` | Session CRUD, images, context, stats |
-| Storage | `ws-uv.canfar.net/arc` | VOSpace quota |
+| Registry | `cadc-west-01.canfar.net/reg` | Where each service is |
+| Auth and user info | `cadc-west-01.canfar.net/ac` | Login, token validation, user profile |
+| Sessions | `ws-uv.canfar.net/skaha` | Session CRUD, images, context, stats |
+| Storage | `ws-uv.canfar.net/arc` | VOSpace files and quota |
+| Catalogues | CDS, CfA, IDIA (Settings ▸ Endpoints ▸ Catalogues) | VizieR and Sesame, when you use them |
+| Other archives | for example sdss.org, MAST | A file a CADC collection keeps there, when you download it |
 
 ## License
 
@@ -218,7 +233,8 @@ Copyright (C) 2025-2026 Serhii Zautkin
 
 ## Privacy
 
-See [PRIVACY.md](PRIVACY.md). In short: no data collection, no telemetry, and no third-party services. Data stays on your machine or goes directly to CANFAR.
+See [PRIVACY.md](PRIVACY.md). In short: no data collection and no telemetry. Data stays on your Mac, or goes over
+HTTPS to CADC and CANFAR — and to VizieR, Sesame and other archives only when you use them.
 
 ## Related projects
 

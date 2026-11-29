@@ -283,7 +283,7 @@ chaque modification, avec **Effacer**.
 
 ## Ce qu’un assistant peut faire, et ce qu’il ne peut pas faire
 
-Un assistant dispose d’environ deux cents outils : tout ce que vous pouvez faire sur chaque écran de ce
+Un assistant dispose de près de 280 outils : tout ce que vous pouvez faire sur chaque écran de ce
 manuel. Il voit la fenêtre comme vous, lit ce qu’est chaque contrôle et peut le montrer. Chaque chapitre
 se termine par ce qu’un assistant peut faire sur cet écran.
 

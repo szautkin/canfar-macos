@@ -6,6 +6,133 @@ in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.3] - 2026-11-29
+
+Verbinal opens your spectra, and measures them on CANFAR: **Spec Viewer**, a
+viewer for 1D spectra, and **Remote Analysis**, seven analyses that run in your
+own CANFAR session and are kept in projects in your CANFAR storage (see
+`docs/plans/55-spec-viewer.md` to `docs/plans/69-remote-analysis-split.md`).
+Files open in the viewer they are for, every figure says where its data came
+from, gzip files open, VizieR and Sesame answer from CDS's mirrors, and every
+screen fits half a laptop's width. The whole app was then tested, track by
+track, and what that found is fixed (`docs/plans/74-qa-full-app.md` to
+`docs/plans/86-qa-84-fixes.md`). Version 1.4.3 (20), for macOS 14.4 or newer;
+iPhone and iPad stay at 1.4.1.
+
+### Added
+- **Spec Viewer** (Home, ⌘9; the manual's chapter 17), for everyone, no account needed.
+  - It reads HST and JWST extracted spectra (x1d), SDSS, CFHT ESPaDOnS and SPIRou, JCMT spectra,
+    one-dimensional images, and CSV or ECSV tables of your own.
+  - A spectrum opens from Search, Research, Storage, the FITS Viewer or a file. From the Cube Viewer,
+    send a pixel's spectrum, or the mean spectrum of a circle or a box.
+  - The plot: every point at every zoom, ±1σ, the axis in Å, nm, µm, cm⁻¹, GHz, MHz or keV and the flux
+    in any unit it converts to (Jy, AB magnitudes …), a cursor readout with σ and S/N, and an overview
+    strip. Radio spectra get a velocity axis in km/s, radio or optical, in LSRK (plan 64). Smoothing for
+    the eye only (plan 66).
+  - Line lists at any redshift: nebulae and galaxies, stellar absorption, ultraviolet quasar lines,
+    near-infrared hydrogen and helium, and radio molecules.
+  - Marks on a spectrum (lines, bands and labels), found by name, kept with the file.
+  - **What was read** and **What the file does not say**: each source says what Verbinal took from the
+    file, and asks for what is missing (air or vacuum, the frame, the error column) instead of guessing
+    (plan 59).
+  - **Export…**: the figure as the plot shows it (its zoom, the band, every label), or the data.
+- **Remote Analysis** (Home, ⌘8; chapter 18), with a CADC account that has CANFAR.
+  - Seven analyses: **Fit line profile**, **Line moments**, **Normalize continuum**, **Baseline**,
+    **Stack epochs**, **Radial velocity**, and **Template redshift** against real spectra from CADC's
+    archive. Each runs on CANFAR, in your compute session and on your allocation: none of it on the Mac.
+  - **Get Ready…** chooses the compute image, puts Verbinal's analysis code in your storage
+    (`.verbinal/analysis/<version>/`, the `verbinal_analysis` package 1.6.0), checks the image's Python
+    and packages, and works out one known answer for each analysis. A wrong one blocks only what it is
+    about.
+  - Before a run, the form says what would change the result: no error column, air or vacuum not said,
+    spectra in different frames.
+  - A result gives each value with its σ and says first what may be wrong with it, with a way to fix it
+    and run again. Copy its values, or export its figure or its table.
+  - Every run is kept in its project, with everything it ran with, and is never lost to a closed session
+    or a quit app. Runs can be read again, exported (**Export All Runs**) and deleted. A run's spectrum
+    opens in Spec Viewer.
+  - **Show Code** gives the recipe, the run, and a Python script that reproduces its numbers; **Open in
+    Remote Compute** lets you change it and run it yourself.
+  - Images and photometry tables are inputs too, ticked beside the spectra.
+  - **Projects** keep spectra, images and photometry tables with their runs and how they are shown. They
+    are kept in your CANFAR storage first (`Verbinal-Analysis/<folder>/project.json`), so they open on
+    any Mac you sign in on, or on this Mac when you choose. A project refers to each file where it is:
+    nothing is moved or copied, **Remove from Project** never deletes a file, and a file the Mac does not
+    have waits under **Not on This Mac** with **Locate…** (plan 67).
+  - Settings ▸ Analyses ▸ **Verbinal's analysis code**: the version in your storage, Show Code…,
+    Remove…, Remove Older Versions….
+- **Files open where they belong** (plans 56 and 57). One way of opening serves the whole app: a file
+  from Research, Storage, Search or the Finder opens in the viewer it is for. Research keeps every file
+  of an observation, and opens each.
+- **Where the data came from.** Every figure and table says it: CADC's observation, your storage, or this
+  Mac. Figures carry one plate, "Exported from Verbinal".
+- **One Export** for the FITS, Cube and Spec viewers.
+- **gzip files open**: `.fits.gz` and `.csv.gz`. A gzip file is known by what it holds, whatever its
+  name, and has a FITS icon in Storage.
+- **Catalogue mirrors** (Settings ▸ Endpoints ▸ Catalogues; plan 58). VizieR and Sesame answer from CDS or
+  its mirrors at CfA and IDIA, in the order you set; NAOJ is listed, off. Add a mirror of your own
+  (HTTPS only), and check each with a real cone. Each answer says which mirror gave it.
+- **File ▸ Export All…** (⇧⌘E) bundles everything that is yours: observations and notes, projects, marks,
+  workflows and searches (plan 85).
+- **Help ▸ Verbinal Help** opens the manual at docs.verbinal.com, in Verbinal's language.
+- **Another copy of Verbinal running** is said, in Settings ▸ AI Agent ▸ Diagnostics and in
+  `describe_app` (`otherVerbinals`): an assistant's bridge could reach it instead.
+- **For assistants**, about fifty new tools, nearly 280 in all: Spec Viewer's (`open_spectrum`,
+  `get_spec_view`, `get_spec_image`, `annotate_spectrum`, `set_spectrum_facts` …), one per analysis
+  (`spec_fit_line_profile` … `spec_template_redshift`) with `check_analysis` and `set_analysis_form`,
+  projects (`create_project`, `open_project`, `add_to_project`, `remove_from_project`,
+  `delete_project` …), and the mirrors (`set_catalogue_mirrors`, `check_catalogue_mirrors`). An
+  assistant is told the same things as you before a run, and what applies at once is still your choice,
+  kind by kind. `vizier_cone_search` says which mirror answered (`servedBy`).
+- A project's saves are on the activity bar when they take over a second, and stay there with **Retry**
+  when they fail. Its badge says when it was last saved.
+
+### Changed
+- **⌘8 opens Remote Analysis.** Image Discovery keeps its place in Portal and in the Go menu, without a
+  shortcut.
+- **Every screen fits a window 720 points wide**, half a 13-inch laptop's screen, so two Verbinal windows
+  sit side by side. Home shows five tiles a line, then four, three and two, never one alone, and Addons
+  is the last tile.
+- The toolbar calls Verbinal "a CANFAR Science Platform Companion"; About, on the Mac, adds "and
+  Integrated Research Environment".
+- The FITS Viewer's table plot is drawn by Spec Viewer's renderer. With no tab open, it offers its recent
+  files.
+- Settings ▸ Endpoints says how often CADC's registry is asked again: every 6 hours.
+- The log's line for an assistant's call says its why; a sync's timing names its slowest request, and the
+  activity bar who asked for it; a screen read stops at 3 s and names its slowest element.
+- The privacy page (the manual's chapter 15, in English and French, and `PRIVACY.md`) names the catalogue
+  mirrors, the other archives a file can come from, and what Remote Analysis keeps in your storage.
+- The launch form's tabs (Standard, Advanced, Headless) step with ⌃⇥ and ⌃⇧⇥.
+
+### Fixed
+- `list_ui_targets` on Settings ▸ MCP Clients ended Verbinal.
+- Files read from storage shared one temporary folder under their bare names, so a copy a viewer had
+  open could be replaced by another file of the same name. Each now has a folder of its own.
+- Starting a new Remote Analysis project emptied the one open.
+- A project opening filled its list one source at a time, and its selection moved as they came: its
+  sources are listed at once, each with a spinner until it opens, and the selection stays.
+- The last FITS tab, or a lone cube, could not be closed.
+- Settings opened on the other display, or flashed there before it moved; it opens on the main window's.
+  **Show in Storage** from Settings now closes Settings and says the folder is opening.
+- On a French Mac, session types, dates and the built-in workflows' titles and summaries were in
+  English. "Restart required" showed when a relaunch would not change the language.
+- The cutout editor did not fit a mosaic's images.
+- A text file named `.fits`, and a FITS file cut short, said nothing of it; a table HDU now says it is a
+  table, and an image without a WCS that it has none.
+- An ended session (failed, expired or completed) was treated as one at work: deleting it waited for
+  your permission. Its card reads Expired, and deleting it applies at once.
+- An upload proposed into a folder that is not there was refused only when applied; a refusal's way on
+  was cut at 200 characters.
+- Research's check of its records failed at every launch: the archive's "I have none" counted as no
+  answer. A "+" in an ID was sent as "+", which CADC reads as a space.
+- The last word of a target name was read as a radius ("NGC 1275" would have searched 1275°). A radius
+  after a name now needs its unit.
+- A hint's bubble could cover an open menu; Settings ▸ AI Agent did not open at its top.
+- The Activity popover cut off its last rows.
+- The GPU stepper in the launch form left its column.
+- And many more, from QA 76 to QA 84: see `docs/plans/74-qa-full-app.md` and `docs/plans/84-qa-83-fixes.md`
+  to `docs/plans/86-qa-84-fixes.md`.
+
 ## [1.4.2] - 2026-10-31
 
 Verbinal follows CADC's services where its registry says they are, live;
