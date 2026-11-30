@@ -331,6 +331,16 @@
         }
       }
     },
+    "Hide the Bars" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les barres"
+          }
+        }
+      }
+    },
     "Line lists at any redshift, units and ±1σ, and what the file says; share a figure." : {
       "localizations" : {
         "fr" : {
@@ -461,6 +471,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Préparer l’assistant pour un travail de découverte"
+          }
+        }
+      }
+    },
+    "Show the Bars" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les barres"
           }
         }
       }

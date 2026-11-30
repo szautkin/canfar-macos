@@ -79,6 +79,11 @@ struct iOSCubeViewer: View {
                     }
                 }
             }
+            // The bars hidden, the cube takes the screen, as the FITS image does (2026-11-29).
+            .ignoresSafeArea(edges: chromeHidden ? .all : [])
+            .overlay(alignment: .topTrailing) {
+                if model.hasData { barsButton }
+            }
             .overlay(alignment: .bottom) {
                 if !chromeHidden, mode == .slice, let readout = model.skyReadout {
                     Text(verbatim: "\(readout.lon) \(readout.lat)  \(model.cursorValue)")
@@ -146,6 +151,25 @@ struct iOSCubeViewer: View {
             guard mode == .moment, model.hasData, moment?.cube != model.id else { return }
             await makeMoment(model)
         }
+    }
+
+    /// Hides the bars, the mode picker and the channel strip, and shows them
+    /// again — in every mode: in Volume a tap picks the channel, so it cannot
+    /// (the person, 2026-11-29: "the cube viewer info and toolbars and
+    /// timeline/spectra area do not hide"). In Slice and Moment 0 a tap does it too.
+    private var barsButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
+        } label: {
+            Label(chromeHidden ? "Show the Bars" : "Hide the Bars",
+                  systemImage: chromeHidden ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .labelStyle(.iconOnly)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(.black.opacity(0.45), in: Circle())
+        }
+        .padding(10)
     }
 
     // MARK: - Moment 0
