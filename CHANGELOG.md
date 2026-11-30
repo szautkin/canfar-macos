@@ -18,11 +18,12 @@ the Mac measures. Version 1.4.3 (20), as on the Mac.
   text tables, gzip-compressed too. Read by the same code as on the Mac.
   - The plot by touch: pinch to zoom, drag to move along the spectrum, double-tap to see it whole, and touch
     and hold to read the wavelength, flux and σ under your finger. The overview strip under it.
-  - The spectral and flux units, a velocity axis for radio spectra, ±1σ, smoothing for the eye, and the line
-    lists at any redshift.
-  - The spectra open, one shown: choose another, or close them.
-  - **About This Spectrum**: what was read from the file, what it did not say and was taken, and the facts you
-    give it (air or vacuum, the frame).
+  - Laid out as FITS and Cube are. The title is the menu of the spectra open, with Open… and File Page; then
+    Share, Adjust and ✕, which closes the spectrum shown. A tap hides the bars.
+  - **Adjust**: the spectral and flux units, a velocity axis for radio spectra, ±1σ and smoothing for the eye
+    (Display); the line lists, air or vacuum, and the redshift they are drawn at (Lines); and **Verify**, which
+    File Page opens too: what was read from the file, what it did not say and was taken, and the facts you give
+    it (air or vacuum, the frame).
   - **Share**: a figure of the view, on the plate the Mac's figures have, or the file itself.
 - **Opening a spectrum.** Spec's Open sheet lists the files it reads: Recent, your storage (a file there
   downloads first, with Cancel) and Files. A table opens in Spec from anywhere. A FITS file's page offers

@@ -151,16 +151,6 @@
         }
       }
     },
-    "About This Spectrum" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "À propos de ce spectre"
-          }
-        }
-      }
-    },
     "Another Verbinal is running, since %@: an assistant may reach it instead of this one. Quit it (⌘Q in its window), then reconnect the assistant." : {
       "localizations" : {
         "fr" : {
@@ -222,16 +212,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Échantillon par appariement de catalogues (VizieR × CADC)"
-          }
-        }
-      }
-    },
-    "Close This Spectrum" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermer ce spectre"
           }
         }
       }
@@ -341,6 +321,16 @@
         }
       }
     },
+    "Line Lists" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listes de raies"
+          }
+        }
+      }
+    },
     "Line lists at any redshift, units and ±1σ, and what the file says; share a figure." : {
       "localizations" : {
         "fr" : {
@@ -388,16 +378,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seulement les fichiers que Spec ouvre"
-          }
-        }
-      }
-    },
-    "Pinch to zoom, drag to move along it, double-tap to see it whole; touch and hold to read it." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pincez pour zoomer, glissez pour le parcourir, touchez deux fois pour le voir en entier ; touchez longuement pour le lire."
           }
         }
       }

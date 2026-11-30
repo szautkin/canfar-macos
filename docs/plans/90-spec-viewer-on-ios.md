@@ -38,7 +38,7 @@ Simulator in CI). What is Mac only is the screen around them.
      readout (wavelength, flux, σ).
    - The overview strip.
    - The toolbar: the spectra open, the spectral and flux units, ±1σ, the line lists and z.
-   - **About This Spectrum**: what was read.
+   - **About This Spectrum**: what was read. (Changed the same day, below: Verify, in Adjust.)
 3. **Opening.** The Open sheet and the storage browser take Spec's files when Spec asks. A file from storage downloads
    first, and a FITS file's page offers View the Spectrum.
 4. **Share a figure.** `SpecFigure`, rendered as PNG and shared through the share sheet.
@@ -60,7 +60,7 @@ now runs 14 of those classes. It leaves out `UnitMachineTextTests`, which is the
   `FigurePreview` and save buttons stay on the Mac), `FigurePlate` (STIX checked by `UIFont` on iOS), and
   `Color.windowBackground`. `AppState.specViewer` is outside the Mac's block.
 - **Phases 1–4** are in `Verbinal/iOS/Spec/`:
-  - `iOSSpecViewer`: the screen, About This Spectrum, and `iOSSpecPicture`, the figure shared as PNG.
+  - `iOSSpecViewer`: the screen, and `iOSSpecPicture`, the figure shared as PNG.
   - `iOSSpecControls`: the units, ±1σ, smoothing, lines and z.
   - `iOSSpecFiles`: which files Spec opens.
 - **The plot's touch input** is in `SpectrumPlotView`, under `#if os(iOS)`: pinch, drag, double-tap, and touch
@@ -81,6 +81,17 @@ now runs 14 of those classes. It leaves out `UnitMachineTextTests`, which is the
   - The welcome card has a Spec row. `WelcomeTests` lists it: the card's rows changed by design.
   - `WelcomePreferences.currentVersion` stays 1, since the Mac shares it.
 - **CHANGELOG:** "[Unreleased for iPhone and iPad]".
+
+**As FITS and Cube, 2026-11-29** (the person: "why there is no close button for spectra?", then "no, be
+consistent and make as for cube and FITS viewers"):
+- **The bar:** Spec's title is `iOSViewerTitle`: the spectra open, Open…, and File Page, which opens Verify. Then
+  Share, Adjust and ✕.
+- **Adjust** (`iOSSpecControls`) is a sheet like Cube's, with the same detents: Display (units, ±1σ, smoothing),
+  Lines (the lists, air or vacuum, z with cz) and Verify (`SpecSourceDetail`).
+- **Gone:** the row of controls over the plot, the About button and sheet, Close All, and the line of gesture
+  words.
+- **A tap on the plot** (`SpectrumPlotView.onTap`, after a double-tap is ruled out) hides the navigation and tab
+  bars and the status bar. The spectrum then takes the screen.
 
 **Open:**
 - **The person, in the Simulator and on a device:**

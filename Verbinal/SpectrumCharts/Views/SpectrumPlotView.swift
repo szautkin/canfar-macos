@@ -46,6 +46,8 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
     var removeMark: ((String) -> Void)?
     /// Drawn over the spectrum: a result on show (plan 59 2.7).
     var overlay: SpecPlotOverlay?
+    /// A single tap on the plot, by touch: iOS hides its bars with it, as FITS does (plan 90).
+    var onTap: (() -> Void)?
     @State private var pointer = SpecPlotPointer()
     #if os(iOS)
     /// A pinch's and a drag's last step: each change is applied as the step from it.
@@ -153,8 +155,9 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
 
     #else
     /// The plot by touch (plan 90): pinch to zoom around the pinch, drag to
-    /// move along the spectrum, double-tap to see it whole, and touch and
-    /// hold to read what is under the finger, as long as it stays down.
+    /// move along the spectrum, double-tap to see it whole, touch and hold to
+    /// read what is under the finger, as long as it stays down, and a tap for
+    /// the screen (`onTap`), once a double-tap is ruled out.
     private func capture(_ frame: SpecPlotFrame, lines: SpecLineOverlay) -> some View {
         let width = Double(max(frame.plot.width, 1))
         func value(_ point: CGPoint) -> Double { frame.x(atColumn: point.x) }
@@ -188,6 +191,7 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
             .simultaneousGesture(pinch)
             .highPriorityGesture(hold)
             .onTapGesture(count: 2) { model.fit() }
+            .onTapGesture(count: 1) { onTap?() }
     }
     #endif
 }

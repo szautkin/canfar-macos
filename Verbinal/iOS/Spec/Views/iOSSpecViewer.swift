@@ -11,14 +11,19 @@ import VerbinalKit
 /// Spec on iPhone and iPad (plan 90): the spectra opened to review, one
 /// shown — its plot by touch, its units, ±1σ, the line lists at a redshift,
 /// what was read of it, and its figure to share. Spec Viewer's own model,
-/// as the Mac's: what it reads, and how.
+/// as the Mac's: what it reads, and how. Laid out as FITS and Cube are: the
+/// title is the menu of what is open; Share, Adjust and ✕; a tap hides the bars.
 struct iOSSpecViewer: View {
     @Bindable var model: SpecViewerModel
     /// A file on its way down from storage, to open once it is here.
     var download: FileInspection?
     var onOpen: () -> Void
     var onCancelDownload: () -> Void
-    @State private var showingAbout = false
+    @State private var showControls = false
+    @State private var controlsSection: iOSSpecControls.Section = .display
+    @State private var chromeHidden = false
+    /// The viewer's width, for the title in the bar.
+    @State private var barWidth: CGFloat = 390
 
     var body: some View {
         Group {
@@ -37,10 +42,21 @@ struct iOSSpecViewer: View {
                 problem
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
         .navigationTitle(model.selected?.title ?? String(localized: "Spec"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarItems }
-        .sheet(isPresented: $showingAbout) { about }
+        .toolbar(chromeHidden ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(chromeHidden ? .hidden : .automatic, for: .tabBar)
+        .statusBarHidden(chromeHidden)
+        .sheet(isPresented: $showControls) {
+            iOSSpecControls(model: model, section: $controlsSection)
+                .presentationDetents([.fraction(0.45), .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
+                .presentationDragIndicator(.visible)
+        }
+        // Nothing open, nothing to hide the bars over.
+        .onChange(of: model.selected == nil) { _, none in if none { chromeHidden = false } }
     }
 
     // MARK: - Nothing open
@@ -60,21 +76,14 @@ struct iOSSpecViewer: View {
 
     private func spectrum(_ source: SpecSource) -> some View {
         VStack(spacing: 0) {
-            iOSSpecControls(model: model)
-            Divider()
             switch model.plotState {
             case .ready(let plot) where plot.sourceID == source.id:
-                SpectrumPlotView(model: model, data: plot, title: source.title)
+                SpectrumPlotView(model: model, data: plot, title: source.title,
+                                 onTap: { withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() } })
                     .padding(.trailing, 4)
                     .frame(maxHeight: .infinity)
                 Divider()
                 SpectrumOverview(model: model, data: plot)
-                Text("Pinch to zoom, drag to move along it, double-tap to see it whole; touch and hold to read it.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
             case .unavailable(let why):
                 ContentUnavailableView {
                     Label(why, systemImage: "chart.xyaxis.line")
@@ -87,6 +96,8 @@ struct iOSSpecViewer: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        // The bars hidden, the spectrum takes the screen, as the FITS image does.
+        .ignoresSafeArea(edges: chromeHidden ? .all : [])
     }
 
     // MARK: - Over the screen
@@ -136,38 +147,18 @@ struct iOSSpecViewer: View {
 
     // MARK: - The toolbar
 
+    /// As FITS and Cube have it (the person, 2026-11-29: "be consistent and
+    /// make as for cube and FITS viewers"): the title is the menu of what is
+    /// open; Share, Adjust, and ✕, which closes the spectrum shown — the last
+    /// brings back Open.
     @ToolbarContentBuilder
     private var toolbarItems: some SwiftUI.ToolbarContent {
         if let source = model.selected {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Section("Open") {
-                        ForEach(model.sources) { open in
-                            Button {
-                                model.selectedID = open.id
-                            } label: {
-                                if open.id == source.id {
-                                    Label(open.title, systemImage: "checkmark")
-                                } else {
-                                    Text(open.title)
-                                }
-                            }
-                        }
-                    }
-                    Button("Close This Spectrum", systemImage: "xmark") { model.close(source.id) }
-                    if model.sources.count > 1 {
-                        Button("Close All", systemImage: "xmark.circle", role: .destructive) {
-                            for open in model.sources { model.close(open.id) }
-                        }
-                    }
-                } label: {
-                    Label("Spectra", systemImage: "list.bullet")
-                }
+            ToolbarItem(placement: .principal) {
+                iOSViewerTitle(name: source.title, barWidth: barWidth) { titleMenu(source) }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showingAbout = true } label: { Label("About This Spectrum", systemImage: "info.circle") }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
+                // A figure of the view, or the file as it is.
                 Menu {
                     ShareLink(item: iOSSpecPicture(model: model),
                               preview: SharePreview(source.title, image: Image(systemName: "chart.xyaxis.line"))) {
@@ -181,34 +172,33 @@ struct iOSSpecViewer: View {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(action: onOpen) { Label("Open…", systemImage: "folder") }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { controlsSection = .display; showControls = true } label: {
+                    Label("Adjust", systemImage: "slider.horizontal.3")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { model.close(source.id) } label: { Label("Close", systemImage: "xmark") }
+            }
         }
     }
 
-    // MARK: - What was read
-
+    /// The spectra open, the one shown ticked; Open…; and the file's page —
+    /// for a spectrum, Verify: what was read of it.
     @ViewBuilder
-    private var about: some View {
-        NavigationStack {
-            Group {
-                if let source = model.selected {
-                    SpecSourceDetail(source: source, choose: { model.choose($0, of: source.id) },
-                                     say: { model.setFacts($0, of: source.id) }) { EmptyView() }
-                } else {
-                    ContentUnavailableView("No Spectrum Open", systemImage: "chart.xyaxis.line")
-                }
-            }
-            .navigationTitle("About This Spectrum")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showingAbout = false }
-                }
+    private func titleMenu(_ source: SpecSource) -> some View {
+        ForEach(model.sources) { open in
+            Button {
+                model.selectedID = open.id
+            } label: {
+                if open.id == source.id { Label(open.title, systemImage: "checkmark") } else { Text(open.title) }
             }
         }
-        .iosSheetChrome()
+        Divider()
+        Button(action: onOpen) { Label("Open…", systemImage: "folder") }
+        Button { controlsSection = .verify; showControls = true } label: {
+            Label("File Page", systemImage: "doc.text.magnifyingglass")
+        }
     }
 }
 
