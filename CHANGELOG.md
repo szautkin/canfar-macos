@@ -6,11 +6,13 @@ in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased for iPhone and iPad]
+## [1.4.3 for iPhone and iPad] - 2026-12-01
 
 Spec, Spec Viewer's spectra on iPhone and iPad: a fifth place, for everyone,
 no account needed (see `docs/plans/90-spec-viewer-on-ios.md`). It reviews;
-the Mac measures. Version 1.4.3 (20), as on the Mac.
+the Mac measures. The fixes the Mac had in 1.4.2 and 1.4.3 for what the two
+share reach iPhone and iPad too. Version 1.4.3 (20), as on the Mac; iOS was
+last 1.4.1 (18). iOS and iPadOS 17 or newer.
 
 ### Added
 - **Spec**, after Cube in the tab bar and the iPad sidebar. It opens what Spec Viewer reads: HST and JWST
@@ -31,6 +33,21 @@ the Mac measures. Version 1.4.3 (20), as on the Mac.
 - **A sample spectrum** under Spec's Open, for everyone: GN-z11's Hγ line at redshift 10.6, the mean
   of the galaxy's spaxels in the JWST NIRSpec cube sample (program 4528), with its credit.
 - The welcome card has a row for Spec.
+- **gzip files open**, in FITS, Cube and Spec, whatever their name: a gzip file says it is one.
+
+### Changed
+- **Cube: the bars hide in every mode.** A button at the canvas's corner hides the navigation and tab
+  bars, the mode picker and the channel strip, and shows them again, in Volume too, where a tap picks
+  the channel. Hidden, the cube takes the whole screen, as the FITS image does. On an iPhone on its
+  side, the channel strip is one row.
+- **Sign-in and every service follow CADC's registry** (the Mac's plan 53, in 1.4.2), so a service
+  that moves keeps working.
+- A session that has ended reads **Expired**, in grey, as on the Mac; session types are named in
+  French too.
+
+### Fixed
+- **A zoomed FITS image or cube slice stays in its canvas.** On the iPad mini it was drawn up under
+  the navigation bar and over the file's name.
 
 ### Not on iPhone and iPad
 - Marks made on a spectrum, projects, Remote Analysis, and photometry tables: they stay on the Mac.

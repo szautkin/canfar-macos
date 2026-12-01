@@ -23,10 +23,11 @@ screen, setting and shortcut of Verbinal 1.4.
 ## Features
 
 - **On iPhone and iPad** (new in 1.4.1) — check, review and verify away from the Mac. The
-  FITS and Cube viewers and the files on the device need no account: open a file from Files,
-  Mail, AirDrop or your storage, header first, check its CHECKSUM, WCS and spectral axis, and
-  share it. With a CANFAR account, the Portal and Compute: your sessions, batch jobs and runs.
-  It is not a port of the Mac app; everything below is the Mac's.
+  FITS and Cube viewers, Spec for 1D spectra (new in 1.4.3) and the files on the device need
+  no account: open a file from Files, Mail, AirDrop or your storage, header first, check its
+  CHECKSUM, WCS and spectral axis, read a spectrum at any redshift, and share it. With a
+  CANFAR account, the Portal and Compute: your sessions, batch jobs and runs. It is not a
+  port of the Mac app; everything below is the Mac's.
 - **Sessions** — launch and manage Notebook, Desktop, CARTA, Contributed, and
   Firefly sessions on the CANFAR Skaha platform, no browser required. Auto-refreshing
   status, live platform load, CPU and RAM (and GPU, when there is one) on every session
