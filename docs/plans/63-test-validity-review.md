@@ -182,8 +182,9 @@ errors, then renderers, then services. Each change is shown in three steps:
 
 The sabotage itself is never committed.
 
-**Tier 3 — Saboteurs.** A sampled mutation pass on the modules that decide what the person sees or what
-runs:
+**Tier 3 — Saboteurs.** *Moved to plan 95 (decided 2026-12-14, D6): its gap check, `scripts/oracle-gaps`,
+does this pass, and its oracles meet C4.* A sampled mutation pass on the modules that decide what the person
+sees or what runs:
 - `ComputeRunner`, `ComputeDrift`, `ComputeState`;
 - `SourceFacts`, `PlotRange`, `MeasuredText`;
 - the spectrum readers;

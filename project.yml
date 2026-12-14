@@ -225,6 +225,9 @@ targets:
       - target: Verbinal
       - package: GRDB
         product: GRDB
+      # Oracle testing (plan 95): laws, generated histories, shrinking, replay.
+      - package: VerbinalKit
+        product: OracleKit
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -28,6 +28,12 @@ let package = Package(
         .library(
             name: "MCPCore",
             targets: ["MCPCore"]
+        ),
+        // Oracle testing (plan 95): laws, generated histories, shrinking and
+        // replay. For test targets only; the apps never link it.
+        .library(
+            name: "OracleKit",
+            targets: ["OracleKit"]
         )
     ],
     targets: [
@@ -52,6 +58,15 @@ let package = Package(
             name: "MCPCoreTests",
             dependencies: ["MCPCore"],
             path: "Tests/MCPCoreTests"
+        ),
+        .target(
+            name: "OracleKit",
+            path: "Sources/OracleKit"
+        ),
+        .testTarget(
+            name: "OracleKitTests",
+            dependencies: ["OracleKit"],
+            path: "Tests/OracleKitTests"
         )
     ]
 )
