@@ -77,8 +77,10 @@ struct ObservationDetailView: View {
                     cutoutBanner(cutout)
                 }
 
-                // Actions
-                HStack(spacing: 12) {
+                // Actions: they wrap rather than cut a word off, as Search's
+                // do. In one line at 720 points all nine were cut to their
+                // icons, and the row reached past the window.
+                FlowLayout(spacing: 8) {
                     #if os(macOS)
                     if let primary = observation.openableFiles.first {
                         // Open acts on the main file, CADC's pick; Open In on
@@ -189,8 +191,6 @@ struct ObservationDetailView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .help("Copy this observation's details — ID, position, instrument, date — as text")
-
-                    Spacer()
 
                     #if os(macOS)
                     if !observation.allFiles.isEmpty {

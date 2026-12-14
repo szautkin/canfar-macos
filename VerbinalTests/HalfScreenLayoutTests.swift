@@ -47,6 +47,34 @@ final class HalfScreenLayoutTests: XCTestCase {
         }
     }
 
+    /// Research's actions keep their words at 720: they wrap, as Search's
+    /// do, and each is as wide as when there is room (the person: "never
+    /// squeeze"). On macOS 27.2 all nine were cut to their icons, the
+    /// narrowest 27 points, and the row reached 2.5 points past the window.
+    /// The same buttons are compared at two widths, so a button that is an
+    /// icon by design passes and one cut to its icon does not.
+    func testResearchActionsAreAsWideAsWithRoom() async throws {
+        let state = try await stateWithEverythingOpen()
+        state.currentMode = .research
+        let actions: Set = ["research/button/Open in FITS Viewer", "research.openIn", "research/button/Reveal in Finder",
+                            "research/button/View on CADC", "research/button/Cut Out…", "research/button/Copy Details",
+                            "research.moveTo", "research/button/Remove File…", "research/button/Delete"]
+        func widths(_ size: CGSize) async throws -> [String: CGFloat] {
+            let shown = try await HostedContentView.elements(state, size: size, settle: .seconds(1.2),
+                                                             until: { !$0.isEmpty }, in: self)
+            return Dictionary(shown.filter { actions.contains($0.id) }.map { ($0.id, $0.frame.width) },
+                              uniquingKeysWith: { first, _ in first })
+        }
+        let roomy = try await widths(CGSize(width: 1600, height: 900))
+        let atHalf = try await widths(half)
+        XCTAssertEqual(Set(roomy.keys), actions, "every action is there with room")
+        XCTAssertEqual(Set(atHalf.keys), actions, "every action is there at 720")
+        let squeezed = atHalf.compactMap { id, width in
+            roomy[id].flatMap { width < $0 - 0.5 ? "\(id): \(width) of \($0)" : nil }
+        }
+        XCTAssertEqual(squeezed.sorted(), [], "narrower at 720 than with room")
+    }
+
     /// Every screen at 720, as an assistant's `list_ui_targets` reads it and
     /// the person sees it (QA 84): no control over another, no word in less
     /// room than it takes. SwiftUI draws its pop-ups, checkboxes and words
