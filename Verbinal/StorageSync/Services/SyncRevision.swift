@@ -23,20 +23,27 @@ struct SyncRevision: Equatable, Sendable {
     var deviceName: String?
     /// What it says (`SyncItem.content`).
     var hash: String
+    /// How many writes of each device it was made from, by device id, its
+    /// own included: a revision is made from another when it holds every
+    /// write the other holds, however many writes came between (plan 95).
+    /// Empty when written by a build before them.
+    var writes: [String: Int] = [:]
 
     /// The fields an item carries for its history.
-    static let fields: Set<String> = ["rev", "base", "baseHash", "device", "deviceName", "hash"]
+    static let fields: Set<String> = ["rev", "base", "baseHash", "device", "deviceName", "hash", "writes"]
     /// What is not an item's own content: its history and dates. Its key and
     /// format, the same on every device, stay in it.
     static let envelope: Set<String> = fields.union(["changedAt", "removedAt"])
 
-    init(rev: Int, base: Int, baseHash: String?, device: String?, deviceName: String?, hash: String) {
+    init(rev: Int, base: Int, baseHash: String?, device: String?, deviceName: String?, hash: String,
+         writes: [String: Int] = [:]) {
         self.rev = rev
         self.base = base
         self.baseHash = baseHash
         self.device = device
         self.deviceName = deviceName
         self.hash = hash
+        self.writes = writes
     }
 
     /// As `item` says it; a file without one is revision 0.
@@ -50,6 +57,16 @@ struct SyncRevision: Equatable, Sendable {
         deviceName = string("deviceName")
         // A client that does not keep the hash: what the item says is what counts.
         hash = item.content
+        if case .object(let object)? = stored["writes"] {
+            writes = object.compactMapValues(\.integer)
+        }
+    }
+
+    /// Whether every write `writes` counts is in `other`: what is there
+    /// was made from it. Nil when either does not say.
+    static func within(_ writes: [String: Int]?, _ other: [String: Int]) -> Bool? {
+        guard let writes, !writes.isEmpty, !other.isEmpty else { return nil }
+        return writes.allSatisfy { device, count in (other[device] ?? 0) >= count }
     }
 
     /// Its fields, to write beside the item's own.
@@ -58,6 +75,7 @@ struct SyncRevision: Equatable, Sendable {
         if let baseHash { out["baseHash"] = .string(baseHash) }
         if let device { out["device"] = .string(device) }
         if let deviceName { out["deviceName"] = .string(deviceName) }
+        if !writes.isEmpty { out["writes"] = .object(writes.mapValues { .int($0) }) }
         return out
     }
 }
@@ -90,28 +108,75 @@ struct SyncBase: Codable, Equatable, Sendable {
     /// What that write was made from: the merge's base should another
     /// device's write have taken its place unseen.
     var parent: Parent?
+    /// Its revision's `writes`. Nil when kept by a build before them.
+    var writes: [String: Int]?
+    /// The revisions this device had before it, latest first, a few: the
+    /// merge's base when what is there was not made from this one — its
+    /// file deleted, and written again from an older copy (plan 95).
+    var earlier: [Parent]?
+
+    /// How many of them are kept.
+    static let earlierKept = 4
 
     struct Parent: Codable, Equatable, Sendable {
         var rev: Int
         var hash: String
         var content: [String: JSONValue]?
         var removed: Bool
+        var writes: [String: Int]?
     }
 
-    var asParent: Parent { Parent(rev: rev ?? 0, hash: hash, content: content, removed: removed) }
+    var asParent: Parent { Parent(rev: rev ?? 0, hash: hash, content: content, removed: removed, writes: writes) }
 
     init(rev: Int?, hash: String, content: [String: JSONValue]?, removed: Bool = false, mine: Bool = false,
-         parent: Parent? = nil) {
+         parent: Parent? = nil, writes: [String: Int]? = nil) {
         self.rev = rev
         self.hash = hash
         self.content = content
         self.removed = removed
         self.mine = mine
         self.parent = parent
+        self.writes = writes
     }
 
     init(_ parent: Parent) {
-        self.init(rev: parent.rev, hash: parent.hash, content: parent.content, removed: parent.removed)
+        self.init(rev: parent.rev, hash: parent.hash, content: parent.content, removed: parent.removed,
+                  writes: parent.writes)
+    }
+
+    /// This one, with `had` and those before it as what came before.
+    func after(_ had: SyncBase) -> SyncBase {
+        var copy = self
+        var seen: Set<String> = ["\(rev ?? -1)/\(hash)"]
+        copy.earlier = ([had.asParent] + (had.earlier ?? [])).filter { seen.insert("\($0.rev)/\($0.hash)").inserted }
+            .prefix(Self.earlierKept).map { $0 }
+        return copy
+    }
+
+    /// This one and those before it, latest first.
+    var line: [SyncBase] {
+        [self] + (earlier ?? parent.map { [$0] } ?? []).map(SyncBase.init)
+    }
+
+    /// Where in `line` is the latest that what is there and what this
+    /// device has were both made from — a revision read here once may be of
+    /// another line than the one this device went on with; nil when none is
+    /// known to be.
+    static func common(with revision: SyncRevision, in line: [SyncBase]) -> Int? {
+        for (index, candidate) in line.enumerated() {
+            let ours = index == 0 ? true : line[0].writes.flatMap { SyncRevision.within(candidate.writes, $0) }
+            switch (SyncRevision.within(candidate.writes, revision.writes), ours) {
+            case (true?, true?): return index
+            case (nil, _), (_, nil): return nil
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// The count of this device's writes it and those before it hold.
+    func writesOf(_ device: String) -> Int {
+        ([writes] + (earlier ?? []).map(\.writes)).compactMap { $0?[device] }.max() ?? 0
     }
 }
 
@@ -145,7 +210,19 @@ struct SyncConflict: Codable, Equatable, Sendable, Identifiable {
     let otherChangedAt: Date?
     let at: Date
 
-    var id: String { "\(kind)/\(fileName)" }
+    var id: String { Self.id(kind: kind, fileName: fileName, reason: reason) }
+
+    /// One row for an item's fields, and one for its removal: an item can
+    /// wait for both, and neither takes the other's place (plan 95).
+    static func id(kind: String, fileName: String, reason: Reason) -> String {
+        reason == .bothChanged ? "\(kind)/\(fileName)" : "\(kind)/\(fileName):removed"
+    }
+
+    /// The same conflict, asking about `fields`.
+    func with(fields: [SyncMerge.Conflict]) -> SyncConflict {
+        SyncConflict(kind: kind, key: key, fileName: fileName, title: title, reason: reason, fields: fields,
+                     otherDevice: otherDevice, otherChangedAt: otherChangedAt, at: at)
+    }
 
     /// The same conflict, its item named anew.
     func titled(_ title: String) -> SyncConflict {
@@ -155,12 +232,13 @@ struct SyncConflict: Codable, Equatable, Sendable, Identifiable {
 }
 
 extension SyncConflict {
-    /// Whether choosing `choice` changes this Mac's copy, which the next
-    /// sync sends: this Mac's values over storage's, or a removal after all.
+    /// Whether choosing `choice` may change this Mac's copy, which the next
+    /// sync sends: this Mac's values over storage's; storage's back over
+    /// what was typed here since (plan 95 D8); or a removal after all.
     func changes(choosing choice: Choice) -> Bool {
         switch (reason, choice) {
-        case (.bothChanged, .mine), (.removedThere, .theirs), (.removedHere, .mine): true
-        case (.bothChanged, .theirs), (.removedThere, .mine), (.removedHere, .theirs): false
+        case (.bothChanged, _), (.removedThere, .theirs), (.removedHere, .mine): true
+        case (.removedThere, .mine), (.removedHere, .theirs): false
         }
     }
 

@@ -29,6 +29,9 @@ protocol StorageKind: Sendable {
     /// Each conflict's item as it reads here now, by conflict id; none for
     /// an item gone.
     func titles(of conflicts: [SyncConflict]) async -> [String: String]
+    /// Those of `conflicts` whose item this device no longer has: the person
+    /// removed it since, and nothing of it is left to choose (plan 95).
+    func gone(of conflicts: [SyncConflict]) async -> Set<String>
     /// The kind's items as this device has them, for Export All (plan 85
     /// D6); nil for a kind that is not items of the person's.
     func exported() async -> ExportedItems?
@@ -55,6 +58,8 @@ extension StorageKind {
 
     func titles(of conflicts: [SyncConflict]) async -> [String: String] { [:] }
 
+    func gone(of conflicts: [SyncConflict]) async -> Set<String> { [] }
+
     func exported() async -> ExportedItems? { nil }
 }
 
@@ -78,6 +83,12 @@ struct StorageKindContext: Sendable {
     /// says it — the package lists; a collection's memory is kept when it
     /// ends, so a collection stopped halfway runs again.
     var took: @Sendable (StorageItem) async -> Void = { _ in }
+    /// The kind's conflicts as they wait for the person: a collection keeps
+    /// each current, and returns them all (plan 95 F1, D8).
+    var waiting: [SyncConflict] = []
+    /// Says the stamp a write had when the kind read it back as its own,
+    /// listed before the read-back; nil when it did not (plan 95 D9).
+    var wrote: @Sendable (_ name: String, _ stamp: StorageItem.Stamp?) async -> Void = { _, _ in }
 }
 
 /// What a kind's sync came to.
@@ -89,8 +100,11 @@ struct StorageKindOutcome: Equatable, Sendable {
     var memory: [String: String]? = nil
     /// A word for the person, when the sync did not do all it could.
     var note: String? = nil
-    /// What the person decides (plan 45).
+    /// What the person decides (plan 45): all the kind's conflicts after
+    /// this sync, those that waited kept current (plan 95).
     var conflicts: [SyncConflict] = []
+    /// How many of them this sync found.
+    var found = 0
 }
 
 /// The one place that lists the kinds this build knows (plan 34 V). Adding

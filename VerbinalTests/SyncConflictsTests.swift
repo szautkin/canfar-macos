@@ -129,10 +129,12 @@ final class SyncConflictsTests: XCTestCase {
         XCTAssertEqual(waiting.id, found.id)
         XCTAssertEqual(waiting.title, "M31, named again", "as it reads here now")
 
+        // Its item removed here since: nothing of it is left to choose, and
+        // it is not listed (plan 95 F18; it was, with the words it was found
+        // with, and its choices did nothing).
         await a.drop(key)
         let later = await syncA.status()
-        let gone = try XCTUnwrap(later.conflicts.first)
-        XCTAssertEqual(gone.title, "M31", "its item gone: the words it was found with")
+        XCTAssertTrue(later.conflicts.isEmpty, "\(later.conflicts)")
     }
 
     // MARK: - Chosen either way

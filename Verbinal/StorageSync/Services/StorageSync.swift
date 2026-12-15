@@ -283,13 +283,18 @@ actor StorageSync {
     /// What this device knows of a folder after a sync (plan 44 A2): each
     /// file as it was listed before the sync, and those the sync wrote as it
     /// wrote them. A file another device wrote while it ran — there, or over
-    /// one this sync wrote (another size) — is still to come.
+    /// one this sync wrote — is still to come. A write the kind read back as
+    /// its own has the stamp it had then, so another device's write after
+    /// it, of any size, differs (plan 95 D9); one it did not, as listed
+    /// before. Kinds that do not read back know theirs by size.
     static func known(listed: [StorageItem], seen: [StorageItem], written: [String: Int64],
-                      in folder: String) -> [String: StorageItem.Stamp] {
+                      own: [String: StorageItem.Stamp?] = [:], in folder: String) -> [String: StorageItem.Stamp] {
         let before = Dictionary(listed.map { ($0.name, $0.stamp) }, uniquingKeysWith: { first, _ in first })
         var known: [String: StorageItem.Stamp] = [:]
         for item in seen {
-            if let size = written["\(folder)/\(item.name)"], item.size == size {
+            if let reported = own[item.name] {
+                if let stamp = reported ?? before[item.name] { known[item.name] = stamp }
+            } else if let size = written["\(folder)/\(item.name)"], item.size == size {
                 known[item.name] = item.stamp
             } else if let stamp = before[item.name] {
                 known[item.name] = stamp
@@ -313,6 +318,10 @@ actor StorageSync {
         guard let conflict = state.conflicts.first(where: { $0.id == id }) else { return }
         await catalog.kind(conflict.kind)?.resolve(conflict, choosing: choice)
         state.conflicts.removeAll { $0.id == id }
+        // Removed by this choice: nothing else of the item is left to choose.
+        if conflict.removes(choosing: choice) {
+            state.conflicts.removeAll { $0.kind == conflict.kind && $0.fileName == conflict.fileName }
+        }
         state.save(to: stateFile)
     }
 
@@ -340,18 +349,22 @@ actor StorageSync {
             let changed = items.filter { kindState.items[$0.name] != $0.stamp }
             let id = kind.id
             let writes = WrittenSizes()
+            let own = OwnStamps()
             let outcome = try await kind.sync(StorageKindContext(
                 folder: declared.folder, items: items, changed: changed, memory: kindState.memory,
                 remote: WriteRecordingRemote(base: remote, written: writes), device: device(),
                 progress: { [weak self] done, total in await self?.counted(id, done, total) },
-                took: { [weak self] item in await self?.took(item, of: id) }))
+                took: { [weak self] item in await self?.took(item, of: id) },
+                waiting: state.conflicts.filter { $0.kind == id },
+                wrote: { name, stamp in await own.wrote(name, stamp) }))
             // Paused or stopped halfway: what it took is kept, item by item;
             // the rest is still to come, not seen.
             if Task.isCancelled { return }
             // What it sent changed the folder: look again, so the next sync
             // does not take its own writes for someone else's.
             let seen = outcome.sent > 0 ? (try await remote.list(folder) ?? items).filter { !$0.isFolder } : items
-            kindState.items = Self.known(listed: items, seen: seen, written: await writes.sizes, in: folder)
+            kindState.items = Self.known(listed: items, seen: seen, written: await writes.sizes, own: await own.stamps,
+                                         in: folder)
             kindState.bytes = seen.compactMap(\.size).reduce(0, +)
             kindState.lastSync = now()
             kindState.imported = outcome.imported
@@ -359,11 +372,11 @@ actor StorageSync {
             kindState.note = outcome.note
             kindState.failure = nil
             if let memory = outcome.memory { kindState.memory = memory }
-            // An item's conflict found again replaces the one before.
-            let found = Set(outcome.conflicts.map(\.id))
-            state.conflicts.removeAll { found.contains($0.id) }
+            // The kind's conflicts as it keeps them: found now, waiting still
+            // and kept current, or no longer asked (plan 95 F1).
+            state.conflicts.removeAll { $0.kind == id }
             state.conflicts += outcome.conflicts
-            foundThisRun += outcome.conflicts.count
+            foundThisRun += outcome.found
         } catch {
             if Task.isCancelled { return }
             kindState = state.kinds[kind.id] ?? kindState
@@ -530,13 +543,17 @@ actor StorageSync {
 
     /// Each conflict named as its item reads here now, in the app's language:
     /// a conflict keeps the words it was found with, and those were English
-    /// on a French Mac (QA 83, 83-H-1). An item gone keeps them.
+    /// on a French Mac (QA 83, 83-H-1). One whose item the person removed
+    /// here since is not listed: nothing of it is left to choose (plan 95).
     private func titled(_ conflicts: [SyncConflict]) async -> [SyncConflict] {
         var titles: [String: String] = [:]
+        var gone: Set<String> = []
         for id in Set(conflicts.map(\.kind)) {
             guard let kind = catalog.kind(id) else { continue }
-            titles.merge(await kind.titles(of: conflicts.filter { $0.kind == id })) { first, _ in first }
+            let own = conflicts.filter { $0.kind == id }
+            titles.merge(await kind.titles(of: own)) { first, _ in first }
+            gone.formUnion(await kind.gone(of: own))
         }
-        return conflicts.map { conflict in titles[conflict.id].map(conflict.titled) ?? conflict }
+        return conflicts.filter { !gone.contains($0.id) }.map { conflict in titles[conflict.id].map(conflict.titled) ?? conflict }
     }
 }

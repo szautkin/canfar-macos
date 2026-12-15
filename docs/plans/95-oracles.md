@@ -5,7 +5,11 @@ code, UI/UX improvements, could we look at tanstack oracle? how can we implement
 person).
 
 **Decided (2026-12-14):** "agree with all recommendations, start tier 0" (the person). D1–D7 are taken as
-recommended below. **Status:** tier 0 done, not committed; tier 1 next.
+recommended below. **Status:** tier 0 committed (75034079); tier 1's probes done, three findings.
+**Decided (2026-12-14):** the person approved S1–S6, and took D8 (a) and D9 (a). **Tier 1 done, not
+committed:** the oracle found 18 more; all 21 are its cases, 15 of them bugs in the released sync, all
+fixed; the six laws hold (record below). Two of the laws' words changed.
+**Decided (2026-12-15):** "ok, go on when the suite is done" (the person): D10 (a), D11 (a), D12 (a).
 
 ## What TanStack Oracles is (read 2026-12-14)
 
@@ -198,8 +202,9 @@ Oracles' own first example is a UI law: "The header must never cover the page co
   - The generator, runner, shrinker, replay line, law registry and calibration helper.
   - Its own tests: a known-wrong function is caught, a failure shrinks to a few operations, and a printed
     replay line fails again with the same verdict.
-  - **Done 2026-12-14** (record below).
-- **Tier 1 — O1, the sync.**
+  - **Done 2026-12-14** (record below), committed 75034079.
+- **Tier 1 — O1, the sync.** *Done 2026-12-14, not committed: 21 findings, each a case of the oracle, all
+  fixed; the six laws hold (record below).*
   1. Probes, and findings presented as classes of bugs, with their authority quoted.
   2. The laws, for the person to approve.
   3. The oracle.
@@ -267,6 +272,152 @@ Oracles' own first example is a UI law: "The header must never cover the page co
 - **D4, time:** OracleKit's own suite takes 0.08 s. Each law's cost is measured when it is written,
   starting with the sync in tier 1.
 
+## Tier 1 — what the probes found (2026-12-14)
+
+Three probes on the real `StorageSync`: two fake Macs on one fake VOSpace, with scripted races
+(`VerbinalTests/SyncProbeTests.swift`). They are kept out of git until the oracle holds what they found.
+
+**F1 — A second conflict on an item drops the first one's waiting value.**
+- *Class:* possible bug.
+- *Authority:* decided 1, "This Mac's value waits as a conflict, shown to the person until they choose."
+- The history:
+  - Mac A sets the text to "from A", Mac B to "from B". B reaches storage first.
+  - A conflict waits on A, and A holds "from B", as decided.
+  - Before the person chose, both changed the rating: 4 on A, 5 on B. A conflict on the rating.
+- The rating's conflict replaced the text's. "from A" is on no Mac, not in storage, in no conflict.
+- *Cause:* `StorageSync.sync(_:declared:)`: "an item's conflict found again replaces the one before".
+  The match is by the conflict's id, kind/file, whatever fields it holds.
+
+**F2 — A write landing just after this Mac's read-back is lost.**
+- *Class:* possible bug (cause 2); inconsistency (cause 1, D9).
+- *Authority:* "Writing, checked", step 4: "this device sees R at n+1 with a hash that is not its own.
+  That is a sibling … Nothing is lost without a conflict to show."
+- The history:
+  - A sets the rating to 4, B to 5: files of the same size.
+  - A writes and reads its write back. Then B's write lands over A's, and A's sync ends.
+  - Each Mac syncs twice. A holds 4, B and storage hold 5, and no conflict says so.
+  - A then changes the text. Storage holds "later" and 4: B's 5 is gone, with no conflict.
+- *Cause 1:* the sync cannot tell two writes of one size apart.
+  - `known(listed:seen:written:)` takes a file of the size this sync wrote as its own write, so A never
+    reads B's write. Its comment names the hole: another device's write over this sync's is still to
+    come only with "another size".
+  - `Stamp ==` takes two writes in one second at one size as one (2026-10-16, against refetching
+    every item at each launch).
+- *Cause 2:* the checked write's read before compares `rev` only.
+  - B's write is `rev` n+1, as A's base is.
+  - A writes over it, though its device and hash are not A's: the sibling of step 4, unseen.
+
+**F3 — "Keep This Mac's" after a newer edit keeps the older value.**
+- *Class:* design question; no plan decides it (D8).
+- The history:
+  - A conflict on the text: "from A" waits.
+  - The person edits the text again on A, "newer on A", then chooses Keep This Mac's.
+- A and storage hold "from A". "newer on A" is gone, and nothing showed it.
+
+### The laws — approved by the person, 2026-12-14
+
+They are checked at the end of a history, once nobody edits and the Macs have synced in turn until a
+round of syncs writes nothing (first "every Mac has synced twice": F14 below). Writes land in the
+middle of other syncs; VOSpace has no "write only if unchanged", so the laws ask for the end, not every
+moment.
+
+- **S1 — Nothing is lost.**
+  - Every value the person entered on a Mac ends in one of three ways:
+    - it is in storage;
+    - a value entered later, on a Mac that had it, replaced it;
+    - it waits in a conflict shown on that Mac.
+  - A removal ends with no item in storage, or waits as a removal notice on a Mac, as decided 3 shows
+    it. (Added in the oracle; first "ends in storage", which called a removal whose mark was then
+    deleted lost.)
+  - *Authority:* "Writing, checked", step 4; decided 1.
+  - F1 and F2 break it; F3 depends on D8.
+- **S2 — The Macs agree.**
+  - Every Mac's item is storage's. A value waiting in a conflict is in the conflict, not the item.
+  - *Authority:* plan 45's table ("unchanged | B | changed: taken").
+  - F2 breaks it.
+- **S3 — No false conflict.** A conflict names exactly the fields two Macs changed differently from
+  their common base. *Authority:* decided 1 and 2.
+- **S4 — A change beats a removal,** and the list says the other Mac removed it. *Authority:* decided 3.
+- **S5 — Never a clock.** Shifting one Mac's clock by any amount changes no outcome. *Authority:* "Why
+  the clock goes".
+- **S6 — Verbinal never deletes a file in storage.** *Authority:* the table's last row.
+- **Limits:**
+  - One collection, Research's notes; two or three Macs.
+  - VOSpace answers every call, and a write is whole. Failures and partial writes come later.
+- **After approval:**
+  - The oracle comes first: a model of each field per Mac and in storage, and generated histories.
+  - F1–F3 are kept as its constructed cases, and it is calibrated.
+  - It must fail on F1 and F2 before their fixes. Each fix is its own commit.
+
+## Tier 1 — what the oracle found, and the fixes (2026-12-14)
+
+The oracle is `VerbinalTests/SyncOracleTests.swift`: the six laws, a model of what the person typed
+and had in hand, and the real `StorageSync` on two or three fake Macs and one fake VOSpace. Histories
+mix edits, removals, syncs, races of two Macs in a chosen order of storage calls, relaunches, choices,
+waits and files deleted in storage. It runs 200 histories a law in CI (D4), in about 50 s.
+
+**Every finding is a constructed case** that reaches its situation. Each was run against this branch
+and against HEAD's sync code (75034079): it breaks its law at HEAD (a bug in 1.4.3's sync), or it came
+from tier 1's own code on the way and guards its fix.
+
+| | What happened | Law | At HEAD | The fix |
+|---|---|---|---|---|
+| F1 | A second conflict on an item replaced the first: its waiting value lost | S1 | breaks S1 | Rows of an item merge by field |
+| F2 | A same-size write after this Mac's read-back, unseen | S1, S2 | F2c breaks S1 | The write before compares revision and hash; this Mac's write's stamp is listed before its read-back (D9). F2a, F2b: the same race in today's order of calls; F2c: in the order that found it |
+| F3 | Keep This Mac's after a newer edit kept the older value | S1 | breaks S1 | D8 (a) |
+| F4 | A deleted file written again, the same content: the base lost | S3 | breaks S3 | A revision saying what this Mac wrote counts as its write standing |
+| F5 | Removed here, its file gone: B wrote it again | S1, S4 | breaks both | The removal is written as a mark |
+| F6 | Two writes of one size within a second, taken as one | S2 | breaks S2 | Stamps to the millisecond (D9 (a)) |
+| F7 | Two writes on top of a Mac's own before it synced: a false conflict | S3 | breaks S3 | Revisions count each Mac's writes (D10) |
+| F8 | A removal whose mark was deleted came back, unasked | S1, S4 | breaks both | The Mac keeps knowing it removed it, and writes the removal again |
+| F9 | A removal notice took the place of a field choice on the item | S1 | breaks S1 | Removal notices are their own rows; a choice waiting counts as a change here |
+| F10 | A removal, its file deleted, then a change: no notice | S1, S4 | breaks both | The removal is known by the base the Mac had |
+| F11 | An older copy written back after a delete | S1 | holds | Guards the merge's base below; found by reasoning on tier 1's code |
+| F12 | An older copy written back over two writes: a false conflict | S3 | breaks S3 | The merge's base is what both sides were made from, from the Mac's last 4 revisions |
+| F13 | The same, over an imported value: a Mac that typed nothing was asked | S3 | holds | A value taken from another Mac's write, changed there too, is taken from there; that Mac asks |
+| F14 | Three quiet rounds, not two (C removes; B, with a choice waiting, keeps it; A sees it next round) | S2 | — | None: the model's mistake. S2's words changed (D11) |
+| F15 | Typed over an import, the file deleted: asked about a value typed after it | S3 | breaks S3 | A write that took another Mac's writes whole says it holds them |
+| F16 | A change over a removal was written whole: the remover's last change undone | S3 | holds | The change goes onto what was removed, field by field |
+| F17 | A merge's write overwritten: merged from its parent, an import claimed as this Mac's | S3 | breaks S3 | The base comes from the line of revisions, not the parent |
+| F18 | Keep the Other's on an item removed here since: nothing to keep | S1 | breaks S1 | Such rows are not listed, and go at the next sync |
+| F19 | Two deletes; a Mac read both lines and took one for the other's base | S1 | holds | The base must be of both sides' lines |
+| F20 | A revision read again lost the revisions before it | S3 | holds | The same revision read again keeps them |
+| F21 | Removed here, changed twice there: the removal lost, no notice | S1, S4 | breaks both | The removal is known by the base the Mac had (with F10) |
+
+So 15 of the 21 are bugs in the released sync: F1–F10 (F2 by F2c), F12, F15, F17, F18 and F21. Eight of
+them lose what the person typed or removed with no notice: F1, F2, F3 and F9 lose a value; F5, F8,
+F10 and F21 undo a removal. The rest ask the person about a value typed after the other (S3), or
+leave the Macs apart (F6).
+
+**What changed in what is stored** (D10):
+- **Each item's revision** gains `writes`, by installation id: how many of each Mac's writes it was made
+  from. 1.4.3 builds read it as a field they do not know, carry it back unchanged, and its content
+  hash leaves it out. A revision without it (an older build's) is decided by plan 45's rule, as before.
+- **The state file** keeps, per item, its revision's `writes` and the last 4 revisions with their
+  content (`earlier`); both optional. Past 4, or with no counts, the merge has no base and the person is
+  asked where the two sides differ: no value is lost.
+- **Stamps** gain `modifiedMilliseconds`; stamps saved before keep the 1-second rule (D9).
+- **Removal notices' ids** end in `:removed`. The id is computed, so rows saved before take it.
+
+**Tests changed, and why** (only where proven wrong):
+- **S1's removal rule** — a file deleted after a removal ended with nothing anywhere, which the check
+  called lost. A removal now also stands with no file.
+- **S2's quiet phase** — F14: under decided 3 a write answers another, and an earlier Mac in the
+  round sees it only in the next. The Macs sync until a round writes nothing, at most 8; never
+  settling breaks S2.
+- **F2's order of calls** — a write now lists the folder before its read-back. Its reach check guards
+  it.
+- **`StorageSettingsOnScreenTests`** — the removal row's targets carry the new id.
+- **`SyncConflictsTests.testAWaitingConflictIsNamedAsItsItemReadsNow`** — it kept a conflict listed
+  after its item was removed here, with the words it was found with. F18 showed its choices did
+  nothing; such a row is no longer listed. Its checks of the title as the item reads now stand.
+
+**Also:** `CollectionSync` moved out of `CollectionKind.swift` into its own file: the guardrail's
+600-line budget.
+
+**Campaigns:** each law also ran 800–1500 histories from five other seeds; the last sweep, four
+seeds of 800, found F20, and holds since.
+
 ## Decisions for the person
 
 - **D1 — The harness.**
@@ -299,6 +450,40 @@ Oracles' own first example is a UI law: "The header must never cover the page co
   - (a) A new branch `oracles` from `1_4_4`, so the fixes it finds can go into whichever release the
     person chooses.
   - (b) On `1_4_4`, beside plan 94.
+  - *Recommended: (a).*
+- **D8 — What Keep This Mac's keeps (F3)**, when this Mac's value changed after the conflict was found.
+  - (a) This Mac's value when the person chooses, and the conflict's row shows that value.
+  - (b) The value the conflict found, as now. The row shows the newer value as a second choice.
+  - (c) The newer edit ends the conflict by itself, written as this Mac's choice.
+  - *Recommended: (a).* What the person picks is what they see, and nothing they typed is dropped.
+    (c) would drop the other Mac's value without showing it.
+- **D9 — Two writes of one size, close together (F2, cause 1).**
+  - (a) S2 holds for them too. The fix learns each write's own stamp, by listing it before the
+    read-back, to the millisecond VOSpace gives. Stamps saved before keep the 1-second rule, so nothing
+    is fetched again at launch.
+  - (b) A limit of S2: they are taken as one, as `Stamp` has done since 2026-10-16. With cause 2 fixed,
+    the Macs differ only until one of them writes that item again; that write merges and shows the
+    conflict.
+  - *Recommended: (a).* Two Macs syncing on waking, each changing a rating from 4 to 5, is ordinary.
+    The cost is one listing for each item written.
+
+- **D10 — The sync's new bookkeeping (F7, F12, F15, F17).**
+  - (a) Keep it as built: `writes` in each item's revision and 4 earlier revisions in the state file
+    (above).
+  - (b) Back to plan 45's rule, one revision back. Those four stay as limits of S3: the person is asked
+    about a value typed after the other — nothing is lost. F11, F13, F19 and F20 go with it.
+  - *Recommended: (a).* F7 is ordinary: a Mac asleep while another writes twice, then a conflict
+    on waking over a value typed after it.
+- **D11 — S2's words.** "Every Mac has synced twice" becomes "until a round of syncs writes nothing,
+  which comes" (F14).
+  - (a) Agree.
+  - (b) Keep "twice". Then a removal meeting a choice waiting on another Mac must settle in two rounds,
+    and that needs a change to decided 3.
+  - *Recommended: (a).*
+- **D12 — Commits.** The plan said one commit per fix. The fixes share `CollectionKind`'s decide
+  function, so one fix's hunks sit in another's lines.
+  - (a) One commit for tier 1: the oracle, its 22 cases and the fixes, with this record.
+  - (b) Split by hand into about 8 commits, each building with its own cases.
   - *Recommended: (a).*
 
 ## Rules (as plans 59 and 63)

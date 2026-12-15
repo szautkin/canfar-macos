@@ -20,18 +20,54 @@ struct StorageItem: Codable, Equatable, Sendable {
     struct Stamp: Codable, Equatable, Sendable {
         let size: Int64?
         let modified: Date?
+        /// Whether `modified` is to the millisecond, as VOSpace dates a file.
+        /// A stamp a build before kept has whole seconds: its state file
+        /// kept no more (plan 95 D9).
+        let exact: Bool
 
-        /// The same item: the same size, and dated within the same second.
-        /// VOSpace gives milliseconds and the state file keeps whole seconds;
-        /// compared exactly, every item looked changed after each relaunch —
-        /// 288 package lists and 474 runs fetched again at every launch
-        /// (2026-10-16). Two writes in one second at one size are taken as one.
+        init(size: Int64?, modified: Date?, exact: Bool = true) {
+            self.size = size
+            self.modified = modified
+            self.exact = exact
+        }
+
+        /// The same item: the same size, and the same date — to the
+        /// millisecond when both stamps know it, so two writes of one size
+        /// in one second are two (plan 95 D9). A stamp kept by a build
+        /// before is within the same second: compared exactly, every item
+        /// looked changed after a relaunch, and 288 package lists and 474
+        /// runs were fetched again (2026-10-16).
         static func == (a: Stamp, b: Stamp) -> Bool {
             guard a.size == b.size else { return false }
             switch (a.modified, b.modified) {
             case (nil, nil): return true
-            case let (x?, y?): return abs(x.timeIntervalSince(y)) < 1
+            case let (x?, y?): return abs(x.timeIntervalSince(y)) < (a.exact && b.exact ? 0.0005 : 1)
             default: return false
+            }
+        }
+
+        // The date as builds before read it, whole seconds in the state
+        // file, and its milliseconds beside it, which they pass over.
+        private enum CodingKeys: String, CodingKey { case size, modified, modifiedMilliseconds }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            size = try container.decodeIfPresent(Int64.self, forKey: .size)
+            if let milliseconds = try container.decodeIfPresent(Int64.self, forKey: .modifiedMilliseconds) {
+                modified = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+                exact = true
+            } else {
+                modified = try container.decodeIfPresent(Date.self, forKey: .modified)
+                exact = false
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(size, forKey: .size)
+            try container.encodeIfPresent(modified, forKey: .modified)
+            if exact, let modified {
+                try container.encode(Int64((modified.timeIntervalSince1970 * 1000).rounded()), forKey: .modifiedMilliseconds)
             }
         }
     }
@@ -60,6 +96,13 @@ protocol StorageRemote: Sendable {
 actor WrittenSizes {
     private(set) var sizes: [String: Int64] = [:]
     func wrote(_ size: Int, at path: String) { sizes[path] = Int64(size) }
+}
+
+/// The stamps of the writes a kind read back as its own, by name; nil for
+/// one it did not (plan 95 D9).
+actor OwnStamps {
+    private(set) var stamps: [String: StorageItem.Stamp?] = [:]
+    func wrote(_ name: String, _ stamp: StorageItem.Stamp?) { stamps[name] = stamp }
 }
 
 /// A remote that notes what is written through it, so a sync knows its

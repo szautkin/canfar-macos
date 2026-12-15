@@ -93,7 +93,8 @@ final class StorageSettingsOnScreenTests: XCTestCase {
         // Each choice by its own target, for point_at_ui.
         let ids = Set(elements.map(\.id))
         for id in ["settings.storage.conflict.savedQueries/q1.json.mine", "settings.storage.conflict.savedQueries/q1.json.theirs",
-                   "settings.storage.conflict.workflows/w1.json.mine", "settings.storage.conflict.workflows/w1.json.theirs"] {
+                   "settings.storage.conflict.workflows/w1.json:removed.mine",
+                   "settings.storage.conflict.workflows/w1.json:removed.theirs"] {
             XCTAssertTrue(ids.contains(id), "\(id): \(ids.sorted())")
         }
     }
