@@ -97,6 +97,38 @@ ORACLES = {
             (1, 'NothingIsLost'), (2, 'TheMacsAgree'), (3, 'NoFalseConflict'),
             (4, 'AChangeBeatsARemoval'), (5, 'NeverAClock'), (6, 'NeverDeletes'), (7, 'AChoiceIsFinal')]],
     },
+    # Plan 95 O3: saving while the project changes.
+    'o3': {
+        'law': 'Plan 95 O3: every edit lands in the project it was made in',
+        'owns': [
+            ('Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Projects.swift', [
+                (r'func projectMayHaveChanged\(', r'/// Gives the open project a new title'),
+                (r'/// Notes the person types in the Project tab', r'/// Opens `entry` in place'),
+                (r'func openProject\(', r'^    \}'),
+                (r'func leaveProject\(', r'^    \}'),
+            ]),
+            ('Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift', [
+                (r'    func open\(_ entry: Entry\)', r'/// Says why something the person asked'),
+                (r'    func save\(_ project: SpecProject', r'    private func cache\('),
+            ]),
+        ],
+        'reports': [r'\bstatus\b', r'saveActivity', r'\bChangeLog\b', r'\bchanges\.', r'\blogger\b', r'\btell\('],
+        'tests': ['VerbinalTests/ProjectSaveOracleTests/testO3EveryEditLandsInTheProjectItWasMadeIn'],
+    },
+    # Plan 95 O2: the gate — what applies at once, by what a call does.
+    'o2': {
+        'law': 'Plan 95 O2: G1, G2 (removals and files) and G3',
+        'owns': [
+            'Verbinal/Services/AgentsService+Gate.swift',
+            'Verbinal/MCP/AppState+AssistantMade.swift',
+            # What an assistant made, the resolver that reads it, and its store.
+            'Verbinal/MCP/AssistantMade.swift',
+            ('Verbinal/Helpers/DownloadsFolder.swift', [(r'static func timestampedURL', None)]),
+            ('Verbinal/Search/Services/SavedQueryStore.swift', [(r'    func save\(_ query', r'    func rename\(')]),
+        ],
+        'reports': [r'\bChangeLog\b', r'\bchanges\.done', r'\blogger\b', r'\bactivity\.'],
+        'tests': ['VerbinalTests/GateOracleTests', 'VerbinalTests/NewFilesOracleTests'],
+    },
     # Plan 95 U4: what it owns is data — the sections' hand tags, their
     # tools' areas, and the areas' places — so its mutants are of data.
     'u4': {

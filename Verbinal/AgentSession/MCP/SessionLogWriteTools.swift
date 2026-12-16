@@ -90,8 +90,9 @@ struct ExportSessionLogApplier: ResultReportingApplier {
             guard let log = await query.log(of: id) else { throw ProposalApplyError.backendError("no session log \(id.uuidString)") }
             logs.append((log.header, log.entries))
         }
-        let url = folder().appendingPathComponent(
-            "\(SessionLogExport.name(for: logs.count)).\(payload.format.fileExtension)")
+        // Named by the minute: another of that minute is kept, never written over (plan 95 G2, P7).
+        let url = DownloadsFolder.unused(folder().appendingPathComponent(
+            "\(SessionLogExport.name(for: logs.count)).\(payload.format.fileExtension)"))
         do {
             try SessionLogExport.write(logs, as: payload.format, to: url)
         } catch {

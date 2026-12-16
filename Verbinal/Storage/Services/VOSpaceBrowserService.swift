@@ -251,6 +251,19 @@ actor VOSpaceBrowserService {
         return Int(totalStr)
     }
 
+    // MARK: - What is made
+
+    /// Posted as a folder or file is made in storage, whoever makes it:
+    /// `path` from home, and `initiator` (`Initiator`'s raw value). The
+    /// app's record of what assistants made forgets what the person makes
+    /// (plan 95 O2).
+    nonisolated static let madeNotification = Notification.Name("VerbinalVOSpaceMade")
+
+    private static func made(_ relative: String) {
+        NotificationCenter.default.post(name: madeNotification, object: nil,
+                                        userInfo: ["path": relative, "initiator": Initiator.current.rawValue])
+    }
+
     // MARK: - Upload
 
     /// Protocol / agent-facing entry — no progress. The Storage UI uses the
@@ -323,6 +336,7 @@ actor VOSpaceBrowserService {
         } catch {
             throw VOSpaceError.operationFailed("Upload failed: \(error.localizedDescription)")
         }
+        Self.made(relative)
     }
 
     // MARK: - Create Folder
@@ -370,6 +384,7 @@ actor VOSpaceBrowserService {
         } catch {
             throw VOSpaceError.operationFailed("Create folder failed: \(error.localizedDescription)")
         }
+        Self.made(parent.isEmpty ? folderName : "\(parent)/\(folderName)")
     }
 
     // MARK: - ACL (sharing)

@@ -125,19 +125,27 @@ public struct AutoAppliedAck: Codable, Sendable {
         public var note: String?
         public var file: String?
         public var changed: Bool?
+        /// Of `id` and `succeeded`, what the write found there already, and
+        /// filled in or left as it was: still its maker's, who may be the
+        /// person. For the app's record of what assistants made (plan 95
+        /// O2); not in the ack an assistant reads.
+        public var found: [String]?
         public init(id: String? = nil, succeeded: [String]? = nil, failed: [FailedItem]? = nil, note: String? = nil,
-                    file: String? = nil, changed: Bool? = nil) {
+                    file: String? = nil, changed: Bool? = nil, found: [String]? = nil) {
             self.id = id
             self.succeeded = succeeded
             self.failed = failed
             self.note = note
             self.file = file
             self.changed = changed
+            self.found = found
         }
 
         /// The answer of a write that found nothing to do: what was there.
-        public static func unchanged(id: String? = nil, succeeded: [String]? = nil, _ note: String) -> Extra {
-            Extra(id: id, succeeded: succeeded, note: note, changed: false)
+        /// `found` when what was there may be someone else's.
+        public static func unchanged(id: String? = nil, succeeded: [String]? = nil, found: [String]? = nil,
+                                     _ note: String) -> Extra {
+            Extra(id: id, succeeded: succeeded, note: note, changed: false, found: found)
         }
     }
 

@@ -42,12 +42,16 @@ final class SavedQueryStoreTests: XCTestCase {
         XCTAssertTrue(store.queries[0].adql.contains("JWST"))
     }
 
-    func testMaxEntries() {
+    /// Each query is kept until the person deletes it (plan 95 D26): kept
+    /// to twenty, the next save dropped the oldest (P8). This test held
+    /// that cap; D26 proved it wrong.
+    func testEveryQueryIsKeptUntilDeleted() {
         let store = makeStore()
         for i in 0..<25 {
             store.save(makeQuery(name: "Query \(i)", adql: "SELECT \(i)"))
         }
-        XCTAssertEqual(store.queries.count, 20)
+        XCTAssertEqual(store.queries.count, 25)
+        XCTAssertEqual(store.queries.last?.name, "Query 0", "the oldest is kept")
     }
 
     func testRemove() {

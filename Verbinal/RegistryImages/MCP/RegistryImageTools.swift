@@ -177,7 +177,7 @@ struct AddRegistryImageApplier: ResultReportingApplier {
         let added = await add(RegistryImage(id: payload.imageID, types: payload.types))
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let extra = added ? AutoAppliedAck.Extra(id: payload.imageID)
-            : .unchanged(id: payload.imageID, "already in the user's images — left as it was")
+            : .unchanged(id: payload.imageID, found: [payload.imageID], "already in the user's images — left as it was")
         return (try? JSONEncoder().encode(extra)) ?? Data()
     }
 }

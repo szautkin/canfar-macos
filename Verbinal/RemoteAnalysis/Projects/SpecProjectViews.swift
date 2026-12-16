@@ -182,7 +182,7 @@ struct SpecProjectMenu<MenuLabel: View>: View {
                 Button("Remove the Copy on This Mac…", action: actions.removeMacCopy)
             }
             Divider()
-            Button("Close Project") { session.closeProject() }.disabled(store.open == nil)
+            Button("Close Project") { Task { await session.leaveProject() } }.disabled(store.open == nil)
             Button("Delete Project…", role: .destructive, action: actions.delete).disabled(store.open == nil)
         } label: {
             label

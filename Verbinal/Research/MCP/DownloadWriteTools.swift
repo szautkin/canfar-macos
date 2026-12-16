@@ -201,7 +201,7 @@ struct DownloadObservationApplier: ProposalApplier, ResultReportingApplier {
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(DownloadObservationTool.Payload.self, from: proposal.payload)
         let attribution = AgentAttribution.from(proposal: proposal)
-        let id = try await Self.runOne(
+        let kept = try await Self.runOne(
             payload,
             attribution: attribution,
             downloadService: downloadService,
@@ -212,8 +212,18 @@ struct DownloadObservationApplier: ProposalApplier, ResultReportingApplier {
         await MainActor.run {
             activity.append(.applied(proposal: proposal, kind: kind))
         }
-        let extra = AutoAppliedAck.Extra(id: id.uuidString)
+        let id = kept.id.uuidString
+        let extra = AutoAppliedAck.Extra(id: id, found: kept.found ? [id] : nil)
         return (try? JSONEncoder().encode(extra)) ?? Data()
+    }
+
+    /// Keeps a downloaded observation in Research: into the record it has,
+    /// keeping that record's id, or as a new one. `found`: Research had the
+    /// record, which stays its maker's — the person's perhaps (plan 95 O2).
+    @MainActor
+    static func keep(_ observation: DownloadedObservation, in store: ObservationStore) -> (id: UUID, found: Bool) {
+        let found = store.observations.contains { $0.recordKey == observation.recordKey }
+        return (store.save(observation).id, found)
     }
 
     static func runOne(
@@ -223,17 +233,18 @@ struct DownloadObservationApplier: ProposalApplier, ResultReportingApplier {
         observationStore: ObservationStore,
         files: ResearchFiles,
         describe: ResearchRecordDescriber
-    ) async throws -> UUID {
+    ) async throws -> (id: UUID, found: Bool) {
         // One file by name: kept beside the observation's main file, in the
         // same record, as the Files tab keeps it (plan 34 F).
         if let file = payload.file {
             let details = await describe(payload.described)
+            let found = await MainActor.run { observationStore.whole(publisherID: details.publisherID) != nil }
             do {
                 let kept = try await withApplierTimeout(seconds: 600, label: "download_observation") {
                     try await files.download(.named(file), for: details, attribution: attribution)
                 }
                 downloadLogger.notice("agent download of one file applied: \(payload.publisherID, privacy: .public)")
-                return kept.record.id
+                return (kept.record.id, found)
             } catch let pa as ProposalApplyError {
                 throw pa
             } catch {
@@ -271,9 +282,9 @@ struct DownloadObservationApplier: ProposalApplier, ResultReportingApplier {
         observation.agentAttribution = attribution
         // Into Research's record of the observation when it has one (kept
         // without its file, or downloaded before): the id stays the same.
-        let stored = await MainActor.run { [observation] in observationStore.save(observation) }
+        let kept = await MainActor.run { [observation] in keep(observation, in: observationStore) }
         downloadLogger.notice("agent download applied: \(payload.publisherID, privacy: .public)")
-        return stored.id
+        return kept
     }
 }
 
@@ -295,10 +306,11 @@ struct DownloadObservationsBulkApplier: ProposalApplier, ResultReportingApplier 
         let payload = try JSONDecoder().decode(DownloadObservationsBulkTool.Payload.self, from: proposal.payload)
         let attribution = AgentAttribution.from(proposal: proposal)
         var succeeded: [String] = []
+        var found: [String] = []
         var failed: [AutoAppliedAck.FailedItem] = []
         for item in payload.items {
             do {
-                let id = try await DownloadObservationApplier.runOne(
+                let kept = try await DownloadObservationApplier.runOne(
                     item,
                     attribution: attribution,
                     downloadService: downloadService,
@@ -306,7 +318,8 @@ struct DownloadObservationsBulkApplier: ProposalApplier, ResultReportingApplier 
                     files: files,
                     describe: describe
                 )
-                succeeded.append(id.uuidString)
+                succeeded.append(kept.id.uuidString)
+                if kept.found { found.append(kept.id.uuidString) }
             } catch {
                 failed.append(.init(id: item.publisherID, error: error.localizedDescription))
             }
@@ -319,7 +332,8 @@ struct DownloadObservationsBulkApplier: ProposalApplier, ResultReportingApplier 
                 "all \(failed.count) bulk downloads failed: \(failed.map(\.error).joined(separator: "; "))"
             )
         }
-        let extra = AutoAppliedAck.Extra(succeeded: succeeded, failed: failed.isEmpty ? nil : failed)
+        let extra = AutoAppliedAck.Extra(succeeded: succeeded, failed: failed.isEmpty ? nil : failed,
+                                         found: found.isEmpty ? nil : found)
         return (try? JSONEncoder().encode(extra)) ?? Data()
     }
 }

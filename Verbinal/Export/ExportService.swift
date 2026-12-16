@@ -36,7 +36,8 @@ final class ExportService {
     ) async -> URL? {
         let attempt = export.begin()
 
-        let bundleURL = destination.appendingPathComponent(Self.bundleName(), isDirectory: true)
+        // A bundle of that second there already is kept: this one is a new folder (plan 95 G2, P7).
+        let bundleURL = DownloadsFolder.unused(destination.appendingPathComponent(Self.bundleName(), isDirectory: true))
         // Recorded as a change, whoever exports (plan 23 C).
         let started = Date()
         let what = "\(modules.map(\.displayName).joined(separator: ", ")) to \(bundleURL.lastPathComponent)"
@@ -235,11 +236,11 @@ final class ExportService {
         return "\(module)/\(path[...slash])"
     }
 
-    private static func bundleName() -> String {
+    static func bundleName(at date: Date = Date()) -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd_HHmmss"
         f.locale = Locale(identifier: "en_US_POSIX")
-        return "Verbinal-Export-\(f.string(from: Date()))"
+        return "Verbinal-Export-\(f.string(from: date))"
     }
 
     private static func appVersion() -> String {

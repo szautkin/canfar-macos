@@ -42,6 +42,9 @@ final class UserImageStore {
 
     func contains(_ id: String) -> Bool { index(of: id) != nil }
 
+    /// Each image added, by its reference, as it is added: whoever adds it.
+    var onAdded: ((String) -> Void)?
+
     /// Adds `image` at the top; false when it is already there — an answer, not a failure.
     @discardableResult
     func add(_ image: RegistryImage) -> Bool {
@@ -52,6 +55,7 @@ final class UserImageStore {
         images = Array(images.prefix(Self.maxImages))
         save()
         changes.done("add_registry_image", "the image \(image.id) to the launch list")
+        onAdded?(added.id)
         return true
     }
 

@@ -175,6 +175,9 @@ final class PresentationsTests: XCTestCase {
     /// would — and, run from async code, the tools still answer meanwhile
     /// (plan 30 T2).
     func testAFilePanelIsKnownAndClosedAsCancel() async throws {
+        // A system panel never comes up while the screen is locked: skipped then, as the AX tests are
+        // (it failed after 61 s on a locked screen, 2026-12-15).
+        try await AXReadable.require()
         let seen = Seen()
         let closing = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(800))

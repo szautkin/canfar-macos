@@ -347,10 +347,13 @@ extension AppState {
             description: "Close the project open in Remote Analysis and its spectra, as the person's Close Project does. It was saved as it changed. Live-applied; no proposal.",
             schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)) { [weak self] _ in
             guard let self else { return .failure(.backendError("App state unavailable")) }
+            guard let name = await MainActor.run(body: { self.projectSession.projects.open?.entry.name }) else {
+                return .failure(.notOpen("No project is open"))
+            }
+            // What it changed in the last moment is saved to it first (plan 95 O3).
+            await self.projectSession.leaveProject()
             return await MainActor.run {
-                guard let open = self.projectSession.projects.open else { return .failure(.notOpen("No project is open")) }
-                self.projectSession.closeProject()
-                self.logSpec("close_project", "Closed the project “\(open.entry.name)”")
+                self.logSpec("close_project", "Closed the project “\(name)”")
                 return .success(SpecProjectTools.listing(self.projectSession))
             }
         }

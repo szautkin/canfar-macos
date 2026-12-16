@@ -85,7 +85,7 @@ final class AppState {
     /// MCP server lifecycle. Off by default — the user opts in via
     /// Settings ▸ Agents. Read tools land in P4; until then the bridge
     /// answers tools/list with an empty manifest.
-    let agentsService = AgentsService()
+    let agentsService: AgentsService
     #if os(macOS)
     let mcpIntegrationSettings = MCPIntegrationSettingsService()
     /// Each connected assistant's session log, and what the app does while
@@ -220,11 +220,13 @@ final class AppState {
     }
 
     /// `marks` is injectable so tests never write to the person's marks.
-    /// `searchModel`, `specViewer` and `aiComputeSettings`: a test's own, with
-    /// stores of its own (plan 95 U4). iOS has no Search: there `searchModel`
-    /// is always nil.
+    /// `searchModel`, `specViewer`, `aiComputeSettings` and `agents`: a test's
+    /// own, with stores of its own (plan 95 U4, O2). iOS has no Search: there
+    /// `searchModel` is always nil.
     init(marks: MarkStore? = nil, userImages: UserImageStore? = nil, searchModel: SearchModelSeam? = nil,
-         specViewer: SpecViewerModel? = nil, aiComputeSettings: AIComputeSettingsService? = nil) {
+         specViewer: SpecViewerModel? = nil, aiComputeSettings: AIComputeSettingsService? = nil,
+         agents: AgentsService? = nil) {
+        self.agentsService = agents ?? AgentsService()
         #if os(macOS)
         self.searchModel = searchModel ?? SearchFormModel()
         #endif

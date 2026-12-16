@@ -87,7 +87,7 @@ extension AppState {
                     record.bookmarkData = placed.bookmark
                     record.downloadedAt = Date()
                     record.agentAttribution = attribution
-                    return self.researchModel.observationStore.save(record).id
+                    return DownloadObservationApplier.keep(record, in: self.researchModel.observationStore)
                 }
             }, activity: activity),
         ]

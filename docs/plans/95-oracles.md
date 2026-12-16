@@ -43,7 +43,10 @@ places that back each other up. Full suite: 2918 tests, 0 failures. **Open for t
 in 83b1b2eb. **Goal set by the person (2026-12-15):** "complete the oracle work", going on without asking.
 D25 is taken as recommended, (a), as every decision before it was; the person may still reverse it.
 **D25 (a): done** (record below). The gap check kills 39 of 41; the 2 left are equivalent by D25's own
-words. Tier 3 next.
+words. Committed d2e5cba8.
+**Tier 3: done** (record below). O2 (G1, G2 in two halves, G3) and O3 found P1–P8: 8 classes, each a case
+first, all fixed. D26 and D27 are taken under the goal as recommended. Full suite: 2929 tests, the AX
+tests skipped (the screen was locked).
 
 ## What TanStack Oracles is (read 2026-12-14)
 
@@ -837,6 +840,83 @@ private; the preference and its writing stay. `AppState.swift` is 727 lines.
     the screen's own description holds "Runs", which D25 (a) keeps.
 - **U4's gap check now:** 39 of 41 killed, 2 equivalent.
 
+## Tier 3 — O2 and O3: what they found, and the fixes (2026-12-15)
+
+- **The laws.** As written under O2 and O3 above, taken under the person's goal as every decision before
+  them was. The person may reverse any of it.
+  - **O2 G1:** a call applies at once exactly when its kind is allowed. Its kind is what it does: a
+    removal is "Remove what an assistant made" only when an assistant made all it removes and the person
+    has not made it since. What every assistant is told always waits.
+  - **O2 G2**, in two halves (D26):
+    - **removals:** a call of a kind that adds or changes removes nothing that was there;
+    - **files:** a "Files on this Mac" call makes new files, never over one.
+  - **O2 G3:** a proposal applies at most once — approved twice, at once or one after the other, after
+    it is withdrawn, rejected or expired, or after a relaunch.
+  - **O3:** every edit lands in the project it was made in. Once things are quiet, each project holds,
+    where it is kept, the files the person had open in it when they left it and the notes they typed in
+    it last (D27). A project opened shows what it holds.
+- **The oracles.**
+  - `GateOracleTests`: G1, G2's removals and G3. The gate world is the real `AppState` and router, with
+    proposals in memory, permissions in a defaults suite of its own, and images and saved queries that
+    persist nowhere. G3 drives `AgentsService` with an applier that counts.
+  - `NewFilesOracleTests`: G2's files, by each way a tool writes into the download folder. Those ways are
+    the session log's applier, `FigureExport`, `SpecExport.toDownloads`, `DownloadsFolder.move` (downloads,
+    cutouts, storage files, the search's results) and the research bundle.
+  - `ProjectSaveOracleTests`: O3, on the real session, store and Mac place, with storage that can be slow
+    or down.
+  - Each has calibrations, and a hand-made case for each finding.
+- **Seams for them:** `AgentsService(defaults:)`, `AppState(agents:)`, `wireAssistantMade(_:)`,
+  `SpecProjectSession.saveDelay`. `AgentsService.autoApplyHook()` is in `AgentsService+Gate.swift` (the
+  file's ceiling).
+- **What they found.** Each one first as a case that failed, then fixed:
+  - **P1 — an assistant's add of what the person had made it the assistant's.** An add left unchanged
+    (the person's image), a save or download of an observation the person keeps in Research, a cutout of
+    it: each was written down as made by an assistant. Its removal then applied at once under the
+    defaults, as "Remove what an assistant made". The appliers now say what they found
+    (`AutoAppliedAck.Extra.found`), and `AssistantMade.made(by:)` leaves it out.
+  - **P2 — made by an assistant, then made again by the person, it stayed the assistant's.** An image the
+    person removed and added again; a file or folder in storage the person uploaded or made over one an
+    assistant had made. `UserImageStore.onAdded` and `VOSpaceBrowserService.madeNotification` now forget
+    it when the person makes it.
+  - **P3 — an edit in the 0.8 s before leaving a project was lost.** Opening another, making a new one or
+    closing it cancelled the save that waits for edits to settle. They now save it to the project first
+    (`saveSettling`). Close Project and `close_project` use `leaveProject()`; a project being deleted
+    still closes without a save.
+  - **P4 — leaving while a save's write was on its way cut the write off.** The cancel reached the write
+    itself. The write now runs in its own task, and whatever saves next waits for it (`settleWrites`).
+  - **P5 — edits kept on this Mac while storage was down were dropped.** The project was opened again
+    once storage was back, from storage's copy, and that copy was cached over the edits. The store now
+    opens this Mac's unsent copy and sends it, merged by the base it was made from, which is kept with
+    it now.
+  - **P6 — notes typed in the 0.8 s before leaving were lost.** The Project tab's notes waited in the
+    view, and a project switch reset them. They now wait in the session (`typeNotes`), and leaving saves
+    them first.
+  - **And one of this work's own, found by the shrinker:** `setProjectNotes` stopped the save that
+    waits, then made none when the notes had not changed. Its case is "notes typed as they were, and a
+    file opened as they settle".
+  - **P7 — exports named by the time wrote over one of that second.** The session log is named by the
+    minute; figures, tables, the research bundle and a run's exports by the second. Two in one second,
+    or one minute for the session log, wrote over the first. So did a run's products, exported again
+    into its project, on the Mac or in storage. A download kept a file of its name and took a timestamp,
+    and failed on a third in one second. `DownloadsFolder.unused` now adds "-2", "-3", … to a name
+    taken, and a run's product in storage takes a name its folder does not list.
+  - **P8 — the 21st saved query dropped the person's oldest.** Saved queries were kept to twenty.
+    `save_query`, an add that applies at once by default, removed one, and so did a merge from another
+    Mac. They are now kept until the person deletes them (D26).
+- **G3 found nothing.** Six cases and 150 histories pass.
+- **Two tests changed, each said:**
+  - `SavedQueryStoreTests.testMaxEntries` held the cap of twenty, so D26 proves it wrong. It is now
+    `testEveryQueryIsKeptUntilDeleted`.
+  - `PresentationsTests.testAFilePanelIsKnownAndClosedAsCancel` failed after 61 s on a locked screen,
+    because a system panel never comes up there. It now skips then, as the AX tests do.
+- **Checks.**
+  - Full suite: 2929 tests. Two failed, the two above, and pass now.
+  - 90 tests skipped. 85 of them are the AX tests, because the screen was locked; they run when it is
+    unlocked.
+  - The kit: 625, 32 and 77 tests pass. The iOS app builds. No warnings.
+- **The gap check** has O2 and O3 now (`scripts/oracle-gaps o2`, `o3`). Their results come after the
+  commit (record below).
+
 ## Decisions for the person
 
 - **D1 — The harness.**
@@ -1217,6 +1297,26 @@ storage, Spec project and Research suites: 234 tests, 0 failures, 1 skipped by d
   - (b) Keep the words as approved, and write the seven down as equivalent mutants.
   - *Recommended: (a).* The law says the walker "stands in for the weakest assistant", and a weak
     assistant does not go to the Portal for Canfar Images because the Batch Jobs line names the Portal.
+
+- **D26 — G2's reach** (tier 3). *Taken under the person's goal as recommended, (a); the person may
+  reverse it.*
+  - G2 says "a call's kind is what it does". To check it for all 280 tools would need a fake of every
+    service they call.
+  - (a) G2 in two halves.
+    - **Files:** every way a tool writes into the download folder, by the promise of "Files on this Mac":
+      "as new files — never over one".
+    - **Removals:** what the gate world can see (images, saved queries). Recent searches and recent
+      launches are histories, where the oldest going as a new one comes is what "recent" says. An edit of
+      a record's fields is a change, as ChangeKind files it under "Adds or changes".
+    - Saved queries are kept until the person deletes them: the cap of twenty dropped one (P8).
+  - (b) Every write tool against a fake world: a fake of each service first.
+  - *Recommended: (a)*, (b) as the fakes come.
+- **D27 — O3 and the notes** (tier 3). *Taken under the person's goal as recommended, (a); the person may
+  reverse it.*
+  - (a) The notes typed in the Project tab are edits too, saved as they settle: O3 draws them (P6). A
+    title is saved as the person commits it, and is not drawn.
+  - (b) Titles and notes are left out, as first written.
+  - *Recommended: (a).*
 
 ## Rules (as plans 59 and 63)
 

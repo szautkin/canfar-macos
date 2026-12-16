@@ -42,7 +42,7 @@ final class AgentsService {
     var isEnabled: Bool {
         didSet {
             guard oldValue != isEnabled else { return }
-            UserDefaults.standard.set(isEnabled, forKey: Self.userDefaultsKey)
+            defaults.set(isEnabled, forKey: Self.userDefaultsKey)
             changes.done("change_setting", "Allow external AI agents to \(isEnabled ? "on" : "off")")
             applyToggle()
         }
@@ -66,7 +66,7 @@ final class AgentsService {
         didSet {
             guard oldValue != permissions else { return }
             if let data = try? JSONEncoder().encode(permissions) {
-                UserDefaults.standard.set(data, forKey: Self.permissionsKey)
+                defaults.set(data, forKey: Self.permissionsKey)
             }
             // It decides whether an assistant's changes wait for the person
             // (plan 23 C): each kind that changed, by its name.
@@ -107,13 +107,6 @@ final class AgentsService {
         }
     }
 
-    /// Whether an assistant's change applies at once: its kind, by what it
-    /// acts on, and the person's setting for that kind.
-    private func decide(_ proposal: PendingProposal) async -> AutoApplyDecision {
-        let kind = await resolveKind(proposal)
-        return ChangeCatalog.endedSessionDecision(proposal) ?? ChangeCatalog.decision(kind: kind, permissions: permissions)
-    }
-
     func resolveKind(_ proposal: PendingProposal) async -> ChangeKind {
         let kind = await kindResolver?(proposal) ?? ChangeCatalog.kind(of: proposal)
         resolvedKinds[proposal.id] = kind
@@ -136,7 +129,7 @@ final class AgentsService {
     var followAgentActivity: Bool {
         didSet {
             guard oldValue != followAgentActivity else { return }
-            UserDefaults.standard.set(followAgentActivity, forKey: Self.followActivityKey)
+            defaults.set(followAgentActivity, forKey: Self.followActivityKey)
             changes.done("change_setting", "Follow the assistant's activity to \(followAgentActivity ? "on" : "off")")
         }
     }
@@ -236,10 +229,16 @@ final class AgentsService {
         instructions: AgentSession.instructions + " Then call `describe_app` for the tool surface and the autonomy model. Call `get_current_view` to see the user's current screen and `autoApplyEnabled` — it tells you whether your writes apply immediately or queue for the user to review in the strip. Give every write a `why`. When something is slow or failed, read the reply's `timing` block, then `explain_log_entry` with its `logToken`, then `get_session_log` (its `now` says what is happening)."
     )
 
+    /// Where the person's settings are kept; a test's own, so it never reads
+    /// or writes the person's (plan 95 tier 3).
+    private let defaults: UserDefaults
+
     init(
         identity: MCPBridgeService.ServerIdentity = AgentsService.serverIdentity,
-        proposals injected: (any ProposalStore)? = nil
+        proposals injected: (any ProposalStore)? = nil,
+        defaults: UserDefaults = .standard
     ) {
+        self.defaults = defaults
         self.identity = identity
         self.auditSink = CapturingAuditSink()
         // Build the event log first so the proposal store can fan-out
@@ -253,22 +252,22 @@ final class AgentsService {
         )
         // A test hands in its own store, so it never reads or writes the person's.
         self.proposals = injected ?? InMemoryProposalStore(eventLog: log, journal: journal)
-        self.isEnabled = UserDefaults.standard.bool(forKey: Self.userDefaultsKey)
+        self.isEnabled = defaults.bool(forKey: Self.userDefaultsKey)
         // First-launch default for the autonomy toggle: ON. Subsequent
         // launches honour whatever the user last set. UserDefaults
         // returns false for missing bools, so we register a default.
-        UserDefaults.standard.register(defaults: [
+        defaults.register(defaults: [
             Self.autoApplyKey: true,
             Self.followActivityKey: true
         ])
         // The person's choices; before there were any, the old switch's.
-        if let data = UserDefaults.standard.data(forKey: Self.permissionsKey),
+        if let data = defaults.data(forKey: Self.permissionsKey),
            let stored = try? JSONDecoder().decode(ChangePermissions.self, from: data) {
             self.permissions = stored
         } else {
-            self.permissions = .migrating(autoApplyOn: UserDefaults.standard.bool(forKey: Self.autoApplyKey))
+            self.permissions = .migrating(autoApplyOn: defaults.bool(forKey: Self.autoApplyKey))
         }
-        self.followAgentActivity = UserDefaults.standard.bool(forKey: Self.followActivityKey)
+        self.followAgentActivity = defaults.bool(forKey: Self.followActivityKey)
         #if os(macOS)
         // Quitting stops the listener, so its socket goes with it (plan 52 B);
         // sessions continue at the next launch (plan 34 S).
@@ -506,22 +505,7 @@ final class AgentsService {
                 sounds.agentCalled()
             }
         }
-        let hook = AutoApplyHook(
-            // What the person allows, kind by kind (plan 30 A): an allowed
-            // change applies at once, the rest waits in Pending for them.
-            decide: { [weak self] _, proposal in
-                guard let self else {
-                    return AutoApplyDecision(appliesAtOnce: false, rule: "waits in Pending: Verbinal is closing")
-                }
-                return await self.decide(proposal)
-            },
-            apply: { [weak self] id in
-                guard let self else {
-                    throw ProposalApplyError.backendError("AgentsService deallocated")
-                }
-                return try await self.applyProposalReturningResult(id, by: .autoApply)
-            }
-        )
+        let hook = autoApplyHook()
         let router = AIToolRouter(tools: tools, auditSink: multiSink,
                                   autoApplyHook: hook, onDispatchStart: onDispatchStart,
                                   applyJobs: applyJobs,

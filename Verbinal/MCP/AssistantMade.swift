@@ -16,18 +16,22 @@ import VerbinalKit
 /// `session:<id>`.
 enum AssistantMade {
     /// What an applied change made: from what it was asked (a path, an id it
-    /// chose) or what it answered (the id it made).
+    /// chose) or what it answered (the id it made). What it answers it found
+    /// there already (`found`) it did not make: that is still its maker's,
+    /// the person's perhaps (plan 95 O2, P1).
     static func made(by proposal: PendingProposal, result: Data?, username: String) -> [String] {
         let payload = fields(proposal.payload)
         let answer = result.flatMap { try? JSONDecoder().decode(AutoAppliedAck.Extra.self, from: $0) }
         func answered(_ space: String) -> [String] {
-            ((answer?.succeeded ?? []) + [answer?.id].compactMap { $0 }).map { "\(space):\($0)" }
+            let found = Set(answer?.found ?? [])
+            return ((answer?.succeeded ?? []) + [answer?.id].compactMap { $0 })
+                .filter { !found.contains($0) }.map { "\(space):\($0)" }
         }
         switch proposal.toolName {
         case "save_query": return [payload["id"]].compactMap { $0 }.map { "savedQuery:\($0)" }
         case "save_workflow", "use_workflow": return answered("workflow")
         case "save_fits_bookmark": return answered("bookmark")
-        case "add_registry_image": return [payload["imageID"]].compactMap { $0 }.map { "registryImage:\($0)" }
+        case "add_registry_image": return answered("registryImage")
         case "download_observation", "download_cutout", "save_observation_to_research", "download_observations_bulk":
             return answered("research")
         case "launch_session", "launch_headless_job": return answered("session")
@@ -141,6 +145,8 @@ final class AssistantMadeStore {
 
     private(set) var entries: [String: Entry] = [:]
     private let persistence: DiskPersistence<[Entry]>?
+    /// What storage says is made there; released with the store.
+    nonisolated(unsafe) private var storageObserver: (any NSObjectProtocol)?
 
     init(persistence: DiskPersistence<[Entry]>? = AssistantMadeStore.productionPersistence) {
         self.persistence = persistence
@@ -153,7 +159,33 @@ final class AssistantMadeStore {
         subdirectory: "Verbinal", fileName: "assistant_made.json",
         logger: Logger(subsystem: "com.codebg.Verbinal", category: "AssistantMade"))
 
+    deinit {
+        if let storageObserver { NotificationCenter.default.removeObserver(storageObserver) }
+    }
+
     func contains(_ key: String) -> Bool { entries[key] != nil }
+
+    /// Forgets each path the person makes in storage, as storage says it is
+    /// made (`VOSpaceBrowserService.madeNotification`): a folder or file of
+    /// theirs where an assistant once made one is theirs (plan 95 O2, P2).
+    func watchStorage() {
+        guard storageObserver == nil else { return }
+        storageObserver = NotificationCenter.default.addObserver(
+            forName: VOSpaceBrowserService.madeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let path = note.userInfo?["path"] as? String, !path.isEmpty,
+                  note.userInfo?["initiator"] as? String != Initiator.assistant.rawValue else { return }
+            MainActor.assumeIsolated { self?.forget("vospace:\(path)") }
+        }
+    }
+
+    /// What the person makes is theirs, though an assistant once made a
+    /// thing of that name (plan 95 O2, P2): an image they add again, a
+    /// folder or file at the same path.
+    func forget(_ key: String) {
+        guard entries.removeValue(forKey: key) != nil else { return }
+        _ = persistence?.write(Array(entries.values))
+    }
 
     /// What an assistant's applied change made, and what it removed.
     func applied(_ proposal: PendingProposal, result: Data?, username: String) {

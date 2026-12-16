@@ -71,11 +71,15 @@ extension AppState {
                 guard let remote = projectSession.projects.remote else {
                     throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
                 }
-                try await remote.write(data, to: "\(project)/products/\(name)")
-                said = "\(project)/products/\(name)"
+                // The run's product exported before is kept: this one takes a name not there (plan 95 G2).
+                let taken = Set((try await remote.list("\(project)/products") ?? []).map(\.name))
+                said = "\(project)/products/\(DownloadsFolder.unusedName(name) { taken.contains($0) })"
+                try await remote.write(data, to: said)
             case .mac(let folder)?:
-                let url = folder.appendingPathComponent("products/\(name)")
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                // The run's product exported before is kept: this one is a new file (plan 95 G2).
+                let products = folder.appendingPathComponent("products", isDirectory: true)
+                let url = DownloadsFolder.unused(products.appendingPathComponent(name))
+                try FileManager.default.createDirectory(at: products, withIntermediateDirectories: true)
                 try data.write(to: url, options: .atomic)
                 said = url.path
             case nil:

@@ -99,7 +99,7 @@ struct SaveObservationToResearchApplier: ResultReportingApplier {
         let (id, added) = try await save(payload, AgentAttribution.from(proposal: proposal))
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let extra = added ? AutoAppliedAck.Extra(id: id.uuidString)
-            : .unchanged(id: id.uuidString, "already in Research — left as it was")
+            : .unchanged(id: id.uuidString, found: [id.uuidString], "already in Research — left as it was")
         return (try? JSONEncoder().encode(extra)) ?? Data()
     }
 }

@@ -49,19 +49,42 @@ extension SpecProjectSession {
     func projectMayHaveChanged() {
         guard !loadingProject, let open = projects.open else { return }
         projectSave?.cancel()
+        let delay = saveDelay
         projectSave = Task { [weak self] in
-            try? await Task.sleep(for: Self.projectSaveDelay)
+            try? await Task.sleep(for: delay)
             // The project as it is then: a title or notes changed meanwhile are not taken back.
             guard let self, !Task.isCancelled, let now = self.projects.open, now.entry == open.entry else { return }
-            await self.projects.save(self.projectSnapshot(of: now.project))
+            let snapshot = self.projectSnapshot(of: now.project)
+            // Its own task, so leaving the project never cuts the write off half way (P4).
+            let write = Task { await self.projects.save(snapshot) }
+            self.projectWrite = write
+            await write.value
         }
+    }
+
+    /// No save waits any longer; a write on its way has landed.
+    func settleWrites() async {
+        projectSave?.cancel()
+        await projectWrite?.value
+    }
+
+    /// The edits still settling, notes typed with them, saved now to the
+    /// project they were made in, before it is left: for another, a new one,
+    /// or closed (plan 95 O3, P3 and P6: a file opened, or notes typed, in
+    /// the 0.8 s before were lost to it). The store writes nothing when
+    /// nothing changed.
+    func saveSettling() async {
+        await saveTypedNotes()
+        await settleWrites()
+        guard !loadingProject, let open = projects.open else { return }
+        await projects.save(projectSnapshot(of: open.project))
     }
 
     /// Makes a project in `place` and opens it (plan 67 4b decision 1): of
     /// what is open when the person says `adding`, else empty — what was
     /// open closed, its files where they are.
     func createProject(named name: String, in place: SpecProjectPlace, adding: Bool) async throws {
-        projectSave?.cancel()
+        await saveSettling()
         // Refused before anything closes: a taken title leaves the quick look as it was.
         if let why = SpecProjectStore.problem(with: name) { throw Problem(.refused, why, retry: false) }
         await projects.refresh()
@@ -109,19 +132,44 @@ extension SpecProjectSession {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if let why = SpecProjectStore.problem(with: title) { throw Problem(.refused, why, retry: false) }
         if let why = await projects.titleTaken(title, in: open.entry.place, except: open.entry) { throw Problem(.refused, why, retry: false) }
+        await settleWrites()
         guard let now = projects.open, now.entry == open.entry else { return }
-        projectSave?.cancel()
         var project = projectSnapshot(of: now.project)
         project.title = title
         await projects.save(project)
+    }
+
+    /// Notes the person types in the Project tab for `entry`: saved once
+    /// they stop typing, not on every key.
+    func typeNotes(_ notes: String, of entry: SpecProjectStore.Entry?) {
+        notesSave?.cancel()
+        typedNotes = entry.map { (notes, $0) }
+        guard entry != nil else { return }
+        let delay = saveDelay
+        notesSave = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await self?.saveTypedNotes()
+        }
+    }
+
+    /// The notes typed last, saved now to the project they were typed in.
+    /// Kept until saved: a project left meanwhile saves them first.
+    func saveTypedNotes() async {
+        notesSave?.cancel()
+        guard let typed = typedNotes else { return }
+        await setProjectNotes(typed.notes, of: typed.entry)
+        if let now = typedNotes, now == typed { typedNotes = nil }
     }
 
     /// The open project's notes, as the person wrote them; with `entry`,
     /// only when it is still the one open.
     func setProjectNotes(_ notes: String, of entry: SpecProjectStore.Entry? = nil) async {
         guard let open = projects.open, open.project.notes != notes, entry == nil || open.entry == entry else { return }
-        projectSave?.cancel()
-        var project = projectSnapshot(of: open.project)
+        // The save it stops is made here, with the notes: an edit settling is never dropped.
+        await settleWrites()
+        guard let now = projects.open, now.entry == open.entry else { return }
+        var project = projectSnapshot(of: now.project)
         project.notes = notes
         await projects.save(project)
     }
@@ -131,7 +179,7 @@ extension SpecProjectSession {
     /// the sources this Mac could not open — kept in the project.
     @discardableResult
     func openProject(_ entry: SpecProjectStore.Entry, locate: (SpecProject.Source) async -> URL?) async throws -> [SpecProject.Source] {
-        projectSave?.cancel()
+        await saveSettling()
         loadingProject = true
         defer { loadingProject = false }
         let project = try await projects.open(entry)
@@ -172,8 +220,8 @@ extension SpecProjectSession {
     /// the viewer shows it, when it is the one open.
     func copyProjectToStorage(_ name: String) async throws {
         var shown: SpecProject?
+        await settleWrites()
         if let open = projects.open, open.entry == .init(name: name, place: .mac) {
-            projectSave?.cancel()
             shown = projectSnapshot(of: open.project)
         }
         try await projects.copyToStorage(name, as: shown)
@@ -195,7 +243,15 @@ extension SpecProjectSession {
         try await projects.delete(entry)
     }
 
-    /// Closes the project and the spectra it opened.
+    /// Leaves the open project, its edits still settling saved to it first,
+    /// and closes it and the spectra it opened: the person's Close Project.
+    func leaveProject() async {
+        await saveSettling()
+        closeProject()
+    }
+
+    /// Closes the project and the spectra it opened, saving nothing: a
+    /// project being deleted, or one already saved.
     func closeProject() {
         projectSave?.cancel()
         projects.close()

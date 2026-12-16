@@ -87,6 +87,9 @@ final class SpecProjectStore {
             var data: Data
             /// Edits made while storage could not be reached.
             var unsent = false
+            /// Theirs unsent: the project file storage had when they were
+            /// made, their merge's base (plan 95 O3, P5).
+            var base: Data?
         }
     }
 
@@ -259,18 +262,32 @@ final class SpecProjectStore {
     @discardableResult
     func open(_ entry: Entry) async throws -> SpecProject {
         var file: SpecProjectFile?
+        var reached = true
         do {
             if let data = try await place(entry.place).read(entry.name) { file = try SpecProjectFile(data: data) }
         } catch where entry.place == .storage {
+            reached = false
             if let cached = device.cached[entry.id] { file = try SpecProjectFile(data: cached.data) }
             status = .waiting(String(localized: "Opened from this Mac's copy: your storage cannot be reached"))
         }
         guard let file else { throw Problem(.notFound, String(localized: "No project “\(entry.name)” there"), retry: false) }
-        if entry.place == .storage, case .waiting = status {} else {
+        // Edits kept here while storage could not be reached, with their base. Storage reached: opened as this
+        // Mac has them and sent now, merged by their base; storage's copy had been opened, the edits dropped (P5).
+        let kept = entry.place == .storage ? device.cached[entry.id].flatMap { $0.unsent ? $0 : nil } : nil
+        let keptBase = kept?.base.flatMap { try? SpecProjectFile(data: $0).project }
+        if reached, let kept, let mine = try? SpecProjectFile(data: kept.data) {
+            open = Open(entry: entry, project: mine.project, rev: mine.rev, base: keptBase)
+            await save(mine.project, force: true)
+            await findMacCopy()
+            return open?.project ?? mine.project
+        }
+        if reached {
             if entry.place == .storage { cache(file, entry, unsent: false) }
             status = .idle
         }
-        open = Open(entry: entry, project: file.project, rev: file.rev, base: entry.place == .storage ? file.project : nil)
+        // Opened from this Mac's unsent copy, its base stays theirs: never the copy itself.
+        open = Open(entry: entry, project: file.project, rev: file.rev,
+                    base: entry.place == .storage ? keptBase ?? file.project : nil)
         await findMacCopy()
         return file.project
     }
@@ -340,14 +357,14 @@ final class SpecProjectStore {
             // Storage's is of a format this Verbinal cannot read (plan 67 3.2): never written over. This Mac's
             // changes stay here, and the reason is said — it is not that storage cannot be reached.
             if let file = try? SpecProjectFile(project: project, rev: current.rev, device: device.device).data() {
-                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true)
+                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true, base: unsentBase(current))
                 persist()
             }
             status = .failed(newer.localizedDescription)
         } catch {
             guard current.entry.place == .storage else { status = .failed(Problem(error).message); return }
             if let file = try? SpecProjectFile(project: project, rev: current.rev, device: device.device).data() {
-                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true)
+                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true, base: unsentBase(current))
                 persist()
             }
             status = .waiting(String(localized: "Kept on this Mac; it goes to your storage when it can be reached"))
@@ -361,6 +378,12 @@ final class SpecProjectStore {
     }
 
     private func isUnsent(_ entry: Entry) -> Bool { device.cached[entry.id]?.unsent == true }
+
+    /// The base of edits kept unsent: the one they had, when they were kept unsent before.
+    private func unsentBase(_ current: Open) -> Data? {
+        if let kept = device.cached[current.entry.id], kept.unsent, let base = kept.base { return base }
+        return current.base.flatMap { try? SpecProjectFile(project: $0, rev: current.rev, device: device.device).data() }
+    }
 
     private func cache(_ file: SpecProjectFile, _ entry: Entry, unsent: Bool) {
         guard let data = try? file.data() else { return }

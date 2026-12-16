@@ -91,7 +91,7 @@ struct AddToProjectMenu: View {
     private func newProject() {
         let session = appState.projectSession
         Task {
-            if session.projects.open != nil { session.closeProject() }
+            if session.projects.open != nil { await session.leaveProject() }
             do throws(AddToProjectRefusal) {
                 try await appState.addToProject(file, by: .person)
             } catch {

@@ -43,7 +43,17 @@ final class SpecProjectSession {
     @ObservationIgnored var projectSourceIDs: [SpecSource.ID: String] = [:]
     /// The save waiting for the edits to settle; a project being opened is not saved.
     @ObservationIgnored var projectSave: Task<Void, Never>?
+    /// That save's write, once it has begun: never cut off, and waited for by
+    /// whatever saves next (plan 95 O3, P4).
+    @ObservationIgnored var projectWrite: Task<Void, Never>?
+    /// Notes typed in the Project tab, saved as the person stops typing, and
+    /// the project they were typed in.
+    @ObservationIgnored var notesSave: Task<Void, Never>?
+    @ObservationIgnored var typedNotes: (notes: String, entry: SpecProjectStore.Entry)?
     @ObservationIgnored var loadingProject = false
+    /// How long edits settle before the open project is saved: a test's own,
+    /// shorter, so its histories need not wait (plan 95 O3).
+    @ObservationIgnored var saveDelay: Duration = SpecProjectSession.projectSaveDelay
     /// Called when the open project changes (opened, created or closed),
     /// so the Analysis Inspector drops the previous project's result and form.
     @ObservationIgnored var onProjectChanged: (@MainActor () -> Void)?

@@ -101,7 +101,7 @@ extension AppState {
         return try moveExportToDownloads(tempURL: temp, ext: ext)
     }
 
-    private nonisolated static func moveExportToDownloads(tempURL: URL, ext: String) throws -> String {
+    nonisolated static func moveExportToDownloads(tempURL: URL, ext: String) throws -> String {
         // Two exports in one second share a name: the first is kept.
         let name = DownloadsFolder.timestampedURL(stem: "verbinal-results", ext: ext).lastPathComponent
         return try DownloadsFolder.move(tempURL, named: name).path

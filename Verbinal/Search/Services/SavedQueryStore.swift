@@ -16,7 +16,6 @@ import VerbinalKit
 @MainActor
 final class SavedQueryStore {
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "SavedQueries")
-    private let maxEntries = 20
     private let persistence: DiskPersistence<[SavedQuery]>
     private(set) var queries: [SavedQuery] = []
 
@@ -40,7 +39,9 @@ final class SavedQueryStore {
     }
 
     /// Saves a new query, or replaces the one with its id; either way it is
-    /// the newest.
+    /// the newest. Each is kept until the person deletes it: kept to twenty,
+    /// the next save — an assistant's too, which applies at once — dropped
+    /// the oldest (plan 95 O2 G2, P8).
     func save(_ query: SavedQuery) {
         var updated = query
         updated.savedAt = Date()
@@ -49,9 +50,6 @@ final class SavedQueryStore {
         changes.done(isNew ? "save_query" : "update_saved_query", "the query \"\(query.name)\"")
         queries.removeAll { $0.id == query.id }
         queries.insert(updated, at: 0)
-        if queries.count > maxEntries {
-            queries = Array(queries.prefix(maxEntries))
-        }
         persistence.write(queries)
     }
 
@@ -86,7 +84,6 @@ final class SavedQueryStore {
         queries.removeAll { $0.id == query.id }
         queries.append(query)
         queries.sort { $0.savedAt > $1.savedAt }
-        queries = Array(queries.prefix(maxEntries))
         persistence.write(queries)
         changes.done(isNew ? "save_query" : "update_saved_query", "the query \"\(query.name)\"")
     }

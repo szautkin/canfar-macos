@@ -84,17 +84,10 @@ struct SpecProjectPane: View {
             .onChange(of: open.project.notes) { old, new in if notes == old { notes = new } }
             // The notes are saved as the person stops typing, not on every key; what was typed
             // last is saved when the tab is left too, and the title, as a field does on the Mac.
-            .task(id: notes) {
-                try? await Task.sleep(for: SpecProjectSession.projectSaveDelay)
-                guard !Task.isCancelled, let entry = shown else { return }
-                await session.setProjectNotes(notes, of: entry)
-            }
+            .onChange(of: notes) { session.typeNotes(notes, of: shown) }
             .onDisappear {
                 commitTitle(leaving: true)
-                if let entry = shown {
-                    let typed = notes
-                    Task { await session.setProjectNotes(typed, of: entry) }
-                }
+                Task { await session.saveTypedNotes() }
             }
         } else {
             ContentUnavailableView("No project is open", systemImage: "folder")

@@ -227,8 +227,9 @@ struct DownloadCutoutTool: JSONWriteTool {
 
 struct DownloadCutoutApplier: ResultReportingApplier {
     let kind = "download_cutout"
-    /// Makes the cutout and keeps it in Research; returns its record's id.
-    let download: @Sendable (DownloadCutoutTool.Payload, AgentAttribution?) async throws -> UUID
+    /// Makes the cutout and keeps it in Research; returns its record's id,
+    /// and whether Research had that record (plan 95 O2).
+    let download: @Sendable (DownloadCutoutTool.Payload, AgentAttribution?) async throws -> (id: UUID, found: Bool)
     let activity: AgentActivityStore
 
     func apply(_ proposal: PendingProposal) async throws {
@@ -237,16 +238,17 @@ struct DownloadCutoutApplier: ResultReportingApplier {
 
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(DownloadCutoutTool.Payload.self, from: proposal.payload)
-        let id: UUID
+        let kept: (id: UUID, found: Bool)
         do {
-            id = try await download(payload, AgentAttribution.from(proposal: proposal))
+            kept = try await download(payload, AgentAttribution.from(proposal: proposal))
         } catch let failure as ProposalApplyError {
             throw failure
         } catch {
             throw ProposalApplyError.backendError("cutout failed: \(error.localizedDescription)")
         }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
-        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(id: id.uuidString))) ?? Data()
+        let id = kept.id.uuidString
+        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(id: id, found: kept.found ? [id] : nil))) ?? Data()
     }
 }
 

@@ -10,9 +10,11 @@ import VerbinalKit
 extension AppState {
     /// What an assistant made, and the kinds that depend on what a change
     /// acts on (plan 30 A6): a removal of only what an assistant made, an
-    /// upload over a file.
-    func wireAssistantMade() {
-        let made = AssistantMadeStore()
+    /// upload over a file. `made` is a test's own, to keep what one history
+    /// made from the next (plan 95 O2).
+    func wireAssistantMade(_ given: AssistantMadeStore? = nil) {
+        let made = given ?? AssistantMadeStore()
+        made.watchStorage()
         let files = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
         agentsService.kindResolver = { [weak self] proposal in
             let username = self?.username ?? ""
@@ -25,6 +27,11 @@ extension AppState {
         }
         agentsService.onApplied = { [weak self] proposal, result in
             made.applied(proposal, result: result, username: self?.username ?? "")
+        }
+        // An image the person adds is theirs, whatever an assistant made before.
+        userImages.onAdded = { id in
+            guard Initiator.current != .assistant else { return }
+            made.forget("registryImage:\(id)")
         }
     }
 
