@@ -1,0 +1,506 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+"""The gap check of plan 95 (D2): how much of what an oracle owns it would catch.
+
+It puts one fault at a time into a copy of the files an oracle owns — a mutant —
+and runs that oracle against it. A mutant the oracle fails on is killed; one it
+passes survived (one whose tests skipped, as a locked screen makes them, is
+neither), and each survivor starts an investigation: the oracle's
+histories, what it observes, or what it compares is improved, and the check runs
+again, until every survivor is killed or written down as unable to matter
+(an equivalent mutant). "Enforcement gaps are not waived."
+
+Each mutant is one change, of these kinds:
+  flip       == and != swapped; < and >= ; > and <=
+  boundary   < and <= swapped; > and >=
+  logic      && and || swapped
+  not        a ! dropped
+  bool       true and false swapped
+  minmax     max( and min( swapped
+  off-by-one + 1 and - 1 made + 0 and - 0
+  sides      mine and theirs swapped on a line
+  negate     an if or guard's condition negated
+  drop       a one-line statement dropped
+An oracle of data, not of code (U4), has kinds of its own instead:
+  untag      a hand tag dropped (`.pointable…` on its line)
+  area       a tool moved to another area of the catalogue
+  unplace    an area's place dropped
+
+It works in a git worktree outside the repository: HEAD, with this working
+tree's changes copied in (a case just written to kill a survivor is in it), and
+its own build folder, so this working tree and its build are never touched; the
+worktree goes when it ends. A mutant is never committed. The Swift packages the main build
+fetched are copied in: no network.
+
+Run from anywhere:
+  python3 scripts/oracle-gaps sync                 # 40 sampled mutants
+  python3 scripts/oracle-gaps sync --sample 120 --seed 7
+  python3 scripts/oracle-gaps sync --list          # every candidate, with its id
+  python3 scripts/oracle-gaps sync --ids 'CollectionKind.swift:212:flip:0,...'
+  python3 scripts/oracle-gaps u4                   # every data mutant (fewer than 40)
+
+It writes summary.md and results.json, and one diff a mutant, in --out.
+"""
+import argparse
+import datetime
+import glob
+import json
+import os
+import random
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Each oracle: the code it owns — whole files, or regions of one from a line
+# matching `start` to the line before one matching `end` — the regions in them
+# that are another feature's (`except`), the lines that only report (its laws
+# say nothing of them), and the tests that are it.
+ORACLES = {
+    'sync': {
+        'law': 'Plan 45, as plan 95 states it: S1–S7',
+        'owns': [
+            'Verbinal/StorageSync/Services/CollectionKind.swift',
+            'Verbinal/StorageSync/Services/CollectionSync.swift',
+            'Verbinal/StorageSync/Services/SyncRevision.swift',
+            'Verbinal/StorageSync/Services/SyncMerge.swift',
+            ('Verbinal/StorageSync/Services/StorageSync.swift', [
+                (r'static func known\(', r'private func device\('),
+                (r'func resolve\(_ id', r'private func knowStorage\('),
+                (r'func status\(\)', None),
+            ]),
+            # The record kinds' collection, which the record world drives (plan 95 D16).
+            ('Verbinal/StorageSync/Services/SyncCollection.swift', [
+                (r'^final class RecordCollection', None),
+            ]),
+            ('Verbinal/StorageSync/Services/StorageRemote.swift', [
+                (r'^struct StorageItem', r'^protocol StorageRemote'),
+                (r'^actor WrittenSizes', r'^struct RetryingStorageRemote'),
+            ]),
+        ],
+        'except': {
+            # The manifest's (plan 36 3.2), and Export All's (plan 85 D6).
+            'Verbinal/StorageSync/Services/CollectionKind.swift': [
+                (r'let declaredWhenFound', r'let collection: Collection'),
+                (r'func exported\(\) async', r'^    \}'),
+            ],
+        },
+        'reports': [r'\bCause\b', r'\bInitiator\b', r'changes\.done\(', r'\bprogress\b', r'\bwatcher\b',
+                    r'\bcounted\(', r'\bpaused\b', r'\bsavedAt\b', r'\btakenSinceSave\b', r'\bwhy\(',
+                    r'static func line\(', r'\blastSync\b', r'\bbytes\b'],
+        'tests': ['VerbinalTests/SyncOracleTests/testS%d' % n + name for n, name in [
+            (1, 'NothingIsLost'), (2, 'TheMacsAgree'), (3, 'NoFalseConflict'),
+            (4, 'AChangeBeatsARemoval'), (5, 'NeverAClock'), (6, 'NeverDeletes'), (7, 'AChoiceIsFinal')]],
+    },
+    # Plan 95 U4: what it owns is data — the sections' hand tags, their
+    # tools' areas, and the areas' places — so its mutants are of data.
+    'u4': {
+        'law': 'Plan 95 U4: what the person sees, an assistant can find',
+        'kinds': ['untag', 'area', 'unplace'],
+        # A tool of these areas is moved to the other.
+        'areas': {'queries': 'search'},
+        'owns': [
+            'Verbinal/Search/Views/Components/SavedQueriesView.swift',
+            'Verbinal/Search/Views/Components/RecentSearchesView.swift',
+            ('Verbinal/AIGuide/Models/AIGuideCatalog.swift', [
+                (r'static let categories', r'static let guides'),
+                (r'static let categoryByTool', r'^    \]'),
+            ]),
+            ('Verbinal/MCP/Tools/ToolMapTools.swift', [(r'static func areas\(', r'static func entries\(')]),
+            # The other sections of COVERAGE.md's Sections table (D24): each
+            # its tag's line, `^` ending the region at it.
+            *[(path, [(r'\.pointable(?:Area)?\(%s' % re.escape(tag), r'^')]) for path, tag in [
+                ('Verbinal/Search/Views/SearchFormView.swift', '"search.observation"'),
+                ('Verbinal/Search/Views/SearchFormView.swift', '"search.spatial"'),
+                ('Verbinal/Search/Views/SearchFormView.swift', '"search.temporal"'),
+                ('Verbinal/Search/Views/SearchFormView.swift', '"search.spectral"'),
+                ('Verbinal/Search/Views/SearchFormView.swift', '"search.dataTrain"'),
+                ('Verbinal/Research/Views/DownloadedFilesView.swift', '"research.downloads"'),
+                ('Verbinal/RecentFiles/Views/RecentFilesList.swift', 'tag,'),
+                ('Verbinal/Views/Components/PlatformLoadView.swift', '"portal.card.platformLoad"'),
+                ('Verbinal/Views/Components/StorageQuotaView.swift', '"portal.card.storage"'),
+                ('Verbinal/Views/Components/HeadlessJobsView.swift', '"portal.card.batchJobs"'),
+                ('Verbinal/Views/Components/SessionListView.swift', '"portal.sessions"'),
+                ('Verbinal/CanfarImages/Views/CanfarImagesView.swift', '"portal.images"'),
+                ('Verbinal/Views/Components/RecentLaunchesView.swift', '"portal.recentLaunches"'),
+                ('Verbinal/RemoteCompute/Views/RemoteComputeView.swift', '"compute.runs"'),
+                ('Verbinal/Workflows/Views/WorkflowsView.swift', '"workflows.templates"'),
+                ('Verbinal/Workflows/Views/WorkflowsView.swift', '"workflows.mine"'),
+                ('Verbinal/AIGuide/Views/AIGuideView.swift', '"aiGuide.guides"'),
+            ]],
+        ],
+        'tests': ['VerbinalTests/FindabilityOracleTests/testU4WhatThePersonSeesAnAssistantCanFind',
+                  'VerbinalTests/FindabilityOracleTests/testU4EachScreenNamesItsSections'],
+    },
+}
+DATA_KINDS = {
+    'untag': (re.compile(r'^(\s*)\.pointable(?:Area)?\(.*$'), lambda m, o: m.group(1) + '// oracle-gaps: untagged'),
+    'area': (re.compile(r'^(\s*"\w+": ")(\w+)(",\s*)$'),
+             lambda m, o: m.group(1) + o['areas'][m.group(2)] + m.group(3) if m.group(2) in o.get('areas', {}) else None),
+    'unplace': (re.compile(r'place: (?:"[^"]*"|c\.place)'), lambda m, o: 'place: nil'),
+}
+
+SWAPS = {
+    'flip': [(' == ', ' != '), (' != ', ' == '), (' < ', ' >= '), (' >= ', ' < '), (' > ', ' <= '), (' <= ', ' > ')],
+    'boundary': [(' < ', ' <= '), (' <= ', ' < '), (' > ', ' >= '), (' >= ', ' > ')],
+    'logic': [(' && ', ' || '), (' || ', ' && ')],
+    'minmax': [('max(', 'min('), ('min(', 'max(')],
+}
+WORDS = {'bool': [('true', 'false'), ('false', 'true')]}
+STATEMENT_START = re.compile(r'^\s*(?:try\s+)?(?:await\s+)?[A-Za-z_][\w.]*(?:\[[^\]]*\])?(?:\??\.[\w]+)*')
+NOT_A_STATEMENT = re.compile(r'^\s*(let|var|return|guard|if|else|case|default|switch|for|while|func|init|'
+                             r'private|static|struct|enum|class|actor|extension|import|throw|break|continue|'
+                             r'typealias|defer|self\.\w+ = \w+$|'
+                             r'@|#|\}|\{|\)|\]|\.|\+|-|\?|:|&&|\|\|)')
+CONDITION = re.compile(r'^(\s*)(if|guard) (.+?)( else \{| else| \{)\s*$')
+
+
+def code_mask(lines):
+    """Each line with its string literals and comments blanked, so faults go into code only."""
+    masked, in_block = [], False
+    for line in lines:
+        out, i, quote = [], 0, False
+        if in_block:
+            if '"""' in line:
+                in_block = False
+            masked.append(' ' * len(line))
+            continue
+        if line.count('"""') % 2 == 1:
+            in_block = True
+            masked.append(' ' * len(line))
+            continue
+        while i < len(line):
+            ch = line[i]
+            if not quote and line.startswith('//', i):
+                out.append(' ' * (len(line) - i))
+                break
+            if ch == '"' and (i == 0 or line[i - 1] != '\\'):
+                quote = not quote
+                out.append(' ')
+            elif quote:
+                out.append(' ')
+            else:
+                out.append(ch)
+            i += 1
+        masked.append(''.join(out))
+    return masked
+
+
+def balanced(text):
+    depth = 0
+    for ch in text:
+        depth += ch in '([{'
+        depth -= ch in ')]}'
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def regions(lines, spans, none=None):
+    """The line numbers `spans` cover; with no spans, `none`, or every line."""
+    if not spans:
+        return set(range(1, len(lines) + 1)) if none is None else none
+    covered = set()
+    for start, end in spans:
+        first = next((n for n, line in enumerate(lines, start=1) if re.search(start, line)), None)
+        if first is None:
+            sys.exit('oracle-gaps: no line matches %r: the owned code moved' % start)
+        last = next((n - 1 for n, line in enumerate(lines, start=1) if n > first and end and re.search(end, line)),
+                    len(lines))
+        covered.update(range(first, last + 1))
+    return covered
+
+
+def candidates(oracle):
+    """Every mutant of the owned code: (id, path, line number, kind, before, after)."""
+    found = []
+    for entry in oracle['owns']:
+        path, spans = entry if isinstance(entry, tuple) else (entry, None)
+        lines = open(os.path.join(ROOT, path), encoding='utf-8').read().split('\n')
+        masked = code_mask(lines)
+        owned = regions(lines, spans) - regions(lines, oracle.get('except', {}).get(path), none=set())
+        name = os.path.basename(path)
+        if 'kinds' in oracle:
+            for number, line in enumerate(lines, start=1):
+                if number not in owned:
+                    continue
+                for kind in oracle['kinds']:
+                    pattern, change = DATA_KINDS[kind]
+                    match = pattern.search(line)
+                    new = match and change(match, oracle)
+                    if new is not None and match:
+                        new = line[:match.start()] + new + line[match.end():]
+                        if new != line:
+                            found.append(('%s:%d:%s:0' % (name, number, kind), path, number, kind, line, new))
+            continue
+        for number, (line, code) in enumerate(zip(lines, masked), start=1):
+            if not code.strip() or number not in owned or any(re.search(r, code) for r in oracle.get('reports', [])):
+                continue
+            k = 0
+
+            def add(kind, new):
+                nonlocal k
+                if new != line:
+                    found.append(('%s:%d:%s:%d' % (name, number, kind, k), path, number, kind, line, new))
+                    k += 1
+
+            for kind, pairs in SWAPS.items():
+                for old, new in pairs:
+                    start = 0
+                    while (at := code.find(old, start)) >= 0:
+                        add(kind, line[:at] + new + line[at + len(old):])
+                        start = at + len(old)
+            for kind, pairs in WORDS.items():
+                for old, new in pairs:
+                    for match in re.finditer(r'\b%s\b' % old, code):
+                        add(kind, line[:match.start()] + new + line[match.end():])
+            for match in re.finditer(r'(?<= [+-] )1\b', code):
+                add('off-by-one', line[:match.start()] + '0' + line[match.end():])
+            for match in re.finditer(r'(?<=[\s(])!(?=[\w(])', code):
+                add('not', line[:match.start()] + line[match.end():])
+            if re.search(r'\bmine\b', code) and re.search(r'\btheirs\b', code):
+                add('sides', _swap_sides(line, code))
+            condition = CONDITION.match(code)
+            if condition and not re.search(r'\b(let|var|case)\b', condition.group(3)) \
+                    and balanced(condition.group(3)) and ',' not in _top_level(condition.group(3)):
+                start, end = condition.start(3), condition.end(3)
+                add('negate', line[:start] + '!(' + line[start:end] + ')' + line[end:])
+            if STATEMENT_START.match(code) and not NOT_A_STATEMENT.match(code) and balanced(code) \
+                    and not code.rstrip().endswith(('{', '(', '[', ',', '=', '+', '-', '&&', '||', 'in')) \
+                    and _alone(masked, number - 1):
+                indent = line[:len(line) - len(line.lstrip())]
+                add('drop', indent + '_ = ()  // oracle-gaps: dropped')
+    return found
+
+
+def _swap_sides(line, code):
+    """`line` with mine and theirs swapped where they are code, not in a string or a comment."""
+    out, last = [], 0
+    for match in re.finditer(r'\b(mine|theirs)\b', code):
+        out.append(line[last:match.start()])
+        out.append('theirs' if match.group(1) == 'mine' else 'mine')
+        last = match.end()
+    out.append(line[last:])
+    return ''.join(out)
+
+
+def _top_level(text):
+    out, depth = [], 0
+    for ch in text:
+        depth += ch in '([{'
+        depth -= ch in ')]}'
+        out.append(ch if depth == 0 else ' ')
+    return ''.join(out)
+
+
+def _alone(masked, index):
+    """The statement ends on its line: the next code line does not go on with it."""
+    for following in masked[index + 1:]:
+        stripped = following.strip()
+        if stripped:
+            return not stripped.startswith(('.', '+', '-', '*', '/', '&&', '||', '?', ':', '=', '{'))
+    return True
+
+
+def sample(found, size, seed):
+    """`size` mutants, each kind in turn, so a rare kind is not crowded out."""
+    rng = random.Random(seed)
+    by_kind = {}
+    for item in found:
+        by_kind.setdefault(item[3], []).append(item)
+    for items in by_kind.values():
+        rng.shuffle(items)
+    chosen, kinds = [], sorted(by_kind)
+    while len(chosen) < size and any(by_kind.values()):
+        for kind in kinds:
+            if by_kind[kind] and len(chosen) < size:
+                chosen.append(by_kind[kind].pop())
+    return sorted(chosen, key=lambda item: (item[1], item[2], item[0]))
+
+
+def git_lines(*arguments):
+    output = subprocess.run(['git'] + list(arguments), cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return [line for line in output.split('\n') if line]
+
+
+def run(command, cwd, log, timeout, env=None):
+    with open(log, 'w', encoding='utf-8') as out:
+        process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
+                                   env=env, start_new_session=True)
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGTERM)
+            time.sleep(5)
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            return 'timed out'
+    return None
+
+
+def verdict(log):
+    text = open(log, encoding='utf-8', errors='replace').read()
+    failed = sorted(set(re.findall(r'error: -\[VerbinalTests\.\w+ (\w+)\]', text)))
+    executed = re.findall(r'Executed (\d+) tests?, with', text)
+    skipped = re.findall(r'Executed \d+ tests?, with (\d+) tests? skipped', text)
+    if '** TEST SUCCEEDED **' in text:
+        if not executed or int(executed[-1]) == 0:
+            return 'no tests ran', []
+        # A skipped test decides nothing: a locked screen skips U4's window
+        # test, and a mutant only it would catch then seems to survive.
+        if skipped and int(skipped[-1]) > 0:
+            return 'skipped', sorted(set(re.findall(r'-\[VerbinalTests\.\w+ (\w+)\] : Test skipped', text)))
+        return 'survived', []
+    if failed:
+        return 'killed', failed
+    if '** BUILD FAILED **' in text or '** TEST BUILD FAILED **' in text or re.search(r'\.swift:\d+:\d+: error:', text):
+        return 'not compiled', []
+    return 'killed', ['the test run failed: ' + (re.findall(r'(?m)^.*(?:Testing failed|error).*$', text) or ['?'])[-1][:160]]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('oracle', choices=sorted(ORACLES))
+    parser.add_argument('--sample', type=int, default=40, help='how many mutants (default 40)')
+    parser.add_argument('--seed', type=int, default=95, help='which ones (default 95)')
+    parser.add_argument('--ids', help='these mutants, by id, comma-separated (from --list or a summary)')
+    parser.add_argument('--list', action='store_true', help='print every candidate and stop')
+    parser.add_argument('--runs', type=int, help='histories a law (TEST_RUNNER_ORACLE_RUNS); default the oracle\'s own')
+    parser.add_argument('--timeout', type=int, default=900, help='seconds a mutant (default 900)')
+    parser.add_argument('--out', help='where the summary goes (default a new folder in the temporary folder)')
+    parser.add_argument('--keep', action='store_true', help='keep the worktree and its build folder')
+    args = parser.parse_args()
+
+    oracle = ORACLES[args.oracle]
+    found = candidates(oracle)
+    if args.list:
+        for item in found:
+            print('%-48s %s' % (item[0], item[5].strip()[:110]))
+        print('%d candidates' % len(found), file=sys.stderr)
+        return 0
+    if args.ids:
+        wanted = [each.strip() for each in args.ids.split(',') if each.strip()]
+        known = {item[0]: item for item in found}
+        missing = [each for each in wanted if each not in known]
+        if missing:
+            sys.exit('no such mutant: %s (the files changed since? --list)' % ', '.join(missing))
+        chosen = [known[each] for each in wanted]
+    else:
+        chosen = sample(found, args.sample, args.seed)
+
+    changed = sorted(set(git_lines('diff', 'HEAD', '--name-only') + git_lines('ls-files', '--others', '--exclude-standard')))
+    args.changed = changed
+    head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+    out = os.path.abspath(args.out or os.path.join(tempfile.gettempdir(), 'oracle-gaps', '%s-%s' % (args.oracle, stamp)))
+    os.makedirs(os.path.join(out, 'mutants'), exist_ok=True)
+    worktree = os.path.join(out, 'worktree')
+    derived = os.path.join(out, 'build')
+    print('out: ' + out)
+
+    subprocess.run(['git', 'worktree', 'add', '--detach', worktree, 'HEAD'], cwd=ROOT, check=True,
+                   capture_output=True)
+    results = []
+    try:
+        for path in changed:
+            here, there = os.path.join(ROOT, path), os.path.join(worktree, path)
+            if os.path.isfile(here):
+                os.makedirs(os.path.dirname(there), exist_ok=True)
+                shutil.copy2(here, there)
+            elif os.path.isfile(there):
+                os.remove(there)
+        if changed:
+            print('with this working tree\'s changes: ' + ', '.join(changed))
+        subprocess.run(['xcodegen', 'generate'], cwd=worktree, check=True, capture_output=True)
+        packages = glob.glob(os.path.expanduser('~/Library/Developer/Xcode/DerivedData/Verbinal-*/SourcePackages'))
+        if packages:
+            shutil.copytree(packages[0], os.path.join(derived, 'SourcePackages'), symlinks=True)
+        command = ['xcodebuild', 'test', '-project', 'Verbinal.xcodeproj', '-scheme', 'Verbinal',
+                   '-destination', 'platform=macOS', 'CODE_SIGNING_ALLOWED=NO', '-derivedDataPath', derived,
+                   '-clonedSourcePackagesDirPath', os.path.join(derived, 'SourcePackages'), '-skipPackageUpdates']
+        command += ['-only-testing:' + test for test in oracle['tests']]
+        env = dict(os.environ)
+        if args.runs:
+            env['TEST_RUNNER_ORACLE_RUNS'] = str(args.runs)
+
+        started = time.time()
+        failure = run(command, worktree, os.path.join(out, 'baseline.log'), args.timeout * 2, env)
+        state, by = (failure, []) if failure else verdict(os.path.join(out, 'baseline.log'))
+        if state != 'survived':
+            sys.exit('the oracle does not pass unchanged (%s %s): see %s' % (state, by, os.path.join(out, 'baseline.log')))
+        print('baseline passes (%d s); %d of %d candidates' % (time.time() - started, len(chosen), len(found)))
+
+        for index, (ident, path, number, kind, before, after) in enumerate(chosen, start=1):
+            target = os.path.join(worktree, path)
+            original = open(target, encoding='utf-8').read()
+            lines = original.split('\n')
+            assert lines[number - 1] == before, ident
+            lines[number - 1] = after
+            open(target, 'w', encoding='utf-8').write('\n'.join(lines))
+            label = 'M%03d' % index
+            with open(os.path.join(out, 'mutants', label + '.diff'), 'w', encoding='utf-8') as diff:
+                diff.write('%s  %s:%d  %s\n- %s\n+ %s\n' % (label, path, number, kind, before.strip(), after.strip()))
+            log = os.path.join(out, 'mutants', label + '.log')
+            began = time.time()
+            try:
+                failure = run(command, worktree, log, args.timeout, env)
+            finally:
+                open(target, 'w', encoding='utf-8').write(original)
+            state, by = (failure, []) if failure else verdict(log)
+            results.append({'label': label, 'id': ident, 'file': path, 'line': number, 'kind': kind,
+                            'before': before.strip(), 'after': after.strip(), 'verdict': state, 'by': by,
+                            'seconds': round(time.time() - began)})
+            print('%s %-12s %-44s %s' % (label, state, ident, ', '.join(by)), flush=True)
+            write_summary(out, args, oracle, head, found, results)
+    finally:
+        if not args.keep:
+            subprocess.run(['git', 'worktree', 'remove', '--force', worktree], cwd=ROOT, capture_output=True)
+            shutil.rmtree(derived, ignore_errors=True)
+    write_summary(out, args, oracle, head, found, results)
+    print('summary: ' + os.path.join(out, 'summary.md'))
+    return 0
+
+
+def write_summary(out, args, oracle, head, found, results):
+    with open(os.path.join(out, 'results.json'), 'w', encoding='utf-8') as raw:
+        json.dump(results, raw, indent=1, ensure_ascii=False)
+    counts = {}
+    for result in results:
+        counts[result['verdict']] = counts.get(result['verdict'], 0) + 1
+    judged = counts.get('killed', 0) + counts.get('survived', 0)
+    lines = ['# oracle-gaps: %s' % args.oracle, '',
+             'HEAD %s%s; %s; %d of %d candidates; seed %d; histories a law: %s.' % (
+                 head, ' and the working tree' if args.changed else '', oracle['law'], len(results), len(found), args.seed, args.runs or "the oracle's own"), '',
+             '| Verdict | Mutants |', '|---|---|']
+    lines += ['| %s | %d |' % (name, counts[name]) for name in sorted(counts)]
+    if judged:
+        lines += ['', 'Killed: %d of %d that compiled and ran (%d%%).' % (
+            counts.get('killed', 0), judged, 100 * counts.get('killed', 0) // judged)]
+    unjudged = [result['id'] for result in results if result['verdict'] == 'skipped']
+    if unjudged:
+        lines += ['', 'Skipped, so neither killed nor survived (a locked screen skips the window tests); '
+                  'run them again with `--ids %s`.' % ','.join(unjudged)]
+    survivors = [result for result in results if result['verdict'] == 'survived']
+    if survivors:
+        lines += ['', '## Survived — each one is investigated', '']
+        for result in survivors:
+            lines += ['### %s %s — `%s:%d`' % (result['label'], result['kind'], result['file'], result['line']), '',
+                      '```diff', '- ' + result['before'], '+ ' + result['after'], '```', '',
+                      'Id: `%s`' % result['id'], '']
+    lines += ['', '## Every mutant', '', '| # | Verdict | Kind | Where | By | s |', '|---|---|---|---|---|---|']
+    for result in results:
+        lines.append('| %s | %s | %s | `%s:%d` | %s | %d |' % (
+            result['label'], result['verdict'], result['kind'], os.path.basename(result['file']), result['line'],
+            ', '.join(result['by']), result['seconds']))
+    with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8') as summary:
+        summary.write('\n'.join(lines) + '\n')
+
+
+if __name__ == '__main__':
+    sys.exit(main())

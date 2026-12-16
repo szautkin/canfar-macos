@@ -212,6 +212,7 @@ struct DownloadedFilesView: View {
                 .listStyle(.sidebar)
             }
         }
+        .pointableArea("research.downloads", label: String(localized: "Downloads"))
         #if os(iOS)
         .searchable(text: Bindable(model).filterText, prompt: "Filter downloads")
         #endif

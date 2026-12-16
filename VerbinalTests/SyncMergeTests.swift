@@ -74,6 +74,27 @@ final class SyncMergeTests: XCTestCase {
         XCTAssertEqual(SyncMerge.Conflict(path: ["record"], mine: nil, theirs: nil).field, "record")
     }
 
+    /// Plan 95 D21: a note cleared, then made again by typing on each Mac,
+    /// one a text, the other a rating. What a new note starts with ("", 0,
+    /// no tags) was not typed: each Mac's field stands, and nothing is asked.
+    func testAStructureMadeAnewOnBothSidesTakesWhatEachTyped() {
+        let base: [String: JSONValue] = ["recordKey": .string("m31")]
+        var mine = base, theirs = base
+        mine["note"] = .object(["text": .string("typed here"), "rating": .int(0), "tags": .array([])])
+        theirs["note"] = .object(["text": .string(""), "rating": .int(4), "tags": .array([])])
+        let result = SyncMerge.merge(base: base, mine: mine, theirs: theirs)
+        XCTAssertEqual(result.merged["note"], .object(["text": .string("typed here"), "rating": .int(4), "tags": .array([])]))
+        XCTAssertTrue(result.conflicts.isEmpty, "\(result.conflicts)")
+
+        // Both typed the same field: asked, as ever.
+        theirs["note"] = .object(["text": .string("typed there"), "rating": .int(4), "tags": .array([])])
+        XCTAssertEqual(SyncMerge.merge(base: base, mine: mine, theirs: theirs).conflicts.map(\.path), [["note", "text"]])
+
+        // No common past: what differs is asked, empty or not (testNoCommonPast).
+        XCTAssertEqual(SyncMerge.merge(base: nil, mine: mine, theirs: theirs).conflicts.map(\.path),
+                       [["note", "rating"], ["note", "text"]])
+    }
+
     func testAnObjectReplacedByAValueIsOneField() {
         let result = SyncMerge.merge(base: ["cutout": .object(["r": .int(1)])], mine: ["cutout": .null],
                                      theirs: ["cutout": .object(["r": .int(2)])])

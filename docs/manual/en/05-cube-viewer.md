@@ -15,7 +15,8 @@ works without signing in. Open it from its Home tile, or **Go ▸ Cube Viewer** 
 
 ## Opening a cube
 
-- **Open Cube…** on the empty viewer, or drop a cube onto it.
+- **Open Cube…** on the empty viewer, or drop a cube onto it. The empty viewer also lists the cubes you
+  opened recently (**RECENTLY OPENED**); click one to open it again.
 - From [Research](03-research.md): **Open in Cube Viewer**.
 - Opening a file with a third axis anywhere else (the FITS Viewer, the file browser, Storage) asks
   **Open as…**: choose **Cube Viewer (3D)**.

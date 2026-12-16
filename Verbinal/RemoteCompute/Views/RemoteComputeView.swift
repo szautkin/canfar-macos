@@ -287,6 +287,7 @@ struct RemoteComputeView: View {
                 .accessibilityLabel(Text("Runs"))
             }
         }
+        .pointableArea("compute.runs", label: String(localized: "Runs"))
     }
 
     @ViewBuilder

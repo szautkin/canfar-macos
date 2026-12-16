@@ -104,12 +104,30 @@ final class StorageSyncTests: XCTestCase {
     /// Research on one device, in memory.
     actor FakeResearch: SyncCollection {
         private(set) var records: [String: ResearchItem] = [:]
+        /// As the app's note store: an empty note is no note (`ObservationNoteStore.save`).
+        private let dropsEmptyNotes: Bool
+
+        init(dropsEmptyNotes: Bool = false) { self.dropsEmptyNotes = dropsEmptyNotes }
+
         func items() async -> [ResearchItem] { Array(records.values) }
-        func apply(_ item: ResearchItem) async { var kept = item; kept.removedAt = nil; records[item.recordKey] = kept }
+        func apply(_ item: ResearchItem) async {
+            var kept = item
+            kept.removedAt = nil
+            if dropsEmptyNotes, let note = kept.note, note.text.isEmpty, note.rating == 0, note.tags.isEmpty { kept.note = nil }
+            records[item.recordKey] = kept
+        }
         func remove(key: String) async { records.removeValue(forKey: key) }
         nonisolated func title(of item: ResearchItem) -> String { item.details.targetName }
         func set(_ item: ResearchItem) { records[item.recordKey] = item }
         func drop(_ key: String) { records.removeValue(forKey: key) }
+        /// Each item as 1.4.3 kept it: what storage said, without write
+        /// counts (plan 95 tier 2).
+        func forgetWriteCounts() {
+            for (key, var item) in records where item.stored?["writes"] != nil {
+                item.stored?["writes"] = nil
+                records[key] = item
+            }
+        }
     }
 
     /// The values `sync`'s device keeps waiting for the person, field by field.

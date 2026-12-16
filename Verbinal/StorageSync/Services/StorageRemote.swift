@@ -31,6 +31,10 @@ struct StorageItem: Codable, Equatable, Sendable {
             self.exact = exact
         }
 
+        /// Kept by a build before, to the second: it cannot tell a write of
+        /// the same size in that second (plan 95 D17).
+        var toTheSecond: Bool { !exact && modified != nil }
+
         /// The same item: the same size, and the same date — to the
         /// millisecond when both stamps know it, so two writes of one size
         /// in one second are two (plan 95 D9). A stamp kept by a build

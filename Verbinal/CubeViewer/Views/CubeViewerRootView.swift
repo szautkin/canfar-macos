@@ -82,7 +82,7 @@ struct CubeViewerRootView: View {
     private var emptyState: some View {
         ViewerEmptyState(icon: "cube.transparent", title: "Cube Viewer",
                          message: "Open or drop a FITS spectral cube to explore it as native-resolution slices and a GPU-rendered 3D volume.",
-                         recents: model.recentFiles, openRecent: { model.openRecent($0) }) {
+                         recents: model.recentFiles, recentsTag: "cube.recentlyOpened", openRecent: { model.openRecent($0) }) {
             #if os(macOS)
             Button("Open Cube…") { Task { await model.openWithPicker() } }
                 .buttonStyle(.borderedProminent)

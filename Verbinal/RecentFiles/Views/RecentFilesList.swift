@@ -11,6 +11,8 @@ struct RecentFilesList: View {
     var recents: RecentFiles
     /// The icon beside each file — the viewer's own.
     var icon: String
+    /// The list's hand tag, the viewer's own (`fits.recentlyOpened`).
+    var tag: String
     var open: (RecentFile) -> Void
 
     var body: some View {
@@ -35,6 +37,7 @@ struct RecentFilesList: View {
                 }
             }
             .frame(maxWidth: 420)
+            .pointableArea(tag, label: String(localized: "RECENTLY OPENED"))
         }
     }
 }

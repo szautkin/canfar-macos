@@ -34,6 +34,7 @@ struct PlatformLoadView: View {
                 }
             }
         }
+        .pointableArea("portal.card.platformLoad", label: String(localized: "Platform Load"))
     }
 
     private var cpu: some View {

@@ -29,6 +29,9 @@ final class FITSTabHostModel {
 
     var tabs: [FITSViewerModel] = []
     let linkedState = FITSLinkedState()
+    /// The files opened lately, as the empty viewer lists them: the app's
+    /// own, or a test's (plan 95 U4), as Cube's and Spec's models hold theirs.
+    @ObservationIgnored var recentFiles = RecentFiles.fits
 
     /// Prevents feedback loops when applying shared state to a tab.
     private var isApplyingSharedState = false

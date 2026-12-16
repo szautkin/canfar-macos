@@ -218,27 +218,37 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
             pass.seen[name] = CollectionSync.base(of: theirs)
             if let written = base, written.mine {
                 if revision.hash == written.hash || (revision.base == written.rev && revision.baseHash == written.hash)
-                    || SyncRevision.within(written.writes, revision.writes) == true {
+                    || written.leads(to: revision) == true {
                     // It stood; or what is there says what this device wrote,
                     // whoever wrote it again (plan 95 F4); or it was made from
                     // it, however many writes since (plan 95).
                     base?.mine = false
                     base?.parent = nil
-                } else if SyncRevision.within(written.writes, revision.writes) == nil {
-                    // Another device's write took its place unseen, one that
-                    // does not count writes: merged from what it was made
-                    // from, so nothing of it is lost.
-                    base = written.parent.map(SyncBase.init)
+                } else if written.leads(to: revision) == nil {
+                    if let rev = written.rev, revision.rev > 0, revision.base > rev {
+                        // Made from a revision after this write's number: from
+                        // this write, or from one that took its place, and
+                        // nothing tells which. A field this write changed is
+                        // asked where the two differ (plan 95 D23).
+                        base = CollectionSync.uncertain(written)
+                    } else {
+                        // Another device's write took its place unseen, one that
+                        // does not count writes: merged from what it was made
+                        // from, so nothing of it is lost.
+                        base = written.parent.map(SyncBase.init)
+                    }
                 }
                 // Else what both were made from is found in the line below:
                 // what it was made from may hold another device's write.
             }
             // What is there was not made from this base: its file deleted,
-            // and written again by a device with an older copy (plan 95).
-            // The merge's base is the latest this device had that it was
-            // made from; with none known, there is none, and the person
-            // chooses where the two differ.
-            if let known = base, revision.hash != known.hash, SyncRevision.within(known.writes, revision.writes) == false {
+            // and written again by a device with an older copy (plan 95);
+            // when its writes cannot tell, it says it was made from an older
+            // one (G21). The merge's base is the latest this device had that
+            // it was made from; with none known, there is none, and the
+            // person chooses where the two differ.
+            if let known = base, revision.hash != known.hash,
+               known.leads(to: revision) == false || known.isOlder(than: revision) {
                 let line = had?.line ?? []
                 base = nil
                 if let index = SyncBase.common(with: revision, in: line) {
@@ -259,6 +269,18 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                                 CollectionSync.set(now, at: path[...], in: &content)
                                 whole = false
                             }
+                        }
+                        // A structure cleared there, of which this device has only
+                        // what it took from others: cleared here too (plan 95 G26).
+                        for parent in Set(imported.filter { $0.count > 1 }.map { Array($0.dropLast()) })
+                        where CollectionSync.value(at: parent[...], in: there) == nil
+                            && CollectionSync.value(at: parent[...], in: content) != nil {
+                            let own = CollectionSync.changedPaths(
+                                CollectionSync.fields(of: CollectionSync.value(at: parent[...], in: from)),
+                                CollectionSync.fields(of: CollectionSync.value(at: parent[...], in: content)), at: parent)
+                            guard own.allSatisfy(imported.contains) else { continue }
+                            CollectionSync.set(nil, at: parent[...], in: &content)
+                            whole = false
                         }
                         if whole, let writes = had?.writes { pass.holds[name] = writes }
                         if content != CollectionSync.content(of: typed),
@@ -310,8 +332,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                     // Removed here, changed there: the change wins (decided 3), and the person is told.
                     pass.conflicts.append(conflict(.removedHere, name: name, item: theirs, revision: revision, theirs: theirs))
                 } else if let base = base ?? had, base.removed,
-                          !(SyncRevision.within(base.writes, revision.writes)
-                              ?? (revision.base == base.rev && revision.baseHash == base.hash)) {
+                          !(base.leads(to: revision) ?? (revision.base == base.rev && revision.baseHash == base.hash)) {
                     // Removed here, and what is there was not made from the
                     // removal: its device never saw it, its mark deleted from
                     // storage (plan 95). Unchanged from what was removed, the
@@ -421,7 +442,19 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         // Made from what is there; with nothing there (its file deleted),
         // from what this device had, so the others know it (plan 95).
         let rev = (storage ?? previous?.rev ?? 0) + 1
-        let from = current.map { SyncRevision(of: $0).writes } ?? previous?.writes ?? [:]
+        var from = current.map { SyncRevision(of: $0).writes } ?? previous?.writes ?? [:]
+        // Made from a revision a build before counted none: its entry goes
+        // on with the counts, and that of the one it says it was made from
+        // (plan 95 G4).
+        if from.isEmpty {
+            if let current, case let made = SyncRevision(of: current), made.rev > 0 {
+                from[SyncRevision.uncounted(rev: made.rev, hash: current.content)] = 1
+                if made.base > 0, let hash = made.baseHash { from[SyncRevision.uncounted(rev: made.base, hash: hash)] = 1 }
+            } else if current == nil, let previous, let rev = previous.rev {
+                from[SyncRevision.uncounted(rev: rev, hash: previous.hash)] = 1
+                if let parent = previous.parent { from[SyncRevision.uncounted(rev: parent.rev, hash: parent.hash)] = 1 }
+            }
+        }
         var writes = from
         for (device, count) in pass.holds[name] ?? [:] { writes[device] = max(writes[device] ?? 0, count) }
         if !context.device.id.isEmpty {
@@ -455,7 +488,10 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         await context.wrote(name, stamp)
         pass.sent += 1
         pass.bases[name] = SyncBase(rev: revision.rev, hash: revision.hash, content: CollectionSync.content(of: item),
-                                    removed: item.removedAt != nil, mine: true, parent: previous?.asParent,
+                                    removed: item.removedAt != nil, mine: true,
+                                    // What it was made from: what was there, or with nothing there, what this
+                                    // device had — not an older base this device had (plan 95 G9).
+                                    parent: current.map { CollectionSync.base(of: $0).asParent } ?? previous?.asParent,
                                     writes: revision.writes)
         return .done
     }
@@ -528,7 +564,13 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                 // This Mac's side is what it has when the person chooses: what
                 // they typed since, or what waited (plan 95 D8 (a)). The other
                 // side is storage's, as last taken here.
-                let chosen = choice == .mine ? (here != field.theirs ? here : field.mine) : field.theirs
+                var chosen = choice == .mine ? (here != field.theirs ? here : field.mine) : field.theirs
+                // A whole structure typed again since: field by field, as a
+                // waiting one is kept current (plan 95 D21).
+                if choice == .mine, here != field.theirs, let typed = here,
+                   CollectionSync.isWhole(field.mine), CollectionSync.isWhole(field.theirs) {
+                    chosen = CollectionSync.carried(whole: field.mine, typed: typed, base: field.theirs)
+                }
                 guard chosen != here else { continue }
                 CollectionSync.set(chosen, at: field.path[...], in: &content)
                 changed = true

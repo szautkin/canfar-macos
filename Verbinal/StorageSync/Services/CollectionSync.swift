@@ -107,14 +107,93 @@ enum CollectionSync {
             let path = field.path[...]
             let was = value(at: path, in: before)
             var mine = field.mine, theirs = field.theirs
-            if let typed, value(at: path, in: typed) != was {
-                mine = value(at: path, in: typed)
+            // What a structure made anew starts with, where the base had
+            // none, was not typed (plan 95 D21, G23).
+            if let typed, case let here = value(at: path, in: typed), here != was,
+               !(was == nil && here.map(SyncMerge.isEmpty) ?? true) {
+                mine = here
+                // A conflict on a whole structure: kept current field by field (plan 95 D21).
+                if isWhole(field.mine), isWhole(field.theirs), let now = mine {
+                    mine = carried(whole: field.mine, typed: now, base: was)
+                }
             } else if let after, value(at: path, in: after) != was {
                 theirs = value(at: path, in: after)
             }
             if mine != theirs { fields.append(SyncMerge.Conflict(path: field.path, mine: mine, theirs: theirs)) }
         }
         return fields.isEmpty ? nil : waiting.with(fields: fields)
+    }
+
+    /// The base of a merge where what is there was made from this device's
+    /// write, or from another device's that took its place, and nothing
+    /// tells which (plan 95 D23): where the write left a field as its parent
+    /// had it, that; where it changed one, a value neither side holds, so the
+    /// person is asked wherever the two differ — a field one side has and
+    /// the other not too.
+    static func uncertain(_ written: SyncBase) -> SyncBase {
+        SyncBase(rev: written.rev, hash: unknownBase, content: uncertain(written.parent?.content, written.content))
+    }
+
+    /// What no item holds.
+    private static let unknownBase = "\u{0}verbinal.unknown-base"
+
+    static func uncertain(_ one: [String: JSONValue]?, _ other: [String: JSONValue]?) -> [String: JSONValue] {
+        var out: [String: JSONValue] = [:]
+        for key in Set((one ?? [:]).keys).union((other ?? [:]).keys) {
+            if let value = uncertain(one?[key], other?[key]) { out[key] = value }
+        }
+        return out
+    }
+
+    private static func uncertain(_ one: JSONValue?, _ other: JSONValue?) -> JSONValue? {
+        if one == other { return one }
+        func fields(_ value: JSONValue?) -> [String: JSONValue]? { if case .object(let object)? = value { object } else { nil } }
+        // A structure on either side: its fields, one by one.
+        if fields(one) != nil || fields(other) != nil { return .object(uncertain(fields(one), fields(other))) }
+        return .string(unknownBase)
+    }
+
+    /// A structure, or none: what a conflict on a whole one holds.
+    static func isWhole(_ value: JSONValue?) -> Bool {
+        if case .object? = value { true } else { value == nil }
+    }
+
+    /// A whole structure waiting, one side having cleared it (plan 95 D21),
+    /// typed again here: field by field, one typed again (it
+    /// differs from the base, and is not what a new one starts with where
+    /// the base had none) shows what was typed; the others keep what waited,
+    /// one the clear took emptied. Nil: every field empty, a clear.
+    static func carried(whole waited: JSONValue?, typed: JSONValue, base was: JSONValue?) -> JSONValue? {
+        guard case .object(let now) = typed else { return typed }
+        func fields(_ value: JSONValue?) -> [String: JSONValue] { if case .object(let object)? = value { object } else { [:] } }
+        let waitedFields = fields(waited), wasFields = fields(was)
+        var out: [String: JSONValue] = [:]
+        for key in Set(now.keys).union(waitedFields.keys) {
+            let typedHere = now[key], before = wasFields[key]
+            let typedAgain = typedHere != before && !(before == nil && typedHere.map(SyncMerge.isEmpty) ?? true)
+            if typedAgain {
+                out[key] = typedHere
+            } else if let kept = waitedFields[key] {
+                out[key] = kept
+            } else if let typedHere {
+                out[key] = emptied(typedHere)
+            }
+        }
+        if waited == nil, out.values.allSatisfy(SyncMerge.isEmpty) { return nil }
+        return .object(out)
+    }
+
+    /// `value` as a new one starts: "", 0, false, nothing.
+    static func emptied(_ value: JSONValue) -> JSONValue {
+        switch value {
+        case .null: .null
+        case .bool: .bool(false)
+        case .int: .int(0)
+        case .double: .double(0)
+        case .string: .string("")
+        case .array: .array([])
+        case .object: .object([:])
+        }
     }
 
     /// The fields a device took from other devices' writes since
@@ -137,6 +216,11 @@ enum CollectionSync {
         guard let had = line.first?.content else { return nil }
         imported.subtract(changedPaths(had, typed))
         return imported
+    }
+
+    /// A structure's fields; none for anything else.
+    static func fields(of value: JSONValue?) -> [String: JSONValue] {
+        if case .object(let object)? = value { object } else { [:] }
     }
 
     /// The paths of the fields that differ between `one` and `other`.

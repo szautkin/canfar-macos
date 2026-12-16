@@ -62,6 +62,8 @@ struct SavedQueriesView: View {
                 }
             }
         }
+        // The section, for an assistant to find with the person (plan 95 U4).
+        .pointableArea("search.sidePanel.savedQueries", label: String(localized: "Saved Queries"))
     }
 
     @ViewBuilder

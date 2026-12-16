@@ -346,7 +346,10 @@ actor StorageSync {
         do {
             let folder = kind.itemsFolder(in: declared.folder)
             let items = (try await remote.list(folder) ?? []).filter { !$0.isFolder }
-            let changed = items.filter { kindState.items[$0.name] != $0.stamp }
+            // A stamp a build before kept, to the second, cannot tell a
+            // write of the same size in that second: such an item is read
+            // once, and its exact stamp kept after (plan 95 D17).
+            let changed = items.filter { kindState.items[$0.name] != $0.stamp || kindState.items[$0.name]?.toTheSecond == true }
             let id = kind.id
             let writes = WrittenSizes()
             let own = OwnStamps()
@@ -408,7 +411,9 @@ actor StorageSync {
         let root = try await remote.list(".verbinal") ?? []
         guard let item = root.first(where: { $0.name == "manifest.json" }) else { return try await firstManifest() }
         let manifest: StorageManifest
-        if item.stamp == state.manifestStamp, let data = state.manifest, let kept = try? StorageManifest.decode(data) {
+        // A stamp a build before kept, to the second: read once (plan 95 D17).
+        if item.stamp == state.manifestStamp, state.manifestStamp?.toTheSecond == false, let data = state.manifest,
+           let kept = try? StorageManifest.decode(data) {
             manifest = kept
         } else {
             let data = try await remote.read(StorageManifest.path)

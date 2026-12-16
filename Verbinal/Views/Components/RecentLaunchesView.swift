@@ -82,6 +82,7 @@ struct RecentLaunchesView: View {
                 }
             }
         }
+        .pointableArea("portal.recentLaunches", label: String(localized: "Recent Launches"))
         .uiPresented("Relaunch Progress", .sheet, isPresented: $showRelaunchProgress)
         .sheet(isPresented: $showRelaunchProgress) {
             if let model = launchModel {

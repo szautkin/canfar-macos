@@ -44,7 +44,7 @@ final class AppState {
     /// own registry host + Harbor credentials (so a private compute image
     /// can be pulled). Sibling of `imageDiscoverySettings`, separate
     /// keyspace/Keychain. Surfaced in Settings ▸ AI Compute.
-    let aiComputeSettings = AIComputeSettingsService()
+    let aiComputeSettings: AIComputeSettingsService
 
     /// Code run on the person's compute session — by them on the Remote
     /// Compute screen or by an assistant — and the runs remembered. On iOS
@@ -178,7 +178,7 @@ final class AppState {
     /// Never nil; empty array = none of the known addons are installed.
     private(set) var installedAddons: [InstalledAddon] = []
 
-    // MARK: - Localization
+    // MARK: - Localization (the locale formats use, and relaunch: AppState+Localization)
 
     /// UserDefaults key for the user's preferred language override.
     /// Values: "system" (follow macOS), "en", "fr".
@@ -208,15 +208,6 @@ final class AppState {
     /// "Restart required" (QA 82). Chosen back, it needs no restart.
     var languageChangePendingRelaunch: Bool { preferredLocaleIdentifier != launchedLocaleIdentifier }
 
-    /// Effective locale for date/number/currency formatting. Does NOT change
-    /// which lproj Bundle.main reads from; that's driven by AppleLanguages
-    /// and is only consulted at launch.
-    var locale: Locale {
-        let id = preferredLocaleIdentifier
-        if id == "system" { return .current }
-        return Locale(identifier: id)
-    }
-
     /// Push the current preference into UserDefaults, including the
     /// AppleLanguages override macOS uses for bundle lookups.
     private func writePreferenceToDisk() {
@@ -228,21 +219,17 @@ final class AppState {
         }
     }
 
-    /// Quit-and-relaunch Verbinal so the new AppleLanguages value takes
-    /// effect for bundle-resolved strings.
-    func relaunch() {
-        #if os(macOS)
-        let bundleURL = Bundle.main.bundleURL
-        let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: bundleURL, configuration: config) { _, _ in
-            DispatchQueue.main.async { NSApp.terminate(nil) }
-        }
-        #endif
-    }
-
     /// `marks` is injectable so tests never write to the person's marks.
-    init(marks: MarkStore? = nil, userImages: UserImageStore? = nil) {
+    /// `searchModel`, `specViewer` and `aiComputeSettings`: a test's own, with
+    /// stores of its own (plan 95 U4). iOS has no Search: there `searchModel`
+    /// is always nil.
+    init(marks: MarkStore? = nil, userImages: UserImageStore? = nil, searchModel: SearchModelSeam? = nil,
+         specViewer: SpecViewerModel? = nil, aiComputeSettings: AIComputeSettingsService? = nil) {
+        #if os(macOS)
+        self.searchModel = searchModel ?? SearchFormModel()
+        #endif
+        self.specViewer = specViewer ?? SpecViewerModel()
+        self.aiComputeSettings = aiComputeSettings ?? AIComputeSettingsService()
         self.marks = marks ?? MarkStore()
         self.userImages = userImages ?? UserImageStore()
         self.fitsMarkEditor = MarkEditor(store: self.marks)
@@ -522,7 +509,11 @@ final class AppState {
     /// agent tools a live target (form fields, data train, results table,
     /// ADQL editor) instead of the pending-handoff bridges alone. Cheap at
     /// init: no network until a search or data-train load runs.
-    let searchModel = SearchFormModel()
+    let searchModel: SearchFormModel
+    /// The init's `searchModel`: the Mac's model; on iOS, which has no Search, no type at all.
+    typealias SearchModelSeam = SearchFormModel
+    #else
+    typealias SearchModelSeam = Never
     #endif
     /// What the app is doing — the activity bar's tasks.
     let tasks = TaskRegistry.shared
@@ -590,7 +581,7 @@ final class AppState {
     }
     /// Spec Viewer's sources and display (plan 55), app-owned like the viewers'. On the Mac and,
     /// since plan 90, on iPhone and iPad: Spec.
-    let specViewer = SpecViewerModel()
+    let specViewer: SpecViewerModel
     #if os(macOS)
     /// Hoisted research archive (Mac only, plan 47 0.9) — same rationale as `searchModel`: MCP
     /// FITS tools and the Research UI must share one store so ids

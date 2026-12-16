@@ -43,6 +43,7 @@ struct HeadlessJobsView: View {
             }
             .refreshing(model.load.isWorking && model.load.value != nil)
         }
+        .pointableArea("portal.card.batchJobs", label: String(localized: "Batch Jobs"))
         .uiPresented("Batch Jobs", .sheet, isPresented: $model.detailPresented)
         .sheet(isPresented: $model.detailPresented) {
             HeadlessJobsDetailSheet(model: model)

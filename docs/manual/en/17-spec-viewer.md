@@ -11,7 +11,7 @@ one of its projects with [Add to Project](#into-a-project).
 ## Opening a spectrum
 
 - **Open…** on the start screen, or drop a file onto it. The start screen also lists the spectra opened
-  lately.
+  lately (**RECENTLY OPENED**); click one to open it again.
 - From the [FITS Viewer](04-fits-viewer.md): a table that holds a spectrum has **Open in Spec Viewer**.
 - From [Research](03-research.md): **Open In** on any file of an observation, such as its `_x1d`.
 - From [Search](02-search.md): **Open in Spec Viewer** on a spectrum's detail. It finds which file is

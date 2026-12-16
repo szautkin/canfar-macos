@@ -46,7 +46,7 @@ struct SearchFormView: View {
                         dataTrainModel: searchModel.dataTrainModel,
                         formState: searchModel.formState
                     )
-                    .pointableArea("search.dataTrain", label: String(localized: "Collection, instrument and filter lists"))
+                    .pointableArea("search.dataTrain", label: String(localized: "Additional Constraints: collection, instrument and filter lists"))
                 }
                 .padding(16)
             }

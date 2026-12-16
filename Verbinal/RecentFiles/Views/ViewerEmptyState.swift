@@ -16,6 +16,8 @@ struct ViewerEmptyState<Actions: View>: View {
     let title: LocalizedStringKey
     let message: LocalizedStringKey
     let recents: RecentFiles
+    /// Its list's hand tag, the viewer's own (plan 95 U4).
+    let recentsTag: String
     let openRecent: (RecentFile) -> Void
     @ViewBuilder var actions: Actions
 
@@ -36,7 +38,7 @@ struct ViewerEmptyState<Actions: View>: View {
                             .frame(maxWidth: 420)
                         actions
                     }
-                    RecentFilesList(recents: recents, icon: icon, open: openRecent)
+                    RecentFilesList(recents: recents, icon: icon, tag: recentsTag, open: openRecent)
                 }
                 .padding()
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)

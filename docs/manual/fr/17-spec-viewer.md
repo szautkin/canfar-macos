@@ -12,7 +12,7 @@ un fichier que vous regardez ici va dans l’un de ses projets avec [Ajouter au 
 ## Ouvrir un spectre
 
 - **Ouvrir…** sur l’écran de départ, ou déposez-y un fichier. L’écran de départ liste aussi les spectres
-  ouverts récemment.
+  ouverts récemment (**OUVERTS RÉCEMMENT**) ; cliquez sur l’un d’eux pour le rouvrir.
 - Depuis la [Visionneuse FITS](04-fits-viewer.md) : une table qui contient un spectre a
   **Ouvrir dans la Visionneuse Spec**.
 - Depuis [Recherche](03-research.md) : **Ouvrir dans** sur n’importe quel fichier d’une observation, comme

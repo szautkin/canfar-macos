@@ -116,3 +116,36 @@ screen. Areas that are about assistants only point at the AI chapter.
 | `Connected assistants (Settings ▸ AI Agent ▸ Connected Assistants; the activity bar)` | — | 12-ai-assistant.md | Connected assistants |
 | `Wire-name aliases (Windows = canonical)` | — | 12-ai-assistant.md | What an assistant can and cannot do |
 | `Intentionally not exposed` | — | 12-ai-assistant.md | What an assistant can and cannot do |
+
+## Sections
+
+The titled boxes, lists and panels of each screen, as a person sees them. Plan 95's oracle U4 reads
+this table: on each section's screen, an assistant must find it — a tool area that says where it is,
+the tools for its controls in that area, a hand tag that names it, and words that lead to it. Here
+**Item** is the section's hand tag, which must be in the code; **Label** is its title on screen (a
+semantic key, such as `Wf_TemplatesHeader`, is checked by its English); the screen is the one whose
+chapter it is. When a screen gains a section, add it here, tag it, and run U4.
+
+| Item | Label | Chapter | Heading |
+|---|---|---|---|
+| `search.observation` | Observation | 02-search.md | The search form |
+| `search.spatial` | Spatial | 02-search.md | The search form |
+| `search.temporal` | Temporal | 02-search.md | The search form |
+| `search.spectral` | Spectral | 02-search.md | The search form |
+| `search.dataTrain` | Additional Constraints | 02-search.md | Additional Constraints: the data train |
+| `search.sidePanel.recentSearches` | Recent Searches | 02-search.md | Recent searches and saved queries |
+| `search.sidePanel.savedQueries` | Saved Queries | 02-search.md | Recent searches and saved queries |
+| `research.downloads` | Downloads | 03-research.md | The list |
+| `fits.recentlyOpened` | RECENTLY OPENED | 04-fits-viewer.md | Opening a file |
+| `cube.recentlyOpened` | RECENTLY OPENED | 05-cube-viewer.md | Opening a cube |
+| `portal.card.platformLoad` | Platform Load | 06-portal-sessions.md | The cards at the top |
+| `portal.card.storage` | Storage | 06-portal-sessions.md | The cards at the top |
+| `portal.card.batchJobs` | Batch Jobs | 06-portal-sessions.md | The cards at the top |
+| `portal.sessions` | Active Sessions | 06-portal-sessions.md | Your sessions |
+| `portal.images` | Canfar Images | 06-portal-sessions.md | Images |
+| `portal.recentLaunches` | Recent Launches | 06-portal-sessions.md | Recent launches |
+| `compute.runs` | Runs | 10-remote-compute.md | Runs |
+| `workflows.templates` | Wf_TemplatesHeader | 11-workflows.md | Workflows |
+| `workflows.mine` | Wf_MyWorkflowsHeader | 11-workflows.md | Workflows |
+| `aiGuide.guides` | My Guides | 13-ai-guide.md | Your guides: standing rules for every assistant |
+| `spec.recentlyOpened` | RECENTLY OPENED | 17-spec-viewer.md | Opening a spectrum |

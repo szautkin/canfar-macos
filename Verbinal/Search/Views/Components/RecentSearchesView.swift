@@ -63,6 +63,8 @@ struct RecentSearchesView: View {
                 }
             }
         }
+        // The section, for an assistant to find with the person (plan 95 U4).
+        .pointableArea("search.sidePanel.recentSearches", label: String(localized: "Recent Searches"))
     }
 
     @ViewBuilder

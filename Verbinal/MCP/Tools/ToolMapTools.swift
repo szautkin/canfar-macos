@@ -23,6 +23,8 @@ enum ToolMap {
         let title: String
         let summary: String
         let toolCount: Int
+        /// Where it is in the app: its screen, and where on it.
+        var place: String? = nil
     }
 
     struct Entry: Encodable, Sendable, Equatable {
@@ -36,7 +38,7 @@ enum ToolMap {
     static func areas(_ tools: [ToolDefinitionWire]) -> [Area] {
         let counts = Dictionary(grouping: tools, by: { category(of: $0.name).id }).mapValues(\.count)
         return (AIGuideCatalog.categories + [AIGuideCatalog.guides]).compactMap { c in
-            counts[c.id].map { Area(id: c.id, title: c.title, summary: c.summary, toolCount: $0) }
+            counts[c.id].map { Area(id: c.id, title: c.title, summary: c.summary, toolCount: $0, place: c.place) }
         }
     }
 

@@ -4504,6 +4504,16 @@
         }
       }
     },
+    "Additional Constraints: collection, instrument and filter lists" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraintes supplémentaires : listes des collections, instruments et filtres"
+          }
+        }
+      }
+    },
     "Addons" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8270,17 +8280,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collection"
-          }
-        }
-      }
-    },
-    "Collection, instrument and filter lists" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Listes des collections, instruments et filtres"
           }
         }
       }

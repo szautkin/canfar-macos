@@ -41,15 +41,19 @@ enum SyncMerge {
     static func merge(base: [String: JSONValue]?, mine: [String: JSONValue],
                       theirs: [String: JSONValue]) -> Result {
         var conflicts: [Conflict] = []
-        let merged = object(base: base ?? [:], mine: mine, theirs: theirs, at: [], &conflicts)
+        let merged = object(base: base ?? [:], mine: mine, theirs: theirs, at: [],
+                            known: base != nil, new: false, &conflicts)
         return Result(merged: merged, conflicts: conflicts)
     }
 
+    /// `known`: there is a common past. `new`: this structure was not in it,
+    /// so each side made its own (plan 95 D21).
     private static func object(base: [String: JSONValue], mine: [String: JSONValue], theirs: [String: JSONValue],
-                               at path: [String], _ conflicts: inout [Conflict]) -> [String: JSONValue] {
+                               at path: [String], known: Bool, new: Bool, _ conflicts: inout [Conflict]) -> [String: JSONValue] {
         var out: [String: JSONValue] = [:]
         for key in Set(base.keys).union(mine.keys).union(theirs.keys).sorted() {
-            if let value = field(base: base[key], mine: mine[key], theirs: theirs[key], at: path + [key], &conflicts) {
+            if let value = field(base: base[key], mine: mine[key], theirs: theirs[key], at: path + [key],
+                                 known: known, new: new, &conflicts) {
                 out[key] = value
             }
         }
@@ -58,17 +62,37 @@ enum SyncMerge {
 
     /// One field's value after the merge; nil: absent.
     private static func field(base: JSONValue?, mine: JSONValue?, theirs: JSONValue?,
-                              at path: [String], _ conflicts: inout [Conflict]) -> JSONValue? {
+                              at path: [String], known: Bool, new: Bool, _ conflicts: inout [Conflict]) -> JSONValue? {
         if mine == theirs { return mine }
         // Both still objects: their keys merge one by one.
         if case .object(let mineObject)? = mine, case .object(let theirObject)? = theirs {
             let baseObject: [String: JSONValue]
             if case .object(let object)? = base { baseObject = object } else { baseObject = [:] }
-            return .object(object(base: baseObject, mine: mineObject, theirs: theirObject, at: path, &conflicts))
+            return .object(object(base: baseObject, mine: mineObject, theirs: theirObject, at: path,
+                                  known: known, new: new || (known && base == nil), &conflicts))
+        }
+        // In a structure each side made anew (a note cleared, then typed in on
+        // each Mac), a field left as a new one starts was not typed: the
+        // other side's stands (plan 95 D21).
+        if new {
+            let mineUntyped = mine.map(isEmpty) ?? true, theirsUntyped = theirs.map(isEmpty) ?? true
+            if mineUntyped, !theirsUntyped { return theirs }
+            if theirsUntyped, !mineUntyped { return mine }
         }
         if mine == base { return theirs }
         if theirs == base { return mine }
         conflicts.append(Conflict(path: path, mine: mine, theirs: theirs))
         return theirs
+    }
+
+    /// A value a new one starts with, not one typed: "", 0, false, nothing.
+    static func isEmpty(_ value: JSONValue) -> Bool {
+        switch value {
+        case .null, .bool(false), .int(0), .string(""): true
+        case .double(let number): number == 0
+        case .array(let list): list.isEmpty
+        case .object(let object): object.isEmpty
+        default: false
+        }
     }
 }

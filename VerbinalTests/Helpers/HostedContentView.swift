@@ -22,8 +22,10 @@ enum HostedContentView {
 
     /// Everything `ContentView` shows for `state`, as `list_ui_targets` reads
     /// it — once `enough` says so, or after five seconds.
-    /// `size` is the window's; `settle` waits out a screen's transition before the first read.
+    /// `size` is the window's; `settle` waits out a screen's transition before the first read;
+    /// `includeScrolled` adds what is scrolled out of sight, as the tool's own flag does.
     static func elements(_ state: AppState, size: CGSize = CGSize(width: 1200, height: 800), settle: Duration = .zero,
+                         includeScrolled: Bool = false,
                          until enough: ([UIElement]) -> Bool, in test: XCTestCase) async throws -> [UIElement] {
         try await AXReadable.require()
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
@@ -39,7 +41,9 @@ enum HostedContentView {
         for _ in 0..<25 {
             let snapshot = source.snapshot()
             let mine = snapshot.windows.first { $0.number == window.windowNumber }
-            shown = mine.map { snapshot.elements(in: $0.index) } ?? []
+            shown = mine.map { window in
+                snapshot.elements(in: window.index) + (includeScrolled ? snapshot.outOfSight.filter { $0.window == window.index } : [])
+            } ?? []
             if enough(shown) { break }
             try await Task.sleep(for: .milliseconds(200))
         }

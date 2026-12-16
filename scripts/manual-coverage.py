@@ -7,6 +7,7 @@ and changes neither. It fails when
 
 - a screen, an app-wide sheet, a Settings section, a menu item or a parity area
   (a `## ` of docs/agent-ui-parity.md) has no row in docs/manual/COVERAGE.md;
+- a section's row (its `## Sections`) names a hand tag that is not in the app's code;
 - a row's chapter or heading does not exist, or its label is not in the string
   catalogue, or is not named in that chapter — in English in en/, in French in fr/;
 - a keyboard shortcut is not in the shortcuts appendix;
@@ -100,12 +101,25 @@ def parity_areas():
 
 
 def catalogue():
+    """{key: (English, French)}: a semantic key (`Wf_TemplatesHeader`) has its
+    English as a localization; any other key is its own English."""
     strings = json.loads(read('Verbinal', 'Resources', 'Localizable.xcstrings'))['strings']
-    french = {}
+    words = {}
     for key, entry in strings.items():
-        unit = entry.get('localizations', {}).get('fr', {}).get('stringUnit')
-        french[key] = unit['value'] if unit else key
-    return french
+        units = {lang: entry.get('localizations', {}).get(lang, {}).get('stringUnit') for lang in LANGS}
+        words[key] = tuple(units[lang]['value'] if units[lang] else key for lang in LANGS)
+    return words
+
+
+def code_strings():
+    """Every string literal of the app's Swift sources."""
+    found = set()
+    for folder, _, files in os.walk(os.path.join(ROOT, 'Verbinal')):
+        for name in files:
+            if name.endswith('.swift'):
+                with open(os.path.join(folder, name), encoding='utf-8') as f:
+                    found.update(re.findall(r'"([A-Za-z][\w.]*)"', f.read()))
+    return found
 
 
 # --- The manual ----------------------------------------------------------------
@@ -161,14 +175,17 @@ def coverage_rows():
     return rows
 
 
-def check_rows(section, wanted, rows, french, need_label=True):
+def check_rows(section, wanted, rows, words, need_label=True, every=True):
+    """`every`: each of `wanted` must have a row. A row's item must be one of
+    `wanted` either way."""
     by_item = {r[0]: r for r in rows.get(section, [])}
-    for item in wanted:
+    for item in wanted if every else ():
         if item not in by_item:
             problem(f'COVERAGE.md ▸ {section}: no row for `{item}`')
     for item, label, chap, head in rows.get(section, []):
         if item not in wanted:
-            problem(f'COVERAGE.md ▸ {section}: `{item}` is not in the app any more')
+            problem(f'COVERAGE.md ▸ {section}: `{item}` is not in the app any more' if every
+                    else f'COVERAGE.md ▸ {section}: `{item}` is not a hand tag in the app\'s code')
         en = chapter('en', chap)
         if en is None:
             problem(f'COVERAGE.md ▸ {section} ▸ {item}: no chapter en/{chap}')
@@ -177,13 +194,13 @@ def check_rows(section, wanted, rows, french, need_label=True):
             problem(f'COVERAGE.md ▸ {section} ▸ {item}: en/{chap} has no heading "{head}"')
         if not need_label or not label or label == '—':
             continue
-        if label not in french:
+        if label not in words:
             problem(f'COVERAGE.md ▸ {section} ▸ {item}: "{label}" is not in Localizable.xcstrings')
             continue
-        for lang, words in (('en', label), ('fr', french[label])):
+        for lang, said in zip(LANGS, words[label]):
             text = chapter(lang, chap) or ''
-            if words not in text:
-                problem(f'{lang}/{chap} does not name "{words}" ({section} ▸ {item})')
+            if said not in text:
+                problem(f'{lang}/{chap} does not name "{said}" ({section} ▸ {item})')
 
 
 def check_shortcuts():
@@ -241,15 +258,17 @@ def check_links():
 
 
 def main():
-    french = catalogue()
+    words = catalogue()
     rows = coverage_rows()
     app_modes = read('Verbinal', 'Models', 'AppMode.swift')
     settings = read('Verbinal', 'Settings', 'Shared', 'SettingsSection.swift')
-    check_rows('Screens', enum_cases(app_modes, 'AppMode'), rows, french)
-    check_rows('Sheets', active_sheets(), rows, french)
-    check_rows('Settings', enum_cases(settings, 'SettingsSection'), rows, french)
-    check_rows('Menus', menu_items(), rows, french)
-    check_rows('Interaction areas', parity_areas(), rows, french, need_label=False)
+    check_rows('Screens', enum_cases(app_modes, 'AppMode'), rows, words)
+    check_rows('Sheets', active_sheets(), rows, words)
+    check_rows('Settings', enum_cases(settings, 'SettingsSection'), rows, words)
+    check_rows('Menus', menu_items(), rows, words)
+    check_rows('Interaction areas', parity_areas(), rows, words, need_label=False)
+    # A section's tag is a literal in the code; not every tag is a section.
+    check_rows('Sections', code_strings(), rows, words, every=False)
     check_shortcuts()
     check_languages()
     check_links()

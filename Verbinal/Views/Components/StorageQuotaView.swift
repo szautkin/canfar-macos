@@ -23,6 +23,7 @@ struct StorageQuotaView: View {
             quotaReadout
                 .refreshing(refreshing)
         }
+        .pointableArea("portal.card.storage", label: String(localized: "Storage"))
     }
 
     /// The usage bar and the Used, Usage and Quota figures; dashes until the

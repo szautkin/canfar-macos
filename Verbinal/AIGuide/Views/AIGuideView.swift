@@ -426,6 +426,7 @@ struct AIGuideView: View {
             }
             .padding(4)
         }
+        .pointableArea("aiGuide.guides", label: String(localized: "My Guides"))
     }
 
     private var emptyGuides: some View {

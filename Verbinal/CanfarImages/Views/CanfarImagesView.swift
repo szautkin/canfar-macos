@@ -59,6 +59,7 @@ struct CanfarImagesView: View {
                 footer
             }
         }
+        .pointableArea("portal.images", label: String(localized: "Canfar Images"))
         .task { if model.totalCatalogueCount == 0 { await model.reload() } }
         .onChange(of: model.addedImageIDs) { Task { await model.addedImagesChanged() } }
         .uiPresented("Find in Registry", .sheet, isPresented: $showRegistrySearch)

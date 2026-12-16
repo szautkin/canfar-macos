@@ -138,12 +138,16 @@ struct WorkflowsView: View {
 
     private var workflowList: some View {
         List(selection: $selectedID) {
-                Section(String(localized: "Wf_TemplatesHeader")) {
+                // Each section's header, tagged: its title as the person reads it (plan 95 U4).
+                Section {
                     ForEach(store.listBuiltIn()) { item in
                         Text(verbatim: item.shownTitle).tag(item.id)
                     }
+                } header: {
+                    Text(String(localized: "Wf_TemplatesHeader"))
+                        .pointable("workflows.templates")
                 }
-                Section(String(localized: "Wf_MyWorkflowsHeader")) {
+                Section {
                     ForEach(store.listLocal()) { item in
                         HStack(spacing: 5) {
                             #if os(macOS)
@@ -155,6 +159,9 @@ struct WorkflowsView: View {
                         }
                         .tag(item.id)
                     }
+                } header: {
+                    Text(String(localized: "Wf_MyWorkflowsHeader"))
+                        .pointable("workflows.mine")
                 }
         }
         .listStyle(.sidebar)

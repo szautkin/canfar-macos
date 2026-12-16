@@ -118,6 +118,7 @@ struct SessionListView: View {
                 }
             }
         }
+        .pointableArea("portal.sessions", label: String(localized: "Active Sessions"))
         .uiPresented("Delete the Session?", .confirmation, isPresented: $showDeleteConfirmation)
         .confirmationDialog(
             "Delete Session",

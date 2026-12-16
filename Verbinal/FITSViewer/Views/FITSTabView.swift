@@ -401,9 +401,9 @@ struct FITSTabView: View {
 
     private var emptyState: some View {
         ViewerEmptyState(icon: "star.circle", title: "No FITS file open", message: "Open a FITS file or drag one here.",
-                         recents: RecentFiles.fits, openRecent: { recent in
+                         recents: tabHost.recentFiles, recentsTag: "fits.recentlyOpened", openRecent: { recent in
             Task {
-                guard let url = RecentFiles.fits.resolve(recent) else {
+                guard let url = tabHost.recentFiles.resolve(recent) else {
                     toast?.show(String(localized: "“\(recent.name)” is no longer available."))
                     return
                 }

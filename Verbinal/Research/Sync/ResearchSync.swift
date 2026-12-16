@@ -36,6 +36,8 @@ struct ResearchItem: SyncItem {
         var text: String
         var rating: Int
         var tags: [String]
+
+        enum CodingKeys: String, CodingKey { case text, rating, tags }
     }
 
     var format: Int = 1
@@ -56,6 +58,18 @@ struct ResearchItem: SyncItem {
     }
 
     var key: String { recordKey }
+}
+
+extension ResearchItem.Note {
+    /// A field missing reads as a new note has it: a note made again by
+    /// one field, as the person's choice of the other device's text in a
+    /// note they cleared (plan 95 G25).
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        rating = try container.decodeIfPresent(Int.self, forKey: .rating) ?? 0
+        tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
+    }
 }
 
 /// Research as the person's work in VOSpace (plan 34 V, 36 3.1).

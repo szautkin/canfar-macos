@@ -69,6 +69,21 @@ struct SyncRevision: Equatable, Sendable {
         return writes.allSatisfy { device, count in (other[device] ?? 0) >= count }
     }
 
+    /// The entry in `writes` that stands for a revision a build before
+    /// write counts wrote (1.4.1–1.4.3). The first counted write made from
+    /// it carries it, and every write after: a device whose base is that
+    /// revision knows what is there was made from it (plan 95 G4).
+    static func uncounted(rev: Int, hash: String) -> String { "~\(rev).\(hash.prefix(16))" }
+
+    /// Whether `other` was made from the revision `rev`, `hash`, with
+    /// `writes`: by its counts; for a revision a build before counted none,
+    /// by its own entry — and when that is not there, not known (nil).
+    static func made(from writes: [String: Int]?, rev: Int?, hash: String, into other: [String: Int]) -> Bool? {
+        if let writes, !writes.isEmpty { return within(writes, other) }
+        guard let rev, other[uncounted(rev: rev, hash: hash)] != nil else { return nil }
+        return true
+    }
+
     /// Its fields, to write beside the item's own.
     var json: [String: JSONValue] {
         var out: [String: JSONValue] = ["rev": .int(rev), "base": .int(base), "hash": .string(hash)]
@@ -164,14 +179,29 @@ struct SyncBase: Codable, Equatable, Sendable {
     /// known to be.
     static func common(with revision: SyncRevision, in line: [SyncBase]) -> Int? {
         for (index, candidate) in line.enumerated() {
-            let ours = index == 0 ? true : line[0].writes.flatMap { SyncRevision.within(candidate.writes, $0) }
-            switch (SyncRevision.within(candidate.writes, revision.writes), ours) {
+            let ours = index == 0 ? true : line[0].writes.flatMap {
+                SyncRevision.made(from: candidate.writes, rev: candidate.rev, hash: candidate.hash, into: $0)
+            }
+            switch (candidate.leads(to: revision), ours) {
             case (true?, true?): return index
             case (nil, _), (_, nil): return nil
             default: continue
             }
         }
         return nil
+    }
+
+    /// Whether `revision` was made from this one; nil when it cannot be told.
+    func leads(to revision: SyncRevision) -> Bool? {
+        SyncRevision.made(from: writes, rev: rev, hash: hash, into: revision.writes)
+    }
+
+    /// Whether `revision`, which its writes cannot tell, says it was made
+    /// from a revision older than this one: then not from this one, nor
+    /// from one after it — revisions count up along a line (plan 95 G21).
+    func isOlder(than revision: SyncRevision) -> Bool {
+        guard leads(to: revision) == nil, let rev, revision.rev > 0 else { return false }
+        return revision.base < rev
     }
 
     /// The count of this device's writes it and those before it hold.

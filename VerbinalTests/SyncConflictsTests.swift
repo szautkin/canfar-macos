@@ -137,6 +137,119 @@ final class SyncConflictsTests: XCTestCase {
         XCTAssertTrue(later.conflicts.isEmpty, "\(later.conflicts)")
     }
 
+    /// Plan 95 D21: a note cleared there and changed here waits whole. Typed
+    /// again here, in the note the clear left empty, it keeps what the person
+    /// did not type again; it lost it, the new note's empty rating in its place.
+    func testAWholeNoteKeptCurrentKeepsWhatWasNotTypedAgain() throws {
+        let waited: JSONValue = .object(["text": .string("from A"), "rating": .int(3), "tags": .array([.string("x")])])
+        let waiting = SyncConflict(kind: "research", key: key, fileName: "m31.json", title: "M31", reason: .bothChanged,
+                                   fields: [SyncMerge.Conflict(path: ["note"], mine: waited, theirs: nil)],
+                                   otherDevice: "Lab Mac", otherChangedAt: nil, at: Date())
+        let base: [String: JSONValue] = ["recordKey": .string(key)]
+        var typed = base
+        typed["note"] = .object(["text": .string("typed again"), "rating": .int(0), "tags": .array([])])
+        let carried = try XCTUnwrap(CollectionSync.carried(waiting, typed: typed, base: base, now: base))
+        XCTAssertEqual(carried.fields, [SyncMerge.Conflict(
+            path: ["note"], mine: .object(["text": .string("typed again"), "rating": .int(3), "tags": .array([.string("x")])]),
+            theirs: nil)])
+
+        // Typed nowhere since: it waits as it was.
+        XCTAssertEqual(CollectionSync.carried(waiting, typed: base, base: base, now: base)?.fields, waiting.fields)
+
+        // The other way: cleared here, changed there, and the text typed
+        // again here in the note the change brought back. The clear of the
+        // fields not typed again still waits.
+        let changed: JSONValue = .object(["text": .string("from B"), "rating": .int(3), "tags": .array([.string("x")])])
+        let clearHere = SyncConflict(kind: "research", key: key, fileName: "m31.json", title: "M31", reason: .bothChanged,
+                                     fields: [SyncMerge.Conflict(path: ["note"], mine: nil, theirs: changed)],
+                                     otherDevice: "Lab Mac", otherChangedAt: nil, at: Date())
+        var taken = base, retyped = base
+        taken["note"] = changed
+        retyped["note"] = .object(["text": .string("typed here"), "rating": .int(3), "tags": .array([.string("x")])])
+        let once = try XCTUnwrap(CollectionSync.carried(clearHere, typed: retyped, base: taken, now: taken))
+        XCTAssertEqual(once.fields, [SyncMerge.Conflict(
+            path: ["note"], mine: .object(["text": .string("typed here"), "rating": .int(0), "tags": .array([])]), theirs: changed)])
+
+        // Typed again after that sync wrote it: the clear of the rating still waits.
+        var tagged = retyped
+        tagged["note"] = .object(["text": .string("typed here"), "rating": .int(3), "tags": .array([.string("y")])])
+        XCTAssertEqual(CollectionSync.carried(once, typed: tagged, base: retyped, now: retyped)?.fields, [SyncMerge.Conflict(
+            path: ["note"], mine: .object(["text": .string("typed here"), "rating": .int(0), "tags": .array([.string("y")])]),
+            theirs: changed)])
+    }
+
+    /// Plan 95 G23: a rating waiting, the note cleared there and taken here,
+    /// then a text typed in a new note. The new note's rating, 0, was not
+    /// typed: this Mac's rating still waits, against storage's.
+    func testAFieldANewStructureStartsWithIsNotTypedAgain() throws {
+        let waiting = SyncConflict(kind: "research", key: key, fileName: "m31.json", title: "M31", reason: .bothChanged,
+                                   fields: [SyncMerge.Conflict(path: ["note", "rating"], mine: .int(16), theirs: nil)],
+                                   otherDevice: "Lab Mac", otherChangedAt: nil, at: Date())
+        let cleared: [String: JSONValue] = ["recordKey": .string(key)]
+        var typed = cleared
+        typed["note"] = .object(["text": .string("typed here"), "rating": .int(0), "tags": .array([])])
+        XCTAssertEqual(CollectionSync.carried(waiting, typed: typed, base: cleared, now: typed)?.fields,
+                       [SyncMerge.Conflict(path: ["note", "rating"], mine: .int(16), theirs: .int(0))])
+
+        // A rating typed in it: that is this Mac's side now.
+        typed["note"] = .object(["text": .string("typed here"), "rating": .int(4), "tags": .array([])])
+        XCTAssertEqual(CollectionSync.carried(waiting, typed: typed, base: cleared, now: cleared)?.fields,
+                       [SyncMerge.Conflict(path: ["note", "rating"], mine: .int(4), theirs: nil)])
+    }
+
+    /// Plan 95 D23: what is there made from this device's write or from one
+    /// that took its place, not known which. What the write left as its
+    /// parent had it merges from that; what it changed is asked where the
+    /// two differ, a field one side cleared too.
+    func testAnUncertainBaseAsksWhatTheWriteChanged() {
+        let made: [String: JSONValue] = ["record": .object(["text": .string("e04"), "rating": .int(15), "tags": .array([.string("g")])])]
+        let created = CollectionSync.uncertain(SyncBase(rev: 1, hash: "w", content: made))
+        let cleared: [String: JSONValue] = ["record": .object(["rating": .int(19), "tags": .array([.string("g")])])]
+        let result = SyncMerge.merge(base: created.content, mine: made, theirs: cleared)
+        XCTAssertEqual(result.merged, cleared, "storage's stays")
+        XCTAssertEqual(result.conflicts.map(\.path), [["record", "rating"], ["record", "text"]])
+
+        // A write that changed the rating only: the text merges from its parent.
+        let parent: [String: JSONValue] = ["record": .object(["text": .string("e01"), "rating": .int(12), "tags": .array([])])]
+        let rated: [String: JSONValue] = ["record": .object(["text": .string("e01"), "rating": .int(15), "tags": .array([])])]
+        var written = SyncBase(rev: 2, hash: "w", content: rated)
+        written.parent = SyncBase(rev: 1, hash: "p", content: parent).asParent
+        let typedThere: [String: JSONValue] = ["record": .object(["text": .string("e09"), "rating": .int(15), "tags": .array([])])]
+        let again = SyncMerge.merge(base: CollectionSync.uncertain(written).content, mine: rated, theirs: typedThere)
+        XCTAssertEqual(again.merged, typedThere)
+        XCTAssertTrue(again.conflicts.isEmpty, "\(again.conflicts)")
+        let ratedThere: [String: JSONValue] = ["record": .object(["text": .string("e01"), "rating": .int(19), "tags": .array([])])]
+        XCTAssertEqual(SyncMerge.merge(base: CollectionSync.uncertain(written).content, mine: rated, theirs: ratedThere)
+            .conflicts.map(\.path), [["record", "rating"]])
+    }
+
+    /// Plan 95 G25: a note made again by one field — the other device's
+    /// text chosen in a note cleared here — reads its other fields as a new
+    /// note has them.
+    func testANoteMadeByOneFieldReadsItsOthersEmpty() throws {
+        let note = try JSONDecoder().decode(ResearchItem.Note.self, from: Data(#"{"text":"from B"}"#.utf8))
+        XCTAssertEqual(note, ResearchItem.Note(text: "from B", rating: 0, tags: []))
+        let whole = try JSONDecoder().decode(ResearchItem.Note.self, from: Data(#"{"text":"t","rating":3,"tags":["x"]}"#.utf8))
+        XCTAssertEqual(whole, ResearchItem.Note(text: "t", rating: 3, tags: ["x"]))
+    }
+
+    /// Plan 95 G21: what is there counts no writes of this base, and says it
+    /// was made from an older revision: not from this one, nor after it.
+    func testARevisionMadeFromAnOlderOneIsNotMadeFromThisOne() {
+        let base = SyncBase(rev: 2, hash: "b2", content: nil)
+        func there(base: Int, baseHash: String = "b1", writes: [String: Int] = ["A": 1, "~1.b1": 1]) -> SyncRevision {
+            SyncRevision(rev: base + 1, base: base, baseHash: baseHash, device: "A", deviceName: "A", hash: "h", writes: writes)
+        }
+        XCTAssertNil(base.leads(to: there(base: 1)), "its writes cannot tell")
+        XCTAssertTrue(base.isOlder(than: there(base: 1)), "made from rev 1, older than this rev 2")
+        XCTAssertFalse(base.isOlder(than: there(base: 2, baseHash: "other")), "made from a rev 2: from this one, or one of its number")
+        XCTAssertFalse(base.isOlder(than: there(base: 4)), "made from a later one: maybe after this one")
+        // Its writes tell: they decide.
+        var counted = base
+        counted.writes = ["B": 1]
+        XCTAssertFalse(counted.isOlder(than: there(base: 1)))
+    }
+
     // MARK: - Chosen either way
 
     func testKeepingThisMacsSendsItAsANewRevision() async throws {
