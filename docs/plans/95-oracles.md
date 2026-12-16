@@ -56,7 +56,7 @@ D28 is taken under the goal as recommended. The gap check's survivors are each k
 by a named test. U1 listed, U2 on screen and U3 read the accessibility tree: they have not run, the screen
 being locked, and need an unlocked run. Full suite: 2946 tests, 0 failures, 94 skipped: 89 accessibility
 tests and 4 window pictures (the screen was locked), and 1 with no `/usr/bin/python3`. Kit: 627 (1
-skipped), 33 and 77; the iOS build succeeds.
+skipped), 33 and 77; the iOS build succeeds. Committed 718ce794.
 
 ## What TanStack Oracles is (read 2026-12-14)
 
@@ -310,16 +310,18 @@ Oracles' own first example is a UI law: "The header must never cover the page co
   3. The oracle.
   4. Each bug goes into the oracle before its fix.
   5. Calibrations and a reach history for each boundary.
-- **Tier 2 — The gap check.** *Started 2026-12-15 (record below).*
+- **Tier 2 — The gap check.** *Done 2026-12-15, committed 83b1b2eb; it runs on every oracle that owns code
+  since tier 6 (records below).*
   - `scripts/oracle-gaps` (D2), run on O1's owned files.
   - Each surviving mutant is investigated: the histories, the observations or the comparison is improved,
     and the check runs again.
   - This is plan 63 tier 3, made concrete (D6).
-- **Tier 2b — U4** (D14 (a)), before tier 3.
-- **Tier 3 — O2 and O3.**
-- **Tier 4 — O4:** FlowLayout first, then U1–U3 in the AX tests (U4 is tier 2b).
-- **Tier 5 — O5.**
-- **Tier 6 — Keep it.**
+- **Tier 2b — U4** (D14 (a)), before tier 3. *Done, committed 83b1b2eb; D25 (a) in d2e5cba8.*
+- **Tier 3 — O2 and O3.** *Done, committed 0f574c95.*
+- **Tier 4 — O4:** FlowLayout first, then U1–U3 in the AX tests (U4 is tier 2b). *Done, committed
+  718ce794; U1 listed, U2 on screen and U3 wait for a run on an unlocked screen.*
+- **Tier 5 — O5.** *Done, committed 718ce794.*
+- **Tier 6 — Keep it.** *Done, committed 718ce794.*
   - The agent guide (D5) and a line in `CONTRIBUTING.md`.
   - Each oracle records the laws it enforces and who decided them, so a later agent finds them when it
     changes that code.
