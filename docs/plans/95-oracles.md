@@ -39,6 +39,11 @@ them; four of its errors were its own and are corrected. Now there are 17 more t
 Constraints label and the areas' places. U4 holds. The gap check kills 35 of 41; the 6 survivors are
 places that back each other up. Full suite: 2918 tests, 0 failures. **Open for the person:** D25 (does
 (d)'s walker need the reply that names a screen to tie it to the start?).
+**Committed (2026-12-15):** "commit work as well as verified correctness" (the person): tier 2, U4 and D24
+in 83b1b2eb. **Goal set by the person (2026-12-15):** "complete the oracle work", going on without asking.
+D25 is taken as recommended, (a), as every decision before it was; the person may still reverse it.
+**D25 (a): done** (record below). The gap check kills 39 of 41; the 2 left are equivalent by D25's own
+words. Tier 3 next.
 
 ## What TanStack Oracles is (read 2026-12-14)
 
@@ -810,6 +815,27 @@ private; the preference and its writing stay. `AppState.swift` is 727 lines.
 - Settings sections and sheets, as before.
 - The table is the person's to keep: a new titled box is found only once it is a row. `manual-coverage.py`
   holds each row to the code and the manual, not the screens to the table.
+
+## Tier 2b, D25 (a) — the walker follows a screen only from a line tied to it (2026-12-15)
+
+- **The law's words now (D25 (a)).** (d)'s walker follows a screen from a reply only by one line of it, one
+  area or one tool, that names the screen and holds every word of the start or the section's title. A
+  screen whose own `navigate_to` description holds the start stays as it was.
+- **Oracle first.** A calibration in `testU4ChecksRejectWrongAnswers`: Saved Queries' own area names no
+  screen; Recent Searches' place names the Search screen and says nothing of Saved Queries. The walker
+  went to the Search screen on that line, from the title and from the tag. It failed before the change,
+  and passes after: no walk then. With "under Saved Queries" in that place, the walk is `list_apps`,
+  `navigate_to search`.
+- **The change:** `U4Checks.leads(to:from:in:_:)`, used by `walk`. U4 holds: 3 of 3, every section of the
+  table reached. No place needed to change.
+- **The gap check** on the six survivors of D24 (`gaps-u4-d25`): 4 killed (search, sessions, headless,
+  discovery). Two survive, each equivalent by D25's words:
+  - **research's place** (`AIGuideCatalog.swift:47`): its area's title, "Research & Notes", holds no
+    section's name, so it has no section of its own. Research's Downloads is reached by the Downloads
+    area's place, which names the Research screen and Downloads on one line.
+  - **compute's place** (`:76`): `navigate_to` says of `remoteCompute` "the compute session, its runs":
+    the screen's own description holds "Runs", which D25 (a) keeps.
+- **U4's gap check now:** 39 of 41 killed, 2 equivalent.
 
 ## Decisions for the person
 

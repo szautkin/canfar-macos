@@ -282,9 +282,9 @@ enum U4Checks {
             var next: [[Call]] = []
             for path in paths {
                 let read = path.map(\.reply).joined(separator: "\n")
-                // navigate_to: its words hold the start, or a reply names the screen.
-                if U4Words.holds(screenWords, every: start)
-                    || names(screen: section.screen, label: surface.labels[section.screen], in: read), enough(read) {
+                // navigate_to: its words hold the start, or a reply leads there.
+                if U4Words.holds(screenWords, every: start) || leads(to: section, from: start, in: read, surface),
+                   enough(read) {
                     return U4Walk(calls: path.map(\.name) + ["navigate_to \(section.screen)"], read: read)
                 }
                 let tokens = Set(read.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted))
@@ -300,6 +300,19 @@ enum U4Checks {
             paths = next
         }
         return nil
+    }
+
+    /// (d), D25 (a): a reply leads to the section's screen only by one line of
+    /// it, one area or one tool, that names the screen and holds every word
+    /// of the start, or the section's title. A line about another section
+    /// that names the screen leads nowhere: a weak assistant does not go to
+    /// the Portal for Canfar Images because the Batch Jobs line names it.
+    static func leads(to section: ManualSection, from start: String, in read: String, _ surface: U4Surface) -> Bool {
+        read.split(separator: "\n").contains { line in
+            let line = String(line)
+            return names(screen: section.screen, label: surface.labels[section.screen], in: line)
+                && (U4Words.holds(line, every: start) || U4Words.holds(line, every: section.name))
+        }
     }
 
     /// (b) A screen's targets name the section by a stable id: its tag, as
@@ -628,6 +641,20 @@ final class FindabilityOracleTests: XCTestCase {
         XCTAssertNil(U4Checks.walk(from: form.heading, to: form, withForm, until: {
             U4Checks.reaches(form, from: form.heading, read: $0, among: [observation])
         }), "U4 (d): no reply names the box")
+        // (d), D25 (a): a line that names the screen leads there only if it
+        // holds the start, or the section's title. Recent Searches' place
+        // names the Search screen; it says nothing of Saved Queries.
+        var beside = surface
+        beside.areas = [ToolMap.Area(id: "queries", title: "Saved Queries", summary: "Save and run queries.", toolCount: 2),
+                        ToolMap.Area(id: "recents", title: "Recent Searches", summary: "Searches run before.", toolCount: 0,
+                                     place: "The Search screen's side panel.")]
+        XCTAssertNil(U4Checks.walk(from: section.name, to: section, beside),
+                     "U4 (d), D25 (a): a line that names the screen, of another section")
+        XCTAssertNil(U4Checks.walk(from: section.tag, to: section, beside), "U4 (d), D25 (a): nor from its tag")
+        beside.areas[1] = ToolMap.Area(id: "recents", title: "Recent Searches", summary: "Searches run before.", toolCount: 0,
+                                       place: "The Search screen's side panel, under Saved Queries.")
+        XCTAssertEqual(U4Checks.walk(from: section.heading, to: section, beside)?.calls, ["list_apps", "navigate_to search"],
+                       "a line that names the screen and the section's title")
 
         // (c): a one-word name matches no tool by its name.
         let downloads = ManualSection(name: "Downloads", tag: "research.downloads", screen: "research", chapter: "03-research.md",
