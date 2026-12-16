@@ -1174,6 +1174,11 @@ private; the preference and its writing stay. `AppState.swift` is 727 lines.
 - **The gap check runs every oracle that owns code:** the sync, U4, O2, O3, O4 (FlowLayout) and O5. O5 is
   the kit's: `oracle-gaps` now runs a kit oracle with `swift test`, with no app test host. U1–U3 own every
   screen, which mutants of code do not reach: their calibrations stand for them.
+- **The suite's one warning, fixed.** `CodeEditorOnScreenTests` warned of a priority inversion in every
+  run (4 of 4 alone): the main thread waited on the spell checker's first, lower-priority load. The test
+  now warms the checker with a request it awaits before typing, then checks as before (718ce794). Alone:
+  0 of 4, the three tests pass. The full suite after it: 2946 tests, 0 failures, 94 skipped (the same 89
+  accessibility, 4 window pictures, 1 no `python3`), and no warning.
 
 ## Decisions for the person
 
