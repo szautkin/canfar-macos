@@ -28,7 +28,8 @@ final class ScreenOracleTests: XCTestCase {
                     + "On macOS 26 and later SwiftUI draws buttons, sliders and toggles itself: they are U1 listed's.",
                  "French is the views' words (SwiftUI's locale); words a model makes stay in the host's language.",
                  "A project's name is not generated: a project needs the person's storage.",
-                 "macOS 14–15's controls are plan 89's."])
+                 "macOS 14–15's controls are plan 89's.",
+                 "Window sizes this Mac's screen holds: a window is never larger than its screen, and one asked larger is held to it."])
 
     static let u1Listed = OracleLaw(
         "U1 listed",
@@ -54,7 +55,8 @@ final class ScreenOracleTests: XCTestCase {
         authority: "The person: \"never squeeze\"; plan 95 U2, found 2026-12-14: Research's actions cut to their icons "
             + "at 720",
         limits: ["Needs the accessibility service: skips while the screen is locked.",
-                 "A button's words are measured at the system font's size, 13 points."])
+                 "A button's words are measured at the system font's size, 13 points.",
+                 "Window sizes this Mac's screen holds: a window is never larger than its screen, and one asked larger is held to it."])
 
     static let u3 = OracleLaw(
         "U3",
@@ -63,7 +65,8 @@ final class ScreenOracleTests: XCTestCase {
         authority: "Plan 95 U3, \"What an assistant can name is there\" (agent↔UI parity); point_at_ui: \"A name "
             + "matching none — or two equally — points at nothing\"",
         limits: ["Needs the accessibility service: skips while the screen is locked.",
-                 "What is in sight; what is scrolled away is brought into view by the hint itself."])
+                 "What is in sight; what is scrolled away is brought into view by the hint itself.",
+                 "Window sizes this Mac's screen holds: a window is never larger than its screen, and one asked larger is held to it."])
 
     // MARK: - The histories
 
@@ -72,37 +75,76 @@ final class ScreenOracleTests: XCTestCase {
         let size: CGSize
         let french: Bool
         let long: Bool
+        /// The screen the window showed first, when the person went from it to `mode`.
+        var from: AppMode? = nil
         var locale: Locale { Locale(identifier: french ? "fr_CA" : "en_CA") }
         var description: String {
             "\(mode.key) at \(Int(size.width))×\(Int(size.height)), \(french ? "French" : "English")"
-                + (long ? ", long names" : "")
+                + (long ? ", long names" : "") + (from.map { ", gone to from \($0.key)" } ?? "")
         }
     }
 
     static let least = CGSize(width: MainWindowSize.minWidth, height: MainWindowSize.minHeight)
 
+    /// The largest window this Mac's screen holds. A person's window is never larger: one asked larger
+    /// is held to the screen, and is read at another size than its history's (plan 95 U1 listed).
+    static let largest: CGSize = {
+        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1800, height: 1132)
+        let content = NSWindow.contentRect(forFrameRect: visible, styleMask: [.titled, .resizable]).size
+        return CGSize(width: content.width.rounded(.down), height: content.height.rounded(.down))
+    }()
+
     static let screens: Gen<Screen> = Gen<AppMode>.element(of: AppMode.allCases).flatMap { mode in
-        Gen<Double>.double(Double(least.width)...1800, specials: [900, 1280, 1470]).flatMap { width in
-            Gen<Double>.double(Double(least.height)...1100).flatMap { height in
+        Gen<Double>.double(Double(least.width)...Double(min(1800, largest.width)), specials: [900, 1280, 1470]).flatMap { width in
+            Gen<Double>.double(Double(least.height)...Double(min(1100, largest.height))).flatMap { height in
                 Gen<Bool>.bool.flatMap { french in
-                    Gen<Bool>.bool.map {
-                        Screen(mode: mode, size: CGSize(width: width.rounded(), height: height.rounded()),
-                               french: french, long: $0)
+                    Gen<Bool>.bool.flatMap { long in
+                        arrivals.map {
+                            Screen(mode: mode, size: CGSize(width: width.rounded(), height: height.rounded()),
+                                   french: french, long: long, from: $0)
+                        }
                     }
                 }
             }
         }
     }
 
+    /// Opened on the screen, or gone to from another, as a person does, in its animation.
+    static let arrivals: Gen<AppMode?> = Gen<Bool>.bool.flatMap { gone in
+        gone ? Gen<AppMode>.element(of: AppMode.allCases).map { Optional($0) } : Gen<AppMode?>.constant(nil)
+    }
+
     static let screenCases = [
         OracleCase("Research at the least, in French, long names",
                    Screen(mode: .research, size: least, french: true, long: true)),
         OracleCase("Spec Viewer at the least, in French", Screen(mode: .specViewer, size: least, french: true, long: false)),
+        // Found 2026-12-16 by U1 listed: going to the Portal ran the window's height away.
+        OracleCase("The Portal, gone to from Research", Screen(mode: .portal, size: CGSize(width: 1200, height: 800),
+                                                               french: false, long: false, from: .research)),
     ]
 
     /// Both states, built once: what a person has open, with plain and long names.
     private func states() async throws -> (plain: AppState, long: AppState) {
         (try await EverythingOpen.state(in: self), try await EverythingOpen.state(in: self, longNames: true))
+    }
+
+    /// `screen` as `list_ui_targets` reads it, in a window as the app's own, and the size the window had
+    /// then: opened on the screen, or gone to from another once the window shows.
+    private func read(_ screen: Screen, _ states: (plain: AppState, long: AppState)) async throws -> HostedContentView.Shown {
+        let state = screen.long ? states.long : states.plain
+        state.navigateTo(screen.from ?? screen.mode)
+        let read = try await HostedContentView.shown(state, size: screen.size, settle: .seconds(1.2), locale: screen.locale,
+                                                     arriving: screen.from.map { _ in screen.mode },
+                                                     until: { !$0.isEmpty }, in: self)
+        try Self.keptItsSize(read.contentSize, screen)
+        return read
+    }
+
+    /// The window is the size the history asked: one that changes its own size is read at another, and
+    /// the person's window does not stay as they left it (plan 95 U1 listed, 2026-12-16).
+    static func keptItsSize(_ size: CGSize, _ screen: Screen) throws {
+        try Oracle.require(size == screen.size, "The window keeps the size it was given",
+                           observed: "\(Int(size.width))×\(Int(size.height))")
     }
 
     // MARK: - U1, the window's views
@@ -113,12 +155,15 @@ final class ScreenOracleTests: XCTestCase {
         await Oracle.run(Self.u1, in: self, histories: Self.screens, cases: Self.screenCases, runs: 12, shrinkBudget: 30,
                          describe: \.description) { screen, _ in
             let state = screen.long ? states.long : states.plain
-            state.navigateTo(screen.mode)
+            state.navigateTo(screen.from ?? screen.mode)
             var problems: [String] = []
+            var size = CGSize.zero
             LaidOut.window(TermsForTests.agreed(removedAfter: self).environment(state).environment(\.locale, screen.locale),
-                           screen.size, settle: 1.2) { host in
+                           screen.size, settle: 1.2, arrive: screen.from.map { _ in { state.navigateTo(screen.mode) } }) { host in
+                size = host.frame.size
                 problems = Self.problems(in: host)
             }
+            try Self.keptItsSize(size, screen)
             try Oracle.check(problems, [], "Every control within its pane and the window, at its size, over none")
         }
     }
@@ -178,10 +223,7 @@ final class ScreenOracleTests: XCTestCase {
         let states = try await states()
         await Oracle.run(Self.u1Listed, in: self, histories: Self.screens, cases: Self.screenCases, runs: 8, shrinkBudget: 20,
                          describe: \.description) { screen, _ in
-            let state = screen.long ? states.long : states.plain
-            state.navigateTo(screen.mode)
-            let shown = try await HostedContentView.elements(state, size: screen.size, settle: .seconds(1.2),
-                                                             locale: screen.locale, until: { !$0.isEmpty }, in: self)
+            let shown = try await read(screen, states).elements
             try Oracle.require(!shown.isEmpty, "The screen is listed", observed: "nothing listed")
             try Oracle.check(LaidOut.overlapping(shown), [], "No control over another")
             try Oracle.check(LaidOut.wordsCut(shown), [], "No word in less room than it takes")
@@ -260,7 +302,7 @@ final class ScreenOracleTests: XCTestCase {
     }
 
     static let rooms: Gen<Room> = Gen<AppMode>.element(of: AppMode.allCases).flatMap { mode in
-        Gen<Double>.double(Double(least.width)...1600, specials: [900, 1080, 1100, 1280]).map {
+        Gen<Double>.double(Double(least.width)...Double(min(1600, largest.width)), specials: [900, 1080, 1100, 1280]).map {
             Room(mode: mode, width: CGFloat($0.rounded()))
         }
     }
@@ -268,7 +310,7 @@ final class ScreenOracleTests: XCTestCase {
     func testU2OnScreenTilesAtFullSizeAndButtonsKeepTheirWords() async throws {
         try await AXReadable.require()
         let state = try await EverythingOpen.state(in: self)
-        let roomy = CGSize(width: 1600, height: Self.least.height)
+        let roomy = CGSize(width: min(1600, Self.largest.width), height: Self.least.height)
         var withRoom: [AppMode: [UIElement]] = [:]
         let cases = [OracleCase("Home at the least", Room(mode: .landing, width: Self.least.width)),
                      OracleCase("Research at the least", Room(mode: .research, width: Self.least.width))]
@@ -361,9 +403,7 @@ final class ScreenOracleTests: XCTestCase {
         await Oracle.run(Self.u3, in: self, histories: Self.screens, cases: Self.screenCases, runs: 8, shrinkBudget: 20,
                          describe: \.description) { screen, _ in
             let state = screen.long ? states.long : states.plain
-            state.navigateTo(screen.mode)
-            let shown = try await HostedContentView.elements(state, size: screen.size, settle: .seconds(1.2),
-                                                             locale: screen.locale, until: { !$0.isEmpty }, in: self)
+            let shown = try await read(screen, states).elements
             try Self.checkNamed(shown, screen: state.screenName, window: Self.windowSize(screen.size))
         }
     }

@@ -28,21 +28,51 @@ enum HostedContentView {
     static func elements(_ state: AppState, size: CGSize = CGSize(width: 1200, height: 800), settle: Duration = .zero,
                          includeScrolled: Bool = false, locale: Locale? = nil,
                          until enough: ([UIElement]) -> Bool, in test: XCTestCase) async throws -> [UIElement] {
+        try await shown(state, size: size, settle: settle, includeScrolled: includeScrolled, locale: locale,
+                        until: enough, in: test).elements
+    }
+
+    /// What `elements` reads, and the size the window's content had then.
+    struct Shown {
+        let elements: [UIElement]
+        let contentSize: CGSize
+    }
+
+    /// `elements`, in a window as the app's own: resizable, held to its
+    /// content's least size and no more (a `WindowGroup`'s `contentMinSize`),
+    /// with the app's least window. An `NSHostingView` left as it comes sizes
+    /// its window to the content's ideal size: the Portal, a `GeometryReader`,
+    /// was read in a window 149 points tall for 600 asked (plan 95 U1 listed).
+    /// `arriving`: the screen the person goes to once the window shows the one
+    /// `state` is on, as a person does, with the screen's animation.
+    static func shown(_ state: AppState, size: CGSize = CGSize(width: 1200, height: 800), settle: Duration = .zero,
+                      includeScrolled: Bool = false, locale: Locale? = nil, arriving: AppMode? = nil,
+                      until enough: ([UIElement]) -> Bool, in test: XCTestCase) async throws -> Shown {
         try await AXReadable.require()
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let root = TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state)
+        let root = TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state).mainWindowMinimum(state)
         if let locale {
-            window.contentView = NSHostingView(rootView: root.environment(\.locale, locale))
+            let host = NSHostingView(rootView: root.environment(\.locale, locale))
+            host.sizingOptions = [.minSize]
+            window.contentView = host
         } else {
-            window.contentView = NSHostingView(rootView: root)
+            let host = NSHostingView(rootView: root)
+            host.sizingOptions = [.minSize]
+            window.contentView = host
         }
         window.orderFrontRegardless()
-        defer { window.close() }
+        // A closed window kept drawing `state`: the next screen it was moved to
+        // ran its height away in a window no one read (plan 95 U1 listed).
+        defer { window.contentView = nil; window.close() }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
         if settle > .zero { try await Task.sleep(for: settle) }
+        if let arriving {
+            state.navigateTo(arriving)
+            try await Task.sleep(for: max(settle, .seconds(1)))
+        }
         var shown: [UIElement] = []
         for _ in 0..<25 {
             let snapshot = source.snapshot()
@@ -53,6 +83,6 @@ enum HostedContentView {
             if enough(shown) { break }
             try await Task.sleep(for: .milliseconds(200))
         }
-        return shown
+        return Shown(elements: shown, contentSize: window.contentLayoutRect.size)
     }
 }

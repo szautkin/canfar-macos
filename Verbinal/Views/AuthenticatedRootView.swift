@@ -27,6 +27,11 @@ struct AuthenticatedRootView: View {
                 )
             } else {
                 ProgressView("Loading...")
+                    // The screen's whole room, as the dashboard takes it. At its own
+                    // size the spinner, swapped out in the screen's animation, ran
+                    // the window's least height away: the window grew to the screen's
+                    // height, and threw where it could not (plan 95 U1 listed).
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task {

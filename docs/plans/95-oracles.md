@@ -53,10 +53,12 @@ tests skipped (the screen was locked). Committed 0f574c95.
 - P12, the gate taking a folder of more than 500 for all of it.
 
 D28 is taken under the goal as recommended. The gap check's survivors are each killed, equivalent, or held
-by a named test. U1 listed, U2 on screen and U3 read the accessibility tree: they have not run, the screen
-being locked, and need an unlocked run. Full suite: 2946 tests, 0 failures, 94 skipped: 89 accessibility
-tests and 4 window pictures (the screen was locked), and 1 with no `/usr/bin/python3`. Kit: 627 (1
-skipped), 33 and 77; the iOS build succeeds. Committed 718ce794.
+by a named test. Full suite: 2946 tests, 0 failures, 94 skipped: 89 accessibility tests and 4 window
+pictures (the screen was locked), and 1 with no `/usr/bin/python3`. Kit: 627 (1 skipped), 33 and 77; the
+iOS build succeeds. Committed 718ce794.
+**U1 listed, U2 on screen and U3 on an unlocked screen: done** (record below). Their first run found P13,
+the Portal's spinner running the window's height away, and three faults of the oracle's own windows; all
+fixed, the case first. They pass.
 
 ## What TanStack Oracles is (read 2026-12-14)
 
@@ -319,7 +321,7 @@ Oracles' own first example is a UI law: "The header must never cover the page co
 - **Tier 2b — U4** (D14 (a)), before tier 3. *Done, committed 83b1b2eb; D25 (a) in d2e5cba8.*
 - **Tier 3 — O2 and O3.** *Done, committed 0f574c95.*
 - **Tier 4 — O4:** FlowLayout first, then U1–U3 in the AX tests (U4 is tier 2b). *Done, committed
-  718ce794; U1 listed, U2 on screen and U3 wait for a run on an unlocked screen.*
+  718ce794; U1 listed, U2 on screen and U3 ran on an unlocked screen later, and found P13.*
 - **Tier 5 — O5.** *Done, committed 718ce794.*
 - **Tier 6 — Keep it.** *Done, committed 718ce794.*
   - The agent guide (D5) and a line in `CONTRIBUTING.md`.
@@ -1070,9 +1072,8 @@ private; the preference and its writing stay. `AppState.swift` is 727 lines.
   - U2's arithmetic: 2000 widths, two cases. No bug.
   - U1's window half: 14 histories each run (20 s), and a campaign of 62 on seed 0x95c1. No finding.
 - **The accessibility tree cannot be read on a locked screen.** U1 listed, U2 on screen and U3 skip then,
-  as the AX tests do. They have not run yet: the screen was locked all through tier 4. **They need a run on
-  an unlocked screen**, by the person or the QA agents. A failure there is a finding, to be read as every
-  other: the code first, then the oracle.
+  as the AX tests do. The screen was locked all through tier 4. They ran on an unlocked screen on
+  2026-12-16 and found P13 (below).
 
 ## Tier 4, the gap check — FlowLayout (2026-12-15)
 
@@ -1179,6 +1180,56 @@ private; the preference and its writing stay. `AppState.swift` is 727 lines.
   now warms the checker with a request it awaits before typing, then checks as before (718ce794). Alone:
   0 of 4, the three tests pass. The full suite after it: 2946 tests, 0 failures, 94 skipped (the same 89
   accessibility, 4 window pictures, 1 no `python3`), and no warning.
+
+## U1 listed, U2 on screen and U3 on an unlocked screen — P13 (2026-12-16)
+
+- **The first run, unlocked (10:26).** `HalfScreenLayoutTests`: 6 of 6. `ScreenOracleTests`: 7 pass, and U1
+  listed ends the test host. AppKit threw: a window "marked as needing another Update Constraints in Window
+  pass" more times than it has views, 720 wide and 53,642 tall.
+- **The window was not the history's.** U1 listed was on the Portal at 1628 × 1035; the window that threw was
+  720 wide, Spec Viewer's from an earlier history on the same state. It was closed, and still drew the state:
+  moved to the Portal, its height ran away.
+- **Probes** (each a test of its own, run once, then removed):
+  - Any screen, then the Portal, in a window already open: the height runs away. From Spec Viewer, Home or
+    Research; 720 or 1200 wide; English or French. The Portal opened on its own does not, but its window
+    took 149 points of height for 600 asked.
+  - Not animated, no run-away. In the screen's animation, `AuthenticatedRootView` runs away with any
+    transition, even none. The dashboard and each of its cards, inserted alone, do not.
+  - The spinner. `ProgressView("Loading...")` at its own size, swapped out in the animation, runs away, even
+    swapped for a plain colour. Filling its room (`maxWidth`/`maxHeight: .infinity`, as Storage's spinner
+    does), it does not.
+- **P13: going to the Portal ran the window's least height away.** In a window as the app's (below),
+  Research → Portal at 1200 × 800 left the window 864 tall, the screen's limit. Where a window cannot grow,
+  AppKit throws and the process ends. *Fixed:* the Portal's spinner fills the screen's room.
+- **The oracle's own faults, each proven by a probe, fixed:**
+  - **The test window was not the app's.** An `NSHostingView` as it comes sizes its window to its content's
+    ideal size. The app's `WindowGroup` holds its window to the content's least size only (`contentMinSize`,
+    Apple's default for it). U1 listed and U3 read the Portal in a window 149 tall for 600 asked.
+    `HostedContentView` and `LaidOut` now make the window as the app's: resizable, held to the content's least
+    size and no more; `HostedContentView` adds the app's least window.
+  - **A closed window kept drawing the state.** Both drop their content as they close.
+  - **The histories asked for windows larger than the screen**, up to 1800 × 1100. A person's window never is:
+    one asked larger is held to the screen, and is read at another size than its history's. The histories now
+    draw sizes this Mac's screen holds (1512 × 863 here), and the laws' limits say so.
+- **The oracle now.** A history may go to its screen from another, in the screen's animation, as a person
+  does. Every read requires the window to keep the size it was given. U1, U1 listed and U3 share a case named
+  for the finding: "The Portal, gone to from Research".
+  - Before the fix, it failed in U1 listed and U3 (observed 1200 × 864). After, it passes.
+  - U1's window half passed it even before the fix: `LaidOut`'s window does not show P13; the listed reads do.
+- **An open suspicion, not a finding.** In the first run after the window change, before the fix and with
+  sizes not yet held to the screen, U2 on screen's first window (Home, asked 1600 wide, held to 1512) ran its
+  width away to 5,384 and threw. It has not been seen again:
+  - Home at 1600, read the same way, after the fix: held to 1512, 23 targets listed.
+  - U2 on screen without the fix, with sizes the screen holds: passes.
+  - The rerun with the fix and the sizes not held was cut short by the screen locking.
+
+  A person's window is never wider than its screen. A window moved from a larger display to a smaller one
+  may be, for a moment: that is a question for the QA agents, live.
+- **Results.**
+  - Unlocked, after the fix: `ScreenOracleTests` 9 of 9, U1 listed, U2 on screen and U3 among them.
+  - Full suite (the screen locked again): 2946 tests, 0 failures, no warnings. 90 skipped: 89 accessibility
+    tests and 1 with no `/usr/bin/python3`; the 4 window pictures ran and pass.
+  - The iOS build succeeds.
 
 ## Decisions for the person
 

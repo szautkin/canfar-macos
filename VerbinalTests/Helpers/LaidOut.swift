@@ -16,16 +16,24 @@ import XCTest
 enum LaidOut {
     /// `view` in a window of `size`, laid out; `body` reads it before it closes. `settle` waits out a
     /// screen's transition first: a pane read while it scales in is cut at both edges.
-    static func window<V: View>(_ view: V, _ size: CGSize, settle: TimeInterval = 0,
+    /// The window is as the app's own: held to its content's least size and no more, as a
+    /// `WindowGroup`'s `contentMinSize` holds it, never sized to the content's ideal (plan 95 U1).
+    /// `arrive`, when given, runs once the window shows: a person going to another screen.
+    static func window<V: View>(_ view: V, _ size: CGSize, settle: TimeInterval = 0, arrive: (() -> Void)? = nil,
                                 _ body: (NSView) throws -> Void) rethrows {
         let host = NSHostingView(rootView: view.frame(maxWidth: .infinity, maxHeight: .infinity))
+        host.sizingOptions = [.minSize]
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
-        defer { window.close() }
+        defer { window.contentView = nil; window.close() }
         spin(0.6 + settle)
+        if let arrive {
+            arrive()
+            spin(0.6 + max(settle, 1))
+        }
         host.layoutSubtreeIfNeeded()
         try body(host)
     }
