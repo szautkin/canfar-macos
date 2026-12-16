@@ -78,7 +78,10 @@ final class ProjectSaveOracleTests: XCTestCase {
             + "projectMayHaveChanged: \"The open project is saved once the edits settle\"",
         limits: ["A title is saved as the person commits it (retitleProject), not settled: not drawn.",
                  "While storage cannot be reached, a storage project's edits are kept on this Mac, to be sent: it "
-                    + "holds them there, unsent, and the law reads that copy."])
+                    + "holds them there, unsent, and the law reads that copy. Each history ends with storage back and "
+                    + "the project open left: that one is read in storage.",
+                 "One Mac: another Mac's revision and the field merge are SpecProjectTests'. The view a project "
+                    + "opens with (units, redshift, the one chosen) is not drawn."])
 
     static let files = 4
     static let delay: Duration = .milliseconds(40)
@@ -153,6 +156,37 @@ final class ProjectSaveOracleTests: XCTestCase {
                        [.create(0, .storage, adding: false), .create(1, .mac, adding: false), .slowStorage(true),
                         .openProject(0), .settle, .openFile(3), .pause, .openProject(1), .openProject(0), .settle],
                        reaches: ["a project left while its write is on the way"]),
+            // Found by the gap check (M017): the open project in memory, not moved on by a save that did
+            // not reach storage, would give the next save the notes from before.
+            OracleCase("notes typed while storage is down, then a file opened",
+                       [.create(0, .storage, adding: false), .settle, .storageDown(true), .typeNotes("offline"), .settle,
+                        .openFile(0), .settle, .storageDown(false), .settle],
+                       reaches: ["a file opened with notes kept on this Mac"]),
+            // Found by the gap check (M024): a save that reached storage left this Mac's copy unsent, so the
+            // edits from before stood for the project.
+            OracleCase("edits kept on this Mac while storage is down, then one more once it is back",
+                       [.create(0, .storage, adding: false), .settle, .storageDown(true), .openFile(0), .settle,
+                        .storageDown(false), .openFile(1), .settle],
+                       reaches: ["an edit once storage is back, with edits kept on this Mac"]),
+            // Found by the gap check (M008): notes typed and left to settle, nothing after them.
+            OracleCase("notes typed, then nothing else", [.create(0, .mac, adding: false), .typeNotes("kept"), .settle]),
+            // Found by the gap check (M007): a project with what is open, refused while storage is down,
+            // leaves the one open as it was.
+            OracleCase("a new project with what is open, refused while storage is down",
+                       [.openFile(0), .create(0, .mac, adding: true), .storageDown(true), .create(1, .storage, adding: true),
+                        .openFile(1), .settle],
+                       reaches: ["a new project refused while storage is down"]),
+            // Found by the gap check (o3b M010, M011): no history opened a storage project while storage was
+            // down, from this Mac's copy, and left it to be sent once storage was back.
+            OracleCase("edits kept on this Mac while storage is down, the project opened again from this Mac's copy",
+                       [.create(0, .storage, adding: false), .settle, .storageDown(true), .openFile(0), .settle,
+                        .closeProject, .openProject(0), .settle, .storageDown(false)],
+                       reaches: ["a project opened from this Mac's copy while storage is down"]),
+            // Found by the gap check (M025): left once storage is back, a project sends what this Mac kept.
+            OracleCase("edits kept on this Mac while storage is down, and the project left once it is back",
+                       [.create(0, .storage, adding: false), .settle, .storageDown(true), .openFile(0), .settle,
+                        .storageDown(false)],
+                       reaches: ["a storage project left once storage is back, with edits kept on this Mac"]),
         ]
         await Oracle.run(Self.o3, in: self, histories: Self.steps, cases: cases, runs: 40,
                          describe: { $0.map(\.description).joined(separator: "; ") }) { steps, context in
@@ -161,6 +195,7 @@ final class ProjectSaveOracleTests: XCTestCase {
             var model = SaveModel()
             for step in steps { try await world.run(step, &model, context) }
             try await world.run(.settle, &model, context)
+            try await world.finish(model, context)
         }
     }
 
@@ -187,6 +222,8 @@ final class ProjectSaveOracleTests: XCTestCase {
             try SaveWorld.compare(notesOf: 0, kept: "", model: model)
         }
         XCTAssertNil(Oracle.rejection { try SaveWorld.compare(notesOf: 0, kept: "seen", model: model) })
+        Oracle.calibrate("O3: left once storage is back, still unsent") { try SaveWorld.checkSent(0, unsent: true) }
+        XCTAssertNil(Oracle.rejection { try SaveWorld.checkSent(0, unsent: false) })
     }
 }
 
@@ -245,6 +282,13 @@ final class SaveWorld {
     func run(_ step: SaveStep, _ model: inout SaveModel, _ context: OracleContext) async throws {
         switch step {
         case .openFile(let i):
+            if down, let j = model.open, model.projects[j]?.place == .storage, !model.notes[j, default: ""].isEmpty {
+                context.reach("a file opened with notes kept on this Mac")
+            }
+            if !down, let j = model.open, model.projects[j]?.place == .storage,
+               store.device.cached[SpecProjectStore.Entry(name: "P\(j)", place: .storage).id]?.unsent == true {
+                context.reach("an edit once storage is back, with edits kept on this Mac")
+            }
             _ = await workspace.open(file(i))
             unsettled = unsettled || (model.open != nil && !model.shown.contains(i))
             model.edited(model.shown.union([i]))
@@ -265,6 +309,7 @@ final class SaveWorld {
                 try await session.createProject(named: "P\(j)", in: place, adding: adding)
             } catch where down && place == .storage {
                 // Not made; what was open stays, or is closed as asked, never saved empty.
+                context.reach("a new project refused while storage is down")
                 if !adding { model.open = nil; model.shown = [] }
                 break
             }
@@ -276,6 +321,7 @@ final class SaveWorld {
             if entry.place == .storage, store.device.cached[entry.id]?.unsent == true {
                 context.reach("a project opened with edits not yet sent")
             }
+            if entry.place == .storage, down { context.reach("a project opened from this Mac's copy while storage is down") }
             leaving(context)
             let folder = self.folder
             _ = try await session.openProject(entry, locate: { folder.appendingPathComponent($0.name) })
@@ -330,6 +376,32 @@ final class SaveWorld {
         guard let data else { return nil }
         let project = try SpecProjectFile(data: data).project
         return (Set(project.sources.compactMap { index(of: $0.name) }), project.notes)
+    }
+
+    /// How each history ends, as a person ends the day: storage back, and the
+    /// project open left. A storage project then holds what it was left with
+    /// in storage itself, nothing left unsent on this Mac — the copy here is
+    /// for while storage cannot be reached (the law's limit).
+    func finish(_ model: SaveModel, _ context: OracleContext) async throws {
+        if down {
+            down = false
+            await remote.setDown(false)
+        }
+        guard let j = model.open, let project = model.projects[j] else { return }
+        let entry = SpecProjectStore.Entry(name: "P\(j)", place: project.place)
+        let unsentBefore = store.device.cached[entry.id]?.unsent == true
+        await session.leaveProject()
+        guard project.place == .storage else { return }
+        if unsentBefore { context.reach("a storage project left once storage is back, with edits kept on this Mac") }
+        try Self.checkSent(j, unsent: store.device.cached[entry.id]?.unsent == true)
+        let sent = try await remote.file(StorageProjectPlace.path("P\(j)")).map { try SpecProjectFile(data: $0).project }
+        try Self.compare(project: j, kept: sent.map { Set($0.sources.compactMap { index(of: $0.name) }) }, model: model)
+        try Self.compare(notesOf: j, kept: sent?.notes, model: model)
+    }
+
+    static func checkSent(_ j: Int, unsent: Bool) throws {
+        try Oracle.require(!unsent, "A storage project left once storage is back keeps nothing unsent on this Mac",
+                           observed: "P\(j) still unsent")
     }
 
     static func compare(notesOf j: Int, kept: String?, model: SaveModel) throws {

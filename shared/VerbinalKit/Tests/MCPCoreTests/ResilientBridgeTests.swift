@@ -13,17 +13,23 @@ final class ResilientBridgeTests: XCTestCase {
     private final class Inbox: @unchecked Sendable {
         private let lock = NSLock()
         private var frames: [[String: Any]] = []
+        private var notJSON = 0
 
         init(_ transport: InMemoryTransport) {
             // A stream that ends in an error ends the inbox: nothing more arrives.
             _ = Task {
                 for try await frame in transport.incoming {
-                    if let object = try JSONSerialization.jsonObject(with: frame) as? [String: Any] {
+                    if let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] {
                         self.lock.withLock { self.frames.append(object) }
+                    } else {
+                        self.lock.withLock { self.notJSON += 1 }
                     }
                 }
             }
         }
+
+        /// Frames that arrived holding no JSON object.
+        var unreadable: Int { lock.withLock { notJSON } }
 
         /// The first frame not yet taken that matches, waiting up to 2 s.
         func take(_ matches: @escaping ([String: Any]) -> Bool = { _ in true },
@@ -191,6 +197,33 @@ final class ResilientBridgeTests: XCTestCase {
         let listed = (result(try await inbox.take(id(2)))["tools"] as? [[String: Any]])?.first?["name"] as? String
         XCTAssertEqual(listed, "describe_app")
         XCTAssertEqual(ToolManifestCache(url: cacheURL).load().map(\.name), ["describe_app"])
+    }
+
+    /// Plan 95 D28: an empty line from the client is a keep-alive, no
+    /// message. The bridge passed it on, and the app dropped it as a
+    /// malformed frame, one log line each.
+    func testAnEmptyLineFromTheClientNeverReachesTheApp() async throws {
+        let app = FakeApp()
+        let (client, inbox, task) = start(app)
+        defer { task.cancel() }
+        try await send(client, initialize)
+        _ = try await inbox.take(id(1))
+        try await send(client, initialized)
+        app.setRunning(true)
+        let first = await waitForLink(app)
+        let link = try XCTUnwrap(first)
+        let replay = try await link.inbox.take(method("initialize"))
+        let replayID = try XCTUnwrap(replay["id"] as? String)
+        try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
+        _ = try await link.inbox.take(method("notifications/initialized"))
+        _ = try await inbox.take(method("notifications/tools/list_changed"))
+
+        try await client.send(Data())
+        try await client.send(Data(" \r".utf8))
+        try await send(client, #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
+        let relayed = try XCTUnwrap(app.latest)
+        _ = try await relayed.inbox.take(id(2))
+        XCTAssertEqual(relayed.inbox.unreadable, 0, "an empty line is no message: the app never sees it")
     }
 
     func testTheAppQuittingMidCallAnswersTheCallThenExplainsLaterOnes() async throws {

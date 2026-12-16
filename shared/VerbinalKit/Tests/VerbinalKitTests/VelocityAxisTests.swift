@@ -75,6 +75,12 @@ final class VelocityAxisTests: XCTestCase {
         let coded = try JSONDecoder().decode(SpectralUnit.self, from: try JSONEncoder().encode(unit))
         XCTAssertEqual(coded, unit)
         XCTAssertNil(SpectralUnit.unit(withID: "kms|radio|LSRK|nonsense|0"))
+        XCTAssertNil(SpectralUnit.unit(withID: "kms|radio|LSRK|0|0"), "a rest of 0 is no axis")
+        XCTAssertNil(SpectralUnit.unit(withID: "kms|radio|LSRK|inf|0"), "nor one that is not finite")
+        for convention in VelocityConvention.allCases {
+            XCTAssertNil(Doppler.velocity(observed: 6.563e-7, rest: 0, convention: convention), "\(convention): no rest, no velocity")
+            XCTAssertNil(Doppler.wavelength(velocity: 1000, rest: 0, convention: convention), "\(convention): nor a wavelength")
+        }
     }
 
     /// A spectrum converted to a velocity keeps every channel, those below

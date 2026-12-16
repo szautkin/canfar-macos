@@ -23,15 +23,21 @@ enum HostedContentView {
     /// Everything `ContentView` shows for `state`, as `list_ui_targets` reads
     /// it — once `enough` says so, or after five seconds.
     /// `size` is the window's; `settle` waits out a screen's transition before the first read;
-    /// `includeScrolled` adds what is scrolled out of sight, as the tool's own flag does.
+    /// `includeScrolled` adds what is scrolled out of sight, as the tool's own flag does;
+    /// `locale`, the language the views write in (plan 95 U1).
     static func elements(_ state: AppState, size: CGSize = CGSize(width: 1200, height: 800), settle: Duration = .zero,
-                         includeScrolled: Bool = false,
+                         includeScrolled: Bool = false, locale: Locale? = nil,
                          until enough: ([UIElement]) -> Bool, in test: XCTestCase) async throws -> [UIElement] {
         try await AXReadable.require()
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state))
+        let root = TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state)
+        if let locale {
+            window.contentView = NSHostingView(rootView: root.environment(\.locale, locale))
+        } else {
+            window.contentView = NSHostingView(rootView: root)
+        }
         window.orderFrontRegardless()
         defer { window.close() }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })

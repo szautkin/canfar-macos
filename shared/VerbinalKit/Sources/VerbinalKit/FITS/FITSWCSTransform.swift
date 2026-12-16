@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle O5 (NumbersOracleTests, SearchPairOracleTests): read docs/oracles.md before changing it.
 
 import Foundation
 import simd
@@ -292,10 +294,12 @@ public struct FITSWCSTransform: Sendable {
         //   sin(δ) = cos(ψ)·sin(δ₀) + sin(ψ)·cos(B)·cos(δ₀)
         //   tan(α-α₀) = sin(ψ)·sin(B) / (cos(ψ)·cos(δ₀) - sin(ψ)·cos(B)·sin(δ₀))
         let sinDec = cosPsi * sin(dec0) + sinPsi * cosB * cos(dec0)
-        let decRad = asin(min(1, max(-1, sinDec)))
-
         let yArg = sinPsi * sinB
         let xArg = cosPsi * cos(dec0) - sinPsi * cosB * sin(dec0)
+        // (xArg, yArg) is cos(δ)·(cos Δα, sin Δα): δ by atan2, not asin,
+        // which loses digits as sin δ nears ±1 — 1e-6 px off by the pole at
+        // 0.036″ a pixel (plan 95 O5 W1).
+        let decRad = atan2(sinDec, (xArg * xArg + yArg * yArg).squareRoot())
         let raRad = ra0 + atan2(yArg, xArg)
 
         var raDeg = raRad * (180.0 / .pi)

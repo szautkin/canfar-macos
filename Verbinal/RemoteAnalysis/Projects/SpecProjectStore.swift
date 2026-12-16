@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle O3 (ProjectSaveOracleTests): read docs/oracles.md before changing it.
 
 import Foundation
 import Observation
@@ -229,8 +231,7 @@ final class SpecProjectStore {
         }
     }
 
-    /// Where `entry`'s `project.json` is: its path in the person's storage,
-    /// or on this Mac.
+    /// Where `entry`'s `project.json` is: its path in the person's storage, or on this Mac.
     func location(of entry: Entry) -> String {
         entry.place == .mac ? macPlace.location(entry.name) : StorageProjectPlace.path(entry.name)
     }
@@ -460,8 +461,7 @@ final class SpecProjectStore {
         return storageHasName == nil
     }
 
-    /// The project in storage under the open one's name, as kept: why it
-    /// cannot be copied there.
+    /// The project in storage under the open one's name, as kept: why it cannot be copied there.
     var storageHasName: String? {
         guard let open, open.entry.place == .mac else { return nil }
         return entries.first { $0.place == .storage && $0.name == Self.keptName(open.entry.name) }?.name

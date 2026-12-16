@@ -38,6 +38,7 @@ Run from anywhere:
   python3 scripts/oracle-gaps sync --list          # every candidate, with its id
   python3 scripts/oracle-gaps sync --ids 'CollectionKind.swift:212:flip:0,...'
   python3 scripts/oracle-gaps u4                   # every data mutant (fewer than 40)
+  python3 scripts/oracle-gaps o5                   # a kit oracle: swift test, no app test host
 
 It writes summary.md and results.json, and one diff a mutant, in --out.
 """
@@ -112,6 +113,29 @@ ORACLES = {
                 (r'    func save\(_ project: SpecProject', r'    private func cache\('),
             ]),
         ],
+        'except': {
+            # The view a project opens with — the one chosen, the units, the redshift — is not O3's, which
+            # is files and notes (M012, M013).
+            # And a name refused, plan 67's (SpecProjectTests; M004, M005).
+            'Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Projects.swift': [
+                (r'if let why = SpecProjectStore\.problem\(with: name\)', r'// Nothing done from here is saved'),
+                (r'let chosen = project\.view\.selected', r'var missing: \[SpecProject\.Source\]'),
+                (r'if held == nil \|\| source\.id == chosen', r'^\s*\}$'),
+                (r'var shown = workspace\.display', r'workspace\.refreshPlot\(\)'),
+                # A question to add, asked in the project before: SpecProjectMembershipTests' (o3b M003).
+                (r'^        pendingAdd = nil$', r'// Its own runs, none yet'),
+            ],
+            # Another Mac's revision, merged, a project gone from storage, and the revision a save takes so
+            # the other Macs see it: O3 has one Mac. SpecProjectTests holds them
+            # (testAStorageProjectSavesByRevisionAndMergesAnotherMacs; M018–M023).
+            # The base a project opens with, which only another Mac's revision is merged by (o3b M012).
+            # A save forced by default writes the same project again: how many writes, not where (o3b M013).
+            'Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift': [
+                (r'base: entry\.place == \.storage \? keptBase', r'await findMacCopy\(\)'),
+                (r'    func save\(_ project: SpecProject, force: Bool = false\)', r'guard var current = open'),
+                (r'^\s*if current\.entry\.place == \.storage \{$', r'try await place\.write\(try file\.data\(\)'),
+            ],
+        },
         'reports': [r'\bstatus\b', r'saveActivity', r'\bChangeLog\b', r'\bchanges\.', r'\blogger\b', r'\btell\('],
         'tests': ['VerbinalTests/ProjectSaveOracleTests/testO3EveryEditLandsInTheProjectItWasMadeIn'],
     },
@@ -126,8 +150,83 @@ ORACLES = {
             ('Verbinal/Helpers/DownloadsFolder.swift', [(r'static func timestampedURL', None)]),
             ('Verbinal/Search/Services/SavedQueryStore.swift', [(r'    func save\(_ query', r'    func rename\(')]),
         ],
+        'except': {
+            # The service gone, as Verbinal closes: no router has a gate then.
+            'Verbinal/Services/AgentsService+Gate.swift': [(r'guard let self else \{', r'return await self\.decide')],
+            # The folder an upload writes into, checked before it is proposed: AssistantMadeTests'.
+            'Verbinal/MCP/AppState+AssistantMade.swift': [(r'/// The folder an upload to', r'/// The most nodes a folder')],
+            # A free name kept as given: DownloadsFolderTests'. O2 holds that no file is written over.
+            'Verbinal/Helpers/DownloadsFolder.swift': [(r'if FileManager\.default\.fileExists\(atPath: target\.path\)',
+                                                        r'let base = \(name as NSString\)')],
+            # The time a save is stamped with and the log's words for it: SavedQueryStoreTests'.
+            'Verbinal/Search/Services/SavedQueryStore.swift': [(r'updated\.savedAt = Date\(\)', r'queries\.removeAll \{')],
+        },
         'reports': [r'\bChangeLog\b', r'\bchanges\.done', r'\blogger\b', r'\bactivity\.'],
         'tests': ['VerbinalTests/GateOracleTests', 'VerbinalTests/NewFilesOracleTests'],
+    },
+    # Plan 95 O4: FlowLayout's arithmetic. Its SwiftUI glue (sizeThatFits, placeSubviews) is the layout
+    # tests' (HalfScreenLayoutTests, ViewerLayoutTests).
+    'o4': {
+        'law': 'Plan 95 O4: FlowLayout',
+        'owns': [('Verbinal/Helpers/FlowLayout.swift', [(r'static func rows\(', None)])],
+        'reports': [],
+        'tests': ['VerbinalTests/FlowLayoutOracleTests'],
+    },
+    # Plan 95 O5: the numbers people read, and the wire — the kit's oracles, run by `swift test`.
+    'o5': {
+        'law': 'Plan 95 O5: C1, C2, W1, V1–V3, F1, and D28',
+        'kit': True,
+        'owns': [
+            # C3, searchPair, is the app's oracle (SearchPairOracleTests); the readouts are no law's.
+            ('shared/VerbinalKit/Sources/VerbinalKit/Coordinates/Sexagesimal.swift', [
+                (r'public static func formatHMS', r'public static func searchPair'),
+                (r'// MARK: - Parsing', None),
+            ]),
+            # The transform from pixel to sky and back; reading a header is the FITS tests'.
+            ('shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSWCSTransform.swift', [
+                (r'private static func projectionCode', r'public static func linearCDMatrix'),
+            ]),
+            'shared/VerbinalKit/Sources/VerbinalKit/FITS/SIPDistortion.swift',
+            # The velocity axis: made, kept by its id, and converted.
+            ('shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectralUnit.swift', [
+                (r'public static func velocity\(_ velocity', r'public static func kept'),
+                (r'public static func unit\(withID', r'public static func parse'),
+                (r'public func metres\(_ value', r'guard value\.isFinite, value > 0 else'),
+                (r'^\s*case \.velocity:\s*$', r'return base / factorFromBase'),
+            ]),
+            ('shared/VerbinalKit/Sources/VerbinalKit/Spectral/Doppler.swift', [
+                (r'public static func velocity\(observed', r'public static func redshift'),
+            ]),
+            ('shared/VerbinalKit/Sources/VerbinalKit/Spectral/RestFrames.swift', [
+                (r'public static func lsrkCorrection', r'^extension SpectralUnit'),
+            ]),
+            'shared/VerbinalKit/Sources/MCPCore/FrameCodec.swift',
+            ('shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift', [
+                (r'// An empty line is a keep-alive', r'let request = try\? JSONDecoder'),
+            ]),
+        ],
+        'except': {
+            # Decimal degrees typed by a person, which Verbinal never writes: SexagesimalTests'.
+            'shared/VerbinalKit/Sources/VerbinalKit/Coordinates/Sexagesimal.swift': [
+                (r'private static func decimal\(', r'/// Numeric fields separated by'),
+            ],
+            # An id no axis could have (a rest of 0, not finite): VelocityAxisTests'. V3 is the ids axes have.
+            'shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectralUnit.swift': [
+                (r'!parts\[2\]\.isEmpty, let rest = Double', r'else \{ return nil \}'),
+            ],
+            # The decoder's size limits: no payload F1 makes is near 16 MiB. FrameCodecTests holds them.
+            'shared/VerbinalKit/Sources/MCPCore/FrameCodec.swift': [
+                (r'if buffer\.count > maxBufferBytes \{', r'var out: \[Data\] = \[\]'),
+                (r'if bodyEnd > maxFrameBytes \{', r'let payload = Data\(buffer'),
+                (r'if length > maxFrameBytes \{', r'pendingBodyLength = length'),
+            ],
+            'shared/VerbinalKit/Sources/VerbinalKit/FITS/SIPDistortion.swift': [
+                (r'public static func from\(header', r'public func correct\('),
+                (r'private static func terms\(', r'private static func evaluate\('),
+            ],
+        },
+        'reports': [],
+        'tests': ['NumbersOracleTests', 'FramingOracleTests', 'ResilientBridgeTests/testAnEmptyLineFromTheClientNeverReachesTheApp'],
     },
     # Plan 95 U4: what it owns is data — the sections' hand tags, their
     # tools' areas, and the areas' places — so its mutants are of data.
@@ -360,7 +459,21 @@ def git_lines(*arguments):
     return [line for line in output.split('\n') if line]
 
 
-def run(command, cwd, log, timeout, env=None):
+def reap(build):
+    """Ends whatever still runs from `build`: the test host xcodebuild launched, which a timed-out
+    run leaves behind, a mutant's loop still in it, and on which every later launch then waits."""
+    if build:
+        subprocess.run(['pkill', '-KILL', '-f', os.path.join(build, 'Build', 'Products')], capture_output=True)
+
+
+def run(command, cwd, log, timeout, env=None, build=None):
+    try:
+        return _run(command, cwd, log, timeout, env)
+    finally:
+        reap(build)
+
+
+def _run(command, cwd, log, timeout, env=None):
     with open(log, 'w', encoding='utf-8') as out:
         process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
                                    env=env, start_new_session=True)
@@ -373,6 +486,7 @@ def run(command, cwd, log, timeout, env=None):
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             return 'timed out'
+        out.write('\noracle-gaps: exit %d\n' % process.returncode)
     return None
 
 
@@ -394,6 +508,22 @@ def verdict(log):
     if '** BUILD FAILED **' in text or '** TEST BUILD FAILED **' in text or re.search(r'\.swift:\d+:\d+: error:', text):
         return 'not compiled', []
     return 'killed', ['the test run failed: ' + (re.findall(r'(?m)^.*(?:Testing failed|error).*$', text) or ['?'])[-1][:160]]
+
+
+def verdict_kit(log):
+    """What `swift test` said of a mutant: XCTest's lines and the exit code."""
+    text = open(log, encoding='utf-8', errors='replace').read()
+    failed = sorted(set(re.findall(r"Test Case '-\[\w+\.\w+ (\w+)\]' failed", text)))
+    if failed:
+        return 'killed', failed
+    if 'oracle-gaps: exit 0' in text:
+        if not re.search(r"Test Case '-\[\w+\.\w+ \w+\]' passed", text):
+            return 'no tests ran', []
+        skipped = sorted(set(re.findall(r"Test Case '-\[\w+\.\w+ (\w+)\]' skipped", text)))
+        return ('skipped', skipped) if skipped else ('survived', [])
+    if re.search(r'\.swift:\d+:\d+: error:', text):
+        return 'not compiled', []
+    return 'killed', ['the test run failed: ' + (re.findall(r'(?m)^.*(?:error|fatal|signal).*$', text) or ['?'])[-1][:160]]
 
 
 def main():
@@ -449,21 +579,30 @@ def main():
                 os.remove(there)
         if changed:
             print('with this working tree\'s changes: ' + ', '.join(changed))
-        subprocess.run(['xcodegen', 'generate'], cwd=worktree, check=True, capture_output=True)
-        packages = glob.glob(os.path.expanduser('~/Library/Developer/Xcode/DerivedData/Verbinal-*/SourcePackages'))
-        if packages:
-            shutil.copytree(packages[0], os.path.join(derived, 'SourcePackages'), symlinks=True)
-        command = ['xcodebuild', 'test', '-project', 'Verbinal.xcodeproj', '-scheme', 'Verbinal',
-                   '-destination', 'platform=macOS', 'CODE_SIGNING_ALLOWED=NO', '-derivedDataPath', derived,
-                   '-clonedSourcePackagesDirPath', os.path.join(derived, 'SourcePackages'), '-skipPackageUpdates']
-        command += ['-only-testing:' + test for test in oracle['tests']]
         env = dict(os.environ)
-        if args.runs:
-            env['TEST_RUNNER_ORACLE_RUNS'] = str(args.runs)
+        if oracle.get('kit'):
+            # The kit's own tests, with no app test host; the kit fetches no package.
+            command = ['swift', 'test', '--package-path', os.path.join(worktree, 'shared', 'VerbinalKit'),
+                       '--scratch-path', derived, '--filter', '|'.join(oracle['tests'])]
+            if args.runs:
+                env['ORACLE_RUNS'] = str(args.runs)
+        else:
+            subprocess.run(['xcodegen', 'generate'], cwd=worktree, check=True, capture_output=True)
+            packages = glob.glob(os.path.expanduser('~/Library/Developer/Xcode/DerivedData/Verbinal-*/SourcePackages'))
+            if packages:
+                shutil.copytree(packages[0], os.path.join(derived, 'SourcePackages'), symlinks=True)
+            command = ['xcodebuild', 'test', '-project', 'Verbinal.xcodeproj', '-scheme', 'Verbinal',
+                       '-destination', 'platform=macOS', 'CODE_SIGNING_ALLOWED=NO', '-derivedDataPath', derived,
+                       '-clonedSourcePackagesDirPath', os.path.join(derived, 'SourcePackages'), '-skipPackageUpdates']
+            command += ['-only-testing:' + test for test in oracle['tests']]
+            if args.runs:
+                env['TEST_RUNNER_ORACLE_RUNS'] = str(args.runs)
+        judge = verdict_kit if oracle.get('kit') else verdict
 
         started = time.time()
-        failure = run(command, worktree, os.path.join(out, 'baseline.log'), args.timeout * 2, env)
-        state, by = (failure, []) if failure else verdict(os.path.join(out, 'baseline.log'))
+        host = None if oracle.get('kit') else derived
+        failure = run(command, worktree, os.path.join(out, 'baseline.log'), args.timeout * 2, env, host)
+        state, by = (failure, []) if failure else judge(os.path.join(out, 'baseline.log'))
         if state != 'survived':
             sys.exit('the oracle does not pass unchanged (%s %s): see %s' % (state, by, os.path.join(out, 'baseline.log')))
         print('baseline passes (%d s); %d of %d candidates' % (time.time() - started, len(chosen), len(found)))
@@ -481,10 +620,10 @@ def main():
             log = os.path.join(out, 'mutants', label + '.log')
             began = time.time()
             try:
-                failure = run(command, worktree, log, args.timeout, env)
+                failure = run(command, worktree, log, args.timeout, env, host)
             finally:
                 open(target, 'w', encoding='utf-8').write(original)
-            state, by = (failure, []) if failure else verdict(log)
+            state, by = (failure, []) if failure else judge(log)
             results.append({'label': label, 'id': ident, 'file': path, 'line': number, 'kind': kind,
                             'before': before.strip(), 'after': after.strip(), 'verdict': state, 'by': by,
                             'seconds': round(time.time() - began)})

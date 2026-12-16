@@ -32,6 +32,25 @@ final class SavedQueryStoreTests: XCTestCase {
         super.tearDown()
     }
 
+    /// A save is stamped now, its change too, and the log says whether it
+    /// was a new query or one replaced (plan 95 O2's gap check: the gate's
+    /// oracle reads neither).
+    @MainActor
+    func testASaveIsStampedNowAndLoggedAsNewOrReplaced() {
+        let log = ChangeLog()
+        let kinds = OSAllocatedUnfairLock(initialState: [String]())
+        _ = log.observe { change in kinds.withLock { $0.append(change.kind) } }
+        let store = SavedQueryStore(fileName: "test_saved_queries_\(UUID().uuidString).json", changes: log)
+        var query = SavedQuery(name: "Old", adql: "SELECT 1", savedAt: Date(timeIntervalSince1970: 100))
+        let before = Date()
+        store.save(query)
+        XCTAssertGreaterThanOrEqual(store.queries[0].savedAt, before, "stamped when saved, not when it was made")
+        XCTAssertEqual(store.queries[0].changedAt, store.queries[0].savedAt)
+        query.name = "New"
+        store.save(query)
+        XCTAssertEqual(kinds.withLock { $0 }, ["save_query", "update_saved_query"])
+    }
+
     func testSaveAndRetrieve() {
         let store = makeStore()
         let query = makeQuery(name: "JWST Search", adql: "SELECT * FROM caom2.Plane WHERE Observation.collection = 'JWST'")

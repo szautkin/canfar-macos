@@ -59,6 +59,15 @@ final class SexagesimalTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(Sexagesimal.parseDMS("\u{2212}00 30 00")), -0.5, accuracy: 1e-12)
     }
 
+    /// "At least hours and minutes": a position typed with no seconds is
+    /// read too, the seconds as 0 (plan 95 O5's gap check: Verbinal never
+    /// writes one, so C1 and C2 do not reach it).
+    func testStrictParsersTakeAPositionWithNoSeconds() throws {
+        XCTAssertEqual(try XCTUnwrap(Sexagesimal.parseHMS("12 30")), 187.5, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(Sexagesimal.parseDMS("-12 30")), -12.5, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(Sexagesimal.parseDMS("+41°16'")), 41 + 16.0 / 60, accuracy: 1e-12)
+    }
+
     func testStrictParsersRejectOutOfRangeAndSingleFields() {
         XCTAssertNil(Sexagesimal.parseHMS("24:00:00"))
         XCTAssertNil(Sexagesimal.parseHMS("12:60:00"))

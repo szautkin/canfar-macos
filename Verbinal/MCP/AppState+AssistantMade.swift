@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle O2 (GateOracleTests, NewFilesOracleTests): read docs/oracles.md before changing it.
 
 import Foundation
 import VerbinalKit
@@ -17,13 +19,7 @@ extension AppState {
         made.watchStorage()
         let files = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
         agentsService.kindResolver = { [weak self] proposal in
-            let username = self?.username ?? ""
-            return await ChangeKindResolver(
-                username: username,
-                isMade: { key in await MainActor.run { made.contains(key) } },
-                subtree: { path in await Self.subtree(of: path, files: files, username: username) },
-                exists: { path in await Self.node(at: path, files: files, username: username).map { $0 != nil } }
-            ).kind(of: proposal)
+            await Self.kindResolver(username: self?.username ?? "", made: made, files: files).kind(of: proposal)
         }
         agentsService.onApplied = { [weak self] proposal, result in
             made.applied(proposal, result: result, username: self?.username ?? "")
@@ -35,16 +31,29 @@ extension AppState {
         }
     }
 
+    /// What a change's kind is read with: what assistants made, and storage as
+    /// it lists now. The gate's, and a test's on storage of its own (plan 95 O2).
+    static func kindResolver(username: String, made: AssistantMadeStore, files: VOSpaceBrowserService) -> ChangeKindResolver {
+        ChangeKindResolver(
+            username: username,
+            isMade: { key in await MainActor.run { made.contains(key) } },
+            subtree: { path in await subtree(of: path, files: files, username: username) },
+            exists: { path in await node(at: path, files: files, username: username).map { $0 != nil } }
+        )
+    }
+
     /// The node at a VOSpace path, from its folder's listing: `.some(nil)`
     /// when nothing is there — its folder too may not be — nil when VOSpace
     /// cannot say. A folder not there had been "cannot say", so an upload into
-    /// it was taken for one that may write over a file (QA 80, 80-F-1).
+    /// it was taken for one that may write over a file (QA 80, 80-F-1). A
+    /// listing that fills its page may not show it: cannot say (plan 95 P12).
     nonisolated static func node(at path: String, files: VOSpaceBrowserService, username: String) async -> VOSpaceNode?? {
         let parent = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
         do {
-            let nodes = try await files.listNodes(username: username, path: parent)
-            return .some(nodes.first { $0.name == name })
+            let nodes = try await files.listNodes(username: username, path: parent, limit: listingPage)
+            if let node = nodes.first(where: { $0.name == name }) { return .some(node) }
+            return nodes.count < listingPage ? .some(nil) : nil
         } catch NetworkError.httpError(404, _) {
             return .some(nil)
         } catch {
@@ -71,6 +80,11 @@ extension AppState {
         }
     }
 
+    /// The most nodes a folder's listing is asked for. VOSpace gives at most
+    /// that many: a listing of that many may hold more than it shows, and
+    /// what it did not show may be the person's (plan 95 P12).
+    nonisolated static let listingPage = 500
+
     /// Every path under a VOSpace folder — none under a file — at most 500;
     /// nil when VOSpace cannot say, or there are more.
     nonisolated static func subtree(of path: String, files: VOSpaceBrowserService, username: String) async -> [String]? {
@@ -79,7 +93,8 @@ extension AppState {
         var paths: [String] = []
         var folders = [path]
         while let folder = folders.popLast() {
-            guard let nodes = try? await files.listNodes(username: username, path: folder) else { return nil }
+            guard let nodes = try? await files.listNodes(username: username, path: folder, limit: listingPage),
+                  nodes.count < listingPage else { return nil }
             for child in nodes {
                 paths.append(child.path)
                 if child.type == .container { folders.append(child.path) }

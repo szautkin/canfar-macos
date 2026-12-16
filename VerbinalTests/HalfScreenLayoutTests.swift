@@ -144,48 +144,7 @@ final class HalfScreenLayoutTests: XCTestCase {
         }
     }
 
-    /// Signed in, a cube with a mark, a FITS tab with an image, a spectrum,
-    /// and downloads in Research: one an assistant kept, with its files'
-    /// sizes, chosen.
     func stateWithEverythingOpen() async throws -> AppState {
-        let state = AppState()
-        state.auth.apply(username: "qa-person", userInfo: nil)
-        state.storageSync.signedOut()
-        let store = state.researchModel.observationStore
-        for (index, target) in ["M5", "NGC 6543 with a longer name", "Betelgeuse"].enumerated() {
-            var record = DownloadedObservation(
-                publisherID: "ivo://cadc.nrc.ca/HST?half-\(index)-\(UUID().uuidString.prefix(6))", collection: "HST",
-                observationID: "half-\(index)", targetName: target, instrument: "WFC3", filter: "F814W",
-                ra: "", dec: "", startDate: "", calLevel: "2", localPath: "")
-            record.files = (0...index).map {
-                KeptFile(name: "half-\(index)-\($0).fits", localPath: "/tmp/half-\(index)-\($0).fits", bookmarkData: nil,
-                         size: 1_234_567_890, downloadedAt: Date())
-            }
-            if index == 0 {
-                record.agentAttribution = AgentAttribution(proposalID: UUID(), originFingerprint: "abc123", originLabel: "qa/1",
-                                                           appliedAt: Date(), summary: "kept for QA")
-            }
-            let kept = store.save(record)
-            addTeardownBlock { @MainActor in store.remove(kept) }
-            if index == 0 { state.researchModel.selectedObservation = kept }
-        }
-        await state.cubeViewer.open(url: try FITSTestFixtures.writeCube())
-        let target = try XCTUnwrap(state.cubeViewer.markTarget)
-        try state.marks.add(Mark(id: "m1", kind: .circle, anchor: .init(space: .data, x: 1, y: 0.5, z: 2),
-                                 extent: .square(1), author: .user, createdAt: Date()), to: target)
-        let tab = state.fitsTabHost.addTab()
-        FITSTestFixtures.loadRamp(into: tab, path: "/tmp/half-screen.fits")
-        tab.renderedImage = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("half-\(UUID().uuidString).csv")
-        var text = "wavelength [nm],flux (Jy),err\n"
-        for i in 0..<2000 { text += "\(600 + Double(i) * 0.05),\(1 + sin(Double(i) / 30)),0.05\n" }
-        try Data(text.utf8).write(to: url)
-        for viewer in [state.specViewer, state.remoteAnalysis.workspace] {
-            await viewer.open(url)
-            for _ in 0..<200 where viewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
-        }
-        try? FileManager.default.removeItem(at: url)
-        return state
+        try await EverythingOpen.state(in: self)
     }
 }

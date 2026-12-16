@@ -1,0 +1,94 @@
+# Oracles — a guide for agents working on Verbinal's code
+
+Some of Verbinal's code is held by an **oracle**: a law, a model of what should happen, and generated
+histories that drive the real code against the model. When the code breaks the law, the oracle fails,
+prints the smallest history that shows it, and prints a line to replay it. This guide says which code
+is held, how to read a failure, and how to add an oracle. The plan with every decision and finding is
+[plans/95-oracles.md](plans/95-oracles.md).
+
+## Before you change code an oracle owns
+
+1. Find the oracle in the table below. The gap check's table, `ORACLES` in `scripts/oracle-gaps`, lists
+   the exact files and regions each one owns. An owned file says so in a comment under its header.
+2. Run that oracle before and after your change.
+3. If it fails, read the report (below). Your change broke the law, or it found a bug that was already
+   there. **Fix the code, not the oracle.**
+4. **A law changes only on the person's word.** Its words, its limits and what its model expects are the
+   person's decisions, with the date, in plan 95. If a law seems wrong, say so and ask. Do not loosen a
+   check, a tolerance or a generator to make it pass.
+
+## The oracles
+
+| Oracle | Its laws | Tests | Owns | Decided |
+| --- | --- | --- | --- | --- |
+| O1, the sync across Macs | S1 nothing is lost; S2 the Macs agree; S3 no false conflict; S4 a change beats a removal; S5 never a clock; S6 never deletes; S7 a choice is final | `VerbinalTests/SyncOracleTests` | `StorageSync/Services`: the collections, revisions, the merge, the sync's resolve | The person, 2026-12-14 and 15 (plan 95 tier 1, D8–D23) |
+| U4, findability | (a)–(d): what the person sees, an assistant can find, in 5 calls of words | `VerbinalTests/FindabilityOracleTests` | The sections' hand tags, `AIGuideCatalog`'s areas and places, `ToolMapTools.areas` | The person, 2026-12-15 (D13, D24); D25 under their goal |
+| O2, the gate | G1 a call applies at once exactly when its kind is allowed, its kind being what it does; G2 an adding call removes nothing, and a "Files on this Mac" call writes over no file; G3 a proposal applies at most once | `VerbinalTests/GateOracleTests`, `VerbinalTests/NewFilesOracleTests` | `AgentsService+Gate`, `AssistantMade`, `AppState+AssistantMade`, `DownloadsFolder`, `SavedQueryStore.save` | Under the person's goal, 2026-12-15 (D26) |
+| O3, saving a project | Every edit lands in the project it was made in | `VerbinalTests/ProjectSaveOracleTests` | `SpecProjectSession+Projects` (the settling save, leaving a project, notes), `SpecProjectStore` (open, save) | Under the person's goal, 2026-12-15 (D27) |
+| O4, layout | FlowLayout: every item at full size, none past the edge, none overlapping, order kept, a new line only when needed, the size reported all the width offered (or the widest line) by the height down to the last line | `VerbinalTests/FlowLayoutOracleTests` | `Helpers/FlowLayout.swift` | Plan 95 O4, under the person's goal |
+| U1–U3, the screens | U1 nothing leaves its pane or the window, none squeezed or over another, every screen, size, English and French, long names; U2 Home's tiles flow at full size, and a button keeps its words; U3 what `list_ui_targets` names is there, by an id of its own | `VerbinalTests/ScreenOracleTests` | Every screen; Home's `columnCount` and `lines` | Plan 95 U1–U3, under the person's goal. The parts that read the accessibility tree skip while the screen is locked |
+| O5, numbers and the wire | C1–C3 a position written is read back the same, by Search too; W1 pixel → sky → pixel; V1–V3 velocity axes give back what they were given, LSRK's sign, an axis kept by its id; F1 framing round-trips | `VerbinalKitTests/NumbersOracleTests`, `MCPCoreTests/FramingOracleTests`, `VerbinalTests/SearchPairOracleTests`, and `ResilientBridgeTests.testAnEmptyLineFromTheClientNeverReachesTheApp` (D28) | `Sexagesimal`, `FITSWCSTransform`, `SIPDistortion`, `SpectralUnit`, `Doppler`, `RestFrames`, `FrameCodec`, `ResilientBridge.fromClient` | Plan 95 O5, under the person's goal (D28) |
+
+Each oracle states its laws in code (`OracleLaw`, with its authority and limits), and each finding is one
+of its cases (`OracleCase`), named for what it found.
+
+## Running them
+
+```sh
+# One oracle in the app's tests
+xcodebuild test -project Verbinal.xcodeproj -scheme Verbinal -destination 'platform=macOS' \
+  -only-testing:VerbinalTests/ProjectSaveOracleTests
+
+# The kit's
+(cd shared/VerbinalKit && swift test --filter NumbersOracleTests)
+```
+
+- Each law has a fixed seed, made from its id, so CI runs the same histories every time.
+- For a longer campaign, or a fresh one, set the number of histories and the seed. The app's test host
+  takes the `TEST_RUNNER_` form:
+  `TEST_RUNNER_ORACLE_RUNS=2000 TEST_RUNNER_ORACLE_SEED=random xcodebuild test …`. With `swift test`,
+  use `ORACLE_RUNS` and `ORACLE_SEED`.
+- Tests that read the accessibility tree skip while the screen is locked. Check the skip count.
+
+## Reading a failure
+
+A failure prints, in order:
+
+- **The law, its authority and its limits.** What should hold, who said so, and what it does not cover.
+- **The violation.** What was checked, what was expected and what was observed, with the first
+  difference.
+- **The history.** Either a case made by hand, named for its finding, or the smallest generated history
+  that still fails the same way, and how many runs the shrinking took.
+- **The replay line.** Run it as printed: it replays that one history, with the same steps. For example:
+  `TEST_RUNNER_ORACLE_LAW='O3' TEST_RUNNER_ORACLE_REPLAY=0x… xcodebuild test … -only-testing:…`.
+
+"Never reached: …" means a case no longer gets where it says it does (`reaches:`), so it checks nothing
+there. Fix the case or the world, not the reach.
+
+Once you understand a failure, keep its history as an `OracleCase` named for the finding, then fix the
+code. The case must fail before the fix and pass after.
+
+## Adding an oracle
+
+The loop of plan 95:
+
+1. **Probe.** Read the code and its authorities: plans, the manual, doc comments, the person's rules.
+   Try to break them by hand.
+2. **Findings as classes.** Write each one with the authority it breaks, quoted.
+3. **Laws, for the person to approve.** A statement, its authority, its limits. Nothing goes in an oracle
+   before the person approves its law.
+4. **The oracle.** A model that knows nothing of the code; a world that drives the real code, with seams
+   for the test's own stores, never the person's data; generated histories; a check at each checkpoint.
+5. **Calibrations.** Feed each check wrong answers, and it must reject every one (`Oracle.calibrate`).
+6. **Each bug a case, failing first, then the fix.**
+7. **The gap check.** Add the oracle to `scripts/oracle-gaps` and run it:
+   `python3 scripts/oracle-gaps <oracle> --sample 40`. It puts one fault at a time into the owned code,
+   in a worktree of its own, and runs the oracle. A kit oracle (`'kit': True`) runs with `swift test`; an
+   app oracle runs the app's test host, so run one app oracle at a time. Each mutant that survives starts
+   an investigation: the histories, what is observed, or what is compared is improved, and the check runs
+   again. A survivor that cannot matter is written down as equivalent, with why. Code no law speaks for
+   is left out of what the oracle owns (`except`), saying who holds it. "Enforcement gaps are not
+   waived."
+
+OracleKit is in `shared/VerbinalKit/Sources/OracleKit`, and only test targets link it. Its tests show
+what each piece does.

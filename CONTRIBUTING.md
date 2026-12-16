@@ -55,6 +55,9 @@ A change adds no compiler warnings.
 - Prefer small, testable units for parsing, state transitions, and request construction.
 - Run `xcodegen generate` after changing `project.yml`.
 - Add or extend unit tests when you introduce non-UI logic.
+- Some code is held by an oracle: a law, a model and generated histories (plan 95). Before you change it,
+  read [docs/oracles.md](docs/oracles.md). It says which oracle owns the code, how to run and replay it,
+  and that a law changes only on the maintainer's word.
 - Avoid introducing secrets, machine-specific paths, or generated build artifacts into the repository.
 
 ## Pull Requests

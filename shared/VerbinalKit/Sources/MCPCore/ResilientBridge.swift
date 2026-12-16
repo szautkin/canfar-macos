@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle O5 (FramingOracleTests, ResilientBridgeTests): read docs/oracles.md before changing it.
 
 import Foundation
 
@@ -165,6 +167,9 @@ public actor ResilientBridge {
     // MARK: - Assistant → app
 
     private func fromClient(_ frame: Data) async {
+        // An empty line is a keep-alive, no message: never passed on, where the app
+        // dropped each one as a malformed frame (plan 95 D28).
+        if frame.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return }
         let request = try? JSONDecoder().decode(JSONRPCRequest.self, from: frame)
         let isRequest = request.map { $0.id != .null } ?? false
         if let request, request.method == "initialize", isRequest { clientInitialize = request }

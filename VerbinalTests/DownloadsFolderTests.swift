@@ -38,6 +38,17 @@ final class DownloadsFolderTests: XCTestCase {
         XCTAssertEqual(DownloadsFolder.displayPath(""), "")
     }
 
+    /// A name no file has is kept as given (plan 95 O2's gap check: the
+    /// gate's oracle holds only that no file is written over).
+    func testAFreeNameIsKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let incoming = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+        try Data("new".utf8).write(to: incoming)
+        XCTAssertEqual(try DownloadsFolder.move(incoming, named: "results.csv", into: folder).lastPathComponent, "results.csv")
+    }
+
     /// A file already there is the person's: kept, and the new one takes a
     /// timestamp — a VOSpace download replaced it (handout 31).
     func testAFileAlreadyThereIsKept() throws {

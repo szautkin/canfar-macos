@@ -48,6 +48,16 @@ final class ReplayTests: XCTestCase {
                      "a replay of another law's history")
     }
 
+    /// A slow law keeps its shrink short; the environment still says last.
+    func testALawGivesItsOwnRunsAndShrinkBudget() {
+        let a = OracleLaw("a", "For every a, a.", authority: "OracleKit's own tests")
+        XCTAssertEqual(OracleConfig.make(for: a, runs: 12, shrinkBudget: 40, environment: [:]),
+                       OracleConfig(seed: 0xAF63_DC4C_8601_EC8C, runs: 12, shrinkBudget: 40))
+        XCTAssertEqual(OracleConfig.make(for: a, runs: 12, shrinkBudget: 40,
+                                         environment: ["ORACLE_RUNS": "3", "ORACLE_SHRINK": "500"]),
+                       OracleConfig(seed: 0xAF63_DC4C_8601_EC8C, runs: 3, shrinkBudget: 500))
+    }
+
     /// A value that cannot be read stops the law with why, instead of
     /// running something nobody asked for.
     func testAValueThatCannotBeReadStopsTheLaw() async {

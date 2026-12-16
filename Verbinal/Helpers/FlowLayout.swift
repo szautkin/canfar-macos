@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle O4 (FlowLayoutOracleTests): read docs/oracles.md before changing it.
 
 import SwiftUI
 
@@ -19,40 +21,45 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        let rows = Self.rows(subviews, in: maxWidth, spacing: spacing)
-        let widest = rows.map(\.width).max() ?? 0
-        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
-        return CGSize(width: maxWidth.isFinite ? max(maxWidth, widest) : widest, height: height)
+        Self.size(of: Self.rows(Self.sizers(subviews), in: proposal.width ?? .infinity, spacing: spacing),
+                  width: proposal.width ?? .infinity, spacing: spacing)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in Self.rows(subviews, in: bounds.width, spacing: spacing) {
-            var x = bounds.minX
-            for (index, size) in row.items {
-                subviews[index].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-            y += row.height + spacing
+        let rows = Self.rows(Self.sizers(subviews), in: bounds.width, spacing: spacing)
+        for (index, frame) in Self.frames(of: rows, spacing: spacing) {
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                                  proposal: ProposedViewSize(frame.size))
         }
     }
 
-    private struct Row {
+    /// A view as the rows see it: its ideal size, and its size when offered a width.
+    struct Sizer {
+        let ideal: CGSize
+        let offered: (CGFloat) -> CGSize
+    }
+
+    struct Row {
         var items: [(Int, CGSize)] = []
         var width: CGFloat = 0
         var height: CGFloat = 0
     }
 
+    private static func sizers(_ subviews: Subviews) -> [Sizer] {
+        subviews.map { sub in
+            Sizer(ideal: sub.sizeThatFits(.unspecified), offered: { sub.sizeThatFits(ProposedViewSize(width: $0, height: nil)) })
+        }
+    }
+
     /// The views a row at a time, each at its ideal, or at the row's width
     /// when its ideal is wider.
-    private static func rows(_ subviews: Subviews, in maxWidth: CGFloat, spacing: CGFloat) -> [Row] {
+    static func rows(_ sizers: [Sizer], in maxWidth: CGFloat, spacing: CGFloat) -> [Row] {
         var rows: [Row] = []
         var row = Row()
-        for (index, sub) in subviews.enumerated() {
-            var size = sub.sizeThatFits(.unspecified)
+        for (index, sizer) in sizers.enumerated() {
+            var size = sizer.ideal
             if size.width > maxWidth, maxWidth.isFinite {
-                size = sub.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+                size = sizer.offered(maxWidth)
             }
             let x = row.items.isEmpty ? 0 : row.width + spacing
             if x + size.width > maxWidth, !row.items.isEmpty {
@@ -65,5 +72,28 @@ struct FlowLayout: Layout {
         }
         if !row.items.isEmpty { rows.append(row) }
         return rows
+    }
+
+    /// Where each view goes, by its index, from the top leading corner.
+    static func frames(of rows: [Row], spacing: CGFloat) -> [(Int, CGRect)] {
+        var frames: [(Int, CGRect)] = []
+        var y: CGFloat = 0
+        for row in rows {
+            var x: CGFloat = 0
+            for (index, size) in row.items {
+                frames.append((index, CGRect(origin: CGPoint(x: x, y: y), size: size)))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+        return frames
+    }
+
+    /// The size the rows take, offered `width`: all of it, or the widest
+    /// row's when that is wider.
+    static func size(of rows: [Row], width maxWidth: CGFloat, spacing: CGFloat) -> CGSize {
+        let widest = rows.map(\.width).max() ?? 0
+        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: maxWidth.isFinite ? max(maxWidth, widest) : widest, height: height)
     }
 }

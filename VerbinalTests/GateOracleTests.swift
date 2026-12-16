@@ -274,16 +274,15 @@ final class GateOracleTests: XCTestCase {
     /// G1 for storage, which G1's histories do not draw: a folder or file the
     /// person makes where an assistant once made one is theirs (P2); what an
     /// assistant makes there stays its own. Storage is the mock network; the
-    /// record of what assistants made is a test's own, watching storage as
-    /// `wireAssistantMade` has it watch.
+    /// record of what assistants made is the app's, as `wireAssistantMade`
+    /// wires it to watch storage.
     func testG1WhatThePersonMakesInStorageIsTheirs() async throws {
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
         }
         defer { MockURLProtocol.requestHandler = nil }
         let service = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
-        let made = AssistantMadeStore(persistence: nil)
-        made.watchStorage()
+        let made = try await GateWorld().made
         func assistantMade(_ tool: String, _ fields: [String: String]) throws {
             made.applied(PendingProposal(toolName: tool, kind: tool, summary: "", payload: try JSONSerialization.data(withJSONObject: fields),
                                          origin: .external(clientID: "gate")), result: nil, username: "someone")
@@ -307,6 +306,81 @@ final class GateOracleTests: XCTestCase {
         XCTAssertFalse(made.contains("vospace:results"), "O2 G1: the folder the person made is theirs")
         XCTAssertFalse(made.contains("vospace:results/table.csv"), "O2 G1: the file the person uploaded is theirs")
         XCTAssertTrue(made.contains("vospace:results/kept.csv"), "what an assistant uploads stays its own")
+    }
+
+    /// G1 for a removal or upload in storage, which G1's histories do not
+    /// draw: its kind is read from storage as it lists, with the gate's own
+    /// resolver. Storage here is a model that answers a listing as VOSpace
+    /// does, at most `limit` nodes of a folder.
+    func testG1AFolderIsAnAssistantsOnlyWhenStorageListsAllInIt() async throws {
+        let crowded = (1...501).map { String(format: "crowded/f%03d.csv", $0) }
+        let folders: [String: [(String, Bool)]] = [
+            "": [("other.txt", false), ("results", true), ("crowded", true)],
+            "results": [("results/table.csv", false), ("results/sub", true)],
+            "results/sub": [("results/sub/deep.csv", false)],
+            "crowded": crowded.map { ($0, false) },
+        ]
+        MockURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            let home = try XCTUnwrap(url.path.range(of: "/home/someone"))
+            let folder = String(url.path[home.upperBound...].drop { $0 == "/" })
+            let limit = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .first { $0.name == "limit" }?.value.flatMap { Int($0) } ?? .max
+            guard let children = folders[folder] else {
+                return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data("NodeNotFound".utf8))
+            }
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(Self.listing(folder, children.prefix(limit)).utf8))
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let files = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
+        let made = AssistantMadeStore(persistence: nil)
+        let resolver = AppState.kindResolver(username: "someone", made: made, files: files)
+        func assistantMade(_ paths: [String]) throws {
+            for path in paths {
+                made.applied(PendingProposal(toolName: "upload_text_to_vospace", kind: "upload_text_to_vospace", summary: "",
+                                             payload: try JSONSerialization.data(withJSONObject: ["vospacePath": path]),
+                                             origin: .external(clientID: "gate")), result: nil, username: "someone")
+            }
+        }
+        func kind(_ tool: String, _ fields: [String: Any]) async throws -> ChangeKind {
+            await resolver.kind(of: PendingProposal(toolName: tool, kind: tool, summary: "",
+                                                    payload: try JSONSerialization.data(withJSONObject: fields),
+                                                    origin: .external(clientID: "gate")))
+        }
+        func deleting(_ path: String) async throws -> ChangeKind {
+            try await kind("delete_vospace_node", ["path": path, "recursive": true])
+        }
+
+        try assistantMade(["results", "results/sub", "results/sub/deep.csv"])
+        let mixed = try await deleting("results")
+        XCTAssertEqual(mixed, .removeFromStorage, "O2 G1: the person's file is in the folder")
+        try assistantMade(["results/table.csv"])
+        let all = try await deleting("results")
+        XCTAssertEqual(all, .removeAssistantMade, "all in it, its folder within too, an assistant made")
+        let upload = try await kind("upload_text_to_vospace", ["vospacePath": "results/new.txt", "content": "x"])
+        XCTAssertEqual(upload, .addToStorage, "nothing of that name there: it adds")
+
+        // A folder holding more than a listing gives: what it did not list may be the person's.
+        try assistantMade(["crowded"] + crowded.dropLast())
+        let full = try await deleting("crowded")
+        XCTAssertNotEqual(full, .removeAssistantMade, "O2 G1: the 501st file, the person's, is in the folder too")
+        let over = try await kind("upload_text_to_vospace", ["vospacePath": try XCTUnwrap(crowded.last), "content": "x"])
+        XCTAssertEqual(over, .removeFromStorage, "O2 G1: an upload over the person's 501st file replaces it")
+    }
+
+    /// A folder's listing as VOSpace answers it.
+    private static func listing(_ folder: String, _ children: ArraySlice<(String, Bool)>) -> String {
+        let nodes = children.map { path, container in
+            "<vos:node uri=\"vos://cadc.nrc.ca~arc/home/someone/\(path)\" xsi:type=\"\(container ? "vos:ContainerNode" : "vos:DataNode")\">"
+                + "<vos:properties/></vos:node>"
+        }
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" \
+        uri="vos://cadc.nrc.ca~arc/home/someone\(folder.isEmpty ? "" : "/" + folder)" xsi:type="vos:ContainerNode">
+        <vos:properties/><vos:nodes>\(nodes.joined())</vos:nodes></vos:node>
+        """
     }
 
     // MARK: Calibrations: the checks reject a wrong answer
@@ -403,6 +477,8 @@ final class GateWorld {
     let state: AppState
     let router: AIToolRouter
     let queries: SavedQueryStore
+    /// The app's record of what assistants made, as `wireAssistantMade` wires it.
+    let made = AssistantMadeStore(persistence: nil)
     private let suite: String
 
     init() async throws {
@@ -412,7 +488,7 @@ final class GateWorld {
         queries = SavedQueryStore(fileName: "\(suite).json")
         state = AppState(userImages: UserImageStore(persistence: nil),
                          searchModel: SearchFormModel(savedQueryStore: queries), agents: agents)
-        state.wireAssistantMade(AssistantMadeStore(persistence: nil))
+        state.wireAssistantMade(made)
         router = AIToolRouter(tools: agents.tools, auditSink: CapturingAuditSink(), autoApplyHook: agents.autoApplyHook())
         // The registry takes its appliers asynchronously.
         for _ in 0..<200 where await agents.applierRegistry.applier(for: "remove_registry_image") == nil {

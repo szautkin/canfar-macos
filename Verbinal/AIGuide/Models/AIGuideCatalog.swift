@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle U4 (FindabilityOracleTests): read docs/oracles.md before changing it.
 
 import Foundation
 import VerbinalKit

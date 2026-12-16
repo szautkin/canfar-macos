@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle O5 (FramingOracleTests, ResilientBridgeTests): read docs/oracles.md before changing it.
 
 import Foundation
 
@@ -119,10 +121,11 @@ public enum FrameCodec {
 
         private func extractNdjson() throws -> Data? {
             guard let nlIdx = buffer.firstIndex(of: 0x0A) else { return nil }
-            // Skip empty lines (some peers send keep-alive newlines).
+            // An empty line is an empty payload, as `encode` frames one: some peers send
+            // them to keep the line alive, and the bridge drops them (plan 95 D28).
             if nlIdx == 0 {
                 buffer.removeFirst(1)
-                return Data()  // empty payload, but well-formed
+                return Data()
             }
             // CR before LF? strip it (tolerate \r\n line endings)
             var bodyEnd = nlIdx

@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 95's oracle O5 (NumbersOracleTests, SearchPairOracleTests): read docs/oracles.md before changing it.
 
 import Foundation
 
@@ -102,9 +104,11 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
         self.velocity = velocity
     }
 
-    /// A velocity unit from its id; nil for any other text.
+    /// A velocity unit from its id; nil for any other text. The line is
+    /// last, and is the person's words: a bar in them is the line's (plan 95
+    /// O5 V3: "Hα | broad" lost its axis when its project was opened).
     static func velocity(id: String) -> SpectralUnit? {
-        let parts = id.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let parts = id.split(separator: "|", maxSplits: 5, omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 5 || parts.count == 6, parts[0] == "kms", let convention = VelocityConvention(rawValue: parts[1]),
               !parts[2].isEmpty, let rest = Double(parts[3]), rest > 0, rest.isFinite, let offset = Double(parts[4]), offset.isFinite
         else { return nil }

@@ -48,7 +48,7 @@ let package = Package(
         ),
         .testTarget(
             name: "VerbinalKitTests",
-            dependencies: ["VerbinalKit"],
+            dependencies: ["VerbinalKit", "OracleKit"],
             path: "Tests/VerbinalKitTests",
             // Files written by other software (cfitsio, via astropy — see
             // Tests/fixture-tools) that the readers are checked against.
@@ -56,7 +56,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MCPCoreTests",
-            dependencies: ["MCPCore"],
+            dependencies: ["MCPCore", "OracleKit"],
             path: "Tests/MCPCoreTests"
         ),
         .target(

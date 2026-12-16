@@ -107,6 +107,21 @@ final class SpecProjectMembershipTests: XCTestCase {
 
     /// 4b decision 1: a new project starts empty. What is open goes in only
     /// when the person says so; their files stay where they are either way.
+    /// A question to add a file, asked in one project, goes when another is
+    /// made with what is open: answered there, the file went into a project
+    /// it was not asked for (plan 95 O3's gap check, which draws no question).
+    func testAQuestionToAddGoesWhenAnotherProjectIsMade() async throws {
+        let store = store()
+        let session = remote(store).session
+        try await session.createProject(named: "First", in: .mac, adding: false)
+        session.askToAdd("a.csv") { }
+        try await session.createProject(named: "Second", in: .mac, adding: true)
+        XCTAssertNil(session.pendingAdd, "the question asked in First goes with it")
+        session.askToAdd("b.csv") { }
+        try await session.createProject(named: "Third", in: .mac, adding: false)
+        XCTAssertNil(session.pendingAdd, "and the one asked in Second")
+    }
+
     func testANewProjectTakesWhatIsOpenOnlyWhenThePersonSaysSo() async throws {
         let a = try spectrumFile("a.csv")
         let store = store()

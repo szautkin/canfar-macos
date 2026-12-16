@@ -19,13 +19,23 @@ final class CodeEditorOnScreenTests: XCTestCase {
 
     /// Types `text`, then runs the Mac's text checking over it, as it does
     /// while a person types: smart quotes and dashes, text replacement. A
-    /// test host's key presses alone never reach it.
-    private func type(_ text: String, into textView: NSTextView) {
+    /// test host's key presses alone never reach it. The spell checker is
+    /// reached first without waiting on it: the first check made waiting,
+    /// from the main thread, waited on the checker's own lower-priority
+    /// thread, and the run warned of the priority inversion.
+    private func type(_ text: String, into textView: NSTextView) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            NSSpellChecker.shared.requestChecking(of: text, range: NSRange(location: 0, length: (text as NSString).length),
+                                                  types: textView.enabledTextCheckingTypes, options: nil,
+                                                  inSpellDocumentWithTag: textView.spellCheckerDocumentTag) { _, _, _, _ in
+                done.resume()
+            }
+        }
         textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         textView.checkTextInDocument(nil)
     }
 
-    func testQuotesAndDashesStayAsTyped() throws {
+    func testQuotesAndDashesStayAsTyped() async throws {
         let box = Box()
         let code = Binding(get: { box.code }, set: { box.code = $0 })
         let window = NSWindow(contentRect: NSRect(x: 140, y: 140, width: 460, height: 240), styleMask: [.titled],
@@ -40,14 +50,14 @@ final class CodeEditorOnScreenTests: XCTestCase {
         XCTAssertEqual(textView.accessibilityLabel(), "Code to run")
         XCTAssertEqual(textView.accessibilityIdentifier(), PointableID.encode("compute.snippet"))
         window.makeFirstResponder(textView)
-        type(typed, into: textView)
+        await type(typed, into: textView)
         XCTAssertEqual(textView.string, typed)
         XCTAssertEqual(box.code, typed, "what is typed is what runs")
     }
 
     /// The test types the way a person does: a text view with smart quotes
     /// on curls them.
-    func testATextViewWithSmartQuotesCurlsThem() throws {
+    func testATextViewWithSmartQuotesCurlsThem() async throws {
         let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         textView.isAutomaticQuoteSubstitutionEnabled = true
         textView.isAutomaticDashSubstitutionEnabled = true
@@ -58,7 +68,7 @@ final class CodeEditorOnScreenTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         window.makeFirstResponder(textView)
-        type(typed, into: textView)
+        await type(typed, into: textView)
         XCTAssertNotEqual(textView.string, typed)
         XCTAssertTrue(textView.string.contains("“"), textView.string)
     }

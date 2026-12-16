@@ -82,9 +82,11 @@ public struct OracleConfig: Equatable, Sendable {
         fnv1a64(law.id)
     }
 
+    /// `runs` and `shrinkBudget` are the law's own; the environment's win.
     public static func make(for law: OracleLaw, runs: Int = Oracle.defaultRuns,
+                            shrinkBudget: Int = Oracle.defaultShrinkBudget,
                             environment: [String: String] = ProcessInfo.processInfo.environment) -> OracleConfig {
-        var config = OracleConfig(seed: fixedSeed(for: law), runs: runs)
+        var config = OracleConfig(seed: fixedSeed(for: law), runs: runs, shrinkBudget: shrinkBudget)
         var problems: [String] = []
 
         if let text = environment["ORACLE_SEED"] {
@@ -212,16 +214,18 @@ extension Oracle {
     }
 
     /// Runs `law` in `test`, and fails it with a report and a replay line
-    /// when the law does not hold.
+    /// when the law does not hold. A law whose run is slow (a window laid
+    /// out) gives a smaller `shrinkBudget`.
     @discardableResult
     public static func run<History>(
         _ law: OracleLaw, in test: XCTestCase, histories: Gen<History>, cases: [OracleCase<History>] = [],
-        runs: Int = Oracle.defaultRuns, describe: ((History) -> String)? = nil,
+        runs: Int = Oracle.defaultRuns, shrinkBudget: Int = Oracle.defaultShrinkBudget,
+        describe: ((History) -> String)? = nil,
         file: StaticString = #filePath, line: UInt = #line,
         _ property: (History, OracleContext) async throws -> Void
     ) async -> OracleOutcome<History> {
         let identity = OracleTestIdentity(test, file: "\(file)")
-        var config = OracleConfig.make(for: law, runs: runs)
+        var config = OracleConfig.make(for: law, runs: runs, shrinkBudget: shrinkBudget)
         if let duplicate = OracleLawRegistry.shared.register(law, file: identity.file) {
             config.problem = [config.problem, duplicate].compactMap { $0 }.joined(separator: "; ")
         }

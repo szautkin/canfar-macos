@@ -46,7 +46,17 @@ D25 is taken as recommended, (a), as every decision before it was; the person ma
 words. Committed d2e5cba8.
 **Tier 3: done** (record below). O2 (G1, G2 in two halves, G3) and O3 found P1–P8: 8 classes, each a case
 first, all fixed. D26 and D27 are taken under the goal as recommended. Full suite: 2929 tests, the AX
-tests skipped (the screen was locked).
+tests skipped (the screen was locked). Committed 0f574c95.
+**Tiers 4–6: done** (records below). O4's FlowLayout law, U1–U3, O5 with C3 in the app, and the guide
+(`docs/oracles.md`), the files' marks and the gap check for every oracle that owns code. They found P9–P12:
+- P9 and P10, the numbers, and P11, the wire;
+- P12, the gate taking a folder of more than 500 for all of it.
+
+D28 is taken under the goal as recommended. The gap check's survivors are each killed, equivalent, or held
+by a named test. U1 listed, U2 on screen and U3 read the accessibility tree: they have not run, the screen
+being locked, and need an unlocked run. Full suite: 2946 tests, 0 failures, 94 skipped: 89 accessibility
+tests and 4 window pictures (the screen was locked), and 1 with no `/usr/bin/python3`. Kit: 627 (1
+skipped), 33 and 77; the iOS build succeeds.
 
 ## What TanStack Oracles is (read 2026-12-14)
 
@@ -284,7 +294,7 @@ Oracles' own first example is a UI law: "The header must never cover the page co
 - **MCP framing (`FrameCodec`):** for every list of payloads and every split of the stream into chunks,
   the decoder gives back the payloads in order.
   - **Design question for the person:** the code comment says "Skip empty lines", but the decoder yields an
-    empty payload, and the bridge passes it on to the app.
+    empty payload, and the bridge passes it on to the app. *Answered by D28 (a), under the person's goal.*
 
 ## Tiers (each one commit on the person's word, tests failing first)
 
@@ -914,8 +924,254 @@ private; the preference and its writing stay. `AppState.swift` is 727 lines.
   - 90 tests skipped. 85 of them are the AX tests, because the screen was locked; they run when it is
     unlocked.
   - The kit: 625, 32 and 77 tests pass. The iOS app builds. No warnings.
-- **The gap check** has O2 and O3 now (`scripts/oracle-gaps o2`, `o3`). Their results come after the
+- **The gap check** has O2 and O3 now (`scripts/oracle-gaps o2`, `o3`). Their results came after the
   commit (record below).
+
+## Tier 3, the gap check — O3 and O2 (2026-12-15)
+
+- **What the gap check found in itself.** A mutant that makes the search for a free file name loop
+  forever times out, as it should. But its test host, launched by xcodebuild outside the run's process
+  group, stayed alive, and every later launch waited on it: four more mutants "timed out" with no test
+  started. `oracle-gaps` now ends whatever still runs from its build folder after every run, and those
+  mutants were run again.
+
+- **O3, first sample: 25 of 119 candidates. 9 killed, 15 survived, 1 did not compile (37%).** Each
+  survivor was investigated:
+  - **Four new cases, each found by a survivor:**
+    - **M017** (the open project in memory not moved on by a save): a save that did not reach storage
+      would give the next save the notes from before. Case: notes typed while storage is down, then a file
+      opened.
+    - **M024** (this Mac's copy left unsent after a save that reached storage): the edits from before
+      stood for the project. Case: edits kept while storage is down, then one more once it is back.
+    - **M008** (the typed notes' save turned off): no history typed notes and then did nothing else.
+      Case: notes typed, then nothing else.
+    - **M007** (a refused project's branches swapped): a project with what is open, refused while storage
+      is down, must leave the one open as it was. Case of that name.
+  - **M025 showed what O3 read too kindly** (unsent edits not sent when the project is left). O3 read
+    this Mac's unsent copy whenever there was one, but the law's limit gives that copy only while storage
+    cannot be reached. Each history now ends as a person ends the day: storage back, the project open
+    left. A storage project must then hold its edits in storage, with nothing unsent on this Mac. No new
+    bug: the code sends them. Case: edits kept while storage is down, the project left once it is back.
+  - **Outside O3, now left out of what it owns, each with who holds it:**
+    - M012, M013: the view a project opens with (the one chosen, the redshift). O3 is files and notes.
+    - M018–M023: another Mac's revision, the field merge, a project gone from storage, and the revision a
+      save takes. O3 has one Mac; `SpecProjectTests.testAStorageProjectSavesByRevisionAndMergesAnotherMacs`
+      holds them.
+    - M004, M005: a name refused (plan 67's naming), held by `SpecProjectTests`.
+  - **Equivalent:** M014, `reached` set in the catch. Opened from this Mac's copy, the only difference
+    is what the activity bar says and a write that cannot reach storage.
+  - O3's limits now say both: one Mac, and the view not drawn.
+  - **Run again with the new cases:** M007, M008, M017, M024 and M025 are killed, and so is dropping
+    `open = current`, M017's neighbour. M014 survives, as its equivalence says.
+  - A campaign of 300 histories on seed 0x95c3, with the end of day: O3 holds. No new bug.
+- **O3, a second sample: 15 (seed 96). 8 killed, 7 survived (53%).**
+  - **One more case, found by two survivors.** No history opened a storage project while storage was
+    down, from this Mac's copy, so two mutants went unseen:
+    - M010, the read's failure not caught: the project could not be opened.
+    - M011, `reached` turned round: this Mac's unsent copy was marked sent, and its edits never reached
+      storage.
+
+    Case: edits kept while storage is down, the project opened again from this Mac's copy.
+  - **M003: a question to add a file, asked in one project, was kept when a project was made with what
+    is open.** Answered then, the file went into the new project. O3 draws no question.
+    `SpecProjectMembershipTests.testAQuestionToAddGoesWhenAnotherProjectIsMade` holds it now, and the line
+    is left out of O3.
+  - **Left out of O3, as before:**
+    - M012: the base a project opens with, which matters only when another Mac's revision is merged. O3
+      has one Mac.
+    - M013: a save forced by default writes the same project again. That changes how many writes, not
+      where they go.
+  - **Equivalent under O3's law:**
+    - M005: the notes' wait before their save. That is when they save, not where.
+    - M008: `loadingProject` not set while a project opens. A save made mid-open is written over by the
+      open's last save, before anything settles. O3 looks at what is kept when things settle, so it does
+      not see this. A project left half-open by a quit (QA 81) is not drawn.
+  - **Run again:** M010 and M011 killed. O3 owns 91 candidates now.
+
+- **O2, a sample of 25 of 55. 10 killed, 2 timed out, 10 survived, 2 did not compile (50%).**
+  - **P12: a folder of more than 500 was taken for all of it.** VOSpace gives at most 500 nodes of a
+    folder, and the gate read a listing of 500 as the whole folder.
+    - A folder holding 500 files an assistant made and a 501st of the person's was "Remove what an
+      assistant made". With that kind allowed, its delete applied at once, and the person's file went with
+      it.
+    - An upload over the person's 501st file was taken for a new file, "Add to your storage".
+    - Found through M007, M010 and M011. No test of the gate's storage reading saw them: G1's histories do
+      not draw storage, and the resolver's tests give it a subtree of their own.
+    - Oracle first: `GateOracleTests.testG1AFolderIsAnAssistantsOnlyWhenStorageListsAllInIt`, on a
+      storage model that lists as VOSpace does, failed on both.
+    - The fix: a listing that fills its page may hold more than it shows, so the gate takes it as "cannot
+      say", and asks (`AppState.listingPage`). The gate's resolver is one function now,
+      `AppState.kindResolver`, which the test drives.
+  - **M004, the app's record not watching storage.** The storage test watched with a record of its own;
+    it now takes the app's, as `wireAssistantMade` wires it.
+  - **M001, M002 timed out:** the search for a free name went on for ever. The oracle hangs, so it
+    catches them.
+  - **Left out of O2, each with who holds it:**
+    - M003, a free name kept as given: `DownloadsFolderTests.testAFreeNameIsKept` (new). O2 holds that no
+      file is written over.
+    - M009, the folder an upload writes into, checked before the upload is proposed: `AssistantMadeTests`.
+    - M021, M022, the time a save is stamped with and the log's words for it:
+      `SavedQueryStoreTests.testASaveIsStampedNowAndLoggedAsNewOrReplaced` (new).
+    - M024, the gate with its service gone: Verbinal is closing, and no router has a gate then.
+  - **Equivalent:** M018, a removal of what an assistant made, not taken off its record when nothing else
+    changed. The key is left for a thing that is not there, and whatever makes that thing again sets or
+    forgets the key.
+  - **Run again, on the code as fixed:** 9 of 11 killed: M004's watch, and every mutant of the storage
+    reading, the page's limit too. Two survive:
+    - M018, as its equivalence says.
+    - The total cap at exactly 500, `>` made `>=`. It is reached only by folders within folders, and its
+      wrong side is the safe one: a delete of exactly 500 asks.
+  - O2 owns 52 candidates now.
+
+## Tier 4 — O4: FlowLayout and the screens, U1–U3 (2026-12-15)
+
+- **The laws**, under the person's goal, as written under O4:
+  - **FlowLayout:** for every list of sizes and every width, no item crosses the right edge unless it
+    alone is wider than the width; none overlap; the reading order is kept; an item starts a new line only
+    when it does not fit on the current one; the height reported reaches the bottom of the last line.
+    After the gap check (below) the law also says: every item is at its full size, and the width reported
+    is all that was offered, or the widest line's when that is wider.
+  - **U1:** on every screen, at every window size from the least, in English and French, with long names,
+    nothing leaves its pane or the window, none is narrower than it asks, none covers another. Two halves:
+    the window's own views (AppKit's controls and splits), which runs anywhere, and **U1 listed**, as
+    `list_ui_targets` reads it (no control over another, no word cut).
+  - **U2:** Home's tiles flow as a wrapping flex box at full size: as many as fit, five at most, two at
+    the least, every line full but the last, the order kept. **U2 on screen:** the tiles drawn so, and on
+    every screen a button keeps its words — narrower than with room only while still as wide as its words.
+    That is `testResearchActionsAreAsWideAsWithRoom` (2026-12-14) on every screen.
+  - **U3:** after `navigate_to`, every target `list_ui_targets` names is there: on that screen, inside the
+    window, with room to be seen, and named by an id no other target has.
+- **The oracles:**
+  - `FlowLayoutOracleTests`, on FlowLayout's own arithmetic, with no window. `FlowLayout`'s rows, frames
+    and size are now pure functions of the views' sizes, which the layout and the oracle share.
+  - `ScreenOracleTests`: U1, U1 listed, U2, U2 on screen and U3. The histories are a screen, a window
+    size from the least (720 × 600) to 1800 × 1100, English or French (SwiftUI's locale), and plain or
+    long names. Long names are French target names of 70 characters, and file names of 60.
+  - What a person has open (signed in, a cube with a mark, a FITS image, a spectrum, Research's downloads)
+    is `EverythingOpen`, shared now with `HalfScreenLayoutTests`.
+  - Each law has calibrations.
+- **A window takes two seconds to lay out**, so these laws run a dozen histories, not 200, and shrink
+  within 20 to 30 runs. `Oracle.run` now takes a law's own `shrinkBudget`; `ORACLE_SHRINK` still says
+  last. A test of its own.
+- **What the calibrations found: the window checks see AppKit's controls only.** On macOS 26 and later,
+  SwiftUI draws buttons, sliders and toggles itself: their window holds only key-view proxies, no
+  `NSButton` or `NSSlider`. U1's first calibration was two sliders laid over each other, and the check
+  accepted it.
+  - `LaidOut`'s window checks are right about what they read: segmented pickers, pop-ups, fields, tables,
+    splits and scroll views. They had no calibration before this tier.
+  - U1's limits now say so, and its calibration lays two segmented pickers over each other, as a layout
+    bug would.
+  - SwiftUI's own controls are read through the accessibility tree: U1 listed, U2 on screen, and
+    `HalfScreenLayoutTests.testEveryScreenAsListedFitsHalfALaptop`.
+- **Results.**
+  - FlowLayout: 3000 histories, two cases. No bug.
+  - U2's arithmetic: 2000 widths, two cases. No bug.
+  - U1's window half: 14 histories each run (20 s), and a campaign of 62 on seed 0x95c1. No finding.
+- **The accessibility tree cannot be read on a locked screen.** U1 listed, U2 on screen and U3 skip then,
+  as the AX tests do. They have not run yet: the screen was locked all through tier 4. **They need a run on
+  an unlocked screen**, by the person or the QA agents. A failure there is a finding, to be read as every
+  other: the code first, then the oracle.
+
+## Tier 4, the gap check — FlowLayout (2026-12-15)
+
+- **20 of the arithmetic's candidates. 15 killed, 5 survived (75%).**
+  - **The law said too little.** M002 and M003 (an item wider than the line not offered the line's
+    width) left that item at its ideal, alone on its line. The law allowed that, though FlowLayout's own
+    words and the person's rule say an item is at its full size: its ideal, or what it gives itself in
+    the width. M017 and M020 (the width reported) went unseen, because the law read only the height. The
+    law now says both. New calibrations: an item squeezed, and a width reported short.
+  - **Equivalent:** M001. An item exactly as wide as the line, offered that width, gives back the same
+    size.
+  - **Run again:** M002, M003, M017 and M020 killed. M001 survives, as its equivalence says.
+
+## Tier 5 — O5: the numbers people read, and the wire (2026-12-15)
+
+- **The laws**, under the person's goal, as written under O5:
+  - **C1, C2:** a declination, or a right ascension, written and read back is the same place, to half a
+    unit of its last digit. Every angle, every number of second digits, both styles, and the wrap at 24h.
+  - **C3:** a position written for Search (`Sexagesimal.searchPair`: Copy Details, the viewers' Search
+    Here) is read back by Search's own parser as the same position, with Search's radius.
+  - **W1:** a pixel taken to the sky and back is the same pixel, to a millionth of a pixel. Each projection
+    Verbinal reads (TAN, SIN, STG, ZEA, the linear fallback), with SIP or without, every reference and CD
+    matrix.
+  - **V1:** a velocity axis gives back what it was given, to a part in 10⁹. **V2:** the LSRK correction has
+    the reference's sign. **V3:** an axis kept by its id reads back as the same axis, whatever its line
+    is called.
+  - **F1:** for every list of payloads and every split of the stream into chunks, the decoder gives back
+    the payloads in order, an empty one as an empty line (D28), whichever line end a peer writes, LF or
+    CR LF (the codec's own "tolerate \r\n line endings"; added after the gap check, below).
+- **The oracles:** `NumbersOracleTests` (kit: C1, C2, W1, V1–V3), `SearchPairOracleTests` (app: C3),
+  `FramingOracleTests` (MCPCore: F1). Each has calibrations, and a case for each finding.
+- **What they found, each a case first:**
+  - **P9 — an axis kept by its id was lost when its line's name held a bar.** A mark on "Hα | broad"
+    kept its velocity axis in the project; opened again, `SpectralUnit.velocity(id:)` split the line's
+    words too and gave nil. The line is last in the id and is the person's words, so the id now splits
+    five times at most (V3).
+  - **P10 — by the pole, a pixel came back 1.1e-6 px off.** TAN at the south pole, at 0.036″ a pixel:
+    the declination came from `asin`, which loses digits as sin δ nears ±1. It now comes from `atan2` of
+    the same terms (W1).
+  - **P11 — an empty line from the client reached the app.** The app dropped it as a malformed frame and
+    logged it. The bridge now drops a line of only spaces, tabs or a CR, as a keep-alive, and the codec's
+    comment says what it does (D28). `ResilientBridgeTests.testAnEmptyLineFromTheClientNeverReachesTheApp`
+    failed first: two frames reached the app.
+- **C1, C2, C3, V1, V2 and F1 found nothing.**
+
+## Tier 5, the gap check — O5 (2026-12-15)
+
+- **`oracle-gaps` runs kit oracles now**, with `swift test` in its worktree and no app test host. O5
+  owns the formatting and parsing of positions, WCS from pixel to sky and back, SIP, the velocity axis,
+  Doppler, the LSRK correction, the framing, and the bridge's keep-alive line. Header reading, the
+  readouts and C3's `searchPair` are not O5's: 226 candidates.
+- **First sample: 40. 29 killed, 11 survived (72%).** Each survivor was investigated:
+  - **Three generators that never went where the code does, now widened, each with a case:**
+    - M010: the decoder takes CR LF as a line end ("tolerate \r\n line endings"), and no history wrote
+      one. F1 now says "whichever line end a peer writes, LF or CR LF". Case: CR LF line ends, split
+      between CR and LF.
+    - M035: no history reached the speed of light, where the relativistic convention has no wavelength
+      to give. V1's velocities now reach ±c. Cases: the speed of light, away and toward.
+    - W1's SIP stopped at 1e-6 a pixel²; HST's ACS is near 1e-5. It now reaches 1.2e-5, and W1 holds.
+  - **Equivalent:**
+    - M001, a `Data(capacity:)` one byte short: capacity is a hint.
+    - M007: the empty line is answered before that line, so the end is never at 0 there.
+    - M012: an empty header line has no colon, and is passed over either way.
+    - M029–M032, the SIP inverse's Jacobian. The iteration still converges to the same pixel; a wrong
+      Jacobian only slows it, by about the distortion's slope, under 0.1 for any camera.
+  - **Left out of what O5 owns, each with who holds it:**
+    - M024: decimal degrees a person types, which Verbinal never writes (SexagesimalTests).
+    - M038: an id no axis could have, a rest of 0 (VelocityAxisTests, which now says so for 0 and for a
+      rest that is not finite).
+  - **Run again:** M010 and M035 are killed. M007, M012 and the Jacobian's four survive, as their
+    equivalence says; the larger SIP did not change that.
+- **A second sample: 30 (seed 96). 19 killed, 11 survived (63%).**
+  - Seen before and equivalent: the capacity hint, the header's empty lines, and the Jacobian's four
+    (and M024 there, a derivative's term skipped, for the same reason).
+  - Equivalent: M016, the CTYPE split keeping empty pieces. The projection is the last piece that is not
+    empty either way, and no CTYPE ends in a dash.
+  - **Outside O5, now held by unit tests that say so:**
+    - M013: a position typed with no seconds ("at least hours and minutes"), which Verbinal never writes.
+      `SexagesimalTests.testStrictParsersTakeAPositionWithNoSeconds`.
+    - M025, M028: a rest of 0 passed to Doppler. No axis has one; `VelocityAxisTests` now says Doppler
+      gives nothing for it, in every convention.
+    - M008: the decoder's 16 MiB limit, left out of O5 with the other size limits; `FrameCodecTests`
+      holds them.
+  - O5 owns 211 candidates now. Every survivor of both samples is killed, equivalent, or held elsewhere,
+    and says which.
+
+## Tier 6 — Keep it (2026-12-15)
+
+- **`docs/oracles.md`**, the guide for agents (D5). It says which oracle owns which code, with its laws
+  and who decided them, how to run and replay one and read its report, and the loop for a new oracle.
+  It is a repository document: the docs site publishes the manual only.
+- **`CONTRIBUTING.md`:** a line pointing there. It says that a law changes only on the maintainer's word.
+- **Each owned file says so**, under its licence header: which oracle holds it, and to read the guide
+  first. That is 24 files: the sync's, U4's, O2's, O3's, FlowLayout, and O5's kit files.
+- **Each oracle states its laws in code** (`OracleLaw`: statement, authority, limits), and each finding
+  is a case named for it. An agent changing the code finds them there.
+- **A local skill**, `.claude/skills/oracles`, points the agents working in this checkout to the guide.
+  `.claude/` is not in git.
+- **The gap check runs every oracle that owns code:** the sync, U4, O2, O3, O4 (FlowLayout) and O5. O5 is
+  the kit's: `oracle-gaps` now runs a kit oracle with `swift test`, with no app test host. U1–U3 own every
+  screen, which mutants of code do not reach: their calibrations stand for them.
 
 ## Decisions for the person
 
@@ -1317,6 +1573,16 @@ storage, Spec project and Research suites: 234 tests, 0 failures, 1 skipped by d
     title is saved as the person commits it, and is not drawn.
   - (b) Titles and notes are left out, as first written.
   - *Recommended: (a).*
+- **D28 — An empty line from the client** (tier 5, O5's design question). *Taken under the person's goal as
+  recommended, (a); the person may reverse it.*
+  - What happens now: `FrameCodec` gives an empty line back as an empty payload, though its comment says
+    it skips them. The bridge passes it to the app, which drops it as a malformed frame and logs it.
+  - (a) The decoder stays the inverse of `encode`, as F1 asks: an empty payload framed is an empty line,
+    and it decodes back to one. The bridge drops a line of only spaces, tabs or a CR from the client: it
+    is a keep-alive, not a message. The comment says so.
+  - (b) The decoder skips empty lines, as its comment said. F1 then holds only for payloads that are not
+    empty, and a peer's empty payload is lost without a word.
+  - *Recommended: (a).* A keep-alive is the bridge's business, and the codec stays a plain inverse.
 
 ## Rules (as plans 59 and 63)
 
