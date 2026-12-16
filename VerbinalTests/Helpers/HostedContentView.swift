@@ -44,12 +44,13 @@ enum HostedContentView {
     /// its window to the content's ideal size: the Portal, a `GeometryReader`,
     /// was read in a window 149 points tall for 600 asked (plan 95 U1 listed).
     /// `arriving`: the screen the person goes to once the window shows the one
-    /// `state` is on, as a person does, with the screen's animation.
+    /// `state` is on, as a person does, with the screen's animation. The
+    /// window is made at a size the screen holds (`LaidOut.held`).
     static func shown(_ state: AppState, size: CGSize = CGSize(width: 1200, height: 800), settle: Duration = .zero,
                       includeScrolled: Bool = false, locale: Locale? = nil, arriving: AppMode? = nil,
                       until enough: ([UIElement]) -> Bool, in test: XCTestCase) async throws -> Shown {
         try await AXReadable.require()
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: LaidOut.held(size)),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let root = TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state).mainWindowMinimum(state)

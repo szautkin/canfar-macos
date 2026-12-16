@@ -88,11 +88,7 @@ final class ScreenOracleTests: XCTestCase {
 
     /// The largest window this Mac's screen holds. A person's window is never larger: one asked larger
     /// is held to the screen, and is read at another size than its history's (plan 95 U1 listed).
-    static let largest: CGSize = {
-        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1800, height: 1132)
-        let content = NSWindow.contentRect(forFrameRect: visible, styleMask: [.titled, .resizable]).size
-        return CGSize(width: content.width.rounded(.down), height: content.height.rounded(.down))
-    }()
+    static var largest: CGSize { LaidOut.largest }
 
     static let screens: Gen<Screen> = Gen<AppMode>.element(of: AppMode.allCases).flatMap { mode in
         Gen<Double>.double(Double(least.width)...Double(min(1800, largest.width)), specials: [900, 1280, 1470]).flatMap { width in

@@ -19,11 +19,12 @@ enum LaidOut {
     /// The window is as the app's own: held to its content's least size and no more, as a
     /// `WindowGroup`'s `contentMinSize` holds it, never sized to the content's ideal (plan 95 U1).
     /// `arrive`, when given, runs once the window shows: a person going to another screen.
+    /// The window is made at a size the screen holds (`held`).
     static func window<V: View>(_ view: V, _ size: CGSize, settle: TimeInterval = 0, arrive: (() -> Void)? = nil,
                                 _ body: (NSView) throws -> Void) rethrows {
         let host = NSHostingView(rootView: view.frame(maxWidth: .infinity, maxHeight: .infinity))
         host.sizingOptions = [.minSize]
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: held(size)), styleMask: [.titled, .resizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -36,6 +37,21 @@ enum LaidOut {
         }
         host.layoutSubtreeIfNeeded()
         try body(host)
+    }
+
+    /// The largest window this Mac's screen holds. A person's window is never larger: AppKit holds one
+    /// asked larger to the screen once it shows, and the window is read at another size than asked.
+    /// The FITS panel, asked 1400 tall on a screen of 863, made the main thread wait on a lower
+    /// priority as its window closed (plan 95, the retest after P13).
+    static let largest: CGSize = {
+        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1800, height: 1132)
+        let content = NSWindow.contentRect(forFrameRect: visible, styleMask: [.titled, .resizable]).size
+        return CGSize(width: content.width.rounded(.down), height: content.height.rounded(.down))
+    }()
+
+    /// `size`, held to what the screen holds, as AppKit would hold the window.
+    static func held(_ size: CGSize) -> CGSize {
+        CGSize(width: min(size.width, largest.width), height: min(size.height, largest.height))
     }
 
     static func spin(_ seconds: TimeInterval) {

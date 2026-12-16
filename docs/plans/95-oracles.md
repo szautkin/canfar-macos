@@ -58,7 +58,9 @@ pictures (the screen was locked), and 1 with no `/usr/bin/python3`. Kit: 627 (1 
 iOS build succeeds. Committed 718ce794.
 **U1 listed, U2 on screen and U3 on an unlocked screen: done** (record below). Their first run found P13,
 the Portal's spinner running the window's height away, and three faults of the oracle's own windows; all
-fixed, the case first. They pass.
+fixed, the case first. They pass. Committed 97858daf. Its retest found P14, three symbols the system does
+not have, and a test window taller than the screen, which made the main thread wait; both fixed (record
+below). Full suite, unlocked: 2948 tests, 0 failures, 1 skipped.
 
 ## What TanStack Oracles is (read 2026-12-14)
 
@@ -1229,6 +1231,46 @@ private; the preference and its writing stay. `AppState.swift` is 727 lines.
   - Unlocked, after the fix: `ScreenOracleTests` 9 of 9, U1 listed, U2 on screen and U3 among them.
   - Full suite (the screen locked again): 2946 tests, 0 failures, no warnings. 90 skipped: 89 accessibility
     tests and 1 with no `/usr/bin/python3`; the 4 window pictures ran and pass.
+  - The iOS build succeeds.
+  - Committed 97858daf.
+
+## The retest after P13 — P14 and the FITS panel's wait (2026-12-16)
+
+The person asked to commit and retest. The six window classes, unlocked, in a build of their own (Xcode's
+Run had rebuilt the app the tests ran from, and its test bundle no longer loaded): 36 tests, 0 failures. Two
+things more were in the run's output.
+
+- **A priority inversion.** `ViewerLayoutTests.testTheFITSPanelKeepsToItsWidth`: the main thread waited on
+  a lower priority as `LaidOut`'s window closed. Probes (each in a fresh test host, then removed):
+  - Every fresh host showed it (12 of 12), whatever the teardown: dropping the content before or after
+    closing, or after ordering the window out. Not dropping it, the wait moved to the next window's showing.
+  - No control of the panel alone shows it: text, number and text fields, stepper, slider, segmented and
+    menu pickers, the pair in `ViewThatFits`, the swatches, a tooltip, a button toggle, a sheet, a shortcut.
+  - The whole panel at the test's 1400 tall: 4 of 4. At 860: 0 of 4. Plain text at 1400: 0 of 4.
+
+  The screen holds 863: the test asked for a window that cannot be, as the oracle's histories had (P13).
+  AppKit holds such a window to the screen once it shows; with the FITS panel in it, the main thread then
+  waited. *Fixed in the harness:* `LaidOut` and `HostedContentView` make every window at a size the screen
+  holds (`LaidOut.held`, the screen oracles' `largest`, now shared). The tests' sizes stay as written; on
+  this Mac they were held all along: the FITS and Cube panels (1400, 1200 tall), three viewer sizes 878
+  tall, Half Screen's 1600 × 900. After: the FITS test 8 of 8 in fresh hosts, no inversion.
+- **P14: three symbols the system does not have.** SwiftUI logged "No symbol named 'doc.badge.minus' found
+  in system symbol set": an icon that draws nothing. A guardrail now reads every symbol the code names (at
+  `systemImage:`, `systemName:`, `systemSymbolName:`, `symbol:`, `icon:`, and what a property named for its
+  icon or symbol returns, past its cases' patterns) and requires each to be the system's, or one of the
+  app's own where it goes through `Image(symbol:)`; and to have come by macOS 14.4 and iOS 17.0, the least
+  the app runs on, by Apple's own list beside the symbols. A calibration reads a made-up source.
+  - It failed first, on exactly these: Research's Remove File… and Remove Files… (`doc.badge.minus`), the
+    file browser's ask for a folder (`lock.folder`), About in Settings (`telescope.fill`). None of the
+    three is in any release's list.
+  - *Fixed:* `minus.circle` for Remove (the record's Delete beside them is `trash`), `lock` for the folder,
+    and the app's own icon in About, as the About window shows it. The person may choose others.
+  - Every other name the code uses came by macOS 14.4 and iOS 17.0.
+- **Results.**
+  - The six window classes and the guardrails, unlocked: 48 tests, 0 failures, no warnings, no missing
+    symbol.
+  - Full suite, unlocked, every accessibility test run: 2948 tests, 0 failures, no warnings, no priority
+    inversion, no missing symbol. 1 skipped, with no `/usr/bin/python3`.
   - The iOS build succeeds.
 
 ## Decisions for the person

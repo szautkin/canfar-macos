@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import AppKit
 import XCTest
 import VerbinalKit
 @testable import Verbinal
@@ -301,5 +302,157 @@ final class CodeQualityGuardrailTests: XCTestCase {
         }
         XCTAssertGreaterThan(made.count, 10, "the scan finds the stores")
         XCTAssertEqual(made.filter { $0.value.count > 1 }.mapValues { $0.sorted() }, [:], "make it once and pass it")
+    }
+
+    // MARK: - Symbols are drawn (plan 95 P14)
+
+    /// A symbol the code names, and where. `systemOnly`: written at `systemImage:`, `systemName:` or
+    /// `systemSymbolName:`, which draw only the system's. Elsewhere (`symbol:`, `icon:`, or what a
+    /// property named for its icon or symbol returns) it may reach `Image(symbol:)`, which draws one
+    /// of the app's own assets when the system has none.
+    struct NamedSymbol: Equatable {
+        let name: String
+        let place: String
+        let systemOnly: Bool
+    }
+
+    static func namedSymbols(in sources: [(path: String, text: String)]) -> [NamedSymbol] {
+        let literal = #""([^"\\\n]+)""#
+        let systemOnly = try! NSRegularExpression(pattern: #"\b(?:systemImage|systemName|systemSymbolName):\s*"# + literal)
+        let either = try! NSRegularExpression(pattern: #"\b(?:symbol|icon|iconName|symbolName):\s*"# + literal)
+        let property = try! NSRegularExpression(
+            pattern: #"\b(?:var|func)\s+\w*(?:[Ii]con|[Ss]ymbol|systemImage)\w*\b[^{\n]*?(?::|->)\s*String\s*\{"#)
+        let quoted = try! NSRegularExpression(pattern: literal)
+        var found: [NamedSymbol] = []
+        for (path, text) in sources {
+            let ns = text as NSString
+            let all = NSRange(location: 0, length: ns.length)
+            func place(_ at: Int) -> String { "\(path):\(ns.substring(to: at).filter { $0 == "\n" }.count + 1)" }
+            for (regex, only) in [(systemOnly, true), (either, false)] {
+                for match in regex.matches(in: text, range: all) {
+                    found.append(NamedSymbol(name: ns.substring(with: match.range(at: 1)),
+                                             place: place(match.range.location), systemOnly: only))
+                }
+            }
+            for match in property.matches(in: text, range: all) {
+                // The property's body, to its closing brace.
+                var depth = 1, end = match.range.upperBound
+                while end < ns.length, depth > 0 {
+                    switch ns.character(at: end) {
+                    case 0x7B: depth += 1
+                    case 0x7D: depth -= 1
+                    default: break
+                    }
+                    end += 1
+                }
+                let body = ns.substring(with: NSRange(location: match.range.upperBound,
+                                                      length: end - match.range.upperBound))
+                for row in body.components(separatedBy: "\n") {
+                    let returned = afterCasePattern(row) as NSString
+                    for name in quoted.matches(in: returned as String, range: NSRange(location: 0, length: returned.length)) {
+                        found.append(NamedSymbol(name: returned.substring(with: name.range(at: 1)),
+                                                 place: place(match.range.location), systemOnly: false))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /// What a `case` returns, not what it matches: `row` past its pattern's colon, or whole.
+    static func afterCasePattern(_ row: String) -> String {
+        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("case ") || trimmed.hasPrefix("default:") else { return row }
+        var quoted = false
+        for index in trimmed.indices {
+            switch trimmed[index] {
+            case "\"": quoted.toggle()
+            case ":" where !quoted: return String(trimmed[trimmed.index(after: index)...])
+            default: break
+            }
+        }
+        return ""
+    }
+
+    /// The app's own symbols and images, which `Image(symbol:)` draws when the system has none.
+    static var ownImages: Set<String> {
+        let assets = root.appendingPathComponent("Verbinal/Assets.xcassets")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: assets.path)) ?? []
+        return Set(names.filter { $0.hasSuffix(".symbolset") || $0.hasSuffix(".imageset") }
+            .map { ($0 as NSString).deletingPathExtension })
+    }
+
+    /// The release each symbol came in, from Apple's list beside the symbols: per platform, by name.
+    static func symbolReleases() throws -> [String: [String: String]] {
+        let url = URL(fileURLWithPath: "/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/name_availability.plist")
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any]
+        let years = try XCTUnwrap(plist?["symbols"] as? [String: String])
+        let releases = try XCTUnwrap(plist?["year_to_release"] as? [String: [String: String]])
+        return years.compactMapValues { releases[$0] }
+    }
+
+    /// The least macOS and iOS the app runs on, from `project.yml`.
+    static func deploymentTargets() throws -> [String: String] {
+        let yml = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+        var targets: [String: String] = [:]
+        for platform in ["macOS", "iOS"] {
+            let regex = try NSRegularExpression(pattern: "\\n\\s+\(platform): \"([0-9.]+)\"")
+            let match = try XCTUnwrap(regex.firstMatch(in: yml, range: NSRange(yml.startIndex..., in: yml)))
+            targets[platform] = String(yml[Range(match.range(at: 1), in: yml)!])
+        }
+        return targets
+    }
+
+    static func isLater(_ version: String, than floor: String) -> Bool {
+        let a = version.split(separator: ".").compactMap { Int($0) }, b = floor.split(separator: ".").compactMap { Int($0) }
+        for i in 0..<max(a.count, b.count) where (i < a.count ? a[i] : 0) != (i < b.count ? b[i] : 0) {
+            return (i < a.count ? a[i] : 0) > (i < b.count ? b[i] : 0)
+        }
+        return false
+    }
+
+    /// The reading finds what is drawn, not what is matched: a name at `systemImage:`, and what an
+    /// icon property returns, never the file extensions its cases match (calibration).
+    func testTheSymbolReadingFindsWhatIsDrawn() {
+        let source = """
+            Label("Remove", systemImage: "no.such.symbol")
+            Row(icon: "robot")
+            var icon: String {
+                switch fileExtension {
+                case "fits", "fit": return "star.circle"
+                case .notebook: "doc.text"
+                default: return "doc"
+                }
+            }
+            """
+        let found = Self.namedSymbols(in: [("Probe.swift", source)])
+        XCTAssertEqual(found.map(\.name), ["no.such.symbol", "robot", "star.circle", "doc.text", "doc"])
+        XCTAssertEqual(found.map(\.systemOnly), [true, false, false, false, false])
+        XCTAssertNil(NSImage(systemSymbolName: "no.such.symbol", accessibilityDescription: nil), "a wrong name is caught")
+        XCTAssertTrue(Self.ownImages.contains("robot"), "the app's own are found")
+    }
+
+    /// Every symbol the code names is drawn, on every macOS and iOS the app runs on. A name the system
+    /// lacks draws nothing; SwiftUI only logs "No symbol named … found in system symbol set". Found
+    /// 2026-12-16 (P14): Research's Remove File…, the file browser's ask for a folder, About in Settings.
+    func testEverySymbolTheCodeNamesIsDrawn() throws {
+        let named = Self.namedSymbols(in: Self.sources(in: ["Verbinal"]))
+        XCTAssertGreaterThan(named.count, 150, "the reading finds the code's symbols")
+        let own = Self.ownImages
+        let missing = named.filter { symbol in
+            NSImage(systemSymbolName: symbol.name, accessibilityDescription: nil) == nil
+                && (symbol.systemOnly || !own.contains(symbol.name))
+        }
+        XCTAssertEqual(missing.map { "\($0.place): \($0.name)" }, [], "no such symbol: nothing is drawn")
+        let releases = try Self.symbolReleases(), floors = try Self.deploymentTargets()
+        var late: [String] = []
+        for symbol in named {
+            for (platform, floor) in floors.sorted(by: { $0.key < $1.key }) {
+                if let came = releases[symbol.name]?[platform], Self.isLater(came, than: floor) {
+                    late.append("\(symbol.place): \(symbol.name), \(platform) \(came)")
+                }
+            }
+        }
+        XCTAssertEqual(late, [], "came after the least macOS or iOS the app runs on: nothing is drawn there")
     }
 }

@@ -428,9 +428,11 @@ private struct AboutSettingsTab: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "telescope.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.tint)
+            // The app's own icon, as About shows it: the system has no telescope.
+            Image("VerbinalIcon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 64, height: 64)
             Text("Verbinal")
                 .font(.title2.bold())
             if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {

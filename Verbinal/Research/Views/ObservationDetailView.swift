@@ -205,7 +205,7 @@ struct ObservationDetailView: View {
                         Button {
                             removingFiles = true
                         } label: {
-                            Label("Remove Files…", systemImage: "doc.badge.minus")
+                            Label("Remove Files…", systemImage: "minus.circle")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -217,7 +217,7 @@ struct ObservationDetailView: View {
                         Button {
                             showRemoveFileConfirm = true
                         } label: {
-                            Label("Remove File…", systemImage: "doc.badge.minus")
+                            Label("Remove File…", systemImage: "minus.circle")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)

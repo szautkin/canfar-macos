@@ -54,7 +54,7 @@ struct FileBrowserPanel: View {
             // offer the powerbox grant instead of a raw permission error.
             if model.needsGrant {
                 VStack(spacing: 8) {
-                    Image(systemName: "lock.folder")
+                    Image(systemName: "lock")
                         .font(.title2)
                         .foregroundStyle(.secondary)
                     Text("Verbinal needs your permission to read this folder.")
