@@ -4,7 +4,7 @@
 the cadc or any other services returned a respopnse without polling?..." and "all events of the verbinal
 app, yes a plan please" (the person).
 
-**Status:** every tier built, on the branch `events`: 0 and 1 in 02769189, 2 to 4 in 1b71cdf2, 5 after.
+**Status:** every tier built, on the branch `events`: 0 and 1 in 02769189, 2 to 4 in 1b71cdf2, 5 in 9eb4968d.
 Left: [QA 96](./96-qa/README.md), the person's Claude Code with events on, live; and D7's measure in it.
 D1, the scope, is the person's word ("all events of the verbinal app").
 **Decided (2026-12-16):** "agree with all recommendations, start tier 0" (the person): D2–D10 (a), and the
@@ -425,7 +425,7 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
   assistant listens to, and can end it. `AGENTS.md`, `describe_app`, the manual's chapter 12 (English and
   French). A QA handout for the person's agents: Claude Code with events on, subscribing to
   `session.status_changed` and `request.finished` and reacting.
-  - **Built (2026-12-16).**
+  - **Built (2026-12-16), committed in 9eb4968d.**
     - The oracle first: tier 2's `EventsWireOracleTests` has a new step, the person stops one stream, and a
       case of it. Against a stop that did nothing, E2 (an event after it) and E6 (no word of why) failed;
       they pass after.
