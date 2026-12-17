@@ -78,6 +78,8 @@ struct AgentEventFeed {
         case .auth(.signedOut):
             return [Occurrence(name: "signin.changed", data: ["state": .string(AppEventCatalogue.SigninState.signedOut.rawValue)],
                                session: nil, at: Date())]
+        case .happening(let happening, let at, let cause):
+            return [Self.occurrence(happening, at: at, cause: cause)]
         case .opened, .callBegan, .callEnded, .closed, .note, .settled:
             return []
         }

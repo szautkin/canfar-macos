@@ -4,8 +4,8 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 //
-// Held by plan 95's oracle O5 (FramingOracleTests, ResilientBridgeTests) and plan 96's O6 (EventsOracleTests):
-// read docs/oracles.md before changing it.
+// Held by plan 95's oracle O5 (FramingOracleTests, ResilientBridgeTests) and plan 96's O6 (EventsOracleTests,
+// EventsBridgeOracleTests): read docs/oracles.md before changing it.
 
 import Foundation
 
@@ -22,7 +22,9 @@ import Foundation
 /// handshake to it, and the assistant is told its tool list changed when the
 /// app's is another than the one it had (plan 96 tier 0: the bridge holds the
 /// assistant's subscriptions); when the app quits mid-call, every request it
-/// was holding gets an answer.
+/// was holding gets an answer. Its streams of events it keeps across the
+/// app's restarts, and asks for again from where each had got to (tier 3). Its streams of events it keeps across the
+/// app's restarts, and asks for again from where each had got to (tier 3).
 ///
 /// It ends with its client (plan 52): when the client hangs up, when the
 /// app closes it, or when its owner calls `stop` — the client gone.
@@ -57,12 +59,17 @@ public actor ResilientBridge {
         /// closed, and a late connection replays the handshake — an attempt
         /// stuck in the file system must not leave the handshake unanswered.
         public var firstConnectGrace: Duration
+        /// The heartbeats a stream of events may ask for, and the one it gets unasked: the app's, which the
+        /// bridge keeps while the app is away (plan 96 tier 3).
+        public var eventHeartbeats: ClosedRange<Int>
+        public var eventHeartbeat: Int
 
         public init(serverName: String, serverVersion: String, notRunningMessage: String, instructions: String? = nil,
                     whyClosed: (@Sendable () -> String?)? = nil, identity: RelayIdentity? = nil,
                     reconnectInterval: Duration = .seconds(2), patientReconnectInterval: Duration = .seconds(30),
                     patience: Duration = .seconds(60), handshakeTimeout: Duration = .seconds(120),
-                    firstConnectGrace: Duration = .seconds(3)) {
+                    firstConnectGrace: Duration = .seconds(3), eventHeartbeats: ClosedRange<Int> = EventsWire.heartbeats,
+                    eventHeartbeat: Int = EventsWire.defaultHeartbeat) {
             self.whyClosed = whyClosed
             self.serverName = serverName
             self.serverVersion = serverVersion
@@ -74,6 +81,8 @@ public actor ResilientBridge {
             self.patience = patience
             self.handshakeTimeout = handshakeTimeout
             self.firstConnectGrace = firstConnectGrace
+            self.eventHeartbeats = eventHeartbeats
+            self.eventHeartbeat = eventHeartbeat
         }
     }
 
@@ -111,6 +120,10 @@ public actor ResilientBridge {
     /// Each connection tells the app, which tells the client when its list
     /// is another; nil until the client has had one.
     private var toolsSeen: String?
+    /// The client's streams of events, kept across the app's restarts (plan 96 tier 3).
+    private var streams: HeldStreams
+    /// Each stream's heartbeats while the app is away.
+    private let beats = StreamBeats()
 
     public init(client: any MCPTransport,
                 connect: @escaping @Sendable () async -> (any MCPTransport)?,
@@ -122,6 +135,7 @@ public actor ResilientBridge {
         self.manifest = manifest
         self.configuration = configuration
         self.log = log
+        streams = HeldStreams(heartbeats: configuration.eventHeartbeats, heartbeat: configuration.eventHeartbeat)
     }
 
     /// Relays until the assistant hangs up, or the relay is stopped.
@@ -162,6 +176,8 @@ public actor ResilientBridge {
         await answerPending { _ in reason }
         // Each subscription ends with its answer, so the client knows it ended on purpose.
         for frame in listeners.closeAll() { await sendToClient(frame) }
+        beats.stopAll()
+        for frame in streams.endAll(because: reason) { await sendToClient(frame) }
         if let app {
             self.app = nil
             generation += 1
@@ -199,9 +215,17 @@ public actor ResilientBridge {
             await listen(request)
             return
         }
-        if let request, !isRequest, request.method == ListSubscriptions.cancelled,
-           let id = ListSubscriptions.cancelledRequest(request.params), listeners.cancel(id) {
+        if let request, isRequest, request.method == EventsWire.stream {
+            await openStream(request, frame)
             return
+        }
+        if let request, !isRequest, request.method == ListSubscriptions.cancelled,
+           let id = ListSubscriptions.cancelledRequest(request.params) {
+            if listeners.cancel(id) { return }
+            // A request cancelled is never answered: not by the app, nor by the bridge when the app goes.
+            pending[id] = nil
+            // A stream is forgotten; its beat, finding it gone, ends. The app, when there, is told.
+            streams.cancel(id)
         }
         if let app {
             // Recorded before sending: the answer can arrive while `send` awaits.
@@ -235,8 +259,17 @@ public actor ResilientBridge {
         let modern = declared != nil
         switch request.method {
         case "server/discover":
-            await reply(request.id, DiscoverResult(capabilities: ServerCapabilities(tools: .init(listChanged: true)),
-                                                   instructions: handshake), modern: true, isList: true)
+            await reply(request.id, DiscoverResult(capabilities: ServerCapabilities(
+                tools: .init(listChanged: true), extensions: [EventsWire.extensionID: .object([:])]),
+                                                   instructions: handshake), modern: true)
+        case EventsWire.list:
+            // The events Verbinal listed last, as the tools: the bridge's own two are among them.
+            if let events = manifest.loadEvents() {
+                await reply(request.id, JSONValue.object(["resultType": .string("complete"), "events": events]))
+            } else {
+                await send(.failure(id: request.id, error: JSONRPCErrorPayload(
+                    code: JSONRPCErrorCode.serviceUnavailable, message: message)))
+            }
         case "initialize":
             let version = request.params
                 .flatMap { try? JSONDecoder().decode(InitializeParams.self, from: $0) }?
@@ -281,6 +314,11 @@ public actor ResilientBridge {
             await toolsChanged()
             return
         }
+        // A held stream's frame: kept track of, and passed on as the stream needs (plan 96 tier 3).
+        if let object, let frames = streams.fromApp(object, frame) {
+            for frame in frames { await sendToClient(frame) }
+            return
+        }
         let isResponse = object != nil && object?["method"] == nil
         if isResponse, let response = try? JSONDecoder().decode(JSONRPCResponse.self, from: frame) {
             if let handshake, handshake.id == response.id {
@@ -288,10 +326,20 @@ public actor ResilientBridge {
                 handshake.waiter.resume(returning: response)
                 return
             }
-            if pending.removeValue(forKey: response.id) == "tools/list", let result = response.result,
-               let list = try? JSONDecoder().decode(ListToolsResult.self, from: result) {
-                manifest.save(list.tools)
-                toolsSeen = ToolsFingerprint.of(list.tools)
+            switch pending.removeValue(forKey: response.id) {
+            case "tools/list"?:
+                if let result = response.result, let list = try? JSONDecoder().decode(ListToolsResult.self, from: result) {
+                    manifest.save(list.tools)
+                    toolsSeen = ToolsFingerprint.of(list.tools)
+                }
+            case EventsWire.list?:
+                if let result = response.result,
+                   case .object(let answer)? = try? JSONDecoder().decode(JSONValue.self, from: result),
+                   let events = answer["events"] {
+                    manifest.saveEvents(events)
+                }
+            default:
+                break
             }
         }
         do { try await client.send(frame) } catch { log("client send failed: \(error)") }
@@ -304,6 +352,9 @@ public actor ResilientBridge {
         abandonHandshake()
         let closed = configuration.closedMessage
         await answerPending { method in "Verbinal closed before answering \(method). \(closed)" }
+        // The streams stay: told the bridge lost Verbinal, as each asked, and beating until it is back.
+        for frame in streams.appClosed() { await sendToClient(frame) }
+        for (id, every) in streams.beating { startBeating(id, every: every) }
         startReconnecting()
     }
 
@@ -351,6 +402,11 @@ public actor ResilientBridge {
         app = link
         awaySince = nil
         log("attached to the app")
+        // Each stream asked for again, from where it had got to; the app answers with its `active`.
+        beats.stopAll()
+        for request in streams.resubscriptions() {
+            do { try await link.send(request) } catch { log("app send failed: \(error)") }
+        }
         // Whether the client's tool list is the app's, the app decides from the introduction: it says
         // so when it is another (plan 96 tier 0).
         return true
@@ -461,6 +517,35 @@ public actor ResilientBridge {
 
     private func sendToClient(_ frame: Data) async {
         do { try await client.send(frame) } catch { log("client send failed: \(error)") }
+    }
+
+    // MARK: - Streams of events (plan 96 tier 3)
+
+    /// A client's `events/stream`: passed on to the app, which serves it, or, the app away, confirmed here
+    /// and asked of the app when it is back. An id is one stream's while it is open.
+    private func openStream(_ request: JSONRPCRequest, _ frame: Data) async {
+        if let refused = streams.refusal(request) { return await sendToClient(refused) }
+        guard let app else {
+            await sendToClient(streams.openedWhileAway(request))
+            if let every = streams.beating.first(where: { $0.id == request.id })?.every { startBeating(request.id, every: every) }
+            return
+        }
+        streams.relayed(request)
+        do { try await app.send(frame) } catch {
+            log("app send failed: \(error)")
+            await appClosed(generation: generation)
+        }
+    }
+
+    private func startBeating(_ id: JSONRPCID, every milliseconds: Int) {
+        beats.start(id, every: milliseconds) { [weak self] in await self?.beat(id) ?? false }
+    }
+
+    /// A heartbeat of the bridge's own while the app is away: false once there is none to send.
+    private func beat(_ id: JSONRPCID) async -> Bool {
+        guard app == nil, let frame = streams.heartbeat(id) else { return false }
+        await sendToClient(frame)
+        return true
     }
 
     // MARK: - Subscriptions (plan 96 tier 0)

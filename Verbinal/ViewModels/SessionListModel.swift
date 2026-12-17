@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import VerbinalKit
 
 @Observable
 @MainActor
@@ -29,9 +30,14 @@ final class SessionListModel: CadencedPoller, PhaseOwner {
     /// Fires when sessions are refreshed (for updating session counters).
     var onSessionsRefreshed: (() -> Void)?
 
-    init(sessionService: SessionService, tasks: TaskRegistry = .shared) {
+    /// Where a status's move is told, for assistants (plan 96 tier 4).
+    private let happenings: Observers<AppHappening>
+
+    init(sessionService: SessionService, tasks: TaskRegistry = .shared,
+         happenings: Observers<AppHappening> = AppHappenings.shared) {
         self.actions = SessionActions(service: sessionService, tasks: tasks)
         self.sessionService = sessionService
+        self.happenings = happenings
     }
 
     func loadSessions() async {
@@ -40,14 +46,19 @@ final class SessionListModel: CadencedPoller, PhaseOwner {
             let transitions = StatusTransitions(
                 previous: previousStatuses,
                 current: Dictionary(fetched.map { ($0.id, $0.status) }, uniquingKeysWith: { _, last in last }))
+            // Each move, for assistants: what was listed before names a session gone (plan 96 tier 4).
+            let types = Dictionary((sessions + fetched).map { ($0.id, $0.sessionType) }, uniquingKeysWith: { _, last in last })
+            for move in transitions.moves {
+                happenings.notify(.sessionStatus(session: move.id, type: types[move.id] ?? "", from: move.from, to: move.to))
+            }
             for session in transitions.newlySettled(
                 fetched, id: \.id,
                 wasInFlight: { $0.lowercased() == "pending" },
                 isSettled: { $0.isRunning || $0.isFailed }) {
                 if session.isRunning {
-                    NotificationService.sendSessionReady(sessionName: session.sessionName, image: session.containerImage)
+                    NotificationService.sendSessionReady(id: session.id, sessionName: session.sessionName, image: session.containerImage)
                 } else {
-                    NotificationService.sendSessionFailed(sessionName: session.sessionName, image: session.containerImage)
+                    NotificationService.sendSessionFailed(id: session.id, sessionName: session.sessionName, image: session.containerImage)
                 }
             }
             previousStatuses = transitions.current

@@ -40,6 +40,7 @@ final class StorageSyncModel {
         didSet {
             ResultDestination.shared.keeping = keeps("results")
             showPausedFromBefore()
+            tellConflicts(since: oldValue)
         }
     }
     /// The kind syncing now, and how far it has got, as the sync says it.
@@ -57,8 +58,22 @@ final class StorageSyncModel {
     /// lines. Settings ▸ Storage and list_storage_kinds say it all the same.
     static let showFrom = 5
 
-    init(tasks: TaskRegistry = .shared) {
+    init(tasks: TaskRegistry = .shared, happenings: Observers<AppHappening> = AppHappenings.shared) {
         self.tasks = tasks
+        self.happenings = happenings
+    }
+    /// Where a round's end and new conflicts are told, for assistants (plan 96 tier 4).
+    private let happenings: Observers<AppHappening>
+
+    /// Conflicts that began waiting since the status before, by collection. Those already waiting when
+    /// the sync is first read are not new.
+    private func tellConflicts(since before: StorageSync.Status?) {
+        guard let before else { return }
+        let was = Set(before.conflicts.map(\.id))
+        for (collection, waiting) in Dictionary(grouping: status?.conflicts ?? [], by: \.kind).sorted(by: { $0.key < $1.key }) {
+            let new = waiting.filter { !was.contains($0.id) }.count
+            if new > 0 { happenings.notify(.syncConflicts(collection: collection, new: new, waiting: waiting.count)) }
+        }
     }
     /// Why the last change of the person's failed.
     private(set) var problem: String?
@@ -265,6 +280,8 @@ final class StorageSyncModel {
             slow?.cancel()
             slow = nil
             guard !paused else { return }
+            happenings.notify(.syncFinished(imported: imported, sent: sent, failed: failure != nil, found: found,
+                                            toChoose: toChoose))
             if let failure {
                 // On the bar whatever it moved, with Retry and the next try
                 // (plan 44 E1, E2): it was told only in Settings.

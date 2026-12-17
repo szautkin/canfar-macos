@@ -26,6 +26,11 @@ public struct EventOccurrence: Sendable, Equatable {
         self.data = data
         self.session = session
     }
+
+    /// When it happened, as the extension writes it: ISO 8601, to the millisecond.
+    public var timestampText: String { timestamp.formatted(Self.written) }
+
+    private static let written = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 }
 
 /// One read of the stream (the Events extension's poll answer).
@@ -33,6 +38,8 @@ public struct EventPage: Sendable, Equatable {
     public let events: [EventOccurrence]
     /// Where the next read starts: after the last event this one looked at.
     public let cursor: String
+    /// Where this read started: the cursor it was given, or, past a gap, the first position kept.
+    public let start: String
     /// Events may have been skipped: the cursor was from another launch of Verbinal, or older than
     /// what the stream keeps. Reading on from the new cursor is safe.
     public let truncated: Bool
@@ -52,9 +59,11 @@ public actor AgentEventStream {
     private var next: UInt64 = 1
     private var waiters: [UUID: Waiter] = [:]
 
+    /// A reader waiting for its first match, woken with the position up to which nothing it asks for
+    /// came: the event that woke it is next.
     private struct Waiter {
         let matches: @Sendable (EventOccurrence) -> Bool
-        let wake: CheckedContinuation<Void, Never>
+        let wake: CheckedContinuation<UInt64, Never>
     }
 
     /// It keeps the newest `capacity` events, and at least one.
@@ -87,13 +96,15 @@ public actor AgentEventStream {
         if buffer.count > capacity { buffer.removeFirst() }
         for (id, waiter) in waiters where waiter.matches(occurrence) {
             waiters[id] = nil
-            waiter.wake.resume()
+            waiter.wake.resume(returning: occurrence.token - 1)
         }
         return occurrence.token
     }
 
     /// The events after `cursor` that match, at most `limit`. No cursor reads from the oldest event kept.
-    public func read(after cursor: String?, limit: Int, matching: (EventOccurrence) -> Bool) -> EventPage {
+    /// One that matches but is older than `floor` is skipped, and the page says so (`truncated`).
+    public func read(after cursor: String?, limit: Int, notBefore floor: Date? = nil,
+                     matching: (EventOccurrence) -> Bool) -> EventPage {
         let oldest = (buffer.first?.token ?? next) - 1
         var start = oldest
         var truncated = false
@@ -110,43 +121,50 @@ public actor AgentEventStream {
         var hasMore = false
         for occurrence in buffer where occurrence.token > start {
             if matching(occurrence) {
-                if events.count == max(1, limit) {
+                if let floor, occurrence.timestamp < floor {
+                    truncated = true
+                } else if events.count == max(1, limit) {
                     hasMore = true
                     break
+                } else {
+                    events.append(occurrence)
                 }
-                events.append(occurrence)
             }
             last = occurrence.token
         }
-        return EventPage(events: events, cursor: self.cursor(at: last), truncated: truncated, hasMore: hasMore)
+        return EventPage(events: events, cursor: self.cursor(at: last), start: self.cursor(at: start),
+                         truncated: truncated, hasMore: hasMore)
     }
 
-    /// As `read`; when nothing matches yet, waits up to `seconds` for an event that does.
-    public func read(after cursor: String?, limit: Int, waiting seconds: Double,
+    /// As `read`; when nothing matches yet, waits up to `seconds` for an event that does. What came
+    /// while it waited that it does not ask for is no gap: it reads on from the event that woke it, or,
+    /// its time up, from the newest.
+    public func read(after cursor: String?, limit: Int, waiting seconds: Double, notBefore floor: Date? = nil,
                      matching: @escaping @Sendable (EventOccurrence) -> Bool) async -> EventPage {
-        let first = read(after: cursor, limit: limit, matching: matching)
+        let first = read(after: cursor, limit: limit, notBefore: floor, matching: matching)
         guard first.events.isEmpty, seconds > 0 else { return first }
         let id = UUID()
         let deadline = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             await self?.wake(id)
         }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (wake: CheckedContinuation<Void, Never>) in
-                if Task.isCancelled { return wake.resume() }
+        let quiet = await withTaskCancellationHandler {
+            await withCheckedContinuation { (wake: CheckedContinuation<UInt64, Never>) in
+                if Task.isCancelled { return wake.resume(returning: head) }
                 waiters[id] = Waiter(matches: matching, wake: wake)
             }
         } onCancel: {
             Task { await self.wake(id) }
         }
         deadline.cancel()
-        let then = read(after: first.cursor, limit: limit, matching: matching)
-        return EventPage(events: then.events, cursor: then.cursor, truncated: first.truncated || then.truncated,
-                         hasMore: then.hasMore)
+        let then = read(after: self.cursor(at: quiet), limit: limit, notBefore: floor, matching: matching)
+        return EventPage(events: then.events, cursor: then.cursor, start: first.start,
+                         truncated: first.truncated || then.truncated, hasMore: then.hasMore)
     }
 
+    /// The wait is over, with nothing it asks for come: up to the newest event.
     private func wake(_ id: UUID) {
-        waiters.removeValue(forKey: id)?.wake.resume()
+        waiters.removeValue(forKey: id)?.wake.resume(returning: head)
     }
 
     /// The token in a cursor of this launch; nil for another launch's, or no cursor.

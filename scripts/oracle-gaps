@@ -42,6 +42,9 @@ Run from anywhere:
   python3 scripts/oracle-gaps o6                   # plan 96: the tool list's subscriptions, a kit oracle
   python3 scripts/oracle-gaps o6s                  # plan 96 tier 1: the event stream and its catalogue, a kit oracle
   python3 scripts/oracle-gaps o6e                  # plan 96 tier 1: the app's events, as list_events tells them
+  python3 scripts/oracle-gaps o6w                  # plan 96 tier 2: the Events extension over MCP, a kit oracle
+  python3 scripts/oracle-gaps o6b                  # plan 96 tier 3: streams through the bridge, across restarts, a kit oracle
+  python3 scripts/oracle-gaps o6a                  # plan 96 tier 4: the app's other sources, and E4's notifications
 
 It writes summary.md and results.json, and one diff a mutant, in --out.
 """
@@ -282,7 +285,95 @@ ORACLES = {
             ],
         },
         'reports': [],
-        'tests': ['EventsStreamOracleTests', 'AgentEventStreamTests'],
+        # The stream's age floor (maxAgeMs) is the extension's: tier 2's oracle holds it.
+        'tests': ['EventsStreamOracleTests', 'AgentEventStreamTests', 'EventsWireOracleTests', 'EventsWireTests'],
+    },
+    'o6w': {
+        'law': 'Plan 96 O6: E1, E2, E6 (tier 2: the Events extension over MCP)',
+        'kit': True,
+        'owns': [
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift',
+            'shared/VerbinalKit/Sources/MCPCore/EventsWire.swift',
+            ('shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift', [
+                (r'self\.events = services\.eventStream', r'^    \}'),
+                (r'await events\?\.serve\(transport\)', r'logger\.info\("connection opened"\)'),
+                (r'await events\?\.close\(\)', r'let stopping'),
+                (r'if let id, let events, await events\.cancel', r'cancel\(object'),
+                # The tool list's subscriptions end with the streams; they are tier 0's (o6t).
+                (r'await events\?\.endAll\(because: reason\)', r'// MARK: - Dispatch'),
+                (r'extensions: events == nil', r'instructions: identity\.instructions'),
+                (r'case EventsWire\.list where', r'default:'),
+                (r'// MARK: - events \(plan 96 tier 2\)', r'// MARK: - initialize'),
+            ]),
+        ],
+        'except': {
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift': [
+                # Equivalent: a stream no longer open was cancelled, so it sends nothing more, and its next
+                # read, which a cancelled task does not wait in, ends it.
+                (r'guard open\[id\] != nil else \{ return false \}', r'try\? await transport\?\.send\(frame\)'),
+                # Equivalent: a stream's cancel that goes on to the calls finds none, since an id is one request's.
+                (r'^        return true$', r'^    \}'),
+                # Log only.
+                (r'logger\.info\("a stream of events ended', r'try\? await transport\?\.send\(EventsWire\.terminated'),
+                # Memory only: the connection is gone and its streams are cancelled; the table goes with it.
+                (r'open\.removeAll\(\)', r'^    \}'),
+            ],
+        },
+        'reports': [],
+        'tests': ['EventsWireOracleTests', 'EventsWireTests'],
+    },
+    'o6b': {
+        'law': 'Plan 96 O6: E1, E3, E6 (tier 3: streams of events through the bridge, across Verbinal\'s restarts)',
+        'kit': True,
+        'owns': [
+            'shared/VerbinalKit/Sources/MCPCore/HeldStreams.swift',
+            ('shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift', [
+                (r'beats\.stopAll\(\)', r'if let app \{'),
+                (r'if let request, isRequest, request\.method == EventsWire\.stream', r'if let app \{'),
+                (r'extensions: \[EventsWire\.extensionID', r'case "initialize":'),
+                (r'// A held stream.s frame', r'let isResponse = object'),
+                (r'case EventsWire\.list\?:', r'default:'),
+                (r'// The streams stay', r'startReconnecting\(\)'),
+                (r'// Each stream asked for again', r'return true'),
+                (r'// MARK: - Streams of events \(plan 96 tier 3\)', r'// MARK: - Subscriptions \(plan 96 tier 0\)'),
+            ]),
+            ('shared/VerbinalKit/Sources/MCPCore/ToolManifestCache.swift', [(r'/// The app.s events, as its', None)]),
+            ('shared/VerbinalKit/Sources/MCPCore/EventsWire.swift', [
+                (r'public static func terminated\(_ id', r'/// The stream.s answer'),
+            ]),
+            ('shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift', [
+                (r'"delivery": \.array\(\(type\.kept', r'"inputSchema"'),
+                (r'// What only the bridge tells is pushed', r'let page: EventPage'),
+            ]),
+            ('shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventCatalogue.swift', [
+                (r'case \.notKept\(let name\)', r'^        \}'),
+                (r'/// The kept types `names` name', r'/// What a reader reading'),
+            ]),
+        ],
+        'except': {
+            # Equivalent: Verbinal confirms a stream once; only asking it again sets `resuming`, and the
+            # bridge losing Verbinal clears it before that. The first such line is `active`'s.
+            'shared/VerbinalKit/Sources/MCPCore/HeldStreams.swift': [
+                (r'^            stream\.resuming = false$', r'stream\.heartbeatMs = params'),
+                # A timestamp's precision: ISO 8601 either way.
+                (r'"timestamp": \.string\(Date\(\)\.formatted', r'"data": \.object'),
+            ],
+            'shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift': [
+                # Stopping, the streams are answered and forgotten first: a beat finds none, and ends.
+                (r'^        beats\.stopAll\(\)$', r'for frame in streams\.endAll'),
+                # Back: a timer left beats nothing while Verbinal is there, and when it goes again each
+                # stream's new timer replaces its old one (`StreamBeats.start`).
+                (r'// Each stream asked for again, from where it had got to', r'for request in streams\.resubscriptions'),
+                # The link's reader finds it closed too, and does the same; and a log line.
+                (r'do \{ try await app\.send\(frame\) \} catch \{', r'^    \}$'),
+                # Timers only: a beat that sends nothing more, or whose bridge is gone, ends at its next
+                # tick or at the next return or stop; until then it sends nothing.
+                (r'beats\.start\(id, every: milliseconds\)', r'^    \}$'),
+                (r'guard app == nil, let frame = streams\.heartbeat\(id\) else', r'await sendToClient\(frame\)'),
+            ],
+        },
+        'reports': [],
+        'tests': ['EventsBridgeOracleTests', 'BridgeStreamsTests', 'EventsWireTests'],
     },
     'o6e': {
         'law': 'Plan 96 O6: E2, E5 (tier 1: the app\'s events, as list_events tells them)',
@@ -307,6 +398,35 @@ ORACLES = {
         },
         'reports': [],
         'tests': ['VerbinalTests/AppEventsOracleTests', 'VerbinalTests/ListEventsToolTests'],
+    },
+    'o6a': {
+        'law': 'Plan 96 O6: E2, E4, E5 (tier 4: the app\'s other sources, and every notification\'s event)',
+        'owns': [
+            'Verbinal/Helpers/AppHappening.swift',
+            'Verbinal/AgentSession/Services/AgentEventFeed+Happenings.swift',
+            'Verbinal/AgentSession/Services/AppSurface.swift',
+            ('Verbinal/ViewModels/SessionListModel.swift', [(r'// Each move, for assistants', r'for session in transitions')]),
+            ('Verbinal/ViewModels/HeadlessMonitorModel.swift', [
+                (r'for move in transitions\.moves', r'announce\(transitions'),
+                (r'let completed = settled\.filter', r'NotificationService\.sendJobsEnded'),
+            ]),
+            # Each notification's telling line; not the test host's guard, which no test can see.
+            ('Verbinal/Helpers/NotificationService.swift', [
+                (r'sent\.notify\(\.%s' % notice, r'.') for notice in
+                ('jobCompleted', 'jobFailed', 'jobsEnded', 'sessionReady', 'sessionFailed', 'exportCompleted')]),
+            ('Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift', [(r'private func tellState\(\)', r'^    \}')]),
+            ('Verbinal/RemoteCompute/Services/ComputeRunStore.swift', [(r'let ended = ', r'^    \}')]),
+            ('Verbinal/StorageSync/Services/StorageSyncModel.swift', [
+                (r'private func tellConflicts', r'^    \}'),
+                (r'happenings\.notify\(\.syncFinished', r'toChoose: toChoose\)\)'),
+            ]),
+            ('Verbinal/Search/ViewModels/SearchFormModel.swift', [(r'private func told\(_ outcome', r'^    \}')]),
+            ('Verbinal/Export/ExportService.swift', [(r'happenings\.notify\(\.exportFinished', r'.')]),
+            ('Verbinal/AgentSession/Services/SessionApprovals.swift', [(r'func endingSoon\(\)', r'^    \}')]),
+        ],
+        'reports': [],
+        'tests': ['VerbinalTests/AppSourcesOracleTests', 'VerbinalTests/AppSourcesTests',
+                  'VerbinalTests/AgentEventsGuardrailTests', 'VerbinalTests/SessionApprovalTests'],
     },
     # Plan 95 U4: what it owns is data — the sections' hand tags, their
     # tools' areas, and the areas' places — so its mutants are of data.

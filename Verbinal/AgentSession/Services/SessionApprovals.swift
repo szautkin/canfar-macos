@@ -267,6 +267,30 @@ final class SessionApprovals {
         waiting.removeValue(forKey: session)?.resume(returning: decision)
     }
 
+    // MARK: - An idle end coming (plan 96 tier 4)
+
+    /// How long before its idle end a session is told it is coming: five minutes, a third of the
+    /// shortest idle time.
+    static let endingWarning: TimeInterval = 300
+
+    /// Each session's last call when it was last told: once a quiet stretch.
+    @ObservationIgnored private var warned: [UUID: Date] = [:]
+
+    /// The allowed sessions whose idle end is at most `endingWarning` away, with the seconds left: each
+    /// once a quiet stretch, as a call starts another.
+    func endingSoon() -> [(session: UUID, secondsLeft: Int)] {
+        let time = now()
+        var soon: [(session: UUID, secondsLeft: Int)] = []
+        for session in allowedSessions.sorted(by: { $0.uuidString < $1.uuidString }) {
+            guard let entry = kept[session], entry.approval != nil, warned[session] != entry.lastUsed else { continue }
+            let left = entry.lastUsed.addingTimeInterval(TimeInterval(idleMinutes * 60)).timeIntervalSince(time)
+            guard left > 0, left <= Self.endingWarning else { continue }
+            warned[session] = entry.lastUsed
+            soon.append((session, Int(left.rounded(.up))))
+        }
+        return soon
+    }
+
     // MARK: - Ending
 
     /// Ends an allowed session: its next call is refused, saying why, and
@@ -360,6 +384,10 @@ struct SessionApprovalGate: AgentSessionGate, AgentSessionContinuity {
 
     func isOpen(_ session: UUID) async -> Bool {
         await approvals.use(session)
+    }
+
+    func isAllowed(_ session: UUID) async -> Bool {
+        await approvals.approval(for: session) != nil
     }
 
     func endedBecause(_ session: UUID) async -> String? {

@@ -85,11 +85,19 @@ public struct EventType: Sendable {
     public let description: String
     public let arguments: [EventArgument]
     public let fields: [EventField]
+    /// Kept in the app's stream, to poll or read with `list_events`; false for what only the bridge
+    /// tells, on a stream (plan 96 tier 3).
+    public let kept: Bool
+    /// Told only to the session it is about, whatever the reader asks: its own idle end (plan 96 tier 4).
+    public let ownOnly: Bool
 
-    public init(_ name: String, _ description: String, arguments: [EventArgument] = [], fields: [EventField]) {
+    public init(_ name: String, _ description: String, arguments: [EventArgument] = [], kept: Bool = true,
+                ownOnly: Bool = false, fields: [EventField]) {
         self.name = name
         self.description = description
         self.arguments = arguments
+        self.kept = kept
+        self.ownOnly = ownOnly
         self.fields = fields
     }
 
@@ -136,6 +144,7 @@ public struct EventType: Sendable {
 
     /// Whether `occurrence`, of this type, matches the arguments `given` by a reader, `session`.
     func matches(_ occurrence: EventOccurrence, _ given: [String: JSONValue], session: UUID?) -> Bool {
+        if ownOnly, session == nil || occurrence.session != session { return false }
         for argument in arguments {
             switch argument.test {
             case .equals(let field):
@@ -158,6 +167,7 @@ public enum EventReadError: Error, Equatable, CustomStringConvertible {
     case unknownEvent(String, known: [String])
     case unknownArgument(String)
     case notAValue(argument: String, expected: String)
+    case notKept(String)
 
     public var description: String {
         switch self {
@@ -167,6 +177,9 @@ public enum EventReadError: Error, Equatable, CustomStringConvertible {
             "None of the events named takes the argument \(name)."
         case .notAValue(let argument, let expected):
             "The argument \(argument) takes \(expected)."
+        case .notKept(let name):
+            "\(name) is told only on a stream, by Verbinal's MCP server (events/stream), and kept nowhere: "
+                + "Verbinal cannot tell that it has quit."
         }
     }
 }
@@ -179,14 +192,29 @@ public struct EventCatalogue: Sendable {
         self.types = types
     }
 
-    /// The types `names` name — exact names, or a family as `request.*` — and every type for none.
+    /// What only the bridge (`Verbinal mcp`) can tell (plan 96 tier 3): pushed on a stream, kept nowhere.
+    public static let bridge: [EventType] = [
+        EventType(EventsWire.closedEvent,
+                  "Your bridge to Verbinal (Verbinal mcp) lost it: Verbinal quit, or cannot be reached. Your streams "
+                      + "stay open, with heartbeats, until it is back.",
+                  kept: false, fields: []),
+        EventType(EventsWire.backEvent,
+                  "Verbinal is back. Each of your streams goes on with a new active first: truncated when what came "
+                      + "while Verbinal was away, or as it quit, may be missing.",
+                  kept: false, fields: []),
+    ]
+
+    /// The kept types `names` name — exact names, or a family as `request.*` — and every kept type for none.
     public func select(_ names: [String]?) throws -> [EventType] {
-        guard let names, !names.isEmpty else { return types }
+        let readable = types.filter(\.kept)
+        guard let names, !names.isEmpty else { return readable }
         var chosen: [EventType] = []
         for name in names {
             let found = name.hasSuffix(".*") ? types.filter { $0.family == String(name.dropLast(2)) } : types.filter { $0.name == name }
-            guard !found.isEmpty else { throw EventReadError.unknownEvent(name, known: types.map(\.name)) }
-            for type in found where !chosen.contains(where: { $0.name == type.name }) { chosen.append(type) }
+            guard !found.isEmpty else { throw EventReadError.unknownEvent(name, known: readable.map(\.name)) }
+            let kept = found.filter(\.kept)
+            guard !kept.isEmpty else { throw EventReadError.notKept(name) }
+            for type in kept where !chosen.contains(where: { $0.name == type.name }) { chosen.append(type) }
         }
         return chosen
     }

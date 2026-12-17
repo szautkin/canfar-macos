@@ -96,6 +96,8 @@ public actor MCPBridgeService {
     private var cancelledRequests: Set<JSONRPCID> = []
     /// The tool list as the assistant knows it, told when it changes (plan 96 tier 0).
     private let toolList: ToolListNotices
+    /// The app's events over MCP (plan 96 tier 2); nil offers none.
+    private let events: EventSubscriptions?
     /// Cap on concurrent `tools/call` handling per connection. Beyond
     /// this, frames fall back to inline (serial) handling — natural
     /// backpressure instead of unbounded task growth.
@@ -119,11 +121,17 @@ public actor MCPBridgeService {
         self.aiGuide = aiGuide
         self.toolRule = toolRule
         self.toolList = ToolListNotices { await PublishedManifest.tools(router: router, aiGuide: aiGuide, rule: toolRule) }
+        self.events = services.eventStream.flatMap { stream in
+            services.eventCatalogue.map {
+                EventSubscriptions(catalogue: $0, stream: stream, gate: services.gate, timing: services.eventTiming)
+            }
+        }
     }
 
     /// Drive the connection. Returns when the transport closes.
     public func serve(on transport: any MCPTransport) async {
         await toolList.serve(transport)
+        await events?.serve(transport)
         logger.info("connection opened")
         defer { logger.info("connection closed") }
         do {
@@ -134,6 +142,7 @@ public actor MCPBridgeService {
         } catch {
             logger.notice("transport ended: \(String(describing: error), privacy: .public)")
         }
+        await events?.close()
         let stopping = cancelInFlightCalls()
         _ = await withHardDeadline(seconds: Self.closingGrace, cancelsWork: false, onDeadline: {}) {
             for call in stopping { await call.value }
@@ -154,7 +163,9 @@ public actor MCPBridgeService {
         let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any]
         let method = object?["method"] as? String
         if method == ListSubscriptions.cancelled {
-            if let id = ListSubscriptions.cancelledRequest(in: object?["params"]), await toolList.cancel(id) { return }
+            let id = ListSubscriptions.cancelledRequest(in: object?["params"])
+            if let id, await toolList.cancel(id) { return }
+            if let id, let events, await events.cancel(id) { return }
             cancel(object?["params"] as? [String: Any])
             return
         }
@@ -217,8 +228,18 @@ public actor MCPBridgeService {
     public func toolsMayHaveChanged() async { await toolList.mayHaveChanged() }
 
     /// Ends this connection's own subscriptions, each with its answer: the
-    /// person is closing it. A relay ends its client's itself.
-    public func endSubscriptions() async { await toolList.end() }
+    /// person is closing it. A relay ends its client's itself; its streams of
+    /// events are the app's, and end here, saying why (plan 96 E6).
+    public func endSubscriptions(because reason: String = "The person closed your connection in Verbinal.") async {
+        await toolList.end()
+        await events?.endAll(because: reason)
+    }
+
+    /// This connection's session ended: its streams of events end, saying why.
+    public func sessionEnded() async {
+        let why = await services.gate?.endedBecause(session).map { ToolFailureReason.sessionEnded(why: $0) }
+        await events?.endAll(because: (why ?? .sessionRequired).description)
+    }
 
     // MARK: - Dispatch
 
@@ -276,7 +297,8 @@ public actor MCPBridgeService {
         switch request.method {
         case "server/discover":
             response = MCPReply.success(id: request.id, body: DiscoverResult(
-                capabilities: ServerCapabilities(tools: .init(listChanged: true)),
+                capabilities: ServerCapabilities(tools: .init(listChanged: true),
+                                                 extensions: events == nil ? nil : [EventsWire.extensionID: .object([:])]),
                 instructions: identity.instructions))
         case "initialize":
             response = await handleInitialize(request)
@@ -294,6 +316,9 @@ public actor MCPBridgeService {
             response = MCPReply.success(id: request.id, body: EmptyObject())
         case "ping":
             response = MCPReply.success(id: request.id, body: EmptyObject())
+        case EventsWire.list where events != nil, EventsWire.poll where events != nil, EventsWire.stream where events != nil:
+            guard let answer = await handleEvents(request) else { return }
+            response = answer
         default:
             logger.notice("method not found: \(request.method, privacy: .public)")
             response = .failure(
@@ -350,6 +375,19 @@ public actor MCPBridgeService {
             session = await continuity.session(forRelay: relay, fresh: session)
         }
         await services.recorder?.opened(session, client: client, relay: relayIdentity)
+    }
+
+    // MARK: - events (plan 96 tier 2)
+
+    /// An `events/*` request's answer; nil for a stream that opened, answered at its end.
+    private func handleEvents(_ request: JSONRPCRequest) async -> JSONRPCResponse? {
+        guard initialized else { return notInitialized(id: request.id) }
+        guard let events else { return nil }
+        switch request.method {
+        case EventsWire.list: return await events.list(request.id)
+        case EventsWire.poll: return await events.poll(request, session: session)
+        default: return await events.stream(request, session: session)
+        }
     }
 
     // MARK: - initialize

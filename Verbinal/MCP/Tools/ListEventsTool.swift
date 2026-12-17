@@ -83,7 +83,8 @@ struct ListEventsTool: AITool {
         }
         let catalogue = AppEventCatalogue.catalogue
         if args.describe == true {
-            return Self.encode(Types(types: catalogue.types.map {
+            // What it can read: the bridge's own events are told only on a stream (plan 96 tier 3).
+            return Self.encode(Types(types: catalogue.types.filter(\.kept).map {
                 Types.Item(name: $0.name, description: $0.description, arguments: $0.inputSchema, data: $0.payloadSchema)
             }))
         }
@@ -109,11 +110,9 @@ struct ListEventsTool: AITool {
         }
         let cursor = args.cursor == "now" ? stream.cursor(at: await stream.head) : args.cursor
         let page = await stream.read(after: cursor, limit: limit, waiting: wait, matching: filter)
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return Self.encode(Page(
             events: page.events.map {
-                Page.Item(eventId: stream.eventID($0), name: $0.name, timestamp: iso.string(from: $0.timestamp), data: $0.data)
+                Page.Item(eventId: stream.eventID($0), name: $0.name, timestamp: $0.timestampText, data: $0.data)
             },
             cursor: page.cursor, truncated: page.truncated, hasMore: page.hasMore))
     }

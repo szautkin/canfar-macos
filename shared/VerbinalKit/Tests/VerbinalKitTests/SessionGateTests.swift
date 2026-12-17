@@ -63,6 +63,7 @@ final class SessionGateTests: XCTestCase {
         var open = false
         var ended: String?
         func isOpen(_ session: UUID) -> Bool { open }
+        func isAllowed(_ session: UUID) -> Bool { open }
         func endedBecause(_ session: UUID) -> String? { ended }
         func allow() { open = true }
         func end(_ why: String) { open = false; ended = why }

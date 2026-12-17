@@ -41,4 +41,21 @@ public struct ToolManifestCache: Sendable {
         guard let url = locate(), let data = try? JSONEncoder().encode(ListToolsResult(tools: tools)) else { return }
         try? data.write(to: url, options: [.atomic])
     }
+
+    /// The app's events, as its `events/list` gave them last (plan 96 tier 3): the bridge lists them
+    /// while the app is closed, as it lists the tools.
+    public func loadEvents() -> JSONValue? {
+        guard let url = eventsURL(), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(JSONValue.self, from: data)
+    }
+
+    public func saveEvents(_ events: JSONValue) {
+        guard let url = eventsURL(), let data = try? JSONEncoder().encode(events) else { return }
+        try? data.write(to: url, options: [.atomic])
+    }
+
+    /// Beside the tools: `mcp-tools-events.json`.
+    private func eventsURL() -> URL? {
+        locate().map { $0.deletingLastPathComponent().appendingPathComponent($0.deletingPathExtension().lastPathComponent + "-events.json") }
+    }
 }

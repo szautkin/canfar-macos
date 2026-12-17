@@ -42,13 +42,18 @@ public struct ServerCapabilities: Codable, Sendable, Equatable {
     /// MCP spec allows servers to advertise log-level support; current
     /// shape is `{}` (no fields) but future extensions append here.
     public let logging: JSONValue?
+    /// The extensions the server offers (2026-07-28), each with its settings: the Events
+    /// extension's (plan 96 tier 2).
+    public let extensions: [String: JSONValue]?
 
     public init(tools: ToolsCapability? = nil,
                 resources: ResourcesCapability? = nil,
-                logging: JSONValue? = nil) {
+                logging: JSONValue? = nil,
+                extensions: [String: JSONValue]? = nil) {
         self.tools = tools
         self.resources = resources
         self.logging = logging
+        self.extensions = extensions
     }
 
     public struct ToolsCapability: Codable, Sendable, Equatable {

@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import VerbinalKit
 
 /// The Remote Compute screen: the session, every run with its code and
 /// output, and a box to run code as yourself. What the rules are — which
@@ -66,8 +67,22 @@ final class RemoteComputeModel {
     /// The person put the problem away.
     func dismissProblem() { change.dismiss() }
 
-    init(service: RemoteComputeService) {
+    /// Where a move of `state` is told, for assistants (plan 96 tier 4).
+    private let happenings: Observers<AppHappening>
+    /// The state last told; nil before the first look, which is no move.
+    @ObservationIgnored private var toldState: ComputeState?
+
+    init(service: RemoteComputeService, happenings: Observers<AppHappening> = AppHappenings.shared) {
         self.service = service
+        self.happenings = happenings
+    }
+
+    /// Tells a move of `state` since it was last told.
+    private func tellState() {
+        let now = state
+        defer { toldState = now }
+        guard let before = toldState, before != now else { return }
+        happenings.notify(.computeState(from: before, to: now))
     }
 
     /// What the platform last showed (or, before it was looked at, the
@@ -103,6 +118,7 @@ final class RemoteComputeModel {
         do {
             snapshot = try await service.snapshot()
             ask = nil
+            tellState()
             if !isConfigured, hasSession, message == nil {
                 message = Message(kind: .info, text: String(localized: "A compute session from another install is on your account, holding your cores. Stop it here, or set an image in Settings ▸ AI Compute to use it."))
             }
@@ -129,6 +145,7 @@ final class RemoteComputeModel {
 
     func start() async {
         ask = .start
+        tellState()
         await perform {
             let start = try await self.service.ensureSession()
             self.message = Message(kind: .info, text: start.reusedExisting
@@ -139,6 +156,7 @@ final class RemoteComputeModel {
 
     func stop() async {
         ask = .stop
+        tellState()
         await perform { _ = try await self.service.stop() }
     }
 
@@ -238,6 +256,7 @@ final class RemoteComputeModel {
             change.finish(attempt, with: .success(Date()))
         } catch {
             ask = nil
+            tellState()
             change.finish(attempt, with: .failure(error))
         }
         await refresh(quiet: true)

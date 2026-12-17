@@ -31,6 +31,8 @@ actor AppEventHub: AgentSessionRecorder {
         case proposal(AgentEventEntry)
         case task(TrackedTask)
         case auth(AuthLifecycleController.Event)
+        /// The app's other sources (plan 96 tier 4), when it happened, and the work it was part of.
+        case happening(AppHappening, at: Date, cause: Cause)
         // The bridge's.
         case opened(UUID, client: String, relay: RelayIdentity?)
         case callBegan(UUID, call: UUID)
@@ -56,6 +58,7 @@ actor AppEventHub: AgentSessionRecorder {
         var proposals: Observers<AgentEventEntry>?
         var tasks: Observers<TrackedTask>?
         var auth: Observers<AuthLifecycleController.Event>?
+        var happenings: Observers<AppHappening>?
     }
 
     let store: SessionLogStore
@@ -82,6 +85,8 @@ actor AppEventHub: AgentSessionRecorder {
         sources.proposals?.observe { continuation.yield(Queued(event: .proposal($0))) }
         sources.tasks?.observe { continuation.yield(Queued(event: .task($0))) }
         sources.auth?.observe { continuation.yield(Queued(event: .auth($0))) }
+        // Heard on the thread it happens on: the work under way is the cause.
+        sources.happenings?.observe { continuation.yield(Queued(event: .happening($0, at: Date(), cause: .current))) }
         Task { [weak self] in
             for await queued in stream {
                 await self?.handle(queued.event)
@@ -220,7 +225,8 @@ actor AppEventHub: AgentSessionRecorder {
             return SessionLogLine.signedIn(username)
         case .auth(.signedOut):
             return SessionLogLine.signedOut()
-        case .opened, .callBegan, .callEnded, .closed, .note, .settled:
+        case .happening, .opened, .callBegan, .callEnded, .closed, .note, .settled:
+            // What the other sources tell is for listeners: the log has the calls and changes behind it.
             return nil
         }
     }

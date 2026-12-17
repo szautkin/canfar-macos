@@ -70,6 +70,8 @@ final class EventsStreamOracleTests: XCTestCase {
         /// Waits when nothing matches yet; this is appended while it waits.
         var waiting: Appended?
         var waits = false
+        /// While it waits, this many events it does not ask for come first: more than the stream keeps.
+        var flood = 0
 
         var description: String {
             let what = names.map { $0.joined(separator: ", ") } ?? "everything"
@@ -81,7 +83,8 @@ final class EventsStreamOracleTests: XCTestCase {
                 }
             }
             let args = given.isEmpty ? "" : " [\(given.joined(separator: ", "))]"
-            let wait = waits ? ", waiting\(waiting.map { " while \($0) comes" } ?? "")" : ""
+            let flooded = flood > 0 ? " after \(flood) it does not ask for" : ""
+            let wait = waits ? ", waiting\(waiting.map { " while \($0) comes" } ?? "")\(flooded)" : ""
             return "read \(what)\(args), \(limit) at most, \(cursor)\(wait)"
         }
     }
@@ -126,13 +129,15 @@ final class EventsStreamOracleTests: XCTestCase {
         return names.flatMap { names in k.flatMap { k in mine.flatMap { mine in f.flatMap { f in
             Gen<Int>.int(1...4).flatMap { limit in cursor.flatMap { cursor in
                 Gen<Bool>.weighted([(4, .constant(false)), (1, .constant(true))]).flatMap { waits in
-                    Gen<Appended?>.weighted([(1, .constant(nil)), (3, appended.map(Optional.some))]).map { waiting in
-                        var arguments: [String: JSONValue] = [:]
-                        arguments["k"] = k
-                        arguments["mine"] = mine
-                        arguments["f"] = f
-                        return Read(names: names, arguments: arguments, limit: limit, cursor: cursor,
-                                    waiting: waits ? waiting : nil, waits: waits)
+                    Gen<Appended?>.weighted([(1, .constant(nil)), (3, appended.map(Optional.some))]).flatMap { waiting in
+                        Gen<Int>.weighted([(3, .constant(0)), (1, .constant(7))]).map { flood in
+                            var arguments: [String: JSONValue] = [:]
+                            arguments["k"] = k
+                            arguments["mine"] = mine
+                            arguments["f"] = f
+                            return Read(names: names, arguments: arguments, limit: limit, cursor: cursor,
+                                        waiting: waits ? waiting : nil, waits: waits, flood: waits ? flood : 0)
+                        }
                     }
                 }
             } }
@@ -219,6 +224,17 @@ final class EventsStreamOracleTests: XCTestCase {
                                                 .read(Read(names: nil, arguments: ["mine": .bool(false)], limit: 4,
                                                            cursor: .last))]),
                    reaches: ["a wait run out"]),
+        OracleCase("waiting while the stream fills with what is not asked for, then the event comes",
+                   History(capacity: 3, steps: [.read(Read(names: ["b.one"], arguments: [:], limit: 2, cursor: .none)),
+                                                .read(Read(names: ["b.one"], arguments: [:], limit: 2, cursor: .last,
+                                                           waiting: .init(name: "b.one", k: "x", f: false, session: nil),
+                                                           waits: true, flood: 7))]),
+                   reaches: ["a wait woken", "a flood waited through"]),
+        OracleCase("waiting while the stream fills with what is not asked for, and the wait runs out",
+                   History(capacity: 3, steps: [.read(Read(names: ["b.one"], arguments: [:], limit: 2, cursor: .none,
+                                                           waiting: .init(name: "a.two", k: "x", f: false, session: nil),
+                                                           waits: true, flood: 7))]),
+                   reaches: ["a wait run out", "a flood waited through"]),
         OracleCase("another launch's cursor",
                    History(capacity: 6, steps: [.append(.init(name: "b.one", k: "x", f: false, session: nil)),
                                                 .read(Read(names: nil, arguments: [:], limit: 4, cursor: .foreign))]),
@@ -252,14 +268,15 @@ final class EventsStreamOracleTests: XCTestCase {
             case refused(String)
         }
 
-        func owed(_ read: Read, cursor token: UInt64?, valid: Bool) -> Owed {
+        /// Which events `read` asks for, or why it is refused.
+        func selection(_ read: Read) -> Result<@Sendable (Appended) -> Bool, Refused> {
             let chosen: [String]
             if let names = read.names {
                 var picked: [String] = []
                 for name in names {
                     let found = name.hasSuffix(".*") ? EventsStreamOracleTests.names.filter { $0.hasPrefix(String(name.dropLast(1))) }
                                                      : EventsStreamOracleTests.names.filter { $0 == name }
-                    if found.isEmpty { return .refused("no event \(name)") }
+                    if found.isEmpty { return .failure(Refused(why: "no event \(name)")) }
                     picked += found.filter { !picked.contains($0) }
                 }
                 chosen = picked
@@ -267,28 +284,39 @@ final class EventsStreamOracleTests: XCTestCase {
                 chosen = EventsStreamOracleTests.names
             }
             for (name, value) in read.arguments {
-                guard chosen.contains(where: { Self.takes[$0]!.contains(name) }) else { return .refused("argument \(name)") }
+                guard chosen.contains(where: { Self.takes[$0]!.contains(name) }) else { return .failure(Refused(why: "argument \(name)")) }
                 switch name {
                 case "k":
                     // a.one takes x and y; a.two takes z too; b.one any text. A type matches no value it does not take.
-                    guard case .string(let text) = value else { return .refused("k's value") }
+                    guard case .string(let text) = value else { return .failure(Refused(why: "k's value")) }
                     let takes = chosen.contains("b.one") ? [text] : chosen.contains("a.two") ? ["x", "y", "z"] : ["x", "y"]
-                    guard takes.contains(text) else { return .refused("k's value") }
-                default: guard case .bool = value else { return .refused("\(name)'s value") }
+                    guard takes.contains(text) else { return .failure(Refused(why: "k's value")) }
+                default: guard case .bool = value else { return .failure(Refused(why: "\(name)'s value")) }
                 }
             }
-            func matches(_ event: Appended) -> Bool {
+            let arguments = read.arguments
+            return .success { event in
                 guard chosen.contains(event.name) else { return false }
                 let takes = Self.takes[event.name]!
-                if takes.contains("k"), case .string(let k)? = read.arguments["k"], k != event.k { return false }
+                if takes.contains("k"), case .string(let k)? = arguments["k"], k != event.k { return false }
                 if takes.contains("mine") {
                     let byDefault = event.name == "a.one"
                     let mine: Bool
-                    if case .bool(let on)? = read.arguments["mine"] { mine = on } else { mine = byDefault }
+                    if case .bool(let on)? = arguments["mine"] { mine = on } else { mine = byDefault }
                     if mine, event.session != Self.reader { return false }
                 }
-                if takes.contains("f"), case .bool(true)? = read.arguments["f"], !event.f { return false }
+                if takes.contains("f"), case .bool(true)? = arguments["f"], !event.f { return false }
                 return true
+            }
+        }
+
+        struct Refused: Error { let why: String }
+
+        func owed(_ read: Read, cursor token: UInt64?, valid: Bool) -> Owed {
+            let matches: @Sendable (Appended) -> Bool
+            switch selection(read) {
+            case .failure(let refused): return .refused(refused.why)
+            case .success(let chosen): matches = chosen
             }
             var start = floor
             var truncated = false
@@ -305,6 +333,21 @@ final class EventsStreamOracleTests: XCTestCase {
                 return .page(tokens: Array(after.prefix(limit)), cursor: after[limit] - 1, truncated: truncated, hasMore: true)
             }
             return .page(tokens: after, cursor: head, truncated: truncated, hasMore: false)
+        }
+
+        /// What a waiting read is owed when it is answered: the events after `cursor` that match and are
+        /// kept — and a gap told only when it was told at first (`gap`), or one that matches was dropped.
+        /// What it does not ask for, coming while it waits, is no gap.
+        func owedAfterWait(_ read: Read, from cursor: UInt64, gap: Bool) -> Owed {
+            guard case .success(let matches) = selection(read) else { return owed(read, cursor: cursor, valid: true) }
+            let positions = appended.indices.map { UInt64($0 + 1) }
+            let after = positions.filter { $0 > max(cursor, floor) && matches(appended[Int($0) - 1]) }
+            let lost = positions.contains { $0 > cursor && $0 <= floor && matches(appended[Int($0) - 1]) }
+            let limit = max(1, read.limit)
+            if after.count > limit {
+                return .page(tokens: Array(after.prefix(limit)), cursor: after[limit] - 1, truncated: gap || lost, hasMore: true)
+            }
+            return .page(tokens: after, cursor: head, truncated: gap || lost, hasMore: false)
         }
     }
 
@@ -345,6 +388,16 @@ final class EventsStreamOracleTests: XCTestCase {
                 case .read(let read): try await self.read(read, context)
                 }
             }
+        }
+
+        /// What comes while `read` waits that it does not ask for: as many as it says, all the same.
+        func flood(_ read: Read) -> [Appended] {
+            guard read.flood > 0, case .success(let matches) = model.selection(read) else { return [] }
+            let candidates = EventsStreamOracleTests.names.flatMap { name in
+                [Appended(name: name, k: "x", f: false, session: 1), Appended(name: name, k: "y", f: false, session: nil)]
+            }
+            guard let other = candidates.first(where: { !matches($0) }) else { return [] }
+            return Array(repeating: other, count: read.flood)
         }
 
         func append(_ appended: Appended) async {
@@ -396,6 +449,8 @@ final class EventsStreamOracleTests: XCTestCase {
                 let wakes: Bool
                 if case .page(let then, _, _, _) = probe.owed(read, cursor: firstCursor, valid: true) { wakes = !then.isEmpty } else { wakes = false }
                 let stream = stream
+                let others = flood(read)
+                if !others.isEmpty { context.reach("a flood waited through") }
                 if wakes, let comes = read.waiting {
                     let started = ContinuousClock.now
                     let answer = Answer()
@@ -403,23 +458,32 @@ final class EventsStreamOracleTests: XCTestCase {
                         await answer.give(await stream.read(after: cursor, limit: read.limit, waiting: 3, matching: filter))
                     }
                     for _ in 0..<2000 where await stream.waitingReaders == 0 { try await Task.sleep(for: .milliseconds(1)) }
+                    for other in others { await append(other) }
                     await append(comes)
                     page = try await answer.within(.seconds(1), else: waiting)
                     try Oracle.require(ContinuousClock.now - started < .milliseconds(1500),
                                        "A waiting reader is woken by the event it waits for", observed: "it waited out its time")
-                    if case .page(let then, let next, let truncated, let more) = model.owed(read, cursor: firstCursor, valid: true) {
-                        owed = .page(tokens: then, cursor: next, truncated: firstTruncated || truncated, hasMore: more)
-                    }
+                    owed = model.owedAfterWait(read, from: firstCursor, gap: firstTruncated)
                     context.reach("a wait woken")
                 } else {
-                    // What comes is not waited for: it is there first, and the wait runs out.
+                    // What comes is not waited for: it is there first, and the wait runs out — with what else
+                    // comes while it waits.
                     if let comes = read.waiting { await append(comes) }
+                    let first = model.owed(read, cursor: token, valid: valid)
                     let answer = Answer()
                     let waiting = Task {
-                        await answer.give(await stream.read(after: cursor, limit: read.limit, waiting: 0.05, matching: filter))
+                        await answer.give(await stream.read(after: cursor, limit: read.limit, waiting: others.isEmpty ? 0.05 : 0.15,
+                                                            matching: filter))
+                    }
+                    if !others.isEmpty {
+                        for _ in 0..<2000 where await stream.waitingReaders == 0 { try await Task.sleep(for: .milliseconds(1)) }
+                        for other in others { await append(other) }
                     }
                     page = try await answer.within(.seconds(1), else: waiting)
-                    owed = model.owed(read, cursor: token, valid: valid)
+                    owed = first
+                    if case .page(let tokens, let looked, let gap, _) = first, tokens.isEmpty {
+                        owed = model.owedAfterWait(read, from: looked, gap: gap)
+                    }
                     context.reach("a wait run out")
                 }
             } else {

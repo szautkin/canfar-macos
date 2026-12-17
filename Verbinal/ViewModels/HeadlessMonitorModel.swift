@@ -75,7 +75,12 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
     /// Where finished jobs are remembered after the platform forgets them.
     let history: JobHistoryStore?
 
-    init(headlessService: HeadlessService, history: JobHistoryStore? = nil) {
+    /// Where a status's move is told, for assistants (plan 96 tier 4).
+    private let happenings: Observers<AppHappening>
+
+    init(headlessService: HeadlessService, history: JobHistoryStore? = nil,
+         happenings: Observers<AppHappening> = AppHappenings.shared) {
+        self.happenings = happenings
         self.headlessService = headlessService
         self.history = history
     }
@@ -95,6 +100,9 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
             let transitions = StatusTransitions(
                 previous: previousStateMap,
                 current: Dictionary(fetched.map { ($0.id, $0.status) }, uniquingKeysWith: { _, last in last }))
+            for move in transitions.moves {
+                happenings.notify(.jobStatus(job: move.id, from: move.from, to: move.to))
+            }
             announce(transitions.newlySettled(
                 fetched, id: \.id,
                 wasInFlight: { !Self.isTerminalStatus($0) },
@@ -203,13 +211,15 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
     private func announce(_ settled: [HeadlessJob]) {
         guard !settled.isEmpty else { return }
         if let summary = Self.endedTogether(settled) {
-            NotificationService.sendJobsEnded(summary: summary, anyFailed: settled.contains(where: \.isFailed))
+            let completed = settled.filter(\.isCompleted).count, failed = settled.filter(\.isFailed).count
+            happenings.notify(.jobsEnded(completed: completed, failed: failed))
+            NotificationService.sendJobsEnded(completed: completed, failed: failed, summary: summary)
         } else {
             for job in settled {
                 if job.isCompleted {
-                    NotificationService.sendJobCompleted(sessionName: job.name, image: job.image)
+                    NotificationService.sendJobCompleted(id: job.id, sessionName: job.name, image: job.image)
                 } else {
-                    NotificationService.sendJobFailed(sessionName: job.name, image: job.image)
+                    NotificationService.sendJobFailed(id: job.id, sessionName: job.name, image: job.image)
                 }
             }
         }

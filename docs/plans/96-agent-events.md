@@ -4,11 +4,12 @@
 the cadc or any other services returned a respopnse without polling?..." and "all events of the verbinal
 app, yes a plan please" (the person).
 
-**Status:** tiers 0 and 1 built on the branch `events`, not committed: waiting for the person's word.
+**Status:** tiers 0 and 1 committed on the branch `events` (02769189); tier 2 under way.
 D1, the scope, is the person's word ("all events of the verbinal app").
 **Decided (2026-12-16):** "agree with all recommendations, start tier 0" (the person): D2–D10 (a), and the
 laws E1–E6 as written. Branch `events`, from `oracles` (D10). After tier 0: "keep working" (the person),
-so tier 1 followed; neither is committed.
+so tier 1 followed. Then "commit as you go" (the person): tiers 0–1 committed, and each tier after when
+its checks pass.
 
 ## Why
 
@@ -188,7 +189,7 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
 - **Tier 0: hearing that the tools changed.** `subscriptions/listen` with `toolsListChanged`, in the app
   and the bridge; the change announced when permissions, guide tools or descriptions change, on both
   handshakes. E1 for listen. Fixes the Claude Code gap above.
-  - **Built (2026-12-16), not committed.** The oracle O6 first (`EventsOracleTests`: a client, the real
+  - **Built (2026-12-16), committed in 02769189.** The oracle O6 first (`EventsOracleTests`: a client, the real
     `ResilientBridge` and the app's `MCPBridgeService`, a tool list made from a permission, a description
     and guide tools, Verbinal quitting and starting), failing on the code before: no confirmation to a
     listen (E1, "refused"); a permission changed while connected, not told (E2). Then:
@@ -219,7 +220,7 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
 - **Tier 1: the stream.** `AgentEventStream`, cursors, the catalogue's types and schemas; fed from what the
   hub hears today: services, activity, changes, decisions, proposals, hints, sign-in. `list_events` reads
   it, with `wait_seconds`. E2, E5.
-  - **Built (2026-12-16), not committed.** After tier 0, "keep working" (the person).
+  - **Built (2026-12-16), committed in 02769189.** After tier 0, "keep working" (the person).
     - Kit, `Agents/Events/`: `AgentEventStream` keeps the newest 5,000 events (at least one) of this
       launch; a cursor is `<launch>.<token>`; a read gives the events after it that match, at most so
       many, the cursor after the last event it looked at, `hasMore`, and `truncated` when the cursor is
@@ -272,15 +273,159 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
     - Open: D7's measure of a busy day's events (5,000 kept for now) goes to the QA handout of tier 5.
 - **Tier 2: Events over MCP.** `events/list`, `events/poll`, `events/stream`, heartbeats, termination,
   sessions. E1, E2, E6.
+  - **Built (2026-12-16).**
+    - MCPCore `EventsWire`: the extension's methods, notices and frames (`active`, `event`, `heartbeat`,
+      `terminated`, the stream's `complete` answer), its errors (NotFound −32023, Forbidden −32024), and
+      a subscription read from its params (`name`, `arguments`, `cursor`, `maxAgeMs`, `maxEvents`,
+      `heartbeatMs`), each refused in words when wrong. `ServerCapabilities` carries `extensions`.
+    - Kit `EventSubscriptions`, one per connection: `events/list` (every event, its delivery `push` and
+      `poll`, its schemas; one page); `events/poll` (null: from now, as the extension says, where
+      `list_events` reads from the oldest kept; at most `maxEvents`, 50 unless asked, 200 at most;
+      `nextPollMs` 2,000); `events/stream`, a task of its own outside the cap of 8 calls: `active`
+      first, with where it starts and whether that is a gap; the events, each with its cursor; a
+      heartbeat when nothing came for its interval (30 s unless asked, 5 to 120 s granted); a fresh
+      `active` with `truncated` when a gap comes mid-stream; a cancel ends it, unanswered. The event
+      named is one type's, exactly: a family or an unknown name is NotFound. `maxAgeMs` skips the events
+      older than it, and says so.
+    - Sessions (E6): a poll or a stream needs a session the person allows; the gate is asked whether it
+      is allowed (`AgentSessionGate.isAllowed`), never used: listening does not keep a session from
+      ending. A session's end (`SessionApprovals.onEnded` → `AgentsService.sessionEnded` → the roster →
+      `MCPBridgeService.sessionEnded`) ends its streams, `terminated` with Forbidden and the words a
+      refused call gets, then answered; one that ended unsaid (idle, found late) is found at the stream's
+      next read, before anything is sent. The person closing a connection ends them with the reason.
+    - `server/discover` offers `io.modelcontextprotocol/events` (`{}`: no list-change notices, the
+      catalogue is fixed for a launch) when the connection has the stream and the catalogue; without,
+      `events/*` is "method not found", as the extension says.
+    - Tier 1's stream, mended on the way, the oracle first: a reader waiting while more events than the
+      stream keeps came that it did not ask for was told `truncated`, though nothing it asked for was
+      lost. A waiter is now woken with the position up to which nothing it asks for came. The kit oracle
+      got the flood that shows it (`flood` in a waiting read, the model's `owedAfterWait`: a gap only
+      when an event that matches was dropped), failing first.
+    - The oracle: `EventsWireOracleTests` (E1, E2, E6) drives a client on 2026-07-28 at the real
+      `MCPBridgeService` with the real stream, small, and a catalogue, and a gate the world allows and
+      ends, said or unsaid; it polls, opens, cancels, waits out heartbeats, and the person closes or the
+      client hangs up. Its world is `EventsWireWorld.swift`; `testTheChecksRejectWrongAnswers` holds the
+      checks to doctored transcripts. Seven faults put in by hand, each caught by the case written for
+      it: no confirmation first; a cancel that does not stop; a poll from null reading the oldest; a
+      stream ignoring `maxAgeMs` once open; an unsaid end never looked for; a said end not passed on
+      (the stream ended only at its next heartbeat); listening counted as a call. Three of those slipped
+      past the first cases, which were made sharper: events before the poll from now, an old event told
+      to an open stream, and a long heartbeat for the said end, which is not waited for.
+      `EventsWireTests`: discovery with and without events, `events/list`, the refusals, the frames.
+      App: `AgentConnectionRosterEventsTests` (a session's end and the person's close, through the
+      roster, over a socket pair) and `SessionApprovalTests` (listening is not a call; the idle end is
+      found and said).
+    - The gap check, `o6w` (the kit, all 76 mutants): 60 killed at first. The survivors led to a stream
+      asked for under the id of one still open, now refused (it had replaced the first, which could go on
+      sending under the same id); `endAll` ending each stream as a session's end does, taken out first, so
+      no event can follow its `terminated`, and no order across streams claimed; a dead branch for whole
+      numbers written as `.double` (JSON's whole numbers are read as `.int` however written), gone; tests
+      of an early heartbeat, of a stream's task left waiting after its cancel, its end or its
+      connection's close (`waitingReaders`), and of a call cancelled beside the streams. 65 of 65 killed
+      after; left to `except`, equivalent: a stream no longer open sends nothing until its next read; the
+      table of a closed connection's streams; a stream's cancel going on to the calls, which find none;
+      and a log line. `o6s`, rerun with tier 2's tests: 22 judged, all killed, when Claude Code stopped it,
+      the Mac short of memory; the rest waits for the person's word.
 - **Tier 3: the bridge.** Subscriptions across a restart, `verbinal.closed` and `verbinal.back`. E3.
+  - **Built (2026-12-16).**
+    - The oracle first, `EventsBridgeOracleTests` (its world in `EventsBridgeWorld.swift`). A client on
+      2026-07-28 talks to the real `ResilientBridge`, which reaches the app's real `MCPBridgeService`, with the
+      real stream, small. Verbinal quits and starts again (another launch, its stream new), or the bridge
+      loses its link while Verbinal runs on and is told events; the person ends the session, while Verbinal
+      runs or is away, or closes the connection; a call is cancelled before Verbinal goes. Laws E1, E3, E6,
+      nine named cases. Failing on the bridge before: a stream answered with an error when Verbinal quit
+      (E1), never resumed (E3), never ended when its session had (E6).
+    - MCPCore `HeldStreams`, the bridge's. Each `events/stream` passes to the app and is kept, out of the
+      requests answered when the app goes; the app's frames for it tell the bridge where the client has got
+      to (the last cursor the app told) and its heartbeat.
+      - The bridge loses Verbinal: every stream stays. One the app had not confirmed the bridge confirms;
+        the streams of `verbinal.closed` are told it; the bridge beats for each, at the cursor it told last
+        (`StreamBeats`).
+      - Verbinal is back: each stream is asked again from that cursor, and its new `active` passed on:
+        `truncated` when Verbinal cannot replay (always after a restart, a cursor of another launch), never
+        for the bridge's own events. Then `verbinal.back` to the streams of it. The tool list's notice stays
+        tier 0's: the app says so when its list is another.
+      - Refused when asked again (its session ended, its event gone), a stream ends as streams end:
+        `terminated` with Verbinal's code and words, then its answer. The person closing the connection ends
+        every stream, saying so.
+      - A stream asked for while Verbinal is away the bridge confirms, and asks of Verbinal from now when it
+        is back, told `truncated`: what came before is not replayed, since some of it came before the stream
+        was asked for.
+      - A notice for a stream the bridge no longer holds (cancelled as it was sent) is dropped.
+    - `verbinal.closed` and `verbinal.back` are in the app's catalogue (`EventCatalogue.bridge`), kept
+      nowhere (`EventType.kept`): Verbinal checks the session and the arguments when a stream of them opens
+      or resumes (E6), and the bridge tells them. `events/list` gives them `delivery: ["push"]`; a poll of
+      one, and `list_events` naming one, are refused, saying where they are told; `list_events` describes
+      what it can read.
+    - While Verbinal is closed the bridge offers the extension in discovery and answers `events/list` with
+      the list Verbinal gave last, kept beside its tools (`mcp-tools-events.json`). A poll says Verbinal is
+      not running.
+    - Mended on the way, the oracle first: a call the client cancelled was answered "Verbinal closed before
+      answering" when Verbinal went (the bridge kept it as waiting). A cancel now forgets it.
+    - Plain tests: `BridgeStreamsTests` (the list and discovery while closed, a poll while closed, a stream
+      refused when asked again, a stream asked for twice or wrongly while closed); `EventsWireTests` (the
+      bridge's events pushed only; a reader of what is kept never given them); `ListEventsToolTests` (the
+      bridge's refused by name; `describe` compared with the kept events now, the test changed with the
+      design, since `list_events` cannot read the bridge's).
+    - The bridge stays under 600 lines: the timers and a stream's own checks live in `HeldStreams.swift`.
+    - The gap check, `o6b` (the kit, 107 mutants): 74 killed at first. The survivors led to:
+      - code that did nothing, gone: a `contains` no one called; `appClosed` writing back a stream it had
+        just read; a cancel's answer, which stopped a beat that ends by itself when its stream is gone, and
+        `StreamBeats.stop` with it; discovery's `isList`, whose answer carries the list's lifetime already;
+        a poll's default for an event name the check before it has refused.
+      - tests, in `BridgeStreamsTests`: a stream Verbinal ended whose answer it took with it as it quit; a
+        stream it had not confirmed when it quit, and one it should have refused; the beats, at each
+        stream's interval, once, a stream asked for again and through Verbinal coming and going; a cancel
+        passed to Verbinal, and what it sends after dropped; discovery as Verbinal answers it; each closing
+        an event id of its own; a refused or answered stream's id free again.
+      - left to `except`, equivalent: a timestamp's precision; the beats stopped as the bridge stops (its
+        streams are answered and forgotten first) or as Verbinal is back (a beat sends nothing while it is
+        there, and a stream's new timer replaces its old); a send that fails (the link's reader finds it
+        closed and does the same); a timer's own ends.
+      - The survivors rerun by id (`--ids`), 17: 16 killed, the last excepted. Not the whole entry again.
 - **Tier 4: the other sources.** Platform sessions and jobs, Remote Compute, search, sync, the screen,
   settings, network, exports, `agentSession.ending`. E4 and the guardrail.
+  - **Built (2026-12-16).**
+    - One channel, `AppHappenings` (`Verbinal/Helpers/AppHappening.swift`, both targets): each source tells
+      it where its change happens, without knowing who listens; the session log's hub hears it, with the
+      work under way as the cause, and the feed makes events of it (`AgentEventFeed+Happenings.swift`).
+      A status or a type the platform gives is told only as a word the catalogue lists, else `unknown` or
+      `other` (E5). The types, in `AppEventCatalogue+Sources.swift`:
+      - The Portal's list and the batch-job monitor: `session.status_changed` and `job.status_changed`,
+        each move between two reads (appeared, changed, gone; the first read is no news, as for the
+        notifications), with `settled`; `jobs.ended` when more end at once than are notified by name.
+      - Remote Compute: `compute.state_changed` (as `get_compute_state` says it); `compute.run_finished`,
+        once, as the run store records a verdict, the runner's or Verbinal's.
+      - `search.finished`, the form's or ADQL's, refused ones too; `mine` by its cause.
+      - The sync: `sync.finished` at a round's end, not paused; `sync.conflict` per collection when
+        conflicts begin waiting, with counts, not ids: a conflict's id holds a file's name (D6). The ids
+        are `list_sync_conflicts`'s.
+      - `export.finished` where the bundle is written, whoever asked.
+      - The screen, the viewers, Settings and the network: one `AppSurface`, read under observation; what
+        moved since the last read is told (`screen.changed`, `viewer.opened` and `viewer.closed` by tab
+        id, `settings.changed` by section, `network.changed`).
+      - `agentSession.ending`: five minutes before an idle end, once a quiet stretch, told only to the
+        session it is about (`EventType.ownOnly`). Listening is not a call; this is how a session that
+        only listens learns to make one.
+    - E4 made checkable: `NotificationService.sent` hears every notification, by the id it is about
+      (`Notice`). A test run never shows the person a notification.
+    - Oracle `AppSourcesOracleTests`: the real Portal list and job monitor read a platform list served by
+      `MockURLProtocol`; E4 (each notification has its event, in its read), E2 (each move once, exactly),
+      E5 (every platform word planted as CANARY). Failing first, before the sources told anything: E4 (a
+      session's "ready" notification without its event), E2 (two moves, none told), E5 (its case no longer
+      reached an event); passing after, 1,000 histories a law too.
+    - Part G, `AgentEventsGuardrailTests`: every case of `AppHappening` and of the hub's sources is told
+      or named as the log's own; every notification tells `sent` and has its event; every `TaskKind`,
+      `Decision.Rule` and compute state has its word; the catalogue only grows (each type's fields kept,
+      by kind and whether required).
+    - Plain tests, `AppSourcesTests` and `SessionApprovalTests`: the surface's moves, a run's end once, a
+      search's end, an export, conflicts by collection, status moves, the idle end coming.
 - **Tier 5: the person's view and the words.** Settings ▸ AI Agent ▸ Connected Assistants shows what each
   assistant listens to, and can end it. `AGENTS.md`, `describe_app`, the manual's chapter 12 (English and
   French). A QA handout for the person's agents: Claude Code with events on, subscribing to
   `session.status_changed` and `request.finished` and reacting.
 
-Each tier: laws first, cases failing first, the full suite, then commit on the person's word.
+Each tier: laws first, cases failing first, the full suite, then commit ("commit as you go", the person).
 
 ## Part G: guardrails
 

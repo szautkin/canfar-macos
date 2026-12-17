@@ -233,6 +233,47 @@ final class SessionApprovalTests: XCTestCase {
         XCTAssertNil(approvals.endedBecause(session))
     }
 
+    /// Plan 96 E6: the gate tells a stream of events whether the session is allowed, without counting
+    /// it as a call — listening never keeps a session from ending — and the end is said when found.
+    func testListeningIsNotACallAndAnIdleSessionStillEnds() async {
+        let clock = Clock()
+        let approvals = SessionApprovals(defaults: defaults, now: { clock.now })
+        var endings: [SessionApprovals.Ending] = []
+        approvals.onEnded = { _, why, _ in endings.append(why) }
+        let gate = SessionApprovalGate(approvals: approvals)
+        let session = await allow(approvals, relay: "relay-l")
+
+        clock.pass(minutes: 50)
+        let listening = await gate.isAllowed(session)
+        XCTAssertTrue(listening, "allowed within the hour")
+        clock.pass(minutes: 11)
+        let after = await gate.isAllowed(session)
+        XCTAssertFalse(after, "listening did not keep it: the hour counts from the last call")
+        XCTAssertEqual(endings, [.idle], "the end found is said, once")
+        let why = await gate.endedBecause(session)
+        XCTAssertEqual(why, "Your session ended after 1 hour without a call.")
+    }
+
+    func testAnIdleEndComingIsToldOnceAQuietStretch() async {
+        let clock = Clock()
+        let approvals = SessionApprovals(defaults: defaults, now: { clock.now })
+        approvals.idleMinutes = 15
+        let session = await allow(approvals, relay: "relay-w")
+        XCTAssertTrue(approvals.endingSoon().isEmpty, "fifteen minutes left")
+        clock.pass(minutes: 9)
+        XCTAssertTrue(approvals.endingSoon().isEmpty, "six minutes left: not yet")
+        clock.pass(minutes: 2)
+        let soon = approvals.endingSoon()
+        XCTAssertEqual(soon.map(\.session), [session])
+        XCTAssertEqual(soon.first?.secondsLeft, 240)
+        XCTAssertTrue(approvals.endingSoon().isEmpty, "told once")
+        XCTAssertTrue(approvals.use(session), "a call")
+        clock.pass(minutes: 11)
+        XCTAssertEqual(approvals.endingSoon().map(\.session), [session], "another quiet stretch, told again")
+        clock.pass(minutes: 5)
+        XCTAssertTrue(approvals.endingSoon().isEmpty, "past its end: nothing coming")
+    }
+
     func testThePersonSetsTheIdleTime() async {
         let clock = Clock()
         let approvals = SessionApprovals(defaults: defaults, now: { clock.now })

@@ -62,6 +62,9 @@ public protocol AgentSessionGate: Sendable {
     /// Whether the person has allowed `session`. A call it lets through
     /// counts as the session's use.
     func isOpen(_ session: UUID) async -> Bool
+    /// Whether the person allows `session` now, without counting it as
+    /// the session's use: listening to events (plan 96 E6).
+    func isAllowed(_ session: UUID) async -> Bool
     /// Why `session`, once allowed, is not any more — said to the assistant
     /// (plan 34 S); nil when it was never allowed.
     func endedBecause(_ session: UUID) async -> String?

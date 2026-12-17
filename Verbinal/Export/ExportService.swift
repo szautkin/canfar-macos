@@ -22,6 +22,12 @@ import AppKit
 @Observable
 @MainActor
 final class ExportService {
+    /// Where a bundle written is told, for assistants (plan 96 tier 4).
+    private let happenings: Observers<AppHappening>
+
+    init(happenings: Observers<AppHappening> = AppHappenings.shared) {
+        self.happenings = happenings
+    }
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "ExportService")
 
     /// An export: under way, written (its bundle), or why not (plan 38).
@@ -158,6 +164,7 @@ final class ExportService {
             export.finish(attempt, with: .success(bundleURL))
             Self.logger.log("Export completed: \(bundleURL.path, privacy: .public)")
             ChangeLog.shared.done("export_research_bundle", what, since: started)
+            happenings.notify(.exportFinished(bundle: bundleURL.lastPathComponent, modules: modules.count))
             return bundleURL
 
         } catch {

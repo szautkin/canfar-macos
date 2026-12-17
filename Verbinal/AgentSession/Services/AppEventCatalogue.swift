@@ -10,7 +10,8 @@ import Foundation
 import VerbinalKit
 
 /// Every event an assistant can be told of (plan 96's catalogue, tier 1: what the session log's hub
-/// hears). Data are ids, states, numbers and the app's own words (E5); names, messages and what a
+/// hears; tier 3: what the bridge alone tells, `EventCatalogue.bridge`; tier 4: the app's other
+/// sources, `sources`). Data are ids, states, numbers and the app's own words (E5); names, messages and what a
 /// service said stay with the tools that read them.
 enum AppEventCatalogue {
     static let catalogue = EventCatalogue([
@@ -72,7 +73,7 @@ enum AppEventCatalogue {
                   fields: [EventField("state", .word(SigninState.allCases.map(\.rawValue)),
                                       "signedIn, signedOut, renewed (signed in again with the stored password), "
                                         + "expired (they must sign in), offline (kept, unchecked: CADC could not be reached).")]),
-    ])
+    ] + sources + EventCatalogue.bridge)
 
     enum SigninState: String, CaseIterable {
         case signedIn, signedOut, renewed, expired, offline

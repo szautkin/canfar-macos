@@ -844,7 +844,7 @@ final class ListEventsToolTests: XCTestCase {
         guard case .data(let bytes) = try await call(["describe": true]) else { return XCTFail("describe is answered") }
         let types = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])["types"] as? [[String: Any]]
         let names = try XCTUnwrap(types).compactMap { $0["name"] as? String }
-        XCTAssertEqual(names, AppEventCatalogue.catalogue.types.map(\.name))
+        XCTAssertEqual(names, AppEventCatalogue.catalogue.types.filter(\.kept).map(\.name), "what it can read")
         XCTAssertEqual(Set(names).count, names.count, "each event once")
         for type in try XCTUnwrap(types) {
             let arguments = try XCTUnwrap(type["arguments"] as? [String: Any], "\(type["name"]!)")
@@ -857,7 +857,7 @@ final class ListEventsToolTests: XCTestCase {
             for required in data["required"] as? [String] ?? [] { XCTAssertNotNil(fields[required], required) }
         }
         // Each schema says exactly what the catalogue declares: no field more, each of its kind and words.
-        for (type, declared) in zip(try XCTUnwrap(types), AppEventCatalogue.catalogue.types) {
+        for (type, declared) in zip(try XCTUnwrap(types), AppEventCatalogue.catalogue.types.filter(\.kept)) {
             let data = try XCTUnwrap(type["data"] as? [String: Any])
             let arguments = try XCTUnwrap(type["arguments"] as? [String: Any])
             XCTAssertEqual(data["additionalProperties"] as? Bool, false, declared.name)
@@ -906,6 +906,18 @@ final class ListEventsToolTests: XCTestCase {
             XCTAssertTrue(why.contains("wait_seconds") || why.contains("max_events"), why)
         }
         guard case .data = try await call(["wait_seconds": 0, "max_events": 200]) else { return XCTFail("the bounds are taken") }
+    }
+
+    /// What only the bridge tells is pushed on a stream and kept nowhere: `list_events` refuses it, saying
+    /// where it is told (plan 96 tier 3).
+    func testTheBridgesOwnEventsAreRefusedSayingWhereTheyAreTold() async throws {
+        XCTAssertEqual(AppEventCatalogue.catalogue.types.filter { !$0.kept }.map(\.name), ["verbinal.closed", "verbinal.back"])
+        for names in [["verbinal.closed"], ["verbinal.back"], ["verbinal.*"], ["request.finished", "verbinal.back"]] {
+            guard case .failed(.invalidArgument(let why)) = try await call(["events": names]) else {
+                XCTFail("\(names) is refused"); continue
+            }
+            XCTAssertTrue(why.contains("events/stream"), why)
+        }
     }
 
     func testAConnectionWithoutEventsSaysSo() async throws {

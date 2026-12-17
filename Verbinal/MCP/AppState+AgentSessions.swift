@@ -18,13 +18,15 @@ extension AppState {
         let sessionGate = SessionApprovalGate(approvals: sessionApprovals)
         agentsService.sessionGate = sessionGate
         agentsService.sessionContinuity = sessionGate
-        sessionApprovals.onEnded = { session, why, at in
+        sessionApprovals.onEnded = { [weak self] session, why, at in
             Task { await sessionLog.note(session, SessionLogLine.ended(why, at: at)) }
+            Task { await self?.agentsService.sessionEnded(session) }
         }
         agentsService.onTurnedOff = { [weak self] in self?.sessionApprovals.endAll(.agentsTurnedOff) }
         assistantConnections.endSession = { [weak self] in self?.sessionApprovals.end($0, .closedByPerson) }
         assistantConnections.disconnect = { [weak self] session, reason in
             await self?.agentsService.closeConnection(serving: session, telling: reason)
         }
+        watchForAgentEvents()
     }
 }

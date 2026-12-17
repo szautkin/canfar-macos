@@ -23,8 +23,13 @@ final class ComputeRunStore {
 
     private let persistence: DiskPersistence<[ComputeRun]>?
 
-    init(persistence: DiskPersistence<[ComputeRun]>? = ComputeRunStore.productionPersistence) {
+    /// Where a run's end is told, for assistants (plan 96 tier 4).
+    private let happenings: Observers<AppHappening>
+
+    init(persistence: DiskPersistence<[ComputeRun]>? = ComputeRunStore.productionPersistence,
+         happenings: Observers<AppHappening> = AppHappenings.shared) {
         self.persistence = persistence
+        self.happenings = happenings
         if case .value(let stored) = persistence?.readResult() { runs = stored }
     }
 
@@ -93,8 +98,12 @@ final class ComputeRunStore {
         var run = runs[index]
         change(&run)
         guard run != runs[index] else { return }
+        let ended = !runs[index].isFinished && run.isFinished
         runs[index] = run
         save()
+        if ended, let status = run.status {
+            happenings.notify(.computeRunFinished(execution: run.id, status: status, exitCode: run.exitCode))
+        }
     }
 
     private static func same(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }

@@ -469,6 +469,9 @@ final class AgentsService {
         await connections.close(serving: session, telling: reason)
     }
 
+    /// `session` ended: its streams of events end, saying why (plan 96 E6).
+    func sessionEnded(_ session: UUID) async { await connections.sessionEnded(session) }
+
     /// Diagnostics' Restart: a new listener, the same sessions. Each relay
     /// finds the new socket by itself (plan 52).
     func restartServer() {
@@ -613,6 +616,7 @@ final class AgentsService {
                 proposals: proposals,
                 budget: ProposalBudget(),
                 eventStream: eventStream,
+                eventCatalogue: Self.eventCatalogue,
                 recorder: sessionRecorder,
                 gate: sessionGate,
                 continuity: sessionContinuity

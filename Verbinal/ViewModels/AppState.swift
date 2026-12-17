@@ -91,6 +91,8 @@ final class AppState {
     /// Each connected assistant's session log, and what the app does while
     /// it is open (plan 23).
     private(set) var sessionLog: AppEventHub?
+    /// What assistants were last told of the screen and Settings, and the look for idle ends (plan 96).
+    @ObservationIgnored let surfaceWatch = SurfaceWatch()
     /// The person's say over assistant sessions, and its window (plan 25).
     let sessionApprovals = SessionApprovals(file: SessionApprovals.productionFile)
     /// The assistants connected now, each of which the person can close (plan 52 C).
@@ -328,7 +330,8 @@ final class AppState {
         // made only when it does (plan 23; they were left out when it came
         // after).
         let sessionLog = AppEventHub(
-            sources: .init(proposals: agentsService.eventLog.observers, tasks: TaskRegistry.shared.events, auth: auth.events),
+            sources: .init(proposals: agentsService.eventLog.observers, tasks: TaskRegistry.shared.events, auth: auth.events,
+                           happenings: AppHappenings.shared),
             stream: agentsService.eventStream,
             header: { @MainActor [weak self] session, client in
                 self?.sessionLogHeader(session, client)

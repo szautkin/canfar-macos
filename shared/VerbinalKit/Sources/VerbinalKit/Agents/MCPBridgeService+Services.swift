@@ -18,6 +18,11 @@ extension MCPBridgeService {
         public let budget: ProposalBudget
         /// The app's events (plan 96); nil tells none.
         public let eventStream: AgentEventStream?
+        /// The kinds of event there are: with the stream, the Events
+        /// extension is offered (plan 96 tier 2).
+        public let eventCatalogue: EventCatalogue?
+        /// How often its streams' heartbeats come, and its pollers poll.
+        public let eventTiming: EventTiming
         /// Where this session's log is kept (plan 23); nil keeps none.
         public let recorder: (any AgentSessionRecorder)?
         /// Whether the person has allowed the session (plan 25); nil lets
@@ -30,12 +35,16 @@ extension MCPBridgeService {
         public init(proposals: any ProposalStore,
                     budget: ProposalBudget,
                     eventStream: AgentEventStream? = nil,
+                    eventCatalogue: EventCatalogue? = nil,
+                    eventTiming: EventTiming = .standard,
                     recorder: (any AgentSessionRecorder)? = nil,
                     gate: (any AgentSessionGate)? = nil,
                     continuity: (any AgentSessionContinuity)? = nil) {
             self.proposals = proposals
             self.budget = budget
             self.eventStream = eventStream
+            self.eventCatalogue = eventCatalogue
+            self.eventTiming = eventTiming
             self.recorder = recorder
             self.gate = gate
             self.continuity = continuity

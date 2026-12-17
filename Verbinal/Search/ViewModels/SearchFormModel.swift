@@ -95,9 +95,15 @@ final class SearchFormModel {
     // evaluated in the caller's isolation context (the SwiftUI
     // @State property-wrapper init position isn't always inferred
     // MainActor at the syntactic call site).
+    /// Where a search's end is told, for assistants (plan 96 tier 4), and how many have ended.
+    private let happenings: Observers<AppHappening>
+    @ObservationIgnored private var searches = 0
+
     init(tapClient: TAPClient = TAPClient(),
          recentSearchStore: RecentSearchStore? = nil,
-         savedQueryStore: SavedQueryStore? = nil) {
+         savedQueryStore: SavedQueryStore? = nil,
+         happenings: Observers<AppHappening> = AppHappenings.shared) {
+        self.happenings = happenings
         self.tapClient = tapClient
         self.tapSchema = TapSchemaService(tapClient: tapClient)
         self.recentSearchStore = recentSearchStore ?? RecentSearchStore()
@@ -200,6 +206,24 @@ final class SearchFormModel {
 
     @discardableResult
     func executeSearch() async -> SearchOutcome {
+        told(await searchForm(), from: .form)
+    }
+
+    /// A search's end, told; the outcome as it was.
+    private func told(_ outcome: SearchOutcome, from tab: AppHappening.SearchTab) -> SearchOutcome {
+        searches += 1
+        let end: AppHappening.SearchEnd, rows: Int?
+        switch outcome {
+        case .completed(let count): (end, rows) = (.completed, count)
+        case .failed: (end, rows) = (.failed, nil)
+        case .cancelled: (end, rows) = (.cancelled, nil)
+        case .refused: (end, rows) = (.refused, nil)
+        }
+        happenings.notify(.searchFinished(search: searches, tab: tab, outcome: end, rows: rows))
+        return outcome
+    }
+
+    private func searchForm() async -> SearchOutcome {
         let attribution = takeAttribution()
         // A date not searched as typed is said, not dropped or rolled over (QA 79, 79-S-2).
         if let problem = TemporalBuilder.dateProblem(formState.observationDate) {
@@ -323,6 +347,10 @@ final class SearchFormModel {
     /// run from its list does not.
     @discardableResult
     func executeRawQuery(_ adql: String, fromEditor: Bool = false) async -> SearchOutcome {
+        told(await searchADQL(adql, fromEditor: fromEditor), from: .adql)
+    }
+
+    private func searchADQL(_ adql: String, fromEditor: Bool) async -> SearchOutcome {
         let attribution = takeAttribution()
         // What the checker is sure CADC would refuse is not sent — from the
         // editor, an assistant or a saved query alike (QA L13: LIMIT went out).

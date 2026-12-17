@@ -42,6 +42,14 @@ final class AgentConnectionRoster {
         await Self.close(serving, telling: reason)
     }
 
+    /// `session` ended: the streams of events of its connections end, each
+    /// saying why (plan 96 E6).
+    func sessionEnded(_ session: UUID) async {
+        for bridge in connections.values.compactMap(\.bridge) {
+            if await bridge.session == session { await bridge.sessionEnded() }
+        }
+    }
+
     /// Watches what `read` reads, what the tool list is made from: when any
     /// of it changes, each connection looks whether its list did.
     func watchTools(_ read: @escaping @MainActor () -> Void) {
@@ -68,12 +76,13 @@ final class AgentConnectionRoster {
     }
 
     /// With a reason, each connection's subscriptions end first, each with
-    /// its answer (plan 96 tier 0), and its relay is told why.
+    /// its answer, its streams of events saying why (plan 96 tiers 0 and 2),
+    /// and its relay is told why.
     private static func close(_ closing: [(transport: SocketTransport, bridge: MCPBridgeService?)],
                               telling reason: String?) async {
         for (transport, bridge) in closing {
             if let reason {
-                await bridge?.endSubscriptions()
+                await bridge?.endSubscriptions(because: reason)
                 try? await transport.send(AgentSession.relayClose(reason: reason))
             }
             await transport.close()
