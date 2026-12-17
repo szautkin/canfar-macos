@@ -8,7 +8,8 @@ assistant subscribed to its own `request.finished` heard the storage sync's requ
 Portal's list kept current; it had no event for a hidden window; an operation's end did not say how long it
 took or what it asked. Its oracle O7 holds whose work each request is, and O6 what an operation's events say;
 what they cannot see is the same workflow again in a real Claude Code, and in Claude Desktop. That is this
-round. One case (S-8) is not PASS or FAIL: it finds why a `run_code` file was public, for the person's D5.
+round. One case (S-8) is optional, and not PASS or FAIL: it finds why a `run_code` file was public. The
+person decided D5 without it (leave as is): run it only if they ask.
 
 | What | Where in the plan | Cases |
 |---|---|---|
@@ -19,7 +20,7 @@ round. One case (S-8) is not PASS or FAIL: it finds why a `run_code` file was pu
 | A sync's and a line's end: how long, how many requests, which line | tier 2 | S-5 |
 | One line of the activity bar, by its number | tier 2 | S-6 |
 | The window hidden, minimized, closed and back: `window.changed` | tier 3 | S-7 |
-| Files `run_code` writes: why public (D5) | tier 4 | S-8 |
+| Files `run_code` writes: why public (optional; D5 is decided) | tier 4 | S-8 |
 | What the words say: which events to hear | tier 1 | S-9 |
 | The same with `list_events` alone, in Claude Desktop | all | [D-1 to D-4](./D-desktop.md) |
 

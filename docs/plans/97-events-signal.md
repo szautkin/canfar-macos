@@ -6,10 +6,10 @@ person's Claude Code (Opus 5.5), 2026-12-17, about 14:30–14:50 UTC. During a 2
 push stream of `request.finished` and waited on `compute.run_finished` with `list_events`. The report stays
 in `dev_info/`, out of git.
 
-**Status:** tiers 0–5 built (2026-12-17). Left: QA 97 ([handout](./97-qa/README.md)), run by the person's
-agents, and D5, the person's, once QA 97's S-8 shows why a run's files are public.
+**Status:** tiers 0–5 built and committed (2026-12-17, 37cee715). Left: QA 97
+([handout](./97-qa/README.md)), run by the person's agents.
 **Decided (2026-12-17):** "agree with all recommendations, start tier 0" (the person): D1–D4 (a), and the laws
-F1–F4 as written. D5 waits for tier 4.
+F1–F4 as written. D5, after tier 4: **(c) leave as is** (the person, asked with tier 4's reading).
 
 ## What the review found, checked against the code
 
@@ -173,7 +173,8 @@ Oracle first in each: a failing case before the fix (plan 95). Gap check on each
     follows the mode, and that such a file opens without signing in.
   - The QA case: QA 97 S-8 writes from bash and Python, uploads one, and writes one under `umask 077`,
     and reads each file's mode and `isPublic`.
-  - **D5 waits for S-8.** If the mode is the cause: (a) say it, in `run_code`'s description and the
+  - **D5 decided (c), leave as is** (the person, 2026-12-17). S-8 is optional now: it says why, should the
+    person want to know. The choices were, if the mode is the cause: (a) say it, in `run_code`'s description and the
     brief (a run's files take the session's permissions; `get_vospace_node` says whether one is public;
     `set_vospace_acl`, or `umask 077` in the code, keeps it private); (b) the image's watcher runs code
     under `umask 027`, a change to the image, outside this repository; (c) leave it. Recommended: (a)
