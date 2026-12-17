@@ -39,11 +39,27 @@ public enum AgentSession {
     }
 
     /// The introduction the relay sends first on each connection: its
-    /// secret, and who it is (plan 52 A6).
-    public static func relayIntroduction(secret: String, identity: RelayIdentity? = nil) -> Data {
+    /// secret, who it is (plan 52 A6), and the fingerprint of the last tool
+    /// list its client got or was told of, so the app tells it when its
+    /// list is another (plan 96 tier 0).
+    public static func relayIntroduction(secret: String, identity: RelayIdentity? = nil, tools: String? = nil) -> Data {
         var params: [String: Any] = ["secret": secret]
         params["relay"] = identity?.jsonObject
+        params["tools"] = tools
+        params["subscriptions"] = true
         return notification(relayNotification, params)
+    }
+
+    /// Whether the relay holds its client's subscriptions (plan 96 tier 0):
+    /// a relay older than that forwards them to the app.
+    public static func relayListens(introduction params: [String: Any]?) -> Bool {
+        params?["subscriptions"] as? Bool == true
+    }
+
+    /// The fingerprint of the tool list a relay's client last had; nil when
+    /// it had none, or from a relay older than plan 96.
+    public static func relayToolsSeen(introduction params: [String: Any]?) -> String? {
+        params?["tools"] as? String
     }
 
     /// Who the relay of an introduction is; nil from a relay older than plan 52.

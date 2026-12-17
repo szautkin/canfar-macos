@@ -8,7 +8,7 @@ import Foundation
 import VerbinalKit
 
 /// What kind of work it is, for the icon and for an agent's reading.
-enum TaskKind: String, Codable, Sendable {
+enum TaskKind: String, Codable, Sendable, CaseIterable {
     /// Inspecting a container image.
     case discovery
     /// Launching a session or batch job.
@@ -30,7 +30,7 @@ enum TaskKind: String, Codable, Sendable {
 }
 
 /// Where a task got to.
-enum TaskProgress: String, Codable, Sendable {
+enum TaskProgress: String, Codable, Sendable, CaseIterable {
     case running
     /// Stopped where it was by someone who said so, until they resume it
     /// (plan 40). Neither running nor finished.

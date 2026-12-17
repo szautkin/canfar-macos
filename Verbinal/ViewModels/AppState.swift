@@ -329,6 +329,7 @@ final class AppState {
         // after).
         let sessionLog = AppEventHub(
             sources: .init(proposals: agentsService.eventLog.observers, tasks: TaskRegistry.shared.events, auth: auth.events),
+            stream: agentsService.eventStream,
             header: { @MainActor [weak self] session, client in
                 self?.sessionLogHeader(session, client)
                     ?? SessionLogHeader(session: session, client: client, opened: Date(), app: "?", buildCommit: nil,
@@ -363,6 +364,8 @@ final class AppState {
         aiGuideService.knownToolNames = Set(agentTools.map(\.name))
         // Re-tune `tools/list`/`tools/call` from the user's AI Guide edits.
         agentsService.aiGuideResolver = makeAIGuideResolver()
+        // Its changes change the tool list: each assistant is told (plan 96).
+        agentsService.toolInputs = { [weak self] in _ = self?.aiGuideService.snapshot() }
         // What an assistant made, so removing it can be what the person allows.
         wireAssistantMade()
         // What an assistant may open by its name (plan 30 T).

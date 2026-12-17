@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import MCPCore
 import VerbinalKit
 @testable import Verbinal
 
@@ -36,6 +37,28 @@ final class StartupRegistrationTests: XCTestCase {
         XCTAssertTrue(registered.isSuperset(of: Self.sessionLogTools),
                       "missing at startup: \(Self.sessionLogTools.subtracting(registered))")
         XCTAssertEqual(registered, Set(state.makeAgentTools().map(\.name)), "startup and a later make agree")
+    }
+
+    /// Plan 96 tier 0: the bridge knows the list its assistant has by the
+    /// fingerprint of what it read off the wire, the app by what it sent. The
+    /// real tools' must agree, numbers and all, on both handshakes — else every
+    /// restart would tell the assistant its list changed.
+    @MainActor
+    func testTheRealToolListReadOffTheWireHasTheAppsFingerprint() async throws {
+        let state = AppState()
+        let agents = state.agentsService
+        let router = AIToolRouter(tools: agents.tools, auditSink: CapturingAuditSink())
+        let tools = await PublishedManifest.tools(router: router, aiGuide: agents.aiGuideResolver,
+                                                  rule: { tool, _ in await agents.toolRule(tool) })
+        XCTAssertGreaterThan(tools.count, 200, "the app's tools")
+        for modern in [false, true] {
+            var result = try JSONEncoder().encode(ListToolsResult(tools: tools))
+            if modern { result = MCPProtocol.modernized(result, server: ServerInfo(name: "Verbinal", version: "1"), isList: true) }
+            let frame = try JSONEncoder().encode(JSONRPCResponse.success(id: .int(1), result: result))
+            let relayed = try XCTUnwrap(try JSONDecoder().decode(JSONRPCResponse.self, from: frame).result)
+            let read = try JSONDecoder().decode(ListToolsResult.self, from: relayed).tools
+            XCTAssertEqual(ToolsFingerprint.of(read), ToolsFingerprint.of(tools), modern ? "2026-07-28" : "the older handshake")
+        }
     }
 
     /// The appliers registered at startup, before anything asks again.

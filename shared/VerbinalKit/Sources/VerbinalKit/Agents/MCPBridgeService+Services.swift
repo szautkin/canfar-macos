@@ -16,7 +16,8 @@ extension MCPBridgeService {
     public struct PerConnectionServices: Sendable {
         public let proposals: any ProposalStore
         public let budget: ProposalBudget
-        public let eventLog: EventLog?
+        /// The app's events (plan 96); nil tells none.
+        public let eventStream: AgentEventStream?
         /// Where this session's log is kept (plan 23); nil keeps none.
         public let recorder: (any AgentSessionRecorder)?
         /// Whether the person has allowed the session (plan 25); nil lets
@@ -28,13 +29,13 @@ extension MCPBridgeService {
 
         public init(proposals: any ProposalStore,
                     budget: ProposalBudget,
-                    eventLog: EventLog? = nil,
+                    eventStream: AgentEventStream? = nil,
                     recorder: (any AgentSessionRecorder)? = nil,
                     gate: (any AgentSessionGate)? = nil,
                     continuity: (any AgentSessionContinuity)? = nil) {
             self.proposals = proposals
             self.budget = budget
-            self.eventLog = eventLog
+            self.eventStream = eventStream
             self.recorder = recorder
             self.gate = gate
             self.continuity = continuity

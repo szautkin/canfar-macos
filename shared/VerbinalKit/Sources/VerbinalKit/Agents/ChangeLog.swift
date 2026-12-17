@@ -10,7 +10,7 @@ import Foundation
 /// downloaded, deleted — as the session log tells it: what, by whom, why,
 /// and how it ended (plan 23 C).
 public struct Change: Codable, Sendable, Equatable, Identifiable {
-    public enum Outcome: String, Codable, Sendable {
+    public enum Outcome: String, Codable, Sendable, CaseIterable {
         case done
         case failed
         /// Stopped before it finished.

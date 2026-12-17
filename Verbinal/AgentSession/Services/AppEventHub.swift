@@ -18,7 +18,8 @@ import VerbinalKit
 ///
 /// Events arrive on the threads they happen on and are taken, in order,
 /// off one stream — the bridge's too, so a decision taken during a call is
-/// told before the call's end.
+/// told before the call's end. What the app's sources say is also told to
+/// assistants as events (plan 96), through the feed, in the same order.
 actor AppEventHub: AgentSessionRecorder {
     /// A session's header, from the app's state when it opens.
     typealias HeaderSource = @Sendable (_ session: UUID, _ client: String) async -> SessionLogHeader
@@ -64,9 +65,14 @@ actor AppEventHub: AgentSessionRecorder {
     /// Each proposal's summary and session, as its call or decision said.
     private var proposals: [UUID: (summary: String, session: UUID?)] = [:]
     private let events: AsyncStream<Queued>.Continuation
+    /// Where assistants read the app's events; nil tells none.
+    let stream: AgentEventStream?
+    private var feed = AgentEventFeed()
 
-    init(store: SessionLogStore = SessionLogStore(), sources: Sources, header: @escaping HeaderSource) {
+    init(store: SessionLogStore = SessionLogStore(), sources: Sources, stream: AgentEventStream? = nil,
+         header: @escaping HeaderSource) {
         self.store = store
+        self.stream = stream
         self.header = header
         let (stream, continuation) = AsyncStream.makeStream(of: Queued.self)
         self.events = continuation
@@ -168,7 +174,13 @@ actor AppEventHub: AgentSessionRecorder {
         case .closed(let session): await close(session)
         case .note(let session, let entry): await journals[session]?.record(entry)
         case .settled: break
-        default: await tell(event)
+        default:
+            if let stream {
+                for told in feed.occurrences(for: event) {
+                    await stream.append(told.name, told.data, session: told.session, at: told.at)
+                }
+            }
+            await tell(event)
         }
     }
 

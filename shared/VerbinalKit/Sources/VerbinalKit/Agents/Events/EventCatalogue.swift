@@ -1,0 +1,219 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 96's oracle O6 (EventsStreamOracleTests): read docs/oracles.md before changing it.
+
+import Foundation
+import MCPCore
+
+/// A field of an event's data (plan 96): what it holds is said by its kind, and E5 holds every kind
+/// to ids, states, numbers and the app's own words.
+public struct EventField: Sendable {
+    public enum Kind: Sendable, Equatable {
+        /// An id: a UUID, a token, a service's or a kind's name in the app.
+        case id
+        /// One of these words.
+        case word([String])
+        case integer
+        case number
+        case boolean
+    }
+
+    public let name: String
+    public let kind: Kind
+    public let description: String
+    /// Every event of its type has it.
+    public let required: Bool
+
+    public init(_ name: String, _ kind: Kind, _ description: String, required: Bool = true) {
+        self.name = name
+        self.kind = kind
+        self.description = description
+        self.required = required
+    }
+}
+
+/// What a reader can ask of an event type: a filter on its data, or on whose work it was.
+public struct EventArgument: Sendable {
+    public enum Test: Sendable, Equatable {
+        /// The data's field of this name is the argument's text.
+        case equals(String)
+        /// True: the event is the reading session's own work.
+        case mine
+        /// True: the data's field of this name is true.
+        case onlyTrue(String)
+    }
+
+    public let name: String
+    public let test: Test
+    public let description: String
+    /// The texts `equals` takes; nil takes any.
+    public let values: [String]?
+    /// A true-or-false argument's value when the reader gives none.
+    public let byDefault: Bool
+
+    public init(_ name: String, _ test: Test, _ description: String, values: [String]? = nil, byDefault: Bool = false) {
+        self.name = name
+        self.test = test
+        self.description = description
+        self.values = values
+        self.byDefault = byDefault
+    }
+
+    var isFlag: Bool { test == .mine || { if case .onlyTrue = test { return true } else { return false } }() }
+
+    /// Whether it takes `value`.
+    func accepts(_ value: JSONValue) -> Bool {
+        if isFlag { return value.flag != nil }
+        guard case .string(let text) = value else { return false }
+        return values?.contains(text) ?? true
+    }
+
+    /// What it takes, in words.
+    var takes: String {
+        if isFlag { return "true or false" }
+        return values.map { "one of \($0.joined(separator: ", "))" } ?? "a text"
+    }
+}
+
+/// One kind of event: its name, what it means, what a reader can filter it by, and its data.
+public struct EventType: Sendable {
+    public let name: String
+    public let description: String
+    public let arguments: [EventArgument]
+    public let fields: [EventField]
+
+    public init(_ name: String, _ description: String, arguments: [EventArgument] = [], fields: [EventField]) {
+        self.name = name
+        self.description = description
+        self.arguments = arguments
+        self.fields = fields
+    }
+
+    /// The part of its name before the first dot: `request` of `request.finished`.
+    public var family: String { String(name.prefix { $0 != "." }) }
+
+    /// The arguments as a JSON Schema (the Events extension's `inputSchema`).
+    public var inputSchema: JSONValue {
+        var properties: [String: JSONValue] = [:]
+        for argument in arguments {
+            var property: [String: JSONValue] = ["description": .string(argument.description)]
+            if argument.isFlag {
+                property["type"] = .string("boolean")
+                property["default"] = .bool(argument.byDefault)
+            } else {
+                property["type"] = .string("string")
+                if let values = argument.values { property["enum"] = .array(values.map(JSONValue.string)) }
+            }
+            properties[argument.name] = .object(property)
+        }
+        return .object(["type": .string("object"), "properties": .object(properties), "additionalProperties": .bool(false)])
+    }
+
+    /// The data as a JSON Schema (the Events extension's `payloadSchema`).
+    public var payloadSchema: JSONValue {
+        var properties: [String: JSONValue] = [:]
+        for field in fields {
+            var property: [String: JSONValue] = ["description": .string(field.description)]
+            switch field.kind {
+            case .id: property["type"] = .string("string")
+            case .word(let words):
+                property["type"] = .string("string")
+                property["enum"] = .array(words.map(JSONValue.string))
+            case .integer: property["type"] = .string("integer")
+            case .number: property["type"] = .string("number")
+            case .boolean: property["type"] = .string("boolean")
+            }
+            properties[field.name] = .object(property)
+        }
+        let required = fields.filter(\.required).map { JSONValue.string($0.name) }
+        return .object(["type": .string("object"), "properties": .object(properties), "required": .array(required),
+                        "additionalProperties": .bool(false)])
+    }
+
+    /// Whether `occurrence`, of this type, matches the arguments `given` by a reader, `session`.
+    func matches(_ occurrence: EventOccurrence, _ given: [String: JSONValue], session: UUID?) -> Bool {
+        for argument in arguments {
+            switch argument.test {
+            case .equals(let field):
+                guard case .string(let wanted) = given[argument.name] else { continue }
+                guard occurrence.data[field] == .string(wanted) else { return false }
+            case .mine:
+                let on = given[argument.name].flatMap(\.flag) ?? argument.byDefault
+                guard !on || (session != nil && occurrence.session == session) else { return false }
+            case .onlyTrue(let field):
+                let on = given[argument.name].flatMap(\.flag) ?? argument.byDefault
+                guard !on || occurrence.data[field] == .bool(true) else { return false }
+            }
+        }
+        return true
+    }
+}
+
+/// Why a reader's names or arguments were refused, in words it can act on.
+public enum EventReadError: Error, Equatable, CustomStringConvertible {
+    case unknownEvent(String, known: [String])
+    case unknownArgument(String)
+    case notAValue(argument: String, expected: String)
+
+    public var description: String {
+        switch self {
+        case .unknownEvent(let name, let known):
+            "There is no event \(name). Events: \(known.joined(separator: ", ")); a family is named as request.*."
+        case .unknownArgument(let name):
+            "None of the events named takes the argument \(name)."
+        case .notAValue(let argument, let expected):
+            "The argument \(argument) takes \(expected)."
+        }
+    }
+}
+
+/// Every event an assistant can be told of (plan 96): the app's, given at its start.
+public struct EventCatalogue: Sendable {
+    public let types: [EventType]
+
+    public init(_ types: [EventType]) {
+        self.types = types
+    }
+
+    /// The types `names` name — exact names, or a family as `request.*` — and every type for none.
+    public func select(_ names: [String]?) throws -> [EventType] {
+        guard let names, !names.isEmpty else { return types }
+        var chosen: [EventType] = []
+        for name in names {
+            let found = name.hasSuffix(".*") ? types.filter { $0.family == String(name.dropLast(2)) } : types.filter { $0.name == name }
+            guard !found.isEmpty else { throw EventReadError.unknownEvent(name, known: types.map(\.name)) }
+            for type in found where !chosen.contains(where: { $0.name == type.name }) { chosen.append(type) }
+        }
+        return chosen
+    }
+
+    /// What a reader reading `types` with `arguments` as `session` is given: each argument is one at
+    /// least one of the types takes, with a value one of those takes, and each type reads those it takes.
+    /// A type that takes the argument but not its value matches none of its events.
+    public func filter(_ types: [EventType], arguments: [String: JSONValue],
+                       session: UUID?) throws -> @Sendable (EventOccurrence) -> Bool {
+        for name in arguments.keys.sorted() {
+            let value = arguments[name]!
+            let declared = types.flatMap(\.arguments).filter { $0.name == name }
+            guard let first = declared.first else { throw EventReadError.unknownArgument(name) }
+            guard declared.contains(where: { $0.accepts(value) }) else {
+                throw EventReadError.notAValue(argument: name, expected: first.takes)
+            }
+        }
+        let byName = Dictionary(uniqueKeysWithValues: types.map { ($0.name, $0) })
+        return { occurrence in
+            byName[occurrence.name]?.matches(occurrence, arguments, session: session) ?? false
+        }
+    }
+}
+
+private extension JSONValue {
+    var flag: Bool? {
+        if case .bool(let value) = self { return value }
+        return nil
+    }
+}

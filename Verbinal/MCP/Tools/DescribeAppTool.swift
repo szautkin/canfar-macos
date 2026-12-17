@@ -176,8 +176,8 @@ struct DescribeAppTool: JSONReadTool {
         discovery" below.
       * `get_fits_header`, `get_fits_wcs` — local-file FITS introspection;
         `get_fits_spectrum` — the spectrum a table holds (an `_x1d`), as plotted.
-      * `list_pending_proposals`, `get_proposal_state`, `list_events` —
-        introspect the proposal lifecycle for changes that wait in Pending.
+      * `list_pending_proposals`, `get_proposal_state` — what waits in Pending;
+        `list_events` — what happens in Verbinal, as events: it can wait for the next.
       * `get_session_log`, `explain_log_entry`, `list_session_logs` —
         what happened while you are connected, why, and how long; see
         "When something is slow or fails" below.
@@ -302,7 +302,7 @@ struct DescribeAppTool: JSONReadTool {
         never overlap or cover what they point at, and keep off images;
         something scrolled away is brought into view first.
         `clear_ui_hints` takes them down, and list_events has
-        `hintsDismissed` when the person is done reading. `select_ui`
+        `hints.dismissed` when the person is done reading. `select_ui`
         selects a list's entry, a tab or a segment as a click does;
         `open_ui` / `close_ui` open and close a folded section, a hidden
         panel, a menu, a sheet, a popover or a file panel on purpose — a sheet by its name, or by pressing the one

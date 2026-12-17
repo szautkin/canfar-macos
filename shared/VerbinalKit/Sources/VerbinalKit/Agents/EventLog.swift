@@ -9,11 +9,8 @@ import Foundation
 /// Side-effect events the agent surface needs to observe — most often
 /// the resolution of proposals it submitted.
 ///
-/// Pattern adopted from verbinal-thought ADR-0037: the v1 delivery is a
-/// polling tool (`list_events`) with monotonic tokens; agents read since
-/// the highest token they've seen and update their token from the
-/// response. A future MCP-resource implementation can layer push
-/// notifications on top of this enum without changing the wire shape.
+/// The session log's hub hears it and tells it to assistants as events
+/// (`AgentEventStream`, plan 96), which `list_events` reads.
 public enum AgentEvent: Sendable, Equatable {
     /// A proposal arrived in the user's strip. Carries the proposal id
     /// + kind so the agent can correlate against its own submission.
@@ -34,18 +31,19 @@ public enum AgentEvent: Sendable, Equatable {
 /// One record in the event log.
 ///
 /// `token` is monotonic and dense: the next entry always has a strictly
-/// greater token than its predecessor. Encoded as a string on the wire
-/// to dodge JSON-number-precision concerns; agents pass the highest
-/// token they've seen back in `since_token` to read only what's new.
+/// greater token than its predecessor.
 public struct AgentEventEntry: Sendable, Equatable {
     public let token: UInt64
     public let occurredAt: Date
     public let event: AgentEvent
+    /// The assistant session whose proposal it is; nil for the person's and the app's (plan 96).
+    public let session: UUID?
 
-    public init(token: UInt64, occurredAt: Date, event: AgentEvent) {
+    public init(token: UInt64, occurredAt: Date, event: AgentEvent, session: UUID? = nil) {
         self.token = token
         self.occurredAt = occurredAt
         self.event = event
+        self.session = session
     }
 }
 
@@ -72,10 +70,10 @@ public actor EventLog {
 
     /// Append a single event. Returns the assigned token.
     @discardableResult
-    public func append(_ event: AgentEvent, at date: Date = Date()) -> UInt64 {
+    public func append(_ event: AgentEvent, session: UUID? = nil, at date: Date = Date()) -> UInt64 {
         let token = nextToken
         nextToken &+= 1
-        let entry = AgentEventEntry(token: token, occurredAt: date, event: event)
+        let entry = AgentEventEntry(token: token, occurredAt: date, event: event, session: session)
         buffer.append(entry)
         if buffer.count > capacity {
             buffer.removeFirst(buffer.count - capacity)

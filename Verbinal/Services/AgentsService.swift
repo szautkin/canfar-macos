@@ -144,6 +144,13 @@ final class AgentsService {
     /// iOS). Set by AppState during initialize(), before the listener starts.
     var aiGuideResolver: AIGuideResolver?
 
+    /// What else the tool list is made from (AppState's AI Guide), watched
+    /// with the permissions: each connection then looks whether its list
+    /// changed, and tells its assistant (plan 96 tier 0).
+    @ObservationIgnored var toolInputs: (@MainActor () -> Void)? {
+        didSet { connections.watchTools { [weak self] in _ = self?.permissions; self?.toolInputs?() } }
+    }
+
     /// Off, listening, or failed (plan 38; AgentsService+ServerState).
     private(set) var serverState: ServerState = .off
     private(set) var connectionCount: Int = 0
@@ -167,10 +174,12 @@ final class AgentsService {
     private let identity: MCPBridgeService.ServerIdentity
     private let auditSink: CapturingAuditSink
     let proposals: any ProposalStore
-    /// Single event log shared across all connections — agents call
-    /// `list_events` to observe proposal lifecycle transitions without
-    /// per-proposal polling. In-memory; not for the user-facing UI.
+    /// The proposals' lifecycle and dismissed hints, shared across all
+    /// connections: the session log's hub hears it, and tells the event
+    /// stream. In-memory; not for the user-facing UI.
     let eventLog: EventLog
+    /// Everything that happens in the app, as assistants are told it (plan 96): the session log's hub feeds it.
+    let eventStream = AgentEventStream()
     /// User-facing persistent breadcrumb of agent activity. Distinct
     /// from `eventLog`: this survives app restarts and is what the
     /// toolbar wand popover, per-row badges, and "what did the agent
@@ -603,7 +612,7 @@ final class AgentsService {
             services: .init(
                 proposals: proposals,
                 budget: ProposalBudget(),
-                eventLog: eventLog,
+                eventStream: eventStream,
                 recorder: sessionRecorder,
                 gate: sessionGate,
                 continuity: sessionContinuity

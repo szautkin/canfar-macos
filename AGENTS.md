@@ -103,7 +103,9 @@ args = ["mcp"]
 
 Call `describe_app`. It answers with the app's version and what it can do. While Verbinal is closed the
 server still connects, and every tool answers that Verbinal is not running; once the person starts it,
-the server finds it by itself and says its tool list has changed. If the call fails:
+the server finds it by itself. Whenever your tool list changes (Verbinal started with another, or the
+person changed a permission, a guide tool or a description), the server says so: on MCP 2026-07-28 to a
+client listening for it (`subscriptions/listen`), and on the older handshake always. If the call fails:
 
 - **Is Verbinal running?** The server only relays to the app. It cannot start it.
 - **Is Allow external AI agents on?** Settings ▸ AI Agent shows whether it is listening.

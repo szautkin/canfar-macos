@@ -18,10 +18,9 @@ public struct AIToolContext: Sendable {
     public let proposals: any ProposalStore
     /// Budget gate; the router consults this — tools usually don't.
     public let budget: ProposalBudget
-    /// Append-only event log used by `list_events`. Optional because not
-    /// every test stub wires it — tools that need it should fail
-    /// gracefully when absent.
-    public let eventLog: EventLog?
+    /// Everything that happens in the app, as `list_events` reads it (plan 96).
+    /// nil where no stream is wired: tests, and the in-app agent.
+    public let eventStream: AgentEventStream?
     /// The assistant session the call belongs to (plan 23): one per
     /// connection. `nil` for the in-app agent and tests.
     public let session: UUID?
@@ -35,7 +34,7 @@ public struct AIToolContext: Sendable {
         requestID: UUID = UUID(),
         proposals: any ProposalStore,
         budget: ProposalBudget,
-        eventLog: EventLog? = nil,
+        eventStream: AgentEventStream? = nil,
         session: UUID? = nil,
         client: String? = nil,
         mcpVersion: String? = nil
@@ -44,7 +43,7 @@ public struct AIToolContext: Sendable {
         self.requestID = requestID
         self.proposals = proposals
         self.budget = budget
-        self.eventLog = eventLog
+        self.eventStream = eventStream
         self.session = session
         self.client = client
         self.mcpVersion = mcpVersion

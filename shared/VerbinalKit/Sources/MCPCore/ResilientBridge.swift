@@ -4,7 +4,8 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 //
-// Held by plan 95's oracle O5 (FramingOracleTests, ResilientBridgeTests): read docs/oracles.md before changing it.
+// Held by plan 95's oracle O5 (FramingOracleTests, ResilientBridgeTests) and plan 96's O6 (EventsOracleTests):
+// read docs/oracles.md before changing it.
 
 import Foundation
 
@@ -18,8 +19,10 @@ import Foundation
 /// itself, lists the tools the app listed last time, and answers each call
 /// with a tool error saying what to open — something the assistant reads,
 /// not a protocol error. When the app appears it replays the assistant's
-/// handshake to it and tells the assistant its tool list has changed; when
-/// the app quits mid-call, every request it was holding gets an answer.
+/// handshake to it, and the assistant is told its tool list changed when the
+/// app's is another than the one it had (plan 96 tier 0: the bridge holds the
+/// assistant's subscriptions); when the app quits mid-call, every request it
+/// was holding gets an answer.
 ///
 /// It ends with its client (plan 52): when the client hangs up, when the
 /// app closes it, or when its owner calls `stop` — the client gone.
@@ -101,6 +104,13 @@ public actor ResilientBridge {
     /// Made once: each connection introduces the relay with it first, so the
     /// app continues this assistant's session after a restart (plan 34 S).
     private let relaySecret = AgentSession.newRelaySecret()
+    /// The client's subscriptions (2026-07-28), held here because they
+    /// outlive the app's restarts (plan 96 tier 0).
+    private var listeners = ListSubscriptions()
+    /// The fingerprint of the last tool list the client got or was told of.
+    /// Each connection tells the app, which tells the client when its list
+    /// is another; nil until the client has had one.
+    private var toolsSeen: String?
 
     public init(client: any MCPTransport,
                 connect: @escaping @Sendable () async -> (any MCPTransport)?,
@@ -150,6 +160,8 @@ public actor ResilientBridge {
         waker?.resume()
         abandonHandshake()
         await answerPending { _ in reason }
+        // Each subscription ends with its answer, so the client knows it ended on purpose.
+        for frame in listeners.closeAll() { await sendToClient(frame) }
         if let app {
             self.app = nil
             generation += 1
@@ -180,6 +192,15 @@ public actor ResilientBridge {
                 await send(.failure(id: request.id, error: JSONRPCErrorPayload(
                     code: JSONRPCErrorCode.serviceUnavailable, message: stopReason)))
             }
+            return
+        }
+        // Subscriptions are the bridge's: the app never sees them (plan 96 tier 0).
+        if let request, isRequest, request.method == ListSubscriptions.method {
+            await listen(request)
+            return
+        }
+        if let request, !isRequest, request.method == ListSubscriptions.cancelled,
+           let id = ListSubscriptions.cancelledRequest(request.params), listeners.cancel(id) {
             return
         }
         if let app {
@@ -214,7 +235,7 @@ public actor ResilientBridge {
         let modern = declared != nil
         switch request.method {
         case "server/discover":
-            await reply(request.id, DiscoverResult(capabilities: ServerCapabilities(tools: .init(listChanged: nil)),
+            await reply(request.id, DiscoverResult(capabilities: ServerCapabilities(tools: .init(listChanged: true)),
                                                    instructions: handshake), modern: true, isList: true)
         case "initialize":
             let version = request.params
@@ -229,7 +250,9 @@ public actor ResilientBridge {
                 serverInfo: ServerInfo(name: configuration.serverName, version: configuration.serverVersion),
                 instructions: handshake))
         case "tools/list":
-            await reply(request.id, ListToolsResult(tools: manifest.load()), modern: modern, isList: true)
+            let tools = manifest.load()
+            toolsSeen = ToolsFingerprint.of(tools)
+            await reply(request.id, ListToolsResult(tools: tools), modern: modern, isList: true)
         case "tools/call":
             await reply(request.id, CallToolResult(content: [.text(message)], isError: true), modern: modern)
         case "resources/list":
@@ -252,6 +275,12 @@ public actor ResilientBridge {
             await stop(reason)
             return
         }
+        // The app's list changed: the bridge tells its client, as the client asked (plan 96 tier 0).
+        if object?["method"] as? String == ListSubscriptions.toolsChanged {
+            if let fingerprint = ListSubscriptions.fingerprint(in: object) { toolsSeen = fingerprint }
+            await toolsChanged()
+            return
+        }
         let isResponse = object != nil && object?["method"] == nil
         if isResponse, let response = try? JSONDecoder().decode(JSONRPCResponse.self, from: frame) {
             if let handshake, handshake.id == response.id {
@@ -262,6 +291,7 @@ public actor ResilientBridge {
             if pending.removeValue(forKey: response.id) == "tools/list", let result = response.result,
                let list = try? JSONDecoder().decode(ListToolsResult.self, from: result) {
                 manifest.save(list.tools)
+                toolsSeen = ToolsFingerprint.of(list.tools)
             }
         }
         do { try await client.send(frame) } catch { log("client send failed: \(error)") }
@@ -304,7 +334,8 @@ public actor ResilientBridge {
             await self?.appClosed(generation: gen)
         }
         do {
-            try await link.send(AgentSession.relayIntroduction(secret: relaySecret, identity: configuration.identity))
+            try await link.send(AgentSession.relayIntroduction(secret: relaySecret, identity: configuration.identity,
+                                                               tools: toolsSeen))
         } catch {
             generation += 1
             await link.close()
@@ -320,9 +351,8 @@ public actor ResilientBridge {
         app = link
         awaySince = nil
         log("attached to the app")
-        if clientInitialize != nil {
-            await notifyClient("notifications/tools/list_changed")
-        }
+        // Whether the client's tool list is the app's, the app decides from the introduction: it says
+        // so when it is another (plan 96 tier 0).
         return true
     }
 
@@ -429,9 +459,32 @@ public actor ResilientBridge {
         do { try await client.send(bytes) } catch { log("client send failed: \(error)") }
     }
 
-    private func notifyClient(_ method: String) async {
-        let note = #"{"jsonrpc":"2.0","method":"\#(method)"}"#
-        do { try await client.send(Data(note.utf8)) } catch { log("client send failed: \(error)") }
+    private func sendToClient(_ frame: Data) async {
+        do { try await client.send(frame) } catch { log("client send failed: \(error)") }
+    }
+
+    // MARK: - Subscriptions (plan 96 tier 0)
+
+    /// A `subscriptions/listen`: confirmed, then open — nothing for it comes before its confirmation.
+    private func listen(_ request: JSONRPCRequest) async {
+        if let declared = MCPProtocol.declaredVersion(in: request.params), !MCPProtocol.supported.contains(declared) {
+            await send(MCPProtocol.unsupported(id: request.id, requested: declared))
+            return
+        }
+        let tools = ListSubscriptions.asksForTools(request.params)
+        await sendToClient(ListSubscriptions.acknowledgment(request.id, tools: tools))
+        listeners.open(request.id, tools: tools)
+    }
+
+    /// The tool list changed: each subscription that asked is told; a client on the older handshake,
+    /// which has none, is told plainly; anyone else, nothing.
+    private func toolsChanged() async {
+        let notices = listeners.toolsChangedNotices()
+        if !notices.isEmpty {
+            for notice in notices { await sendToClient(notice) }
+        } else if clientInitialize != nil {
+            await sendToClient(ListSubscriptions.plainToolsChanged())
+        }
     }
 }
 

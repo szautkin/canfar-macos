@@ -9,7 +9,7 @@ import Foundation
 /// Who set a piece of work going: the person, their assistant, or the app
 /// on its own. The activity bar and `list_activity` say it, so a trail
 /// such as "Delete session …" can say whose it was (QA, plan 17 A1).
-public enum Initiator: String, Codable, Sendable {
+public enum Initiator: String, Codable, Sendable, CaseIterable {
     case person
     case assistant
     case app

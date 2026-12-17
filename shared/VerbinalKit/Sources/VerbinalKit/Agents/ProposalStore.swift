@@ -188,7 +188,7 @@ public actor InMemoryProposalStore: ProposalStore {
                 id: proposal.id,
                 kind: proposal.kind,
                 originKind: AuditOrigin.from(proposal.origin).tag
-            ))
+            ), session: proposal.session)
         }
         return proposal
     }
@@ -236,7 +236,7 @@ public actor InMemoryProposalStore: ProposalStore {
 
     @discardableResult
     public func markApplyFailed(_ id: UUID, reason: String?) async -> Bool {
-        guard pending[id] != nil else { return false }
+        guard let proposal = pending[id] else { return false }
         applyingIDs.remove(id)
         applyingStarts.removeValue(forKey: id)
         failedIDs.insert(id)
@@ -244,7 +244,7 @@ public actor InMemoryProposalStore: ProposalStore {
         persist()
         if let eventLog {
             let kind = kindByID[id] ?? ""
-            await eventLog.append(.proposalFailed(id: id, kind: kind))
+            await eventLog.append(.proposalFailed(id: id, kind: kind), session: proposal.session)
         }
         return true
     }
@@ -260,7 +260,7 @@ public actor InMemoryProposalStore: ProposalStore {
     // MARK: - Internals
 
     private func resolve(_ id: UUID, as state: ProposalState, by actor: ApplyActor = .person) async -> Bool {
-        guard pending.removeValue(forKey: id) != nil else { return false }
+        guard let proposal = pending.removeValue(forKey: id) else { return false }
         if let i = pendingOrder.firstIndex(of: id) {
             pendingOrder.remove(at: i)
         }
@@ -286,7 +286,7 @@ public actor InMemoryProposalStore: ProposalStore {
             case .pending, .applying, .unknown:
                 return true  // shouldn't happen via resolve()
             }
-            await eventLog.append(event)
+            await eventLog.append(event, session: proposal.session)
         }
         return true
     }

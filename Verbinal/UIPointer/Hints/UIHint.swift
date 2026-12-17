@@ -40,6 +40,6 @@ struct UIHintSet: Equatable, Sendable {
 }
 
 /// How hints went.
-enum UIHintDismissal: String, Sendable, Codable {
+enum UIHintDismissal: String, Sendable, Codable, CaseIterable {
     case timedOut, closed, escape, cleared, replaced, screenChanged, elementGone, windowClosed
 }

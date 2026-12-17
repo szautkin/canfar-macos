@@ -47,6 +47,14 @@ final class ResilientBridgeTests: XCTestCase {
         }
 
         var isEmpty: Bool { lock.withLock { frames.isEmpty } }
+
+        /// The first frame not yet taken that matches, if one has arrived; no waiting.
+        func poll(_ matches: ([String: Any]) -> Bool) -> [String: Any]? {
+            lock.withLock {
+                guard let i = frames.firstIndex(where: matches) else { return nil }
+                return frames.remove(at: i)
+            }
+        }
     }
 
     /// Set once, read from any task.
@@ -142,6 +150,7 @@ final class ResilientBridgeTests: XCTestCase {
     private let initialized = #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#
 
     private func id(_ n: Int) -> ([String: Any]) -> Bool { { ($0["id"] as? Int) == n } }
+    private func id(_ text: String) -> ([String: Any]) -> Bool { { ($0["id"] as? String) == text } }
     private func method(_ m: String) -> ([String: Any]) -> Bool { { ($0["method"] as? String) == m } }
     private func result(_ frame: [String: Any]) -> [String: Any] { frame["result"] as? [String: Any] ?? [:] }
 
@@ -170,7 +179,10 @@ final class ResilientBridgeTests: XCTestCase {
         XCTAssertEqual(text, notRunning)
     }
 
-    func testWhenTheAppStartsItReplaysTheHandshakeAndAnnouncesTheToolList() async throws {
+    /// Plan 96 E2: the bridge no longer announces a changed list on every
+    /// reconnection, the same list included; the app says when it is another,
+    /// and the bridge tells its client as the client's handshake does.
+    func testWhenTheAppStartsItReplaysTheHandshakeAndPassesOnTheAppsToolListNotice() async throws {
         let app = FakeApp()
         let (client, inbox, task) = start(app)
         defer { task.cancel() }
@@ -187,8 +199,13 @@ final class ResilientBridgeTests: XCTestCase {
                        "claude-code", "the app sees the assistant's own handshake")
         try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
         _ = try await link.inbox.take(method("notifications/initialized"))
-        _ = try await inbox.take(method("notifications/tools/list_changed"))
+        try await waitUntilRelaying(client, inbox, link)
         link = try XCTUnwrap(app.latest)
+
+        // The app's list is another: the client, on the older handshake, is told plainly.
+        try await send(link.end, #"{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{"_meta":{"com.codebg.verbinal/tools":"0f"}}}"#)
+        let notice = try await inbox.take(method("notifications/tools/list_changed"))
+        XCTAssertNil(notice["params"], "the app's fingerprint is the bridge's: the client gets the plain notice")
 
         // Relaying now; a tools/list answer refreshes the cache.
         try await send(client, #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
@@ -216,7 +233,7 @@ final class ResilientBridgeTests: XCTestCase {
         let replayID = try XCTUnwrap(replay["id"] as? String)
         try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
         _ = try await link.inbox.take(method("notifications/initialized"))
-        _ = try await inbox.take(method("notifications/tools/list_changed"))
+        try await waitUntilRelaying(client, inbox, link)
 
         try await client.send(Data())
         try await client.send(Data(" \r".utf8))
@@ -378,7 +395,30 @@ final class ResilientBridgeTests: XCTestCase {
         let replay = try await link.inbox.take(method("initialize"))
         let replayID = try XCTUnwrap(replay["id"] as? String)
         try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
-        _ = try await inbox.take(method("notifications/tools/list_changed"))
+        try await waitUntilRelaying(client, inbox, link)
+    }
+
+    /// Waits until the bridge relays to `link`: a ping from the client reaches the app, which answers it.
+    /// While the bridge is still attaching, it answers the ping itself.
+    private func waitUntilRelaying(_ client: InMemoryTransport, _ inbox: Inbox,
+                                   _ link: (end: InMemoryTransport, inbox: Inbox),
+                                   file: StaticString = #filePath, line: UInt = #line) async throws {
+        for n in 0..<100 {
+            let ping = "relaying-\(n)"
+            try await send(client, #"{"jsonrpc":"2.0","id":"\#(ping)","method":"ping"}"#)
+            for _ in 0..<50 {
+                if link.inbox.poll(id(ping)) != nil {
+                    try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(ping)","result":{}}"#)
+                    _ = try await inbox.take(id(ping))
+                    return
+                }
+                if inbox.poll(id(ping)) != nil { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("the bridge never relayed to the app", file: file, line: line)
+        throw CancellationError()
     }
 
     private func waitForLink(_ app: FakeApp, after earlier: Int = 0) async -> (end: InMemoryTransport, inbox: Inbox)? {
@@ -403,6 +443,8 @@ final class ResilientBridgeTests: XCTestCase {
         XCTAssertEqual(discovered["resultType"] as? String, "complete")
         XCTAssertEqual((discovered["supportedVersions"] as? [String])?.first, "2026-07-28")
         XCTAssertEqual(discovered["instructions"] as? String, handshake, "how to start, once it is running")
+        let tools = (discovered["capabilities"] as? [String: Any])?["tools"] as? [String: Any]
+        XCTAssertEqual(tools?["listChanged"] as? Bool, true, "it may listen for the list before Verbinal starts (plan 96)")
 
         try await send(client, #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"# + modernMeta + "}}")
         let listed = result(try await inbox.take(id(2)))
@@ -418,6 +460,12 @@ final class ResilientBridgeTests: XCTestCase {
         try await send(client, #"{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"}}}"#)
         let refused = try await inbox.take(id(4))
         XCTAssertEqual((refused["error"] as? [String: Any])?["code"] as? Int, -32022)
+
+        // A subscription, which the bridge answers itself, too (plan 96).
+        try await send(client, #"{"jsonrpc":"2.0","id":5,"method":"subscriptions/listen","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01"},"notifications":{"toolsListChanged":true}}}"#)
+        let notListening = try await inbox.take(id(5))
+        XCTAssertEqual((notListening["error"] as? [String: Any])?["code"] as? Int, -32022)
+        XCTAssertNil(inbox.poll(method(ListSubscriptions.acknowledged)), "nothing confirmed")
     }
 
     /// A modern client has no handshake to replay: its requests, and its
@@ -459,11 +507,13 @@ final class ResilientBridgeTests: XCTestCase {
             XCTAssertNil(first["id"], "a notification: nothing answers it")
             let secret = try XCTUnwrap((first["params"] as? [String: Any])?["secret"] as? String)
             XCTAssertNotNil(AgentSession.relayFingerprint(introduction: first["params"] as? [String: Any]))
+            XCTAssertTrue(AgentSession.relayListens(introduction: first["params"] as? [String: Any]),
+                          "the relay holds its client's subscriptions (plan 96)")
             secrets.append(secret)
             let replay = try await link.inbox.take(method("initialize"))
             let replayID = try XCTUnwrap(replay["id"] as? String)
             try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.1"}}}"#)
-            _ = try await inbox.take(method("notifications/tools/list_changed"))
+            try await waitUntilRelaying(client, inbox, link)
             // Verbinal quits.
             app.setRunning(false)
             await link.end.close()

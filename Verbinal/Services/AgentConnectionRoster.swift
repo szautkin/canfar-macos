@@ -14,6 +14,8 @@ import VerbinalKit
 @MainActor
 final class AgentConnectionRoster {
     private var connections: [UUID: (transport: SocketTransport, bridge: MCPBridgeService?)] = [:]
+    /// What the tool list is made from, watched (plan 96 tier 0).
+    private var toolsWatch: ToolInputsWatch?
 
     /// A connection accepted; its token, until it ends.
     func add(_ transport: SocketTransport) -> UUID {
@@ -33,25 +35,47 @@ final class AgentConnectionRoster {
 
     /// Closes the connection serving `session`, its relay told why.
     func close(serving session: UUID, telling reason: String) async {
-        var serving: [SocketTransport] = []
-        for (transport, bridge) in connections.values {
-            if let bridge, await bridge.session == session { serving.append(transport) }
+        var serving: [(transport: SocketTransport, bridge: MCPBridgeService?)] = []
+        for connection in connections.values {
+            if let bridge = connection.bridge, await bridge.session == session { serving.append(connection) }
         }
         await Self.close(serving, telling: reason)
+    }
+
+    /// Watches what `read` reads, what the tool list is made from: when any
+    /// of it changes, each connection looks whether its list did.
+    func watchTools(_ read: @escaping @MainActor () -> Void) {
+        toolsWatch?.stop()
+        toolsWatch = ToolInputsWatch(read: read) { [weak self] in await self?.toolsMayHaveChanged() }
+    }
+
+    /// Each connection looks whether its tool list changed, and tells its
+    /// assistant when it did (plan 96 tier 0).
+    func toolsMayHaveChanged() async {
+        let bridges = connections.values.compactMap(\.bridge)
+        await withTaskGroup(of: Void.self) { group in
+            for bridge in bridges { group.addTask { await bridge.toolsMayHaveChanged() } }
+        }
     }
 
     /// Closes every connection — each relay told why, when there is a
     /// reason; without one, relays wait for the next server.
     func closeAll(telling reason: String?) {
-        let all = connections.values.map(\.transport)
+        let all = Array(connections.values)
         connections.removeAll()
         guard !all.isEmpty else { return }
         Task { await Self.close(all, telling: reason) }
     }
 
-    private static func close(_ transports: [SocketTransport], telling reason: String?) async {
-        for transport in transports {
-            if let reason { try? await transport.send(AgentSession.relayClose(reason: reason)) }
+    /// With a reason, each connection's subscriptions end first, each with
+    /// its answer (plan 96 tier 0), and its relay is told why.
+    private static func close(_ closing: [(transport: SocketTransport, bridge: MCPBridgeService?)],
+                              telling reason: String?) async {
+        for (transport, bridge) in closing {
+            if let reason {
+                await bridge?.endSubscriptions()
+                try? await transport.send(AgentSession.relayClose(reason: reason))
+            }
             await transport.close()
         }
     }

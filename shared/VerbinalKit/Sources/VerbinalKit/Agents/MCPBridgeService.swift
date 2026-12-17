@@ -94,6 +94,8 @@ public actor MCPBridgeService {
     private var inFlightByRequest: [JSONRPCID: UUID] = [:]
     /// Calls the client cancelled: no answer is sent for them.
     private var cancelledRequests: Set<JSONRPCID> = []
+    /// The tool list as the assistant knows it, told when it changes (plan 96 tier 0).
+    private let toolList: ToolListNotices
     /// Cap on concurrent `tools/call` handling per connection. Beyond
     /// this, frames fall back to inline (serial) handling — natural
     /// backpressure instead of unbounded task growth.
@@ -116,10 +118,12 @@ public actor MCPBridgeService {
         self.approval = approval
         self.aiGuide = aiGuide
         self.toolRule = toolRule
+        self.toolList = ToolListNotices { await PublishedManifest.tools(router: router, aiGuide: aiGuide, rule: toolRule) }
     }
 
     /// Drive the connection. Returns when the transport closes.
     public func serve(on transport: any MCPTransport) async {
+        await toolList.serve(transport)
         logger.info("connection opened")
         defer { logger.info("connection closed") }
         do {
@@ -149,7 +153,8 @@ public actor MCPBridgeService {
     private func routeFrame(_ frame: Data, transport: any MCPTransport) async {
         let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any]
         let method = object?["method"] as? String
-        if method == "notifications/cancelled" {
+        if method == ListSubscriptions.cancelled {
+            if let id = ListSubscriptions.cancelledRequest(in: object?["params"]), await toolList.cancel(id) { return }
             cancel(object?["params"] as? [String: Any])
             return
         }
@@ -159,6 +164,8 @@ public actor MCPBridgeService {
                 let introduction = object?["params"] as? [String: Any]
                 relay = AgentSession.relayFingerprint(introduction: introduction)
                 relayIdentity = AgentSession.relayIdentity(introduction: introduction)
+                await toolList.introduced(seen: AgentSession.relayToolsSeen(introduction: introduction),
+                                          relayListens: AgentSession.relayListens(introduction: introduction))
             }
             return
         }
@@ -201,6 +208,17 @@ public actor MCPBridgeService {
         inFlightCalls.removeAll()
         return calls
     }
+
+    // MARK: - The tool list changing (plan 96 tier 0)
+
+    /// Something the tool list is made from changed (a permission, a guide
+    /// tool, a description): the connection looks whether its list did, and
+    /// says so when it did (plan 96 E2).
+    public func toolsMayHaveChanged() async { await toolList.mayHaveChanged() }
+
+    /// Ends this connection's own subscriptions, each with its answer: the
+    /// person is closing it. A relay ends its client's itself.
+    public func endSubscriptions() async { await toolList.end() }
 
     // MARK: - Dispatch
 
@@ -251,12 +269,14 @@ public actor MCPBridgeService {
         }
         if let declared { mcpVersion = declared }
         if declared != nil, request.method != "server/discover" { await openStatelessClient(request) }
+        // A subscription is answered only when it ends.
+        if request.method == ListSubscriptions.method { return await toolList.listen(request) }
 
         var response: JSONRPCResponse
         switch request.method {
         case "server/discover":
-            response = successResponse(id: request.id, body: DiscoverResult(
-                capabilities: ServerCapabilities(tools: .init(listChanged: nil)),
+            response = MCPReply.success(id: request.id, body: DiscoverResult(
+                capabilities: ServerCapabilities(tools: .init(listChanged: true)),
                 instructions: identity.instructions))
         case "initialize":
             response = await handleInitialize(request)
@@ -271,9 +291,9 @@ public actor MCPBridgeService {
         case "logging/setLevel":
             // Acknowledge but do nothing — our os.log subsystem is the
             // authoritative log surface, and Cowork doesn't drive it.
-            response = successResponse(id: request.id, body: EmptyObject())
+            response = MCPReply.success(id: request.id, body: EmptyObject())
         case "ping":
-            response = successResponse(id: request.id, body: EmptyObject())
+            response = MCPReply.success(id: request.id, body: EmptyObject())
         default:
             logger.notice("method not found: \(request.method, privacy: .public)")
             response = .failure(
@@ -365,14 +385,15 @@ public actor MCPBridgeService {
         self.clientID = cid
         self.mcpVersion = MCPProtocol.negotiated(params.protocolVersion)
         self.initialized = true
+        await toolList.olderHandshake()
         logger.info("initialized client=\(cid, privacy: .public)")
         if !reopened { await openSession(client: cid) }
 
         let result = InitializeResult(
             protocolVersion: MCPProtocol.negotiated(params.protocolVersion),
             capabilities: ServerCapabilities(
-                // The bridge (`ResilientBridge`) sends list_changed when it
-                // reconnects to a restarted app.
+                // Each change of the list is told (plan 96 tier 0), a
+                // restarted app's included.
                 tools: .init(listChanged: true),
                 resources: .init(subscribe: false, listChanged: false),
                 logging: .object([:])
@@ -380,7 +401,7 @@ public actor MCPBridgeService {
             serverInfo: ServerInfo(name: identity.name, version: identity.version),
             instructions: identity.instructions
         )
-        return successResponse(id: request.id, body: result)
+        return MCPReply.success(id: request.id, body: result)
     }
 
     // MARK: - resources/list, resources/read
@@ -391,7 +412,7 @@ public actor MCPBridgeService {
     /// after they see `resources` in the capabilities advertisement.
     private func handleResourcesList(_ request: JSONRPCRequest) -> JSONRPCResponse {
         guard initialized else { return notInitialized(id: request.id) }
-        return successResponse(id: request.id, body: ListResourcesResult(resources: []))
+        return MCPReply.success(id: request.id, body: ListResourcesResult(resources: []))
     }
 
     private func handleResourcesRead(_ request: JSONRPCRequest) -> JSONRPCResponse {
@@ -407,9 +428,9 @@ public actor MCPBridgeService {
 
     private func handleToolsList(_ request: JSONRPCRequest) async -> JSONRPCResponse {
         guard initialized else { return notInitialized(id: request.id) }
-        let tools = await PublishedManifest.tools(router: router, aiGuide: aiGuide, rule: toolRule)
+        let tools = await toolList.list()
         logger.info("tools/list -> \(tools.count) tool\(tools.count == 1 ? "" : "s")")
-        return successResponse(id: request.id, body: ListToolsResult(tools: tools))
+        return MCPReply.success(id: request.id, body: ListToolsResult(tools: tools))
     }
 
     // MARK: - tools/call
@@ -437,7 +458,7 @@ public actor MCPBridgeService {
             await services.recorder?.callBegan(session, call: call, tool: params.name)
             _ = await services.recorder?.callEnded(session, call: call, tool: params.name, traced: AIToolRouter.Traced(
                 result: .failed(refusal), seconds: 0, trace: RequestTrace(parent: nil)))
-            return stamped(mapToolResult(id: request.id, result: .failed(refusal)))
+            return stamped(MCPReply.toolResult(id: request.id, result: .failed(refusal)))
         }
 
         // AI Guide tools are read-only: a call returns the stored instruction
@@ -451,7 +472,7 @@ public actor MCPBridgeService {
             _ = await services.recorder?.callEnded(session, call: call, tool: params.name, traced: AIToolRouter.Traced(
                 result: .data(Data(body.utf8)), seconds: 0, trace: RequestTrace(parent: nil)))
             let payload = CallToolResult(content: [.text(body)], isError: false)
-            return stamped(successResponse(id: request.id, body: payload))
+            return stamped(MCPReply.success(id: request.id, body: payload))
         }
 
         // The router takes raw JSON args (Data). Re-encode the typed
@@ -473,7 +494,7 @@ public actor MCPBridgeService {
             requestID: UUID(),
             proposals: services.proposals,
             budget: services.budget,
-            eventLog: services.eventLog,
+            eventStream: services.eventStream,
             session: session,
             client: clientID,
             mcpVersion: mcpVersion
@@ -502,7 +523,7 @@ public actor MCPBridgeService {
         // CANFAR, took a while, or failed (plan 23 L5).
         let note = CallTiming.isWorthNoting(traced)
             ? CallTiming.Note(CallTiming(traced), logToken: token ?? nil, session: session) : nil
-        return stamped(mapToolResult(id: request.id, result: result, note: note))
+        return stamped(MCPReply.toolResult(id: request.id, result: result, note: note))
     }
 
     /// Every reply names its session in `_meta`, so it can be matched to the
@@ -512,62 +533,7 @@ public actor MCPBridgeService {
         return .success(id: response.id, result: MCPProtocol.withMeta(result, AgentSession.metaKey, session.uuidString))
     }
 
-    // MARK: - Result mapping
-
-    private func mapToolResult(id: JSONRPCID, result: ToolResult, note: CallTiming.Note? = nil) -> JSONRPCResponse {
-        // The timing note is its own block after the reply's: the reply
-        // stays byte for byte as it was.
-        let timing: [CallToolContent] = note.map { [.text($0.json)] } ?? []
-        switch result {
-        case .data(let bytes):
-            // Wrap raw JSON in a single text content block. Agents that
-            // want structured content can parse the JSON.
-            let text = String(data: bytes, encoding: .utf8) ?? ""
-            let payload = CallToolResult(content: [.text(text)] + timing, isError: false)
-            return successResponse(id: id, body: payload)
-
-        case .proposed(let proposal):
-            // Tell the agent what was queued — `proposalID`, as an applied
-            // change says it (handout 31: this one said `proposalId`). They
-            // can poll get_proposal_state by id.
-            let summary = (try? JSONEncoder().encode(Waiting(proposalID: proposal.id, kind: proposal.kind, summary: proposal.summary)))
-                .map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-            let payload = CallToolResult(content: [.text(summary)] + timing, isError: false)
-            return successResponse(id: id, body: payload)
-
-        case .failed(let reason):
-            let payload = CallToolResult(
-                content: [.text(reason.description)] + timing,
-                isError: true
-            )
-            return successResponse(id: id, body: payload)
-
-        case .image(let data, let mimeType, let caption):
-            // Inline image block (base64) so the agent can display it, plus an
-            // optional metadata text block.
-            var blocks: [CallToolContent] = [.image(base64: data.base64EncodedString(), mimeType: mimeType)]
-            if let caption, !caption.isEmpty { blocks.append(.text(caption)) }
-            let payload = CallToolResult(content: blocks + timing, isError: false)
-            return successResponse(id: id, body: payload)
-        }
-    }
-
     // MARK: - Helpers
-
-    private func successResponse<T: Encodable>(id: JSONRPCID, body: T) -> JSONRPCResponse {
-        do {
-            let bytes = try JSONEncoder().encode(body)
-            return .success(id: id, result: bytes)
-        } catch {
-            return .failure(
-                id: id,
-                error: JSONRPCErrorPayload(
-                    code: JSONRPCErrorCode.internalError,
-                    message: "encode failed: \(error)"
-                )
-            )
-        }
-    }
 
     private func notInitialized(id: JSONRPCID) -> JSONRPCResponse {
         .failure(id: id, error: JSONRPCErrorPayload(
@@ -583,16 +549,4 @@ public actor MCPBridgeService {
     /// Marker used as the `result` body for methods that succeed but
     /// have nothing to report (`logging/setLevel`, `ping`).
     private struct EmptyObject: Encodable, Sendable {}
-
-    /// What a change waiting in Pending answers.
-    /// A change that waits for the person (plan 36 1.3): it says so, beside
-    /// `applied: true` for one that did not wait.
-    private struct Waiting: Encodable, Sendable {
-        let proposalID: UUID
-        let kind: String
-        let summary: String
-        var applied = false
-        var pending = true
-        var waitsFor = "the person, in Pending"
-    }
 }

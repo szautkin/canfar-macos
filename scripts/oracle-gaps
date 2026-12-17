@@ -39,6 +39,9 @@ Run from anywhere:
   python3 scripts/oracle-gaps sync --ids 'CollectionKind.swift:212:flip:0,...'
   python3 scripts/oracle-gaps u4                   # every data mutant (fewer than 40)
   python3 scripts/oracle-gaps o5                   # a kit oracle: swift test, no app test host
+  python3 scripts/oracle-gaps o6                   # plan 96: the tool list's subscriptions, a kit oracle
+  python3 scripts/oracle-gaps o6s                  # plan 96 tier 1: the event stream and its catalogue, a kit oracle
+  python3 scripts/oracle-gaps o6e                  # plan 96 tier 1: the app's events, as list_events tells them
 
 It writes summary.md and results.json, and one diff a mutant, in --out.
 """
@@ -227,6 +230,83 @@ ORACLES = {
         },
         'reports': [],
         'tests': ['NumbersOracleTests', 'FramingOracleTests', 'ResilientBridgeTests/testAnEmptyLineFromTheClientNeverReachesTheApp'],
+    },
+    # Plan 96 O6, tier 0: an assistant listening for its tool list's changes is told each, and only those,
+    # across Verbinal's restarts — the kit's. A client at the app without such a relay is
+    # ListSubscriptionsTests', E1 and E2 for it.
+    'o6': {
+        'law': 'Plan 96 O6: E1, E2 (tier 0: the tool list)',
+        'kit': True,
+        'owns': [
+            'shared/VerbinalKit/Sources/MCPCore/ListSubscriptions.swift',
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolListNotices.swift',
+            ('shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift', [
+                (r'// Each subscription ends with its answer', r'if let app \{'),
+                (r"// Subscriptions are the bridge's", r'if let app \{'),
+                # The closed tools/list: the list its client got. Its reply's shape is plan 25's.
+                (r'toolsSeen = ToolsFingerprint\.of\(tools\)', r'await reply\(request\.id, ListToolsResult'),
+                (r"// The app's list changed: the bridge tells its client", r'let isResponse = '),
+                (r'toolsSeen = ToolsFingerprint\.of\(list\.tools\)', r'^\s*\}\s*$'),
+                (r'try await link\.send\(AgentSession\.relayIntroduction', r'\} catch \{'),
+                (r'// MARK: - Subscriptions \(plan 96 tier 0\)', None),
+            ]),
+        ],
+        'except': {
+            # A listen in a version Verbinal does not speak is refused, as every request: plan 25 V's,
+            # ResilientBridgeTests.testWhileClosedAModernClientIsAnsweredInItsOwnShape.
+            'shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift': [
+                (r'if let declared = MCPProtocol\.declaredVersion\(in: request\.params\), !MCPProtocol', r'let tools = ListSubscriptions\.asksForTools'),
+            ],
+        },
+        'reports': [r'\blogger\b', r'\blog\('],
+        'tests': ['EventsOracleTests', 'ListSubscriptionsTests'],
+    },
+    'o6s': {
+        'law': 'Plan 96 O6: E2 (tier 1: reading the event stream)',
+        'kit': True,
+        'owns': [
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/AgentEventStream.swift',
+            ('shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventCatalogue.swift', [
+                # Reading: choosing the types, checking a reader's arguments, matching. The schemas are E5's (o6e).
+                (r'/// Whether `occurrence`, of this type, matches', r'^\}'),
+                (r'var isFlag: Bool', r'^\}'),
+                (r'public func select\(', None),
+            ]),
+        ],
+        'except': {
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/AgentEventStream.swift': [
+                # Equivalent: a wait of no seconds that waits anyway is over at once, and reads the same.
+                (r'guard first\.events\.isEmpty, seconds > 0', r'let id = UUID\(\)'),
+                # Equivalent: a deadline left running wakes a waiter already gone; only a sleeping task is spent.
+                (r'deadline\.cancel\(\)', r'let then = read'),
+            ],
+        },
+        'reports': [],
+        'tests': ['EventsStreamOracleTests', 'AgentEventStreamTests'],
+    },
+    'o6e': {
+        'law': 'Plan 96 O6: E2, E5 (tier 1: the app\'s events, as list_events tells them)',
+        'owns': [
+            'Verbinal/AgentSession/Services/AgentEventFeed.swift',
+            ('Verbinal/MCP/Tools/ListEventsTool.swift', [(r'func invoke\(arguments', None)]),
+            ('Verbinal/AgentSession/Services/AppEventHub.swift', [(r'if let stream \{', r'await tell\(event\)')]),
+            # Each proposal's events carry its session (the rest of the store is plan 30's).
+            ('shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalStore.swift', [
+                (r'await eventLog\.append\(\.proposalArrived', r'return proposal'),
+                (r'await eventLog\.append\(\.proposalFailed', r'^\s*\}'),
+                (r'await eventLog\.append\(event, session', r'^\s*\}'),
+            ]),
+            ('shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventCatalogue.swift', [
+                (r'public var inputSchema', r'/// Whether `occurrence`, of this type'),
+            ]),
+        ],
+        'except': {
+            # Memory only: a finished task is never told again (the registry's first outcome wins), so
+            # forgetting it shows nowhere but in the feed's size.
+            'Verbinal/AgentSession/Services/AgentEventFeed.swift': [(r'tasks\[task\.id\] = nil', r'name = "activity\.finished"')],
+        },
+        'reports': [],
+        'tests': ['VerbinalTests/AppEventsOracleTests', 'VerbinalTests/ListEventsToolTests'],
     },
     # Plan 95 U4: what it owns is data — the sections' hand tags, their
     # tools' areas, and the areas' places — so its mutants are of data.
