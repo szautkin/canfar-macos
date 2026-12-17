@@ -281,7 +281,8 @@ final class SessionApprovals {
     func endingSoon() -> [(session: UUID, secondsLeft: Int)] {
         let time = now()
         var soon: [(session: UUID, secondsLeft: Int)] = []
-        for session in allowedSessions.sorted(by: { $0.uuidString < $1.uuidString }) {
+        // In no order: each is told only to its own session.
+        for session in allowedSessions {
             guard let entry = kept[session], entry.approval != nil, warned[session] != entry.lastUsed else { continue }
             let left = entry.lastUsed.addingTimeInterval(TimeInterval(idleMinutes * 60)).timeIntervalSince(time)
             guard left > 0, left <= Self.endingWarning else { continue }

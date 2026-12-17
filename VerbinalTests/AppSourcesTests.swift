@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import MCPCore
 import VerbinalKit
 import XCTest
 @testable import Verbinal
@@ -60,12 +61,68 @@ final class AppSourcesTests: XCTestCase {
         XCTAssertEqual(heard.all, [], "sent is not ended")
         store.complete("r1", with: result)
         store.complete("r1", with: result)
+        store.ranOn("r1", image: "images.canfar.net/p/compute:2")
         store.add(ComputeRun(request("r2"), author: .user))
+        store.ranOn("r2", image: "images.canfar.net/p/compute:2")
         store.close("r2", as: ComputeRun.noResult)
         store.close("r2", as: ComputeRun.notSent)
         XCTAssertEqual(heard.all, [.computeRunFinished(execution: "r1", status: "ok", exitCode: 0),
                                    .computeRunFinished(execution: "r2", status: ComputeRun.noResult, exitCode: nil)],
-                       "each run once, as it ended")
+                       "each run once, as it ended: not again when it changes after, nor while it runs")
+    }
+
+    /// A run's verdict and a search's rows reach the event as the source told them.
+    func testTheFeedKeepsARunsVerdictAndASearchsRows() {
+        func data(_ happening: AppHappening) -> [String: JSONValue] { AgentEventFeed.told(happening).1 }
+        let ran = data(.computeRunFinished(execution: "e", status: "ok", exitCode: 0))
+        XCTAssertEqual(ran["ok"], .bool(true))
+        XCTAssertEqual(ran["exitCode"], .int(0))
+        XCTAssertEqual(data(.computeRunFinished(execution: "e", status: "ok", exitCode: 1))["ok"], .bool(false),
+                       "ok, but its code ended badly")
+        XCTAssertEqual(data(.computeRunFinished(execution: "e", status: "ok", exitCode: 1))["exitCode"], .int(1))
+        let noCode = data(.computeRunFinished(execution: "e", status: "ok", exitCode: nil))
+        XCTAssertEqual(noCode["ok"], .bool(true))
+        XCTAssertNil(noCode["exitCode"], "none given, none told")
+        XCTAssertEqual(data(.computeRunFinished(execution: "e", status: "timeout", exitCode: 0))["ok"], .bool(false))
+        XCTAssertEqual(data(.searchFinished(search: 3, tab: .form, outcome: .completed, rows: 12))["rows"], .int(12))
+        XCTAssertNil(data(.searchFinished(search: 4, tab: .form, outcome: .failed, rows: nil))["rows"])
+    }
+
+    /// Remote Compute's state, each move told once as `get_compute_state` would say it: none at the first look.
+    func testTheComputeStateIsToldAsItMoves() async {
+        let (observers, heard) = listening()
+        let sessions = FakeComputeSessions()
+        let model = RemoteComputeModel(service: RemoteComputeService(
+            runs: ComputeRunStore(persistence: nil), sessions: sessions, files: FakeComputeFiles(),
+            username: { "me" }, configuration: { .init(image: "images.canfar.net/p/compute:1", cores: 2, ram: 8) },
+            registryAuth: { nil }, pollInterval: .seconds(60)), happenings: observers)
+        await model.refresh()
+        XCTAssertEqual(heard.all, [], "the first look is no news")
+        await model.refresh()
+        XCTAssertEqual(heard.all, [], "no move")
+        await model.start()
+        await model.stop()
+        let moves = heard.all.compactMap { happening -> (ComputeState, ComputeState)? in
+            if case .computeState(let from, let to) = happening { return (from, to) }
+            return nil
+        }
+        XCTAssertEqual(moves.count, heard.all.count)
+        XCTAssertEqual(moves.first?.0, .stopped)
+        XCTAssertEqual(moves.first?.1, .starting)
+        XCTAssertEqual(moves.last?.1, model.state, "the last move is where it stands")
+        XCTAssertTrue(moves.allSatisfy { $0.0 != $0.1 }, "a move goes somewhere")
+        XCTAssertTrue(zip(moves, moves.dropFirst()).allSatisfy { $0.1 == $1.0 }, "each from where the last went")
+    }
+
+    /// A sync round's end, whether it failed; a paused one has not ended.
+    func testASyncRoundsEndIsToldWithWhetherItFailed() {
+        let (observers, heard) = listening()
+        let model = StorageSyncModel(tasks: TaskRegistry(), happenings: observers)
+        model.heard(.ended(imported: 2, sent: 1, failure: nil, paused: false, found: 1, toChoose: 3))
+        model.heard(.ended(imported: 0, sent: 0, failure: "CANARY", paused: false))
+        model.heard(.ended(imported: 1, sent: 0, failure: nil, paused: true))
+        XCTAssertEqual(heard.all, [.syncFinished(imported: 2, sent: 1, failed: false, found: 1, toChoose: 3),
+                                   .syncFinished(imported: 0, sent: 0, failed: true, found: 0, toChoose: 0)])
     }
 
     func testASearchsEndIsToldWithWhereItWasAsked() async {

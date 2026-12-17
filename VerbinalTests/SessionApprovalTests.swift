@@ -274,6 +274,19 @@ final class SessionApprovalTests: XCTestCase {
         XCTAssertTrue(approvals.endingSoon().isEmpty, "past its end: nothing coming")
     }
 
+    /// The warning's edges: five minutes left exactly is told; none left is the end, not a warning of it.
+    func testAnIdleEndIsToldFromFiveMinutesLeftUntilItComes() async {
+        let clock = Clock()
+        let approvals = SessionApprovals(defaults: defaults, now: { clock.now })
+        approvals.idleMinutes = 15
+        let session = await allow(approvals, relay: "relay-x")
+        clock.pass(minutes: 10)
+        XCTAssertEqual(approvals.endingSoon().map(\.secondsLeft), [300], "five minutes left exactly")
+        XCTAssertTrue(approvals.use(session), "a call")
+        clock.pass(minutes: 15)
+        XCTAssertTrue(approvals.endingSoon().isEmpty, "no time left: it has ended")
+    }
+
     func testThePersonSetsTheIdleTime() async {
         let clock = Clock()
         let approvals = SessionApprovals(defaults: defaults, now: { clock.now })

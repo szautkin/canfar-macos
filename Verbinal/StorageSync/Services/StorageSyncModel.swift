@@ -70,7 +70,9 @@ final class StorageSyncModel {
     private func tellConflicts(since before: StorageSync.Status?) {
         guard let before else { return }
         let was = Set(before.conflicts.map(\.id))
-        for (collection, waiting) in Dictionary(grouping: status?.conflicts ?? [], by: \.kind).sorted(by: { $0.key < $1.key }) {
+        let byCollection = Dictionary(grouping: status?.conflicts ?? [], by: \.kind)
+        for collection in byCollection.keys.sorted() {
+            let waiting = byCollection[collection] ?? []
             let new = waiting.filter { !was.contains($0.id) }.count
             if new > 0 { happenings.notify(.syncConflicts(collection: collection, new: new, waiting: waiting.count)) }
         }

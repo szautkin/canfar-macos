@@ -415,7 +415,9 @@ ORACLES = {
                 (r'sent\.notify\(\.%s' % notice, r'.') for notice in
                 ('jobCompleted', 'jobFailed', 'jobsEnded', 'sessionReady', 'sessionFailed', 'exportCompleted')]),
             ('Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift', [(r'private func tellState\(\)', r'^    \}')]),
-            ('Verbinal/RemoteCompute/Services/ComputeRunStore.swift', [(r'let ended = ', r'^    \}')]),
+            # Whether a run ended, and its telling; not the store's own keeping (`save()`).
+            ('Verbinal/RemoteCompute/Services/ComputeRunStore.swift', [
+                (r'let ended = ', r'.'), (r'if ended, let status = run\.status', r'^    \}')]),
             ('Verbinal/StorageSync/Services/StorageSyncModel.swift', [
                 (r'private func tellConflicts', r'^    \}'),
                 (r'happenings\.notify\(\.syncFinished', r'toChoose: toChoose\)\)'),

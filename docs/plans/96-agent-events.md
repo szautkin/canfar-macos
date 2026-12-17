@@ -421,6 +421,16 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
       by kind and whether required).
     - Plain tests, `AppSourcesTests` and `SessionApprovalTests`: the surface's moves, a run's end once, a
       search's end, an export, conflicts by collection, status moves, the idle end coming.
+    - The gap check, `o6a` (the app, 57 mutants; NotificationService and ExportService narrowed first to
+      their telling lines): 41 killed at first, one that did not compile. The survivors led to:
+      - tests: a run's verdict and a search's rows as the event tells them (`ok`, `exitCode`, `rows`);
+        Remote Compute's state, each move from where the last went; a sync round's end, whether it
+        failed; a run that changes after it ended, or while it runs, told once; the idle warning's
+        edges, five minutes left exactly and none.
+      - code: the idle warning's sessions in no order (each is told only to its own); the conflicts'
+        collections in their names' order, with no comparison of its own to mutate.
+      - the run store's span narrowed to what tier 4 added: its `save()` is the store's keeping.
+      - The 11 left rerun by id: 11 killed.
 - **Tier 5: the person's view and the words.** Settings ▸ AI Agent ▸ Connected Assistants shows what each
   assistant listens to, and can end it. `AGENTS.md`, `describe_app`, the manual's chapter 12 (English and
   French). A QA handout for the person's agents: Claude Code with events on, subscribing to
