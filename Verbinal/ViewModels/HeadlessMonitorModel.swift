@@ -4,6 +4,8 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+// Held in part by plan 97's oracle O7 (SyncAttributionOracleTests): read docs/oracles.md before changing it.
+
 import Foundation
 import Observation
 import VerbinalKit
@@ -130,10 +132,13 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
         isPolling = true
         previousStateMap = nil
         cadence = PollCadence(watchCeiling: PollCadence.jobsWatchSeconds)
-        pollTask = Task { [weak self] in
-            await self?.loadJobs()
-            guard let self, !Task.isCancelled else { return }
-            self.pollTask = self.startPollLoop()
+        // The app's, as its loop is: started at sign-in, by whoever signed in (plan 97 F1).
+        pollTask = WorkContext.apps(PollCadence.rule).begin {
+            Task { [weak self] in
+                await self?.loadJobs()
+                guard let self, !Task.isCancelled else { return }
+                self.pollTask = self.startPollLoop()
+            }
         }
     }
 

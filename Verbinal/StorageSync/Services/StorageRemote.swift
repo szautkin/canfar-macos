@@ -4,7 +4,10 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+// Held in part by plan 97's oracle O7 (SyncAttributionOracleTests): read docs/oracles.md before changing it.
+
 import Foundation
+import os
 import VerbinalKit
 
 /// An item of a folder in VOSpace, as a listing gives it.
@@ -124,6 +127,35 @@ struct WriteRecordingRemote: StorageRemote {
     func isPublic(_ folder: String) async throws -> Bool { try await base.isPublic(folder) }
     func hasHome() async throws -> Bool { try await base.hasHome() }
     func delete(_ path: String) async throws { try await base.delete(path) }
+}
+
+/// The sync's line on the activity bar, while it has one (plan 97 F2). The model shows it as the line
+/// begins and ends; the line begins in the middle of a run, so each call reads it as it goes.
+final class SyncLine: Sendable {
+    private let shown = OSAllocatedUnfairLock<Int?>(initialState: nil)
+    var task: Int? { shown.withLock { $0 } }
+    func show(_ task: Int?) { shown.withLock { $0 = task } }
+}
+
+/// What the sync asks of storage names its line on the bar, as `TaskHandle.within` does for work begun
+/// in a task: the request ledger records it, and so `list_activity`'s line and a request are one.
+struct OnTheLine: StorageRemote {
+    let base: any StorageRemote
+    let line: SyncLine
+
+    func list(_ folder: String) async throws -> [StorageItem]? { try await within { try await base.list(folder) } }
+    func read(_ path: String) async throws -> Data { try await within { try await base.read(path) } }
+    func write(_ data: Data, to path: String) async throws { try await within { try await base.write(data, to: path) } }
+    func isPublic(_ folder: String) async throws -> Bool { try await within { try await base.isPublic(folder) } }
+    func hasHome() async throws -> Bool { try await within { try await base.hasHome() } }
+    func delete(_ path: String) async throws { try await within { try await base.delete(path) } }
+
+    private func within<T>(_ call: () async throws -> T) async throws -> T {
+        guard let task = line.task else { return try await call() }
+        var cause = Cause.current
+        cause.task = task
+        return try await Cause.$current.withValue(cause) { try await call() }
+    }
 }
 
 /// VOSpace asked again when it is slow or out of service for a moment

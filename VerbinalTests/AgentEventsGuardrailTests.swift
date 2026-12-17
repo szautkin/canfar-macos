@@ -40,9 +40,10 @@ final class AgentEventsGuardrailTests: XCTestCase {
         .computeState(from: .starting, to: .notReady),
         .computeRunFinished(execution: "r1", status: "CANARY", exitCode: 2),
         .searchFinished(search: 1, tab: .form, outcome: .completed, rows: 12),
-        .syncFinished(imported: 1, sent: 2, failed: true, found: 1, toChoose: 3),
+        .syncFinished(imported: 1, sent: 2, failed: true, found: 1, toChoose: 3, task: 7, seconds: 2.5),
         .syncConflicts(collection: "research", new: 1, waiting: 2),
         .screenChanged(mode: .remoteCompute),
+        .windowChanged(.minimized),
         .viewerOpened(.cube, tab: UUID(), index: 0),
         .viewerClosed(.fits, tab: UUID()),
         .settingsChanged(.aiCompute),
@@ -145,7 +146,7 @@ final class AgentEventsGuardrailTests: XCTestCase {
 
     /// Every type's fields as they were, by name: kind, and `?` when a field may be absent.
     static let kept: [String: [String: String]] = [
-        "activity.finished": ["by": "word?", "call": "id?", "done": "integer?", "kind": "word", "progress": "word", "proposal": "id?", "startedBy": "word", "task": "integer", "total": "integer?"],
+        "activity.finished": ["by": "word?", "call": "id?", "done": "integer?", "failedRequests": "integer", "kind": "word", "progress": "word", "proposal": "id?", "requests": "integer", "seconds": "number", "startedBy": "word", "task": "integer", "total": "integer?"],
         "activity.paused": ["by": "word?", "call": "id?", "done": "integer?", "kind": "word", "progress": "word", "proposal": "id?", "startedBy": "word", "task": "integer", "total": "integer?"],
         "activity.resumed": ["by": "word?", "call": "id?", "done": "integer?", "kind": "word", "progress": "word", "proposal": "id?", "startedBy": "word", "task": "integer", "total": "integer?"],
         "activity.started": ["by": "word?", "call": "id?", "done": "integer?", "kind": "word", "progress": "word", "proposal": "id?", "startedBy": "word", "task": "integer", "total": "integer?"],
@@ -165,7 +166,7 @@ final class AgentEventsGuardrailTests: XCTestCase {
         "proposal.failed": ["kind": "id", "proposal": "id"],
         "proposal.rejected": ["kind": "id", "proposal": "id"],
         "proposal.withdrawn": ["kind": "id", "proposal": "id"],
-        "request.finished": ["call": "id?", "error": "integer?", "failed": "boolean", "outcome": "word", "proposal": "id?", "request": "integer", "seconds": "number", "service": "id", "startedBy": "word", "status": "integer?", "task": "integer?"],
+        "request.finished": ["call": "id?", "error": "integer?", "failed": "boolean", "outcome": "word", "proposal": "id?", "request": "integer", "seconds": "number", "service": "id", "startedBy": "word", "status": "integer?", "task": "integer?", "taskKind": "word?", "tool": "id?"],
         "screen.changed": ["mode": "word"],
         "search.finished": ["outcome": "word", "rows": "integer?", "search": "integer", "tab": "word"],
         "service.failing": ["error": "integer?", "request": "integer", "service": "id", "status": "integer?"],
@@ -174,10 +175,11 @@ final class AgentEventsGuardrailTests: XCTestCase {
         "settings.changed": ["section": "word"],
         "signin.changed": ["state": "word"],
         "sync.conflict": ["collection": "id", "new": "integer", "waiting": "integer"],
-        "sync.finished": ["failed": "boolean", "found": "integer", "imported": "integer", "sent": "integer", "toChoose": "integer"],
+        "sync.finished": ["failed": "boolean", "found": "integer", "imported": "integer", "seconds": "number", "sent": "integer", "task": "integer?", "toChoose": "integer"],
         "verbinal.back": [:],
         "verbinal.closed": [:],
         "viewer.closed": ["tab": "id", "viewer": "word"],
         "viewer.opened": ["index": "integer", "tab": "id", "viewer": "word"],
+        "window.changed": ["state": "word"],
     ]
 }

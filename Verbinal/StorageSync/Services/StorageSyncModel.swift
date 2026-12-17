@@ -4,6 +4,8 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+// Held in part by plan 97's oracle O7 (SyncAttributionOracleTests): read docs/oracles.md before changing it.
+
 import AppKit
 import Foundation
 import Observation
@@ -47,8 +49,10 @@ final class StorageSyncModel {
     private(set) var current: StorageSync.Progress?
 
     /// The sync on the activity bar, while it moves enough to watch or is
-    /// paused (plan 40).
-    private var task: TaskHandle?
+    /// paused (plan 40). What the sync asks of storage names it (plan 97 F2).
+    private var task: TaskHandle? {
+        didSet { sync?.line.show(task?.id) }
+    }
     private let tasks: TaskRegistry
     /// Each sign-in's sync is numbered: what a stopped one still says — its
     /// last run ending after a sign-out — is not this one's (plan 40).
@@ -58,10 +62,14 @@ final class StorageSyncModel {
     /// lines. Settings ▸ Storage and list_storage_kinds say it all the same.
     static let showFrom = 5
 
-    init(tasks: TaskRegistry = .shared, happenings: Observers<AppHappening> = AppHappenings.shared) {
+    init(tasks: TaskRegistry = .shared, happenings: Observers<AppHappening> = AppHappenings.shared,
+         decisions: DecisionLog = .shared) {
         self.tasks = tasks
         self.happenings = happenings
+        self.decisions = decisions
     }
+    /// Where an assistant's change that woke the sync is recorded (plan 97 D1).
+    private let decisions: DecisionLog
     /// Where a round's end and new conflicts are told, for assistants (plan 96 tier 4).
     private let happenings: Observers<AppHappening>
 
@@ -84,7 +92,8 @@ final class StorageSyncModel {
     private var changed: [String: Task<Void, Never>] = [:]
     private var activation: NSObjectProtocol?
     private static let comeBackAfter: TimeInterval = 15 * 60
-    private static let changeSettles: Duration = .seconds(5)
+    /// How long a collection stays unchanged before its changes go. A test shortens it.
+    var changeSettles: Duration = .seconds(5)
 
     // MARK: When VOSpace is slow or out of service (plan 44 E)
 
@@ -101,6 +110,8 @@ final class StorageSyncModel {
     private(set) var nextTry: Date?
     private var retry: Task<Void, Never>?
     private var slow: Task<Void, Never>?
+    /// When the round under way began, for how long it took.
+    private var roundBegan: Date?
     /// The last failed sync on the bar: only it offers Retry.
     private var failedTask: Int?
     private var watchingNetwork = false
@@ -154,9 +165,12 @@ final class StorageSyncModel {
         }
     }
 
-    /// A sync of a test's own, for the switches.
-    func attach(_ sync: StorageSync) {
+    /// A sync of a test's own, for the switches; and the collections it watches, as at sign-in. Like a
+    /// sign-in's, it starts with no line on the bar: a line it is given later shows on it (`task`).
+    func attach(_ sync: StorageSync, watching work: [WorkCollection] = []) {
         self.sync = sync
+        self.work = work
+        for collection in work { watch(collection) }
     }
 
     func signedOut() {
@@ -214,9 +228,8 @@ final class StorageSyncModel {
     /// their cause; else the app's, by its rule.
     private func beginTask(pausedBy: PauseMark?) -> TaskHandle {
         let asker = SyncAsker.current
-        let rule = "the storage sync: what another device kept comes to this Mac, and this Mac's changes go"
         return tasks.begin(.storage, String(localized: "Syncing with your storage"), by: asker?.by ?? .app,
-                           why: asker == nil ? rule : nil, cause: asker?.cause ?? Cause(),
+                           why: asker == nil ? StorageSync.rule : nil, cause: asker?.cause ?? Cause(),
                            pausing: .init(pause: { [weak self] by in self?.pauseSync(by: by) },
                                           resume: { [weak self] _ in self?.resumeSync() }),
                            pausedBy: pausedBy)
@@ -257,6 +270,7 @@ final class StorageSyncModel {
         guard sync.map({ $0 == generation }) ?? true else { return }
         switch event {
         case .began:
+            roundBegan = Date()
             // Slow, whatever it moves: on the bar after a while (plan 44 E5).
             slow?.cancel()
             let after = slowAfter
@@ -282,8 +296,13 @@ final class StorageSyncModel {
             slow?.cancel()
             slow = nil
             guard !paused else { return }
+            let seconds = roundBegan.map { Date().timeIntervalSince($0) } ?? 0
+            roundBegan = nil
+            // A failed round, or one that found what the person chooses, is on the bar whatever it moved
+            // (plan 44 E1, plan 45): its line is told with its end (plan 97 tier 2).
+            if failure != nil || found > 0, task == nil { task = beginTask(pausedBy: nil) }
             happenings.notify(.syncFinished(imported: imported, sent: sent, failed: failure != nil, found: found,
-                                            toChoose: toChoose))
+                                            toChoose: toChoose, task: task?.id, seconds: seconds))
             if let failure {
                 // On the bar whatever it moved, with Retry and the next try
                 // (plan 44 E1, E2): it was told only in Settings.
@@ -291,7 +310,7 @@ final class StorageSyncModel {
                 let wait = retryWait(failuresInARow)
                 nextTry = Date().addingTimeInterval(wait)
                 let failed = task ?? beginTask(pausedBy: nil)
-                failed.offerRetry(byAssistant: true) { [weak self] _ in self?.retryNow() }
+                failed.offerRetry(byAssistant: true) { [weak self] _ in self?.retryNow(asked: true) }
                 failed.fail(Self.failed(failure, retryingIn: wait))
                 failedTask.map(tasks.withdrawRetry)
                 failedTask = failed.id
@@ -333,12 +352,13 @@ final class StorageSyncModel {
         }
     }
 
-    /// Tries again now: the bar's Retry, its time come, or the network back.
-    func retryNow() {
+    /// Tries again now: the bar's Retry, its time come, or the network back. The bar's Retry is asked
+    /// for, by the person or an assistant's retry_activity, and theirs; the others are the app's (plan 97 F1).
+    func retryNow(asked: Bool = false) {
         retry?.cancel()
         retry = nil
         nextTry = nil
-        run(.retry)
+        run(asked ? .asked : .retry)
     }
 
     /// The network came back: a sync that failed is tried again at once.
@@ -438,9 +458,12 @@ final class StorageSyncModel {
         guard let sync else { return nil }
         let mine = generation
         let asker: SyncAsker.Who? = reason == .asked ? .now : nil
-        let task = Task { [weak self] in
-            await SyncAsker.$current.withValue(asker) { await sync.sync(reason, only: kind) }
-            self?.update(await sync.status(), from: mine)
+        // The app's unless asked for, and what follows it (the status read, what waits on it) too (plan 97 F1).
+        let task = StorageSync.attributed(reason) {
+            Task { [weak self] in
+                await SyncAsker.$current.withValue(asker) { await sync.sync(reason, only: kind) }
+                self?.update(await sync.status(), from: mine)
+            }
         }
         Task { [weak self] in self?.update(await sync.status(), from: mine) }
         return task
@@ -508,11 +531,21 @@ final class StorageSyncModel {
     private func collectionChanged(_ id: String) {
         guard keeps(id) else { return }
         changed[id]?.cancel()
+        let settles = changeSettles
         changed[id] = Task { [weak self] in
-            try? await Task.sleep(for: Self.changeSettles)
-            guard !Task.isCancelled else { return }
-            self?.run(.changed, only: id)
+            try? await Task.sleep(for: settles)
+            guard !Task.isCancelled, let self else { return }
+            self.woke(id)
+            self.run(.changed, only: id)
         }
+    }
+
+    /// An assistant's change woke the sync: the decision, under that change's cause, links it to the run,
+    /// which is the app's (plan 97 D1). The person's own changes need no word.
+    private func woke(_ id: String) {
+        guard Cause.current.session != nil else { return }
+        decisions.record(.syncWoken, "a change to \(id) goes to the person's storage with the app's next sync, "
+                         + "by its rule: the sync's requests are the app's, not this session's")
     }
 }
 

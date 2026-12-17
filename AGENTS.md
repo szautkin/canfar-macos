@@ -177,7 +177,13 @@ The `Verbinal mcp` process your client started is your bridge.
     names them with their arguments; `events/stream` pushes one event as it happens; `events/poll`
     reads from a cursor.
   - Any client: `list_events`, with a `cursor` and `wait_seconds` (up to 40), waits for the next.
-  - Requests, activity, changes, proposals and searches are your own calls' by default (`mine`).
+  - Hear the end you wait for, not every request: `compute.run_finished` by its `execution` for
+    `run_code`, `sync.finished`, `export.finished`, `search.finished`, a session's or job's status,
+    `activity.finished` for a line of the activity bar. `request.finished` is for diagnosing: many a
+    minute while the storage sync runs; filter it (`failedOnly`, `service`).
+  - Requests, activity, changes, proposals and searches are your own calls' by default (`mine`). What
+    Verbinal does by itself, such as the storage sync or the Portal's list kept current, is Verbinal's,
+    even when your change set it going.
   - An event holds ids, states and numbers, never text a service or a person wrote: read those with
     the tools.
   - Your bridge keeps your streams while Verbinal is closed (`verbinal.closed`, `verbinal.back`); a

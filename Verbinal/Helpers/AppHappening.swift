@@ -26,11 +26,14 @@ enum AppHappening: Sendable, Equatable {
     /// A run of code on Remote Compute finished, by the watcher's verdict or the app's.
     case computeRunFinished(execution: String, status: String, exitCode: Int?)
     case searchFinished(search: Int, tab: SearchTab, outcome: SearchEnd, rows: Int?)
-    /// A round of the storage sync ended, not paused.
-    case syncFinished(imported: Int, sent: Int, failed: Bool, found: Int, toChoose: Int)
+    /// A round of the storage sync ended, not paused: its line on the bar, when it has one, and how long it
+    /// took (plan 97 tier 2).
+    case syncFinished(imported: Int, sent: Int, failed: Bool, found: Int, toChoose: Int, task: Int?, seconds: Double)
     /// Conflicts began waiting for the person in a collection: how many new, how many in all.
     case syncConflicts(collection: String, new: Int, waiting: Int)
     case screenChanged(mode: AppMode)
+    /// Verbinal's windows came into the person's sight, or went out of it (plan 97 tier 3).
+    case windowChanged(WindowState)
     case viewerOpened(Viewer, tab: UUID, index: Int)
     case viewerClosed(Viewer, tab: UUID)
     case settingsChanged(SettingsSection)
@@ -43,6 +46,37 @@ enum AppHappening: Sendable, Equatable {
     enum SearchEnd: String, CaseIterable, Sendable { case completed, failed, cancelled, refused }
     enum Viewer: String, CaseIterable, Sendable { case fits, cube }
     enum SettingsSection: String, CaseIterable, Sendable { case aiAgent, aiCompute }
+
+    /// Where Verbinal's windows are, as the person sees them (plan 97 tier 3).
+    enum WindowState: String, CaseIterable, Sendable {
+        /// A window of Verbinal's shows on this desktop.
+        case shown
+        /// The app is hidden (⌘H).
+        case hidden
+        /// A window shows, on another desktop.
+        case elsewhere
+        /// Its windows are minimized to the Dock.
+        case minimized
+        /// Its windows are closed.
+        case closed
+
+        /// One window as it is: showing, minimized, on this desktop.
+        struct Window: Equatable {
+            var visible: Bool
+            var minimized: Bool
+            var here: Bool
+        }
+
+        /// Where the windows are, the app hidden or not: one shown on this desktop shows the app; one shown
+        /// elsewhere, then one minimized, says where it went.
+        static func of(hidden: Bool, _ windows: [Window]) -> WindowState {
+            if hidden { return .hidden }
+            let showing = windows.filter { $0.visible && !$0.minimized }
+            if showing.contains(where: \.here) { return .shown }
+            if !showing.isEmpty { return .elsewhere }
+            return windows.contains(where: \.minimized) ? .minimized : .closed
+        }
+    }
 }
 
 /// Where the app's sources tell what happens: one channel, heard by the session log's hub.

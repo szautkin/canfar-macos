@@ -4,7 +4,8 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 //
-// Held by plan 95's oracle O1 (SyncOracleTests): read docs/oracles.md before changing it.
+// Held by plan 95's oracle O1 (SyncOracleTests), and its runs' attribution by plan 97's O7
+// (SyncAttributionOracleTests): read docs/oracles.md before changing it.
 
 import Foundation
 import os.log
@@ -119,6 +120,10 @@ actor StorageSync {
     }
 
     private let remote: any StorageRemote
+    /// Its line on the activity bar, which the model shows: what it asks of storage names it (plan 97 F2).
+    nonisolated let line = SyncLine()
+    /// Why the app syncs, by its own rule: what its runs record, as the bar says it.
+    static let rule = "the storage sync: what another device kept comes to this Mac, and this Mac's changes go"
     private let catalog: StorageKindCatalog
     private let stateFile: URL
     private let now: @Sendable () -> Date
@@ -152,7 +157,7 @@ actor StorageSync {
     init(remote: any StorageRemote, catalog: StorageKindCatalog, stateFile: URL,
          now: @escaping @Sendable () -> Date = { Date() },
          watcher: (@Sendable (Event) async -> Void)? = nil) {
-        self.remote = remote
+        self.remote = OnTheLine(base: remote, line: line)
         self.catalog = catalog
         self.stateFile = stateFile
         self.now = now
@@ -213,7 +218,7 @@ actor StorageSync {
         var only: Set<String>? = kind.map { [$0] }
         var why = reason
         while true {
-            let task = Task(priority: .background) { [only, why] in await self.run(why, only: only) }
+            let task = Self.attributed(why) { Task(priority: .background) { [only, why] in await self.run(why, only: only) } }
             running = task
             await task.value
             running = nil
@@ -222,6 +227,15 @@ actor StorageSync {
             queued = []
             why = .changed
         }
+    }
+
+    /// Whose work a run is (plan 97 F1, D1). One asked for is its asker's, as the caller's context carries
+    /// it; any other is the app's, by its rule. A task inherits its starter's context: a run woken by an
+    /// assistant's change carried that change's proposal and session, so the app's sync was told as the
+    /// assistant's own (`mine`), and what a running sync took on after it ran as its starter's.
+    static func attributed<T>(_ reason: Reason, _ start: () -> T) -> T {
+        guard reason != .asked else { return start() }
+        return WorkContext.apps(rule).begin { SyncAsker.$current.withValue(nil) { start() } }
     }
 
     /// How long an automatic sync waits after failures in a row: 1, 2, 4 …

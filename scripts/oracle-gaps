@@ -380,7 +380,8 @@ ORACLES = {
         'owns': [
             'Verbinal/AgentSession/Services/AgentEventFeed.swift',
             ('Verbinal/MCP/Tools/ListEventsTool.swift', [(r'func invoke\(arguments', None)]),
-            ('Verbinal/AgentSession/Services/AppEventHub.swift', [(r'if let stream \{', r'await tell\(event\)')]),
+            ('Verbinal/AgentSession/Services/AppEventHub.swift', [(r'if let stream \{', r'await tell\(event\)'),
+                                                                  (r'feed\.called\(call, tool\)', r'.')]),
             # Each proposal's events carry its session (the rest of the store is plan 30's).
             ('shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalStore.swift', [
                 (r'await eventLog\.append\(\.proposalArrived', r'return proposal'),
@@ -394,7 +395,11 @@ ORACLES = {
         'except': {
             # Memory only: a finished task is never told again (the registry's first outcome wins), so
             # forgetting it shows nowhere but in the feed's size.
-            'Verbinal/AgentSession/Services/AgentEventFeed.swift': [(r'tasks\[task\.id\] = nil', r'name = "activity\.finished"')],
+            'Verbinal/AgentSession/Services/AgentEventFeed.swift': [
+                (r'tasks\[task\.id\] = nil', r'name = "activity\.finished"'),
+                # Memory only (plan 97): a call 500 calls old is forgotten; its requests are long told.
+                (r'called\.append\(call\)', r'^    \}'),
+            ],
         },
         'reports': [],
         'tests': ['VerbinalTests/AppEventsOracleTests', 'VerbinalTests/ListEventsToolTests'],
@@ -405,6 +410,8 @@ ORACLES = {
             'Verbinal/Helpers/AppHappening.swift',
             'Verbinal/AgentSession/Services/AgentEventFeed+Happenings.swift',
             'Verbinal/AgentSession/Services/AppSurface.swift',
+            # Plan 97 tier 3: the window's comings and goings.
+            ('Verbinal/AgentSession/Services/WindowWatch.swift', [(r'^final class WindowWatch', r'^extension AXElementSource')]),
             ('Verbinal/ViewModels/SessionListModel.swift', [(r'// Each move, for assistants', r'for session in transitions')]),
             ('Verbinal/ViewModels/HeadlessMonitorModel.swift', [
                 (r'for move in transitions\.moves', r'announce\(transitions'),
@@ -420,15 +427,47 @@ ORACLES = {
                 (r'let ended = ', r'.'), (r'if ended, let status = run\.status', r'^    \}')]),
             ('Verbinal/StorageSync/Services/StorageSyncModel.swift', [
                 (r'private func tellConflicts', r'^    \}'),
-                (r'happenings\.notify\(\.syncFinished', r'toChoose: toChoose\)\)'),
+                # Plan 97 tier 2: the round's time, and its line told with its end.
+                (r'roundBegan = Date\(\)', r'.'),
+                (r'let seconds = roundBegan', r'if let failure \{'),
             ]),
             ('Verbinal/Search/ViewModels/SearchFormModel.swift', [(r'private func told\(_ outcome', r'^    \}')]),
             ('Verbinal/Export/ExportService.swift', [(r'happenings\.notify\(\.exportFinished', r'.')]),
             ('Verbinal/AgentSession/Services/SessionApprovals.swift', [(r'func endingSoon\(\)', r'^    \}')]),
         ],
+        'except': {
+            # The observers of a watch started twice, or stopped: AppKit's bookkeeping. More of them tell
+            # nothing more, since a look tells only a move.
+            'Verbinal/AgentSession/Services/WindowWatch.swift': [
+                (r'^        stop\(\)$', r'.'), (r'^        observers = \[\]$', r'.')],
+        },
         'reports': [],
         'tests': ['VerbinalTests/AppSourcesOracleTests', 'VerbinalTests/AppSourcesTests',
                   'VerbinalTests/AgentEventsGuardrailTests', 'VerbinalTests/SessionApprovalTests'],
+    },
+    # Plan 97 O7: whose work the app's own work is — the storage sync's runs and its line on the bar,
+    # the pollers, and the bar's Retry.
+    'o7': {
+        'law': 'Plan 97 O7: F1, F2, F3 (whose work the sync and the pollers do)',
+        'owns': [
+            ('Verbinal/StorageSync/Services/StorageSync.swift', [
+                (r'static func attributed<T>', r'^    \}'), (r'let task = Self\.attributed', r'.'),
+                (r'self\.remote = OnTheLine', r'.')]),
+            ('Verbinal/StorageSync/Services/StorageRemote.swift', [(r'^final class SyncLine', r'^/// VOSpace asked again')]),
+            ('Verbinal/StorageSync/Services/StorageSyncModel.swift', [
+                (r'didSet \{ sync\?\.line\.show', r'.'),
+                (r'let task = StorageSync\.attributed\(reason\)', r'Task \{ \[weak self\] in self\?\.update'),
+                (r'self\.woke\(id\)', r'.'), (r'private func woke', r'^    \}'),
+                (r'retryNow\(asked: true\)', r'.'), (r'run\(asked \? \.asked : \.retry\)', r'.')]),
+            ('Verbinal/Helpers/PollCadence.swift', [(r'func startPollLoop', r'^    \}')]),
+            ('Verbinal/ViewModels/HeadlessMonitorModel.swift', [(r'pollTask = WorkContext\.apps', r'.')]),
+            ('shared/VerbinalKit/Sources/VerbinalKit/Agents/Cause.swift', [
+                (r'public func begin<T>', r'^    \}'), (r'public static func apps', r'^    \}')]),
+        ],
+        'reports': [],
+        'tests': ['VerbinalTests/SyncAttributionOracleTests', 'VerbinalTests/CadencedPollerTests',
+                  'VerbinalTests/WorkSyncTests/testTheBarsRetryIsTheRetriersSync',
+                  'VerbinalTests/WorkSyncTests/testTheBarSaysWhoAskedForASync'],
     },
     # Plan 95 U4: what it owns is data — the sections' hand tags, their
     # tools' areas, and the areas' places — so its mutants are of data.

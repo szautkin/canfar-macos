@@ -4,7 +4,10 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+// Held in part by plan 97's oracle O7 (SyncAttributionOracleTests): read docs/oracles.md before changing it.
+
 import Foundation
+import VerbinalKit
 
 /// How often the app asks CANFAR what changed.
 ///
@@ -67,6 +70,11 @@ struct PollCadence: Equatable {
     }
 }
 
+extension PollCadence {
+    /// Why the app polls, by its own rule: what each poll records (plan 97 F1).
+    static let rule = "Verbinal reads the platform's list again on a cadence: quickly while something is on its way"
+}
+
 /// A model that polls CANFAR at a ``PollCadence``.
 @MainActor
 protocol CadencedPoller: AnyObject {
@@ -81,7 +89,14 @@ extension CadencedPoller {
     /// poller is held only while a poll runs, never across the wait, so a
     /// model that goes away (the Portal after sign-out) stops polling
     /// instead of being kept alive by its own loop.
+    ///
+    /// The app's own work, whoever's call started it (plan 97 F1): a loop begun in an assistant's
+    /// `list_sessions` carried its cause into every poll after, each one that session's own (`mine`).
     func startPollLoop() -> Task<Void, Never> {
+        WorkContext.apps(PollCadence.rule).begin { pollLoop() }
+    }
+
+    private func pollLoop() -> Task<Void, Never> {
         Task { [weak self] in
             while !Task.isCancelled {
                 guard let wait = self?.cadence else { return }

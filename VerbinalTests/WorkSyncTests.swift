@@ -344,6 +344,36 @@ final class WorkSyncTests: XCTestCase {
         XCTAssertEqual(asked.cause.why, "qa74 A8")
     }
 
+    /// The bar's Retry is a sync someone asked for (plan 97 F1): an assistant's retry_activity is its own,
+    /// as its sync_storage is; the try the app makes by itself, after its wait, is the app's.
+    func testTheBarsRetryIsTheRetriersSync() async throws {
+        let remote = FakeVOSpace()
+        await remote.put(StorageManifest.path, manifest(["savedQueries": ".verbinal/queries"]))
+        let saved = queries()
+        saved.save(SavedQuery(name: "one", adql: "SELECT 1"))
+        let registry = TaskRegistry()
+        let model = model(remote, [saved.syncCollection().kind], registry: registry)
+        model.retryWait = { _ in 3600 }
+        await remote.setFailing(true)
+        await model.run(.asked)?.value
+        let failed = try XCTUnwrap(registry.tasks.last)
+        let session = UUID()
+        let assistant = WorkContext(initiator: .assistant, cause: Cause(why: "try the sync again", session: session))
+        XCTAssertNil(assistant.begin { registry.retry(failed.id, by: .assistant) })
+        for _ in 0..<60 where registry.tasks.filter({ $0.progress == .failed }).count < 2 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let again = try XCTUnwrap(registry.tasks.last { $0.id != failed.id })
+        XCTAssertEqual(again.startedBy, .assistant, "retry_activity: the assistant's")
+        XCTAssertEqual(again.cause.session, session)
+
+        model.retryNow()
+        for _ in 0..<60 where registry.tasks.filter({ $0.progress == .failed }).count < 3 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(registry.tasks.last?.startedBy, .app, "the app's own try, after its wait")
+    }
+
     /// It was tried again only at the next sign-in, return after 15 minutes,
     /// or change: hours, perhaps. Now on its own, after a wait.
     func testAFailedSyncIsTriedAgainByItself() async throws {

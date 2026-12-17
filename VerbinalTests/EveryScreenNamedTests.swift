@@ -72,6 +72,9 @@ final class EveryScreenNamedTests: XCTestCase {
         while !opened().isEmpty, Date() < closing { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(opened().map(\.name), [], "\(place) closed what it opened")
         let mine = snapshot.windows.filter { $0.number == window.windowNumber || $0.kind == .sheet }
+        // The screen locked while it read (the service stops vending at the shield): skipped, as at the
+        // start, not failed for a reason that is not the code's (a full run, 2026-12-17).
+        if mine.isEmpty { try await AXReadable.require() }
         XCTAssertFalse(mine.isEmpty, "\(place) is listed")
         var problems: [Problem] = []
         for ref in mine {

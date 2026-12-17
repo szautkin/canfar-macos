@@ -102,7 +102,8 @@ final class AgentToolCatalogParityTests: XCTestCase {
         let registered = Set(tools.map(\.name))
         let verbs = ["get", "set", "list", "show", "open", "close", "select", "clear", "point", "run", "start",
                      "delete", "navigate", "annotate", "export", "load", "save", "remove", "add", "use", "launch"]
-        let pattern = "\\b(" + verbs.joined(separator: "|") + ")_[a-z]+(?:_[a-z]+)*\\b"
+        // After a dot, a name is an event's: compute.run_finished (plan 97).
+        let pattern = "(?<!\\.)\\b(" + verbs.joined(separator: "|") + ")_[a-z]+(?:_[a-z]+)*\\b"
         let regex = try! NSRegularExpression(pattern: pattern)
         var unknown: [String] = []
         for tool in tools {

@@ -49,6 +49,80 @@ final class AppSourcesTests: XCTestCase {
         XCTAssertEqual(moved.moves(from: first), [.networkChanged(online: true, interface: "wired")])
     }
 
+    /// A round's end, as assistants are told it: its time, and its line when it has one (plan 97 tier 2).
+    func testASyncRoundsEndIsToldWithItsLineAndTime() {
+        let lined = AgentEventFeed.occurrence(.syncFinished(imported: 1, sent: 2, failed: true, found: 0, toChoose: 0,
+                                                            task: 7, seconds: 2.5), at: Date(), cause: Cause())
+        XCTAssertEqual(lined.name, "sync.finished")
+        XCTAssertEqual(lined.data["task"], .int(7))
+        XCTAssertEqual(lined.data["seconds"], .double(2.5))
+        let quiet = AgentEventFeed.occurrence(.syncFinished(imported: 0, sent: 0, failed: false, found: 0, toChoose: 0,
+                                                            task: nil, seconds: 0.4), at: Date(), cause: Cause())
+        XCTAssertNil(quiet.data["task"], "a round with no line names none")
+        XCTAssertEqual(quiet.data["seconds"], .double(0.4))
+        let window = AgentEventFeed.occurrence(.windowChanged(.elsewhere), at: Date(), cause: Cause())
+        XCTAssertEqual(window.name, "window.changed")
+        XCTAssertEqual(window.data, ["state": .string("elsewhere")])
+    }
+
+    /// Where the windows are, as the person sees them (plan 97 tier 3): hidden first, then one shown on
+    /// this desktop, then one shown elsewhere, then one minimized; none at all is closed.
+    func testWhereTheWindowsAreIsOneState() {
+        typealias W = AppHappening.WindowState.Window
+        let here = W(visible: true, minimized: false, here: true)
+        let away = W(visible: true, minimized: false, here: false)
+        let docked = W(visible: false, minimized: true, here: true)
+        let shut = W(visible: false, minimized: false, here: true)
+        let cases: [(Bool, [W], AppHappening.WindowState)] = [
+            (true, [here], .hidden), (true, [], .hidden),
+            (false, [here], .shown), (false, [docked, away, here], .shown),
+            (false, [away], .elsewhere), (false, [docked, away], .elsewhere),
+            (false, [docked], .minimized), (false, [W(visible: true, minimized: true, here: true)], .minimized),
+            (false, [shut, docked], .minimized),
+            (false, [], .closed), (false, [shut], .closed),
+        ]
+        for (hidden, windows, state) in cases {
+            XCTAssertEqual(AppHappening.WindowState.of(hidden: hidden, windows), state, "\(hidden) \(windows)")
+        }
+    }
+
+    /// The watch tells each move once, as AppKit says a window or the app moved; the first look is no
+    /// news, and a stopped watch tells nothing.
+    func testTheWindowWatchTellsEachMoveOnce() async throws {
+        let center = NotificationCenter(), workspace = NotificationCenter()
+        var state = AppHappening.WindowState.shown
+        var told: [AppHappening.WindowState] = []
+        let watch = WindowWatch(read: { state }) { told.append($0) }
+        watch.start(center: center, workspace: workspace)
+        func settle(_ count: Int) async throws {
+            for _ in 0..<100 where told.count < count { try await Task.sleep(for: .milliseconds(10)) }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        try await settle(0)
+        XCTAssertEqual(told, [], "the first look is no news, and no move none")
+        state = .hidden
+        center.post(name: NSApplication.didHideNotification, object: nil)
+        center.post(name: NSApplication.didHideNotification, object: nil)
+        try await settle(1)
+        XCTAssertEqual(told, [.hidden], "once")
+        state = .elsewhere
+        workspace.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        try await settle(2)
+        state = .closed
+        center.post(name: NSWindow.willCloseNotification, object: nil)
+        try await settle(3)
+        state = .shown
+        center.post(name: NSWindow.didBecomeKeyNotification, object: nil)
+        try await settle(4)
+        XCTAssertEqual(told, [.hidden, .elsewhere, .closed, .shown])
+        watch.stop()
+        state = .minimized
+        center.post(name: NSWindow.didMiniaturizeNotification, object: nil)
+        try await settle(5)
+        XCTAssertEqual(told.count, 4, "a stopped watch tells nothing")
+    }
+
     func testARunsEndIsToldOnceWithItsVerdict() throws {
         let (observers, heard) = listening()
         let store = ComputeRunStore(persistence: nil, happenings: observers)
@@ -114,15 +188,33 @@ final class AppSourcesTests: XCTestCase {
         XCTAssertTrue(zip(moves, moves.dropFirst()).allSatisfy { $0.1 == $1.0 }, "each from where the last went")
     }
 
-    /// A sync round's end, whether it failed; a paused one has not ended.
-    func testASyncRoundsEndIsToldWithWhetherItFailed() {
+    /// A sync round's end, whether it failed; a paused one has not ended. A round the bar tells — one
+    /// that failed, or found what the person chooses — names its line, and each says how long it took
+    /// (plan 97 tier 2).
+    func testASyncRoundsEndIsToldWithWhetherItFailed() async throws {
         let (observers, heard) = listening()
-        let model = StorageSyncModel(tasks: TaskRegistry(), happenings: observers)
+        let registry = TaskRegistry()
+        let model = StorageSyncModel(tasks: registry, happenings: observers)
         model.heard(.ended(imported: 2, sent: 1, failure: nil, paused: false, found: 1, toChoose: 3))
+        model.heard(.began)
+        try await Task.sleep(for: .milliseconds(50))
         model.heard(.ended(imported: 0, sent: 0, failure: "CANARY", paused: false))
         model.heard(.ended(imported: 1, sent: 0, failure: nil, paused: true))
-        XCTAssertEqual(heard.all, [.syncFinished(imported: 2, sent: 1, failed: false, found: 1, toChoose: 3),
-                                   .syncFinished(imported: 0, sent: 0, failed: true, found: 0, toChoose: 0)])
+        model.heard(.ended(imported: 1, sent: 0, failure: nil, paused: false))
+        let ends = heard.all.compactMap { happening -> (Int, Int, Bool, Int, Int, Int?, Double)? in
+            guard case .syncFinished(let imported, let sent, let failed, let found, let toChoose, let task, let seconds)
+                    = happening else { return nil }
+            return (imported, sent, failed, found, toChoose, task, seconds)
+        }
+        XCTAssertEqual(ends.count, heard.all.count)
+        XCTAssertEqual(ends.map { "\($0.0) \($0.1) \($0.2) \($0.3) \($0.4)" },
+                       ["2 1 false 1 3", "0 0 true 0 0", "1 0 false 0 0"])
+        let lines = registry.tasks.filter { $0.kind == .storage }.map(\.id)
+        XCTAssertEqual(lines.count, 2, "the round with conflicts and the failed one are on the bar")
+        XCTAssertEqual(ends.map(\.5), [lines.first, lines.last, nil], "each names its line; a quick quiet round has none")
+        XCTAssertEqual(ends[0].6, 0, "a round whose start was not heard took no time it knows of")
+        XCTAssertGreaterThanOrEqual(ends[1].6, 0.05, "from its start")
+        XCTAssertEqual(ends[2].6, 0, "the last round's start is not this one's")
     }
 
     func testASearchsEndIsToldWithWhereItWasAsked() async {

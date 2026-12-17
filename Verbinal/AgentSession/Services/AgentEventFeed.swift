@@ -24,6 +24,15 @@ struct AgentEventFeed {
 
     /// Each unfinished task's progress as last told.
     private var tasks: [Int: TaskProgress] = [:]
+    /// Each unfinished task's kind, and the requests made for it so far, failed among them (plan 97 tier 2).
+    private var kinds: [Int: TaskKind] = [:]
+    private var requests: [Int: (made: Int, failed: Int)] = [:]
+    /// The tool of each recent call, when it is one of Verbinal's own: a guide tool's name is the person's
+    /// words (E5). The newest `remembered`, for requests a call's work makes after it answered.
+    private var tools: [UUID: String] = [:]
+    private var called: [UUID] = []
+    static let remembered = 500
+    static let ownTools = Set(AIGuideCatalog.allMappedToolNames)
 
     mutating func occurrences(for event: AppEventHub.Event) -> [Occurrence] {
         switch event {
@@ -37,6 +46,13 @@ struct AgentEventFeed {
             data["status"] = record.status.map(JSONValue.int)
             data["error"] = record.errorCode.map(JSONValue.int)
             Self.link(record.cause, into: &data)
+            data["tool"] = record.cause.call.flatMap { tools[$0] }.map(JSONValue.string)
+            if let task = record.cause.task, let kind = kinds[task] {
+                data["taskKind"] = .string(kind.rawValue)
+                let failed = data["failed"] == .bool(true)
+                requests[task, default: (0, 0)].made += 1
+                if failed { requests[task, default: (0, 0)].failed += 1 }
+            }
             return [Occurrence(name: "request.finished", data: data, session: record.cause.session,
                                at: record.finished ?? Date())]
         case .request(.serviceFailing(let service, let last)):
@@ -87,6 +103,14 @@ struct AgentEventFeed {
 
     // MARK: Each source
 
+    /// A call began: its requests name its tool (plan 97 tier 2).
+    mutating func called(_ call: UUID, _ tool: String) {
+        guard Self.ownTools.contains(tool) else { return }
+        tools[call] = tool
+        called.append(call)
+        if called.count > Self.remembered { tools[called.removeFirst()] = nil }
+    }
+
     /// A start, a pause, a resume or an end: by the task's progress, and what it was before.
     private mutating func activity(_ task: TrackedTask) -> Occurrence? {
         let before = tasks[task.id]
@@ -96,6 +120,7 @@ struct AgentEventFeed {
             name = "activity.finished"
         } else {
             tasks[task.id] = task.progress
+            kinds[task.id] = task.kind
             switch (before, task.progress) {
             case (nil, _): name = "activity.started"
             case (.running?, .paused): name = "activity.paused"
@@ -110,6 +135,13 @@ struct AgentEventFeed {
         data["done"] = task.done.map(JSONValue.int)
         data["total"] = task.total.map(JSONValue.int)
         if name == "activity.paused" || name == "activity.resumed" { data["by"] = task.pause.map { .string($0.by.rawValue) } }
+        if name == "activity.finished" {
+            let made = requests.removeValue(forKey: task.id) ?? (0, 0)
+            kinds[task.id] = nil
+            data["seconds"] = .double((task.finished ?? Date()).timeIntervalSince(task.started))
+            data["requests"] = .int(made.made)
+            data["failedRequests"] = .int(made.failed)
+        }
         Self.link(task.cause, into: &data)
         let at = task.finished ?? (name == "activity.started" ? task.started : task.pause?.at ?? Date())
         return Occurrence(name: name, data: data, session: task.cause.session, at: at)
@@ -150,7 +182,7 @@ struct AgentEventFeed {
         case .signedInAgain: .renewed
         case .signInLost: .expired
         case .signInKept: .offline
-        case .appliedAtOnce, .heldForPerson, .retried, .notRetried, .stoppedWaiting, .serviceMoved: nil
+        case .appliedAtOnce, .heldForPerson, .retried, .notRetried, .stoppedWaiting, .serviceMoved, .syncWoken: nil
         }
     }
 

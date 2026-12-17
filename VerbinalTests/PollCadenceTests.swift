@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 final class PollCadenceTests: XCTestCase {
@@ -70,6 +71,54 @@ final class CadencedPollerTests: XCTestCase {
         probe = nil
         XCTAssertNil(watch.probe, "released mid-wait, not held until the next poll")
     }
+
+    /// Polling is the app's own work, whoever's call started it (plan 97 F1, F3): a loop begun in an
+    /// assistant's list_sessions made every poll after it that session's own.
+    func testAPollIsTheAppsWhoeverStartedTheLoop() async throws {
+        final class Quick: CadencedPoller {
+            let cadence = PollCadence(watchCeiling: 1)
+            var pollCountdown = 0
+            var polledAs: WorkContext?
+            func poll() async { polledAs = .current }
+        }
+        let quick = Quick()
+        let assistant = WorkContext(initiator: .assistant, cause: Cause(why: "list_sessions", session: UUID(), call: UUID()))
+        let loop = assistant.begin { quick.startPollLoop() }
+        defer { loop.cancel() }
+        for _ in 0..<40 where quick.polledAs == nil { try await Task.sleep(for: .milliseconds(100)) }
+        let polled = try XCTUnwrap(quick.polledAs, "it polled")
+        XCTAssertEqual(polled.initiator, .app)
+        XCTAssertNil(polled.cause.session, "no session's own")
+        XCTAssertNil(polled.cause.call)
+        XCTAssertEqual(polled.cause.why, PollCadence.rule)
+    }
+
+    /// The batch jobs' monitor, started at sign-in, reads as the app's from its first read.
+    func testTheJobsMonitorReadsAsTheApps() async throws {
+        let ledger = RequestLedger()
+        let started = LockedRecords()
+        let listening = ledger.observe { if case .started(let record) = $0 { started.add(record) } }
+        defer { ledger.stopObserving(listening) }
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("[]".utf8))
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let monitor = HeadlessMonitorModel(headlessService: HeadlessService(
+            network: NetworkClient(session: MockURLProtocol.mockSession(), ledger: ledger)))
+        WorkContext(initiator: .person, cause: Cause(why: "signed in")).begin { monitor.startMonitoring() }
+        defer { monitor.stopMonitoring() }
+        for _ in 0..<40 where started.all.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        let first = try XCTUnwrap(started.all.first, "it read the jobs")
+        XCTAssertEqual(first.startedBy, .app)
+        XCTAssertEqual(first.cause.why, PollCadence.rule)
+    }
+}
+
+final class LockedRecords: @unchecked Sendable {
+    private let lock = NSLock()
+    private var records: [RequestLedger.Record] = []
+    func add(_ record: RequestLedger.Record) { lock.withLock { records.append(record) } }
+    var all: [RequestLedger.Record] { lock.withLock { records } }
 }
 
 final class StatusTransitionsTests: XCTestCase {

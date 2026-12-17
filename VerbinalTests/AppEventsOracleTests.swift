@@ -64,6 +64,7 @@ final class AppEventsOracleTests: XCTestCase {
                 switch arguments[key]! {
                 case .string(let text): "\(key) \(text)"
                 case .bool(let on): "\(key) \(on)"
+                case .int(let n): "\(key) \(n)"
                 default: key
                 }
             }
@@ -75,6 +76,11 @@ final class AppEventsOracleTests: XCTestCase {
 
     indirect enum Step: CustomStringConvertible {
         case request(Int?, url: Int, Answer)
+        /// A request made for task #n's work: while it is on the bar, or after (plan 97 tier 2).
+        case work(task: Int, url: Int, Answer)
+        /// A session's call of a tool, which asks a service: one of Verbinal's tools, or a guide tool, whose
+        /// name is the person's words (plan 97 tier 2).
+        case call(Int, tool: String, url: Int, Answer)
         case begin(Int?, TaskKind)
         case pause(task: Int, by: Initiator)
         case resume(task: Int)
@@ -93,6 +99,9 @@ final class AppEventsOracleTests: XCTestCase {
             func by(_ session: Int?) -> String { session.map { $0 == 0 ? "A" : "B" } ?? "the person" }
             switch self {
             case .request(let session, let url, let answer): return "\(by(session)) asks \(services[url]): \(answer)"
+            case .work(let task, let url, let answer): return "task #\(task)'s work asks \(services[url]): \(answer)"
+            case .call(let session, let tool, let url, let answer):
+                return "\(by(session)) calls \(tool), which asks \(services[url]): \(answer)"
             case .begin(let session, let kind): return "\(by(session)) begins \(kind.rawValue) work"
             case .pause(let task, let who): return "task #\(task) paused by \(who.rawValue)"
             case .resume(let task): return "task #\(task) resumed"
@@ -122,12 +131,19 @@ final class AppEventsOracleTests: XCTestCase {
     static let answers: [Answer] = [.status(200), .status(200), .status(404), .status(503), .status(500), .status(401),
                                     .error(.timedOut), .error(.cancelled)]
     static let changeKinds = ["delete_session", "vospace_mkdir"]
+    /// Verbinal's own tools, and a guide tool: its name is the person's.
+    static let ownTools = ["search_observations", "list_sessions"]
+    static let tools = ownTools + ["canary_guide"]
     static let sessionChoice = Gen<Int?>.element(of: [0, 0, 1, nil])
 
     static let event: Gen<Step> = Gen<Step>.weighted([
         (4, sessionChoice.flatMap { who in Gen<Int>.int(0...2).flatMap { url in
             Gen<Answer>.element(of: answers).map { Step.request(who, url: url, $0) } } }),
         (2, sessionChoice.flatMap { who in Gen<TaskKind>.element(of: [.launch, .download, .storage]).map { Step.begin(who, $0) } }),
+        (2, Gen<Int>.int(0...3).flatMap { task in Gen<Int>.int(0...2).flatMap { url in
+            Gen<Answer>.element(of: answers).map { Step.work(task: task, url: url, $0) } } }),
+        (1, Gen<Int>.int(0...1).flatMap { who in Gen<String>.element(of: tools).flatMap { tool in
+            Gen<Int>.int(0...2).flatMap { url in Gen<Answer>.element(of: answers).map { Step.call(who, tool: tool, url: url, $0) } } } }),
         (1, Gen<Int>.int(0...3).flatMap { task in Gen<Initiator>.element(of: [.person, .assistant]).map { Step.pause(task: task, by: $0) } }),
         (1, Gen<Int>.int(0...3).map { Step.resume(task: $0) }),
         (2, Gen<Int>.int(0...3).flatMap { task in Gen<Ending>.element(of: [.succeed, .fail, .abandon]).map { Step.end(task: task, $0) } }),
@@ -153,6 +169,7 @@ final class AppEventsOracleTests: XCTestCase {
         ("startedBy", .string("person")), ("startedBy", .string("assistant")), ("startedBy", .string("robot")),
         ("failedOnly", .bool(true)), ("kind", .string("delete_session")), ("kind", .string("launch")),
         ("rule", .string("heldForPerson")), ("rule", .string("nope")), ("set", .string("s1")),
+        ("task", .int(1)), ("task", .int(2)), ("task", .string("one")),
     ]
 
     static let read: Gen<Read> = Gen<Int?>.element(of: [0, 0, 1, nil]).flatMap { reader in
@@ -254,6 +271,23 @@ final class AppEventsOracleTests: XCTestCase {
         OracleCase("an argument the named events do not take",
                    History(capacity: 12, steps: [reads(["signin.changed"], ["mine": .bool(false)], cursor: .none)]),
                    reaches: ["a read refused"]),
+        // Plan 97 tier 2 (D3 a): what an operation's events say, from the QA review of 2026-12-17.
+        OracleCase("a line's requests, named by its kind and counted at its end",
+                   History(capacity: 12, steps: [.begin(0, .download), .work(task: 0, url: 1, .status(200)),
+                                                 .work(task: 0, url: 0, .status(200)),
+                                                 .work(task: 0, url: 1, .status(503)), .end(task: 0, .succeed),
+                                                 .work(task: 0, url: 0, .status(200)),
+                                                 reads(["request.finished", "activity.finished"], cursor: .none)]),
+                   reaches: ["a request for a line on the bar", "a line's requests counted"]),
+        OracleCase("a call's tool named, a guide tool's not",
+                   History(capacity: 12, steps: [.call(0, tool: "search_observations", url: 0, .status(200)),
+                                                 .call(0, tool: "canary_guide", url: 0, .status(200)),
+                                                 reads(["request.finished"], cursor: .none)]),
+                   reaches: ["a tool named", "a guide tool not named"]),
+        OracleCase("one line of the bar, by its number",
+                   History(capacity: 12, steps: [.begin(0, .download), .begin(0, .launch), .end(task: 1, .succeed),
+                                                 .end(task: 0, .fail), reads(["activity.*"], ["task": .int(1)], cursor: .none)]),
+                   reaches: ["one line read"]),
     ]
 
     static let e5Cases: [OracleCase<History>] = [
@@ -264,12 +298,17 @@ final class AppEventsOracleTests: XCTestCase {
                                                  .decision(0, .heldForPerson), .propose(0, kind: "vospace_mkdir"),
                                                  .resolve(proposal: 0, .failed), .resolve(proposal: 0, .rejected),
                                                  .hints(set: 1, .timedOut), .auth(signedIn: true),
-                                                 .decision(nil, .signInLost),
+                                                 .decision(nil, .signInLost), .begin(1, .download),
+                                                 .work(task: 1, url: 2, .error(.timedOut)),
+                                                 .call(0, tool: "canary_guide", url: 0, .status(200)),
+                                                 .call(1, tool: "list_sessions", url: 1, .status(200)), .end(task: 1, .succeed),
                                                  reads(nil, ["mine": .bool(false)], cursor: .none, limit: 5),
+                                                 reads(nil, ["mine": .bool(false)], limit: 5),
+                                                 reads(nil, ["mine": .bool(false)], limit: 5),
                                                  reads(nil, ["mine": .bool(false)], limit: 5),
                                                  reads(nil, ["mine": .bool(false)], limit: 5)]),
                    reaches: ["request told", "activity told", "change told", "decision told", "proposal told", "hints told",
-                             "signin told"]),
+                             "signin told", "a request for a line on the bar", "a tool named", "a guide tool not named"]),
     ]
 
     func testE2AReaderGetsExactlyTheEventsThatMatch() async {
@@ -303,10 +342,12 @@ final class AppEventsOracleTests: XCTestCase {
         case equals(String, field: String, values: [String]?)
         case mine
         case onlyTrue(String, field: String)
+        /// A whole number: a line of the activity bar (plan 97 tier 2).
+        case number(String, field: String)
 
         var name: String {
             switch self {
-            case .equals(let name, _, _), .onlyTrue(let name, _): name
+            case .equals(let name, _, _), .onlyTrue(let name, _), .number(let name, _): name
             case .mine: "mine"
             }
         }
@@ -319,6 +360,9 @@ final class AppEventsOracleTests: XCTestCase {
             case .mine, .onlyTrue:
                 if case .bool = value { return true }
                 return false
+            case .number:
+                if case .int = value { return true }
+                return false
             }
         }
     }
@@ -326,12 +370,12 @@ final class AppEventsOracleTests: XCTestCase {
     static let initiators = ["person", "assistant", "app"]
     static let taskKinds = ["discovery", "launch", "session", "compute", "storage", "download", "research", "answer", "analysis"]
     static let rules = ["appliedAtOnce", "heldForPerson", "retried", "notRetried", "stoppedWaiting", "signedInAgain",
-                        "signInKept", "signInLost", "serviceMoved"]
+                        "signInKept", "signInLost", "serviceMoved", "syncWoken"]
 
     static let table: [(String, [Takes])] = {
         let service = Takes.equals("service", field: "service", values: nil)
         let startedBy = Takes.equals("startedBy", field: "startedBy", values: initiators)
-        let activity: [Takes] = [.equals("kind", field: "kind", values: taskKinds), .mine]
+        let activity: [Takes] = [.equals("kind", field: "kind", values: taskKinds), .number("task", field: "task"), .mine]
         let proposal: [Takes] = [.equals("kind", field: "kind", values: nil), .mine]
         return [
             ("request.finished", [service, startedBy, .mine, .onlyTrue("failedOnly", field: "failed")]),
@@ -377,6 +421,8 @@ final class AppEventsOracleTests: XCTestCase {
                     if on, read.reader == nil || event.session != read.reader { return false }
                 case .onlyTrue(let name, let field):
                     if case .bool(true)? = read.arguments[name], event.key[field] != .bool(true) { return false }
+                case .number(let name, let field):
+                    if let wanted = read.arguments[name], event.key[field] != wanted { return false }
                 }
             }
             return true
@@ -419,9 +465,12 @@ final class AppEventsOracleTests: XCTestCase {
         let directory: URL
 
         var expected: [Expected] = []
-        var tasks: [(handle: TaskHandle, kind: TaskKind, session: Int?, state: TaskProgress, links: [String: JSONValue])] = []
+        var tasks: [(handle: TaskHandle, kind: TaskKind, session: Int?, state: TaskProgress, links: [String: JSONValue],
+                     cause: Cause, by: Initiator)] = []
         /// What each task has counted, by its number.
         var counts: [Int: Int] = [:]
+        /// The requests made for each task while on the bar, and those that failed, by its number.
+        var made: [Int: (all: Int, failed: Int)] = [:]
 
         /// What an activity event of task `i` names besides its state: its cause's links, its count.
         func said(_ i: Int) -> [String: JSONValue] {
@@ -489,6 +538,50 @@ final class AppEventsOracleTests: XCTestCase {
             expected.append(Expected(name: name, key: key, session: session, from: stepFrom))
         }
 
+        /// A request under `cause`, answered as `answer`, and the events it is told by: `more` is what its data
+        /// says besides its record and links. Whether it failed.
+        func request(_ url: Int, _ answer: Answer, cause: Cause, by: Initiator, session: Int?,
+                     more: [String: JSONValue] = [:], _ context: OracleContext) async -> Bool {
+            let service = RequestService.of(URL(string: AppEventsOracleTests.urls[url])).id
+            let wasFailing = ledger.isFailing(service)
+            await Initiator.$current.withValue(by) {
+                await Cause.$current.withValue(cause) {
+                    _ = try? await ledger.send(URLRequest(url: URL(string: AppEventsOracleTests.urls[url])!)) { request in
+                        switch answer {
+                        case .status(let status):
+                            return (Data("CANARY body".utf8),
+                                    HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+                        case .error(let code):
+                            throw URLError(code, userInfo: [NSLocalizedDescriptionKey: "CANARY failure"])
+                        }
+                    }
+                }
+            }
+            guard let record = ledger.recent(1).last, let outcome = record.outcome else { return false }
+            var key: [String: JSONValue] = ["request": .int(record.id), "service": .string(service),
+                                            "outcome": .string(outcome.rawValue),
+                                            "failed": .bool(outcome != .ok && outcome != .cancelled),
+                                            "startedBy": .string(by.rawValue)]
+            var code: [String: JSONValue] = [:]
+            switch answer {
+            case .status(let status): code["status"] = .int(status)
+            case .error(let error): code["error"] = .int(error.rawValue)
+            }
+            key.merge(code) { $1 }
+            key.merge(links(cause)) { $1 }
+            key.merge(more) { $1 }
+            expect("request.finished", key, session)
+            context.reach("request told")
+            switch (wasFailing, ledger.isFailing(service)) {
+            case (false, true):
+                expect("service.failing", ["service": .string(service), "request": .int(record.id)].merging(code) { $1 }, nil)
+            case (true, false):
+                expect("service.recovered", ["service": .string(service), "request": .int(record.id)], nil)
+            default: break
+            }
+            return outcome != .ok && outcome != .cancelled
+        }
+
         func perform(_ step: Step, _ context: OracleContext) async {
             // Steps apart by more than a timestamp's millisecond, so a time from another step shows.
             try? await Task.sleep(for: .milliseconds(3))
@@ -498,42 +591,28 @@ final class AppEventsOracleTests: XCTestCase {
             switch step {
             case .request(let session, let url, let answer):
                 let (cause, by) = cause(session)
-                let service = RequestService.of(URL(string: AppEventsOracleTests.urls[url])).id
-                let wasFailing = ledger.isFailing(service)
-                await Initiator.$current.withValue(by) {
-                    await Cause.$current.withValue(cause) {
-                        _ = try? await ledger.send(URLRequest(url: URL(string: AppEventsOracleTests.urls[url])!)) { request in
-                            switch answer {
-                            case .status(let status):
-                                return (Data("CANARY body".utf8),
-                                        HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-                            case .error(let code):
-                                throw URLError(code, userInfo: [NSLocalizedDescriptionKey: "CANARY failure"])
-                            }
-                        }
-                    }
-                }
-                guard let record = ledger.recent(1).last, let outcome = record.outcome else { return }
-                var key: [String: JSONValue] = ["request": .int(record.id), "service": .string(service),
-                                                "outcome": .string(outcome.rawValue),
-                                                "failed": .bool(outcome != .ok && outcome != .cancelled),
-                                                "startedBy": .string(by.rawValue)]
-                var code: [String: JSONValue] = [:]
-                switch answer {
-                case .status(let status): code["status"] = .int(status)
-                case .error(let error): code["error"] = .int(error.rawValue)
-                }
-                key.merge(code) { $1 }
-                key.merge(links(cause)) { $1 }
-                expect("request.finished", key, session)
-                context.reach("request told")
-                switch (wasFailing, ledger.isFailing(service)) {
-                case (false, true):
-                    expect("service.failing", ["service": .string(service), "request": .int(record.id)].merging(code) { $1 }, nil)
-                case (true, false):
-                    expect("service.recovered", ["service": .string(service), "request": .int(record.id)], nil)
-                default: break
-                }
+                _ = await request(url, answer, cause: cause, by: by, session: session, context)
+            case .work(let index, let url, let answer):
+                guard !tasks.isEmpty else { return }
+                let i = index % tasks.count
+                var cause = tasks[i].cause
+                cause.task = tasks[i].handle.id
+                // While on the bar, a request names its line's kind of work, and is counted for its end.
+                let onTheBar = tasks[i].state == .running || tasks[i].state == .paused
+                let failed = await request(url, answer, cause: cause, by: tasks[i].by, session: tasks[i].session,
+                                           more: onTheBar ? ["taskKind": .string(tasks[i].kind.rawValue)] : [:], context)
+                guard onTheBar else { return }
+                made[tasks[i].handle.id, default: (0, 0)].all += 1
+                if failed { made[tasks[i].handle.id, default: (0, 0)].failed += 1 }
+                context.reach("a request for a line on the bar")
+            case .call(let session, let tool, let url, let answer):
+                var (cause, by) = cause(session)
+                cause.proposal = nil
+                await hub.callBegan(sessions[session], call: cause.call!, tool: tool)
+                let own = AppEventsOracleTests.ownTools.contains(tool)
+                _ = await request(url, answer, cause: cause, by: by, session: session,
+                                  more: own ? ["tool": .string(tool)] : [:], context)
+                context.reach(own ? "a tool named" : "a guide tool not named")
             case .begin(let session, let kind):
                 let (cause, by) = cause(session)
                 let handle = registry.begin(kind, "CANARY label", by: by, why: "CANARY why", cause: cause,
@@ -541,7 +620,7 @@ final class AppEventsOracleTests: XCTestCase {
                 handle.stage("CANARY stage")
                 // The task names itself; its cause's call and proposal.
                 let linked = links(cause).filter { $0.key != "task" }
-                tasks.append((handle, kind, session, .running, linked))
+                tasks.append((handle, kind, session, .running, linked, cause, by))
                 expect("activity.started", ["task": .int(handle.id), "kind": .string(kind.rawValue),
                                             "progress": .string("running"), "startedBy": .string(by.rawValue)]
                                             .merging(linked) { $1 }, session)
@@ -575,8 +654,10 @@ final class AppEventsOracleTests: XCTestCase {
                 }
                 guard tasks[i].state == .running || tasks[i].state == .paused else { return }
                 tasks[i].state = progress
+                let counted = made[tasks[i].handle.id] ?? (0, 0)
                 expect("activity.finished", ["task": .int(tasks[i].handle.id), "kind": .string(tasks[i].kind.rawValue),
-                                             "progress": .string(progress.rawValue)].merging(said(i)) { $1 },
+                                             "progress": .string(progress.rawValue), "requests": .int(counted.all),
+                                             "failedRequests": .int(counted.failed)].merging(said(i)) { $1 },
                        tasks[i].session)
             case .count(let index, let n):
                 guard !tasks.isEmpty else { return }
@@ -780,6 +861,7 @@ final class AppEventsOracleTests: XCTestCase {
             if truncated { context.reach("a gap told") }
             if read.cursor == .now, page.events.isEmpty { context.reach("from now") }
             if read.arguments["kind"] == .string("delete_session"), read.names == nil { context.reach("a value one event takes") }
+            if read.arguments["task"] != nil, !tokens.isEmpty { context.reach("one line read") }
             let mine = read.arguments["mine"]
             let others = expected.contains { $0.session != nil && $0.session != read.reader && $0.name == "request.finished" }
             if mine == nil, others, read.names == ["request.finished"] { context.reach("another's work left out") }
@@ -794,6 +876,7 @@ final class AppEventsOracleTests: XCTestCase {
                 case "activity.resumed": context.reach("activity resumed")
                 case "activity.finished": context.reach("activity finished")
                     if expected[token - 1].key["done"] != nil { context.reach("a count told") }
+                    if expected[token - 1].key["requests"] != .int(0) { context.reach("a line's requests counted") }
                 default: break
                 }
             }
@@ -890,6 +973,8 @@ final class ListEventsToolTests: XCTestCase {
                 case .equals:
                     XCTAssertEqual(schema["type"] as? String, "string", argument.name)
                     XCTAssertEqual(schema["enum"] as? [String], argument.values, argument.name)
+                case .number:
+                    XCTAssertEqual(schema["type"] as? String, "integer", argument.name)
                 }
             }
         }

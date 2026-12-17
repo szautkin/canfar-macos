@@ -505,10 +505,21 @@ extension DescribeAppTool {
       * Any client: `list_events` reads the same events, from a
         `cursor`, and with wait_seconds (up to 40) waits for the next:
         one call that waits instead of many that poll.
+      * Hear the end you wait for, not every request: a run_code run's
+        (`compute.run_finished` with its `execution`), a sync's, an
+        export's, a search's, a session's or job's status, a line of the
+        activity bar (`activity.finished`). To wait on a run: list_events
+        with that event and its execution, your cursor and wait_seconds,
+        then run_code_output once. `request.finished` is for diagnosing:
+        many a minute while the storage sync runs; filter it
+        (`failedOnly`, `service`).
       * Requests, activity, changes, proposals and searches: by default
         what your own calls caused (`mine`); `mine: false` hears
-        everyone's. The rest — the platform, compute, sync, the screen —
-        is told to every session, as its tools can read it anyway.
+        everyone's. What Verbinal does by itself — the storage sync, the
+        Portal's list kept current — is Verbinal's, even when your
+        change set it going. The rest — the platform, compute, sync, the
+        screen — is told to every session, as its tools can read it
+        anyway.
       * When Verbinal quits, your bridge keeps your streams:
         `verbinal.closed`, then `verbinal.back` when it starts again.
         A stream resumed after a restart is told `truncated`: read the

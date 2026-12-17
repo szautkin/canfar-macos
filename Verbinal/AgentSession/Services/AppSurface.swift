@@ -48,4 +48,6 @@ final class SurfaceWatch {
     var told: AppSurface?
     /// Ends with the app: it holds the app weakly.
     var ending: Task<Void, Never>?
+    /// The windows' comings and goings (plan 97 tier 3).
+    var window: WindowWatch?
 }

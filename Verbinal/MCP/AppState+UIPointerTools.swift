@@ -109,7 +109,7 @@ extension AppState {
             // Nothing opens in sight where no window shows: the person brings one back.
             if now.problem == UISnapshot.notShowing {
                 return .init(done: false, target: args.target, id: "presented:\(openable.name)", kind: "presentation",
-                             message: "\(openable.name) is not in sight: no Verbinal window shows here. Ask the person to click Verbinal in the Dock, or to bring its window to this desktop.")
+                             message: "\(openable.name) is not in sight: no Verbinal window shows here. Ask the person to click Verbinal in the Dock, or to bring its window to this desktop. The event window.changed says when one shows again: wait on it (list_events), then try again.")
             }
             agentsService.activityStore.append(.live(kind: "open_ui", summary: "Opened \(openable.name)",
                                                      origin: .external(clientID: "open_ui")))

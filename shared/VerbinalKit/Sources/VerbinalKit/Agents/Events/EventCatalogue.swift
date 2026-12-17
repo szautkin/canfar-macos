@@ -45,6 +45,8 @@ public struct EventArgument: Sendable {
         case mine
         /// True: the data's field of this name is true.
         case onlyTrue(String)
+        /// The data's field of this name is the argument's whole number: a line of the activity bar (plan 97).
+        case number(String)
     }
 
     public let name: String
@@ -68,6 +70,7 @@ public struct EventArgument: Sendable {
     /// Whether it takes `value`.
     func accepts(_ value: JSONValue) -> Bool {
         if isFlag { return value.flag != nil }
+        if case .number = test { return value.wholeNumber != nil }
         guard case .string(let text) = value else { return false }
         return values?.contains(text) ?? true
     }
@@ -75,6 +78,7 @@ public struct EventArgument: Sendable {
     /// What it takes, in words.
     var takes: String {
         if isFlag { return "true or false" }
+        if case .number = test { return "a whole number" }
         return values.map { "one of \($0.joined(separator: ", "))" } ?? "a text"
     }
 }
@@ -112,6 +116,8 @@ public struct EventType: Sendable {
             if argument.isFlag {
                 property["type"] = .string("boolean")
                 property["default"] = .bool(argument.byDefault)
+            } else if case .number = argument.test {
+                property["type"] = .string("integer")
             } else {
                 property["type"] = .string("string")
                 if let values = argument.values { property["enum"] = .array(values.map(JSONValue.string)) }
@@ -156,6 +162,9 @@ public struct EventType: Sendable {
             case .onlyTrue(let field):
                 let on = given[argument.name].flatMap(\.flag) ?? argument.byDefault
                 guard !on || occurrence.data[field] == .bool(true) else { return false }
+            case .number(let field):
+                guard let wanted = given[argument.name]?.wholeNumber else { continue }
+                guard occurrence.data[field]?.wholeNumber == wanted else { return false }
             }
         }
         return true
@@ -243,5 +252,14 @@ private extension JSONValue {
     var flag: Bool? {
         if case .bool(let value) = self { return value }
         return nil
+    }
+
+    /// A whole number, as JSON gives it: 28, or 28.0.
+    var wholeNumber: Int? {
+        switch self {
+        case .int(let value): value
+        case .double(let value) where value.rounded() == value && abs(value) < 1e15: Int(value)
+        default: nil
+        }
     }
 }

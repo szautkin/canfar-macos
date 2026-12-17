@@ -18,6 +18,11 @@ extension AppState {
     /// coming, looked for every `endingLook`.
     func watchForAgentEvents() {
         watchSurface()
+        surfaceWatch.window?.stop()
+        surfaceWatch.window = WindowWatch(read: { AXElementSource.windowState }) { state in
+            AppHappenings.shared.notify(.windowChanged(state))
+        }
+        surfaceWatch.window?.start()
         surfaceWatch.ending?.cancel()
         surfaceWatch.ending = Task { [weak self] in
             while !Task.isCancelled {

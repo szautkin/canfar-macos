@@ -16,7 +16,9 @@ import VerbinalKit
 enum AppEventCatalogue {
     static let catalogue = EventCatalogue([
         EventType("request.finished",
-                  "A request to a service — CADC's, CANFAR's or any other — got its answer, or failed.",
+                  "A request to a service — CADC's, CANFAR's or any other — got its answer, or failed. For diagnosing: "
+                    + "many a minute while a sync, a search or a run goes; to wait for an end, hear that end's own event, "
+                    + "or filter these (failedOnly, service).",
                   arguments: [service, startedBy, mine,
                               EventArgument("failedOnly", .onlyTrue("failed"), "true: only those that failed.")],
                   fields: [EventField("request", .integer, "The request's number in the session log."),
@@ -26,7 +28,12 @@ enum AppEventCatalogue {
                            EventField("status", .integer, "The HTTP status, when there was an answer.", required: false),
                            EventField("error", .integer, "The URLError code, when there was none.", required: false),
                            EventField("seconds", .number, "How long it took."),
-                           startedByField, callField, proposalField, taskField]),
+                           startedByField, callField, proposalField, taskField,
+                           EventField("tool", .id, "The Verbinal tool whose call it was made for, when one was: "
+                                        + "a guide tool's is not named.", required: false),
+                           EventField("taskKind", .word(TaskKind.allCases.map(\.rawValue)),
+                                      "The kind of work of the activity bar's task it ran in, while that task runs.",
+                                      required: false)]),
         EventType("service.failing", "A service has started failing.", arguments: [service],
                   fields: [serviceField,
                            EventField("request", .integer, "The failed request that tipped it."),
@@ -37,7 +44,11 @@ enum AppEventCatalogue {
         activity("activity.started", "A line of the activity bar began."),
         activity("activity.paused", "A line of the activity bar was paused."),
         activity("activity.resumed", "A paused line of the activity bar was resumed."),
-        activity("activity.finished", "A line of the activity bar ended: succeeded, failed, cancelled or refused."),
+        activity("activity.finished", "A line of the activity bar ended: succeeded, failed, cancelled or refused; "
+                    + "how long it took, and the requests made for it.",
+                 more: [EventField("seconds", .number, "How long it ran."),
+                        EventField("requests", .integer, "The requests made for it while it was on the bar."),
+                        EventField("failedRequests", .integer, "Those that failed.")]),
         EventType("change.made", "A change was made: by the person in the app, an assistant, or the app.",
                   arguments: [EventArgument("kind", .equals("kind"), "Only changes of this kind: delete_session …"),
                               startedBy, mine],
@@ -94,10 +105,12 @@ enum AppEventCatalogue {
     static let proposalField = EventField("proposal", .id, "The proposal it applied, or is about.", required: false)
     static let taskField = EventField("task", .integer, "The activity bar's task it ran in.", required: false)
 
-    static func activity(_ name: String, _ description: String) -> EventType {
+    static func activity(_ name: String, _ description: String, more: [EventField] = []) -> EventType {
         EventType(name, description,
                   arguments: [EventArgument("kind", .equals("kind"), "Only this kind of work.",
-                                            values: TaskKind.allCases.map(\.rawValue)), mine],
+                                            values: TaskKind.allCases.map(\.rawValue)),
+                              EventArgument("task", .number("task"), "Only this line, by its number as list_activity gives it."),
+                              mine],
                   fields: [EventField("task", .integer, "The task's number, as list_activity gives it."),
                            EventField("kind", .word(TaskKind.allCases.map(\.rawValue)), "The kind of work."),
                            EventField("progress", .word(TaskProgress.allCases.map(\.rawValue)), "Where it stands now."),
@@ -105,7 +118,7 @@ enum AppEventCatalogue {
                            EventField("total", .integer, "Out of how much, when known.", required: false),
                            EventField("by", .word(Initiator.allCases.map(\.rawValue)), "Who paused or resumed it.",
                                       required: false),
-                           startedByField, callField, proposalField])
+                           startedByField, callField, proposalField] + more)
     }
 
     static func proposal(_ name: String, _ description: String, more: [EventField] = []) -> EventType {

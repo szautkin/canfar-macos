@@ -245,6 +245,10 @@ vous attend, l’écran où vous êtes. Il peut y donner suite pendant votre abs
 - **Ce qu’il verrait de toute façon.** Par défaut, il entend les requêtes, tâches et modifications
   causées par ses propres appels ; et, comme ses outils peuvent les lire, la plateforme, Calcul à
   distance et la synchronisation.
+- **Son travail, pas celui de Verbinal.** Ce que Verbinal fait de lui-même, comme la synchronisation
+  du stockage ou la liste du Portail tenue à jour, est à Verbinal, même quand une modification d’un
+  assistant l’a déclenché : l’assistant ne l’entend que s’il demande ce que fait tout le monde. Quand sa
+  modification réveille la synchronisation, le journal de sa session le dit.
 - **Écouter n’est pas travailler.** Un assistant qui ne fait qu’écouter voit quand même sa session se
   terminer après le délai d’inactivité que vous avez fixé. Cinq minutes avant, il en est averti, pour
   faire un appel s’il doit continuer.

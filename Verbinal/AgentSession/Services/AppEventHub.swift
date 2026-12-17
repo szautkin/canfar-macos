@@ -35,7 +35,7 @@ actor AppEventHub: AgentSessionRecorder {
         case happening(AppHappening, at: Date, cause: Cause)
         // The bridge's.
         case opened(UUID, client: String, relay: RelayIdentity?)
-        case callBegan(UUID, call: UUID)
+        case callBegan(UUID, call: UUID, tool: String)
         case callEnded(UUID, call: UUID, tool: String, traced: AIToolRouter.Traced)
         case closed(UUID)
         /// An entry for one session's log alone: the handshake's (plan 25).
@@ -110,7 +110,7 @@ actor AppEventHub: AgentSessionRecorder {
     func opened(_ session: UUID, client: String, relay: RelayIdentity?) async {
         await submit(.opened(session, client: client, relay: relay))
     }
-    func callBegan(_ session: UUID, call: UUID, tool: String) async { await submit(.callBegan(session, call: call)) }
+    func callBegan(_ session: UUID, call: UUID, tool: String) async { await submit(.callBegan(session, call: call, tool: tool)) }
     func callEnded(_ session: UUID, call: UUID, tool: String, traced: AIToolRouter.Traced) async -> Int? {
         await submit(.callEnded(session, call: call, tool: tool, traced: traced))
         return callTokens.removeValue(forKey: call)
@@ -174,7 +174,9 @@ actor AppEventHub: AgentSessionRecorder {
     private func handle(_ event: Event) async {
         switch event {
         case .opened(let session, let client, let relay): await open(session, client: client, relay: relay)
-        case .callBegan(let session, let call): await journals[session]?.callBegan(call)
+        case .callBegan(let session, let call, let tool):
+            feed.called(call, tool)
+            await journals[session]?.callBegan(call)
         case .callEnded(let session, let call, let tool, let traced): await end(session, call: call, tool: tool, traced: traced)
         case .closed(let session): await close(session)
         case .note(let session, let entry): await journals[session]?.record(entry)

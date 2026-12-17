@@ -1,0 +1,91 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+//
+// Held by plan 96's oracle O6 (AppSourcesTests), with plan 97 tier 3: read docs/oracles.md before changing it.
+
+import AppKit
+
+/// Tells when Verbinal's windows come into the person's sight or go out of it (plan 97 tier 3): hidden,
+/// minimized, on another desktop, closed, or back. AppKit says so by notifications, not by state the
+/// app observes, so the watch looks again at each, and tells only a move. The first look is no news, as
+/// the surface's.
+@MainActor
+final class WindowWatch {
+    typealias State = AppHappening.WindowState
+
+    /// What AppKit says when a window, or the app, may have moved in or out of sight.
+    static let appNotifications: [Notification.Name] = [
+        NSApplication.didHideNotification, NSApplication.didUnhideNotification,
+        NSApplication.didBecomeActiveNotification,
+        NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+        NSWindow.willCloseNotification, NSWindow.didBecomeKeyNotification,
+        NSWindow.didChangeOcclusionStateNotification,
+    ]
+    /// The desktop changed: a window there is in sight, or out of it.
+    static let workspaceNotifications: [Notification.Name] = [NSWorkspace.activeSpaceDidChangeNotification]
+
+    private let read: () -> State
+    private let tell: (State) -> Void
+    /// Where the windows were at the last look.
+    private(set) var told: State?
+    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+
+    init(read: @escaping () -> State, tell: @escaping (State) -> Void) {
+        self.read = read
+        self.tell = tell
+    }
+
+    func start(center: NotificationCenter = .default,
+               workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+        stop()
+        told = read()
+        for (from, names) in [(center, Self.appNotifications), (workspace, Self.workspaceNotifications)] {
+            for name in names {
+                let token = from.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.lookSoon() }
+                }
+                observers.append((from, token))
+            }
+        }
+    }
+
+    func stop() {
+        for observer in observers { observer.center.removeObserver(observer.token) }
+        observers = []
+    }
+
+    /// A window about to close still shows: look once AppKit is done with it.
+    private func lookSoon() {
+        Task { @MainActor [weak self] in self?.look() }
+    }
+
+    /// Tells where the windows are, when they moved since the last look.
+    func look() {
+        let now = read()
+        guard now != told else { return }
+        told = now
+        tell(now)
+    }
+}
+
+extension AXElementSource {
+    /// Verbinal's own windows, the hints' overlay aside.
+    static var ownWindows: [NSWindow] {
+        NSApp.windows.filter { PointableID.Window(identifier: $0.identifier?.rawValue) != .hints }
+    }
+
+    /// Whether a window of Verbinal's shows here: not hidden, minimized or
+    /// on another desktop — what `navigate_to` tells too (plan 30 N4).
+    static var anyShowing: Bool { windowState == .shown }
+
+    /// Where Verbinal's windows are, as the person sees them: what
+    /// `window.changed` tells (plan 97 tier 3).
+    static var windowState: AppHappening.WindowState {
+        .of(hidden: NSApp.isHidden, ownWindows.map {
+            .init(visible: $0.isVisible, minimized: $0.isMiniaturized, here: $0.isOnActiveSpace)
+        })
+    }
+}

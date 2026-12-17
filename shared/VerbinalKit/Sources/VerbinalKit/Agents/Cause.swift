@@ -4,6 +4,8 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+// Held in part by plan 97's oracle O7 (SyncAttributionOracleTests): read docs/oracles.md before changing it.
+
 import Foundation
 import MCPCore
 
@@ -112,5 +114,17 @@ public struct WorkContext: Sendable {
         try await Initiator.$current.withValue(initiator) {
             try await Cause.$current.withValue(cause) { try await work() }
         }
+    }
+
+    /// Begins work as this context's, most often a task, which inherits it.
+    public func begin<T>(_ start: () throws -> T) rethrows -> T {
+        try Initiator.$current.withValue(initiator) { try Cause.$current.withValue(cause) { try start() } }
+    }
+
+    /// The app's own work, by `rule`: no one's session, call or proposal (plan 97 F1). Work the app goes
+    /// on with by itself — a sync, a poll — begins in it, not in the context of the call or change that
+    /// woke it, which a task would otherwise carry into everything after.
+    public static func apps(_ rule: String) -> WorkContext {
+        WorkContext(initiator: .app, cause: Cause(why: rule))
     }
 }

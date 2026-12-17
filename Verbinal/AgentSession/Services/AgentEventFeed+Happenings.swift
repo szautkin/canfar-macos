@@ -51,13 +51,17 @@ extension AgentEventFeed {
                                              "outcome": .string(outcome.rawValue)]
             data["rows"] = rows.map(JSONValue.int)
             return ("search.finished", data)
-        case .syncFinished(let imported, let sent, let failed, let found, let toChoose):
-            return ("sync.finished", ["imported": .int(imported), "sent": .int(sent), "failed": .bool(failed),
-                                      "found": .int(found), "toChoose": .int(toChoose)])
+        case .syncFinished(let imported, let sent, let failed, let found, let toChoose, let task, let seconds):
+            var data: [String: JSONValue] = ["imported": .int(imported), "sent": .int(sent), "failed": .bool(failed),
+                                             "found": .int(found), "toChoose": .int(toChoose), "seconds": .double(seconds)]
+            data["task"] = task.map(JSONValue.int)
+            return ("sync.finished", data)
         case .syncConflicts(let collection, let new, let waiting):
             return ("sync.conflict", ["collection": .string(collection), "new": .int(new), "waiting": .int(waiting)])
         case .screenChanged(let mode):
             return ("screen.changed", ["mode": .string(mode.rawValue)])
+        case .windowChanged(let state):
+            return ("window.changed", ["state": .string(state.rawValue)])
         case .viewerOpened(let viewer, let tab, let index):
             return ("viewer.opened", ["viewer": .string(viewer.rawValue), "tab": .string(tab.uuidString), "index": .int(index)])
         case .viewerClosed(let viewer, let tab):

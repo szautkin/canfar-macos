@@ -226,6 +226,9 @@ a sync conflict waiting for you, the screen you are on. It can act on one while 
   anyway.
 - **What it would see anyway.** By default it hears the requests, tasks and changes its own calls
   caused; and, as its tools can read them, the platform, Remote Compute and the sync.
+- **Its own work, not Verbinal's.** What Verbinal does by itself, such as the storage sync or keeping
+  the Portal's list current, is Verbinal's, even when an assistant's change set it going: the assistant
+  hears it only if it asks for everyone's. When its change wakes the sync, its session log says so.
 - **Listening is not working.** An assistant that only listens still has its session end after the
   idle time you set. Five minutes before, it is told, so it can make a call if it should go on.
 - **Yours to stop.** **Connected Assistants** shows what each assistant listens to; **Stop** ends one.

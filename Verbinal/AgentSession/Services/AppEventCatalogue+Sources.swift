@@ -55,7 +55,11 @@ extension AppEventCatalogue {
                            EventField("sent", .integer, "Items sent to storage."),
                            EventField("failed", .boolean, "It failed; Verbinal tries again by itself."),
                            EventField("found", .integer, "Conflicts it found."),
-                           EventField("toChoose", .integer, "Conflicts waiting for the person in all.")]),
+                           EventField("toChoose", .integer, "Conflicts waiting for the person in all."),
+                           EventField("seconds", .number, "How long the round took."),
+                           EventField("task", .integer, "Its line on the activity bar, as list_activity gives it: a round "
+                                        + "that failed or found conflicts has one, and so does a long one.",
+                                      required: false)]),
         EventType("sync.conflict",
                   "Conflicts of the storage sync began waiting for the person in a collection: list_sync_conflicts reads them.",
                   arguments: [EventArgument("collection", .equals("collection"), "Only this collection, by its id.")],
@@ -64,6 +68,12 @@ extension AppEventCatalogue {
                            EventField("waiting", .integer, "How many wait in it now.")]),
         EventType("screen.changed", "The window went to another screen, by the person or navigate_to.",
                   fields: [EventField("mode", .word(AppMode.allCases.map(\.rawValue)), "The screen, as navigate_to names it.")]),
+        EventType("window.changed",
+                  "Verbinal's windows came into the person's sight, or went out of it: hidden (⌘H), minimized, on "
+                    + "another desktop, closed, or shown again. While none shows, list_ui_targets, hints and open_ui "
+                    + "wait for the person to bring one back: this says when.",
+                  fields: [EventField("state", .word(AppHappening.WindowState.allCases.map(\.rawValue)),
+                                      "Where they are: shown, hidden, elsewhere (another desktop), minimized or closed.")]),
         EventType("viewer.opened", "A tab opened in the FITS or Cube Viewer: list_open_tabs says what it shows.",
                   fields: [viewerField, tabField, EventField("index", .integer, "Its place among the viewer's tabs, from 0.")]),
         EventType("viewer.closed", "A tab of the FITS or Cube Viewer closed.", fields: [viewerField, tabField]),

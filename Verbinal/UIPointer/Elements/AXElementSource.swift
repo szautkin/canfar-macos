@@ -183,17 +183,6 @@ final class AXElementSource: UIElementSource {
         return snapshot
     }
 
-    /// Verbinal's own windows, the hints' overlay aside.
-    private static var ownWindows: [NSWindow] {
-        NSApp.windows.filter { PointableID.Window(identifier: $0.identifier?.rawValue) != .hints }
-    }
-
-    /// Whether a window of Verbinal's shows here: not hidden, minimized or
-    /// on another desktop — what `navigate_to` tells too (plan 30 N4).
-    static var anyShowing: Bool {
-        !NSApp.isHidden && ownWindows.contains { $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace }
-    }
-
     /// The element behind a handle from the last snapshot.
     func element(_ handle: Int) -> AXUIElement? {
         handles.indices.contains(handle) ? handles[handle] : nil

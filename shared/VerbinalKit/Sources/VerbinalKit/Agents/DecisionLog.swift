@@ -29,6 +29,9 @@ public struct Decision: Codable, Sendable, Equatable {
         /// A service is reached somewhere else now: the registry, or the
         /// person's override, moved it (plan 53 C4).
         case serviceMoved
+        /// An assistant's change woke the storage sync, which sends it as the app's work, by its rule
+        /// (plan 97 D1): the decision links the change to the sync, whose requests are the app's.
+        case syncWoken
     }
 
     public let rule: Rule

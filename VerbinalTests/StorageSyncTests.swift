@@ -46,6 +46,7 @@ final class StorageSyncTests: XCTestCase {
         func hold(_ folder: String) { holding.insert(folder) }
         func release(_ folder: String) { holding.remove(folder); held.removeValue(forKey: folder)?.resume() }
         /// Returns once a sync is held at `folder`.
+        func isHeld(_ folder: String) -> Bool { held[folder] != nil }
         func whenHeld(_ folder: String) async {
             guard held[folder] == nil else { return }
             await withCheckedContinuation { heldWaiters[folder] = $0 }
