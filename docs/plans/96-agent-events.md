@@ -444,6 +444,10 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
       assistant hears", Connected Assistants' streams, and Stop among the ways to stop an assistant.
     - Plain tests: `EventsWireTests` (the person sees each stream, stops one, the others go on);
       `AssistantConnectionsTests` (the list, a late list dropped, the stop, the row's words, `describe_app`).
+    - The gap check, `o6w` on tier 5's new lines, by id: 9 of 11 killed at first. A stop that left its
+      stream's task waiting is now tested (`testAStreamThatEndsStopsListening`); the streams, sorted by
+      when each opened, are kept in that order instead, which leaves no comparison to mutate. 5 of 5
+      killed after.
     - [QA 96](./96-qa/README.md), for the person's Claude Code with events on: E-1 to E-14 (finding,
       subscribing, hearing, no one's words, Verbinal quitting, Stop, the session's end, the idle warning,
       `list_events` waiting, the tool list), and D7-1, a busy hour's count for D7.

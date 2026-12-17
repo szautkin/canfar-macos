@@ -52,8 +52,8 @@ actor EventSubscriptions {
     private var transport: (any MCPTransport)?
     /// The streams open now, by their request's id.
     private var open: [JSONRPCID: Task<Void, Never>] = [:]
-    /// What each is, for the person (D4).
-    private var shown: [JSONRPCID: OpenStreams.Stream] = [:]
+    /// What each is, for the person (D4), the oldest first.
+    private var shown: [OpenStreams.Stream] = []
     /// The session they listen for: a connection's one.
     private var session: UUID?
 
@@ -124,7 +124,7 @@ actor EventSubscriptions {
                             timing.heartbeats.upperBound)
         let id = request.id
         open[id] = Task { await self.run(id, asked, heartbeatMs: heartbeat, session: session) }
-        shown[id] = OpenStreams.Stream(id: id, name: asked.subscription.name, since: Date())
+        shown.append(OpenStreams.Stream(id: id, name: asked.subscription.name, since: Date()))
         self.session = session
         await tellRecorder()
         return nil
@@ -213,15 +213,14 @@ actor EventSubscriptions {
 
     /// Stream `id` is open no more: its task, if it was.
     private func forget(_ id: JSONRPCID) -> Task<Void, Never>? {
-        shown[id] = nil
+        shown.removeAll { $0.id == id }
         return open.removeValue(forKey: id)
     }
 
     /// Tells the person's list what is open now, the oldest first.
     private func tellRecorder() async {
         guard let recorder, let session else { return }
-        let streams = shown.values.sorted { ($0.since, "\($0.id)") < ($1.since, "\($1.id)") }
-        await recorder.listening(session, to: OpenStreams(streams))
+        await recorder.listening(session, to: OpenStreams(shown))
     }
 
     // MARK: - Checking a request

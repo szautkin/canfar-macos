@@ -165,6 +165,8 @@ final class EventsWireTests: XCTestCase {
         try await connection.waiting(3)
         try await connection.notify("notifications/cancelled", ["requestId": "a"])
         try await connection.waiting(2, "a cancelled stream stops waiting at once")
+        await connection.service.endStream(.string("b"), because: "Stopped for the test.")
+        try await connection.waiting(1, "a stream the person stopped stops waiting at once")
         await connection.service.endSubscriptions(because: "Closed for the test.")
         try await connection.waiting(0, "an ended stream stops waiting at once")
 
