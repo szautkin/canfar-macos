@@ -175,6 +175,53 @@ final class EventsWireTests: XCTestCase {
         try await other.waiting(0, "a stream whose connection closed stops waiting")
     }
 
+    /// The person sees what each session listens to, as each stream opens and ends, and can stop one
+    /// (D4): it ends saying why, and the others go on.
+    func testThePersonSeesEachStreamAndCanStopIt() async throws {
+        let heard = Listening()
+        let connection = try await Connection(events: true, recorder: heard)
+        _ = try await connection.open("a", "b.one")
+        _ = try await connection.open("b", "a.two")
+        let both = await heard.lists.last
+        XCTAssertEqual(both?.streams.map(\.id), [.string("a"), .string("b")], "the oldest first")
+        XCTAssertEqual(both?.streams.map(\.name), ["b.one", "a.two"])
+
+        await connection.service.endStream(.string("a"), because: "Stopped for the test.")
+        let ended = try await connection.inbox.take { $0["method"] as? String == EventsWire.terminated }
+        XCTAssertEqual(Connection.subscription(ended), "a")
+        let error = (ended["params"] as? [String: Any])?["error"] as? [String: Any]
+        XCTAssertEqual((error?["data"] as? [String: Any])?["reason"] as? String, "Stopped for the test.")
+        _ = try await connection.inbox.take { ($0["id"] as? String) == "a" }
+        let left = await heard.lists.last
+        XCTAssertEqual(left?.streams.map(\.id), [.string("b")])
+        _ = await connection.stream.append("a.two", ["k": .string("x")], session: nil)
+        let told = try await connection.inbox.take { $0["method"] as? String == EventsWire.event }
+        XCTAssertEqual(Connection.subscription(told), "b", "the other goes on")
+
+        try await connection.notify("notifications/cancelled", ["requestId": "b"])
+        for _ in 0..<200 where await heard.lists.last?.streams.isEmpty == false { try await Task.sleep(for: .milliseconds(10)) }
+        let lists = await heard.lists
+        XCTAssertEqual(lists.last?.streams, [], "cancelled: none left")
+        let orders = lists.map(\.order)
+        XCTAssertEqual(orders, orders.sorted(), "each list later than the one before")
+        XCTAssertEqual(Set(orders).count, orders.count)
+        let sessions = await heard.sessions
+        XCTAssertEqual(Set(sessions).count, 1, "one connection, one session")
+    }
+
+    private actor Listening: AgentSessionRecorder {
+        var lists: [OpenStreams] = []
+        var sessions: [UUID] = []
+        func opened(_ session: UUID, client: String, relay: RelayIdentity?) async {}
+        func callBegan(_ session: UUID, call: UUID, tool: String) async {}
+        func callEnded(_ session: UUID, call: UUID, tool: String, traced: AIToolRouter.Traced) async -> Int? { nil }
+        func closed(_ session: UUID) async {}
+        func listening(_ session: UUID, to streams: OpenStreams) async {
+            lists.append(streams)
+            sessions.append(session)
+        }
+    }
+
     /// With events offered, a cancel that is not a stream's still cancels its call.
     func testACancelledCallStopsBesideTheStreams() async throws {
         let cancelled = MCPEraTests.Flag()
@@ -237,7 +284,8 @@ final class EventsWireTests: XCTestCase {
         let serving: Task<Void, Never>
         private var requests = 0
 
-        init(events: Bool, tools: [any AITool] = [], catalogue: EventCatalogue = EventsWireTests.catalogue) async throws {
+        init(events: Bool, tools: [any AITool] = [], catalogue: EventCatalogue = EventsWireTests.catalogue,
+             recorder: (any AgentSessionRecorder)? = nil) async throws {
             let (clientEnd, appEnd) = InMemoryTransport.pair()
             client = clientEnd
             inbox = WireWorld.Inbox(clientEnd)
@@ -245,7 +293,7 @@ final class EventsWireTests: XCTestCase {
                 router: AIToolRouter(tools: tools, auditSink: CapturingAuditSink()),
                 identity: .init(name: "Verbinal", version: "1.4.4"),
                 services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8),
-                                eventStream: stream, eventCatalogue: events ? catalogue : nil))
+                                eventStream: stream, eventCatalogue: events ? catalogue : nil, recorder: recorder))
             self.service = service
             serving = Task { await service.serve(on: appEnd) }
         }

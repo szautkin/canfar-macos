@@ -237,6 +237,16 @@
         }
       }
     },
+    "Ends this stream of events: its assistant is told you stopped it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termine ce flux d’événements : son assistant apprend que vous l’avez arrêté."
+          }
+        }
+      }
+    },
     "Explore a JCMT line cube in 3D, probe spectra at the cores, and produce moment maps." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -337,6 +347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Des listes de raies à tout décalage vers le rouge, les unités et ±1σ, et ce que dit le fichier ; partagez une figure."
+          }
+        }
+      }
+    },
+    "Listening to %@ since %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À l’écoute de %1$@ depuis %2$@"
           }
         }
       }

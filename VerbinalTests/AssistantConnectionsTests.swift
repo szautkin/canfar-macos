@@ -51,6 +51,45 @@ final class AssistantConnectionsTests: XCTestCase {
         XCTAssertEqual(heard, ["end true", "disconnect true: \(AssistantConnections.closedReason)"])
     }
 
+    /// Plan 96 D4: what each assistant listens to, as its bridge tells it; a list that arrives late,
+    /// after a newer one, is dropped.
+    func testTheListShowsWhatEachListensTo() async {
+        let list = AssistantConnections()
+        let bridge = list.recorder
+        await bridge.opened(session, client: "claude-code/2.1", relay: relay)
+        let stream = OpenStreams.Stream(id: .string("s"), name: "session.status_changed", since: start)
+        await bridge.listening(session, to: OpenStreams([stream], order: 5))
+        XCTAssertEqual(list.connections.first?.listening, [stream])
+        await bridge.listening(session, to: OpenStreams([], order: 3))
+        XCTAssertEqual(list.connections.first?.listening, [stream], "an older list, arriving late")
+        await bridge.listening(session, to: OpenStreams([], order: 7))
+        XCTAssertEqual(list.connections.first?.listening, [])
+        await bridge.listening(UUID(), to: OpenStreams([stream], order: 8))
+        XCTAssertEqual(list.connections.count, 1, "no row for a session not connected")
+    }
+
+    func testStoppingAStreamTellsItsAssistantWhy() async {
+        let list = AssistantConnections()
+        var heard: [String] = []
+        list.endStream = { stream, session, reason in heard.append("\(stream) \(session == self.session): \(reason)") }
+        await list.stop(.int(7), of: session)
+        XCTAssertEqual(heard, ["\(JSONRPCID.int(7)) true: \(AssistantConnections.stoppedReason)"])
+    }
+
+    func testTheRowSaysWhatItListensTo() {
+        var connection = AssistantConnection(session: session, client: "claude-code/2.1", relay: relay, connected: start)
+        connection.listening = [OpenStreams.Stream(id: .string("s"), name: "request.finished", since: start),
+                                OpenStreams.Stream(id: .int(2), name: "job.status_changed", since: start)]
+        let summary = AssistantConnectionSummary(connection, session: .none, asking: nil, appVersion: "1.4.2", now: start)
+        XCTAssertEqual(summary.listening.map(\.id), [.string("s"), .int(2)])
+        XCTAssertEqual(summary.listening.map(\.name), ["request.finished", "job.status_changed"])
+        let since = start.formatted(date: .omitted, time: .shortened)
+        XCTAssertEqual(summary.listening.first?.text, "Listening to request.finished since \(since)")
+        XCTAssertEqual(AssistantConnectionSummary(AssistantConnection(session: session, client: "c/1", relay: relay,
+                                                                      connected: start),
+                                                  session: .none, asking: nil, appVersion: "1.4.2", now: start).listening, [])
+    }
+
     func testTheRowSaysWhoItsSessionItsBridgeAndItsCalls() {
         var connection = AssistantConnection(session: session, client: "claude-code/2.1", relay: relay, connected: start)
         connection.calls = 3
@@ -116,7 +155,9 @@ final class AssistantConnectionsTests: XCTestCase {
 
     /// C7: an assistant reads its own connection, never another's.
     func testDescribeAppTellsTheCallerItsOwnConnection() async throws {
-        let mine = AssistantConnection(session: session, client: "codex/0.9", relay: relay, connected: start)
+        var listening = AssistantConnection(session: session, client: "codex/0.9", relay: relay, connected: start)
+        listening.listening = [OpenStreams.Stream(id: .string("s"), name: "request.finished", since: start)]
+        let mine = listening
         var tool = DescribeAppTool()
         tool.connection = { [session] asked in asked == session ? mine : nil }
         func context(_ session: UUID?) -> AIToolContext {
@@ -125,6 +166,7 @@ final class AssistantConnectionsTests: XCTestCase {
         }
         let own = try await tool.handle(.init(app: nil), context: context(session))
         XCTAssertEqual(own.connection?.bridgeVersion, "1.4.2")
+        XCTAssertEqual(own.connection?.listening, ["request.finished"], "the events it listens to")
         XCTAssertEqual(own.connection?.since, start.ISO8601Format())
         let other = try await tool.handle(.init(app: nil), context: context(UUID()))
         XCTAssertNil(other.connection)

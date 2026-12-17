@@ -118,7 +118,10 @@ Each shows:
 - its session: not started yet, asking you, allowed, or ended and why;
 - its bridge, the small `Verbinal mcp` process its app started: the app that started it, and the
   Verbinal it runs from;
-- how many calls it has made, and when the last was.
+- how many calls it has made, and when the last was;
+- what it listens to: each event it hears as it happens, and since when (see
+  [What your assistant hears](#what-your-assistant-hears)). **Stop** ends one: the assistant no longer
+  hears that event, and is told you stopped it.
 
 **Close** ends the assistant's session and its bridge: its app shows the Verbinal server ended, and
 its tools are gone until you reconnect it there. **Close All** closes every one. If an assistant's app
@@ -211,6 +214,28 @@ and a choice on a guide for assistants always waits.
 What an assistant made carries a small badge, **Created by AI agent**, with the client's name: in
 Research, Workflows, saved queries, recent searches, FITS bookmarks and recent launches.
 
+## What your assistant hears
+
+Instead of asking again and again whether something is done, an assistant can listen: Verbinal tells
+it what happens as it happens. A request to the CADC or CANFAR answered, a Portal session or a batch
+job changing status, a download, a search, a sync or an export finished, a Remote Compute run's end,
+a sync conflict waiting for you, the screen you are on. It can act on one while you are away.
+
+- **No one's words.** What an assistant hears are ids, states, numbers and Verbinal's own words: never
+  a name or a text that a service or another person wrote. It reads those with its tools, as it would
+  anyway.
+- **What it would see anyway.** By default it hears the requests, tasks and changes its own calls
+  caused; and, as its tools can read them, the platform, Remote Compute and the sync.
+- **Listening is not working.** An assistant that only listens still has its session end after the
+  idle time you set. Five minutes before, it is told, so it can make a call if it should go on.
+- **Yours to stop.** **Connected Assistants** shows what each assistant listens to; **Stop** ends one.
+- **Across a restart.** When Verbinal quits, the assistant's bridge keeps what it listens to and tells
+  it Verbinal has closed; when Verbinal is back, it is told that too, and listens on. What happened
+  while Verbinal was closed it reads again with its tools.
+
+An assistant whose app does not support listening reads the same events with one tool that waits for
+the next.
+
 ## Hints: what your assistant shows you
 
 ![Two numbered hints, with the rest of the window dimmed](../images/en/12-ai-assistant/hints.png)
@@ -281,6 +306,7 @@ Some things stay yours, on purpose:
 - **End Session** in the session logs: its next call is refused, and it must ask you again.
 - **Close** it in **Connected Assistants**: its session and its bridge end, and its app shows the
   Verbinal server ended.
+- **Stop** what it listens to in **Connected Assistants**, one event at a time.
 - **Reject** what waits in Pending.
 - Turn off **Allow external AI agents** in **Settings ▸ AI Agent**: the server stops, every bridge
   is closed, and no assistant can reach Verbinal until you turn it on again and reconnect it in its

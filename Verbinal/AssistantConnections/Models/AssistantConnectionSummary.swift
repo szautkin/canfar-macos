@@ -5,10 +5,12 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import MCPCore
 
 /// What a Connected Assistants row says (plan 52 C1, C5): who, its session,
-/// its bridge, its calls, and what deserves a look. Made from the
-/// connection and its session, without a window, so the words are tested.
+/// its bridge, its calls, what it listens to (plan 96 D4), and what deserves
+/// a look. Made from the connection and its session, without a window, so
+/// the words are tested.
 struct AssistantConnectionSummary: Equatable {
     enum Mark: Equatable {
         /// Its bridge is from a Verbinal older than 1.4.2, which cannot be
@@ -24,6 +26,8 @@ struct AssistantConnectionSummary: Equatable {
     let session: String
     let bridge: String?
     let calls: String
+    /// Each stream of events it listens to, the oldest first: the person can stop one.
+    let listening: [Listening]
     let marks: [Mark]
     /// Whether Close still does something: it ends the session, the bridge,
     /// or both. An older bridge whose session has ended goes only when its
@@ -48,6 +52,11 @@ struct AssistantConnectionSummary: Equatable {
             let ago = relative.localizedString(for: last, relativeTo: now)
             return String(localized: "Calls: \(connection.calls), the last \(ago)")
         } ?? String(localized: "No call yet")
+        listening = connection.listening.map { stream in
+            let since = stream.since.formatted(date: .omitted, time: .shortened)
+            return Listening(id: stream.id, name: stream.name,
+                             text: String(localized: "Listening to \(stream.name) since \(since)"))
+        }
         let ended = if case .ended = state { true } else { false }
         var marks: [Mark] = []
         if let relay = connection.relay {
@@ -79,6 +88,15 @@ struct AssistantConnectionSummary: Equatable {
             case .closedByPerson: String(localized: "Session ended: you closed its connection")
             }
         }
+    }
+}
+
+extension AssistantConnectionSummary {
+    /// One stream of events: its event's name, which the person reads, and what Stop ends.
+    struct Listening: Equatable, Identifiable {
+        let id: JSONRPCID
+        let name: String
+        let text: String
     }
 }
 

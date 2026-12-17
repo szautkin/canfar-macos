@@ -93,6 +93,8 @@ final class EventsWireOracleTests: XCTestCase {
         case poll(Asking)
         /// Cancels the `n`th stream open now, as the client counts them.
         case cancel(Int)
+        /// The person stops the `n`th stream open now, in Connected Assistants (D4).
+        case personStops(Int)
         /// Nothing happens for longer than a heartbeat.
         case quiet
         /// The session ends; `said`: the app says so at once, as when the person ends it.
@@ -105,6 +107,7 @@ final class EventsWireOracleTests: XCTestCase {
             case .open(let asking): return "open \(asking)"
             case .poll(let asking): return "poll \(asking)"
             case .cancel(let n): return "cancel stream \(n)"
+            case .personStops(let n): return "the person stops stream \(n)"
             case .quiet: return "quiet"
             case .sessionEnds(let said): return said ? "the session ends" : "the session ends, unsaid"
             case .allow: return "the person allows the session"
@@ -176,7 +179,8 @@ final class EventsWireOracleTests: XCTestCase {
     static let histories: Gen<History> = Gen<Int>.int(2...6).flatMap { capacity in
         Gen<Bool>.weighted([(5, .constant(true)), (1, .constant(false))]).flatMap { allowed in
             Gen<Step>.weighted([(6, told.map(Step.tell)), (3, asking.map(Step.open)), (2, asking.map(Step.poll)),
-                                (1, Gen<Int>.int(0...2).map(Step.cancel)), (1, .constant(.quiet)),
+                                (1, Gen<Int>.int(0...2).map(Step.cancel)), (1, Gen<Int>.int(0...1).map(Step.personStops)),
+                                (1, .constant(.quiet)),
                                 (1, Gen<Bool>.bool.map { Step.sessionEnds(said: $0) }), (1, .constant(.allow))])
                 .array(1...16).flatMap { steps in
                     Gen<Ending>.element(of: [.stays, .stays, .personCloses, .connectionCloses]).map {
@@ -285,6 +289,11 @@ final class EventsWireOracleTests: XCTestCase {
                    History(capacity: 6, allowed: true, steps: [.open(Asking(name: "b.one")), .open(Asking(name: "a.two"))],
                            ending: .personCloses),
                    reaches: ["a stream ended by the person"]),
+        OracleCase("the person stops one stream; the other goes on",
+                   History(capacity: 6, allowed: true, steps: [
+                    .open(Asking(name: "b.one")), .open(Asking(name: "b.one", textID: true)), .personStops(0),
+                    .tell(Told(name: "b.one", k: "x", f: false, session: nil))]),
+                   reaches: ["a stream ended by the person", "an event streamed"]),
         OracleCase("a heartbeat asked for, outside what Verbinal grants",
                    History(capacity: 6, allowed: true, steps: [.open(Asking(name: "b.one", heartbeatMs: 5)),
                                                                .open(Asking(name: "a.two", heartbeatMs: 5_000))]),

@@ -128,7 +128,10 @@ chacun :
 - sa session : pas encore ouverte, en demande, autorisée, ou terminée, et pourquoi ;
 - son pont, le petit processus `Verbinal mcp` que son app a lancé : l’app qui l’a lancé, et le Verbinal
   dont il vient ;
-- combien d’appels il a faits, et quand le dernier.
+- combien d’appels il a faits, et quand le dernier ;
+- ce qu’il écoute : chaque événement qu’il apprend à mesure qu’il se produit, et depuis quand (voir
+  [Ce que votre assistant entend](#ce-que-votre-assistant-entend)). **Arrêter** en arrête un :
+  l’assistant n’entend plus cet événement, et apprend que vous l’avez arrêté.
 
 **Fermer** termine la session de l’assistant et son pont : son app montre que le serveur Verbinal s’est
 arrêté, et ses outils disparaissent jusqu’à ce que vous l’y reconnectiez. **Tout fermer** les ferme
@@ -228,6 +231,32 @@ Ce qu’un assistant a créé porte une petite pastille, **Créé par l'agent IA
 dans Recherche, Flux de travail, les requêtes enregistrées, les recherches récentes, les signets FITS
 et les lancements récents.
 
+## Ce que votre assistant entend
+
+Au lieu de demander sans cesse si quelque chose est fini, un assistant peut écouter : Verbinal lui dit
+ce qui se passe, au moment où ça se passe. Une requête au CADC ou à CANFAR qui a répondu, une session du
+Portail ou une tâche par lots qui change d’état, un téléchargement, une recherche, une synchronisation
+ou un export terminés, la fin d’une exécution dans Calcul à distance, un conflit de synchronisation qui
+vous attend, l’écran où vous êtes. Il peut y donner suite pendant votre absence.
+
+- **Les mots de personne.** Ce qu’un assistant entend, ce sont des identifiants, des états, des nombres
+  et les mots de Verbinal : jamais un nom ou un texte écrit par un service ou par une autre personne.
+  Il les lit avec ses outils, comme il le ferait de toute façon.
+- **Ce qu’il verrait de toute façon.** Par défaut, il entend les requêtes, tâches et modifications
+  causées par ses propres appels ; et, comme ses outils peuvent les lire, la plateforme, Calcul à
+  distance et la synchronisation.
+- **Écouter n’est pas travailler.** Un assistant qui ne fait qu’écouter voit quand même sa session se
+  terminer après le délai d’inactivité que vous avez fixé. Cinq minutes avant, il en est averti, pour
+  faire un appel s’il doit continuer.
+- **À vous de l’arrêter.** **Assistants connectés** montre ce que chaque assistant écoute ;
+  **Arrêter** en arrête un.
+- **D’un redémarrage à l’autre.** Quand Verbinal quitte, le pont de l’assistant garde ce qu’il écoute
+  et lui dit que Verbinal s’est fermé ; quand Verbinal revient, il le lui dit aussi, et l’écoute
+  reprend. Ce qui s’est passé pendant que Verbinal était fermé, il le relit avec ses outils.
+
+Un assistant dont l’app ne sait pas écouter lit les mêmes événements avec un outil qui attend le
+suivant.
+
 ## Indications : ce que votre assistant vous montre
 
 ![Deux indications numérotées, le reste de la fenêtre assombri](../images/fr/12-ai-assistant/hints.png)
@@ -308,6 +337,7 @@ Certaines choses restent à vous, exprès :
   redemander votre accord.
 - Le **Fermer** dans **Assistants connectés** : sa session et son pont s’arrêtent, et son app montre que
   le serveur Verbinal s’est arrêté.
+- **Arrêter** ce qu’il écoute dans **Assistants connectés**, un événement à la fois.
 - **Rejeter** ce qui attend dans En attente.
 - Désactiver **Autoriser les agents IA externes** dans **Réglages ▸ Agent IA** : le serveur s’arrête,
   chaque pont est fermé, et aucun assistant ne peut joindre Verbinal avant que vous le réactiviez et le

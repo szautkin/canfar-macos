@@ -6,6 +6,7 @@
 
 import Foundation
 import MCPCore
+import VerbinalKit
 
 /// An assistant connected now (plan 52 C1): its client, its session, the
 /// relay it came through, and how it has been calling.
@@ -19,6 +20,10 @@ struct AssistantConnection: Identifiable, Equatable, Sendable {
     let connected: Date
     var lastCall: Date?
     var calls = 0
+    /// The streams of events it listens to now, the oldest first (plan 96 D4).
+    var listening: [OpenStreams.Stream] = []
+    /// The order of the list `listening` came from: an older one, arriving late, is dropped.
+    var listeningOrder = 0
 
     /// The client's name without its version: "codex-mcp-client".
     var clientName: String {

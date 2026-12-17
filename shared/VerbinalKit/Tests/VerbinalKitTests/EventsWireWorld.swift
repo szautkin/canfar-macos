@@ -274,6 +274,7 @@ final class WireWorld: @unchecked Sendable {
             case .open(let asking): try await world.open(asking)
             case .poll(let asking): try await world.poll(asking)
             case .cancel(let n): try await world.cancel(n)
+            case .personStops(let n): try await world.personStops(n)
             case .quiet: try await world.quiet()
             case .sessionEnds(let said): try await world.sessionEnds(said: said)
             case .allow: try await world.allow()
@@ -363,6 +364,17 @@ final class WireWorld: @unchecked Sendable {
         heard.streams[stream.key]?.cancelledAt = step
         heard.streams[stream.key]?.ends = .notHeard
         try await send(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": stream.rawID]])
+        try await settle()
+    }
+
+    private func personStops(_ n: Int) async throws {
+        let live = open.filter { heard.streams[$0.key]?.ends == .open }
+        guard n < live.count else { return try await settle() }
+        let stream = live[n]
+        heard.streams[stream.key]?.ends = .byPerson
+        heard.streams[stream.key]?.endDue = true
+        let id: JSONRPCID = (stream.rawID as? String).map(JSONRPCID.string) ?? .int(stream.rawID as? Int ?? 0)
+        await service.endStream(id, because: Self.closing)
         try await settle()
     }
 

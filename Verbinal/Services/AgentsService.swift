@@ -222,7 +222,7 @@ final class AgentsService {
     private var router: AIToolRouter?
     /// In-flight agent connections. Each is served on its own task (see
     /// `serveConcurrently`) so one long-lived client can't starve the others.
-    private let connections = AgentConnectionRoster()
+    let connections = AgentConnectionRoster()
 
     // MARK: - Init
 
@@ -468,9 +468,6 @@ final class AgentsService {
     func closeConnection(serving session: UUID, telling reason: String) async {
         await connections.close(serving: session, telling: reason)
     }
-
-    /// `session` ended: its streams of events end, saying why (plan 96 E6).
-    func sessionEnded(_ session: UUID) async { await connections.sessionEnded(session) }
 
     /// Diagnostics' Restart: a new listener, the same sessions. Each relay
     /// finds the new socket by itself (plan 52).

@@ -27,6 +27,9 @@ extension AppState {
         assistantConnections.disconnect = { [weak self] session, reason in
             await self?.agentsService.closeConnection(serving: session, telling: reason)
         }
+        assistantConnections.endStream = { [weak self] stream, session, reason in
+            await self?.agentsService.endStream(stream, of: session, telling: reason)
+        }
         watchForAgentEvents()
     }
 }

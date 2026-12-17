@@ -123,7 +123,8 @@ public actor MCPBridgeService {
         self.toolList = ToolListNotices { await PublishedManifest.tools(router: router, aiGuide: aiGuide, rule: toolRule) }
         self.events = services.eventStream.flatMap { stream in
             services.eventCatalogue.map {
-                EventSubscriptions(catalogue: $0, stream: stream, gate: services.gate, timing: services.eventTiming)
+                EventSubscriptions(catalogue: $0, stream: stream, gate: services.gate, timing: services.eventTiming,
+                                   recorder: services.recorder)
             }
         }
     }
@@ -234,6 +235,9 @@ public actor MCPBridgeService {
         await toolList.end()
         await events?.endAll(because: reason)
     }
+
+    /// The person stops stream `id` (plan 96 D4): it ends, saying why.
+    public func endStream(_ id: JSONRPCID, because reason: String) async { await events?.stop(id, because: reason) }
 
     /// This connection's session ended: its streams of events end, saying why.
     public func sessionEnded() async {

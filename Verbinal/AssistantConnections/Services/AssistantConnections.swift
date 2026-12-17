@@ -21,11 +21,15 @@ final class AssistantConnections {
 
     /// What an assistant reads when the person closes its connection.
     static let closedReason = "The person closed this assistant's connection in Verbinal."
+    /// What an assistant reads when the person stops one of its streams of events.
+    static let stoppedReason = "The person stopped this stream of events in Verbinal."
 
     /// Ends a session, as the person ending it would.
     @ObservationIgnored var endSession: (@MainActor (UUID) -> Void)?
     /// Closes the connection serving a session, its relay told why.
     @ObservationIgnored var disconnect: (@MainActor (_ session: UUID, _ reason: String) async -> Void)?
+    /// Ends one stream of events of a session, its assistant told why.
+    @ObservationIgnored var endStream: (@MainActor (_ stream: JSONRPCID, _ session: UUID, _ reason: String) async -> Void)?
     private let now: @Sendable () -> Date
 
     init(now: @escaping @Sendable () -> Date = { Date() }) {
@@ -57,6 +61,13 @@ final class AssistantConnections {
         connections.removeAll { $0.session == session }
     }
 
+    /// What `session` listens to now; a list older than the one shown is stale.
+    func listening(_ session: UUID, to told: OpenStreams) {
+        guard let i = index(of: session), told.order > connections[i].listeningOrder else { return }
+        connections[i].listening = told.streams
+        connections[i].listeningOrder = told.order
+    }
+
     // MARK: - The person's
 
     /// Closes `session`'s connection: its session ends, and its relay is
@@ -68,6 +79,11 @@ final class AssistantConnections {
 
     func closeAll() async {
         for connection in connections { await close(connection.session) }
+    }
+
+    /// Stops one of `session`'s streams of events: it ends, and its assistant is told why.
+    func stop(_ stream: JSONRPCID, of session: UUID) async {
+        await endStream?(stream, session, Self.stoppedReason)
     }
 
     private func index(of session: UUID) -> Int? {
@@ -90,6 +106,10 @@ final class AssistantConnections {
 
         func closed(_ session: UUID) async {
             await list.closed(session)
+        }
+
+        func listening(_ session: UUID, to streams: OpenStreams) async {
+            await list.listening(session, to: streams)
         }
     }
 }

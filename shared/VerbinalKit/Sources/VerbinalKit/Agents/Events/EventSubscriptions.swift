@@ -48,15 +48,22 @@ actor EventSubscriptions {
     private let gate: (any AgentSessionGate)?
     private let timing: EventTiming
     private let logger = Logger(subsystem: "com.codebg.Verbinal.agent", category: "events")
+    private let recorder: (any AgentSessionRecorder)?
     private var transport: (any MCPTransport)?
     /// The streams open now, by their request's id.
     private var open: [JSONRPCID: Task<Void, Never>] = [:]
+    /// What each is, for the person (D4).
+    private var shown: [JSONRPCID: OpenStreams.Stream] = [:]
+    /// The session they listen for: a connection's one.
+    private var session: UUID?
 
-    init(catalogue: EventCatalogue, stream: AgentEventStream, gate: (any AgentSessionGate)?, timing: EventTiming = .standard) {
+    init(catalogue: EventCatalogue, stream: AgentEventStream, gate: (any AgentSessionGate)?, timing: EventTiming = .standard,
+         recorder: (any AgentSessionRecorder)? = nil) {
         self.catalogue = catalogue
         self.stream = stream
         self.gate = gate
         self.timing = timing
+        self.recorder = recorder
     }
 
     func serve(_ transport: any MCPTransport) {
@@ -117,14 +124,24 @@ actor EventSubscriptions {
                             timing.heartbeats.upperBound)
         let id = request.id
         open[id] = Task { await self.run(id, asked, heartbeatMs: heartbeat, session: session) }
+        shown[id] = OpenStreams.Stream(id: id, name: asked.subscription.name, since: Date())
+        self.session = session
+        await tellRecorder()
         return nil
     }
 
     /// The client cancelled `id`: true when it was one of the streams. Nothing more is sent for it.
-    func cancel(_ id: JSONRPCID) -> Bool {
-        guard let task = open.removeValue(forKey: id) else { return false }
+    func cancel(_ id: JSONRPCID) async -> Bool {
+        guard let task = forget(id) else { return false }
         task.cancel()
+        await tellRecorder()
         return true
+    }
+
+    /// The person stops stream `id` (D4): it ends, saying `reason`.
+    func stop(_ id: JSONRPCID, because reason: String) async {
+        open[id]?.cancel()
+        await end(id, because: reason)
     }
 
     /// Every stream ends, `terminated`, saying `reason`, then answered: the session ended, or the
@@ -136,10 +153,11 @@ actor EventSubscriptions {
         }
     }
 
-    /// The connection closed: every stream stops, with nothing more to send.
+    /// The connection closed: every stream stops, with nothing more to send. Its row goes with it.
     func close() {
         for task in open.values { task.cancel() }
         open.removeAll()
+        shown.removeAll()
     }
 
     // MARK: - A stream's life
@@ -186,10 +204,24 @@ actor EventSubscriptions {
     /// Ends stream `id` if it is still open: nothing more is sent for it but `terminated`, saying
     /// `reason`, and its answer.
     private func end(_ id: JSONRPCID, because reason: String) async {
-        guard open.removeValue(forKey: id) != nil else { return }
+        guard forget(id) != nil else { return }
         logger.info("a stream of events ended, saying why")
         try? await transport?.send(EventsWire.terminated(id, reason: reason))
         try? await transport?.send(EventsWire.complete(id))
+        await tellRecorder()
+    }
+
+    /// Stream `id` is open no more: its task, if it was.
+    private func forget(_ id: JSONRPCID) -> Task<Void, Never>? {
+        shown[id] = nil
+        return open.removeValue(forKey: id)
+    }
+
+    /// Tells the person's list what is open now, the oldest first.
+    private func tellRecorder() async {
+        guard let recorder, let session else { return }
+        let streams = shown.values.sorted { ($0.since, "\($0.id)") < ($1.since, "\($1.id)") }
+        await recorder.listening(session, to: OpenStreams(streams))
     }
 
     // MARK: - Checking a request

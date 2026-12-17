@@ -23,6 +23,13 @@ public protocol AgentSessionRecorder: Sendable {
     func callEnded(_ session: UUID, call: UUID, tool: String, traced: AIToolRouter.Traced) async -> Int?
     /// The assistant left, or the connection dropped.
     func closed(_ session: UUID) async
+    /// The streams of events the session listens to now: one opened or ended (plan 96 D4).
+    func listening(_ session: UUID, to streams: OpenStreams) async
+}
+
+public extension AgentSessionRecorder {
+    /// Only Connected Assistants shows what an assistant listens to.
+    func listening(_ session: UUID, to streams: OpenStreams) async {}
 }
 
 /// Several recorders as one (plan 52 C): the session log and the list of
@@ -52,6 +59,10 @@ public struct AgentSessionRecorders: AgentSessionRecorder {
 
     public func closed(_ session: UUID) async {
         for recorder in recorders { await recorder.closed(session) }
+    }
+
+    public func listening(_ session: UUID, to streams: OpenStreams) async {
+        for recorder in recorders { await recorder.listening(session, to: streams) }
     }
 }
 

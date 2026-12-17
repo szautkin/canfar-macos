@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import MCPCore
 import SwiftUI
 
 /// Each connected assistant, with Close (plan 52 C1, C2): the one list
@@ -23,18 +24,20 @@ struct ConnectedAssistantsList: View {
                             connection, session: approvals.keptState(of: connection.session),
                             asking: approvals.pending.first { $0.id == connection.session },
                             appVersion: AgentsService.serverIdentity.version, now: context.date),
-                        close: { Task { await list.close(connection.session) } })
+                        close: { Task { await list.close(connection.session) } },
+                        stop: { stream in Task { await list.stop(stream, of: connection.session) } })
                 }
             }
         }
     }
 }
 
-/// One assistant: who, its session, its bridge, its calls, what deserves a
-/// look, and Close.
+/// One assistant: who, its session, its bridge, its calls, what it listens
+/// to with Stop for each, what deserves a look, and Close.
 struct AssistantConnectionRow: View {
     let summary: AssistantConnectionSummary
     let close: () -> Void
+    let stop: (JSONRPCID) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -45,6 +48,17 @@ struct AssistantConnectionRow: View {
                     Text(bridge).font(.caption).foregroundStyle(.secondary)
                 }
                 Text(summary.calls).font(.caption).foregroundStyle(.secondary)
+                ForEach(summary.listening) { stream in
+                    HStack(spacing: 6) {
+                        Label(stream.text, systemImage: "dot.radiowaves.left.and.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Stop") { stop(stream.id) }
+                            .controlSize(.small)
+                            .help("Ends this stream of events: its assistant is told you stopped it.")
+                    }
+                    .pointableItem(stream.name)
+                }
                 ForEach(summary.marks, id: \.text) { mark in
                     Label(mark.text, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)

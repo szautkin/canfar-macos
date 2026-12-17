@@ -50,6 +50,13 @@ final class AgentConnectionRoster {
         }
     }
 
+    /// The person stops stream `stream` of `session` (plan 96 D4): it ends, saying why.
+    func endStream(_ stream: JSONRPCID, serving session: UUID, telling reason: String) async {
+        for bridge in connections.values.compactMap(\.bridge) {
+            if await bridge.session == session { await bridge.endStream(stream, because: reason) }
+        }
+    }
+
     /// Watches what `read` reads, what the tool list is made from: when any
     /// of it changes, each connection looks whether its list did.
     func watchTools(_ read: @escaping @MainActor () -> Void) {

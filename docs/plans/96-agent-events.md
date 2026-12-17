@@ -4,7 +4,8 @@
 the cadc or any other services returned a respopnse without polling?..." and "all events of the verbinal
 app, yes a plan please" (the person).
 
-**Status:** tiers 0 and 1 committed on the branch `events` (02769189); tier 2 under way.
+**Status:** every tier built, on the branch `events`: 0 and 1 in 02769189, 2 to 4 in 1b71cdf2, 5 after.
+Left: [QA 96](./96-qa/README.md), the person's Claude Code with events on, live; and D7's measure in it.
 D1, the scope, is the person's word ("all events of the verbinal app").
 **Decided (2026-12-16):** "agree with all recommendations, start tier 0" (the person): D2–D10 (a), and the
 laws E1–E6 as written. Branch `events`, from `oracles` (D10). After tier 0: "keep working" (the person),
@@ -273,7 +274,7 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
     - Open: D7's measure of a busy day's events (5,000 kept for now) goes to the QA handout of tier 5.
 - **Tier 2: Events over MCP.** `events/list`, `events/poll`, `events/stream`, heartbeats, termination,
   sessions. E1, E2, E6.
-  - **Built (2026-12-16).**
+  - **Built (2026-12-16), committed in 1b71cdf2.**
     - MCPCore `EventsWire`: the extension's methods, notices and frames (`active`, `event`, `heartbeat`,
       `terminated`, the stream's `complete` answer), its errors (NotFound −32023, Forbidden −32024), and
       a subscription read from its params (`name`, `arguments`, `cursor`, `maxAgeMs`, `maxEvents`,
@@ -327,7 +328,7 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
       and a log line. `o6s`, rerun with tier 2's tests: 22 judged, all killed, when Claude Code stopped it,
       the Mac short of memory; the rest waits for the person's word.
 - **Tier 3: the bridge.** Subscriptions across a restart, `verbinal.closed` and `verbinal.back`. E3.
-  - **Built (2026-12-16).**
+  - **Built (2026-12-16), committed in 1b71cdf2.**
     - The oracle first, `EventsBridgeOracleTests` (its world in `EventsBridgeWorld.swift`). A client on
       2026-07-28 talks to the real `ResilientBridge`, which reaches the app's real `MCPBridgeService`, with the
       real stream, small. Verbinal quits and starts again (another launch, its stream new), or the bridge
@@ -385,7 +386,7 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
       - The survivors rerun by id (`--ids`), 17: 16 killed, the last excepted. Not the whole entry again.
 - **Tier 4: the other sources.** Platform sessions and jobs, Remote Compute, search, sync, the screen,
   settings, network, exports, `agentSession.ending`. E4 and the guardrail.
-  - **Built (2026-12-16).**
+  - **Built (2026-12-16), committed in 1b71cdf2.**
     - One channel, `AppHappenings` (`Verbinal/Helpers/AppHappening.swift`, both targets): each source tells
       it where its change happens, without knowing who listens; the session log's hub hears it, with the
       work under way as the cause, and the feed makes events of it (`AgentEventFeed+Happenings.swift`).
@@ -424,6 +425,28 @@ that quits and comes back. Calibrations, cases failing first, and the gap check,
   assistant listens to, and can end it. `AGENTS.md`, `describe_app`, the manual's chapter 12 (English and
   French). A QA handout for the person's agents: Claude Code with events on, subscribing to
   `session.status_changed` and `request.finished` and reacting.
+  - **Built (2026-12-16).**
+    - The oracle first: tier 2's `EventsWireOracleTests` has a new step, the person stops one stream, and a
+      case of it. Against a stop that did nothing, E2 (an event after it) and E6 (no word of why) failed;
+      they pass after.
+    - The kit: `OpenStreams`, what a session listens to, told to `AgentSessionRecorder.listening` as each
+      stream opens and ends (not as its connection closes: its row goes with it). Each list carries an order
+      that rises across connections, so a list arriving after a later one is dropped.
+      `MCPBridgeService.endStream` ends one, `terminated` with the person's words, then its answer.
+    - Connected Assistants: each row lists its streams, "Listening to <event> since <time>", each with
+      **Stop** (an item of the list, so its button says whose). Stop goes through `AssistantConnections`,
+      `AgentsService.endStream` and the roster to the connection that serves the session. `describe_app` →
+      `connection.listening` gives an assistant its own; the parity matrix has both rows, Stop the person's
+      own (an assistant cancels its own stream).
+    - The words: `describe_app`'s brief has an "Events" section, and its anti-feature now says to listen
+      instead of asking again. The brief moved to `DescribeAppTool+Brief.swift`: the tool's file was at 600
+      lines. AGENTS.md has the same, shorter. The manual's chapter 12, English and French: "What your
+      assistant hears", Connected Assistants' streams, and Stop among the ways to stop an assistant.
+    - Plain tests: `EventsWireTests` (the person sees each stream, stops one, the others go on);
+      `AssistantConnectionsTests` (the list, a late list dropped, the stop, the row's words, `describe_app`).
+    - [QA 96](./96-qa/README.md), for the person's Claude Code with events on: E-1 to E-14 (finding,
+      subscribing, hearing, no one's words, Verbinal quitting, Stop, the session's end, the idle warning,
+      `list_events` waiting, the tool list), and D7-1, a busy hour's count for D7.
 
 Each tier: laws first, cases failing first, the full suite, then commit ("commit as you go", the person).
 

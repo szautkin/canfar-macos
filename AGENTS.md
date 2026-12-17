@@ -170,6 +170,20 @@ The `Verbinal mcp` process your client started is your bridge.
     what is happening `now`.
   - After Verbinal restarts, `list_session_logs` finds your session from before.
   - Give every write a `why`: the person reads it with the change in Pending.
+- **Hear what happens instead of polling.** Verbinal tells its events as they happen: a CADC or
+  CANFAR request answered, a platform session or batch job changing status, a search, a sync, an
+  export or a Remote Compute run ending, your session's idle end coming (`agentSession.ending`).
+  - On MCP 2026-07-28 with the events extension (`io.modelcontextprotocol/events`): `events/list`
+    names them with their arguments; `events/stream` pushes one event as it happens; `events/poll`
+    reads from a cursor.
+  - Any client: `list_events`, with a `cursor` and `wait_seconds` (up to 40), waits for the next.
+  - Requests, activity, changes, proposals and searches are your own calls' by default (`mine`).
+  - An event holds ids, states and numbers, never text a service or a person wrote: read those with
+    the tools.
+  - Your bridge keeps your streams while Verbinal is closed (`verbinal.closed`, `verbinal.back`); a
+    stream resumed after a restart is `truncated`: read the state again.
+  - Listening is not a call: your session still ends when idle. The person sees your streams in
+    Connected Assistants and can stop one; `describe_app` → `connection.listening` names yours.
 - **Signing in is theirs to do.** Portal, Remote Compute and Storage are the person's CADC/CANFAR
   account, and stay locked until they sign in.
   - Their tools answer that sign-in is required until then.

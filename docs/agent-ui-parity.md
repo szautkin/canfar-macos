@@ -390,6 +390,8 @@ Locked until the person signs in (plan 69). Its plot, lines, marks and Export ar
 |---|---|---|
 | Each connected assistant: its client, session, bridge and calls (plan 52 C1) | `describe_app` → `connection`: its own, never another's | read |
 | Close / Close All (C2) | — the person's own | — |
+| Each assistant's streams of events, with since when (plan 96 D4) | `describe_app` → `connection.listening`: its own, never another's | read |
+| Stop, on one stream (plan 96 D4) | — the person's own; an assistant ends its own stream with `notifications/cancelled` | — |
 | Settings ▸ AI Agent ▸ Activity History ▸ Clear | — the person's: it is the record of what assistants did, and an assistant does not erase it | — |
 | Turning off Allow external AI agents closes every bridge (C3) | — the person's own | — |
 | Settings ▸ MCP Clients ▸ Other Assistants: each client's settings and the prompt (D) | — for a person, or an assistant not yet connected; AGENTS.md has the same | — |
