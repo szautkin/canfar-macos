@@ -34,10 +34,18 @@ public enum TileCompression {
         public let rowBytes: Int
         public let rows: Int
         public let heapBytes: Int
+        /// Where in a row the tile's descriptor is, and whether it is the
+        /// 64-bit `Q` form rather than the 32-bit `P`.
+        public let descriptorOffset: Int
+        public let wideDescriptor: Bool
+        /// THEAP: where the heap starts, from the table's start, when it does
+        /// not follow the rows.
+        public let heapOffset: Int?
 
         /// The layout of a compressed image's table; nil for any other header.
         public init?(table: FITSHeader) {
-            guard table.contains("ZCMPTYPE"), table.contains("ZNAXIS1") else { return nil }
+            guard table.contains("ZCMPTYPE"), table.contains("ZNAXIS1"),
+                  TileCompression.axisCounts.contains(table.int("ZNAXIS")) else { return nil }
             algorithm = table.string("ZCMPTYPE") ?? ""
             bitpix = table.int("ZBITPIX")
             let width = table.int("ZNAXIS1")
@@ -47,15 +55,39 @@ public enum TileCompression {
             var parameters: [String: Int] = [:]
             for index in 1...9 {
                 guard let name = table.string("ZNAME\(index)")?.uppercased() else { break }
-                parameters[name] = table.int("ZVAL\(index)")
+                // A name without a number leaves the parameter's default.
+                parameters[name] = table.intIfPresent("ZVAL\(index)")
             }
             blockSize = parameters["BLOCKSIZE"] ?? 32
             bytePix = parameters["BYTEPIX"] ?? 4
             rowBytes = table.int("NAXIS1")
             rows = table.int("NAXIS2")
             heapBytes = max(0, table.int("PCOUNT"))
+            heapOffset = table.intIfPresent("THEAP")
+            (descriptorOffset, wideDescriptor) = Self.descriptor(in: table)
+        }
+
+        /// The COMPRESSED_DATA column's place; the first column, 32-bit, when
+        /// the table names none.
+        private static func descriptor(in table: FITSHeader) -> (offset: Int, wide: Bool) {
+            var offset = 0
+            for index in stride(from: 1, through: min(table.int("TFIELDS"), 999), by: 1) {
+                guard let (count, type) = FITSBinaryTable.parse(tform: table.string("TFORM\(index)") ?? "") else { break }
+                if table.string("TTYPE\(index)")?.uppercased() == "COMPRESSED_DATA" { return (offset, type == "Q") }
+                let (end, overflow) = offset.addingReportingOverflow(FITSBinaryTable.width(type: type, count: count))
+                guard !overflow else { break }
+                offset = end
+            }
+            return (0, false)
         }
     }
+
+    /// The numbers of axes a FITS image may have.
+    static let axisCounts = 0...999
+
+    /// The keywords numbered by column or axis, which describe the table.
+    private static let numbered = ["NAXIS", "ZNAXIS", "ZTILE", "ZNAME", "ZVAL",
+                                   "TTYPE", "TFORM", "TUNIT", "TDIM", "TNULL", "TSCAL", "TZERO", "TDISP"]
 
     /// What becomes of one of the table's cards in the image it holds.
     public enum Fate: Equatable, Sendable {
@@ -87,8 +119,6 @@ public enum TileCompression {
              "ZSIMPLE", "ZTENSION", "ZEXTEND", "ZBLOCKED", "ZPCOUNT", "ZGCOUNT", "ZHECKSUM", "ZDATASUM":
             return .drop
         default:
-            let numbered = ["NAXIS", "ZNAXIS", "ZTILE", "ZNAME", "ZVAL",
-                            "TTYPE", "TFORM", "TUNIT", "TDIM", "TNULL", "TSCAL", "TZERO", "TDISP"]
             let keyword = card.keyword
             let isNumbered = numbered.contains { prefix in
                 keyword.count > prefix.count && keyword.hasPrefix(prefix) && keyword.dropFirst(prefix.count).allSatisfy(\.isNumber)
@@ -100,7 +130,7 @@ public enum TileCompression {
     /// The image's structural cards, from the table's Z-keywords, in the
     /// order a header opens with.
     public static func structure(fromTable table: FITSHeader) -> [(keyword: String, value: String)] {
-        let axes = table.int("ZNAXIS")
+        let axes = axisCounts.contains(table.int("ZNAXIS")) ? table.int("ZNAXIS") : 0
         var cards: [(keyword: String, value: String)] = [("XTENSION", "'IMAGE   '"), ("BITPIX", "\(table.int("ZBITPIX"))"),
                                                           ("NAXIS", "\(axes)")]
         if axes > 0 { cards += (1...axes).map { ("NAXIS\($0)", "\(table.int("ZNAXIS\($0)"))") } }

@@ -52,26 +52,35 @@ public enum FITSDecompressor {
     /// - Returns: Decompressed pixels as Float32, in row-major order, BSCALE/BZERO applied.
     /// - Throws:  `FITSDecompressor.Error` or `FITSError` on malformed data.
     public static func decompress(from data: Data, hdu: FITSHDUnit) throws -> [Float] {
-        let stored = try storedValues(from: data, hdu: hdu)
+        // Converted as each tile is decoded and scaled in place: one buffer
+        // of the image, not three.
+        var pixels = try image(from: data, hdu: hdu, box: nil, zero: Float(0)) { Float($0) }
         // BSCALE/BZERO apply to the stored integers, as in a plain image;
         // BZERO=32768 is the usual unsigned 16-bit.
         let bscale = Float(hdu.header.bscale)
         let bzero  = Float(hdu.header.bzero)
-        var floatPixels = stored.map { Float($0) }
         if bscale != 1.0 || bzero != 0.0 {
             var scale = bscale
             var zero  = bzero
-            var result = [Float](repeating: 0, count: floatPixels.count)
-            vDSP_vsmsa(floatPixels, 1, &scale, &zero, &result, 1, vDSP_Length(floatPixels.count))
-            floatPixels = result
+            pixels.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                vDSP_vsmsa(base, 1, &scale, &zero, base, 1, vDSP_Length(buffer.count))
+            }
         }
-        return floatPixels
+        return pixels
     }
 
     /// The image's stored integer values, row-major — of the whole image, or
     /// of `box` only, decoding just the tiles it touches (a small cutout of
     /// a large fpack tile reads a few rows, not the file).
     public static func storedValues(from data: Data, hdu: FITSHDUnit, box: PixelBox? = nil) throws -> [Int32] {
+        try image(from: data, hdu: hdu, box: box, zero: Int32(0)) { $0 }
+    }
+
+    /// The tiles `box` touches decoded, each value passed through `value`
+    /// into its place.
+    private static func image<Value>(from data: Data, hdu: FITSHDUnit, box: PixelBox?, zero: Value,
+                                     value: (Int32) -> Value) throws -> [Value] {
         guard let layout = hdu.compression else { throw Error.unsupportedCompression("(none)") }
 
         guard layout.algorithm == "RICE_1" else {
@@ -85,31 +94,51 @@ public enum FITSDecompressor {
         // The image's own size — its header is the image's.
         let imageWidth  = hdu.header.naxis1
         let imageHeight = hdu.header.naxis2
+        guard imageWidth > 0, imageHeight > 0 else { throw FITSError.invalidFile("Compressed FITS: an image of no size") }
         let area = box ?? PixelBox(x0: 0, y0: 0, x1: imageWidth, y1: imageHeight)
+        guard area.x0 >= 0, area.y0 >= 0, area.x0 < area.x1, area.y0 < area.y1,
+              area.x1 <= imageWidth, area.y1 <= imageHeight else {
+            throw FITSError.invalidFile("Compressed FITS: the box is outside the image")
+        }
 
         let tileWidth  = layout.tileWidth
         let tileHeight = layout.tileHeight
         guard tileWidth > 0, tileHeight > 0 else { throw FITSError.invalidFile("Compressed FITS: tiles of no size") }
         let blockSize = layout.blockSize
+        guard blockSize > 0 else { throw FITSError.invalidFile("Compressed FITS: blocks of no size") }
         let bytePix = layout.bytePix
 
         let tableRowBytes = layout.rowBytes
         let tableNRows    = layout.rows
         let pcount        = layout.heapBytes
 
-        // Heap starts immediately after the main table data
+        // A row holds its tile's descriptor: two 32-bit integers (P), or 64-bit (Q).
+        let integerBytes = layout.wideDescriptor ? 8 : 4
+        guard tableNRows >= 0, layout.descriptorOffset >= 0, tableRowBytes >= 2 * integerBytes,
+              layout.descriptorOffset <= tableRowBytes - 2 * integerBytes, hdu.dataOffset >= 0 else {
+            throw FITSError.invalidFile("Compressed FITS: the table has no room for its descriptors (\(tableNRows) rows of \(tableRowBytes) bytes)")
+        }
+
+        // The heap follows the main table, or starts where THEAP says.
         let tableStart = hdu.dataOffset
         let (tableBytes, tableBytesOverflow) = tableRowBytes.multipliedReportingOverflow(by: tableNRows)
         guard !tableBytesOverflow else {
             throw FITSError.invalidFile("Compressed FITS: table size overflow (tableRowBytes=\(tableRowBytes), tableNRows=\(tableNRows))")
         }
-        let heapStart = tableStart + tableBytes
+        let (tableEnd, endOverflow) = tableStart.addingReportingOverflow(tableBytes)
 
-        guard pcount >= 0, heapStart <= data.count - pcount else {
+        // PCOUNT is what follows the table: any gap before the heap, and the heap.
+        guard !endOverflow, pcount >= 0, tableEnd <= data.count - pcount else {
             throw FITSError.invalidFile(
-                "Compressed FITS: heap extends beyond file (heapStart=\(heapStart), pcount=\(pcount), fileSize=\(data.count))"
+                "Compressed FITS: heap extends beyond file (table ends at \(tableEnd), pcount=\(pcount), fileSize=\(data.count))"
             )
         }
+        let theap = layout.heapOffset ?? tableBytes
+        guard theap >= tableBytes, theap - tableBytes <= pcount else {
+            throw FITSError.invalidFile("Compressed FITS: THEAP \(theap) is outside the table's data")
+        }
+        let heapStart = tableStart + theap
+        let heapSize = pcount - (theap - tableBytes)
 
         // Pixel count of what is returned
         let (totalPixels, totalPixelsOverflow) = area.width.multipliedReportingOverflow(by: area.height)
@@ -119,12 +148,13 @@ public enum FITSDecompressor {
         if let refusal = FITSMemoryBudget.refusal(width: area.width, height: area.height) {
             throw FITSError.invalidFile(refusal)
         }
-        var stored = [Int32](repeating: 0, count: totalPixels)
+        var stored = [Value](repeating: zero, count: totalPixels)
 
         // Number of tiles along each axis
-        let nTilesX = (imageWidth  + tileWidth  - 1) / tileWidth
-        let nTilesY = (imageHeight + tileHeight - 1) / tileHeight
-        let nTiles  = nTilesX * nTilesY
+        let nTilesX = (imageWidth  - 1) / tileWidth  + 1
+        let nTilesY = (imageHeight - 1) / tileHeight + 1
+        let (nTiles, nTilesOverflow) = nTilesX.multipliedReportingOverflow(by: nTilesY)
+        guard !nTilesOverflow else { throw FITSError.invalidFile("Compressed FITS: too many tiles") }
 
         // Some non-standard fpack files may have a descriptor/tile count mismatch;
         // process only the tiles that exist in both axes.
@@ -141,37 +171,29 @@ public enum FITSDecompressor {
                   tileX0 < area.x1, tileX0 + tilePxWidth > area.x0,
                   tileY0 < area.y1, tileY0 + tilePxHeight > area.y0 else { continue }
 
-            // Parse variable-length array descriptor from the main table.
-            // Each row is `tableRowBytes` bytes wide; the first 8 bytes encode
-            // the descriptor: (nelem: Int32, offset: Int32), both big-endian.
-            let rowStart = tableStart + tileIdx * tableRowBytes
-            guard rowStart + 8 <= data.count else {
-                throw Error.malformedDescriptor(row: tileIdx)
-            }
-
-            guard let nelemRaw = data.readBigEndianInt32(at: rowStart),
-                  let offsetRaw = data.readBigEndianInt32(at: rowStart + 4) else {
-                throw Error.malformedDescriptor(row: tileIdx)
-            }
-            let nelem  = Int(nelemRaw)
-            let offset = Int(offsetRaw)
-
-            guard nelem >= 0, offset >= 0 else {
+            // The variable-length array descriptor in this tile's row:
+            // (nelem, offset into the heap), both big-endian.
+            let descriptor = tableStart + tileIdx * tableRowBytes + layout.descriptorOffset
+            guard let nelem = data.bigEndianInteger(at: descriptor, bytes: integerBytes),
+                  let offset = data.bigEndianInteger(at: descriptor + integerBytes, bytes: integerBytes),
+                  nelem >= 0, offset >= 0 else {
                 throw Error.malformedDescriptor(row: tileIdx)
             }
             guard nelem <= FITSLimits.maxTileBytes else {
                 throw Error.decodingFailed(row: tileIdx, message: "nelem \(nelem) exceeds 64 MB per tile cap")
             }
-
-            let tileDataStart = heapStart + offset
-            guard nelem <= pcount, tileDataStart <= data.count - nelem,
-                  tileDataStart <= heapStart + pcount - nelem else {
-                throw Error.truncatedHeap(row: tileIdx, needed: nelem,
-                                          available: heapStart + pcount - tileDataStart)
+            guard nelem <= heapSize, offset <= heapSize - nelem else {
+                throw Error.truncatedHeap(row: tileIdx, needed: nelem, available: max(0, heapSize - offset))
             }
+            let tileDataStart = heapStart + offset
 
             // Compressed bytes for this tile
             let tileBytes = data[tileDataStart..<(tileDataStart + nelem)]
+            // A tile is decoded whole, however small the box: a few bytes
+            // can claim billions of pixels.
+            if let refusal = FITSMemoryBudget.refusal(width: tilePxWidth, height: tilePxHeight) {
+                throw FITSError.invalidFile(refusal)
+            }
             let tilePxCount  = tilePxWidth * tilePxHeight
 
             let decoded: [Int32]
@@ -191,7 +213,7 @@ public enum FITSDecompressor {
                 let srcBase = py * tilePxWidth
                 let destBase = (tileY0 + py - area.y0) * area.width
                 for px in max(0, area.x0 - tileX0)..<min(tilePxWidth, area.x1 - tileX0) where srcBase + px < decoded.count {
-                    stored[destBase + tileX0 + px - area.x0] = decoded[srcBase + px]
+                    stored[destBase + tileX0 + px - area.x0] = value(decoded[srcBase + px])
                 }
             }
         }
@@ -237,11 +259,15 @@ enum RiceDecoder {
     enum Error: Swift.Error {
         case bufferUnderrun
         case unsupportedWidth(Int)
+        case blockSize(Int)
+        case corrupt(String)
 
         var description: String {
             switch self {
             case .bufferUnderrun: return "compressed data ended unexpectedly"
             case .unsupportedWidth(let bytes): return "no Rice decoding for \(bytes)-byte pixels"
+            case .blockSize(let size): return "blocks of \(size) pixels"
+            case .corrupt(let what): return "the compressed data is corrupt: \(what)"
             }
         }
     }
@@ -251,6 +277,7 @@ enum RiceDecoder {
     static func decode(bytes: Data.SubSequence, pixelCount: Int, blockSize: Int, bytePix: Int) throws -> [Int32] {
         guard pixelCount > 0 else { return [] }
         guard let rice = RiceParameters(bytePix: bytePix) else { throw Error.unsupportedWidth(bytePix) }
+        guard blockSize > 0 else { throw Error.blockSize(blockSize) }
         let mask: UInt32 = rice.bBits == 32 ? .max : (1 << rice.bBits) - 1
         var reader = BitReader(data: bytes)
         guard var last = reader.readBits(rice.bBits) else { throw Error.bufferUnderrun }
@@ -259,7 +286,7 @@ enum RiceDecoder {
         output.reserveCapacity(pixelCount)
         func append(_ difference: UInt32) {
             // Unfold, add, and wrap at the width — unsigned, as cfitsio does.
-            let delta = difference & 1 == 0 ? difference >> 1 : ~(difference >> 1)
+            let delta = unfold(difference)
             last = (last &+ delta) & mask
             output.append(signed(last, bytePix: bytePix))
         }
@@ -276,11 +303,14 @@ enum RiceDecoder {
                     append(raw)
                 }
             } else {
+                // No encoder writes more than fsMax, or a difference wider than the pixel.
+                guard fs < rice.fsMax else { throw Error.corrupt("a block names \(fs) remainder bits") }
                 while output.count < blockEnd {
                     guard let quotient = reader.readUnary(), let remainder = reader.readBits(fs) else {
                         throw Error.bufferUnderrun
                     }
-                    append(UInt32(truncatingIfNeeded: quotient) << fs | remainder)
+                    guard quotient <= Int(mask >> fs) else { throw Error.corrupt("a difference wider than the pixel") }
+                    append(UInt32(quotient) << fs | remainder)
                 }
             }
         }
@@ -303,12 +333,8 @@ enum RiceDecoder {
     /// The fold mapping (Golomb/Rice): 0→0, 1→−1, 2→1, 3→−2, 4→2, …
     /// Inverse: even n → n/2, odd n → −(n+1)/2
     @inline(__always)
-    static func unfold(_ n: Int32) -> Int32 {
-        if n & 1 == 0 {
-            return n >> 1          // even: positive
-        } else {
-            return -((n + 1) >> 1) // odd: negative
-        }
+    static func unfold<Value: FixedWidthInteger>(_ n: Value) -> Value {
+        n & 1 == 0 ? n >> 1 : ~(n >> 1)
     }
 }
 
@@ -338,26 +364,13 @@ struct BitReader {
     /// The next `n` bits (0…32), or nil if fewer remain.
     mutating func readBits(_ n: Int) -> UInt32? {
         guard n > 0 else { return 0 }
+        guard n <= 32 else { return nil }
         if buffered < n { refill() }
         guard buffered >= n else { return nil }
         let value = UInt32(buffer >> (64 - n))
-        buffer = n == 64 ? 0 : buffer << n
+        buffer <<= n
         buffered -= n
         return value
-    }
-
-    /// One bit, 0 or 1, or nil when the stream is done.
-    mutating func readBit() -> UInt8? {
-        readBits(1).map(UInt8.init)
-    }
-
-    /// Up to 8 bits, zero-padded when fewer remain; nil when none do.
-    mutating func readByte() -> UInt8? {
-        refill()
-        guard buffered > 0 else { return nil }
-        let take = min(8, buffered)
-        guard let value = readBits(take) else { return nil }
-        return UInt8(value << (8 - take))
     }
 
     /// The number of zeros before the next 1, which is read too; nil when
@@ -384,14 +397,11 @@ struct BitReader {
 // MARK: - Data Extension
 
 private extension Data {
-    /// Read a big-endian Int32 from `offset` (absolute byte index in self).
-    /// Returns nil if there are fewer than 4 bytes available at `offset`.
-    func readBigEndianInt32(at offset: Int) -> Int32? {
-        guard offset >= 0, offset + 4 <= count else { return nil }
-        let b0 = Int32(self[offset])
-        let b1 = Int32(self[offset + 1])
-        let b2 = Int32(self[offset + 2])
-        let b3 = Int32(self[offset + 3])
-        return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+    /// A big-endian signed integer of 4 or 8 bytes at `offset` (absolute byte
+    /// index in self); nil when the bytes are not all there.
+    func bigEndianInteger(at offset: Int, bytes: Int) -> Int? {
+        guard offset >= 0, offset <= count - bytes else { return nil }
+        let raw = self[offset..<(offset + bytes)].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        return bytes == 4 ? Int(Int32(bitPattern: UInt32(truncatingIfNeeded: raw))) : Int(Int64(bitPattern: raw))
     }
 }

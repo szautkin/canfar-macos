@@ -82,10 +82,15 @@ public struct SkyRegion: Codable, Equatable, Hashable, Sendable {
     public var sodaParameter: String { shape == .circle ? "CIRCLE" : "POLYGON" }
 
     /// The parameter's value: "ra dec radius", or "ra1 dec1 ra2 dec2 …", degrees.
+    /// RA and winding are set here too: a region decoded or edited has not been
+    /// through the factories, and a clockwise polygon is the rest of the sky.
     public var sodaValue: String {
-        shape == .circle
-            ? Self.join([ra, dec, radius])
-            : Self.join(outline().flatMap { [$0.ra, $0.dec] })
+        switch shape {
+        case .circle: return Self.join([SkyGeometry.normaliseRA(ra), dec, radius])
+        case .box: return Self.join(outline().flatMap { [$0.ra, $0.dec] })
+        case .polygon:
+            return Self.join(SkyGeometry.skyWise(vertices).flatMap { [SkyGeometry.normaliseRA($0.ra), $0.dec] })
+        }
     }
 
     /// Nil when the region can be sent.
@@ -94,8 +99,9 @@ public struct SkyRegion: Codable, Equatable, Hashable, Sendable {
             guard vertices.count >= 3 else { return .tooFewVertices }
             guard vertices.allSatisfy({ $0.ra.isFinite && $0.dec.isFinite }) else { return .notANumber }
             guard vertices.allSatisfy({ (-90...90).contains($0.dec) }) else { return .decOutOfRange }
-            guard SkyGeometry.area(vertices) > 1e-12 else { return .degenerate }
-            return reach > Self.maxSize ? .tooLarge : nil
+            // Reach first: corners 90° out have no area on the plane.
+            guard reach <= Self.maxSize else { return .tooLarge }
+            return SkyGeometry.area(vertices) > 1e-12 ? nil : .degenerate
         }
         let sizes = shape == .circle ? [radius] : [width, height]
         guard ra.isFinite, dec.isFinite, sizes.allSatisfy(\.isFinite) else { return .notANumber }
@@ -118,15 +124,17 @@ public struct SkyRegion: Codable, Equatable, Hashable, Sendable {
 
     /// An angle at the unit that reads best: arcseconds, arcminutes or degrees.
     public static func angle(_ degrees: Double) -> String {
-        func trimmed(_ v: Double, _ digits: Int) -> String {
-            var s = String(format: "%.\(digits)f", v)
-            while s.contains("."), s.hasSuffix("0") { s.removeLast() }
-            if s.hasSuffix(".") { s.removeLast() }
-            return s
-        }
-        if degrees < 1.0 / 60 { return "\(trimmed(degrees * 3600, 1))″" }
-        if degrees < 1 { return "\(trimmed(degrees * 60, 2))′" }
-        return "\(trimmed(degrees, 3))°"
+        if abs(degrees) < 1.0 / 60 { return "\(decimal(degrees * 3600, digits: 1))″" }
+        if abs(degrees) < 1 { return "\(decimal(degrees * 60, digits: 2))′" }
+        return "\(decimal(degrees, digits: 3))°"
+    }
+
+    /// At most `digits` decimals, without trailing zeros or a signed zero.
+    private static func decimal(_ value: Double, digits: Int) -> String {
+        var s = String(format: "%.\(digits)f", value)
+        while s.contains("."), s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        return s == "-0" ? "0" : s
     }
 
     /// South-east, south-west, north-west, north-east — CADC's order — on
@@ -137,11 +145,6 @@ public struct SkyRegion: Codable, Equatable, Hashable, Sendable {
     }
 
     private static func join(_ values: [Double]) -> String {
-        values.map { v in
-            var s = String(format: "%.10f", v)
-            while s.contains("."), s.hasSuffix("0") { s.removeLast() }
-            if s.hasSuffix(".") { s.removeLast() }
-            return s
-        }.joined(separator: " ")
+        values.map { decimal($0, digits: 10) }.joined(separator: " ")
     }
 }

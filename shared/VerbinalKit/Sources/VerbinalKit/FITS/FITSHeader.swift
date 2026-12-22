@@ -19,8 +19,15 @@ public struct FITSCard: Sendable {
     }
 
     /// The value as text: a string's quotes and padding gone.
+    /// Only an opening quote and its partner go: the parser has unquoted
+    /// already, and a primed filter's name (`g'`) ends in one of its own.
     public var text: String {
-        value.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "'")).trimmingCharacters(in: .whitespaces)
+        var text = value.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("'") {
+            text.removeFirst()
+            if text.hasSuffix("'") { text.removeLast() }
+        }
+        return text.trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -41,20 +48,28 @@ public struct FITSHeader: Sendable {
     }
 
     public func int(_ key: String, fallback: Int = 0) -> Int {
-        guard let card = cards[key], let v = Int(card.value.trimmingCharacters(in: .whitespaces)) else { return fallback }
-        return v
+        intIfPresent(key) ?? fallback
+    }
+
+    /// Nil when the card is missing or holds no integer — where 0 would mean something.
+    public func intIfPresent(_ key: String) -> Int? {
+        cards[key].flatMap { Int($0.value.trimmingCharacters(in: .whitespaces)) }
     }
 
     public func double(_ key: String, fallback: Double = 0.0) -> Double {
         guard let card = cards[key] else { return fallback }
         // FITS writes double precision with a D exponent too (`1.5D-07`).
-        let text = card.value.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "D", with: "E")
+        let text = card.value.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "D", with: "E", options: .caseInsensitive)
         return Double(text) ?? fallback
     }
 
     public func bool(_ key: String, fallback: Bool = false) -> Bool {
-        guard let card = cards[key] else { return fallback }
-        return card.value.trimmingCharacters(in: .whitespaces) == "T"
+        switch cards[key]?.value.trimmingCharacters(in: .whitespaces) {
+        case "T": return true
+        case "F": return false
+        default: return fallback
+        }
     }
 
     public func contains(_ key: String) -> Bool { cards[key] != nil }

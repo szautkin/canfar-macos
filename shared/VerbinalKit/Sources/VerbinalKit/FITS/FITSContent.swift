@@ -23,6 +23,7 @@ public enum FITSContent: String, Sendable, Equatable, CaseIterable {
     /// 1D image with a WCS); then a picture; then a spectrum in a table — a
     /// drizzled image keeps its HDRTAB and is still a picture; then any table.
     public static func of(_ hdus: [FITSHDUnit]) -> FITSContent {
+        let hdus = hdus.map(asImage)
         if !FITSCube.findCubeHDUs(hdus).isEmpty { return .cube }
         let images = hdus.filter { !$0.isTable }
         let tables = hdus.filter(\.isTable)
@@ -38,6 +39,17 @@ public enum FITSContent: String, Sendable, Equatable, CaseIterable {
     public static func of(source: any CubeDataSource) async -> FITSContent {
         guard let hdus = try? await FITSCube.parseStructure(source: source) else { return .nothing }
         return of(hdus)
+    }
+
+    /// An fpack image read by ranges is still the table that keeps it
+    /// (`FITSParser` presents the image): told as the image it is. Only a
+    /// 2-D one, as no reader here takes a compressed cube by ranges.
+    private static func asImage(_ hdu: FITSHDUnit) -> FITSHDUnit {
+        guard hdu.isBinaryTable, hdu.header.int("ZNAXIS") == 2,
+              let layout = TileCompression.Layout(table: hdu.header) else { return hdu }
+        return FITSHDUnit(id: hdu.id, header: TileCompression.imageHeader(fromTable: hdu.header),
+                          dataOffset: hdu.dataOffset, dataLength: hdu.dataLength, wcs: hdu.wcs,
+                          headerOffset: hdu.headerOffset, compression: layout)
     }
 
     private static func recognisedAsSpectrum(_ hdu: FITSHDUnit) -> Bool {

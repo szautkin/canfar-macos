@@ -23,7 +23,7 @@ public enum FITSDisplayRaster {
 
     /// The fraction of full size the picture is drawn at: 1 when it fits as it is.
     public static func scale(width: Int, height: Int, maxPixels: Int = maxPixels, maxSide: Int = maxSide) -> Double {
-        guard width > 0, height > 0 else { return 1 }
+        guard width > 0, height > 0, maxPixels > 0, maxSide > 0 else { return 1 }
         let byArea = (Double(maxPixels) / (Double(width) * Double(height))).squareRoot()
         let bySide = Double(maxSide) / Double(max(width, height))
         return min(1, byArea, bySide)
@@ -41,33 +41,42 @@ public enum FITSDisplayRaster {
     public static func picture(of pixels: [Float], width: Int, height: Int,
                                maxPixels: Int = maxPixels, maxSide: Int = maxSide) -> (pixels: [Float], width: Int, height: Int) {
         let scale = scale(width: width, height: height, maxPixels: maxPixels, maxSide: maxSide)
-        guard scale < 1, pixels.count >= width * height else { return (pixels, width, height) }
+        let (count, overflow) = width.multipliedReportingOverflow(by: height)
+        guard scale < 1, !overflow, pixels.count >= count else { return (pixels, width, height) }
         // Floors, after a hair of tolerance (6 × ⅓ is 1.9999999999999998),
         // so neither the area nor a side passes its limit.
-        let w = max(1, Int(Double(width) * scale + 1e-6))
-        let h = max(1, Int(Double(height) * scale + 1e-6))
+        var w = max(1, Int(Double(width) * scale + 1e-6))
+        var h = max(1, Int(Double(height) * scale + 1e-6))
+        // A very thin image: its short side was rounded up to 1, so the long one gives way.
+        w = min(w, maxPixels / h)
+        h = min(h, maxPixels / w)
         // Each output column covers columns [starts[c], starts[c + 1]).
         let starts = (0...w).map { $0 * width / w }
         var picture = [Float](repeating: .nan, count: w * h)
+        // Bands of rows, a few a core, so each allocates its sums once.
+        let bands = min(h, 4 * ProcessInfo.processInfo.activeProcessorCount)
         pixels.withUnsafeBufferPointer { source in
             picture.withUnsafeMutableBufferPointer { output in
                 let out = output.baseAddress!
                 let src = source.baseAddress!
-                // Rows are independent: each output row reads its own band.
-                DispatchQueue.concurrentPerform(iterations: h) { oy in
+                // Rows are independent: each output row reads its own rows of the source.
+                DispatchQueue.concurrentPerform(iterations: bands) { band in
                     var sums = [Double](repeating: 0, count: w)
                     var counts = [Int](repeating: 0, count: w)
-                    for y in (oy * height / h)..<((oy + 1) * height / h) {
-                        let row = src + y * width
-                        for c in 0..<w {
-                            for x in starts[c]..<starts[c + 1] where row[x].isFinite {
-                                sums[c] += Double(row[x])
-                                counts[c] += 1
+                    for oy in (band * h / bands)..<((band + 1) * h / bands) {
+                        for c in 0..<w { sums[c] = 0; counts[c] = 0 }
+                        for y in (oy * height / h)..<((oy + 1) * height / h) {
+                            let row = src + y * width
+                            for c in 0..<w {
+                                for x in starts[c]..<starts[c + 1] where row[x].isFinite {
+                                    sums[c] += Double(row[x])
+                                    counts[c] += 1
+                                }
                             }
                         }
-                    }
-                    for c in 0..<w where counts[c] > 0 {
-                        out[oy * w + c] = Float(sums[c] / Double(counts[c]))
+                        for c in 0..<w where counts[c] > 0 {
+                            out[oy * w + c] = Float(sums[c] / Double(counts[c]))
+                        }
                     }
                 }
             }

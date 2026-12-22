@@ -10,7 +10,7 @@ extension FITSHDUnit {
     /// The image's corners on the sky, from its WCS — for a cube, its first
     /// two axes; empty without a WCS.
     public var skyCorners: [SkyPoint] {
-        guard let wcs else { return [] }
+        guard let wcs, header.naxis1 > 0, header.naxis2 > 0 else { return [] }
         let w = Double(header.naxis1) - 0.5, h = Double(header.naxis2) - 0.5
         return [(-0.5, -0.5), (w, -0.5), (w, h), (-0.5, h)].map {
             let sky = wcs.pixelToWorld(x: $0.0, y: $0.1)

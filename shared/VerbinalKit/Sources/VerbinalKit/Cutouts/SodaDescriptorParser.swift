@@ -28,8 +28,10 @@ public enum SodaDescriptorParser {
         do {
             document = try XMLTreeElement.parse(data)
         } catch {
-            guard case .notWellFormed(let why) = error else { return Parse(descriptors: [], passedOver: []) }
-            return Parse(descriptors: [], passedOver: ["the DataLink answer is not well-formed XML: \(why)"])
+            switch error {
+            case .notWellFormed(let why):
+                return Parse(descriptors: [], passedOver: ["the DataLink answer is not well-formed XML: \(why)"])
+            }
         }
         let services = ([document] + document.descendants).filter {
             $0.name == "RESOURCE" && $0.attribute("type") == "meta" && $0.attribute("utype") == "adhoc:service"
@@ -60,11 +62,15 @@ public enum SodaDescriptorParser {
     private struct Reason: Error { let text: String }
 
     private static func read(_ resource: XMLTreeElement, meta: [String: XMLTreeElement]) -> Result<SodaDescriptor, Reason> {
-        guard let url = meta["ACCESSURL"]?.attribute("value"), !url.isEmpty else {
+        guard let url = meta["ACCESSURL"]?.attribute("value")?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !url.isEmpty else {
             return .failure(Reason(text: "the SODA service descriptor has no accessURL"))
         }
         guard url.lowercased().hasPrefix("https://") else {
             return .failure(Reason(text: "the SODA service's accessURL is not https, so it is not used: \(url)"))
+        }
+        guard URLComponents(string: url)?.host?.isEmpty == false else {
+            return .failure(Reason(text: "the SODA service's accessURL is not a URL, so it is not used: \(url)"))
         }
         guard let inputs = resource.elements("GROUP").first(where: { $0.attribute("name") == "inputParams" }) else {
             return .failure(Reason(text: "the SODA service descriptor has no inputParams group, so which file it cuts is unknown"))
@@ -105,11 +111,22 @@ public enum SodaDescriptorParser {
         param.descendants.first { $0.name == which }?.attribute("value")
     }
 
-    /// CADC gives BAND as MIN and MAX; an interval written whole into MAX ("lo hi") is read too.
+    /// CADC gives BAND as MIN and MAX; an interval written whole into MAX ("lo hi") is read too,
+    /// open-ended (`-Inf hi`) as well.
     private static func interval(_ param: XMLTreeElement) -> (Double?, Double?) {
-        let min = numbers(limit(param, "MIN")), max = numbers(limit(param, "MAX"))
+        let min = ends(limit(param, "MIN")), max = ends(limit(param, "MAX"))
         if max.count >= 2 && min.isEmpty { return (max[0], max[1]) }
-        return (min.first, max.last)
+        return (min.first ?? nil, max.last ?? nil)
+    }
+
+    /// An interval's ends, nil for an infinite one; none when any is no number.
+    private static func ends(_ text: String?) -> [Double?] {
+        var values: [Double?] = []
+        for part in (text ?? "").split(whereSeparator: \.isWhitespace) {
+            guard let v = Double(part), !v.isNaN else { return [] }
+            values.append(v.isFinite ? v : nil)
+        }
+        return values
     }
 
     private static func numbers(_ text: String?) -> [Double] {
@@ -122,11 +139,16 @@ public enum SodaDescriptorParser {
     }
 
     private static func circleFrom(_ n: [Double]) -> SkyRegion? {
-        n.count == 3 ? .circle(ra: n[0], dec: n[1], radius: n[2]) : nil
+        n.count == 3 ? sound(.circle(ra: n[0], dec: n[1], radius: n[2])) : nil
     }
 
     private static func polygonFrom(_ n: [Double]) -> SkyRegion? {
         guard n.count >= 6, n.count.isMultiple(of: 2) else { return nil }
-        return .polygon(stride(from: 0, to: n.count, by: 2).map { SkyPoint(ra: n[$0], dec: n[$0 + 1]) })
+        return sound(.polygon(stride(from: 0, to: n.count, by: 2).map { SkyPoint(ra: n[$0], dec: n[$0 + 1]) }))
+    }
+
+    /// A footprint that is no region would refuse every cut: it is none.
+    private static func sound(_ region: SkyRegion) -> SkyRegion? {
+        region.problem == nil ? region : nil
     }
 }

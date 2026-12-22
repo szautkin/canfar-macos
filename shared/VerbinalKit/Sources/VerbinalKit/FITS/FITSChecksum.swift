@@ -12,8 +12,8 @@ import Foundation
 /// HDU sums to −0 (all ones).
 public enum FITSChecksum {
 
-    /// The ones' complement sum of `bytes` (a whole number of 4-byte words —
-    /// FITS blocks always are), added to `initial`.
+    /// The ones' complement sum of `bytes` as 4-byte words, a short last one
+    /// filled out with zeros (as cfitsio does), added to `initial`.
     public static func sum(_ bytes: Data, initial: UInt32 = 0) -> UInt32 {
         var hi = UInt64(initial >> 16), lo = UInt64(initial & 0xFFFF)
         bytes.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
@@ -22,6 +22,11 @@ public enum FITSChecksum {
                 hi += UInt64(raw[i]) << 8 | UInt64(raw[i + 1])
                 lo += UInt64(raw[i + 2]) << 8 | UInt64(raw[i + 3])
                 i += 4
+            }
+            if i < raw.count {
+                func byte(_ at: Int) -> UInt64 { at < raw.count ? UInt64(raw[at]) : 0 }
+                hi += byte(i) << 8 | byte(i + 1)
+                lo += byte(i + 2) << 8 | byte(i + 3)
             }
         }
         var hiCarry = hi >> 16, loCarry = lo >> 16
@@ -44,7 +49,7 @@ public enum FITSChecksum {
     /// four characters a byte, avoiding ASCII punctuation, rotated one right.
     public static func encode(_ sum: UInt32) -> String {
         let value = ~sum
-        let exclude: Set<Int> = [0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x40, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f, 0x60]
+        func isPunctuation(_ c: Int) -> Bool { (0x3a...0x40).contains(c) || (0x5b...0x60).contains(c) }
         var ascii = [Int](repeating: 0, count: 16)
         for i in 0..<4 {
             let byte = Int((value >> (24 - 8 * UInt32(i))) & 0xFF)
@@ -53,7 +58,7 @@ public enum FITSChecksum {
             var check = true
             while check {
                 check = false
-                for j in stride(from: 0, to: 4, by: 2) where exclude.contains(ch[j]) || exclude.contains(ch[j + 1]) {
+                for j in stride(from: 0, to: 4, by: 2) where isPunctuation(ch[j]) || isPunctuation(ch[j + 1]) {
                     ch[j] += 1
                     ch[j + 1] -= 1
                     check = true

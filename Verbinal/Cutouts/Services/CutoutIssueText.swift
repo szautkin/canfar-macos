@@ -24,6 +24,7 @@ extension CutoutIssue {
         case .noRegionShape: return String(localized: "This file cannot be cut to that shape.")
         case .outsideFootprint: return String(localized: "That region is outside this file's footprint.")
         case .partlyOutsideFootprint: return String(localized: "Part of that region is outside the footprint; the cutout will be trimmed to it.")
+        case .limitNotANumber: return String(localized: "The band and time limits have to be numbers.")
         case .noBand: return String(localized: "This file cannot be cut by wavelength.")
         case .bandOrder: return String(localized: "The shortest wavelength has to be below the longest.")
         case .bandOutside: return String(localized: "That wavelength range is outside this file's.")

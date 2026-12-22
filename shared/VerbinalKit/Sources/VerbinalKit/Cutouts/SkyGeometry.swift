@@ -30,7 +30,9 @@ public enum SkyGeometry {
 
     public static func normaliseRA(_ ra: Double) -> Double {
         let r = ra.truncatingRemainder(dividingBy: 360)
-        return r < 0 ? r + 360 : r
+        let turned = r < 0 ? r + 360 : r
+        // A hair below 0 rounds up to 360; and there is no −0.
+        return turned == 360 || turned == 0 ? 0 : turned
     }
 
     /// Great-circle distance, degrees (haversine).
@@ -68,7 +70,7 @@ public enum SkyGeometry {
         let rho = (xi * xi + eta * eta).squareRoot()
         guard rho >= 1e-15 else { return centre }
         let c = atan(rho), d0 = centre.dec * rad
-        let dec = asin(cos(c) * sin(d0) + eta * sin(c) * cos(d0) / rho)
+        let dec = asin(sine(cos(c) * sin(d0) + eta * sin(c) * cos(d0) / rho))
         let ra = centre.ra * rad + atan2(xi * sin(c), rho * cos(d0) * cos(c) - eta * sin(d0) * sin(c))
         return SkyPoint(ra: normaliseRA(ra / rad), dec: dec / rad)
     }
@@ -78,7 +80,7 @@ public enum SkyGeometry {
         let d1 = centre.dec * rad, delta = radius * rad
         return (0..<segments).map { i in
             let theta = 2 * Double.pi * Double(i) / Double(segments)   // from north through east
-            let d2 = asin(sin(d1) * cos(delta) + cos(d1) * sin(delta) * cos(theta))
+            let d2 = asin(sine(sin(d1) * cos(delta) + cos(d1) * sin(delta) * cos(theta)))
             let a2 = centre.ra * rad + atan2(sin(theta) * sin(delta) * cos(d1), cos(delta) - sin(d1) * sin(d2))
             return SkyPoint(ra: normaliseRA(a2 / rad), dec: d2 / rad)
         }
@@ -114,14 +116,26 @@ public enum SkyGeometry {
     public static func overlap(_ region: [SkyPoint], _ footprint: [SkyPoint]) -> SkyOverlap {
         guard region.count >= 3, footprint.count >= 3 else { return .outside }
         let centre = centroid(footprint)
-        guard let fp = plane(footprint, about: centre), let rg = plane(region, about: centre) else { return .outside }
+        guard let fp = plane(footprint, about: centre) else { return .outside }
+        guard let rg = plane(region, about: centre) else {
+            // The region reaches 90° or more from the footprint: it is very
+            // wide or far away, and only a wide one comes to a footprint corner.
+            let own = centroid(region)
+            let reach = region.map { distance(own, $0) }.max() ?? 0
+            return footprint.contains { distance(own, $0) < reach } ? .partial : .outside
+        }
         let within = rg.filter { inside(fp, $0) }.count
-        if within == rg.count { return .inside }
+        // Every corner inside a concave footprint, and an edge can still leave it.
+        if within == rg.count && !edgesCross(rg, fp) { return .inside }
         if within > 0 || fp.contains(where: { inside(rg, $0) }) || edgesCross(rg, fp) { return .partial }
         return .outside
     }
 
     // MARK: - On the plane
+
+    /// A sum of products that is a sine, kept to −1 … 1: at a pole rounding
+    /// passes it, and `asin` answers NaN. NaN stays NaN.
+    private static func sine(_ x: Double) -> Double { max(min(x, 1), -1) }
 
     private typealias Flat = (x: Double, y: Double)
 

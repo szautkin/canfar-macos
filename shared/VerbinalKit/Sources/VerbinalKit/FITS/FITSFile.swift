@@ -58,7 +58,14 @@ public struct FITSHDUnit: Sendable, Identifiable {
 
     public var isBinaryTable: Bool { (header.string("XTENSION") ?? "").hasPrefix("BINTABLE") }
 
-    public var isImage: Bool { !isTable && header.naxis >= 2 && header.naxis1 > 0 && header.naxis2 > 0 }
+    /// Pixels: a primary array or an image extension (IUE's too), with no
+    /// axis of no length — 999 axes is the most FITS allows.
+    public var isImage: Bool {
+        let xtension = header.string("XTENSION")
+        guard xtension.map({ $0.hasPrefix("IMAGE") || $0 == "IUEIMAGE" }) ?? true,
+              (2...999).contains(header.naxis) else { return false }
+        return (1...header.naxis).allSatisfy { header.int("NAXIS\($0)") > 0 }
+    }
 
     /// What this HDU holds, with its name: "a binary table (SCI)". "Not an
     /// image HDU" left a table unnamed (QA 76-F-2).
@@ -119,16 +126,8 @@ public struct FITSViewport: Sendable, Equatable {
     }
 }
 
-/// Sky position with RA and Dec (degrees). Sendable value type for safe cross-actor use.
-public struct WorldPosition: Sendable {
-    public let ra: Double
-    public let dec: Double
-
-    public init(ra: Double, dec: Double) {
-        self.ra = ra
-        self.dec = dec
-    }
-}
+/// Sky position with RA and Dec (degrees), as the viewers name it.
+public typealias WorldPosition = SkyPoint
 
 public enum FITSError: LocalizedError {
     case invalidFile(String)

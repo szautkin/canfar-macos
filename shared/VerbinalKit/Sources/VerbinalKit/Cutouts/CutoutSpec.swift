@@ -83,9 +83,9 @@ public struct CutoutSpec: Codable, Equatable, Hashable, Sendable {
     public var identity: String {
         var canonical = [artifactID, region?.shape.rawValue ?? "", region?.sodaValue ?? "",
                          Self.number(bandMin), Self.number(bandMax), Self.number(timeMin), Self.number(timeMax),
-                         pol.joined(separator: ",")].joined(separator: "|")
+                         Set(pol).sorted().joined(separator: ",")].joined(separator: "|")
         if cutBy != .soda { canonical += "|\(cutBy.rawValue)" }
-        if !extensions.isEmpty { canonical += "|ext:" + extensions.joined(separator: ";") }
+        if !extensions.isEmpty { canonical += "|ext:" + Set(extensions).sorted().joined(separator: ";") }
         return canonical
     }
 
@@ -115,17 +115,21 @@ public struct CutoutSpec: Codable, Equatable, Hashable, Sendable {
 
     public func fileName(for artifactFileName: String) -> String {
         var stem = artifactFileName
-        for ext in [".fz", ".gz", ".fits"] where stem.lowercased().hasSuffix(ext) {
+        for ext in [".fz", ".gz", ".fits", ".fit", ".fts"] where stem.lowercased().hasSuffix(ext) {
             stem.removeLast(ext.count)
         }
+        stem = String(stem.drop { $0 == "." })   // no hidden files
         return stem.isEmpty ? "cutout-\(key).fits" : "\(stem).cutout-\(key).fits"
     }
 
     /// A file's own name: the last part of its artifact ID
-    /// (`cadc:CFHT/2388466p.fits.fz` → `2388466p.fits.fz`).
+    /// (`cadc:CFHT/2388466p.fits.fz` → `2388466p.fits.fz`). Empty when it
+    /// names none — nothing, `.` or `..`, which as a path part is a folder.
     public static func artifactFileName(_ artifactID: String) -> String {
-        let afterScheme = artifactID.split(separator: ":", maxSplits: 1).last.map(String.init) ?? artifactID
-        return afterScheme.split(separator: "/").last.map(String.init) ?? afterScheme
+        let afterScheme = artifactID.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).last ?? ""
+        var name = String(afterScheme.split(separator: "/").last ?? "")
+        name.unicodeScalars.removeAll { $0.properties.generalCategory == .control }
+        return name == "." || name == ".." ? "" : name
     }
 
     // MARK: - Words
@@ -147,11 +151,7 @@ public struct CutoutSpec: Codable, Equatable, Hashable, Sendable {
     /// A Modified Julian Date as `yyyy-MM-dd` (UTC); "…" for an open end.
     public static func date(mjd: Double?) -> String {
         guard let mjd, mjd.isFinite else { return "…" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: Date(timeIntervalSince1970: (mjd - 40587) * 86400))
+        return Date(timeIntervalSince1970: (mjd - 40587) * 86400).formatted(Date.ISO8601FormatStyle().year().month().day())
     }
 
     private static func number(_ v: Double?) -> String { v.map { "\($0)" } ?? "" }

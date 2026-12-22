@@ -1,0 +1,537 @@
+{
+ "batch": "P1-B07",
+ "findings": [
+  {
+   "id": "NR-P1-010",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/FITSCutter.swift",
+   "title": "Non-ASCII characters in history, comments, or legacy cards corrupt 80-byte FITS header framing",
+   "status": "fixed",
+   "note": "Cards are read and written as 80 bytes of printable ASCII (controls to space, other bytes to ?), card() and HISTORY included.",
+   "tests": [
+    "FITSCutterMalformedTests.testTextBeyondASCIIKeepsEveryCardInItsPlace"
+   ]
+  },
+  {
+   "id": "NR-P1-011",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSBinaryTable.swift",
+   "title": "Unchecked negative dimensions, integer overflows, and OOB buffer read in FITSBinaryTable",
+   "status": "fixed",
+   "note": "Negative NAXIS1/2 are no table; widths and offsets overflow-checked; values() refuses overflowing row counts and columns that do not fit the row.",
+   "tests": [
+    "FITSMalformedTableTests.testImpossibleShapesAreNoTable",
+    "FITSMalformedTableTests.testRowsPastTheDataAndColumnsOfAnotherTableReadNothing"
+   ]
+  },
+  {
+   "id": "NR-P1-012",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSContent.swift",
+   "title": "FITSContent.of(source:) misclassifies tile-compressed fpack images (.fits.fz) as .table",
+   "status": "fixed",
+   "note": "FITSContent.of reads a 2-D fpack table as the image it holds. Compressed cubes read by ranges stay as before (table): no reader takes them that way.",
+   "tests": [
+    "FITSCompressedContentTests.testAnFpackImageReadByRangesIsAnImage"
+   ]
+  },
+  {
+   "id": "NR-P1-013",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDecompressor.swift",
+   "title": "Missing validation on blockSize, dimensions, box, tableRowBytes, and Data slices in FITSDecompressor",
+   "status": "fixed",
+   "note": "Block size, image size, box, descriptor fit, row count, tile count and heap arithmetic are checked. Data slices not handled: offsets come from parsers that require startIndex 0.",
+   "tests": [
+    "FITSMalformedCompressionTests.testImpossibleTablesThrow"
+   ]
+  },
+  {
+   "id": "NR-P1-084",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutRules.swift",
+   "title": "CutoutRules.checkInterval silently accepts NaN and infinite band/time bounds",
+   "status": "fixed",
+   "note": "NaN/infinite band or time limits passed the rules; new issue limitNotANumber (with French) refuses them, so the SODA range never prints nan/inf.",
+   "tests": [
+    "CutoutMalformedTests.testLimitsThatAreNoNumbersAreRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-085",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutRules.swift",
+   "title": "CutoutRules.check fails to validate spec.extensions against file.images (.unknownImage never emitted)",
+   "status": "fixed",
+   "note": "Extension names are now checked against file.images (unknownImage)."
+  },
+  {
+   "id": "NR-P1-086",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutRules.swift",
+   "title": "CutoutPrefill can emit SkyRegions exceeding SkyRegion.maxSize (especially for POLYGON-only files)",
+   "status": "fixed",
+   "note": "Prefilled radius is clamped to 90° (45° when only POLYGON); overlap is tried with the clamped radius; non-finite position ignored.",
+   "tests": [
+    "CutoutMalformedTests.testAPrefillIsWithinTheRulesAndTheFile"
+   ]
+  },
+  {
+   "id": "NR-P1-087",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutRules.swift",
+   "title": "CutoutPrefill.suggestBand returns invalid out-of-range bands for open-ended spectral hints",
+   "status": "fixed",
+   "note": "An open-ended hint outside the file gives no band; non-finite hints ignored.",
+   "tests": [
+    "CutoutMalformedTests.testAPrefillIsWithinTheRulesAndTheFile"
+   ]
+  },
+  {
+   "id": "NR-P1-088",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/FITSCutter.swift",
+   "title": "PixelBox.around traps on large or non-finite projected WCS coordinates before clamping",
+   "status": "fixed",
+   "note": "Non-finite projections are dropped and the box edges clamped as Double before Int.",
+   "tests": [
+    "FITSCutterMalformedTests.testAPointThatProjectsPastAnIntIsClamped"
+   ]
+  },
+  {
+   "id": "NR-P1-089",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/FITSCutter.swift",
+   "title": "Unvalidated bounds, negative NAXIS3 crash, and duplicate extension names in FITSCutter",
+   "status": "fixed",
+   "note": "pixels(of:) checks depth, box, channels and overflow-safe length; wavelengths bounded (depth>0, FITSLimits.maxChannels); named images deduped. No memory-budget check on the plain path (output is never larger than the mapped file and it would refuse cuts that work now); Data slices not handled: every HDU comes from a parser that requires startIndex 0.",
+   "tests": [
+    "FITSCutterMalformedTests.testABoxOutsideTheImageThrows",
+    "FITSCutterMalformedTests.testANegativeDepthIsNoImageAndATableAxisNoWavelengths",
+    "FITSCutterMalformedTests.testANameGivenTwiceIsCutOnce"
+   ]
+  },
+  {
+   "id": "NR-P1-090",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/FITSCutter.swift",
+   "title": "FITSCutter header/WCS bugs: CRPIX10-39 corruption, legacy WCS shift, missing LTV3, and WAVE-TAB mishandling",
+   "status": "fixed",
+   "note": "CRPIX only with an optional A-Z letter; LTV3 shifted on channel cuts; -TAB axes give no wavelengths; a WCS guessed from RA/DEC cards is no longer cuttable (a cut would be reread with the wrong sky).",
+   "tests": [
+    "FITSCutterMalformedTests.testTextBeyondASCIIKeepsEveryCardInItsPlace",
+    "FITSCutterMalformedTests.testAGuessedWCSIsNotCut"
+   ]
+  },
+  {
+   "id": "NR-P1-091",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SkyGeometry.swift",
+   "title": "SkyGeometry.overlap misclassifies concave-footprint crossings as .inside and wide overlaps as .outside",
+   "status": "fixed",
+   "note": "Inside now also requires no crossing edge; a region that cannot be projected about the footprint is partial when a footprint corner is within its reach.",
+   "tests": [
+    "CutoutMalformedTests.testAnEdgeLeavingAConcaveFootprintIsPartial"
+   ]
+  },
+  {
+   "id": "NR-P1-092",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SkyGeometry.swift",
+   "title": "Unclamped asin() in SkyGeometry.circleOutline and unproject produces NaN near celestial poles",
+   "status": "fixed",
+   "note": "asin arguments clamped to -1...1 (NaN stays NaN).",
+   "tests": [
+    "CutoutMalformedTests.testPolesAndTheTurnOfRA"
+   ]
+  },
+  {
+   "id": "NR-P1-093",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SkyRegion.swift",
+   "title": "SkyRegion.problem .tooLarge check is mathematically unreachable for polygons",
+   "status": "fixed",
+   "note": "Reach is checked before area, so a too-wide polygon says tooLarge.",
+   "tests": [
+    "CutoutMalformedTests.testAPolygonTooWideSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P1-094",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SodaDescriptorParser.swift",
+   "title": "SodaDescriptorParser skips URL/host validation, accepts invalid footprints, and drops open-ended MAX intervals",
+   "status": "fixed",
+   "note": "accessURL trimmed and needs a host; degenerate footprints are dropped; an infinite interval end is open instead of losing both.",
+   "tests": [
+    "CutoutMalformedTests.testADescriptorsBadFootprintAndOpenIntervalAreRead"
+   ]
+  },
+  {
+   "id": "NR-P1-095",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSBinaryTable.swift",
+   "title": "Malformed TNULLn header card silently turns all zero column values into NaN",
+   "status": "fixed",
+   "note": "TNULL uses intIfPresent: an unreadable card sets no null.",
+   "tests": [
+    "FITSMalformedTableTests.testAnUnreadableNullMakesNoValueNull"
+   ]
+  },
+  {
+   "id": "NR-P1-096",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSBinaryTable.swift",
+   "title": "TFORM parser silently falls back to repeat count 1 on overflow or non-ASCII digits",
+   "status": "fixed",
+   "note": "TFORM repeat is ASCII digits only; an overflowing one fails the table.",
+   "tests": [
+    "FITSMalformedTableTests.testImpossibleShapesAreNoTable"
+   ]
+  },
+  {
+   "id": "NR-P1-097",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSContent.swift",
+   "title": "FITSContent.of(source:) swallows all I/O, network, auth, and cancellation errors as .nothing",
+   "status": "by-design",
+   "note": "FITSContent.of(source:) documents \"Nothing when its headers cannot be read\" (FITSContent.swift) and PlaneSpectra.find \"nil when it cannot be read\"; a throwing variant would need its callers to surface errors."
+  },
+  {
+   "id": "NR-P1-098",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDecompressor.swift",
+   "title": "FITSDecompressor assumes 32-bit P descriptor at column 0 and ignores THEAP and 64-bit Q descriptors",
+   "status": "fixed",
+   "note": "TileCompression.Layout finds the COMPRESSED_DATA column (P or Q) and THEAP; both are honoured. UNCOMPRESSED/GZIP fallback columns still fail as before (underrun error).",
+   "tests": [
+    "FITSMalformedCompressionTests.testSixtyFourBitDescriptorsAGapAndALeadingColumnAreRead"
+   ]
+  },
+  {
+   "id": "NR-P1-099",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDecompressor.swift",
+   "title": "RiceDecoder.decode mishandles fs > fsMax for 32-bit pixels and silently truncates overflowing quotients",
+   "status": "fixed",
+   "note": "fs above fsMax and a quotient wider than the pixel now throw; fs == fsMax stays the raw block as before.",
+   "tests": [
+    "FITSMalformedCompressionTests.testCorruptRiceBlocksThrow"
+   ]
+  },
+  {
+   "id": "NR-P1-100",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDisplayRaster.swift",
+   "title": "FITSDisplayRaster can exceed maxPixels on extreme aspect ratios and lacks limit/overflow guards",
+   "status": "fixed",
+   "note": "Non-positive limits give scale 1, width*height overflow-checked, thin images stay within maxPixels.",
+   "tests": [
+    "FITSHeaderValueTests.testAVeryThinImageStaysWithinTheLimit"
+   ]
+  },
+  {
+   "id": "NR-P1-101",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSFile.swift",
+   "title": "FITSHDUnit.isImage accepts non-IMAGE extensions and 3D+ HDUs with NAXIS3 <= 0",
+   "status": "fixed",
+   "note": "isImage needs no XTENSION or IMAGE/IUEIMAGE, and every axis > 0 (at most 999).",
+   "tests": [
+    "FITSHeaderValueTests.testWhatIsNotPixelsIsNoImage"
+   ]
+  },
+  {
+   "id": "NR-P1-102",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSHeader.swift",
+   "title": "FITSCard.text strips legitimate apostrophes, silently corrupting u'/g'/r'/i'/z' astronomical filter names",
+   "status": "fixed",
+   "note": "text strips only an opening quote and its partner, so g' keeps its prime.",
+   "tests": [
+    "FITSHeaderValueTests.testAPrimedFilterKeepsItsPrime"
+   ]
+  },
+  {
+   "id": "NR-P1-103",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSImageFacts.swift",
+   "title": "FITSImageFacts ignores primary-HDU header inheritance on multi-extension FITS files",
+   "status": "fixed",
+   "note": "Observation keywords fall back to the primary header unless INHERIT = F.",
+   "tests": [
+    "FITSImageFactsTests.testTheCentreIsTheMiddlePixelAndAnExtensionInheritsThePrimary"
+   ]
+  },
+  {
+   "id": "NR-P1-104",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSImageFacts.swift",
+   "title": "FITSImageFacts passes 1-based image center to 0-based WCS, shifting centreRA/centreDec by (+1, +1) pixels",
+   "status": "fixed",
+   "note": "Centre is now ((width-1)/2, (height-1)/2) in 0-based pixels.",
+   "tests": [
+    "FITSImageFactsTests.testTheCentreIsTheMiddlePixelAndAnExtensionInheritsThePrimary"
+   ]
+  },
+  {
+   "id": "NR-P1-228",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDecompressor.swift",
+   "title": "FITSDecompressor.decompress holds 3 full-image buffers (12 bytes/px) simultaneously",
+   "status": "fixed",
+   "note": "Tiles are converted to Float as decoded and BSCALE/BZERO applied in place: one 4-byte buffer.",
+   "tests": [
+    "RiceFixtureTests.testPixelsAreThePlainFilesValues"
+   ]
+  },
+  {
+   "id": "NR-P1-229",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDisplayRaster.swift",
+   "title": "FITSDisplayRaster.picture allocates >1 GB of per-row scratch arrays inside concurrentPerform",
+   "status": "fixed",
+   "note": "Rows are done in 4-per-core bands, each with one sums/counts buffer.",
+   "tests": [
+    "FITSDisplayLimitsTests"
+   ]
+  },
+  {
+   "id": "NR-P1-243",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDecompressor.swift",
+   "title": "Decompression bomb: maxTileBytes caps compressed nelem instead of decompressed tile size",
+   "status": "fixed",
+   "note": "Each tile to be decoded is held to FITSMemoryBudget (not the 64 MB figure, which would refuse valid whole-image tiles over 16 Mpx); the maxTileBytes doc now says it caps compressed bytes.",
+   "tests": [
+    "FITSMalformedCompressionTests.testImpossibleTablesThrow"
+   ]
+  },
+  {
+   "id": "NR-P1-257",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SkyRegion.swift",
+   "title": "SkyRegion mutable properties and Codable decoding bypass RA normalization and skyWise winding",
+   "status": "fixed",
+   "note": "sodaValue normalises RA and winds polygons itself; factory-made regions give the same string as before.",
+   "tests": [
+    "CutoutMalformedTests.testARegionNotMadeByAFactoryIsSentTurnedAndWound"
+   ]
+  },
+  {
+   "id": "NR-P1-258",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSContent.swift",
+   "title": "FITSContent.of(_:) image predicate disagrees with FITSHDUnit.isImage on 1-pixel axes",
+   "status": "by-design",
+   "note": "Routing wants a picture of two axes longer than one (FITSContent.image doc; QA N1 blank 38946x1 picture, FITSFile.isTable comment); isImage answers the other question, whether there are pixels."
+  },
+  {
+   "id": "NR-P1-298",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutRules.swift",
+   "title": "SodaRequest.url maps malformed accessURL to .nothingToCut, ignores fragments, and skips HTTPS check",
+   "status": "fixed",
+   "note": "URL built with URLComponents: fragment dropped, https and host required, new failure badServiceURL (CutoutService says so); CharacterSet hoisted.",
+   "tests": [
+    "CutoutMalformedTests.testTheRequestSurvivesAFragmentAndRefusesAnotherScheme"
+   ]
+  },
+  {
+   "id": "NR-P1-299",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SkyGeometry.swift",
+   "title": "SkyGeometry.normaliseRA returns 360.0 for tiny negative inputs and preserves -0.0",
+   "status": "fixed",
+   "note": "normaliseRA never returns 360 or -0.",
+   "tests": [
+    "CutoutMalformedTests.testPolesAndTheTurnOfRA"
+   ]
+  },
+  {
+   "id": "NR-P1-300",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SodaDescriptorParser.swift",
+   "title": "Non-exhaustive catch in SodaDescriptorParser.parse risks silently swallowing future XML errors",
+   "status": "fixed",
+   "note": "Exhaustive switch on XMLTreeElement.Failure."
+  },
+  {
+   "id": "NR-P1-301",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSChecksum.swift",
+   "title": "FITSChecksum.sum silently ignores trailing 1-3 bytes on non-4-byte-aligned input",
+   "status": "fixed",
+   "note": "A trailing 1-3 bytes are zero-padded into the sum.",
+   "tests": [
+    "FITSHeaderValueTests.testAShortLastWordIsSummedFilledWithZeros"
+   ]
+  },
+  {
+   "id": "NR-P1-302",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSHDUnit+Sky.swift",
+   "title": "FITSHDUnit.skyCorners returns degenerate 4-point polygon on dataless HDUs with WCS cards",
+   "status": "fixed",
+   "note": "skyCorners is empty when NAXIS1 or NAXIS2 is 0."
+  },
+  {
+   "id": "NR-P1-303",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSHeader.swift",
+   "title": "FITSHeader typed accessors mishandle lowercase 'd' exponents, bool fallback, and malformed cards",
+   "status": "fixed",
+   "note": "Lower-case d exponents, bool returns the fallback for neither T nor F, intIfPresent added (no doubleIfPresent: nothing needs it).",
+   "tests": [
+    "FITSHeaderValueTests.testNumbersAndBooleans"
+   ]
+  },
+  {
+   "id": "NR-P1-346",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDisplayRaster.swift",
+   "title": "Blocking DispatchQueue.concurrentPerform in FITSDisplayRaster risks Swift Concurrency pool starvation",
+   "status": "already-ok",
+   "note": "concurrentPerform runs on the calling thread plus at most core-count workers and waits on no pool work, so it cannot starve the cooperative pool; fan-out is now coarse (NR-P1-229)."
+  },
+  {
+   "id": "NR-P1-359",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSImageFacts.swift",
+   "title": "FITSImageFacts duplicates haversine separation, measures X-only pixel scale, and has stale observed doc",
+   "status": "fixed",
+   "note": "separation() removed, pixelScale is wcs.pixelScaleArcsec, observed doc corrected."
+  },
+  {
+   "id": "NR-P1-374",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutSpec.swift",
+   "title": "CutoutSpec.date(mjd:) allocates a new DateFormatter on every call",
+   "status": "fixed",
+   "note": "date(mjd:) uses Date.ISO8601FormatStyle (UTC, Gregorian), no formatter per call."
+  },
+  {
+   "id": "NR-P1-375",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/FITSCutter.swift",
+   "title": "Duplicate wavelength computation in sameGrid and 3-4× pixel buffer copies in FITSCutter.cut/block",
+   "status": "fixed",
+   "note": "sameGrid computes wavelengths once; blocks are appended into the output without copying the pixels again."
+  },
+  {
+   "id": "NR-P1-398",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSDecompressor.swift",
+   "title": "Dead production helpers in RiceDecoder and BitReader (plus Int32.max overflow in unfold)",
+   "status": "fixed",
+   "note": "unfold is now the generic one decode uses (no Int32.max trap); readBit/readByte moved into the test file; readBits guards 0...32. Existing assertions unchanged.",
+   "tests": [
+    "FITSMalformedCompressionTests.testCorruptRiceBlocksThrow"
+   ]
+  },
+  {
+   "id": "NR-P1-406",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutSpec.swift",
+   "title": "CutoutSpec.artifactFileName allows '.'/'..' path traversal components and returns scheme on 'cadc:'",
+   "status": "fixed",
+   "note": "artifactFileName returns \"\" for a bare scheme, \".\" and \"..\", drops control characters; fileName strips .fit/.fts and leading dots.",
+   "tests": [
+    "CutoutMalformedTests.testNamesAndKeys"
+   ]
+  },
+  {
+   "id": "NR-P1-415",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/CutoutSpec.swift",
+   "title": "CutoutSpec.identity does not canonicalize order or duplicates in pol and extensions",
+   "status": "fixed",
+   "note": "identity sorts and dedupes pol and extensions; already-sorted lists keep their key. The key only names new files.",
+   "tests": [
+    "CutoutMalformedTests.testNamesAndKeys"
+   ]
+  },
+  {
+   "id": "NR-P1-421",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/SkyRegion.swift",
+   "title": "Duplicated decimal trimming in SkyRegion.angle and SkyRegion.join (and negative-angle threshold bug)",
+   "status": "fixed",
+   "note": "One decimal helper (no -0); angle() picks the unit by abs().",
+   "tests": [
+    "CutoutMalformedTests.testPolesAndTheTurnOfRA"
+   ]
+  },
+  {
+   "id": "NR-P1-422",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSFile.swift",
+   "title": "WorldPosition duplicates SkyPoint within VerbinalKit",
+   "status": "fixed",
+   "note": "WorldPosition is a typealias of SkyPoint."
+  },
+  {
+   "id": "NR-P1-428",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSChecksum.swift",
+   "title": "FITSChecksum.encode allocates a Set<Int> on every call",
+   "status": "fixed",
+   "note": "Range test instead of a Set."
+  },
+  {
+   "id": "NR-P1-445",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cutouts/FITSCutter.swift",
+   "title": "Stale noImage error message, trivial isCompressed wrapper, and unused throws on block()",
+   "status": "fixed",
+   "note": "isCompressed wrapper and throws on block() removed; noImage message says what can be cut."
+  }
+ ]
+}

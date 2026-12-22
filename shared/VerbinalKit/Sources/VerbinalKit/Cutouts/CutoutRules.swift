@@ -14,6 +14,8 @@ public enum CutoutIssue: Equatable, Hashable, Sendable {
     case outsideFootprint
     case partlyOutsideFootprint
     case noBand, bandOrder, bandOutside, bandPartial
+    /// A band or time limit that is NaN or infinite; an open end is left out.
+    case limitNotANumber
     case noTime, timeOrder, timeOutside, timePartial
     case noPol
     case polUnknown(String, available: [String])
@@ -46,6 +48,7 @@ public enum CutoutIssue: Equatable, Hashable, Sendable {
         case .noRegionShape: return "This file cannot be cut to that shape."
         case .outsideFootprint: return "That region is outside this file's footprint."
         case .partlyOutsideFootprint: return "Part of that region is outside the footprint; the cutout will be trimmed to it."
+        case .limitNotANumber: return "The band and time limits have to be numbers."
         case .noBand: return "This file cannot be cut by wavelength."
         case .bandOrder: return "The shortest wavelength has to be below the longest."
         case .bandOutside: return "That wavelength range is outside this file's."
@@ -98,7 +101,13 @@ public enum CutoutRules {
             checkInterval(file.supports("TIME"), spec.timeMin, spec.timeMax, file.timeMin, file.timeMax,
                           (.noTime, .timeOrder, .timeOutside, .timePartial), &errors, &warnings)
         }
-        if !spec.extensions.isEmpty && file.images.isEmpty { errors.append(.noImageChoice) }
+        if !spec.extensions.isEmpty {
+            if file.images.isEmpty {
+                errors.append(.noImageChoice)
+            } else if let unknown = spec.extensions.first(where: { !file.images.contains($0) }) {
+                errors.append(.unknownImage(unknown, available: file.images))
+            }
+        }
         if !spec.companions.isEmpty {
             if file.companions.isEmpty {
                 errors.append(.noCompanions)
@@ -138,6 +147,7 @@ public enum CutoutRules {
                                       _ issues: (none: CutoutIssue, order: CutoutIssue, outside: CutoutIssue, partial: CutoutIssue),
                                       _ errors: inout [CutoutIssue], _ warnings: inout [CutoutIssue]) {
         guard supported else { errors.append(issues.none); return }
+        guard [min, max].allSatisfy({ $0?.isFinite ?? true }) else { errors.append(.limitNotANumber); return }
         if let a = min, let b = max, a >= b { errors.append(issues.order); return }
         let lo = min ?? fileMin ?? -.infinity, hi = max ?? fileMax ?? .infinity
         let fLo = fileMin ?? -.infinity, fHi = fileMax ?? .infinity
@@ -151,6 +161,8 @@ public enum SodaRequest {
     public enum Failure: Error, Equatable {
         /// The cutout was refused by the rules: a URL for it would be a bug.
         case refused(CutoutIssue)
+        /// The service's address is no https URL.
+        case badServiceURL
     }
 
     /// SODA's sync endpoint with the file's ID and one value for each
@@ -163,15 +175,18 @@ public enum SodaRequest {
         if spec.bandMin != nil || spec.bandMax != nil { query.append(("BAND", range(spec.bandMin, spec.bandMax))) }
         if spec.timeMin != nil || spec.timeMax != nil { query.append(("TIME", range(spec.timeMin, spec.timeMax))) }
         query += spec.pol.map { ("POL", $0) }
-        // Everything but RFC 3986's unreserved characters is escaped, as Windows does.
-        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         let encoded = query.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.1)" }
-        let separator = file.accessURL.contains("?") ? "&" : "?"
-        guard let url = URL(string: file.accessURL + separator + encoded.joined(separator: "&")) else {
-            throw .refused(.nothingToCut)
-        }
+        guard var components = URLComponents(string: file.accessURL), components.scheme?.lowercased() == "https",
+              components.host?.isEmpty == false else { throw .badServiceURL }
+        components.fragment = nil   // it is never sent, and the query must not end up in it
+        components.percentEncodedQuery = ([components.percentEncodedQuery ?? ""] + encoded)
+            .filter { !$0.isEmpty }.joined(separator: "&")
+        guard let url = components.url else { throw .badServiceURL }
         return url
     }
+
+    /// Everything but RFC 3986's unreserved characters is escaped, as Windows does.
+    private static let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
     /// About how large the cutout will be: the whole file in proportion to
     /// the share of its footprint the cut covers, and of its band the band
@@ -246,8 +261,12 @@ public enum CutoutPrefill {
         var region: SkyRegion?
         if spatial, file.supportsSky, let footprint = file.footprint,
            let ra = hints?.ra, let dec = hints?.dec, let r = hints?.radius, r > 0,
-           SkyGeometry.overlap(SkyRegion.circle(ra: ra, dec: dec, radius: r).outline(), footprint.outline()) != .outside {
-            region = circle(file, ra, dec, max(r, minimumRadius))
+           ra.isFinite, (-90...90).contains(dec) {
+            // What is tried against the file is what will be asked for.
+            let radius = min(max(r, minimumRadius), largestRadius(file))
+            if SkyGeometry.overlap(SkyRegion.circle(ra: ra, dec: dec, radius: radius).outline(), footprint.outline()) != .outside {
+                region = circle(file, ra, dec, radius)
+            }
         }
         let band = spectral ? suggestBand(file, hints) : (nil, nil)
         let spec = CutoutSpec(artifactID: file.artifactID, region: region, bandMin: band.0, bandMax: band.1)
@@ -257,7 +276,7 @@ public enum CutoutPrefill {
     private static func suggestRegion(_ file: CutoutFile, _ hints: CutoutHints?) -> SkyRegion? {
         guard file.supportsSky, let footprint = file.footprint else { return nil }
         let reach = file.boundingCircle?.radius ?? footprint.reach
-        let largest = max(minimumRadius, reach)
+        let largest = min(max(minimumRadius, reach), largestRadius(file))
         func clamp(_ r: Double) -> Double { min(max(r, minimumRadius), largest) }
         if let ra = hints?.ra, let dec = hints?.dec, SkyGeometry.contains(footprint.outline(), SkyPoint(ra: ra, dec: dec)) {
             let given = hints?.radius ?? 0
@@ -267,6 +286,12 @@ public enum CutoutPrefill {
         return circle(file, centre.ra, centre.dec, clamp(reach / 4))
     }
 
+    /// The widest radius that still makes a region the rules accept: a box
+    /// is twice as wide as the circle it stands for.
+    private static func largestRadius(_ file: CutoutFile) -> Double {
+        file.supports("CIRCLE") ? SkyRegion.maxSize : SkyRegion.maxSize / 2
+    }
+
     /// A circle when the file takes one; otherwise the box around it.
     private static func circle(_ file: CutoutFile, _ ra: Double, _ dec: Double, _ radius: Double) -> SkyRegion {
         file.supports("CIRCLE") ? .circle(ra: ra, dec: dec, radius: radius) : .box(ra: ra, dec: dec, width: 2 * radius, height: 2 * radius)
@@ -274,10 +299,13 @@ public enum CutoutPrefill {
 
     /// The search's band, kept to the file's own range.
     private static func suggestBand(_ file: CutoutFile, _ hints: CutoutHints?) -> (Double?, Double?) {
-        guard file.supports("BAND"), let hints, hints.bandMin != nil || hints.bandMax != nil else { return (nil, nil) }
-        let lo = hints.bandMin.map { a in file.bandMin.map { max(a, $0) } ?? a }
-        let hi = hints.bandMax.map { b in file.bandMax.map { min(b, $0) } ?? b }
-        if let lo, let hi, lo >= hi { return (nil, nil) }
+        let asked = (min: hints?.bandMin.flatMap { $0.isFinite ? $0 : nil },
+                     max: hints?.bandMax.flatMap { $0.isFinite ? $0 : nil })
+        guard file.supports("BAND"), asked.min != nil || asked.max != nil else { return (nil, nil) }
+        let lo = asked.min.map { a in file.bandMin.map { max(a, $0) } ?? a }
+        let hi = asked.max.map { b in file.bandMax.map { min(b, $0) } ?? b }
+        // An open end is the file's own, so one asked end can miss it too.
+        if let from = lo ?? file.bandMin, let to = hi ?? file.bandMax, from >= to { return (nil, nil) }
         return (lo, hi)
     }
 }

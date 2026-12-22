@@ -75,7 +75,7 @@ final class FITSCutterTests: XCTestCase {
     // MARK: - Checksums
 
     func testAWrittenHDUSumsToMinusZero() throws {
-        let block = try FITSCutter.block(cards: [card("SIMPLE", "T"), card("BITPIX", "8"), card("NAXIS", "1"), card("NAXIS1", "5")],
+        let block = FITSCutter.block(cards: [card("SIMPLE", "T"), card("BITPIX", "8"), card("NAXIS", "1"), card("NAXIS1", "5")],
                                          data: Data([1, 2, 3, 4, 5]))
         XCTAssertEqual(FITSChecksum.sum(block), 0xFFFF_FFFF)
         XCTAssertTrue(String(decoding: block, as: UTF8.self).contains("DATASUM = '"))

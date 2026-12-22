@@ -42,19 +42,22 @@ public struct FITSBinaryTable: Sendable, Equatable {
     /// The layout a BINTABLE header gives; nil for any other HDU, or one
     /// whose columns do not fit its rows.
     public init?(header: FITSHeader) {
-        guard header.string("XTENSION")?.hasPrefix("BINTABLE") == true else { return nil }
+        guard header.string("XTENSION")?.hasPrefix("BINTABLE") == true,
+              header.naxis1 >= 0, header.naxis2 >= 0 else { return nil }
         let fields = header.int("TFIELDS")
         var columns: [Column] = []
         var offset = 0
         for index in stride(from: 1, through: fields, by: 1) {
             guard let (count, type) = Self.parse(tform: header.string("TFORM\(index)") ?? "") else { return nil }
             let unit = header.string("TUNIT\(index)").flatMap { $0.isEmpty ? nil : $0 }
-            let null = header.contains("TNULL\(index)") ? Int64(header.int("TNULL\(index)")) : nil
+            let null = header.intIfPresent("TNULL\(index)").map(Int64.init)
             columns.append(Column(name: header.string("TTYPE\(index)") ?? "COL\(index)", unit: unit, type: type,
                                   count: count, offset: offset,
                                   scale: header.double("TSCAL\(index)", fallback: 1),
                                   zero: header.double("TZERO\(index)", fallback: 0), null: null))
-            offset += Self.width(type: type, count: count)
+            let (end, overflow) = offset.addingReportingOverflow(Self.width(type: type, count: count))
+            guard !overflow else { return nil }
+            offset = end
         }
         guard offset <= header.naxis1 else { return nil }
         self.columns = columns
@@ -71,7 +74,8 @@ public struct FITSBinaryTable: Sendable, Equatable {
     /// integer column's TNULL as NaN; nil for a column that holds no numbers.
     /// `data` starts at the table's first row.
     public func values(of column: Column, in data: Data) -> [[Double]]? {
-        guard column.isNumeric, data.count >= rows * rowBytes else { return nil }
+        let (bytes, overflow) = rows.multipliedReportingOverflow(by: rowBytes)
+        guard column.isNumeric, fits(column), !overflow, data.count >= bytes else { return nil }
         return data.withUnsafeBytes { raw in
             (0..<rows).map { row in Self.values(of: column, in: raw, at: row * rowBytes) }
         }
@@ -79,8 +83,13 @@ public struct FITSBinaryTable: Sendable, Equatable {
 
     /// One row's values of a numeric column; `row` is that row's bytes.
     public func values(of column: Column, inRow row: Data) -> [Double]? {
-        guard column.isNumeric, row.count >= column.offset + column.width else { return nil }
+        guard column.isNumeric, fits(column), row.count >= column.offset + column.width else { return nil }
         return row.withUnsafeBytes { Self.values(of: column, in: $0, at: 0) }
+    }
+
+    /// A column of another, wider table would be read past the row.
+    private func fits(_ column: Column) -> Bool {
+        column.offset >= 0 && column.width <= rowBytes - column.offset
     }
 
     private static func values(of column: Column, in raw: UnsafeRawBufferPointer, at rowStart: Int) -> [Double] {
@@ -96,22 +105,27 @@ public struct FITSBinaryTable: Sendable, Equatable {
     /// A TFORM such as `1024E`, `D` or `1PE(1024)`: how many, and of what.
     static func parse(tform: String) -> (count: Int, type: Character)? {
         let text = tform.trimmingCharacters(in: .whitespaces)
-        let digits = text.prefix { $0.isNumber }
-        guard let type = text.dropFirst(digits.count).first, "LXBIJKAEDCMPQ".contains(type) else { return nil }
-        return (digits.isEmpty ? 1 : Int(digits) ?? 1, type)
+        let digits = text.prefix { $0.isASCII && $0.isNumber }
+        guard let type = text.dropFirst(digits.count).first, "LXBIJKAEDCMPQ".contains(type),
+              let count = digits.isEmpty ? 1 : Int(digits) else { return nil }
+        return (count, type)
     }
 
-    /// Bytes `count` values of `type` take: bits packed for X, a descriptor for P and Q.
+    /// Bytes `count` values of `type` take: bits packed for X, a descriptor
+    /// for P and Q; `Int.max` for more than can be counted.
     static func width(type: Character, count: Int) -> Int {
+        let size: Int
         switch type {
-        case "X": return (count + 7) / 8
-        case "L", "B", "A": return count
-        case "I": return 2 * count
-        case "J", "E": return 4 * count
-        case "K", "D", "C", "P": return 8 * count
-        case "M", "Q": return 16 * count
+        case "X": return count / 8 + (count % 8 == 0 ? 0 : 1)
+        case "L", "B", "A": size = 1
+        case "I": size = 2
+        case "J", "E": size = 4
+        case "K", "D", "C", "P": size = 8
+        case "M", "Q": size = 16
         default: return 0
         }
+        let (bytes, overflow) = count.multipliedReportingOverflow(by: size)
+        return overflow ? Int.max : bytes
     }
 
     private static func number(_ raw: UnsafeRawBufferPointer, at offset: Int, type: Character, null: Int64?) -> (Double, Bool) {

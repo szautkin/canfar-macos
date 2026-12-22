@@ -37,6 +37,20 @@ final class FITSImageFactsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(facts.pixelScale), 0.36, accuracy: 1e-3, "0.0001° a pixel")
     }
 
+    func testTheCentreIsTheMiddlePixelAndAnExtensionInheritsThePrimary() throws {
+        let primary = FITSBytes.hdu([FITSBytes.card("SIMPLE", "T"), FITSBytes.card("BITPIX", "8"), FITSBytes.card("NAXIS", "0"),
+                                     FITSBytes.card("OBJECT", "'M31'"), FITSBytes.card("FILTER", "'g'''")])
+        let extensionCards = [FITSBytes.card("XTENSION", "'IMAGE   '"), FITSBytes.card("BITPIX", "-32"),
+                              FITSBytes.card("NAXIS", "2"), FITSBytes.card("NAXIS1", "5"), FITSBytes.card("NAXIS2", "4")] + wcs
+        let data = primary + FITSBytes.hdu(extensionCards, data: FITSBytes.float32(Array(repeating: 1, count: 20)))
+        let facts = try XCTUnwrap(FITSImageFacts(try FITSParser.parse(from: data)))
+        XCTAssertEqual(facts.object, "M31")
+        XCTAssertEqual(facts.filter, "g'")
+        // CRPIX (3, 2.5) is the middle of 5 × 4 pixels.
+        XCTAssertEqual(try XCTUnwrap(facts.centreRA), 10.0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(facts.centreDec), 40.0, accuracy: 1e-9)
+    }
+
     func testAFileWithNoImageHasNoFacts() throws {
         let spectrum = FITSBytes.image([], rows: [[1, 2, 3, 4]])
         XCTAssertNil(FITSImageFacts(try FITSParser.parse(from: spectrum)), "one axis is a spectrum, not an image")

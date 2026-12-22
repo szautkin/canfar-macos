@@ -45,6 +45,22 @@ final class RiceUnfoldTests: XCTestCase {
 
 // MARK: - BitReader Tests
 
+/// One bit, and a byte padded with zeros when the stream ends inside it —
+/// the reader itself only reads runs of bits.
+private extension BitReader {
+    mutating func readBit() -> UInt8? { readBits(1).map(UInt8.init) }
+
+    mutating func readByte() -> UInt8? {
+        var value: UInt8 = 0
+        var taken = 0
+        while taken < 8, let bit = readBit() {
+            value |= bit << (7 - taken)
+            taken += 1
+        }
+        return taken > 0 ? value : nil
+    }
+}
+
 final class BitReaderTests: XCTestCase {
 
     func testReadByte() {

@@ -122,8 +122,10 @@ actor CutoutService {
         do {
             url = try SodaRequest.url(source.descriptor, spec)
         } catch {
-            guard case .refused(let issue) = error else { throw CutoutFailure.refused("the cutout was refused") }
-            throw CutoutFailure.refused(issue.message)
+            switch error {
+            case .refused(let issue): throw CutoutFailure.refused(issue.message)
+            case .badServiceURL: throw CutoutFailure.noService("the SODA service's address is not a valid https URL")
+            }
         }
         Self.logger.info("SODA cutout of \(spec.artifactID, privacy: .public): \(spec.summary, privacy: .public)")
         return try await downloads.downloadToTemp(url: url, suggestedFilename: spec.fileName, publisherID: publisherID).tempURL

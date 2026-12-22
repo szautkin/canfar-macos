@@ -15,6 +15,9 @@ public enum FITSLimits {
     /// Maximum pixels in one plane of a memory-mapped cube (500 Mpx). A 2-D
     /// image is limited by the memory free instead (`FITSMemoryBudget`).
     public static let maxPixels: Int = 500_000_000
-    /// Maximum decompressed tile size in bytes (64 MB per tile).
+    /// Maximum compressed bytes of one tile (64 MB); what it decodes to is
+    /// held to the memory free, as an image is.
     public static let maxTileBytes: Int = 64 * 1024 * 1024
+    /// Most channels of a cube whose wavelengths are listed one by one.
+    public static let maxChannels: Int = 1 << 22
 }

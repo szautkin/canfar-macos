@@ -25,12 +25,18 @@ public struct PixelBox: Equatable, Hashable, Sendable {
     /// pixel box around the region, as SODA returns (a circle comes back as
     /// its square). Nil when the region misses the image.
     public static func around(_ region: SkyRegion, wcs: FITSWCSTransform, width: Int, height: Int) -> PixelBox? {
+        // Near a projection's horizon a point can come out at infinity, or past
+        // what an Int holds: left out, and clamped before the conversion.
         let points = (region.outline() + [region.centre]).compactMap { wcs.worldToPixel(ra: $0.ra, dec: $0.dec) }
+            .filter { $0.x.isFinite && $0.y.isFinite }
         guard !points.isEmpty, let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
               let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { return nil }
         // Pixel i covers i − ½ … i + ½.
-        let x0 = max(0, Int((minX + 0.5).rounded(.down))), x1 = min(width, Int((maxX + 0.5).rounded(.down)) + 1)
-        let y0 = max(0, Int((minY + 0.5).rounded(.down))), y1 = min(height, Int((maxY + 0.5).rounded(.down)) + 1)
+        func edge(_ value: Double, _ extra: Double, _ size: Int) -> Int {
+            Int(min(max((value + 0.5).rounded(.down) + extra, 0), Double(size)))
+        }
+        let x0 = edge(minX, 0, width), x1 = edge(maxX, 1, width)
+        let y0 = edge(minY, 0, height), y1 = edge(maxY, 1, height)
         guard x0 < x1, y0 < y1 else { return nil }
         return PixelBox(x0: x0, y0: y0, x1: x1, y1: y1)
     }
@@ -67,7 +73,7 @@ public enum FITSCutter {
         /// English, for agents and logs.
         public var message: String {
             switch self {
-            case .noImage: return "the file has no uncompressed 2-D image with sky coordinates to cut"
+            case .noImage: return "the file has no image to cut: a 2-D image or cube, or an integer RICE_1 fpack image, with standard (not guessed) sky coordinates"
             case .offImage: return "the region falls on none of the file's images"
             case .unknownImage(let name, let available): return "the file has no image \(name); it has \(available.joined(separator: ", "))"
             case .noWavelengths: return "the cube's spectral axis gives no wavelengths to cut a band by"
@@ -78,24 +84,27 @@ public enum FITSCutter {
     }
 
     /// The images a local cut can take, with a WCS: 2-D images and cubes,
-    /// and fpack RICE_1 integer images (decoded a tile at a time).
+    /// and fpack RICE_1 integer images (decoded a tile at a time). A WCS
+    /// guessed from RA and DEC cards is none: a cut has no CRPIX to move, and
+    /// would be read as looking where the whole image does.
     public static func images(of file: FITSFile) -> [FITSHDUnit] {
         file.hdus.filter { hdu in
-            guard hdu.isImage, hdu.wcs != nil else { return false }
-            guard isCompressed(hdu) else { return (2...3).contains(hdu.header.naxis) }
+            guard hdu.isImage, let wcs = hdu.wcs, !wcs.isApproximate else { return false }
+            guard hdu.isCompressed else { return (2...3).contains(hdu.header.naxis) }
             return hdu.header.naxis == 2 && hdu.compression?.algorithm == "RICE_1"
                 && [8, 16, 32].contains(hdu.header.bitpix)
         }
     }
 
-    static func isCompressed(_ hdu: FITSHDUnit) -> Bool { hdu.isCompressed }
-
     /// Each channel's wavelength in metres, for a cube whose axis gives them.
     public static func wavelengths(of hdu: FITSHDUnit) -> [Double]? {
-        guard hdu.header.naxis == 3 else { return nil }
+        let depth = hdu.header.int("NAXIS3")
+        guard hdu.header.naxis == 3, depth > 0, depth <= FITSLimits.maxChannels else { return nil }
         let axis = SpectralWCS.fromHeader(hdu.header)
-        let values = (0..<hdu.header.int("NAXIS3")).compactMap { axis.wavelengthMetres(atChannel: $0) }
-        return values.count == hdu.header.int("NAXIS3") && !values.isEmpty ? values : nil
+        // A -TAB axis keeps its wavelengths in a table: CRVAL and CDELT only index it.
+        guard !axis.ctype.uppercased().hasSuffix("-TAB") else { return nil }
+        let values = (0..<depth).compactMap { axis.wavelengthMetres(atChannel: $0) }
+        return values.count == depth ? values : nil
     }
 
     /// The channels of a cube whose wavelengths are in `band` (metres; nil at an open end).
@@ -126,7 +135,8 @@ public enum FITSCutter {
         if named.isEmpty {
             chosen = candidates
         } else {
-            chosen = try named.map { wanted throws(Failure) -> FITSHDUnit in
+            var seen: Set<String> = []
+            chosen = try named.filter { seen.insert($0).inserted }.map { wanted throws(Failure) -> FITSHDUnit in
                 guard let hdu = candidates.first(where: { name(of: $0) == wanted }) else {
                     throw .unknownImage(wanted, available: candidates.map(name(of:)))
                 }
@@ -151,16 +161,16 @@ public enum FITSCutter {
         let onlyPrimary = parts.count == 1 && primaryIsCut
         if !primaryIsCut {
             guard let primary = file.hdus.first else { throw .unreadable("no primary header") }
-            out += try block(cards: dataless(cards(of: primary, in: data)), data: Data())
+            appendBlock(cards: dataless(try cards(of: primary, in: data)), data: Data(), to: &out)
         }
         for part in parts.sorted(by: { $0.index < $1.index }) {
             guard let hdu = file.hdus.first(where: { $0.id == part.index }) else { throw .unreadable("no HDU \(part.index)") }
-            let written = isCompressed(hdu) ? uncompressedCards(try cards(of: hdu, in: data), hdu: hdu) : try cards(of: hdu, in: data)
+            let written = hdu.isCompressed ? uncompressedCards(try cards(of: hdu, in: data), hdu: hdu) : try cards(of: hdu, in: data)
             var header = rewrite(written, hdu: hdu, box: part.box, channels: part.channels, history: history)
             if hdu.id == 0 && !onlyPrimary {
                 header = setting("EXTEND", to: "T", in: header, after: hdu.header.naxis == 3 ? "NAXIS3" : "NAXIS2")
             }
-            out += try block(cards: header, data: pixels(of: hdu, box: part.box, channels: part.channels, in: data))
+            appendBlock(cards: header, data: try pixels(of: hdu, box: part.box, channels: part.channels, in: data), to: &out)
         }
         return out
     }
@@ -189,9 +199,9 @@ public enum FITSCutter {
             }
         }
         guard a.header.naxis == 3 else { return true }
-        guard let la = wavelengths(of: a), let lb = wavelengths(of: b), let firstA = la.first, let lastA = la.last,
-              let firstB = lb.first, let lastB = lb.last else {
-            return wavelengths(of: a) == nil && wavelengths(of: b) == nil
+        let la = wavelengths(of: a), lb = wavelengths(of: b)
+        guard let la, let lb, let firstA = la.first, let lastA = la.last, let firstB = lb.first, let lastB = lb.last else {
+            return la == nil && lb == nil
         }
         let channel = abs(lastA - firstA) / Double(max(la.count - 1, 1))
         return abs(firstA - firstB) <= sameGridTolerance * channel && abs(lastA - lastB) <= sameGridTolerance * channel
@@ -246,12 +256,25 @@ public enum FITSCutter {
         var cards: [String] = []
         var at = hdu.headerOffset
         while at + 80 <= hdu.dataOffset {
-            let card = String(decoding: data[at..<(at + 80)], as: UTF8.self)
+            // A byte that is not FITS's printable ASCII keeps its place as one that is.
+            let card = String(decoding: data[at..<(at + 80)].map { printable(UInt32($0)) }, as: UTF8.self)
             if card.hasPrefix("END") && card.dropFirst(3).allSatisfy({ $0 == " " }) { return cards }
             cards.append(card)
             at += 80
         }
         throw .unreadable("the header has no END")
+    }
+
+    /// A card is 80 bytes, so each character has to be one: space for a
+    /// control, `?` for anything past ASCII.
+    private static func printable(_ scalar: UInt32) -> UInt8 {
+        scalar < 0x20 ? 0x20 : scalar < 0x7F ? UInt8(scalar) : 0x3F
+    }
+
+    /// `text` as one card: printable ASCII, cut or filled to 80.
+    private static func fixed(_ text: String) -> String {
+        let bytes = text.unicodeScalars.prefix(80).map { printable($0.value) }
+        return String(decoding: bytes, as: UTF8.self).padding(toLength: 80, withPad: " ", startingAt: 0)
     }
 
     static func keyword(of card: String) -> String {
@@ -265,7 +288,7 @@ public enum FITSCutter {
         var text = key + "= " + (isString ? value.padding(toLength: max(20, value.count), withPad: " ", startingAt: 0)
                                           : String(repeating: " ", count: max(0, 20 - value.count)) + value)
         if !comment.isEmpty { text += " / " + comment }
-        return String(text.prefix(80)).padding(toLength: 80, withPad: " ", startingAt: 0)
+        return fixed(text)
     }
 
     static func number(_ value: Double) -> String {
@@ -301,7 +324,7 @@ public enum FITSCutter {
         // Every WCS's reference pixel, the primary and the alternates (CRPIX1A…).
         for card in cards {
             let key = keyword(of: card)
-            guard key.hasPrefix("CRPIX1") || key.hasPrefix("CRPIX2"), key.count <= 7 else { continue }
+            guard isReferencePixel(key, axis: 1) || isReferencePixel(key, axis: 2) else { continue }
             let shift = Double(key.hasPrefix("CRPIX1") ? box.x0 : box.y0)
             cards = setting(key, to: number(h.double(key) - shift), in: cards)
         }
@@ -313,7 +336,10 @@ public enum FITSCutter {
         var section = "[\(box.x0 + 1):\(box.x1),\(box.y0 + 1):\(box.y1)"
         if let channels {
             cards = setting("NAXIS3", to: "\(channels.count)", in: cards)
-            for card in cards where keyword(of: card).hasPrefix("CRPIX3") && keyword(of: card).count <= 7 {
+            if h.contains("LTV3") {
+                cards = setting("LTV3", to: number(h.double("LTV3") - Double(channels.lowerBound)), in: cards)
+            }
+            for card in cards where isReferencePixel(keyword(of: card), axis: 3) {
                 let key = keyword(of: card)
                 cards = setting(key, to: number(h.double(key) - Double(channels.lowerBound)), in: cards)
             }
@@ -321,8 +347,16 @@ public enum FITSCutter {
         } else if h.naxis == 3 {
             section += ",*"
         }
-        cards.append("HISTORY \(history) \(section)]".prefix(80).padding(toLength: 80, withPad: " ", startingAt: 0))
+        cards.append(fixed("HISTORY \(history) \(section)]"))
         return cards
+    }
+
+    /// `CRPIXn`, or an alternate's `CRPIXnA`…`Z` — not `CRPIX10`, another axis.
+    private static func isReferencePixel(_ key: String, axis: Int) -> Bool {
+        let name = "CRPIX\(axis)"
+        guard key.hasPrefix(name) else { return false }
+        let letter = key.dropFirst(name.count)
+        return letter.isEmpty || (letter.count == 1 && letter.allSatisfy { ("A"..."Z").contains($0) })
     }
 
     /// The image a tile-compressed table holds, as its own header: its
@@ -358,7 +392,7 @@ public enum FITSCutter {
     // MARK: - Pixels and blocks
 
     static func pixels(of hdu: FITSHDUnit, box: PixelBox, channels: Range<Int>? = nil, in data: Data) throws(Failure) -> Data {
-        if isCompressed(hdu) {
+        if hdu.isCompressed {
             // Only the tiles the box touches are decoded; the cut is written
             // plain, at the image's own width (its BITPIX is ZBITPIX).
             let values: [Int32]
@@ -376,14 +410,22 @@ public enum FITSCutter {
             }
             return out
         }
+        let width = hdu.header.naxis1, height = hdu.header.naxis2
         let bpp = abs(hdu.header.bitpix) / 8
-        let rowLength = hdu.header.naxis1 * bpp
-        let planeLength = rowLength * hdu.header.naxis2
         let depth = hdu.header.naxis == 3 ? hdu.header.int("NAXIS3") : 1
-        guard bpp > 0, hdu.dataOffset + planeLength * depth <= data.count else {
+        let planes = channels ?? 0..<depth
+        guard bpp > 0, depth > 0, planes.lowerBound >= 0, planes.upperBound <= depth,
+              box.x0 >= 0, box.y0 >= 0, box.x0 <= box.x1, box.y0 <= box.y1, box.x1 <= width, box.y1 <= height else {
+            throw .unreadable("the box is outside the image")
+        }
+        // What the header says the image holds has to be in the file.
+        let (rowLength, rowOverflow) = width.multipliedReportingOverflow(by: bpp)
+        let (planeLength, planeOverflow) = rowLength.multipliedReportingOverflow(by: height)
+        let (length, lengthOverflow) = planeLength.multipliedReportingOverflow(by: depth)
+        guard !rowOverflow, !planeOverflow, !lengthOverflow,
+              hdu.dataOffset >= 0, length <= data.count - hdu.dataOffset else {
             throw .unreadable("the image's data is shorter than its header says")
         }
-        let planes = channels ?? 0..<depth
         var out = Data(capacity: box.width * box.height * bpp * planes.count)
         for z in planes {
             for y in box.y0..<box.y1 {
@@ -395,26 +437,31 @@ public enum FITSCutter {
     }
 
     /// One HDU: header cards with CHECKSUM and DATASUM, END, padding, data.
-    static func block(cards: [String], data: Data) throws(Failure) -> Data {
-        var body = data
-        pad(&body, with: 0)
-        let dataSum = FITSChecksum.sum(body)
+    static func block(cards: [String], data: Data) -> Data {
+        var out = Data()
+        appendBlock(cards: cards, data: data, to: &out)
+        return out
+    }
+
+    /// `block` written at the end of `out`, the pixels copied once.
+    private static func appendBlock(cards: [String], data: Data, to out: inout Data) {
+        // The zeros that fill out the last block add nothing to the sum.
+        let dataSum = FITSChecksum.sum(data)
         var withSums = cards + [card("CHECKSUM", "'0000000000000000'", "HDU checksum"),
                                 card("DATASUM", "'\(dataSum)'", "data unit checksum")]
         let headerSum = FITSChecksum.sum(headerBytes(withSums))
         let checksum = FITSChecksum.encode(FITSChecksum.add(headerSum, dataSum))
         withSums[withSums.count - 2] = card("CHECKSUM", "'\(checksum)'", "HDU checksum")
-        return headerBytes(withSums) + body
+        out += headerBytes(withSums)
+        out += data
+        let remainder = data.count % 2880
+        if remainder != 0 { out.append(Data(repeating: 0, count: 2880 - remainder)) }
     }
 
     private static func headerBytes(_ cards: [String]) -> Data {
         var bytes = Data((cards + ["END".padding(toLength: 80, withPad: " ", startingAt: 0)]).joined().utf8)
-        pad(&bytes, with: 0x20)
+        let remainder = bytes.count % 2880
+        if remainder != 0 { bytes.append(Data(repeating: 0x20, count: 2880 - remainder)) }
         return bytes
-    }
-
-    private static func pad(_ data: inout Data, with byte: UInt8) {
-        let remainder = data.count % 2880
-        if remainder != 0 { data.append(Data(repeating: byte, count: 2880 - remainder)) }
     }
 }

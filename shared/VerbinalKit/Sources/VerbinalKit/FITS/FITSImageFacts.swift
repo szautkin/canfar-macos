@@ -17,7 +17,7 @@ public struct FITSImageFacts: Sendable, Equatable, Codable {
     public var height: Int
     public var object: String?
     public var filter: String?
-    /// DATE-OBS as written, else MJD-OBS.
+    /// DATE-OBS as written (or DATE_OBS, DATE-BEG); MJD-OBS is `mjd`.
     public var observed: String?
     public var mjd: Double?
     public var exposureSeconds: Double?
@@ -33,14 +33,25 @@ public struct FITSImageFacts: Sendable, Equatable, Codable {
     public init?(_ file: FITSFile) {
         guard let unit = file.hdus.first(where: \.isImage) else { return nil }
         let header = unit.header
+        // An extension inherits the primary header's account of the
+        // observation, unless it says INHERIT = F.
+        var headers = [header]
+        if unit.id != 0, header.bool("INHERIT", fallback: true), let primary = file.hdus.first {
+            headers.append(primary.header)
+        }
         func text(_ keys: String...) -> String? {
-            keys.lazy.compactMap { header.string($0)?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+            headers.lazy.flatMap { header in
+                keys.lazy.compactMap { header.string($0)?.trimmingCharacters(in: .whitespaces) }
+            }.first { !$0.isEmpty }
         }
         func number(_ keys: String...) -> Double? {
-            keys.lazy.compactMap { key in header.contains(key) ? header.double(key, fallback: .nan) : nil }.first { $0.isFinite }
+            headers.lazy.flatMap { header in
+                keys.lazy.compactMap { key in header.contains(key) ? header.double(key, fallback: .nan) : nil }
+            }.first { $0.isFinite }
         }
         hdu = unit.id
-        hduName = text("EXTNAME")
+        hduName = header.string("EXTNAME")?.trimmingCharacters(in: .whitespaces)
+        if hduName?.isEmpty == true { hduName = nil }
         width = header.naxis1
         height = header.naxis2
         object = text("OBJECT", "OBJNAME", "TARGNAME")
@@ -51,22 +62,14 @@ public struct FITSImageFacts: Sendable, Equatable, Codable {
         instrument = text("INSTRUME")
         telescope = text("TELESCOP")
         if let wcs = unit.wcs {
-            let centre = wcs.pixelToWorld(x: Double(width) / 2 + 0.5, y: Double(height) / 2 + 0.5)
+            // 0-based pixels: the middle of 0 ... width − 1.
+            let centre = wcs.pixelToWorld(x: Double(width - 1) / 2, y: Double(height - 1) / 2)
             if centre.ra.isFinite, centre.dec.isFinite {
                 centreRA = centre.ra
                 centreDec = centre.dec
             }
-            let step = wcs.pixelToWorld(x: Double(width) / 2 + 1.5, y: Double(height) / 2 + 0.5)
-            let degrees = Self.separation(centre.ra, centre.dec, step.ra, step.dec)
-            if degrees.isFinite, degrees > 0 { pixelScale = degrees * 3600 }
+            let scale = wcs.pixelScaleArcsec
+            if scale.isFinite, scale > 0 { pixelScale = scale }
         }
-    }
-
-    /// The angle between two sky positions, in degrees (haversine).
-    static func separation(_ ra1: Double, _ dec1: Double, _ ra2: Double, _ dec2: Double) -> Double {
-        let toRadians = Double.pi / 180
-        let dDec = (dec2 - dec1) * toRadians, dRA = (ra2 - ra1) * toRadians
-        let a = pow(sin(dDec / 2), 2) + cos(dec1 * toRadians) * cos(dec2 * toRadians) * pow(sin(dRA / 2), 2)
-        return 2 * asin(min(1, a.squareRoot())) / toRadians
     }
 }
