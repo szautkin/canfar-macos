@@ -180,4 +180,28 @@ final class AnswerWaitTests: XCTestCase {
         clock.now = clock.now.addingTimeInterval(LateAnswers.keep + 1)
         XCTAssertNil(late.answer(for: key))
     }
+
+    func testACancelledWaitEndsAtOnce() async {
+        let late = LateAnswers()
+        let key = LateAnswers.Key(tool: "t", arguments: Data("{}".utf8))
+        XCTAssertTrue(late.begin(key))
+        let waiting = Task { await late.wait(for: key, upTo: 3_600) }
+        waiting.cancel()
+        guard case .stillRunning = await waiting.value else { return XCTFail("cancelled, the call still running") }
+        late.end(key, result: .data(Data()), late: false)
+    }
+
+    /// The call may end between a repeat finding it under way and waiting for it.
+    func testAWaitForACallThatEndedKeepingNothingSaysSo() async {
+        let late = LateAnswers()
+        let key = LateAnswers.Key(tool: "t", arguments: Data("{}".utf8))
+        XCTAssertTrue(late.begin(key))
+        late.end(key, result: .failed(.backendError("no")), late: true)
+        guard case .notKept = await late.wait(for: key, upTo: 5) else { return XCTFail("it is asked anew") }
+    }
+
+    func testArgumentsLeftOutAreTheEmptyObject() {
+        XCTAssertEqual(LateAnswers.Key(tool: "t", arguments: Data("null".utf8)),
+                       LateAnswers.Key(tool: "t", arguments: Data("{}".utf8)))
+    }
 }

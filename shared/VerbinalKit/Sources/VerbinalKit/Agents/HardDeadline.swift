@@ -58,32 +58,40 @@ public func withHardDeadline<T: Sendable>(
 ) async -> T {
     let once = DeadlineOnce()
     let held = HeldTask()
+    let timer = HeldTask()
     return await withTaskCancellationHandler {
         await withCheckedContinuation { continuation in
             let workTask = Task {
                 let value = await work()
                 if once.claim() {
+                    // Answered: the deadline's timer, and what it holds, go now.
+                    timer.cancel()
                     continuation.resume(returning: value)
                 }
             }
             held.hold(workTask)
             guard seconds.isFinite else { return }
-            Task {
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            timer.hold(Task {
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                } catch {
+                    return
+                }
                 if once.claim() {
                     if cancelsWork { workTask.cancel() }
                     continuation.resume(returning: onDeadline())
                 }
-            }
+            })
         }
     } onCancel: {
         if callerCancels ?? cancelsWork { held.cancel() }
     }
 }
 
-/// The work's task, to cancel from the caller's cancellation — which may
-/// come before the task exists.
-private final class HeldTask: @unchecked Sendable {
+/// A task to cancel from elsewhere — which may come before the task exists:
+/// the work's, from the caller's cancellation, or a timer, once it is not
+/// needed.
+final class HeldTask: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelWork: (@Sendable () -> Void)?
     private var cancelled = false

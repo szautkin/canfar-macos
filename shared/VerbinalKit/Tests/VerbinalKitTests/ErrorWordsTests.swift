@@ -29,4 +29,10 @@ final class ErrorWordsTests: XCTestCase {
         XCTAssertFalse(errorWords(opened).contains("Opened("))
         XCTAssertEqual(errorWords(Plain.broken), "broken", "a bare Swift error has no other words")
     }
+
+    func testAnNSErrorOfAnyDomainSaysItsOwnWords() {
+        let error = NSError(domain: "kCFErrorDomainCFNetwork", code: 1,
+                            userInfo: [NSLocalizedDescriptionKey: "the connection was lost", "url": "secret"])
+        XCTAssertEqual(errorWords(error), "the connection was lost")
+    }
 }

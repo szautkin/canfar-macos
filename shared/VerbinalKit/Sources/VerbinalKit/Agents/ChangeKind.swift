@@ -104,7 +104,21 @@ public struct ChangePermissions: Codable, Sendable, Equatable {
     private var choices: [String: Bool]
 
     public init(_ choices: [ChangeKind: Bool] = [:]) {
-        self.choices = Dictionary(uniqueKeysWithValues: choices.map { ($0.key.rawValue, $0.value) })
+        self.choices = Self.canonical(Dictionary(uniqueKeysWithValues: choices.map { ($0.key.rawValue, $0.value) }))
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        choices = Self.canonical(try container.decode([String: Bool].self, forKey: .choices))
+    }
+
+    /// Only what differs from a settable kind's default, as `set` keeps it, so equal permissions compare
+    /// equal. A kind this version does not know is kept.
+    private static func canonical(_ choices: [String: Bool]) -> [String: Bool] {
+        choices.filter { key, allowed in
+            guard let kind = ChangeKind(rawValue: key) else { return true }
+            return kind.isSettable && allowed != kind.allowedByDefault
+        }
     }
 
     public static let defaults = ChangePermissions()

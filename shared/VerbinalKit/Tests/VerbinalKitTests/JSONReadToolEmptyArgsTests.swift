@@ -60,4 +60,35 @@ final class JSONReadToolEmptyArgsTests: XCTestCase {
         // it should fail to decode the required `x`.
         assertFailed(await TypedTool().invoke(arguments: Data(), context: ctx()))
     }
+
+    func testAbsentArgumentsAreRecognisedByTheirEnds() {
+        for empty in ["", "  ", "null", " \n null\t "] { XCTAssertTrue(Data(empty.utf8).isNullOrEmpty, empty) }
+        for given in ["{}", "nul", "null null", #"{"a":null}"#] { XCTAssertFalse(Data(given.utf8).isNullOrEmpty, given) }
+        XCTAssertTrue(Data("xx null".utf8).dropFirst(2).isNullOrEmpty, "a slice is read from its own start")
+    }
+
+    private struct PlannedTool: JSONWriteTool {
+        static let verbClass: VerbClass = .semanticWrite
+        struct Args: Decodable & Sendable {}
+        let definition = AIToolDefinition.withStaticSchema(
+            name: "planned", description: "plans", schema: #"{"type":"object","properties":{}}"#)
+        func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+            ProposalPlan(kind: "planned", summary: "Plan", payload: Data())
+        }
+    }
+
+    /// A caller that gave up leaves nothing for the person to decide.
+    func testACancelledWriteLeavesNothingInPending() async {
+        let store = InMemoryProposalStore()
+        let context = AIToolContext(origin: .external(clientID: "test"), proposals: store, budget: ProposalBudget(limit: 8))
+        let call = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await PlannedTool().invoke(arguments: Data("{}".utf8), context: context)
+        }
+        let result = await call.value
+        guard case .failed(.backendError(let message)) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(message, "cancelled before it finished")
+        let waiting = await store.list(origin: nil)
+        XCTAssertTrue(waiting.isEmpty)
+    }
 }

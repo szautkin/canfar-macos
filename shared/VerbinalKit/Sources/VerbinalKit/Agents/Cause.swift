@@ -88,7 +88,9 @@ public struct Cause: Codable, Sendable, Equatable {
               let value = object.removeValue(forKey: argumentName) else {
             return (arguments, nil)
         }
-        let rest = (try? JSONSerialization.data(withJSONObject: object)) ?? arguments
+        // A `why` that is not a text stays, for the router to refuse.
+        guard value is String || value is NSNull,
+              let rest = try? JSONSerialization.data(withJSONObject: object) else { return (arguments, nil) }
         return (rest, clip(value as? String))
     }
 }
@@ -100,6 +102,8 @@ public struct Cause: Codable, Sendable, Equatable {
 public struct WorkContext: Sendable {
     public var initiator: Initiator
     public var cause: Cause
+    /// Whether the work's requests are left out of the trace of the call under way.
+    private var leavesTrace = false
 
     public init(initiator: Initiator, cause: Cause) {
         self.initiator = initiator
@@ -112,19 +116,27 @@ public struct WorkContext: Sendable {
     /// Runs `work` as this context's.
     public func run<T>(_ work: () async throws -> T) async rethrows -> T {
         try await Initiator.$current.withValue(initiator) {
-            try await Cause.$current.withValue(cause) { try await work() }
+            try await Cause.$current.withValue(cause) {
+                try await RequestTrace.$current.withValue(leavesTrace ? nil : RequestTrace.current) { try await work() }
+            }
         }
     }
 
     /// Begins work as this context's, most often a task, which inherits it.
     public func begin<T>(_ start: () throws -> T) rethrows -> T {
-        try Initiator.$current.withValue(initiator) { try Cause.$current.withValue(cause) { try start() } }
+        try Initiator.$current.withValue(initiator) {
+            try Cause.$current.withValue(cause) {
+                try RequestTrace.$current.withValue(leavesTrace ? nil : RequestTrace.current) { try start() }
+            }
+        }
     }
 
     /// The app's own work, by `rule`: no one's session, call or proposal (plan 97 F1). Work the app goes
     /// on with by itself — a sync, a poll — begins in it, not in the context of the call or change that
-    /// woke it, which a task would otherwise carry into everything after.
+    /// woke it, which a task would otherwise carry into everything after: its request trace too.
     public static func apps(_ rule: String) -> WorkContext {
-        WorkContext(initiator: .app, cause: Cause(why: rule))
+        var context = WorkContext(initiator: .app, cause: Cause(why: rule))
+        context.leavesTrace = true
+        return context
     }
 }

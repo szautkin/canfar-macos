@@ -18,10 +18,14 @@ public func errorWords(_ error: any Error) -> String {
         if let words = localized.errorDescription, !words.isEmpty { return words }
     default: break
     }
-    // Foundation's own errors (URLError, CocoaError, POSIX) carry their words.
     let bridged = error as NSError
-    if [NSURLErrorDomain, NSCocoaErrorDomain, NSPOSIXErrorDomain, NSOSStatusErrorDomain].contains(bridged.domain) {
-        return bridged.localizedDescription
-    }
+    // Any NSError that was given words says them.
+    if let words = bridged.userInfo[NSLocalizedDescriptionKey] as? String, !words.isEmpty { return words }
+    // Foundation's own errors (URLError, CocoaError, POSIX) carry their words.
+    if domainsWithWords.contains(bridged.domain) { return bridged.localizedDescription }
     return String(describing: error)
 }
+
+private let domainsWithWords: Set<String> = [
+    NSURLErrorDomain, NSCocoaErrorDomain, NSPOSIXErrorDomain, NSOSStatusErrorDomain,
+]

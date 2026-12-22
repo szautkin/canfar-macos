@@ -553,6 +553,13 @@ actor Answer {
     }
 }
 
+private extension AgentEventStream {
+    /// Appends `count` events with no one else getting a turn between them.
+    func flood(_ name: String, count: Int) {
+        for _ in 0..<count { append(name, [:], session: nil) }
+    }
+}
+
 /// The stream's bounds, apart from the oracle.
 final class AgentEventStreamTests: XCTestCase {
     func testAWaitingReaderWhoseReadIsCancelledIsAnsweredAtOnce() async throws {
@@ -585,5 +592,32 @@ final class AgentEventStreamTests: XCTestCase {
         await stream.append("b.one", [:], session: nil)
         let page = await stream.read(after: nil, limit: 10) { _ in true }
         XCTAssertEqual(page.events.map(\.token), [2], "the newest kept")
+    }
+
+    /// Events leave the stream between the one that wakes a reader and its read: it starts after them.
+    func testAGapThatComesWhileAReaderWakesIsWhereItStarts() async throws {
+        let stream = AgentEventStream(capacity: 2, launch: "0000abcd")
+        let answer = Answer()
+        let reading = Task { await answer.give(await stream.read(after: nil, limit: 4, waiting: 30) { _ in true }) }
+        for _ in 0..<2000 where await stream.waitingReaders == 0 { try await Task.sleep(for: .milliseconds(1)) }
+        await stream.flood("b.one", count: 5)
+        let page = try await answer.within(.seconds(5), else: reading)
+        XCTAssertTrue(page.truncated)
+        XCTAssertEqual(page.events.map(\.token), [4, 5])
+        XCTAssertEqual(page.start, stream.cursor(at: 3), "the oldest kept, not where it asked from")
+    }
+
+    /// An argument two events take, each its own values.
+    func testASharedArgumentIsReadByEachEventsOwnValues() throws {
+        let catalogue = EventCatalogue([
+            EventType("a.one", "", arguments: [EventArgument("k", .equals("k"), "", values: ["x"])], fields: []),
+            EventType("a.two", "", arguments: [EventArgument("k", .onlyTrue("k"), "")], fields: []),
+        ])
+        let matches = try catalogue.filter(catalogue.types, arguments: ["k": .string("x")], session: nil)
+        XCTAssertFalse(matches(EventOccurrence(token: 1, name: "a.two", timestamp: Date(), data: [:], session: nil)),
+                       "a.two does not take a text: none of its events")
+        XCTAssertThrowsError(try catalogue.filter(catalogue.types, arguments: ["k": .int(1)], session: nil)) { error in
+            XCTAssertEqual(error as? EventReadError, .notAValue(argument: "k", expected: "one of x, or true or false"))
+        }
     }
 }

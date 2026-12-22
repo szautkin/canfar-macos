@@ -137,4 +137,10 @@ final class ChangeLogTests: XCTestCase {
             XCTAssertEqual(change.sentence, line)
         }
     }
+
+    func testAFailureOfAToolOrASwiftErrorIsSaidInWords() async {
+        let heard = Heard()
+        try? await heard.log.run("delete_session", "x") { throw ToolFailureReason.backendError("CANFAR did not answer") }
+        XCTAssertEqual(heard.changes.first?.failure, "CANFAR did not answer")
+    }
 }

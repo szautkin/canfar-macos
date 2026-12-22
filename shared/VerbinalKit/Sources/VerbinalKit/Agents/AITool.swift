@@ -114,7 +114,7 @@ public enum ToolResult: Sendable {
 
 /// Typed reasons a tool can fail. New cases append; existing cases keep
 /// their string forms stable so audit logs over time stay comparable.
-public enum ToolFailureReason: Sendable, Equatable, CustomStringConvertible {
+public enum ToolFailureReason: Error, Equatable, CustomStringConvertible {
     case invalidArgument(String)
     /// Generic "the thing you asked about isn't here". Prefer the more
     /// specific cases below when the failure mode is known —

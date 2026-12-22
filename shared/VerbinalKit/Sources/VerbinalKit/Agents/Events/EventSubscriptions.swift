@@ -56,6 +56,8 @@ actor EventSubscriptions {
     private var shown: [OpenStreams.Stream] = []
     /// The session they listen for: a connection's one.
     private var session: UUID?
+    /// The last frame's write: each waits for the one before, so none passes another on its way.
+    private var lastWrite: Task<Bool, Never>?
 
     init(catalogue: EventCatalogue, stream: AgentEventStream, gate: (any AgentSessionGate)?, timing: EventTiming = .standard,
          recorder: (any AgentSessionRecorder)? = nil) {
@@ -147,10 +149,12 @@ actor EventSubscriptions {
     /// Every stream ends, `terminated`, saying `reason`, then answered: the session ended, or the
     /// person closed the connection.
     func endAll(because reason: String) async {
-        for id in Array(open.keys) {
-            open[id]?.cancel()
-            await end(id, because: reason)
-        }
+        // All at once, before anything is sent: none goes on while another is told.
+        let ending = shown.map(\.id)
+        guard !ending.isEmpty else { return }
+        for id in ending { forget(id)?.cancel() }
+        for id in ending { await farewell(id, because: reason) }
+        await tellRecorder()
     }
 
     /// The connection closed: every stream stops, with nothing more to send. Its row goes with it.
@@ -172,6 +176,8 @@ actor EventSubscriptions {
         }
         guard await send(id, EventsWire.active(id, cursor: page.start, truncated: page.truncated, heartbeatMs: heartbeatMs))
         else { return }
+        // The session may have ended since the request was checked: nothing kept is replayed to it.
+        guard await stillAllowed(id, session: session) else { return }
         while true {
             for told in page.events {
                 guard await send(id, EventsWire.event(id, wire(told), cursor: stream.eventID(told))) else { return }
@@ -180,10 +186,7 @@ actor EventSubscriptions {
             page = await stream.read(after: page.cursor, limit: asked.limit, waiting: wait, notBefore: asked.floor,
                                      matching: asked.filter)
             guard !Task.isCancelled, open[id] != nil else { return }
-            // Nothing reaches a session the person no longer allows, though it ended unsaid (E6).
-            if let gate, !(await gate.isAllowed(session)) {
-                return await end(id, because: await refusal(session))
-            }
+            guard await stillAllowed(id, session: session) else { return }
             if page.truncated {
                 guard await send(id, EventsWire.active(id, cursor: page.start, truncated: true, heartbeatMs: heartbeatMs))
                 else { return }
@@ -194,21 +197,54 @@ actor EventSubscriptions {
         }
     }
 
-    /// Sends `frame` for stream `id` while it is open: false once it has ended.
+    /// Nothing reaches a session the person no longer allows, though it ended unsaid (E6): its stream
+    /// ends, saying why, and this is false.
+    private func stillAllowed(_ id: JSONRPCID, session: UUID) async -> Bool {
+        guard let gate, !(await gate.isAllowed(session)) else { return true }
+        await end(id, because: await refusal(session))
+        return false
+    }
+
+    /// Sends `frame` for stream `id` while it is open: false once it has ended, or when it cannot be
+    /// written, which stops it.
     private func send(_ id: JSONRPCID, _ frame: Data) async -> Bool {
         guard open[id] != nil else { return false }
-        try? await transport?.send(frame)
-        return true
+        if await write(frame) { return true }
+        _ = await cancel(id)
+        return false
+    }
+
+    /// Writes `frame` after those before it: false when the connection could not take it.
+    private func write(_ frame: Data) async -> Bool {
+        let previous = lastWrite
+        let transport = transport
+        let next = Task {
+            _ = await previous?.value
+            do {
+                try await transport?.send(frame)
+                return true
+            } catch {
+                return false
+            }
+        }
+        lastWrite = next
+        return await next.value
     }
 
     /// Ends stream `id` if it is still open: nothing more is sent for it but `terminated`, saying
     /// `reason`, and its answer.
     private func end(_ id: JSONRPCID, because reason: String) async {
         guard forget(id) != nil else { return }
-        logger.info("a stream of events ended, saying why")
-        try? await transport?.send(EventsWire.terminated(id, reason: reason))
-        try? await transport?.send(EventsWire.complete(id))
+        await farewell(id, because: reason)
         await tellRecorder()
+    }
+
+    /// The last of stream `id`, already forgotten: `terminated`, then its answer.
+    private func farewell(_ id: JSONRPCID, because reason: String) async {
+        logger.info("a stream of events ended, saying why")
+        // A connection that cannot take them is closing: there is no one left to tell.
+        _ = await write(EventsWire.terminated(id, reason: reason))
+        _ = await write(EventsWire.complete(id))
     }
 
     /// Stream `id` is open no more: its task, if it was.

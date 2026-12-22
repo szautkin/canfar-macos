@@ -201,4 +201,29 @@ final class CauseTests: XCTestCase {
         }
         XCTAssertEqual(ledger.recent().last?.cause, cause)
     }
+
+    /// The app's own work, woken by a call, adds nothing to that call's requests (plan 97 F1).
+    func testTheAppsWorkLeavesTheCallsTrace() async {
+        let trace = RequestTrace(parent: nil)
+        await trace.run {
+            let apps = WorkContext.apps("a rule")
+            apps.begin { XCTAssertNil(RequestTrace.current) }
+            let inRun = await apps.run { RequestTrace.current }
+            XCTAssertNil(inRun)
+            let inTask = await apps.begin { Task { RequestTrace.current } }.value
+            XCTAssertNil(inTask, "a loop begun this way keeps no hold of it")
+            XCTAssertTrue(WorkContext.current.begin { RequestTrace.current } === trace, "asked work stays the call's")
+        }
+    }
+
+    func testAWhyThatIsNoTextIsRefused() async {
+        let router = AIToolRouter(tools: [DeleteThing(seen: CauseBox())], auditSink: CapturingAuditSink())
+        let result = await router.dispatch(name: "delete_thing", rawArguments: Data(#"{"id":"x","why":["a"]}"#.utf8),
+                                           context: context())
+        guard case .failed(.invalidArgument(let message)) = result else { return XCTFail("\(result)") }
+        XCTAssertEqual(message, "delete_thing: `why` is a text, one sentence")
+        let null = await router.dispatch(name: "delete_thing", rawArguments: Data(#"{"id":"x","why":null}"#.utf8),
+                                         context: context())
+        guard case .proposed = null else { return XCTFail("no reason given: \(null)") }
+    }
 }

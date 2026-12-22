@@ -57,7 +57,8 @@ public struct AgentEventEntry: Sendable, Equatable {
 public actor EventLog {
 
     public let capacity: Int
-    private var buffer: [AgentEventEntry] = []
+    /// A slice, so dropping the oldest moves nothing. Its tokens are one after another.
+    private var buffer: ArraySlice<AgentEventEntry> = []
     private var nextToken: UInt64 = 1
     /// Who hears each event as it happens — the session log (plan 23).
     public nonisolated let observers = Observers<AgentEventEntry>()
@@ -72,11 +73,11 @@ public actor EventLog {
     @discardableResult
     public func append(_ event: AgentEvent, session: UUID? = nil, at date: Date = Date()) -> UInt64 {
         let token = nextToken
-        nextToken &+= 1
+        nextToken += 1
         let entry = AgentEventEntry(token: token, occurredAt: date, event: event, session: session)
         buffer.append(entry)
         if buffer.count > capacity {
-            buffer.removeFirst(buffer.count - capacity)
+            buffer.removeFirst()
         }
         observers.notify(entry)
         return token
@@ -93,8 +94,8 @@ public actor EventLog {
         // Written as `earliest - since > 1` under an `earliest > since`
         // guard so there's no UInt64 underflow (vs. the old `earliest - 1`).
         let expired = since > 0 && earliest > since && earliest - since > 1
-        let cut = buffer.filter { $0.token > since }
-        return (cut, expired)
+        let seen = since < earliest ? 0 : Int(min(since - earliest, UInt64(buffer.count - 1))) + 1
+        return (Array(buffer.dropFirst(seen)), expired)
     }
 
     /// Snapshot the most-recent token without reading entries.
@@ -110,5 +111,5 @@ public actor EventLog {
 
     /// Test helper. Actor-isolated, so callers `await` it from outside
     /// the actor despite the synchronous-looking signature.
-    public func snapshot() -> [AgentEventEntry] { buffer }
+    public func snapshot() -> [AgentEventEntry] { Array(buffer) }
 }

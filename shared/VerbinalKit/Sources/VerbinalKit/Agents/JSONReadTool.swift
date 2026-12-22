@@ -27,7 +27,7 @@ public protocol JSONReadTool: AITool {
     func imageAnswer(_ output: Output) -> ToolResult?
 
     /// Wall-clock deadline applied around every `handle(_:context:)`
-    /// invocation. Default 60s.
+    /// invocation. Default `RequestTimeout.toolDeadline` (130s).
     ///
     /// Override for outliers: fast-listing tools should drop to 30s
     /// (the QA report named `list_headless_jobs` as the recurring
@@ -62,10 +62,7 @@ extension JSONReadTool {
     public func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            // Agents may pass null or omit `arguments` for a tool whose
-            // arguments are all optional; that is the empty object.
-            let object = arguments.isNullOrEmpty ? Data("{}".utf8) : arguments
-            args = try JSONDecoder().decode(Args.self, from: object)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -83,10 +80,8 @@ extension JSONReadTool {
             if let image = imageAnswer(output) { return image }
             let bytes = try Self.encoder.encode(output)
             return .data(bytes)
-        } catch let failure as ToolFailureReason {
-            return .failed(failure)
         } catch {
-            return .failed(.backendError(errorWords(error)))
+            return .thrown(error)
         }
     }
 }
@@ -96,14 +91,28 @@ public struct EmptyArgs: Codable, Sendable {
     public init() {}
 }
 
-extension ToolFailureReason: Error {}
+/// A call's arguments as `Args`, for a read and a write alike. Agents may pass
+/// null or omit `arguments` for a tool whose arguments are all optional; that
+/// is the empty object.
+func decodedArguments<Args: Decodable>(_ type: Args.Type, from arguments: Data) throws -> Args {
+    try JSONDecoder().decode(type, from: arguments.isNullOrEmpty ? Data("{}".utf8) : arguments)
+}
+
+extension ToolResult {
+    /// What a tool that threw `error` answers.
+    static func thrown(_ error: any Error) -> ToolResult {
+        if let failure = error as? ToolFailureReason { return .failed(failure) }
+        if error is CancellationError { return .failed(.backendError("cancelled before it finished")) }
+        return .failed(.backendError(errorWords(error)))
+    }
+}
 
 extension Data {
-    /// True when the bytes are missing, empty, or the literal `null`.
+    /// True when the bytes are missing, empty, or the literal `null`. Looks only
+    /// at the ends: a large payload is not copied.
     var isNullOrEmpty: Bool {
-        if isEmpty { return true }
-        guard let s = String(data: self, encoding: .utf8) else { return false }
-        let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty || trimmed == "null"
+        func isText(_ byte: UInt8) -> Bool { byte != 0x20 && byte != 0x09 && byte != 0x0A && byte != 0x0D }
+        guard let first = firstIndex(where: isText), let last = lastIndex(where: isText) else { return true }
+        return self[first...last].elementsEqual("null".utf8)
     }
 }

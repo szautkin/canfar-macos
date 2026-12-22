@@ -152,6 +152,8 @@ public struct EventType: Sendable {
     func matches(_ occurrence: EventOccurrence, _ given: [String: JSONValue], session: UUID?) -> Bool {
         if ownOnly, session == nil || occurrence.session != session { return false }
         for argument in arguments {
+            // A value this type does not take, though another of those named does, matches none of its events.
+            if let value = given[argument.name], !argument.accepts(value) { return false }
             switch argument.test {
             case .equals(let field):
                 guard case .string(let wanted) = given[argument.name] else { continue }
@@ -236,9 +238,11 @@ public struct EventCatalogue: Sendable {
         for name in arguments.keys.sorted() {
             let value = arguments[name]!
             let declared = types.flatMap(\.arguments).filter { $0.name == name }
-            guard let first = declared.first else { throw EventReadError.unknownArgument(name) }
+            guard !declared.isEmpty else { throw EventReadError.unknownArgument(name) }
             guard declared.contains(where: { $0.accepts(value) }) else {
-                throw EventReadError.notAValue(argument: name, expected: first.takes)
+                var takes: [String] = []
+                for argument in declared where !takes.contains(argument.takes) { takes.append(argument.takes) }
+                throw EventReadError.notAValue(argument: name, expected: takes.joined(separator: ", or "))
             }
         }
         let byName = Dictionary(uniqueKeysWithValues: types.map { ($0.name, $0) })

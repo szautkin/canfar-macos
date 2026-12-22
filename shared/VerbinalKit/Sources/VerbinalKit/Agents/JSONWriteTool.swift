@@ -57,8 +57,7 @@ extension JSONWriteTool {
     public func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            // Null or no arguments are the empty object, as for a read.
-            args = try JSONDecoder().decode(Args.self, from: arguments.isNullOrEmpty ? Data("{}".utf8) : arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -66,11 +65,11 @@ extension JSONWriteTool {
         let plan: ProposalPlan
         do {
             plan = try await self.plan(args, context: context)
-        } catch let f as ToolFailureReason {
-            return .failed(f)
         } catch {
-            return .failed(.backendError(errorWords(error)))
+            return .thrown(error)
         }
+        // A caller that stopped waiting while it was planned leaves nothing in Pending (plan 25).
+        guard !Task.isCancelled else { return .thrown(CancellationError()) }
 
         let proposal = PendingProposal(
             toolName: self.name,

@@ -79,4 +79,24 @@ final class ChangeKindTests: XCTestCase {
         permissions.set(.removeAssistantMade, allowed: true)
         XCTAssertEqual(permissions, .defaults, "setting a kind back to its default leaves nothing behind")
     }
+
+    /// However they were made — set, given, or read from disk — equal permissions compare equal.
+    func testPermissionsKeepOnlyWhatDiffersFromTheDefaults() throws {
+        var permissions = ChangePermissions.askForEverything
+        for kind in ChangeKind.allCases where kind.isSettable { permissions.set(kind, allowed: kind.allowedByDefault) }
+        XCTAssertEqual(permissions, .defaults)
+        XCTAssertEqual(ChangePermissions([.standingInstruction: true, .sharing: false]), .defaults)
+        var off = ChangePermissions.defaults
+        for kind in ChangeKind.allCases { off.set(kind, allowed: false) }
+        XCTAssertEqual(off, .askForEverything)
+        let stored = Data(#"{"choices":{"standingInstruction":false,"sharing":false,"filesOnMac":false,"later":true}}"#.utf8)
+        let read = try JSONDecoder().decode(ChangePermissions.self, from: stored)
+        var expected = ChangePermissions.defaults
+        expected.set(.filesOnMac, allowed: false)
+        XCTAssertNotEqual(read, expected, "a kind this version does not know is kept")
+        let written = String(decoding: try JSONEncoder().encode(read), as: UTF8.self)
+        XCTAssertTrue(written.contains("later"), written)
+        XCTAssertFalse(written.contains("standingInstruction"), written)
+        XCTAssertFalse(written.contains("sharing"), written)
+    }
 }

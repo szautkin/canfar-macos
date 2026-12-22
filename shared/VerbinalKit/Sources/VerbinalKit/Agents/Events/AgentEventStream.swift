@@ -55,7 +55,8 @@ public struct EventPage: Sendable, Equatable {
 public actor AgentEventStream {
     public nonisolated let launch: String
     public nonisolated let capacity: Int
-    private var buffer: [EventOccurrence] = []
+    /// A slice, so dropping the oldest moves nothing. Its tokens are one after another.
+    private var buffer: ArraySlice<EventOccurrence> = []
     private var next: UInt64 = 1
     private var waiters: [UUID: Waiter] = [:]
 
@@ -119,7 +120,7 @@ public actor AgentEventStream {
         var events: [EventOccurrence] = []
         var last = start
         var hasMore = false
-        for occurrence in buffer where occurrence.token > start {
+        for occurrence in buffer.dropFirst(Int(start - oldest)) {
             if matching(occurrence) {
                 if let floor, occurrence.timestamp < floor {
                     truncated = true
@@ -158,7 +159,8 @@ public actor AgentEventStream {
         }
         deadline.cancel()
         let then = read(after: self.cursor(at: quiet), limit: limit, notBefore: floor, matching: matching)
-        return EventPage(events: then.events, cursor: then.cursor, start: first.start,
+        // Events it asks for may have left the stream while it woke: then it starts at the oldest kept.
+        return EventPage(events: then.events, cursor: then.cursor, start: then.truncated ? then.start : first.start,
                          truncated: first.truncated || then.truncated, hasMore: then.hasMore)
     }
 

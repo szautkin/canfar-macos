@@ -20,6 +20,8 @@ final class LateAnswers: @unchecked Sendable {
         /// The arguments in one spelling, so key order does not matter.
         init(tool: String, arguments: Data) {
             self.tool = tool
+            // Arguments left out are the empty object, as the tool reads them.
+            let arguments = arguments.isNullOrEmpty ? Data("{}".utf8) : arguments
             self.arguments = (try? JSONSerialization.jsonObject(with: arguments))
                 .flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) } ?? arguments
         }
@@ -70,25 +72,50 @@ final class LateAnswers: @unchecked Sendable {
         for continuation in waiting { continuation.resume(returning: result) }
     }
 
-    /// The running call's result, if it ends within `seconds`; nil otherwise.
-    func wait(for key: Key, upTo seconds: TimeInterval) async -> ToolResult? {
+    /// What a repeat learns of the call it waited for.
+    enum Waited {
+        case answer(ToolResult)
+        /// Not ended within the wait.
+        case stillRunning
+        /// Ended before it could be waited for, keeping no answer: ask it anew.
+        case notKept
+    }
+
+    /// The running call's result, if it ends within `seconds` and the caller still wants it.
+    func wait(for key: Key, upTo seconds: TimeInterval) async -> Waited {
         let id = UUID()
-        return await withCheckedContinuation { (continuation: CheckedContinuation<ToolResult?, Never>) in
-            let added: Bool = lock.withLock {
-                guard running[key] != nil else { return false }
-                running[key]?[id] = continuation
-                return true
+        let timer = HeldTask()
+        defer { timer.cancel() }
+        let result: ToolResult? = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<ToolResult?, Never>) in
+                let added: Bool = lock.withLock {
+                    // Cancelled already: its handler has run, and found nothing to release.
+                    guard running[key] != nil, !Task.isCancelled else { return false }
+                    running[key]?[id] = continuation
+                    return true
+                }
+                guard added else { return continuation.resume(returning: nil) }
+                timer.hold(Task {
+                    do {
+                        try await Task.sleep(for: .seconds(seconds))
+                    } catch {
+                        return
+                    }
+                    release(id, of: key)
+                })
             }
-            guard added else {
-                continuation.resume(returning: answer(for: key))
-                return
-            }
-            Task {
-                try? await Task.sleep(for: .seconds(seconds))
-                let mine: CheckedContinuation<ToolResult?, Never>? = lock.withLock { running[key]?.removeValue(forKey: id) }
-                mine?.resume(returning: nil)
-            }
+        } onCancel: {
+            release(id, of: key)
         }
+        if let result { return .answer(result) }
+        if let kept = answer(for: key) { return .answer(kept) }
+        return lock.withLock { running[key] != nil } || Task.isCancelled ? .stillRunning : .notKept
+    }
+
+    /// Stops waiter `id` waiting, with no answer.
+    private func release(_ id: UUID, of key: Key) {
+        let mine = lock.withLock { running[key]?.removeValue(forKey: id) }
+        mine?.resume(returning: nil)
     }
 
     private static func keepable(_ result: ToolResult) -> Bool {

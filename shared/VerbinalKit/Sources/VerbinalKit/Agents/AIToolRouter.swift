@@ -224,10 +224,15 @@ public actor AIToolRouter {
         let key = LateAnswers.Key(tool: name, arguments: arguments)
         if isRead {
             if let kept = lateAnswers.answer(for: key) { return kept }
-            if !lateAnswers.begin(key) {
-                if let waited = await lateAnswers.wait(for: key, upTo: wait) { return waited }
-                return .failed(.backendError(
-                    "\(name) with these arguments is still working, from an earlier call; it carries on in Verbinal, on the activity bar (list_activity): ask again with the same arguments within \(Int(LateAnswers.keep / 60)) minutes for its answer"))
+            // The earlier one may end, with nothing to keep, before this can wait for it: then ask anew.
+            while !lateAnswers.begin(key) {
+                switch await lateAnswers.wait(for: key, upTo: wait) {
+                case .answer(let waited): return waited
+                case .notKept: continue
+                case .stillRunning:
+                    return .failed(.backendError(
+                        "\(name) with these arguments is still working, from an earlier call; it carries on in Verbinal, on the activity bar (list_activity): ask again with the same arguments within \(Int(LateAnswers.keep / 60)) minutes for its answer"))
+                }
             }
         }
         let late = DeadlineFlag()
@@ -306,6 +311,14 @@ public actor AIToolRouter {
                       outcome: .failed(tag: "invalidArgument"), verbClass: meta.verbClass,
                       durationMS: msSince(started))
             return .failed(.invalidArgument("\(name): `why` is for a change, and \(name) changes nothing — call it without one"))
+        }
+        // A change's text `why` was taken off; one still here is not a text.
+        if meta.verbClass.takesWhy, ToolInputSchema.properties(tool.definition.inputSchema)?[Cause.argumentName] == nil,
+           ToolInputSchema.argumentObject(in: rawArguments)?[Cause.argumentName] != nil {
+            emitAudit(name: name, args: rawArguments, context: context,
+                      outcome: .failed(tag: "invalidArgument"), verbClass: meta.verbClass,
+                      durationMS: msSince(started))
+            return .failed(.invalidArgument("\(name): `why` is a text, one sentence"))
         }
 
         let arguments: Data

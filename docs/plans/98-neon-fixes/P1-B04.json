@@ -1,0 +1,346 @@
+{
+ "batch": "P1-B04",
+ "findings": [
+  {
+   "id": "NR-P1-006",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift",
+   "title": "EventSubscriptions.send swallows transport errors causing zombie loops and races with end() violating E1 frame ordering",
+   "status": "fixed",
+   "note": "A failed write now stops the stream; frames go through one chain so none passes `terminated`/`complete`. A nil transport cannot happen: serve() sets it before any frame.",
+   "tests": [
+    "EventSubscriptionsTests.testAStreamThatCannotBeWrittenStops"
+   ]
+  },
+  {
+   "id": "NR-P1-007",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/HardDeadline.swift",
+   "title": "withHardDeadline traps on negative or large finite `seconds` and silently treats NaN as infinite timeout",
+   "status": "already-ok",
+   "note": "Unreachable: every caller passes a positive constant (answer wait 45, ceilings 150/660, inline 40, closing 2, registry 5, viewer and CAOM2 waits) or .infinity, which sets no deadline."
+  },
+  {
+   "id": "NR-P1-031",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift",
+   "title": "Actor-reentrancy TOCTOU in EventSubscriptions.stream allows overwritten orphan streams and zombie streams after close",
+   "status": "already-ok",
+   "note": "MCPBridgeService.routeFrame handles events/* inline (only tools/call gets its own task), so no second stream, cancel or close() can arrive while one is being checked. A session ending meanwhile is NR-P1-239."
+  },
+  {
+   "id": "NR-P1-032",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/HardDeadline.swift",
+   "title": "withHardDeadline leaks uncancelled sleeping timer Tasks (up to 660s per call) and swallows sleep cancellation",
+   "status": "fixed",
+   "note": "The timer is held and cancelled when the work answers; a cancelled sleep returns without calling onDeadline. A caller's cancel leaves the deadline in place, as before.",
+   "tests": [
+    "HardDeadlineTests.testAnAnswerInTimeLetsGoOfTheDeadline"
+   ]
+  },
+  {
+   "id": "NR-P1-033",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/LateAnswers.swift",
+   "title": "LateAnswers.wait ignores caller cancellation, leaks timer Tasks, and traps on non-finite `seconds`",
+   "status": "fixed",
+   "note": "wait() ends at once on cancellation and cancels its timer. Non-finite seconds cannot happen (reads wait the 45 s constant).",
+   "tests": [
+    "AnswerWaitTests.testACancelledWaitEndsAtOnce"
+   ]
+  },
+  {
+   "id": "NR-P1-064",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ChangeKind.swift",
+   "title": "ChangePermissions.init and Codable skip normalization, breaking Equatable and trapping non-settable keys in choices",
+   "status": "fixed",
+   "note": "init(_:) and a new init(from:) keep only settable kinds that differ from their default, as set() does; unknown kinds from a newer version are kept. Same stored format.",
+   "tests": [
+    "ChangeKindTests.testPermissionsKeepOnlyWhatDiffersFromTheDefaults"
+   ]
+  },
+  {
+   "id": "NR-P1-065",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/AgentEventStream.swift",
+   "title": "AgentEventStream.read(waiting:) returns stale first.start instead of then.start when truncation occurs during the wait",
+   "status": "fixed",
+   "note": "After a wait, start is the later read's when it was truncated.",
+   "tests": [
+    "AgentEventStreamTests.testAGapThatComesWhileAReaderWakesIsWhereItStarts"
+   ]
+  },
+  {
+   "id": "NR-P1-066",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventCatalogue.swift",
+   "title": "EventType.matches ignores present arguments with disallowed values instead of rejecting the event",
+   "status": "fixed",
+   "note": "A given value a type does not accept now matches none of that type's events.",
+   "tests": [
+    "AgentEventStreamTests.testASharedArgumentIsReadByEachEventsOwnValues"
+   ]
+  },
+  {
+   "id": "NR-P1-067",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventCatalogue.swift",
+   "title": "EventCatalogue.filter traps via Dictionary(uniqueKeysWithValues:) on duplicate EventType names",
+   "status": "already-ok",
+   "note": "Cannot happen: types come from the one constant catalogue (AppEventCatalogue) and select() dedups named ones; AppEventsOracleTests' ListEventsToolTests asserts each name once. arguments[name]! iterates the dictionary's own keys."
+  },
+  {
+   "id": "NR-P1-068",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/JSONWriteTool.swift",
+   "title": "JSONWriteTool.invoke lacks a planning timeout and enqueues proposals even after caller cancellation",
+   "status": "partial",
+   "note": "A cancelled call now enqueues nothing. No separate planning deadline: plan() requests have their own timeouts, the router answers at 45 s and lets work carry on by design (plan 30 L), and the write ceiling bounds it.",
+   "tests": [
+    "JSONReadToolEmptyArgsTests.testACancelledWriteLeavesNothingInPending"
+   ]
+  },
+  {
+   "id": "NR-P1-069",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/LateAnswers.swift",
+   "title": "LateAnswers serves unconsumed, cross-session, uninvalidated stale read snapshots for 10 minutes with unbounded memory growth",
+   "status": "needs-lead",
+   "note": "The 10 minutes, by tool and arguments, is plan 58 E1. Still real: a kept read can predate an applied write or an account change. Owner's call; proposal: LateAnswers.forget() plus a `kept` flag, AIToolRouter.forgetLateAnswers() called after an applied proposal (AgentsService apply path) and on sign-in/out (AppState auth events). Memory is small: only reads over 45 s, pruned at each end."
+  },
+  {
+   "id": "NR-P1-198",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Cause.swift",
+   "title": "WorkContext omits RequestTrace.$current, leaking waking tool call traces into background syncs and long-lived poll loops",
+   "status": "fixed",
+   "note": "WorkContext.apps now unbinds RequestTrace in run and begin, so the app's sync and poll loops no longer note requests in the waking call's trace; other contexts inherit as before.",
+   "tests": [
+    "CauseTests.testTheAppsWorkLeavesTheCallsTrace"
+   ]
+  },
+  {
+   "id": "NR-P1-199",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/AgentEventStream.swift",
+   "title": "AgentEventStream.read(waiting:) traps on non-finite `seconds` and spawns deadline task before registering waiter or checking cancellation",
+   "status": "already-ok",
+   "note": "Waits are bounded (ListEventsTool 0...40, heartbeats at most 120 s), and the actor does not suspend between spawning the deadline and storing the waiter (withCheckedContinuation keeps the isolation), so wake cannot run first; a cancelled entry resumes at once and is covered by testAWaitingReaderWhoseReadIsCancelledIsAnsweredAtOnce."
+  },
+  {
+   "id": "NR-P1-200",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift",
+   "title": "EventSubscriptions.endAll cancels and drains streams serially across awaits, allowing revoked streams to keep emitting",
+   "status": "fixed",
+   "note": "endAll forgets and cancels every stream before the first send, then sends each its end and tells the recorder once.",
+   "tests": [
+    "EventsWireOracleTests",
+    "EventsWireTests"
+   ]
+  },
+  {
+   "id": "NR-P1-201",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/LateAnswers.swift",
+   "title": "TOCTOU gap between LateAnswers.begin and wait falsely reports \"still working\" when the prior call finishes fast or fails",
+   "status": "fixed",
+   "note": "wait() now tells answer / still running / ended keeping nothing, and the router asks anew in the last case.",
+   "tests": [
+    "AnswerWaitTests.testAWaitForACallThatEndedKeepingNothingSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P1-216",
+   "severity": "S2",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ChangeLog.swift",
+   "title": "ChangeLog.words duplicates errorWords and garbles ToolFailureReason and Swift errors in the session log",
+   "status": "fixed",
+   "note": "ChangeLog.words removed; measure uses errorWords.",
+   "tests": [
+    "ChangeLogTests.testAFailureOfAToolOrASwiftErrorIsSaidInWords"
+   ]
+  },
+  {
+   "id": "NR-P1-225",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/AgentEventStream.swift",
+   "title": "AgentEventStream uses O(5,000) Array.removeFirst per append and O(5,000) full-buffer linear scans per read",
+   "status": "fixed",
+   "note": "Buffer is an ArraySlice and read starts at the cursor's offset.",
+   "tests": [
+    "EventsStreamOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P1-239",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift",
+   "title": "EventSubscriptions.run replays up to 200 initial events before checking cancellation or gate.isAllowed(session)",
+   "status": "fixed",
+   "note": "The gate is asked after `active` and before the first replay. No retain cycle: every way out of run() has already forgotten the stream.",
+   "tests": [
+    "EventSubscriptionsTests.testASessionThatEndedAfterTheCheckIsReplayedNothing"
+   ]
+  },
+  {
+   "id": "NR-P1-254",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService+Services.swift",
+   "title": "PerConnectionServices allows silently ignored half-configured eventStream/eventCatalogue/eventTiming combinations",
+   "status": "needs-lead",
+   "note": "No caller is half-configured (AgentsService passes both). Grouping changes the init used by MCPBridgeService.swift, AgentsService.swift and four test worlds, two of them oracle worlds. Proposal: `events: EventsOffer?` (catalogue, timing) beside eventStream, or a precondition that a catalogue has a stream."
+  },
+  {
+   "id": "NR-P1-276",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Cause.swift",
+   "title": "Cause.take silently strips and discards malformed non-string `why` arguments before schema validation",
+   "status": "fixed",
+   "note": "Cause.take strips only a text or null `why`; the router (AIToolRouter.dispatchInner) refuses any other as `why` is a text. The unstripped-arguments fallback now returns no reason.",
+   "tests": [
+    "CauseTests.testAWhyThatIsNoTextIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-277",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/DecisionLog.swift",
+   "title": "DecisionLog.deadlineReached traps on non-finite or out-of-range TimeInterval via Int(seconds)",
+   "status": "already-ok",
+   "note": "Unreachable: deadlineReached is called from withToolTimeout, withApplierTimeout and the router with finite positive constants; an infinite wait or ceiling never fires a deadline."
+  },
+  {
+   "id": "NR-P1-278",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventCatalogue.swift",
+   "title": "EventCatalogue.filter reports only the first EventType's expected values when rejecting a shared argument",
+   "status": "fixed",
+   "note": "The refusal joins the distinct `takes` of every declaring argument.",
+   "tests": [
+    "AgentEventStreamTests.testASharedArgumentIsReadByEachEventsOwnValues"
+   ]
+  },
+  {
+   "id": "NR-P1-279",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/LateAnswers.swift",
+   "title": "LateAnswers.Key does not canonicalize omitted/`null` arguments to `{}`, breaking deduplication and late-answer hits",
+   "status": "fixed",
+   "note": "Key reads absent or null arguments as {}.",
+   "tests": [
+    "AnswerWaitTests.testArgumentsLeftOutAreTheEmptyObject"
+   ]
+  },
+  {
+   "id": "NR-P1-353",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/JSONReadTool.swift",
+   "title": "Duplicated argument decoding and error-mapping pipeline across JSONReadTool and JSONWriteTool, misclassifying CancellationError",
+   "status": "fixed",
+   "note": "Shared decodedArguments and ToolResult.thrown in JSONReadTool.swift; CancellationError now reads `cancelled before it finished`.",
+   "tests": [
+    "JSONReadToolEmptyArgsTests.testACancelledWriteLeavesNothingInPending"
+   ]
+  },
+  {
+   "id": "NR-P1-369",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/EventLog.swift",
+   "title": "EventLog uses O(N) Array.removeFirst on append and O(N) linear filter on sorted monotonic tokens",
+   "status": "fixed",
+   "note": "Buffer is an ArraySlice (O(1) eviction), entries(since:) slices by offset, and the token no longer wraps.",
+   "tests": [
+    "EventLogTests",
+    "EventLogEntriesTests"
+   ]
+  },
+  {
+   "id": "NR-P1-370",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/JSONReadTool.swift",
+   "title": "Data.isNullOrEmpty decodes and copies the entire JSON argument payload into String on every read/write tool call",
+   "status": "fixed",
+   "note": "isNullOrEmpty looks for the first and last non-whitespace bytes; no copy.",
+   "tests": [
+    "JSONReadToolEmptyArgsTests.testAbsentArgumentsAreRecognisedByTheirEnds"
+   ]
+  },
+  {
+   "id": "NR-P1-397",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/EventLog.swift",
+   "title": "EventLog retains a dead 500-entry polling buffer superseded by AgentEventStream",
+   "status": "needs-lead",
+   "note": "True: only tests call entries/currentToken/snapshot. Removing it means deleting EventLogTests/EventLogEntriesTests assertions and changing ProposalStoreTests. Proposal: make EventLog a Sendable hub like ChangeLog (observers, append notifying under an OSAllocatedUnfairLock for token order), drop the buffer; ProposalStore.swift drops three `await`s; rewrite those tests to listen through observers. AppState.swift:333 and AgentsService stay."
+  },
+  {
+   "id": "NR-P1-404",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ErrorWords.swift",
+   "title": "errorWords ignores NSLocalizedDescriptionKey on non-allowlisted NSErrors and dumps raw UserInfo via String(describing:)",
+   "status": "fixed",
+   "note": "errorWords says an NSError's non-empty NSLocalizedDescriptionKey before the domain list, which is now a file-level Set.",
+   "tests": [
+    "ErrorWordsTests.testAnNSErrorOfAnyDomainSaysItsOwnWords"
+   ]
+  },
+  {
+   "id": "NR-P1-405",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService+Services.swift",
+   "title": "PerConnectionServices.init defaults `gate` to nil (fail-open authorization)",
+   "status": "by-design",
+   "note": "`nil lets every call through` is the documented seam (MCPBridgeService+Services.swift, plan 25) used by the kit tests; the app's one constructor passes gate: (AgentsService.swift:618). Note for the lead: AgentsService.sessionGate is an optional var set by AppState+AgentSessions.swift:19, so requiring the argument would not close that."
+  },
+  {
+   "id": "NR-P1-410",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/JSONReadTool.swift",
+   "title": "Misplaced ToolFailureReason: Error conformance and stale 60s default timeout doc comment in JSONReadTool.swift",
+   "status": "fixed",
+   "note": "`Error` moved onto ToolFailureReason in AITool.swift; timeout comment says 130 s."
+  },
+  {
+   "id": "NR-P1-441",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ChangeLog.swift",
+   "title": "ChangeLog exposes redundant observe/stopObserving wrappers alongside its public observers property",
+   "status": "already-ok",
+   "note": "The forwarding method has a production caller the reviewer missed: AppEventHub.swift:83 `sources.changes.observe` (the same shape as RequestLedger.observe), and tests use it."
+  }
+ ]
+}

@@ -124,7 +124,7 @@ public final class ChangeLog: Sendable {
         } catch {
             let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
             emit(kind, what, verb: verb, cause: cause, started: started, outcome: cancelled ? .cancelled : .failed,
-                 failure: cancelled ? nil : Self.words(error), task: task)
+                 failure: cancelled ? nil : errorWords(error), task: task)
             throw error
         }
     }
@@ -135,13 +135,6 @@ public final class ChangeLog: Sendable {
                             what: what, startedBy: Initiator.current, cause: cause, started: started,
                             finished: Date(), outcome: outcome, failure: failure, task: task ?? cause.task)
         observers.notify(change)
-    }
-
-    /// An error in words: the apply's own message, the error's description.
-    static func words(_ error: Error) -> String {
-        if let apply = error as? ProposalApplyError { return apply.message }
-        if let described = (error as? LocalizedError)?.errorDescription { return described }
-        return error.localizedDescription
     }
 
     // MARK: - Observing
