@@ -139,23 +139,10 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
     /// Smoothing for the eye (plan 66 P3): a weak line seen through the
     /// noise. What is drawn only; the label says it is on.
     private var smoothMenu: some View {
-        let on = model.display.smoothing
-        return Menu {
-            ForEach(SpectrumSmoothing.offered.prefix(2), id: \.id) { choice in
-                MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
-            }
-            Section("Boxcar") {
-                ForEach(SpectrumSmoothing.offered.filter { if case .boxcar = $0 { true } else { false } }, id: \.id) { choice in
-                    MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
-                }
-            }
-            Section("Gaussian") {
-                ForEach(SpectrumSmoothing.offered.filter { if case .gaussian = $0 { true } else { false } }, id: \.id) { choice in
-                    MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
-                }
-            }
+        Menu {
+            SpecSmoothingChoices(model: model)
         } label: {
-            Text(on.short)
+            Text(model.display.smoothing.short)
         }
         .fixedSize()
         .accessibilityLabel(Text("Smoothing"))
@@ -166,7 +153,6 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
     /// The line lists laid over the spectrum, and air or vacuum (plan 55 tier 1.2).
     private var linesMenu: some View {
         let shown = model.display.lineLists
-        let fileMedium = model.selectedSpectrum?.medium
         return Menu {
             ForEach(SpectralLineLists.all) { list in
                 MenuChoice(list.localizedTitle, on: shown.contains(list.id)) {
@@ -177,9 +163,7 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
             }
             Divider()
             Picker(selection: $model.display.lineMedium) {
-                Text(fileMedium == .air ? "As the Spectrum: in Air" : "As the Spectrum: in Vacuum").tag(Spectrum1D.Medium?.none)
-                Text("In Air").tag(Spectrum1D.Medium?.some(.air))
-                Text("In Vacuum").tag(Spectrum1D.Medium?.some(.vacuum))
+                SpecLineMediumChoices(model: model)
             } label: { Text("Wavelengths") }
             .pickerStyle(.inline)
             Divider()
@@ -198,13 +182,13 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
         HStack(spacing: 3) {
             Text("z").italic().foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("z", value: Binding(get: { model.display.redshift },
-                                          set: { model.display.redshift = max(-0.5, min(15, $0)) }),
+                                          set: { model.display.redshift = SpecDisplay.redshift(typed: $0) }),
                       format: .number.precision(.fractionLength(0...6)))
                 .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 70)
                 .accessibilityLabel(Text("Redshift"))
-            Stepper(value: $model.display.redshift, in: -0.5...15, step: 0.0001) { Text("Redshift") }
+            Stepper(value: $model.display.redshift, in: SpecDisplay.redshiftRange, step: 0.0001) { Text("Redshift") }
                 .labelsHidden()
                 .accessibilityLabel(Text("Redshift, a step at a time"))
         }
@@ -214,7 +198,7 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
         .contentShape(Rectangle())
         .help(model.display.lineLists.isEmpty
               ? Text("z is the redshift line lists are drawn at: choose a list in Lines first")
-              : Text("The redshift the line lists are drawn at: cz = \((model.display.redshift * 299_792.458).formatted(.number.precision(.fractionLength(0)))) km/s"))
+              : Text("The redshift the line lists are drawn at: cz = \(model.display.recessionSpeed.formatted(.number.precision(.fractionLength(0)))) km/s"))
     }
 
     /// What the plot's two colours are: echelle orders, alternating (plan 59 3.2, U8).
@@ -256,23 +240,7 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
 
     private var spectralMenu: some View {
         Menu {
-            if let own = model.selectedSpectrum?.spectralUnit {
-                MenuChoice(String(localized: "\(own.label) — as the file"), on: model.shownSpectralUnit == own) { model.setSpectralUnit(nil) }
-            }
-            Divider()
-            ForEach(SpecDisplay.spectralUnits, id: \.id) { unit in
-                MenuChoice(unit.label, on: model.display.spectralUnit != nil && model.shownSpectralUnit == unit) { model.setSpectralUnit(unit) }
-            }
-            // From the rest the file names, in its convention and frames (plan 64).
-            let velocities = model.velocityChoices
-            if !velocities.isEmpty {
-                Divider()
-                Section("Velocity") {
-                    ForEach(velocities, id: \.id) { unit in
-                        MenuChoice(SpecAxisNames.menuLabel(unit), on: model.display.spectralUnit == unit) { model.setSpectralUnit(unit) }
-                    }
-                }
-            }
+            SpecSpectralUnitChoices(model: model)
         } label: {
             Text(model.shownSpectralUnit?.label ?? "—")
         }
@@ -284,10 +252,7 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
 
     private var fluxMenu: some View {
         Menu {
-            ForEach(Array(model.fluxUnitChoices.enumerated()), id: \.offset) { index, unit in
-                MenuChoice(index == 0 ? String(localized: "\(unit.label) — as the file") : unit.label,
-                           on: model.shownFluxUnit == unit) { model.setFluxUnit(index == 0 ? nil : unit) }
-            }
+            SpecFluxUnitChoices(model: model)
         } label: {
             Text(model.shownFluxUnit?.label ?? "—")
         }

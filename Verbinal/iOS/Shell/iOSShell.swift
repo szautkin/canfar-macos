@@ -28,13 +28,19 @@ struct iOSShell: View {
     @State private var library = DeviceLibrary()
     @State private var seen = PortalSeenStore()
     @State private var reminders = ExpiryReminderScheduler()
-    /// Compute's runs, read back from /arc; made once the app's network is at hand.
+    /// The last reschedule asked for: each waits for the one before, so the
+    /// newest sessions are the ones reminded of.
+    @State private var rescheduling: Task<Void, Never>?
+    /// Compute's runs, read back from /arc: the account's, so built at sign-in
+    /// and dropped at sign-out.
     @State private var computeHistory: ComputeRunHistory?
     /// The files opened lately on this device.
     @State private var recents = iOSRecentFiles()
     /// The file open in FITS, and in Cube (plan 47 phase 3: header first).
     @State private var openedFITS: FileInspection?
     @State private var openedCube: FileInspection?
+    /// Reading what a file on this device holds, to open it where it belongs.
+    @State private var probe: Task<Void, Never>?
     /// Which place's Open sheet is up.
     @State private var openingFor: AppState.iOSDashboardTab?
     /// FITS shows its viewer (an image is open), not the file's page.
@@ -106,32 +112,32 @@ struct iOSShell: View {
         .onChange(of: account?.sessions.sessions ?? []) { _, _ in rescheduleReminders() }
         .task(id: appState.isAuthenticated) { await followSignIn() }
         .onChange(of: appState.isCheckingSignIn, initial: true) { _, _ in chooseStart() }
-        .onAppear {
-            guard computeHistory == nil else { return }
-            let appState = appState
-            computeHistory = ComputeRunHistory(
-                files: VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints),
-                username: { [weak appState] in appState?.username ?? "" })
-        }
+    }
+
+    private func browser() -> VOSpaceBrowserService {
+        VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints)
     }
 
     /// Opens `file` in a place, header first, and shows that place. Spec, and
     /// a table from anywhere, opens it in Spec (plan 90).
     private func open(_ file: FileRef, in place: AppState.iOSDashboardTab) {
+        // A file asked for now is not to be taken over by one read earlier.
+        probe?.cancel()
         if place == .spec || iOSSpecFiles.isTable(name: file.name) {
             openSpectrum(file)
             return
         }
-        let inspection = FileInspection(
-            file: file, storage: VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints),
-            username: appState.username, files: library.store)
-        if place == .cube { openedCube = inspection } else { openedFITS = inspection }
+        let inspection = FileInspection(file: file, storage: browser(), username: appState.username,
+                                        files: library.store)
         appState.iOSDashboardTab = place == .cube ? .cube : .fits
         // On this device already: straight to the image, the cube or the
         // spectrum, whichever it is; from storage, its page first.
         if let local = inspection.local.value {
-            Task {
-                switch await AppState.fitsContent(local) {
+            probe = Task {
+                let content = await AppState.fitsContent(local)
+                guard !Task.isCancelled else { return }
+                // Only now is it known whose page this file is.
+                switch content {
                 case .cube:
                     openedCube = inspection
                     viewCube(local)
@@ -143,8 +149,10 @@ struct iOSShell: View {
                 }
             }
         } else if place == .cube {
+            openedCube = inspection
             cubeViewerShown = false
         } else {
+            openedFITS = inspection
             fitsViewerShown = false
         }
     }
@@ -159,7 +167,9 @@ struct iOSShell: View {
             host.activeTabIndex = index
         } else if let index = host.tabs.firstIndex(where: { !$0.hasData && !$0.document.state.isOpening }) {
             host.activeTabIndex = index
-            Task { await host.tabs[index].open(url: url) }
+            // The tab itself: tabs can close before the task runs.
+            let tab = host.tabs[index]
+            Task { await tab.open(url: url) }
         } else {
             Task { _ = await host.openNewTab(url: url) }
         }
@@ -170,9 +180,8 @@ struct iOSShell: View {
     private func openSpectrum(_ file: FileRef) {
         appState.iOSDashboardTab = .spec
         specDownload?.cancelDownload()
-        let inspection = FileInspection(
-            file: file, storage: VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints),
-            username: appState.username, files: library.store)
+        let inspection = FileInspection(file: file, storage: browser(), username: appState.username,
+                                        files: library.store)
         if let local = inspection.local.value {
             specDownload = nil
             viewSpectrum(local)
@@ -216,7 +225,11 @@ struct iOSShell: View {
 
     private func rescheduleReminders() {
         let facts = sessionFacts
-        Task { await reminders.reschedule(facts) }
+        let previous = rescheduling
+        rescheduling = Task {
+            await previous?.value
+            await reminders.reschedule(facts)
+        }
     }
 
     // MARK: - iPhone
@@ -391,9 +404,16 @@ extension iOSShell {
     func followSignIn() async {
         guard appState.isAuthenticated else {
             account = nil
+            computeHistory = nil
+            // A file still on its way from the account's storage is not opened.
+            specDownload?.cancelDownload()
+            specDownload = nil
             return
         }
         guard account == nil else { return }
+        let appState = appState
+        computeHistory = ComputeRunHistory(files: browser(),
+                                           username: { [weak appState] in appState?.username ?? "" })
         let models = DashboardModels(appState: appState)
         account = models
         await models.load(username: appState.username)
@@ -445,14 +465,9 @@ extension iOSShell {
 
         let cubes = appState.cubeTabHost
         for index in cubes.tabs.indices.reversed() where isGone(cubes.tabs[index].fileURL) {
-            if cubes.tabs.count > 1 {
-                cubes.closeTab(at: index)
-            } else {
-                cubes.tabs = [CubeViewerModel()]
-                cubes.activeTabIndex = 0
-                cubeViewerShown = false
-            }
+            cubes.closeTab(at: index)
         }
+        if !cubes.tabs.contains(where: { $0.hasData || $0.document.state.isOpening }) { cubeViewerShown = false }
 
         for (inspection, place) in [(openedFITS, AppState.iOSDashboardTab.fits), (openedCube, .cube)] {
             guard let inspection, isGone(inspection.local.value) else { continue }

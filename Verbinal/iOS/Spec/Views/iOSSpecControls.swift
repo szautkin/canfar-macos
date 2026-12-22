@@ -74,28 +74,7 @@ struct iOSSpecControls: View {
 
     private var spectralMenu: some View {
         Menu {
-            if let own = model.selectedSpectrum?.spectralUnit {
-                MenuChoice(String(localized: "\(own.label) — as the file"), on: model.display.spectralUnit == nil) {
-                    model.setSpectralUnit(nil)
-                }
-            }
-            Divider()
-            ForEach(SpecDisplay.spectralUnits, id: \.id) { unit in
-                MenuChoice(unit.label, on: model.display.spectralUnit != nil && model.shownSpectralUnit == unit) {
-                    model.setSpectralUnit(unit)
-                }
-            }
-            // From the rest the file names, in its convention and frames (plan 64).
-            let velocities = model.velocityChoices
-            if !velocities.isEmpty {
-                SwiftUI.Section("Velocity") {
-                    ForEach(velocities, id: \.id) { unit in
-                        MenuChoice(SpecAxisNames.menuLabel(unit), on: model.display.spectralUnit == unit) {
-                            model.setSpectralUnit(unit)
-                        }
-                    }
-                }
-            }
+            SpecSpectralUnitChoices(model: model)
         } label: {
             Text(model.shownSpectralUnit?.label ?? "—")
         }
@@ -103,10 +82,7 @@ struct iOSSpecControls: View {
 
     private var fluxMenu: some View {
         Menu {
-            ForEach(Array(model.fluxUnitChoices.enumerated()), id: \.offset) { index, unit in
-                MenuChoice(index == 0 ? String(localized: "\(unit.label) — as the file") : unit.label,
-                           on: model.shownFluxUnit == unit) { model.setFluxUnit(index == 0 ? nil : unit) }
-            }
+            SpecFluxUnitChoices(model: model)
         } label: {
             Text(model.shownFluxUnit?.label ?? "—")
         }
@@ -114,23 +90,10 @@ struct iOSSpecControls: View {
     }
 
     private var smoothMenu: some View {
-        let on = model.display.smoothing
-        return Menu {
-            ForEach(SpectrumSmoothing.offered.prefix(2), id: \.id) { choice in
-                MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
-            }
-            SwiftUI.Section("Boxcar") {
-                ForEach(SpectrumSmoothing.offered.filter { if case .boxcar = $0 { true } else { false } }, id: \.id) { choice in
-                    MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
-                }
-            }
-            SwiftUI.Section("Gaussian") {
-                ForEach(SpectrumSmoothing.offered.filter { if case .gaussian = $0 { true } else { false } }, id: \.id) { choice in
-                    MenuChoice(choice.title, on: on == choice) { model.setSmoothing(choice) }
-                }
-            }
+        Menu {
+            SpecSmoothingChoices(model: model)
         } label: {
-            Text(on.short)
+            Text(model.display.smoothing.short)
         }
     }
 
@@ -138,8 +101,7 @@ struct iOSSpecControls: View {
 
     /// The line lists laid over the spectrum, air or vacuum, and the redshift they are drawn at.
     private var lines: some View {
-        let fileMedium = model.selectedSpectrum?.medium
-        return Form {
+        Form {
             SwiftUI.Section("Line Lists") {
                 ForEach(SpectralLineLists.all) { list in
                     Toggle(list.localizedTitle, isOn: Binding(
@@ -152,21 +114,20 @@ struct iOSSpecControls: View {
             }
             SwiftUI.Section {
                 Picker("Wavelengths", selection: $model.display.lineMedium) {
-                    Text(fileMedium == .air ? "As the Spectrum: in Air" : "As the Spectrum: in Vacuum").tag(Spectrum1D.Medium?.none)
-                    Text("In Air").tag(Spectrum1D.Medium?.some(.air))
-                    Text("In Vacuum").tag(Spectrum1D.Medium?.some(.vacuum))
+                    SpecLineMediumChoices(model: model)
                 }
             }
             SwiftUI.Section {
                 LabeledContent("Redshift") {
                     TextField("z", value: Binding(get: { model.display.redshift },
-                                                  set: { model.display.redshift = max(-0.5, min(15, $0)) }),
+                                                  set: { model.display.redshift = SpecDisplay.redshift(typed: $0) }),
                               format: .number.precision(.fractionLength(0...6)))
-                        .keyboardType(.decimalPad)
+                        // A blueshift needs a minus, and typing needs Return: the decimal pad has neither.
+                        .keyboardType(.numbersAndPunctuation)
                         .multilineTextAlignment(.trailing)
                 }
             } footer: {
-                Text("The redshift the line lists are drawn at: cz = \((model.display.redshift * 299_792.458).formatted(.number.precision(.fractionLength(0)))) km/s")
+                Text("The redshift the line lists are drawn at: cz = \(model.display.recessionSpeed.formatted(.number.precision(.fractionLength(0)))) km/s")
             }
         }
     }

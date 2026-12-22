@@ -53,7 +53,12 @@ struct VerbinalPiApp: App {
         Window("Verbinal Pi", id: "main") {
             PiRootView(tabHost: tabHost)
                 .onOpenURL { url in
-                    beacon.handleIncomingURL(url)
+                    // A document from Finder, or the host's activation URL.
+                    if url.isFileURL {
+                        open(url)
+                    } else {
+                        beacon.handleIncomingURL(url)
+                    }
                 }
                 .task {
                     appDelegate.tabHost = tabHost
@@ -91,7 +96,7 @@ struct VerbinalPiApp: App {
         }
     }
 
-    /// Open a URL received in an activation payload. The notebook holds the
+    /// Open a file from Finder or an activation payload. The notebook holds the
     /// file's security scope for as long as it is open.
     @MainActor
     private func open(_ url: URL) {

@@ -33,7 +33,7 @@ struct CellOutput: Identifiable {
     }
 }
 
-/// A notebook cell (code or markdown).
+/// A notebook cell (code, markdown or raw).
 @Observable
 final class NotebookCell: Identifiable {
     let id = UUID()
@@ -44,7 +44,8 @@ final class NotebookCell: Identifiable {
     var isExecuting = false
     var isOutputCollapsed = false
 
-    enum CellType: String { case code, markdown }
+    /// A raw cell is text nbformat passes through: shown and edited, never run.
+    enum CellType: String { case code, markdown, raw }
 
     init(cellType: CellType = .code, source: String = "") {
         self.cellType = cellType

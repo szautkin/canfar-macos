@@ -11,7 +11,7 @@ import Foundation
 struct NotebookFile {
     private struct SavedCell {
         var json: [String: Any]
-        /// The type the editor gave the cell; "raw" cells are edited as code.
+        /// The type the editor gave the cell; a type it does not know is edited as code.
         var editorType: NotebookCell.CellType
         var outputs: [[String: Any]]
         /// The displayed outputs `outputs` belongs to.

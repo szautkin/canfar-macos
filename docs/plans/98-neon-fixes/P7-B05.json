@@ -1,0 +1,233 @@
+{
+ "batch": "P7-B05",
+ "findings": [
+  {
+   "id": "NR-P7-018",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/DependencyScanner.swift",
+   "title": "Process stdout pipe deadlock in checkInstalled (waitUntilExit called before reading pipe)",
+   "status": "fixed",
+   "note": "pip's output is read before waiting.",
+   "tests": [
+    "NotebookDependencyScanTests.testAListLongerThanThePipeIsReadAndNamesAreNormalized"
+   ]
+  },
+  {
+   "id": "NR-P7-023",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/DependencyScanner.swift",
+   "title": "Unvalidated module names from extractImports enable shell and pip argument injection via %pip install",
+   "status": "fixed",
+   "note": "The install side was already guarded (isPackageName, NR-P7-024). The scan now takes only Python identifiers and ignores comments and strings.",
+   "tests": [
+    "NotebookDependencyScanTests.testImportsAreReadAsPythonReadsThem"
+   ]
+  },
+  {
+   "id": "NR-P7-065",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Spec/Views/iOSSpecControls.swift",
+   "title": "Redshift TextField uses .decimalPad, making negative redshifts impossible to type on iPhone",
+   "status": "fixed",
+   "note": "Redshift field uses numbersAndPunctuation: minus and Return. Not tried on a device."
+  },
+  {
+   "id": "NR-P7-066",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Info.plist",
+   "title": "Info.plist binds public.json instead of an .ipynb UTI and omits declared .py document type",
+   "status": "fixed",
+   "note": "Imported org.jupyter.notebook (conforms to public.json) declared and used instead of public.json; a public.python-script type added; onOpenURL now opens file URLs (the beacon dropped them, so Finder opening did nothing).",
+   "tests": [
+    "NotebookTextTests.testNotebooksHaveTheirOwnDocumentType"
+   ]
+  },
+  {
+   "id": "NR-P7-067",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/AnsiColorParser.swift",
+   "title": "ANSI parser fails on empty reset (\\x1b[m), misparses 256/RGB color codes, and uses non-adaptive black/white",
+   "status": "fixed",
+   "note": "Empty SGR resets; 38/48 arguments are consumed (indices 0-15 shown, other extended colours in the label colour); 22 and 90-97 handled; black/white use the label colour.",
+   "tests": [
+    "NotebookTextTests.testAnEmptyResetEndsTheColour",
+    "NotebookTextTests.testExtendedColourNumbersAreNotCodes"
+   ]
+  },
+  {
+   "id": "NR-P7-068",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/DependencyScanner.swift",
+   "title": "Fragile import parsing, incomplete stdlib list, missing PEP 503 normalization, and unchecked pip exit status",
+   "status": "fixed",
+   "note": "pip list --format=json with exit status checked (failure offers nothing), PEP 503 comparison, full stdlib list, imports read with tabs, semicolons, continuations, comments and docstrings handled. An old test expected every import to read as missing when pip cannot run (the defect); it now checks names/mapping via requiredPackages and that nothing is offered.",
+   "tests": [
+    "NotebookDependencyScanTests.testNothingIsOfferedWhenPipListFails",
+    "NotebookDependencyScanTests.testStandardLibraryImportsAreNotAskedFor"
+   ]
+  },
+  {
+   "id": "NR-P7-069",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/NotebookParser.swift",
+   "title": "splitSourceLines fails completely on CRLF (\\r\\n) line endings due to Swift Character grapheme clustering",
+   "status": "fixed",
+   "note": "Lines split by unicode scalar, so CRLF splits and the text is kept as is.",
+   "tests": [
+    "NotebookTextTests.testWindowsLineEndingsSplitIntoLines"
+   ]
+  },
+  {
+   "id": "NR-P7-070",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/PythonHighlighter.swift",
+   "title": "PythonHighlighter breaks # inside strings, highlights digits inside identifiers as numbers, and matches strings across newlines",
+   "status": "fixed",
+   "note": "Comments and strings are one leftmost-wins pass with prefixes; single quotes stop at the line end; numbers not found inside names.",
+   "tests": [
+    "NotebookTextTests.testAHashInAStringIsNotAComment",
+    "NotebookTextTests.testNamesHoldNoNumbersAndAnOpenQuoteEndsWithItsLine"
+   ]
+  },
+  {
+   "id": "NR-P7-071",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/SimpleHtmlRenderer.swift",
+   "title": "SimpleHtmlRenderer decodes HTML entities before stripping tags, deleting escaped text and leaving raw CSS",
+   "status": "fixed",
+   "note": "style/script removed first, entities decoded last and once each.",
+   "tests": [
+    "NotebookTextTests.testEscapedBracketsSurviveAndStylesDoNot"
+   ]
+  },
+  {
+   "id": "NR-P7-072",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Models/NotebookDocument.swift",
+   "title": "try? in NotebookDocument decoders silently accepts arbitrary JSON and wipes all cells on a single decode error",
+   "status": "fixed",
+   "note": "NotebookFile.open already refused non-notebooks and keeps the JSON (NR-P7-009); the lenient NotebookDocument decoder had no caller left and is deleted.",
+   "tests": [
+    "NotebookFileTests.testJSONThatIsNotANotebookIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P7-104",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Shell/iOSShell.swift",
+   "title": "Uncancelled unstructured Tasks in viewCube, open, and rescheduleReminders cause races and subscript crash hazard",
+   "status": "fixed",
+   "note": "viewCube holds the tab, not an index; a local-file probe is cancelled when another file is opened; reminder reschedules run one after another. Two taps onto the same empty tab before its task runs was left: not reachable by hand. iOS tests are the lead's; none added."
+  },
+  {
+   "id": "NR-P7-116",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/iOS/Shell/iOSShell.swift",
+   "title": "computeHistory is never cleared on sign-out, leaking prior user's Compute runs across accounts",
+   "status": "fixed",
+   "note": "computeHistory is now built at sign-in and dropped at sign-out in followSignIn (was built once in onAppear)."
+  },
+  {
+   "id": "NR-P7-124",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/iOS/Shell/iOSShell.swift",
+   "title": "closeFiles duplicates CubeTabHostModel internals and iOSShell repeats VOSpaceBrowserService construction",
+   "status": "fixed",
+   "note": "closeFiles uses closeTab (which already resets the last tab) and hides the viewer when nothing is left to show; one browser() helper for the three constructions."
+  },
+  {
+   "id": "NR-P7-125",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Models/NotebookModels.swift",
+   "title": "NotebookCell omits nbformat raw cell type, cell ID, and tags, causing destructive round-trips",
+   "status": "fixed",
+   "note": "ids, tags and metadata were already kept by NotebookFile. Raw cells still loaded as code and ran: added CellType.raw.",
+   "tests": [
+    "NotebookTextTests.testARawCellStaysRawAndIsNotRun"
+   ]
+  },
+  {
+   "id": "NR-P7-153",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Shell/iOSShell.swift",
+   "title": "open(_:in:) clobbers openedFITS/openedCube before FITS classification, and signOut leaves specDownload running",
+   "status": "fixed",
+   "note": "A local file sets openedFITS/openedCube only once its content is known; sign-out cancels and drops the Spec download."
+  },
+  {
+   "id": "NR-P7-154",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/NotebookParser.swift",
+   "title": "enforceOutputRules misses raw cells and fromPythonFile/fromMarkdownFile silently drop non-UTF-8 input",
+   "status": "fixed",
+   "note": "The cited code was dead since NotebookFile replaced it: serialize, fromPython/MarkdownFile and normalizeCells deleted."
+  },
+  {
+   "id": "NR-P7-155",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Models/NotebookDocument.swift",
+   "title": "Lossy nbformat 4.x schema omits output metadata and corrupts JSON MIME data to empty strings",
+   "status": "fixed",
+   "note": "Same: NotebookFile preserves metadata, attachments and MIME objects; the lossy types are deleted.",
+   "tests": [
+    "NotebookFileTests.testOpenAndSaveKeepsEverything"
+   ]
+  },
+  {
+   "id": "NR-P7-175",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/iOS/Spec/Views/iOSSpecControls.swift",
+   "title": "Duplicated spectral/flux/smoothing menus and redshift logic with macOS SpecPlotToolbar plus brittle prefix(2)",
+   "status": "fixed",
+   "note": "New SpectrumCharts/Views/SpecMenuChoices.swift holds the unit, flux, smoothing (by case, no prefix(2)) and air/vacuum choices plus the redshift range and cz (kit speed of light), used by iOSSpecControls and SpecPlotToolbar. The file's-own tick is now display.spectralUnit == nil on both, so the Mac no longer ticks two units (this is also NR-P5-087 / most of NR-P5-209).",
+   "tests": [
+    "MenuChoiceTests"
+   ]
+  },
+  {
+   "id": "NR-P7-190",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/AnsiColorParser.swift",
+   "title": "Per-call NSRegularExpression compilation, repeated bold font creation, and duplicated append logic",
+   "status": "fixed",
+   "note": "One compiled regex shared by parse and strip (try?, no try!), fonts built once, one append."
+  },
+  {
+   "id": "NR-P7-191",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/SimpleHtmlRenderer.swift",
+   "title": "Per-call regex compilation and 13 sequential string passes in SimpleHtmlRenderer",
+   "status": "fixed",
+   "note": "Patterns compiled once; <br> variants and </p>,</tr> in one pass."
+  },
+  {
+   "id": "NR-P7-222",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Helpers/DependencyScanner.swift",
+   "title": "Unused packages parameter in DependencyScanner.checkInstalled",
+   "status": "fixed",
+   "note": "checkInstalled and its unused parameter replaced by installedPackages(pythonPath:)."
+  }
+ ]
+}

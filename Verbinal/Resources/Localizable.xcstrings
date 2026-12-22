@@ -77,12 +77,52 @@
         }
       }
     },
+    "%@ is a file in your storage, not a folder" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est un fichier de votre stockage, pas un dossier"
+          }
+        }
+      }
+    },
+    "%@ is being transferred or removed already." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est déjà en cours de transfert ou de suppression."
+          }
+        }
+      }
+    },
+    "%@ is downloading already." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est déjà en cours de téléchargement."
+          }
+        }
+      }
+    },
     "%@ is not a file Spec opens: a FITS file, or a CSV, ECSV or text table." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ n’est pas un fichier que Spec ouvre : un fichier FITS, ou une table CSV, ECSV ou texte."
+          }
+        }
+      }
+    },
+    "%@: “%@” cannot be searched. Write a number, a range as 1..2 or a bound as > 1, with a unit where the field takes one" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : « %@ » ne peut pas être recherché. Écrivez un nombre, un intervalle comme 1..2 ou une borne comme > 1, avec une unité là où le champ en accepte une"
           }
         }
       }
@@ -171,6 +211,16 @@
         }
       }
     },
+    "Another project was opened or closed before this one had loaded." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre projet a été ouvert ou fermé avant que celui-ci ne soit chargé."
+          }
+        }
+      }
+    },
     "Another Verbinal is running, since %@: an assistant may reach it instead of this one. Quit it (⌘Q in its window), then reconnect the assistant." : {
       "localizations" : {
         "fr" : {
@@ -246,6 +296,16 @@
         }
       }
     },
+    "Claude’s config is not valid JSON — correct the file, then check again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La configuration de Claude n’est pas un JSON valide : corrigez le fichier, puis vérifiez de nouveau."
+          }
+        }
+      }
+    },
     "Clipping would leave too few channels to fit: the baseline is the one before it." : {
       "localizations" : {
         "fr" : {
@@ -267,6 +327,26 @@
         }
       }
     },
+    "Degraded" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dégradé"
+          }
+        }
+      }
+    },
+    "Down" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors service"
+          }
+        }
+      }
+    },
     "Download and View the Spectrum" : {
       "localizations" : {
         "fr" : {
@@ -283,6 +363,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Termine ce flux d’événements : son assistant apprend que vous l’avez arrêté."
+          }
+        }
+      }
+    },
+    "Enter a description." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez une description."
           }
         }
       }
@@ -585,6 +675,16 @@
         }
       }
     },
+    "Skipped" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoré"
+          }
+        }
+      }
+    },
     "Smooths what the plot draws, to see a weak line through the noise" : {
       "localizations" : {
         "fr" : {
@@ -616,12 +716,52 @@
         }
       }
     },
+    "That guide no longer exists." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce guide n’existe plus."
+          }
+        }
+      }
+    },
+    "The agent calls this as %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent l’appelle %@"
+          }
+        }
+      }
+    },
     "The band and time limits have to be numbers." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les limites de bande et de temps doivent être des nombres."
+          }
+        }
+      }
+    },
+    "The entry does not start this app as the MCP server — update it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’entrée ne lance pas cette app comme serveur MCP : mettez-la à jour."
+          }
+        }
+      }
+    },
+    "The Keychain could not be read: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire le trousseau : %@"
           }
         }
       }
@@ -667,12 +807,12 @@
         }
       }
     },
-    "Verbinal could not open its database: notes and settings made now are lost when you quit. %@" : {
+    "Verbinal could not open its database: what you add to Research and the AI Guide now is lost when you quit. %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbinal n’a pas pu ouvrir sa base de données : les notes et réglages faits maintenant seront perdus à la fermeture. %@"
+            "value" : "Verbinal n’a pas pu ouvrir sa base de données : ce que vous ajoutez maintenant à Recherche et au Guide IA sera perdu à la fermeture. %@"
           }
         }
       }

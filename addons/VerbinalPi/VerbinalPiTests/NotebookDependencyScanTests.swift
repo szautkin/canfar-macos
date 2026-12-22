@@ -12,19 +12,21 @@ import XCTest
 /// `checkDependencies` hands plain value inputs to a detached task, does the
 /// blocking `pip list` work inside the extracted `nonisolated` helper
 /// `scanMissingPackages` (which captures no `self`), then marshals the result
-/// back to the MainActor. These tests drive that helper directly, without a
-/// real Python install, by exploiting two deterministic paths:
-///   - stdlib-only / no third-party imports → the scanner short-circuits before
-///     launching any subprocess and returns an empty set;
-///   - third-party imports + an unreachable Python path → the `pip list` launch
-///     fails, the "installed" set is empty, and every third-party package reads
-///     as missing (with module→pip name mapping applied).
+/// back to the MainActor. Which packages the code asks for is checked without
+/// a subprocess; what is missing, against a shell script in place of Python.
 final class NotebookDependencyScanTests: XCTestCase {
 
-    // A path guaranteed not to be a launchable interpreter, forcing
-    // DependencyScanner.checkInstalled's `try process.run()` to fail and thus
-    // report all third-party packages as missing.
+    // A path guaranteed not to be a launchable interpreter.
     private let unreachablePython = "/nonexistent/path/to/python3-\(UUID().uuidString)"
+
+    /// A script that answers as `python -m pip list` would.
+    private func fakePython(_ body: String) throws -> String {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("python-\(UUID().uuidString)")
+        try Data("#!/bin/sh\n\(body)\n".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url.path
+    }
 
     // MARK: - Direct helper tests (nonisolated, off-actor)
 
@@ -50,37 +52,63 @@ final class NotebookDependencyScanTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty)
     }
 
-    func testScanMissingPackagesReportsThirdPartyWhenPipListUnavailable() {
+    func testNothingIsOfferedWhenPipListFails() throws {
+        let sources = ["import numpy"]
+        XCTAssertEqual(NotebookModel.scanMissingPackages(sources: sources, pythonPath: unreachablePython), [])
+        let failing = try fakePython("exit 1")
+        XCTAssertEqual(NotebookModel.scanMissingPackages(sources: sources, pythonPath: failing), [])
+    }
+
+    func testThirdPartyImportsAreAskedFor() {
         let sources = [
             "import numpy as np",
             "from pandas import DataFrame\nimport requests",
         ]
-        let missing = NotebookModel.scanMissingPackages(
-            sources: sources,
-            pythonPath: unreachablePython
-        )
-        // pip list could not run, so the installed set is empty and every
-        // third-party module is reported as missing.
-        XCTAssertEqual(Set(missing), ["numpy", "pandas", "requests"])
+        XCTAssertEqual(Set(DependencyScanner.requiredPackages(in: sources)), ["numpy", "pandas", "requests"])
     }
 
-    func testScanMissingPackagesAppliesPipNameMapping() {
+    func testModuleNamesMapToPipNames() {
         let sources = ["import cv2\nfrom PIL import Image\nimport yaml"]
-        let missing = NotebookModel.scanMissingPackages(
-            sources: sources,
-            pythonPath: unreachablePython
-        )
-        // Module names map to their pip package names before the install check.
-        XCTAssertEqual(Set(missing), ["opencv-python", "Pillow", "PyYAML"])
+        XCTAssertEqual(Set(DependencyScanner.requiredPackages(in: sources)), ["opencv-python", "Pillow", "PyYAML"])
     }
 
-    func testScanMissingPackagesIgnoresStdlibAmongThirdParty() {
-        let sources = ["import os\nimport numpy\nfrom json import loads\nimport requests"]
-        let missing = NotebookModel.scanMissingPackages(
-            sources: sources,
-            pythonPath: unreachablePython
-        )
-        XCTAssertEqual(Set(missing), ["numpy", "requests"])
+    func testStandardLibraryImportsAreNotAskedFor() {
+        let sources = ["import os\nimport numpy\nfrom json import loads\nimport requests",
+                       "import tarfile, codecs, zoneinfo, tomllib\nfrom array import array"]
+        XCTAssertEqual(Set(DependencyScanner.requiredPackages(in: sources)), ["numpy", "requests"])
+    }
+
+    func testImportsAreReadAsPythonReadsThem() {
+        let source = #"""
+        from   numpy import x
+        import\#tscipy
+        import os; import astropy.io.fits as fits, emcee  # see, evilpkg
+        import \
+            photutils
+        from . import local
+        import $(id), --extra-index-url=x
+        """
+        import docstring
+        """
+        s = "a; import quoted"
+        """#
+        XCTAssertEqual(DependencyScanner.extractImports(from: [source]),
+                       ["numpy", "scipy", "os", "astropy", "emcee", "photutils"])
+    }
+
+    func testAListLongerThanThePipeIsReadAndNamesAreNormalized() throws {
+        // Far more than a pipe holds: waiting before reading would never end.
+        let python = try fakePython("""
+        printf '['
+        i=0
+        while [ $i -lt 4000 ]; do
+          printf '{"name": "a-package-with-a-rather-long-name-%s", "version": "1.0"},' $i
+          i=$((i+1))
+        done
+        printf '{"name": "Typing.Extensions", "version": "1.0"}]'
+        """)
+        XCTAssertEqual(NotebookModel.scanMissingPackages(sources: ["import typing_extensions, emcee"],
+                                                         pythonPath: python), ["emcee"])
     }
 
     // MARK: - checkDependencies MainActor state (no-Python path)

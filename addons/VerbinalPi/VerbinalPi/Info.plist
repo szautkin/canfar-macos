@@ -52,6 +52,28 @@
         </dict>
     </array>
 
+    <!-- The notebook format, which the system does not declare. -->
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>org.jupyter.notebook</string>
+            <key>UTTypeDescription</key>
+            <string>Jupyter Notebook</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>ipynb</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
+
     <!-- Document types. Pi opens Jupyter notebooks + stray .py files. -->
     <key>CFBundleDocumentTypes</key>
     <array>
@@ -64,11 +86,19 @@
             <string>Alternate</string>
             <key>LSItemContentTypes</key>
             <array>
-                <string>public.json</string>
+                <string>org.jupyter.notebook</string>
             </array>
-            <key>CFBundleTypeExtensions</key>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Python Script</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
             <array>
-                <string>ipynb</string>
+                <string>public.python-script</string>
             </array>
         </dict>
     </array>
