@@ -107,6 +107,7 @@ final class ResearchRecords {
         case .missing: records = []
         case .unsupported(let version): throw MoveError.unreadable(String(localized: "it was written by a newer Verbinal (format \(version))"))
         case .corrupt: throw MoveError.unreadable(String(localized: "it is damaged"))
+        case .unreadable: throw MoveError.unreadable(String(localized: "it could not be read"))
         }
         let keys = Dictionary(grouping: records, by: \.recordKey).filter { $0.value.count > 1 }.keys.sorted()
         guard keys.isEmpty else { throw MoveError.sharedKeys(keys) }

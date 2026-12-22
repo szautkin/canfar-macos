@@ -4,12 +4,9 @@ import XCTest
 @testable import VerbinalKit
 
 /// Direct coverage for `SimpleXML.nestedElements`, the primitive VOSpace
-/// listing parsing relies on. `nestedElements` has two independent
-/// implementations (macOS `XMLDocument`/XPath vs iOS `XMLParser`/SAX) with
-/// documented behavioral differences; these tests pin the shared contract
-/// (scoped child extraction, document order, namespace-prefix matching,
-/// attribute extraction) and lock the platform-specific same-name-nesting
-/// caveat so the divergence stays intentional.
+/// listing parsing relies on: scoped child extraction, document order,
+/// namespace-prefix matching, attribute extraction, nested elements of one
+/// name, and nothing from a document that is not well formed.
 final class SimpleXMLParserTests: XCTestCase {
 
     // MARK: - Scoped child extraction (the bug this primitive exists to prevent)
@@ -245,59 +242,11 @@ final class SimpleXMLParserTests: XCTestCase {
         )
     }
 
-    // MARK: - Documented platform divergence (same-name nesting of the child)
+    // MARK: - Same-name nesting, malformed input
 
-    // The two implementations diverge only on the unsupported case of a child
-    // element nested inside another child of the same local name
-    // (a `<property>` inside a `<property>`). These platform-conditional tests
-    // lock the *documented* behavior on each path so the divergence stays
-    // intentional rather than drifting silently.
-    //
-    // Source of truth: SimpleXML.nestedElements doc comment —
-    //   "Same-name nesting of childLocalName ... is not supported; the iOS SAX
-    //    path drops outer text accumulated past the inner close. The macOS
-    //    XPath path returns the full descendant set in document order with no
-    //    flattening."
-
-    #if os(macOS)
-    /// macOS (XMLDocument/XPath): a descendant `<property>` nested inside
-    /// another `<property>` is returned as part of the full descendant set,
-    /// in document order, with no flattening. The XPath `.//` axis matches
-    /// both the outer and the inner element.
-    func testNestedElements_sameNameNesting_macOSReturnsFullDescendantSet() {
-        let xml = """
-        <root>
-          <node uri="vos://example/a">
-            <property uri="#outer">outer-text<property uri="#inner">inner-text</property></property>
-          </node>
-        </root>
-        """
-
-        let result = SimpleXML.nestedElements(
-            parentLocalName: "node",
-            childLocalName: "property",
-            in: xml
-        )
-
-        XCTAssertEqual(result.count, 1)
-        let children = result[0].children
-        // XPath returns the full descendant set: both outer and inner, in
-        // document order. (The outer element's stringValue also includes the
-        // inner text, since stringValue is the recursive text content.)
-        XCTAssertEqual(children.count, 2)
-        XCTAssertEqual(children.map { $0.attributes["uri"] }, ["#outer", "#inner"])
-        XCTAssertEqual(children[1].text, "inner-text")
-    }
-    #endif
-
-    #if os(iOS)
-    /// iOS (XMLParser/SAX): same-name nesting is unsupported. The delegate
-    /// only tracks one child at a time (`!inChild` guards re-entry), so the
-    /// inner `<property>` is ignored and the inner close tag finalizes the
-    /// single outer child. Outer text accumulated *past* the inner close is
-    /// dropped because the child is finalized at the inner close. This test
-    /// documents and locks that intentional caveat.
-    func testNestedElements_sameNameNesting_iOSDropsOuterTextPastInnerClose() {
+    /// A `<property>` inside a `<property>` gives both, in document order, the
+    /// outer's text holding the inner's.
+    func testSameNameNestingReturnsFullDescendantSet() {
         let xml = """
         <root>
           <node uri="vos://example/a">
@@ -306,21 +255,26 @@ final class SimpleXMLParserTests: XCTestCase {
         </root>
         """
 
-        let result = SimpleXML.nestedElements(
-            parentLocalName: "node",
-            childLocalName: "property",
-            in: xml
-        )
+        let result = SimpleXML.nestedElements(parentLocalName: "node", childLocalName: "property", in: xml)
 
         XCTAssertEqual(result.count, 1)
-        let children = result[0].children
-        // SAX collapses the nesting into a single child: the outer property is
-        // opened, the inner open is ignored (already inChild), and the FIRST
-        // closing `</property>` finalizes that single child. Text accumulated
-        // after that inner close ("after") is dropped — the documented caveat.
-        XCTAssertEqual(children.count, 1)
-        XCTAssertEqual(children[0].attributes["uri"], "#outer")
-        XCTAssertFalse(children[0].text.contains("after"))
+        XCTAssertEqual(result[0].children.map { $0.attributes["uri"] }, ["#outer", "#inner"])
+        XCTAssertEqual(result[0].children.map(\.text), ["beforeinnerafter", "inner"])
+        XCTAssertEqual(SimpleXML.textsOf(localName: "property", in: xml), ["beforeinnerafter", "inner"])
     }
-    #endif
+
+    func testTextIsUntrimmedAndNamespaceDeclarationsAreNoAttributes() {
+        let xml = #"<v:a xmlns:v="urn:v"><v:p xmlns:w="urn:w" k="1">  x  </v:p></v:a>"#
+        let found = SimpleXML.elements(localName: "p", in: xml)
+        XCTAssertEqual(found.map(\.text), ["  x  "])
+        XCTAssertEqual(found.map(\.attributes), [["k": "1"]])
+    }
+
+    func testADocumentNotWellFormedGivesNothing() {
+        XCTAssertTrue(SimpleXML.elements(localName: "p", in: "<a><p>t</p>").isEmpty)
+    }
+
+    func testANameWithAQuoteIsOnlyANameNoneHas() {
+        XCTAssertTrue(SimpleXML.elements(localName: "p' or '1'='1", in: "<a><p>t</p></a>").isEmpty)
+    }
 }

@@ -32,8 +32,9 @@ extension Spectrum1D {
         } else {
             return nil
         }
-        let fluxUnit = FluxUnit.parse(bunit) ?? .relative
-        if FluxUnit.parse(bunit) == nil { assumptions.append(bunit.isEmpty ? "the cube names no BUNIT: shown as relative" : "BUNIT \(bunit) is not one known here: shown as relative") }
+        let parsedFlux = FluxUnit.parse(bunit)
+        let fluxUnit = parsedFlux ?? .relative
+        if parsedFlux == nil { assumptions.append(bunit.isEmpty ? "the cube names no BUNIT: shown as relative" : "BUNIT \(bunit) is not one known here: shown as relative") }
         let ctype = axis.ctype.uppercased()
         let medium: Medium = ctype.hasPrefix("AWAV") ? .air : .vacuum
         guard let segment = Segment.make(spectral: spectral, flux: values.map { Double($0) }, uncertainty: uncertainty) else { return nil }

@@ -90,6 +90,16 @@ final class SpectrumBinningTests: XCTestCase {
         XCTAssertEqual(BinLayout(counts: [0, 7, 0], maxPoints: 3), .perSegment([0, 3, 0]), "an empty segment takes none")
         XCTAssertEqual(BinLayout(counts: [7, 7, 7], maxPoints: 2), .merged(2))
     }
+
+    /// A bin's σ is its points' only when every one of them has one.
+    func testABinWithAPointOfUnknownSigmaHasNone() throws {
+        let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [5000, 5001], flux: [1, 1], uncertainty: [1, .nan]))
+        let s = try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: .jansky, segments: [segment],
+                                         provenance: .init(reader: "test", hdu: nil, detail: "test")))
+        let bin = try XCTUnwrap(s.binned(maxPoints: 1).segments.first?.first)
+        XCTAssertEqual(bin.points, 2)
+        XCTAssertNil(bin.sigma)
+    }
 }
 
 /// A cube's spaxel as a spectrum (plan 55 tier 1.5, Q6).

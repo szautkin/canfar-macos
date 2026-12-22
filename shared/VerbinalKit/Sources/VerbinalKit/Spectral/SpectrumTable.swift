@@ -53,12 +53,21 @@ public enum SpectrumTable {
             out += ([axis, "flux"] + (sigma ? ["uncertainty"] : []) + (orders ? ["segment"] : [])).joined(separator: " ") + "\n"
         }
         let separator = format == .csv ? "," : " "
+        out.reserveCapacity(out.utf8.count + spectrum.pointCount * (sigma ? 64 : 44))
         for (index, segment) in spectrum.segments.enumerated() {
-            for i in 0..<segment.count where range?.contains(segment.spectral[i]) ?? true {
-                var row = [number(segment.spectral[i]), number(segment.flux[i])]
-                if sigma { row.append(number(segment.uncertainty?[i] ?? .nan)) }
-                if orders { row.append(String(index + 1)) }
-                out += row.joined(separator: separator) + "\n"
+            for i in segment.indices(in: range) {
+                out += number(segment.spectral[i])
+                out += separator
+                out += number(segment.flux[i])
+                if sigma {
+                    out += separator
+                    out += number(segment.uncertainty?[i] ?? .nan)
+                }
+                if orders {
+                    out += separator
+                    out += String(index + 1)
+                }
+                out += "\n"
             }
         }
         return out
@@ -74,10 +83,10 @@ public enum SpectrumTable {
 
     /// The velocity axis `meta` says, its keys as `velocityMeta` writes them; nil without them.
     static func velocityUnit(_ meta: [String: String]) -> SpectralUnit? {
-        guard let rest = meta["velocity_rest_m"].flatMap(Double.init), rest > 0,
+        guard let rest = meta["velocity_rest_m"].flatMap(Double.init), rest > 0, rest.isFinite,
               let convention = meta["velocity_convention"].flatMap(VelocityConvention.init(rawValue:)),
               let frame = meta["velocity_frame"], !frame.isEmpty,
-              let offset = meta["velocity_offset_m_s"].flatMap(Double.init) else { return nil }
+              let offset = meta["velocity_offset_m_s"].flatMap(Double.init), offset.isFinite else { return nil }
         return .velocity(.init(rest: rest, convention: convention, offset: offset, frame: frame))
     }
 
@@ -90,8 +99,7 @@ public enum SpectrumTable {
 
     /// How many points `text` would write.
     public static func count(_ spectrum: Spectrum1D, over range: ClosedRange<Double>?) -> Int {
-        guard let range else { return spectrum.pointCount }
-        return spectrum.segments.reduce(0) { $0 + $1.spectral.filter(range.contains).count }
+        spectrum.segments.reduce(0) { $0 + $1.indices(in: range).count }
     }
 
     static func spectralName(_ dimension: SpectralDimension) -> String {
@@ -107,11 +115,35 @@ public enum SpectrumTable {
     /// Round-trips a Double; NaN as astropy writes it.
     static func number(_ value: Double) -> String { value.isFinite ? "\(value)" : "nan" }
 
-    /// A YAML scalar, quoted when it needs to be.
+    /// A YAML scalar, quoted when it needs to be: when it would not read back
+    /// as this text. A control character is escaped, so no value leaves its
+    /// comment line. A number stays a number.
     static func yaml(_ value: String) -> String {
         let plain = value.allSatisfy { $0.isLetter || $0.isNumber || " ._-/+()".contains($0) }
             && !value.isEmpty && !value.hasPrefix(" ") && !value.hasSuffix(" ")
-        if plain { return value }
-        return "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        if plain && !readsOtherwise(value) { return value }
+        var quoted = "\""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\\": quoted += "\\\\"
+            case "\"": quoted += "\\\""
+            case "\n": quoted += "\\n"
+            case "\r": quoted += "\\r"
+            case "\t": quoted += "\\t"
+            default:
+                let breaks = CharacterSet.controlCharacters.contains(scalar) && scalar.value < 0x2000
+                    || scalar == "\u{2028}" || scalar == "\u{2029}"
+                quoted.unicodeScalars.append(breaks ? " " : scalar)
+            }
+        }
+        return quoted + "\""
+    }
+
+    /// Whether YAML reads a plain `value` as something else: a word it keeps,
+    /// a list's dash, a document's mark, a number led by zero (octal), a date.
+    private static func readsOtherwise(_ value: String) -> Bool {
+        ["true", "false", "null", "yes", "no", "on", "off"].contains(value.lowercased())
+            || value == "-" || value.hasPrefix("- ") || value == "---" || value == "..."
+            || value.range(of: #"^([+-]?0[0-9_]+|[0-9]{4}-[0-9]{2}-[0-9]{2})$"#, options: .regularExpression) != nil
     }
 }

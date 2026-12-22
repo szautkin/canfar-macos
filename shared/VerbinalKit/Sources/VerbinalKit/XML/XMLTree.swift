@@ -13,8 +13,12 @@ import Foundation
 public struct XMLTreeElement: Sendable, Equatable {
     public let name: String
     public let attributes: [String: String]
-    public var children: [XMLTreeElement]
-    public var text: String
+    public private(set) var children: [XMLTreeElement]
+    public private(set) var text: String
+
+    /// Deeper than any answer read here nests; beyond it the walks over a
+    /// tree (its comparison, its release) could run out of stack.
+    static let maxDepth = 256
 
     public func attribute(_ name: String) -> String? { attributes[name] }
 
@@ -22,10 +26,24 @@ public struct XMLTreeElement: Sendable, Equatable {
     public func elements(_ name: String) -> [XMLTreeElement] { children.filter { $0.name == name } }
 
     /// Every element below this one, depth first.
-    public var descendants: [XMLTreeElement] { children.flatMap { [$0] + $0.descendants } }
+    public var descendants: [XMLTreeElement] {
+        var found: [XMLTreeElement] = []
+        var left: [XMLTreeElement] = children.reversed()
+        while let next = left.popLast() {
+            found.append(next)
+            left += next.children.reversed()
+        }
+        return found
+    }
 
-    public enum Failure: Error, Equatable {
+    public enum Failure: LocalizedError, Equatable {
         case notWellFormed(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .notWellFormed(let why): why
+            }
+        }
     }
 
     public static func parse(_ data: Data) throws(Failure) -> XMLTreeElement {
@@ -35,7 +53,9 @@ public struct XMLTreeElement: Sendable, Equatable {
         let builder = Builder()
         parser.delegate = builder
         guard parser.parse(), let root = builder.root else {
-            throw .notWellFormed(parser.parserError?.localizedDescription ?? "no root element")
+            if builder.isTooDeep { throw .notWellFormed("elements nested more than \(maxDepth) deep") }
+            guard let error = parser.parserError else { throw .notWellFormed("no root element") }
+            throw .notWellFormed("\(error.localizedDescription) (line \(parser.lineNumber), column \(parser.columnNumber))")
         }
         return root
     }
@@ -43,15 +63,26 @@ public struct XMLTreeElement: Sendable, Equatable {
     private final class Builder: NSObject, XMLParserDelegate {
         var stack: [XMLTreeElement] = []
         var root: XMLTreeElement?
+        var isTooDeep = false
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+            guard stack.count < XMLTreeElement.maxDepth else {
+                isTooDeep = true
+                parser.abortParsing()
+                return
+            }
             stack.append(XMLTreeElement(name: elementName, attributes: attributeDict, children: [], text: ""))
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
             guard !stack.isEmpty else { return }
             stack[stack.count - 1].text += string
+        }
+
+        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+            guard !stack.isEmpty else { return }
+            stack[stack.count - 1].text += String(decoding: CDATABlock, as: UTF8.self)
         }
 
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?,

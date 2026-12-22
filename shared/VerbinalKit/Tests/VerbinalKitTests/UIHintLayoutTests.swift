@@ -218,4 +218,11 @@ final class UIHintLayoutTests: XCTestCase {
         XCTAssertTrue(UIHintLayout.segmentsCross(.init(x: 0, y: 0), .init(x: 10, y: 10), .init(x: 0, y: 10), .init(x: 10, y: 0)))
         XCTAssertFalse(UIHintLayout.segmentsCross(.init(x: 0, y: 0), .init(x: 10, y: 0), .init(x: 0, y: 5), .init(x: 10, y: 5)))
     }
+
+    /// A menu against the window's right edge may open its submenus leftwards.
+    func testAMenuAtTheRightEdgeKeepsItsLeftClearToo() {
+        let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let zones = UIHintLayout.menuZones(items: [CGRect(x: 700, y: 100, width: 90, height: 22)], bounds: window)
+        XCTAssertTrue(zones.contains { $0.maxX == 700 })
+    }
 }

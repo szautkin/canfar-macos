@@ -231,6 +231,26 @@ final class SpectrumReaderTests: XCTestCase {
             ?? Bundle.module.url(forResource: name, withExtension: "fits"))
         return try Data(contentsOf: url)
     }
+
+    func testHeaderNumbersTakeFortranExponentsAndOnlyFiniteOnes() {
+        var header = FITSHeader()
+        header.add(FITSCard(keyword: "RESTFRQ", value: "1.5D+09", comment: ""))
+        header.add(FITSCard(keyword: "EXPTIME", value: "NaN", comment: ""))
+        header.add(FITSCard(keyword: "RA_TARG", value: "unknown", comment: ""))
+        header.add(FITSCard(keyword: "RA", value: "150.5", comment: ""))
+        header.add(FITSCard(keyword: "INSTMODE", value: "ORDER=42", comment: ""))
+        let observation = SpectrumHeader.observation([header])
+        XCTAssertEqual(observation.restFrequency, 1.5e9)
+        XCTAssertNil(observation.exposure)
+        XCTAssertEqual(observation.rightAscension, 150.5)
+        XCTAssertNil(observation.resolvingPower)
+    }
+
+    func testATextCutAtTheLimitEndsAtAWholeLine() {
+        let data = Data("1 2\n3 4 Å\n".utf8)
+        let cut = data.count - 2   // inside the Å
+        XCTAssertEqual(String(data: SpectrumFile.textHead(data, maxBytes: cut), encoding: .utf8), "1 2")
+    }
 }
 
 /// Every reader keeps one contract, whatever it reads (plan 55: one

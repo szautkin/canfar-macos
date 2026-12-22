@@ -243,6 +243,9 @@ final class ObservationNoteStore {
             // intact so a future build can read it. (DB_DESIGN v2 §5.)
             Self.logger.error("Legacy notes file is schema v\(v), newer than supported — aborting notes migration")
             return
+        case .unreadable:
+            // Not read now is not empty: migrate on a later launch.
+            return
         case .missing, .corrupt:
             // Nothing to import (corrupt already quarantined by S01). Mark migrated.
             markMigrated(flagKey)

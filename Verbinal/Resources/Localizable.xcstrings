@@ -331,6 +331,36 @@
         }
       }
     },
+    "it could not be read" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il n’a pas pu être lu"
+          }
+        }
+      }
+    },
+    "It holds a spectrum as a cube of one pointing, %lld channels along %@ on axis %lld, but Spec Viewer could not read it: its spectral axis could not be made." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il contient un spectre sous forme de cube d’un seul pointage, %lld canaux le long de %@ sur l’axe %lld, mais la Visionneuse Spec n’a pas pu le lire : son axe spectral n’a pas pu être établi."
+          }
+        }
+      }
+    },
+    "It holds a spectrum as separate images, its flux in %@ and its wavelengths in %@, %lld orders each, but Spec Viewer could not read it: its wavelengths or values may be missing or unusable." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il contient un spectre en images séparées, son flux dans %@ et ses longueurs d’onde dans %@, %lld ordres chacune, mais la Visionneuse Spec n’a pas pu le lire : ses longueurs d’onde ou ses valeurs sont peut-être absentes ou inutilisables."
+          }
+        }
+      }
+    },
     "Line Lists" : {
       "localizations" : {
         "fr" : {
@@ -532,6 +562,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cinématique d’un nuage moléculaire en cube spectral (JCMT)"
+          }
+        }
+      }
+    },
+    "The band and time limits have to be numbers." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les limites de bande et de temps doivent être des nombres."
           }
         }
       }
@@ -16512,28 +16552,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il contient 1 élément, supprimé avec lui."
-          }
-        }
-      }
-    },
-    "It holds a spectrum as a cube of one pointing, %lld channels along %@ on axis %lld: Spec Viewer does not read that shape yet." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il contient un spectre sous forme de cube d’un seul pointage, %lld canaux le long de %@ sur l’axe %lld : la Visionneuse Spec ne lit pas encore cette forme."
-          }
-        }
-      }
-    },
-    "It holds a spectrum as separate images, its flux in %@ and its wavelengths in %@, %lld orders each: Spec Viewer does not read that shape yet." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il contient un spectre en images séparées, son flux dans %@ et ses longueurs d’onde dans %@, %lld ordres chacune : la Visionneuse Spec ne lit pas encore cette forme."
           }
         }
       }

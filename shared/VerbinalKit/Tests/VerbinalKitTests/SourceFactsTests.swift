@@ -158,4 +158,21 @@ final class SourceFactsTests: XCTestCase {
             XCTAssertTrue(said.contains("sources open in Remote Analysis"), "the screen it was asked of (QA 2026-11-18): \(said)")
         }
     }
+
+    /// A unit made for a text keeps its SI case through its id: a millihertz
+    /// is never read back as the megahertz, and a terahertz is read at all.
+    func testAMadeUnitsIdReadsBackAsItself() throws {
+        for text in ["mHz", "meV", "Mm", "THz"] {
+            let unit = try XCTUnwrap(SpectralUnit.parse(text), text)
+            XCTAssertEqual(SpectralUnit.unit(withID: unit.id), unit, text)
+            XCTAssertEqual(SpectralUnit.kept(unit.id), unit, text)
+            XCTAssertEqual(SpectralUnit.parse(unit.machine), unit, "written to a table as itself")
+            XCTAssertEqual(try SourceFacts().changing([.spectralUnit: .set(text)]).spectralUnit, unit.id)
+        }
+    }
+
+    func testAnUnknownMediumReadFromAProjectIsNotSaying() throws {
+        let facts = try JSONDecoder().decode(SourceFacts.self, from: Data(#"{"medium":"unknown"}"#.utf8))
+        XCTAssertTrue(facts.isEmpty)
+    }
 }

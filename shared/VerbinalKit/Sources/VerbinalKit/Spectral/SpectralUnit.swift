@@ -49,7 +49,9 @@ public enum SpectralDimension: String, Sendable, Codable, CaseIterable {
 
 /// A unit of a spectral axis.
 public struct SpectralUnit: Sendable, Hashable, Codable {
-    /// Stable key (lowercase), kept in stores — Search's `ColumnUnitStore`.
+    /// Stable key, kept in stores — Search's `ColumnUnitStore`: lowercase for
+    /// a named unit; for one made for a file's text, that text, whose case
+    /// says its SI prefix.
     public let id: String
     /// What the person reads. Case-sensitive.
     public let label: String
@@ -177,8 +179,10 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
         return unit(withID: text) ?? all.first { $0.label == mu } ?? parse(text)
     }
 
+    /// The unit of an `id`, whatever its case for a named one; a made unit
+    /// is read again from its text, so "mHz" is never "mhz", the megahertz.
     public static func unit(withID id: String) -> SpectralUnit? {
-        velocity(id: id) ?? all.first { $0.id == id.lowercased() }
+        velocity(id: id) ?? all.first { $0.id == id } ?? parse(id) ?? all.first { $0.id == id.lowercased() }
     }
 
     /// The unit a FITS or VO file names ("Angstroms", "um", "GHz", "cm-1",
@@ -202,7 +206,7 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
         if let named = all.first(where: { $0.dimension == dimension && abs($0.factorFromBase / factor - 1) < 1e-9 }) {
             return named
         }
-        return SpectralUnit(id: trimmed.lowercased(), label: trimmed, dimension: dimension, factorFromBase: factor)
+        return SpectralUnit(id: trimmed, label: trimmed, dimension: dimension, factorFromBase: factor)
     }
 
     /// Spellings that lose their SI case ("ghz", "MHZ", "kev") but say what
@@ -226,13 +230,15 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
         }
         guard value.isFinite, value > 0 else { return nil }
         let base = value * factorFromBase
+        let metres: Double
         switch dimension {
-        case .wavelength: return base
-        case .frequency: return constants.speedOfLight / base
-        case .energy: return constants.planck * constants.speedOfLight / (base * constants.electronVolt)
-        case .wavenumber: return 1 / base
+        case .wavelength: metres = base
+        case .frequency: metres = constants.speedOfLight / base
+        case .energy: metres = constants.planck * constants.speedOfLight / (base * constants.electronVolt)
+        case .wavenumber: metres = 1 / base
         case .velocity: return nil
         }
+        return metres.isFinite ? metres : nil
     }
 
     /// A wavelength of `metres`, in this unit; nil when it is no place on the spectrum.
@@ -249,7 +255,8 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
                                                          constants: constants) else { return nil }
             base = v + velocity.offset
         }
-        return base / factorFromBase
+        let value = base / factorFromBase
+        return value.isFinite ? value : nil
     }
 
     /// `value` of `from` in `to` — across dimensions too (λ → ν, λ → E, ν → σ).
@@ -257,8 +264,8 @@ public struct SpectralUnit: Sendable, Hashable, Codable {
                                constants: PhysicalConstants = .codata2018) -> Double? {
         if from == to { return value.isFinite ? value : nil }
         if from.dimension == to.dimension, from.velocity == nil, to.velocity == nil {
-            guard value.isFinite else { return nil }
-            return value * from.factorFromBase / to.factorFromBase
+            let converted = value * from.factorFromBase / to.factorFromBase
+            return converted.isFinite ? converted : nil
         }
         return from.metres(value, constants: constants).flatMap { to.value(fromMetres: $0, constants: constants) }
     }

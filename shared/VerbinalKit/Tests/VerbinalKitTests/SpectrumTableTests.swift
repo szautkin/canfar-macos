@@ -112,4 +112,15 @@ final class SpectrumTableTests: XCTestCase {
                                                                                     format: .ecsv))).spectrum
         XCTAssertEqual(plain.provenance.assumptions, ["the file names no flux unit: shown as relative"], "nothing written: said")
     }
+
+    /// A value with a line break stays on its comment line and reads back.
+    func testAMetaValueReadsBackAsItself() throws {
+        for value in ["two\nlines", "a\ttab", "- dash", "true", "01234", "2026-01-02", "say \"x\" \\ y"] {
+            let yaml = SpectrumTable.yaml(value)
+            XCTAssertTrue(yaml.hasPrefix("\""), "quoted: \(value)")
+            XCTAssertFalse(yaml.contains { $0.isNewline }, value)
+            XCTAssertEqual(TextSpectrumReader.metaEntry("#   object: \(yaml)")?.1, value)
+        }
+        XCTAssertEqual(SpectrumTable.yaml("60123.5"), "60123.5", "a number stays one")
+    }
 }

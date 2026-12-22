@@ -144,8 +144,7 @@ public enum UIHintLayout {
                     return abs(relative.minX - previous.minX) < 0.5 && abs(relative.minY - previous.minY) < 0.5
                 }
             }
-            guard let best = kept ?? free.min(by: { cost($0, input: input, placed: placed) < cost($1, input: input, placed: placed) })
-            else {
+            guard let best = kept ?? cheapest(free, for: hint, input: input, placed: placed) else {
                 placement.listed.append(hint.id)
                 continue
             }
@@ -162,17 +161,20 @@ public enum UIHintLayout {
 
     /// An open menu's items, as the zones no bubble covers: the menu, and
     /// beside it, as high as the window, where a submenu opens — to its
-    /// right, as the Mac opens them, at least as wide as the menu.
+    /// right, as the Mac opens them, at least as wide as the menu; to its left
+    /// too when the window has no such room on the right, where the Mac may
+    /// turn them.
     public static func menuZones(items: [CGRect], bounds: CGRect) -> [CGRect] {
         guard let first = items.first else { return [] }
         let menu = items.dropFirst().reduce(first) { $0.union($1) }
         let submenus = CGRect(x: menu.maxX, y: bounds.minY, width: max(menu.width, 240), height: bounds.height)
-        return [menu, submenus]
+        guard submenus.maxX > bounds.maxX else { return [menu, submenus] }
+        return [menu, submenus, submenus.offsetBy(dx: -(menu.width + submenus.width), dy: 0)]
     }
 
-    /// Where the hint list goes: docked to a side of the window, the side
-    /// with the most room first, clear of the hinted elements and the
-    /// bubbles. Nil when it fits nowhere — then it shrinks to a pill.
+    /// Where the hint list goes: docked at a corner or an end of the window —
+    /// right before left, top right first — clear of the hinted elements and
+    /// the bubbles. Nil when it fits nowhere — then it shrinks to a pill.
     public static func placeList(size: CGSize, in bounds: CGRect, keepClear: [CGRect]) -> CGRect? {
         let margin: CGFloat = 12
         let inner = bounds.insetBy(dx: margin, dy: margin)
@@ -191,7 +193,6 @@ public enum UIHintLayout {
     // MARK: - Candidates
 
     private struct Candidate {
-        let target: CGRect
         let frame: CGRect
         let side: Side
         let anchor: CGPoint
@@ -232,7 +233,7 @@ public enum UIHintLayout {
                     case .left: CGRect(x: t.minX - out - size.width, y: along, width: size.width, height: size.height)
                     }
                     let (anchor, touches) = anchorPoint(side: side, target: t, bubble: frame)
-                    all.append(Candidate(target: t, frame: frame, side: side, anchor: anchor,
+                    all.append(Candidate(frame: frame, side: side, anchor: anchor,
                                          line: ring > 0 || !touches, distance: distance + ring * 100))
                 }
             }
@@ -257,7 +258,21 @@ public enum UIHintLayout {
 
     // MARK: - Cost
 
-    private static func cost(_ candidate: Candidate, input: Input, placed: [Bubble]) -> Double {
+    /// The first of the lowest cost; a candidate is costed once.
+    private static func cheapest(_ candidates: [Candidate], for hint: Hint, input: Input, placed: [Bubble]) -> Candidate? {
+        // A side's rank is its element's, the same for every candidate of it.
+        let ranks = Dictionary(uniqueKeysWithValues: Side.allCases.map {
+            ($0, sideRank($0, bounds: input.bounds, target: hint.target))
+        })
+        var best: (candidate: Candidate, cost: Double)?
+        for candidate in candidates {
+            let total = cost(candidate, rank: ranks[candidate.side] ?? 0, input: input, placed: placed)
+            if total < best?.cost ?? .infinity { best = (candidate, total) }
+        }
+        return best?.candidate
+    }
+
+    private static func cost(_ candidate: Candidate, rank: Int, input: Input, placed: [Bubble]) -> Double {
         let area = Double(candidate.frame.width * candidate.frame.height)
         func covered(_ rects: [CGRect]) -> Double {
             rects.reduce(0) { sum, rect in
@@ -266,7 +281,7 @@ public enum UIHintLayout {
             }
         }
         var total = 100 * covered(input.controls) / area + 400 * covered(input.images) / area
-        total += 15 * Double(sideRank(candidate.side, bounds: input.bounds, target: candidate.target))
+        total += 15 * Double(rank)
         total += 3 * Double(candidate.distance)
         if candidate.line {
             total += 10
@@ -349,7 +364,9 @@ public enum UIHintLayout {
         if rect.contains(p) || rect.contains(q) { return true }
         let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
                        CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
+        // The diagonals too: a line through two corners crosses no side properly.
         return (0..<4).contains { segmentsCross(p, q, corners[$0], corners[($0 + 1) % 4]) }
+            || segmentsCross(p, q, corners[0], corners[2]) || segmentsCross(p, q, corners[1], corners[3])
     }
 
     static func segmentsCross(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) -> Bool {

@@ -1,0 +1,60 @@
+{
+ "batch": "P1-B13",
+ "findings": [
+  {
+   "id": "NR-P1-235",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/XMLTree.swift",
+   "title": "O(N*D) allocations and unbounded stack recursion in `descendants` with no XML nesting-depth limit",
+   "status": "fixed",
+   "note": "descendants walks an explicit stack into one array; parsing stops past 256 levels with .notWellFormed.",
+   "tests": [
+    "XMLTreeTests.testNestingIsBounded",
+    "XMLTreeTests.testDescendantsAreDepthFirstInDocumentOrder"
+   ]
+  },
+  {
+   "id": "NR-P1-364",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/XMLTree.swift",
+   "title": "Duplicated cross-platform XMLParser SAX-to-DOM tree builder across VerbinalKit",
+   "status": "needs-lead",
+   "note": "SimpleXML's platform split is gone (P1-B12). Left: CAOM2Parser.swift (batch P1-B06) has its own Node/TreeBuilder. Proposal, after P1-B06 lands: delete them, parse with XMLTreeElement.parse, map .notWellFormed to CAOM2ParserError.malformedXML, rename localName to name. SimpleXML needs interleaved text, which XMLTreeElement does not keep, so it stays apart."
+  },
+  {
+   "id": "NR-P1-413",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/XMLTree.swift",
+   "title": "Public mutable `children`/`text` leak internal Builder mechanics while omitting a public initializer",
+   "status": "fixed",
+   "note": "children and text are public private(set); no public initialiser, nothing outside builds one."
+  },
+  {
+   "id": "NR-P1-418",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/XMLTree.swift",
+   "title": "`XMLTreeElement.Failure` lacks `LocalizedError` conformance and omits parser line/column diagnostics",
+   "status": "fixed",
+   "note": "Failure is a LocalizedError giving its reason; the parser's error carries line and column.",
+   "tests": [
+    "XMLTreeTests.testEmptyOrMalformedDataSaysWhy"
+   ]
+  },
+  {
+   "id": "NR-P1-449",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/XMLTree.swift",
+   "title": "No direct unit test coverage for `XMLTreeElement`",
+   "status": "fixed",
+   "note": "XMLTreeTests added. It also covers CDATA, now read explicitly.",
+   "tests": [
+    "XMLTreeTests.testTextIsAnElementsOwnWithItsCDATAAndNamesAreLocal"
+   ]
+  }
+ ]
+}

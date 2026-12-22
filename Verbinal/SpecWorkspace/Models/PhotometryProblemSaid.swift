@@ -33,9 +33,9 @@ extension SpectrumRefusal {
         case .axisAlgorithm(let ctype, let code):
             String(localized: "Its axis is \(ctype): Verbinal does not read the \(code) algorithm, only linear and LOG axes.")
         case .separateImages(let flux, let wavelength, let orders):
-            String(localized: "It holds a spectrum as separate images, its flux in \(flux) and its wavelengths in \(wavelength), \(orders) orders each: Spec Viewer does not read that shape yet.")
+            String(localized: "It holds a spectrum as separate images, its flux in \(flux) and its wavelengths in \(wavelength), \(orders) orders each, but Spec Viewer could not read it: its wavelengths or values may be missing or unusable.")
         case .onePointingCube(let ctype, let axis, let channels):
-            String(localized: "It holds a spectrum as a cube of one pointing, \(channels) channels along \(ctype) on axis \(axis): Spec Viewer does not read that shape yet.")
+            String(localized: "It holds a spectrum as a cube of one pointing, \(channels) channels along \(ctype) on axis \(axis), but Spec Viewer could not read it: its spectral axis could not be made.")
         }
     }
 }

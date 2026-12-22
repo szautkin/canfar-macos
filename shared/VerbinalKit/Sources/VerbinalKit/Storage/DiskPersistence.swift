@@ -5,7 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import os.log
+import os
 
 /// Generic JSON-on-disk persistence for a `Codable` value type.
 ///
@@ -21,6 +21,10 @@ public struct DiskPersistence<T: Codable>: Sendable {
     /// could not safely read. Files written with a higher version are refused
     /// (not clobbered) — important once data syncs across devices/accounts.
     public let schemaVersion: Int
+    /// Set while the file holds what the last read could not take — a newer
+    /// format, or bytes it could not reach or move aside: a write would
+    /// destroy them. Shared by copies of the store.
+    private let keepsFile = OSAllocatedUnfairLock(initialState: false)
 
     /// Versioned wrapper written to disk: `{ "schemaVersion": N, "value": <T> }`.
     /// Reading falls back to a bare `T` for files written before versioning.
@@ -29,14 +33,18 @@ public struct DiskPersistence<T: Codable>: Sendable {
         let value: T
     }
 
+    /// A newer envelope's version, read without its value, which this build
+    /// may not be able to decode.
+    private struct VersionProbe: Decodable {
+        struct Unread: Decodable { init(from decoder: Decoder) {} }
+        let schemaVersion: Int
+        let value: Unread
+    }
+
     public init(subdirectory: String, fileName: String, logger: Logger, schemaVersion: Int = 1) {
         self.logger = logger
         self.schemaVersion = schemaVersion
-        let appSupport: URL? = AppSupport.directory
-        guard let dir = appSupport?.appendingPathComponent(subdirectory, isDirectory: true) else {
-            self.fileURL = nil
-            return
-        }
+        let dir = AppSupport.directory.appendingPathComponent(subdirectory, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             self.fileURL = dir.appendingPathComponent(fileName)
@@ -61,6 +69,9 @@ public struct DiskPersistence<T: Codable>: Sendable {
         /// File was written by a newer schema version than this build supports.
         /// Left untouched (NOT quarantined) so a newer device's data survives.
         case unsupported(foundVersion: Int)
+        /// The file is there but its bytes could not be read now. Left as it
+        /// is: it may well be readable later.
+        case unreadable
     }
 
     /// Read, distinguishing missing vs corrupt. On corruption the unreadable file
@@ -74,28 +85,41 @@ public struct DiskPersistence<T: Codable>: Sendable {
     /// The outcome of a read and the schema version the file was written at
     /// (a bare legacy value counts as v1).
     private func readStored() -> (outcome: ReadOutcome, version: Int) {
-        guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else {
-            return (.missing, schemaVersion)
+        let stored = decodeStored()
+        let keep: Bool
+        switch stored.outcome {
+        case .missing, .value: keep = false
+        case .unsupported, .unreadable: keep = true
+        case .corrupt(let quarantinedTo): keep = quarantinedTo == nil
         }
+        keepsFile.withLock { $0 = keep }
+        return stored
+    }
+
+    private func decodeStored() -> (outcome: ReadOutcome, version: Int) {
+        guard let fileURL else { return (.missing, schemaVersion) }
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            return (.missing, schemaVersion)
         } catch {
-            logger.error("Read failed \(fileURL.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public) — quarantining")
-            return (.corrupt(quarantinedTo: quarantineCorruptFile(at: fileURL)), schemaVersion)
+            logger.error("Read failed \(fileURL.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return (.unreadable, schemaVersion)
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
 
-        // Preferred path: a versioned envelope.
+        // First the version alone: a newer value may not decode, and is not corrupt.
+        if let probe = try? decoder.decode(VersionProbe.self, from: data), probe.schemaVersion > schemaVersion {
+            logger.error("Store \(fileURL.lastPathComponent, privacy: .public) is schema v\(probe.schemaVersion), newer than supported v\(self.schemaVersion) — not loading to avoid clobbering newer data")
+            return (.unsupported(foundVersion: probe.schemaVersion), probe.schemaVersion)
+        }
+
+        // Preferred path: a versioned envelope. Older or equal: additive field
+        // changes are absorbed by Codable's optional synthesis; a non-additive
+        // change is a migration (``read(migrating:)``).
         if let envelope = try? decoder.decode(Envelope.self, from: data) {
-            if envelope.schemaVersion > schemaVersion {
-                logger.error("Store \(fileURL.lastPathComponent, privacy: .public) is schema v\(envelope.schemaVersion), newer than supported v\(self.schemaVersion) — not loading to avoid clobbering newer data")
-                return (.unsupported(foundVersion: envelope.schemaVersion), envelope.schemaVersion)
-            }
-            // Older or equal: additive field changes are absorbed by Codable's
-            // optional synthesis; a non-additive change is a migration
-            // (``read(migrating:)``).
             return (.value(envelope.value), envelope.schemaVersion)
         }
 
@@ -151,13 +175,17 @@ public struct DiskPersistence<T: Codable>: Sendable {
     }
 
     /// Atomically encode and write the value to disk. Returns `true` on success,
-    /// `false` if the directory is unavailable or the encode/write failed (logged
-    /// at `.error`). The result is `@discardableResult` so existing call sites are
+    /// `false` if the directory is unavailable, the file holds what the last
+    /// read could not take, or the encode/write failed (logged at `.error`). The result is `@discardableResult` so existing call sites are
     /// unaffected, but callers that must know whether the save landed (to surface
     /// a "save failed" affordance) can check it.
     @discardableResult
     public func write(_ value: T) -> Bool {
         guard let fileURL else { return false }
+        if keepsFile.withLock({ $0 }) {
+            logger.error("Not written: \(fileURL.lastPathComponent, privacy: .public) holds what this build did not read")
+            return false
+        }
         do {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
@@ -174,6 +202,14 @@ public struct DiskPersistence<T: Codable>: Sendable {
     /// Remove the persisted file (e.g. on logout). No-op if absent.
     public func delete() {
         guard let fileURL else { return }
-        try? FileManager.default.removeItem(at: fileURL)
+        do {
+            try FileManager.default.removeItem(at: fileURL)
+        } catch CocoaError.fileNoSuchFile {
+            // Already gone.
+        } catch {
+            logger.error("Delete failed \(fileURL.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        keepsFile.withLock { $0 = false }
     }
 }

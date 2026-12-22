@@ -41,7 +41,10 @@ public struct Spectrum1D: Sendable, Equatable {
             }
             let kept = spectral.indices.filter { spectral[$0].isFinite && (anyValue || spectral[$0] > 0) }
             guard !kept.isEmpty else { return nil }
-            let ascending = zip(kept, kept.dropFirst()).allSatisfy { spectral[$0] < spectral[$1] }
+            let ascending = zip(kept, kept.dropFirst()).allSatisfy { spectral[$0] <= spectral[$1] }
+            if ascending && kept.count == n {
+                return Segment(spectral: spectral, flux: flux, uncertainty: uncertainty, extra: extra, label: label)
+            }
             let order = ascending ? kept : kept.sorted { spectral[$0] < spectral[$1] }
             func pick(_ values: [Double]) -> [Double] { order.map { values[$0] } }
             return Segment(spectral: pick(spectral), flux: pick(flux), uncertainty: uncertainty.map(pick),
@@ -120,7 +123,7 @@ public struct Spectrum1D: Sendable, Equatable {
         public var described: [(String, String)] {
             var pairs: [(String, String)] = []
             func add(_ key: String, _ value: String?) { if let value, !value.isEmpty { pairs.append((key, value)) } }
-            func add(_ key: String, number value: Double?) { if let value { pairs.append((key, "\(value)")) } }
+            func add(_ key: String, number value: Double?) { if let value, value.isFinite { pairs.append((key, "\(value)")) } }
             add("object", object)
             // Where it is on the sky: what an LSRK axis needs.
             add("ra", number: rightAscension)
@@ -151,22 +154,9 @@ public struct Spectrum1D: Sendable, Equatable {
         /// What an analysis is told of it, as a table's meta: when, where,
         /// and the frame its axis is already in. Only what is known.
         public var meta: [(String, String)] {
-            var pairs: [(String, String)] = []
-            func add(_ key: String, _ value: Double?) { if let value { pairs.append((key, "\(value)")) } }
-            add("mjd", mjd)
-            add("exposure", exposure)
-            add("ra", rightAscension)
-            add("dec", declination)
-            add("latitude", siteLatitude)
-            add("longitude", siteLongitude)
-            add("elevation", siteElevation)
-            if let dateObs { pairs.append(("date_obs", dateObs)) }
-            if let telescope { pairs.append(("telescope", telescope)) }
-            if let frameCorrection {
-                pairs.append(("frame", frameCorrection.frame))
-                add("frame_velocity", frameCorrection.velocity)
-            }
-            return pairs
+            let known = Dictionary(described, uniquingKeysWith: { first, _ in first })
+            return ["mjd", "exposure", "ra", "dec", "latitude", "longitude", "elevation", "date_obs", "telescope",
+                    "frame", "frame_velocity"].compactMap { key in known[key].map { (key, $0) } }
         }
     }
 
@@ -269,14 +259,17 @@ public struct Spectrum1D: Sendable, Equatable {
     /// flux to Jy), or a value has no place in the new units.
     public func converted(spectral newSpectral: SpectralUnit, flux newFlux: FluxUnit) -> Spectrum1D? {
         guard fluxUnit.converts(to: newFlux) else { return nil }
+        if newSpectral == spectralUnit && newFlux == fluxUnit { return self }
         var converted: [Segment] = []
         for segment in segments {
             var spectral: [Double] = [], flux: [Double] = [], sigma: [Double]? = segment.uncertainty == nil ? nil : []
             spectral.reserveCapacity(segment.count)
             flux.reserveCapacity(segment.count)
+            sigma?.reserveCapacity(segment.count)
             for i in 0..<segment.count {
                 guard let metres = spectralUnit.metres(segment.spectral[i]),
-                      let value = newSpectral.value(fromMetres: metres) else { return nil }
+                      let value = newSpectral == spectralUnit ? segment.spectral[i]
+                        : newSpectral.value(fromMetres: metres) else { return nil }
                 spectral.append(value)
                 let f = segment.flux[i]
                 let newF = f.isFinite ? FluxUnit.convert(f, from: fluxUnit, to: newFlux, atWavelength: metres) ?? .nan : .nan
@@ -290,7 +283,9 @@ public struct Spectrum1D: Sendable, Equatable {
                                           label: segment.label, anyValue: newSpectral.dimension == .velocity) else { return nil }
             converted.append(made)
         }
-        return Spectrum1D(spectralUnit: newSpectral, fluxUnit: newFlux, fluxUnitText: nil, medium: medium,
+        // The file's own word for the flux's unit stays while the flux does.
+        return Spectrum1D(spectralUnit: newSpectral, fluxUnit: newFlux,
+                          fluxUnitText: newFlux == fluxUnit ? fluxUnitText : nil, medium: medium,
                           segments: converted, observation: observation, provenance: provenance)
     }
 }

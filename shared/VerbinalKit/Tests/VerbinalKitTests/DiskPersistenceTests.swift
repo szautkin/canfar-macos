@@ -135,6 +135,34 @@ final class DiskPersistenceTests: XCTestCase {
         XCTAssertNil(store.read())
     }
 
+    /// A newer format whose value this build cannot decode is left where it
+    /// is, and not written over.
+    func testANewerFileThisBuildCannotDecodeIsKept() throws {
+        let store = makeStore()
+        defer { store.delete() }
+        let url = try XCTUnwrap(store.fileURL)
+        let newer = Data(#"{"schemaVersion":99,"value":{"renamed":true}}"#.utf8)
+        try newer.write(to: url)
+
+        guard case .unsupported(let found) = store.readResult() else { return XCTFail("expected .unsupported") }
+        XCTAssertEqual(found, 99)
+        XCTAssertFalse(store.write(Box(name: "older", when: Date(timeIntervalSince1970: 0), count: 1)))
+        XCTAssertEqual(try Data(contentsOf: url), newer)
+    }
+
+    /// A read that fails for another reason than the bytes — here a folder in
+    /// the file's place — neither moves it aside nor writes over it.
+    func testAFileThatCannotBeReadIsNeitherMovedNorWrittenOver() throws {
+        let store = makeStore()
+        let url = try XCTUnwrap(store.fileURL)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+
+        guard case .unreadable = store.readResult() else { return XCTFail("expected .unreadable") }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertFalse(store.write(Box(name: "x", when: Date(timeIntervalSince1970: 0), count: 1)))
+    }
+
     func testAnOlderFileIsMigratedOnceAndWrittenBack() throws {
         let subdirectory = "VerbinalDiskPersistenceTests-\(UUID().uuidString)"
         let v1 = DiskPersistence<Box>(subdirectory: subdirectory, fileName: "box.json", logger: logger)

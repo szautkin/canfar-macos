@@ -6,8 +6,13 @@
 
 import Foundation
 
-/// Lightweight cross-platform XML text extractor.
-/// Uses XMLDocument (macOS) or XMLParser (iOS) under the hood.
+/// Lightweight cross-platform XML text extractor, on `XMLParser`: one
+/// reading for every platform, that loads nothing from outside the document.
+///
+/// Names are matched without their namespace prefix. An element's text is all
+/// the character data within it, untrimmed, but not the blank runs that only
+/// lay a document out. Attributes keep their prefix; namespace declarations
+/// are not among them. A document that is not well formed gives nothing.
 public enum SimpleXML {
 
     /// Extracts text content of elements matching a local name (ignoring namespace).
@@ -18,13 +23,8 @@ public enum SimpleXML {
 
     /// Extracts all elements matching a local name, returning (attributes, textContent) pairs.
     public static func elements(localName: String, in xmlString: String) -> [(attributes: [String: String], text: String)] {
-        guard let data = xmlString.data(using: .utf8) else { return [] }
-
-        #if os(macOS)
-        return macOSElements(localName: localName, data: data)
-        #else
-        return saxElements(localName: localName, data: data)
-        #endif
+        guard let document = parse(xmlString) else { return [] }
+        return document.descendants(named: localName).map { (attributes: $0.attributes, text: $0.text) }
     }
 
     /// Extracts text content of all elements matching a local name.
@@ -34,21 +34,14 @@ public enum SimpleXML {
 
     /// For each parent matching `parentLocalName`, returns its attributes plus
     /// the descendant elements matching `childLocalName` *scoped to that
-    /// parent's subtree*. This is the difference that matters for VOSpace
-    /// listings: `elements(localName: "property", in: xml)` returns every
-    /// `<property>` in the document, so per-node parsing has to scope itself
-    /// here or every node ends up with the same property values.
+    /// parent's subtree*, in document order. This is the difference that
+    /// matters for VOSpace listings: `elements(localName: "property", in: xml)`
+    /// returns every `<property>` in the document, so per-node parsing has to
+    /// scope itself here or every node ends up with the same property values.
     ///
-    /// Caveats:
-    ///   * `parentLocalName` and `childLocalName` must be distinct — passing
-    ///     the same name for both is unsupported.
-    ///   * Same-name nesting of `childLocalName` (a `<property>` inside a
-    ///     `<property>`) is not supported; the iOS SAX path drops outer text
-    ///     accumulated past the inner close. The macOS XPath path returns the
-    ///     full descendant set in document order with no flattening.
-    ///
-    /// `parentsScopedTo`: when non-nil, only elements that sit INSIDE an
-    /// element with this local name count as parents. This matters for
+    /// `parentsScopedTo`: when non-nil, only direct children of an element
+    /// with this local name count as parents — the same contract as the
+    /// Windows client's `nodesElement.Elements(node)`. This matters for
     /// documents whose root element shares the parent's local name — a
     /// VOSpace container GET returns the folder itself as the root
     /// `<vos:node>` with the actual children nested under `<vos:nodes>`;
@@ -59,196 +52,104 @@ public enum SimpleXML {
         in xmlString: String,
         parentsScopedTo wrapperLocalName: String? = nil
     ) -> [(parentAttributes: [String: String], children: [(attributes: [String: String], text: String)])] {
-        guard let data = xmlString.data(using: .utf8) else { return [] }
-        #if os(macOS)
-        return macOSNestedElements(parentLocalName: parentLocalName,
-                                   childLocalName: childLocalName,
-                                   wrapperLocalName: wrapperLocalName,
-                                   data: data)
-        #else
-        return saxNestedElements(parentLocalName: parentLocalName,
-                                 childLocalName: childLocalName,
-                                 wrapperLocalName: wrapperLocalName,
-                                 data: data)
-        #endif
-    }
-
-    // MARK: - macOS (XMLDocument / XPath)
-
-    #if os(macOS)
-    private static func macOSElements(localName: String, data: Data) -> [(attributes: [String: String], text: String)] {
-        guard let doc = try? XMLDocument(data: data),
-              let nodes = try? doc.nodes(forXPath: "//*[local-name()='\(localName)']") else {
-            return []
-        }
-        return nodes.compactMap { node in
-            guard let element = node as? XMLElement else { return nil }
-            return (attributes: attributesOf(element), text: element.stringValue ?? "")
+        guard let document = parse(xmlString) else { return [] }
+        return document.descendants(named: parentLocalName, childOf: wrapperLocalName).map { parent in
+            (parentAttributes: parent.attributes,
+             children: parent.descendants(named: childLocalName).map { (attributes: $0.attributes, text: $0.text) })
         }
     }
 
-    private static func macOSNestedElements(
-        parentLocalName: String,
-        childLocalName: String,
-        wrapperLocalName: String?,
-        data: Data
-    ) -> [(parentAttributes: [String: String], children: [(attributes: [String: String], text: String)])] {
-        // Scoped form matches only DIRECT children of the wrapper — same
-        // contract as the Windows client's `nodesElement.Elements(node)`.
-        let parentXPath = wrapperLocalName.map {
-            "//*[local-name()='\($0)']/*[local-name()='\(parentLocalName)']"
-        } ?? "//*[local-name()='\(parentLocalName)']"
-        guard let doc = try? XMLDocument(data: data),
-              let parents = try? doc.nodes(forXPath: parentXPath) else {
-            return []
-        }
-        return parents.compactMap { node in
-            guard let parent = node as? XMLElement else { return nil }
-            let pAttrs = attributesOf(parent)
-            let childNodes = (try? parent.nodes(forXPath: ".//*[local-name()='\(childLocalName)']")) ?? []
-            let children: [(attributes: [String: String], text: String)] = childNodes.compactMap {
-                guard let el = $0 as? XMLElement else { return nil }
-                return (attributes: attributesOf(el), text: el.stringValue ?? "")
-            }
-            return (parentAttributes: pAttrs, children: children)
-        }
-    }
+    // MARK: - The tree
 
-    private static func attributesOf(_ element: XMLElement) -> [String: String] {
-        var attrs: [String: String] = [:]
-        if let attributes = element.attributes {
-            for attr in attributes {
-                if let name = attr.name, let value = attr.stringValue {
-                    attrs[name] = value
+    private final class Element {
+        enum Content {
+            case text(String)
+            case element(Element)
+        }
+
+        let name: String
+        let attributes: [String: String]
+        var content: [Content] = []
+
+        init(name: String, attributes: [String: String]) {
+            self.name = name
+            self.attributes = attributes
+        }
+
+        var text: String {
+            var text = ""
+            var left: [Content] = content.reversed()
+            while let next = left.popLast() {
+                switch next {
+                case .text(let run): text += run
+                case .element(let element): left += element.content.reversed()
                 }
             }
+            return text
         }
-        return attrs
-    }
-    #endif
 
-    // MARK: - iOS (XMLParser / SAX)
-
-    #if os(iOS)
-    private static func saxElements(localName: String, data: Data) -> [(attributes: [String: String], text: String)] {
-        let delegate = SAXDelegate(targetLocalName: localName)
-        let parser = XMLParser(data: data)
-        parser.delegate = delegate
-        parser.parse()
-        return delegate.results
-    }
-
-    private static func saxNestedElements(
-        parentLocalName: String,
-        childLocalName: String,
-        wrapperLocalName: String?,
-        data: Data
-    ) -> [(parentAttributes: [String: String], children: [(attributes: [String: String], text: String)])] {
-        let delegate = NestedSAXDelegate(parentLocalName: parentLocalName,
-                                         childLocalName: childLocalName,
-                                         wrapperLocalName: wrapperLocalName)
-        let parser = XMLParser(data: data)
-        parser.delegate = delegate
-        parser.parse()
-        return delegate.results
+        /// Those below this one of this name, in document order; only direct
+        /// children of a `wrapper`, when one is given.
+        func descendants(named wanted: String, childOf wrapper: String? = nil) -> [Element] {
+            var found: [Element] = []
+            var left: [(element: Element, holder: String)] = []
+            func open(_ element: Element) {
+                for case .element(let child) in element.content.reversed() { left.append((child, element.name)) }
+            }
+            open(self)
+            while let (element, holder) = left.popLast() {
+                if element.name == wanted && (wrapper == nil || holder == wrapper) { found.append(element) }
+                open(element)
+            }
+            return found
+        }
     }
 
-    private final class NestedSAXDelegate: NSObject, XMLParserDelegate {
-        let parentLocalName: String
-        let childLocalName: String
-        /// When non-nil, only parents that are direct children of this
-        /// wrapper count — the macOS path's `//wrapper/parent`. A VOSpace
-        /// container GET's root `<node>` is then not one of its own children.
-        let wrapperLocalName: String?
-        /// Every parent, in document order, as the macOS path gives them: a
-        /// parent inside another is an entry of its own, and each parent
-        /// holds every child below it.
-        var results: [(parentAttributes: [String: String], children: [(attributes: [String: String], text: String)])] = []
-        /// The local names of the elements open now, outermost first.
-        private var openElements: [String] = []
-        /// Each parent open now: its entry in `results`, and its depth.
-        private var openParents: [(index: Int, depth: Int)] = []
-        private var inChild = false
-        private var currentChildAttrs: [String: String] = [:]
-        private var currentChildText = ""
+    // MARK: - Reading
 
-        init(parentLocalName: String, childLocalName: String, wrapperLocalName: String? = nil) {
-            self.parentLocalName = parentLocalName
-            self.childLocalName = childLocalName
-            self.wrapperLocalName = wrapperLocalName
+    /// The document, as an unnamed element holding its root; nil when it is
+    /// not well formed.
+    private static func parse(_ xmlString: String) -> Element? {
+        let builder = TreeBuilder()
+        let parser = XMLParser(data: Data(xmlString.utf8))
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = builder
+        return parser.parse() ? builder.document : nil
+    }
+
+    private final class TreeBuilder: NSObject, XMLParserDelegate {
+        let document = Element(name: "", attributes: [:])
+        private var open: [Element] = []
+        /// The character data since the last tag: the parser may hand it over in pieces.
+        private var run = ""
+
+        private func endRun() {
+            if !run.allSatisfy(\.isWhitespace) { open.last?.content.append(.text(run)) }
+            run = ""
         }
 
         func parser(_ parser: XMLParser, didStartElement elementName: String,
-                     namespaceURI: String?, qualifiedName: String?,
-                     attributes: [String: String]) {
-            let local = elementName.split(separator: ":").last.map(String.init) ?? elementName
-            if local == parentLocalName && (wrapperLocalName == nil || openElements.last == wrapperLocalName) {
-                results.append((parentAttributes: attributes, children: []))
-                openParents.append((index: results.count - 1, depth: openElements.count))
-            } else if !openParents.isEmpty && local == childLocalName && !inChild {
-                inChild = true
-                currentChildAttrs = attributes
-                currentChildText = ""
-            }
-            openElements.append(local)
+                    namespaceURI: String?, qualifiedName: String?,
+                    attributes: [String: String]) {
+            endRun()
+            let element = Element(name: elementName.split(separator: ":").last.map(String.init) ?? elementName,
+                                  attributes: attributes.filter { $0.key != "xmlns" && !$0.key.hasPrefix("xmlns:") })
+            (open.last ?? document).content.append(.element(element))
+            open.append(element)
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
-            if inChild { currentChildText += string }
+            run += string
+        }
+
+        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+            run += String(decoding: CDATABlock, as: UTF8.self)
         }
 
         func parser(_ parser: XMLParser, didEndElement elementName: String,
-                     namespaceURI: String?, qualifiedName: String?) {
-            let local = elementName.split(separator: ":").last.map(String.init) ?? elementName
-            if !openElements.isEmpty { openElements.removeLast() }
-            // `else if` matters: when callers misuse the API by passing the
-            // same name for parent and child, this prevents a single closing
-            // tag from being consumed as a child end *and* a parent end.
-            if local == childLocalName && inChild {
-                let child = (attributes: currentChildAttrs,
-                             text: currentChildText.trimmingCharacters(in: .whitespacesAndNewlines))
-                for parent in openParents { results[parent.index].children.append(child) }
-                inChild = false
-            } else if local == parentLocalName, let open = openParents.last, open.depth == openElements.count {
-                openParents.removeLast()
-            }
+                    namespaceURI: String?, qualifiedName: String?) {
+            endRun()
+            _ = open.popLast()
         }
     }
-
-    private final class SAXDelegate: NSObject, XMLParserDelegate {
-        let targetLocalName: String
-        var results: [(attributes: [String: String], text: String)] = []
-        private var isCollecting = false
-        private var currentText = ""
-        private var currentAttributes: [String: String] = [:]
-
-        init(targetLocalName: String) {
-            self.targetLocalName = targetLocalName
-        }
-
-        func parser(_ parser: XMLParser, didStartElement elementName: String,
-                     namespaceURI: String?, qualifiedName: String?,
-                     attributes: [String: String]) {
-            let local = elementName.split(separator: ":").last.map(String.init) ?? elementName
-            if local == targetLocalName {
-                isCollecting = true
-                currentText = ""
-                currentAttributes = attributes
-            }
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            if isCollecting { currentText += string }
-        }
-
-        func parser(_ parser: XMLParser, didEndElement elementName: String,
-                     namespaceURI: String?, qualifiedName: String?) {
-            let local = elementName.split(separator: ":").last.map(String.init) ?? elementName
-            if local == targetLocalName && isCollecting {
-                results.append((attributes: currentAttributes, text: currentText.trimmingCharacters(in: .whitespacesAndNewlines)))
-                isCollecting = false
-            }
-        }
-    }
-    #endif
 }

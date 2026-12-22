@@ -15,7 +15,9 @@ import Foundation
 /// for one on what the file said.
 public struct SourceFacts: Codable, Sendable, Equatable, Hashable {
     /// Air or vacuum; never `.unknown`, which is what not saying is.
-    public var medium: Spectrum1D.Medium?
+    public var medium: Spectrum1D.Medium? {
+        didSet { if medium == .unknown { medium = nil } }
+    }
     /// The spectral unit's stable id (`SpectralUnit.id`): the axis's numbers
     /// are in it, whatever the reader took.
     public var spectralUnit: String?
@@ -28,6 +30,14 @@ public struct SourceFacts: Codable, Sendable, Equatable, Hashable {
         self.spectralUnit = spectralUnit
         self.frame = frame
         self.magnitudes = magnitudes
+    }
+
+    public init(from decoder: Decoder) throws {
+        let kept = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(medium: try kept.decodeIfPresent(Spectrum1D.Medium.self, forKey: .medium),
+                  spectralUnit: try kept.decodeIfPresent(String.self, forKey: .spectralUnit),
+                  frame: try kept.decodeIfPresent(Frame.self, forKey: .frame),
+                  magnitudes: try kept.decodeIfPresent(MagnitudeSystem.self, forKey: .magnitudes))
     }
 
     /// Whether the axis is already corrected to a frame: as observed (not
@@ -176,8 +186,7 @@ public struct SourceFacts: Codable, Sendable, Equatable, Hashable {
                 }
                 made.medium = medium
             case (.spectralUnit, .set(let text)):
-                guard let unit = SpectralUnit.unit(withID: text) ?? SpectralUnit.all.first(where: { $0.label == text })
-                        ?? SpectralUnit.parse(text) else {
+                guard let unit = SpectralUnit.kept(text) else {
                     throw .notAValue(.spectralUnit, SpectralUnit.all.map(\.id))
                 }
                 made.spectralUnit = unit.id
@@ -212,18 +221,19 @@ extension Spectrum1D {
                 observation.frameCorrection = FrameCorrection(frame: frame.rawValue, velocity: known)
             }
         }
-        let unit = facts.spectralUnit.flatMap(SpectralUnit.unit(withID:)) ?? spectralUnit
+        let saidUnit = facts.spectralUnit.flatMap(SpectralUnit.unit(withID:))
         // What the person said is no longer taken: neither among the
         // assumptions, nor the facts the reader took.
         var said: Set<SourceFacts.Name> = []
-        if facts.spectralUnit != nil { said.insert(.spectralUnit) }
+        // A unit that cannot be read back was not applied: the guess stands.
+        if saidUnit != nil { said.insert(.spectralUnit) }
         if facts.medium != nil { said.insert(.medium) }
         if facts.frame != nil { said.insert(.frame) }
         let replaced = Set(said.compactMap { provenance.taken[$0] })
         let made = Provenance(reader: provenance.reader, hdu: provenance.hdu, detail: provenance.detail,
                               assumptions: provenance.assumptions.filter { !replaced.contains($0) },
                               taken: provenance.taken.filter { !said.contains($0.key) })
-        return Spectrum1D(spectralUnit: unit, fluxUnit: fluxUnit, fluxUnitText: fluxUnitText,
+        return Spectrum1D(spectralUnit: saidUnit ?? spectralUnit, fluxUnit: fluxUnit, fluxUnitText: fluxUnitText,
                           medium: facts.medium ?? medium, segments: segments, observation: observation,
                           provenance: made) ?? self
     }

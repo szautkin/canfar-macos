@@ -49,19 +49,19 @@ public enum SpectrumRefusal: Sendable, Equatable {
     /// A WCS axis whose algorithm (FITS Paper III) is not linear or LOG.
     case axisAlgorithm(ctype: String, code: String)
     /// Flux and wavelengths in separate images of one size, a row an order —
-    /// CFHT SPIRou's `e` files (plan 61 T4): no reader pairs them yet.
+    /// CFHT SPIRou's `e` files (plan 61 T4) — that their reader could not read.
     case separateImages(flux: String, wavelength: String, orders: Int)
     /// A cube of one pointing, its spectrum along a spectral axis past the
-    /// first — JCMT ACSIS's reduced files (plan 61 T4): no reader takes it yet.
+    /// first — JCMT ACSIS's reduced files (plan 61 T4) — that its reader could not read.
     case onePointingCube(ctype: String, axis: Int, channels: Int)
 
     public var english: String {
         switch self {
         case .axisAlgorithm(let ctype, let code): "Its axis is \(ctype): Verbinal does not read the \(code) algorithm, only linear and LOG axes."
         case .separateImages(let flux, let wavelength, let orders):
-            "It holds a spectrum as separate images, its flux in \(flux) and its wavelengths in \(wavelength), \(orders) orders each: Spec Viewer does not read that shape yet."
+            "It holds a spectrum as separate images, its flux in \(flux) and its wavelengths in \(wavelength), \(orders) orders each, but Spec Viewer could not read it: its wavelengths or values may be missing or unusable."
         case .onePointingCube(let ctype, let axis, let channels):
-            "It holds a spectrum as a cube of one pointing, \(channels) channels along \(ctype) on axis \(axis): Spec Viewer does not read that shape yet."
+            "It holds a spectrum as a cube of one pointing, \(channels) channels along \(ctype) on axis \(axis), but Spec Viewer could not read it: its spectral axis could not be made."
         }
     }
 }
@@ -96,12 +96,24 @@ public enum SpectrumFile {
     public static func read(data: Data, url: URL? = nil) -> [SpectrumChoice] {
         if isFITS(data) {
             guard let file = try? FITSParser.parse(from: data, url: url) else { return [] }
-            return file.hdus.flatMap { hdu in
-                readers.lazy.compactMap { $0.read(hdu, in: file, data: data) }.first ?? []
-            }
+            return read(file, data: data)
         }
-        guard let text = String(data: data.prefix(TextSpectrumReader.maxBytes), encoding: .utf8) else { return [] }
+        guard let text = String(data: textHead(data, maxBytes: TextSpectrumReader.maxBytes), encoding: .utf8) else { return [] }
         return TextSpectrumReader().readAll(text: text)
+    }
+
+    private static func read(_ file: FITSFile, data: Data) -> [SpectrumChoice] {
+        file.hdus.flatMap { hdu in
+            readers.lazy.compactMap { $0.read(hdu, in: file, data: data) }.first ?? []
+        }
+    }
+
+    /// The first `maxBytes` of a text file, ended at its last whole line when
+    /// cut: a cut inside a character would leave no UTF-8 at all.
+    static func textHead(_ data: Data, maxBytes: Int) -> Data {
+        guard data.count > maxBytes else { return data }
+        let head = data.prefix(maxBytes)
+        return head.lastIndex(of: UInt8(ascii: "\n")).map { head[..<$0] } ?? head
     }
 
     /// Why a file of a reader's shape holds no spectrum it reads — an axis
@@ -119,7 +131,7 @@ public enum SpectrumFile {
     public static func shapeNotRead(data: Data, url: URL? = nil) -> SpectrumRefusal? {
         guard isFITS(data), let file = try? FITSParser.parse(from: data, url: url),
               let refusal = separateImages(in: file) ?? onePointingCube(in: file) else { return nil }
-        return read(data: data, url: url).isEmpty ? refusal : nil
+        return read(file, data: data).isEmpty ? refusal : nil
     }
 
     /// The first image named `Flux…` with an image `Wave…` of the same name
@@ -131,7 +143,7 @@ public enum SpectrumFile {
             let wanted = "wave" + name.dropFirst(4).lowercased()
             let shape = (flux.header.naxis1, flux.header.int("NAXIS2"))
             guard let wave = images.first(where: { ($0.header.text("EXTNAME") ?? "").lowercased() == wanted }),
-                  (wave.header.naxis1, wave.header.int("NAXIS2")) == shape, shape.0 > 1 else { continue }
+                  (wave.header.naxis1, wave.header.int("NAXIS2")) == shape, shape.0 > 1, shape.1 > 0 else { continue }
             return .separateImages(flux: name, wavelength: wave.header.text("EXTNAME") ?? wanted, orders: shape.1)
         }
         return nil
@@ -147,7 +159,7 @@ public enum SpectrumFile {
             let h = hdu.header
             let lengths = (1...h.naxis).map { h.int("NAXIS\($0)") }
             let long = lengths.indices.filter { lengths[$0] > 1 }
-            guard long.count == 1, let index = long.first else { continue }
+            guard lengths.allSatisfy({ $0 > 0 }), long.count == 1, let index = long.first else { continue }
             let ctype = (h.text("CTYPE\(index + 1)") ?? "").uppercased()
             guard cubeSpectralTypes.contains(String(ctype.prefix(4))) else { continue }
             return .onePointingCube(ctype: ctype, axis: index + 1, channels: lengths[index])
@@ -197,8 +209,16 @@ enum SpectrumHeader {
         }
         func number(_ keys: String...) -> Double? {
             for header in headers {
-                for key in keys where header.contains(key) {
-                    if let v = Double(header.text(key) ?? "") { return v }
+                for key in keys {
+                    if let v = header.text(key).flatMap(Self.number) { return v }
+                }
+            }
+            return nil
+        }
+        func coordinate(_ keys: [String], sexagesimal: (String) -> Double?) -> Double? {
+            for header in headers {
+                for key in keys {
+                    if let v = header.text(key).flatMap({ Self.number($0) ?? sexagesimal($0) }) { return v }
                 }
             }
             return nil
@@ -222,19 +242,22 @@ enum SpectrumHeader {
         o.siteLatitude = number("LATITUDE", "OBSGEO-B")
         o.siteLongitude = number("LONGITUD", "LONGITUDE", "OBSGEO-L")
         o.siteElevation = number("ALTITUDE", "OBSGEO-H")
-        if let ra = first("RA_TARG", "RA", "OBJRA", "OBSRA") {
-            o.rightAscension = Double(ra) ?? Sexagesimal.rightAscension(ra)
-        }
-        if let dec = first("DEC_TARG", "DEC", "OBJDEC", "OBSDEC") {
-            o.declination = Double(dec) ?? Sexagesimal.declination(dec)
-        }
+        o.rightAscension = coordinate(["RA_TARG", "RA", "OBJRA", "OBSRA"], sexagesimal: Sexagesimal.rightAscension)
+        o.declination = coordinate(["DEC_TARG", "DEC", "OBJDEC", "OBSDEC"], sexagesimal: Sexagesimal.declination)
         o.resolvingPower = number("SPECRES", "RESOLUTN") ?? first("INSTMODE").flatMap(resolvingPower(in:))
         return o
     }
 
+    /// A card's number, its exponent a `D` too as FITS writes doubles; nil
+    /// for any other text, and for NaN or an infinity.
+    static func number(_ text: String) -> Double? {
+        let written = text.replacingOccurrences(of: "D", with: "E").replacingOccurrences(of: "d", with: "e")
+        return Double(written).flatMap { $0.isFinite ? $0 : nil }
+    }
+
     /// "Polarimetry, R=65,000" → 65000.
     static func resolvingPower(in text: String) -> Double? {
-        guard let range = text.range(of: #"R\s*=\s*([0-9][0-9,]*)"#, options: .regularExpression) else { return nil }
+        guard let range = text.range(of: #"\bR\s*=\s*([0-9][0-9,]*)"#, options: .regularExpression) else { return nil }
         let digits = text[range].filter(\.isNumber)
         return Double(digits)
     }

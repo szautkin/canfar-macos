@@ -9,7 +9,7 @@ import Foundation
 extension Spectrum1D {
     /// The places in `range` (in its spectral unit) that depart most from a
     /// line through the range's edges, strongest first, `count` of them,
-    /// each at least a fifth of the range over `count` from the others —
+    /// each at least a tenth of the range over `count` from the others —
     /// where a line fit would start. The same rule as the recipe's own first
     /// guess (`spec_fit_line_profile._initial_model`), so the starts Spec
     /// Viewer suggests are the ones the fit would take anyway. Empty when

@@ -243,7 +243,19 @@ struct TextSpectrumReader {
         if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") {
             var unescaped = "", escaping = false
             for character in value.dropFirst().dropLast() {
-                if escaping || character != "\\" { unescaped.append(character); escaping = false } else { escaping = true }
+                if escaping {
+                    switch character {
+                    case "n": unescaped.append("\n")
+                    case "r": unescaped.append("\r")
+                    case "t": unescaped.append("\t")
+                    default: unescaped.append(character)
+                    }
+                    escaping = false
+                } else if character == "\\" {
+                    escaping = true
+                } else {
+                    unescaped.append(character)
+                }
             }
             value = unescaped
         } else if value.count >= 2, value.hasPrefix("'"), value.hasSuffix("'") {

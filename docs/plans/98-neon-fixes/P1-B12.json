@@ -1,0 +1,334 @@
+{
+ "batch": "P1-B12",
+ "findings": [
+  {
+   "id": "NR-P1-024",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Storage/DiskPersistence.swift",
+   "title": "Newer-schema files fail Envelope decoding and are quarantined as corrupt instead of returning .unsupported",
+   "status": "fixed",
+   "note": "The version is probed before the value is decoded; a newer file is .unsupported, left in place, and write() refuses to overwrite it.",
+   "tests": [
+    "DiskPersistenceTests.testANewerFileThisBuildCannotDecodeIsKept"
+   ]
+  },
+  {
+   "id": "NR-P1-181",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SourceFacts.swift",
+   "title": "SourceFacts.changing accepts custom units that Spectrum1D.saying silently drops while stripping provenance assumptions",
+   "status": "fixed",
+   "note": "A unit's id now reads back (see 182), so a said unit is applied; the guess is dropped from assumptions only when the said unit resolved.",
+   "tests": [
+    "SourceFactsTests.testAMadeUnitsIdReadsBackAsItself"
+   ]
+  },
+  {
+   "id": "NR-P1-182",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectralUnit.swift",
+   "title": "SpectralUnit.parse lowercases case-sensitive SI prefixes onto colliding unit IDs (10^9x corruption) and non-round-trippable IDs",
+   "status": "fixed",
+   "note": "A made unit's id is its text as written (SI case kept), and unit(withID:) parses it before the case-insensitive named lookup, so mHz/meV/Mm/THz round-trip and are written to tables as themselves. Named ids unchanged.",
+   "tests": [
+    "SourceFactsTests.testAMadeUnitsIdReadsBackAsItself"
+   ]
+  },
+  {
+   "id": "NR-P1-183",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D+Binning.swift",
+   "title": "Spectrum1D.bin computes invalid uncertainty when only a subset of measured points in a bin have finite sigma",
+   "status": "fixed",
+   "note": "A bin has a σ only when every measured point in it has one.",
+   "tests": [
+    "SpectrumBinningTests.testABinWithAPointOfUnknownSigmaHasNone"
+   ]
+  },
+  {
+   "id": "NR-P1-184",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D+Smoothing.swift",
+   "title": "SpectrumSmoothing.id and .kernel fatally trap on infinite or out-of-range Gaussian fwhm",
+   "status": "already-ok",
+   "note": "Gaussian and boxcar values are only ever made from `offered` or init?(id:) (which looks up `offered`): no caller builds another fwhm or width, and the type is not decoded."
+  },
+  {
+   "id": "NR-P1-185",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D.swift",
+   "title": "Spectrum1D.converted erases fluxUnitText when flux unit is unchanged and needlessly round-trips unchanged spectral axes",
+   "status": "fixed",
+   "note": "Same units return self; an unchanged spectral axis is not round-tripped; fluxUnitText is kept while the flux unit is unchanged."
+  },
+  {
+   "id": "NR-P1-186",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumReading.swift",
+   "title": "SpectrumFile.read silently fails on large UTF-8 text spectra when prefix(maxBytes) splits a multi-byte character",
+   "status": "fixed",
+   "note": "A text file over the limit is cut at its last whole line before UTF-8 decoding.",
+   "tests": [
+    "SpectrumReaderTests.testATextCutAtTheLimitEndsAtAWholeLine"
+   ]
+  },
+  {
+   "id": "NR-P1-187",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumReading.swift",
+   "title": "SpectrumHeader.observation fails on FITS Fortran D exponents and accepts non-finite numbers",
+   "status": "fixed",
+   "note": "Header numbers take D exponents and must be finite; RA/Dec go on to the next keyword when one does not parse.",
+   "tests": [
+    "SpectrumReaderTests.testHeaderNumbersTakeFortranExponentsAndOnlyFiniteOnes"
+   ]
+  },
+  {
+   "id": "NR-P1-188",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumTable.swift",
+   "title": "SpectrumTable.yaml fails to escape newlines/control chars and leaves YAML special scalars unquoted, corrupting ECSV headers",
+   "status": "fixed",
+   "note": "yaml() escapes line breaks and tabs (other control characters become spaces) and quotes YAML words, document marks, '- ', zero-led numbers and bare dates; numbers stay plain. The text reader undoes \\n \\r \\t.",
+   "tests": [
+    "SpectrumTableTests.testAMetaValueReadsBackAsItself"
+   ]
+  },
+  {
+   "id": "NR-P1-189",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Storage/DiskPersistence.swift",
+   "title": "DiskPersistence quarantines valid files on transient I/O read errors and TOCTOU races",
+   "status": "fixed",
+   "note": "No fileExists pre-check; no-such-file is .missing; any other read error is the new .unreadable, not quarantined, and writes are refused so it is not overwritten. Its two switches (ResearchRecords, ObservationNoteStore) handle it.",
+   "tests": [
+    "DiskPersistenceTests.testAFileThatCannotBeReadIsNeitherMovedNorWrittenOver"
+   ]
+  },
+  {
+   "id": "NR-P1-190",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/UIHints/UIHintLayout.swift",
+   "title": "UIHintLayout.place fatally traps on duplicate hint IDs or negative maxBubbles",
+   "status": "already-ok",
+   "note": "Callers cannot send duplicates or a negative limit: AppState+UIPointerTools removes a repeated element id before showing, UIElementRules drops repeated tags, the store groups hints by window, and no caller passes maxBubbles."
+  },
+  {
+   "id": "NR-P1-191",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/SimpleXMLParser.swift",
+   "title": "macOS and iOS SimpleXML implementations diverge on nested elements, whitespace, attributes, malformed XML, and #if guards",
+   "status": "fixed",
+   "note": "One XMLParser-built tree for every platform: nested names, untrimmed text, no xmlns attributes, nothing from malformed XML.",
+   "tests": [
+    "SimpleXMLParserTests.testSameNameNestingReturnsFullDescendantSet",
+    "SimpleXMLParserTests.testTextIsUntrimmedAndNamespaceDeclarationsAreNoAttributes",
+    "SimpleXMLParserTests.testADocumentNotWellFormedGivesNothing"
+   ]
+  },
+  {
+   "id": "NR-P1-214",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Storage/DiskPersistence.swift",
+   "title": "Sendable DiskPersistence has unsynchronized concurrent read/migrate/quarantine/delete races and silently swallows delete/migration-write failures",
+   "status": "partial",
+   "note": "delete() now logs failures (write already logged a failed migration write). No lock or queue added: every owner of a store is main-actor or actor confined, one store per file."
+  },
+  {
+   "id": "NR-P1-248",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/SimpleXMLParser.swift",
+   "title": "XPath injection and unhardened XMLDocument external entity loading in SimpleXMLParser on macOS",
+   "status": "fixed",
+   "note": "No XPath and no XMLDocument; external entities are not resolved.",
+   "tests": [
+    "SimpleXMLParserTests.testANameWithAQuoteIsOnlyANameNoneHas"
+   ]
+  },
+  {
+   "id": "NR-P1-261",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Storage/AppSupport.swift",
+   "title": "AppSupport silently falls back to temporaryDirectory for persistent stores and couples callers to a global XCTest-only singleton",
+   "status": "already-ok",
+   "note": "urls(for: .applicationSupportDirectory, in: .userDomainMask) always returns one URL on Apple platforms, so the temporary fallback is not reached; there are no Swift Testing suites (no `import Testing`); tests isolate with their own subdirectories."
+  },
+  {
+   "id": "NR-P1-262",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/SimpleXMLParser.swift",
+   "title": "Dual XMLDocument/XMLParser implementations prevent testing iOS XML logic on macOS and waste work in textOfFirst",
+   "status": "fixed",
+   "note": "One implementation, tested on macOS. textOfFirst still reads the whole document, on purpose: stopping early would accept a truncated answer; its only caller reads a tiny whoami reply."
+  },
+  {
+   "id": "NR-P1-333",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SourceFacts.swift",
+   "title": "SourceFacts.medium allows .unknown via Codable decoding and direct mutation despite documented invariant",
+   "status": "fixed",
+   "note": "Decoding goes through the initialiser and a didSet turns .unknown into nil.",
+   "tests": [
+    "SourceFactsTests.testAnUnknownMediumReadFromAProjectIsNotSaying"
+   ]
+  },
+  {
+   "id": "NR-P1-334",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectralUnit.swift",
+   "title": "SpectralUnit conversion methods can return non-finite Infinity and have inconsistent non-positive domain checks",
+   "status": "fixed",
+   "note": "metres, value(fromMetres:) and same-dimension convert return nil for a non-finite result. Non-positive values in same-dimension scaling are left: it is a linear scale, used for widths and ranges."
+  },
+  {
+   "id": "NR-P1-335",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D+Peaks.swift",
+   "title": "strongestDepartures does not guard against non-finite slope/residuals and contradicts its documented mask separation by 2x",
+   "status": "fixed",
+   "note": "The doc said a fifth; the code and the recipe (_initial_model) use a tenth, so the doc is corrected. No slope guard: finite fluxes over ascending axes cannot overflow it in practice."
+  },
+  {
+   "id": "NR-P1-336",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumReading.swift",
+   "title": "Unanchored R= regex misparses INSTMODE keywords and degenerate zero-axis HDUs trigger false spectrum shape detections",
+   "status": "fixed",
+   "note": "R= is anchored with \\b; a zero-length axis is neither a one-pointing cube nor separate images.",
+   "tests": [
+    "SpectrumReaderTests.testHeaderNumbersTakeFortranExponentsAndOnlyFiniteOnes"
+   ]
+  },
+  {
+   "id": "NR-P1-337",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumTable.swift",
+   "title": "SpectrumTable.velocityUnit accepts non-finite rest wavelength and velocity offset",
+   "status": "fixed",
+   "note": "rest and offset must be finite."
+  },
+  {
+   "id": "NR-P1-338",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/UIHints/UIHintLayout.swift",
+   "title": "Geometry edge-case bugs in UIHintLayout (zero-area NaN, narrow-target anchor inversion, CGRect.null, diagonal crossing, right-edge submenus)",
+   "status": "fixed",
+   "note": "Real parts fixed: a line through two corners now counts as crossing; placeList's doc says its real order; a menu without room at the window's right also keeps its left clear. The others cannot happen: bubbles are measured with padding (area > 0), targets are at least 12 pt wide (minimumSide 4 + ring outset), windows are far above 24 pt.",
+   "tests": [
+    "UIHintLayoutTests.testAMenuAtTheRightEdgeKeepsItsLeftClearToo"
+   ]
+  },
+  {
+   "id": "NR-P1-363",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D.swift",
+   "title": "Observation.meta duplicates Observation.described with drifted empty-string handling and no isFinite checks",
+   "status": "fixed",
+   "note": "meta is taken from described (same keys and order as before, empty texts skipped); described skips non-finite numbers."
+  },
+  {
+   "id": "NR-P1-394",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D+Binning.swift",
+   "title": "Spectrum1D.binned performs O(N) range scans and copies full Segment structs for every point",
+   "status": "fixed",
+   "note": "Range bounds by binary search; points are (segment, index) pairs, one loop per bin, same sums in the same order."
+  },
+  {
+   "id": "NR-P1-395",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumReading.swift",
+   "title": "SpectrumFile.shapeNotRead parses the entire FITS file twice",
+   "status": "fixed",
+   "note": "shapeNotRead reads the already parsed file."
+  },
+  {
+   "id": "NR-P1-396",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/UIHints/UIHintLayout.swift",
+   "title": "UIHintLayout.place recomputes cost twice per comparison and reallocates sideRank dictionary/sort on every candidate",
+   "status": "fixed",
+   "note": "Side ranks once per hint, each candidate costed once; first of the lowest wins, as before."
+  },
+  {
+   "id": "NR-P1-401",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumReading.swift",
+   "title": "Stale SpectrumRefusal messages still claim separate-images and one-pointing-cube shapes have no readers",
+   "status": "fixed",
+   "note": "Both refusals now say the file could not be read, in SpectrumRefusal.english and PhotometryProblemSaid (strings replaced, with French)."
+  },
+  {
+   "id": "NR-P1-424",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SourceFacts.swift",
+   "title": "SourceFacts.changing duplicates SpectralUnit.kept fallback chain without micro-sign normalization",
+   "status": "fixed",
+   "note": "changing() uses SpectralUnit.kept."
+  },
+  {
+   "id": "NR-P1-430",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D+Cube.swift",
+   "title": "Redundant double call to FluxUnit.parse(bunit) in Spectrum1D.fromCube",
+   "status": "fixed",
+   "note": "FluxUnit.parse called once."
+  },
+  {
+   "id": "NR-P1-431",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Spectrum1D.swift",
+   "title": "Unnecessary array copies and sorting in Segment.make and missing reserveCapacity for sigma in converted",
+   "status": "fixed",
+   "note": "Ascending (<=) complete input is used as is, without sort or copies; σ reserves capacity."
+  },
+  {
+   "id": "NR-P1-432",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/SpectrumTable.swift",
+   "title": "High per-row allocations in SpectrumTable.text and unnecessary array copy in SpectrumTable.count",
+   "status": "fixed",
+   "note": "Rows are appended into a reserved string; count and the row loop use the binary-searched index range."
+  },
+  {
+   "id": "NR-P1-448",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Storage/DiskPersistence.swift",
+   "title": "Dead optional branch on non-optional AppSupport.directory and missing URL injection initializer in DiskPersistence",
+   "status": "fixed",
+   "note": "The dead optional branch is gone. No directory initialiser: nothing needs it."
+  }
+ ]
+}
