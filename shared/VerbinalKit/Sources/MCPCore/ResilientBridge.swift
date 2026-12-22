@@ -23,68 +23,11 @@ import Foundation
 /// app's is another than the one it had (plan 96 tier 0: the bridge holds the
 /// assistant's subscriptions); when the app quits mid-call, every request it
 /// was holding gets an answer. Its streams of events it keeps across the
-/// app's restarts, and asks for again from where each had got to (tier 3). Its streams of events it keeps across the
 /// app's restarts, and asks for again from where each had got to (tier 3).
 ///
 /// It ends with its client (plan 52): when the client hangs up, when the
 /// app closes it, or when its owner calls `stop` — the client gone.
 public actor ResilientBridge {
-
-    public struct Configuration: Sendable {
-        /// What an assistant reads while the app cannot be reached.
-        var closedMessage: String { whyClosed?() ?? notRunningMessage }
-
-        public var serverName: String
-        public var serverVersion: String
-        /// The tool error and handshake instructions while the app is closed.
-        public var notRunningMessage: String
-        /// Why the app cannot be reached now, when the relay knows better
-        /// than `notRunningMessage` (plan 36 2.5); nil keeps that.
-        public var whyClosed: (@Sendable () -> String?)? = nil
-        /// What the handshake tells an assistant besides that the app is
-        /// closed — how to start once it is running.
-        public var instructions: String?
-        /// How often it looks for the app at first, and after `patience`.
-        public var reconnectInterval: Duration
-        public var patientReconnectInterval: Duration
-        /// How long the app may be away before the relay looks less often (plan 52 A2).
-        public var patience: Duration
-        /// Who the relay is, told to the app with its introduction (plan 52 A6).
-        public var identity: RelayIdentity?
-        /// How long a replayed handshake may take (the app may ask the user
-        /// to approve the assistant).
-        public var handshakeTimeout: Duration
-        /// How long the assistant's first messages wait for the first
-        /// connection attempt. Past it they are answered as if the app were
-        /// closed, and a late connection replays the handshake — an attempt
-        /// stuck in the file system must not leave the handshake unanswered.
-        public var firstConnectGrace: Duration
-        /// The heartbeats a stream of events may ask for, and the one it gets unasked: the app's, which the
-        /// bridge keeps while the app is away (plan 96 tier 3).
-        public var eventHeartbeats: ClosedRange<Int>
-        public var eventHeartbeat: Int
-
-        public init(serverName: String, serverVersion: String, notRunningMessage: String, instructions: String? = nil,
-                    whyClosed: (@Sendable () -> String?)? = nil, identity: RelayIdentity? = nil,
-                    reconnectInterval: Duration = .seconds(2), patientReconnectInterval: Duration = .seconds(30),
-                    patience: Duration = .seconds(60), handshakeTimeout: Duration = .seconds(120),
-                    firstConnectGrace: Duration = .seconds(3), eventHeartbeats: ClosedRange<Int> = EventsWire.heartbeats,
-                    eventHeartbeat: Int = EventsWire.defaultHeartbeat) {
-            self.whyClosed = whyClosed
-            self.serverName = serverName
-            self.serverVersion = serverVersion
-            self.notRunningMessage = notRunningMessage
-            self.instructions = instructions
-            self.identity = identity
-            self.reconnectInterval = reconnectInterval
-            self.patientReconnectInterval = patientReconnectInterval
-            self.patience = patience
-            self.handshakeTimeout = handshakeTimeout
-            self.firstConnectGrace = firstConnectGrace
-            self.eventHeartbeats = eventHeartbeats
-            self.eventHeartbeat = eventHeartbeat
-        }
-    }
 
     private let client: any MCPTransport
     private let connect: @Sendable () async -> (any MCPTransport)?
@@ -95,6 +38,8 @@ public actor ResilientBridge {
     private var app: (any MCPTransport)?
     /// Bumped per app connection so a late frame from a closed one is ignored.
     private var generation = 0
+    /// The last generation whose link closed: an `attach` still under way looks here.
+    private var lostGeneration = 0
     /// The assistant's own `initialize`, replayed to each new app connection.
     private var clientInitialize: JSONRPCRequest?
     private var clientSentInitialized = false
@@ -149,9 +94,8 @@ public actor ResilientBridge {
             if stopReason != nil { finished?.resume() }
         }
         relaying.cancel()
-        reconnecting?.cancel()
-        waker?.resume()
-        await app?.close()
+        first.cancel()
+        await hangUp()
     }
 
     private func relayClient() async {
@@ -192,6 +136,19 @@ public actor ResilientBridge {
         waker?.resume()
     }
 
+    /// A client that hung up ends the relay as `stop` does: an attach still under way drops its link.
+    private func hangUp() async {
+        if stopReason == nil { stopReason = "The client hung up." }
+        reconnecting?.cancel()
+        waker?.resume()
+        abandonHandshake()
+        beats.stopAll()
+        let link = app
+        app = nil
+        generation += 1
+        await link?.close()
+    }
+
     // MARK: - Assistant → app
 
     private func fromClient(_ frame: Data) async {
@@ -224,10 +181,12 @@ public actor ResilientBridge {
             if listeners.cancel(id) { return }
             // A request cancelled is never answered: not by the app, nor by the bridge when the app goes.
             pending[id] = nil
-            // A stream is forgotten; its beat, finding it gone, ends. The app, when there, is told.
+            // A stream is forgotten, and its beat stops. The app, when there, is told.
             streams.cancel(id)
+            beats.stop(id)
         }
         if let app {
+            let gen = generation
             // Recorded before sending: the answer can arrive while `send` awaits.
             if let request, isRequest { pending[request.id] = request.method }
             do {
@@ -235,8 +194,11 @@ public actor ResilientBridge {
                 return
             } catch {
                 log("app send failed: \(error)")
-                if let request, isRequest { pending[request.id] = nil }
-                await appClosed(generation: generation)
+                // Answered while `send` was awaited (the app closed, or the relay stopped): never twice.
+                var answered = false
+                if let request, isRequest { answered = pending.removeValue(forKey: request.id) == nil }
+                await appClosed(generation: gen)
+                if answered { return }
             }
         }
         // Detached. Notifications need no answer; anything unparseable is
@@ -265,15 +227,16 @@ public actor ResilientBridge {
         case EventsWire.list:
             // The events Verbinal listed last, as the tools: the bridge's own two are among them.
             if let events = manifest.loadEvents() {
-                await reply(request.id, JSONValue.object(["resultType": .string("complete"), "events": events]))
+                await reply(request.id, JSONValue.object(["resultType": .string("complete"), "events": events]),
+                            modern: modern)
             } else {
                 await send(.failure(id: request.id, error: JSONRPCErrorPayload(
                     code: JSONRPCErrorCode.serviceUnavailable, message: message)))
             }
         case "initialize":
-            let version = request.params
-                .flatMap { try? JSONDecoder().decode(InitializeParams.self, from: $0) }?
-                .protocolVersion ?? "2025-06-18"
+            // The version the app will answer the replayed handshake with.
+            let asked = request.params.flatMap { try? JSONDecoder().decode(InitializeParams.self, from: $0) }
+            let version = MCPProtocol.negotiated(asked?.protocolVersion ?? "")
             await reply(request.id, InitializeResult(
                 protocolVersion: version,
                 capabilities: ServerCapabilities(
@@ -291,7 +254,7 @@ public actor ResilientBridge {
         case "resources/list":
             await reply(request.id, ListResourcesResult(resources: []), modern: modern, isList: true)
         case "ping", "logging/setLevel":
-            await reply(request.id, JSONValue.object([:]))
+            await reply(request.id, JSONValue.object([:]), modern: modern)
         default:
             await send(.failure(id: request.id, error: JSONRPCErrorPayload(
                 code: JSONRPCErrorCode.serviceUnavailable, message: message)))
@@ -320,20 +283,25 @@ public actor ResilientBridge {
             return
         }
         let isResponse = object != nil && object?["method"] == nil
-        if isResponse, let response = try? JSONDecoder().decode(JSONRPCResponse.self, from: frame) {
-            if let handshake, handshake.id == response.id {
+        // A response is matched by its id: only one the bridge reads is decoded whole, so a large
+        // result passes through unparsed a second time.
+        if isResponse, object?["result"] != nil || object?["error"] != nil,
+           let id = JSONRPCID(jsonObject: object?["id"]) {
+            if let handshake, handshake.id == id,
+               let response = try? JSONDecoder().decode(JSONRPCResponse.self, from: frame) {
                 self.handshake = nil
                 handshake.waiter.resume(returning: response)
                 return
             }
-            switch pending.removeValue(forKey: response.id) {
+            switch pending.removeValue(forKey: id) {
             case "tools/list"?:
-                if let result = response.result, let list = try? JSONDecoder().decode(ListToolsResult.self, from: result) {
+                if let result = Self.result(of: frame),
+                   let list = try? JSONDecoder().decode(ListToolsResult.self, from: result) {
                     manifest.save(list.tools)
                     toolsSeen = ToolsFingerprint.of(list.tools)
                 }
             case EventsWire.list?:
-                if let result = response.result,
+                if let result = Self.result(of: frame),
                    case .object(let answer)? = try? JSONDecoder().decode(JSONValue.self, from: result),
                    let events = answer["events"] {
                     manifest.saveEvents(events)
@@ -345,8 +313,14 @@ public actor ResilientBridge {
         do { try await client.send(frame) } catch { log("client send failed: \(error)") }
     }
 
+    private static func result(of frame: Data) -> Data? {
+        (try? JSONDecoder().decode(JSONRPCResponse.self, from: frame))?.result
+    }
+
     private func appClosed(generation gen: Int) async {
-        guard gen == generation, app != nil || handshake != nil else { return }
+        guard gen == generation else { return }
+        lostGeneration = gen
+        guard app != nil || handshake != nil else { return }
         log("app connection closed")
         app = nil
         abandonHandshake()
@@ -376,6 +350,10 @@ public actor ResilientBridge {
     /// once relaying.
     private func attach() async -> Bool {
         guard let link = await connect() else { return false }
+        guard stopReason == nil else {
+            await link.close()
+            return false
+        }
         generation += 1
         let gen = generation
         Task { [weak self] in
@@ -388,16 +366,19 @@ public actor ResilientBridge {
             try await link.send(AgentSession.relayIntroduction(secret: relaySecret, identity: configuration.identity,
                                                                tools: toolsSeen))
         } catch {
-            generation += 1
-            await link.close()
+            await abandon(link, generation: gen)
             return false
         }
-        if let initialize = clientInitialize {
+        if let initialize = clientInitialize, isUsable(gen) {
             guard await replay(initialize, over: link, generation: gen) else {
-                generation += 1   // the link is abandoned; ignore what it still sends
-                await link.close()
+                await abandon(link, generation: gen)
                 return false
             }
+        }
+        // The link may have closed, or the relay stopped, while that was awaited.
+        guard isUsable(gen) else {
+            await abandon(link, generation: gen)
+            return false
         }
         app = link
         awaySince = nil
@@ -405,11 +386,27 @@ public actor ResilientBridge {
         // Each stream asked for again, from where it had got to; the app answers with its `active`.
         beats.stopAll()
         for request in streams.resubscriptions() {
-            do { try await link.send(request) } catch { log("app send failed: \(error)") }
+            do { try await link.send(request) } catch {
+                log("app send failed: \(error)")
+                await appClosed(generation: gen)
+                break
+            }
         }
+        // Lost again already: whoever is looking for the app goes on looking.
+        guard app != nil else { return false }
         // Whether the client's tool list is the app's, the app decides from the introduction: it says
         // so when it is another (plan 96 tier 0).
         return true
+    }
+
+    private func isUsable(_ gen: Int) -> Bool {
+        stopReason == nil && gen == generation && lostGeneration != gen
+    }
+
+    /// Drops a link `attach` gave up on: what it still sends is ignored.
+    private func abandon(_ link: any MCPTransport, generation gen: Int) async {
+        if gen == generation { generation += 1 }
+        await link.close()
     }
 
     private func replay(_ initialize: JSONRPCRequest, over link: any MCPTransport, generation gen: Int) async -> Bool {
@@ -417,14 +414,19 @@ public actor ResilientBridge {
         let replayed = JSONRPCRequest(id: id, method: initialize.method, params: initialize.params)
         guard let bytes = try? JSONEncoder().encode(replayed) else { return false }
         let timeout = configuration.handshakeTimeout
+        var timer: Task<Void, Never>?
         let response: JSONRPCResponse? = await withCheckedContinuation { waiter in
             handshake = (id, waiter)
-            Task { [weak self] in
-                do { try await link.send(bytes) } catch { await self?.abandonHandshake(id) }
-                try? await Task.sleep(for: timeout)
+            timer = Task { [weak self] in
+                do { try await link.send(bytes) } catch {
+                    await self?.abandonHandshake(id)
+                    return
+                }
+                guard (try? await Task.sleep(for: timeout)) != nil else { return }
                 await self?.abandonHandshake(id)
             }
         }
+        timer?.cancel()
         guard let response, response.error == nil else {
             // Asking again would only ask the person again.
             if response?.error?.code == JSONRPCErrorCode.sessionNotApproved {
@@ -461,11 +463,13 @@ public actor ResilientBridge {
     /// Waits until the next look for the app, or until `appMayBeBack`.
     private func pauseBeforeLooking() async {
         let interval = Self.retryInterval(away: awaySince.map { ContinuousClock.now - $0 } ?? .zero, configuration)
+        var timer: Task<Void, Never>?
         await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in
             let once = ResumeOnce(next)
             waker = once
-            Task { try? await Task.sleep(for: interval); once.resume() }
+            timer = Task { try? await Task.sleep(for: interval); once.resume() }
         }
+        timer?.cancel()
         waker = nil
     }
 
@@ -487,11 +491,13 @@ public actor ResilientBridge {
     /// Returns when `task` finishes or `limit` passes, whichever is first;
     /// `task` itself carries on.
     private static func wait(for task: Task<Void, Never>, atMost limit: Duration) async {
+        var timer: Task<Void, Never>?
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let once = ResumeOnce(continuation)
             Task { await task.value; once.resume() }
-            Task { try? await Task.sleep(for: limit); once.resume() }
+            timer = Task { try? await Task.sleep(for: limit); once.resume() }
         }
+        timer?.cancel()
     }
 
     // MARK: - Sending
@@ -511,8 +517,11 @@ public actor ResilientBridge {
     }
 
     private func send(_ response: JSONRPCResponse) async {
-        guard let bytes = try? JSONEncoder().encode(response) else { return }
-        do { try await client.send(bytes) } catch { log("client send failed: \(error)") }
+        do {
+            await sendToClient(try JSONEncoder().encode(response))
+        } catch {
+            log("response not encoded: \(error)")
+        }
     }
 
     private func sendToClient(_ frame: Data) async {
@@ -527,13 +536,17 @@ public actor ResilientBridge {
         if let refused = streams.refusal(request) { return await sendToClient(refused) }
         guard let app else {
             await sendToClient(streams.openedWhileAway(request))
-            if let every = streams.beating.first(where: { $0.id == request.id })?.every { startBeating(request.id, every: every) }
+            // Unless Verbinal came back while that was sent.
+            if self.app == nil, let every = streams.beating.first(where: { $0.id == request.id })?.every {
+                startBeating(request.id, every: every)
+            }
             return
         }
         streams.relayed(request)
+        let gen = generation
         do { try await app.send(frame) } catch {
             log("app send failed: \(error)")
-            await appClosed(generation: generation)
+            await appClosed(generation: gen)
         }
     }
 
@@ -558,6 +571,8 @@ public actor ResilientBridge {
         }
         let tools = ListSubscriptions.asksForTools(request.params)
         await sendToClient(ListSubscriptions.acknowledgment(request.id, tools: tools))
+        // Stopped while it was confirmed: it ends as the others did.
+        guard stopReason == nil else { return await sendToClient(EventsWire.complete(request.id)) }
         listeners.open(request.id, tools: tools)
     }
 
@@ -570,20 +585,5 @@ public actor ResilientBridge {
         } else if clientInitialize != nil {
             await sendToClient(ListSubscriptions.plainToolsChanged())
         }
-    }
-}
-
-/// Resumes a continuation from whichever caller gets there first.
-private final class ResumeOnce: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, Never>?
-
-    init(_ continuation: CheckedContinuation<Void, Never>) { self.continuation = continuation }
-
-    func resume() {
-        lock.withLock {
-            defer { continuation = nil }
-            return continuation
-        }?.resume()
     }
 }

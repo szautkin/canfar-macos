@@ -6,7 +6,7 @@
 
 import Foundation
 import Security
-import os.log
+import os
 
 /// Keychain-backed token + credential storage shared between the Verbinal host
 /// app and every first-party addon.
@@ -31,23 +31,21 @@ import os.log
 public enum KeychainStorage {
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "Keychain")
 
-    // `service` and `accessGroup` are configured exactly once per
-    // process — in `AppState.init`, before any networking starts.
-    // After that, every read site treats them as effectively
-    // immutable. `nonisolated(unsafe)` documents this discipline
-    // for strict-concurrency mode without forcing every caller
-    // through an actor hop.
+    /// Behind a lock: set at launch, read from whatever thread a Keychain
+    /// read is made on.
+    private static let settings = OSAllocatedUnfairLock(
+        initialState: (service: "com.codebg.Verbinal", accessGroup: String?.none))
 
     /// Service identifier used as `kSecAttrService` on every item written.
     /// Host and addons share this value so they index into the same items.
     /// Mutated only via `configure(service:accessGroup:)`.
-    nonisolated(unsafe) public private(set) static var service: String = "com.codebg.Verbinal"
+    public static var service: String { settings.withLock { $0.service } }
 
     /// Shared Keychain access group. `nil` = app-default (bundle-scoped) access.
     /// When set, every query includes `kSecAttrAccessGroup` so items are visible
     /// to every target whose entitlements declare that group.
     /// Mutated only via `configure(service:accessGroup:)`.
-    nonisolated(unsafe) public private(set) static var accessGroup: String?
+    public static var accessGroup: String? { settings.withLock { $0.accessGroup } }
 
     private static let tokenAccount = "AuthToken"
     private static let usernameAccount = "Username"
@@ -57,8 +55,10 @@ public enum KeychainStorage {
     /// and `accessGroup` are optional — unset parameters keep the previous
     /// (or default) value.
     public static func configure(service: String? = nil, accessGroup: String? = nil) {
-        if let service { Self.service = service }
-        if let accessGroup { Self.accessGroup = accessGroup }
+        settings.withLock {
+            if let service { $0.service = service }
+            if let accessGroup { $0.accessGroup = accessGroup }
+        }
     }
 
     /// Save token + canonical username to the Keychain. Use this
@@ -67,9 +67,7 @@ public enum KeychainStorage {
     /// password account so we don't keep stale credentials around
     /// after the user explicitly opted out.
     public static func saveCredentials(token: String, username: String) {
-        save(account: tokenAccount, data: token)
-        save(account: usernameAccount, data: username)
-        delete(account: passwordAccount)
+        saveCredentials(token: token, username: username, password: nil)
     }
 
     /// Save token + username + password. Used when Remember-me is on
@@ -129,52 +127,32 @@ public enum KeychainStorage {
 
     // MARK: - Private
 
-    private static func baseQuery(account: String) -> [String: Any] {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        if let accessGroup {
-            query[kSecAttrAccessGroup as String] = accessGroup
-        }
-        return query
-    }
+    // The CADC slots are the generic items under `service`. A failure here is
+    // logged, not thrown: the sign-in under way goes on without the Keychain.
 
     private static func save(account: String, data: String) {
-        guard let dataBytes = data.data(using: .utf8) else { return }
-
-        // Delete existing item first
-        delete(account: account)
-
-        var query = baseQuery(account: account)
-        query[kSecValueData as String] = dataBytes
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-
-        let status = SecItemAdd(query as CFDictionary, nil)
-        if status != errSecSuccess {
-            logger.error("Save failed for \(account, privacy: .public): OSStatus \(status)")
+        do {
+            try writeGeneric(data, service: service, account: account)
+        } catch {
+            logger.error("Save failed for \(account, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
     }
 
     private static func load(account: String) -> String? {
-        var query = baseQuery(account: account)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-
-        guard status == errSecSuccess, let data = result as? Data else {
+        do {
+            return try readGeneric(service: service, account: account)
+        } catch {
+            logger.error("Read failed for \(account, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return nil
         }
-
-        return String(data: data, encoding: .utf8)
     }
 
     private static func delete(account: String) {
-        let query = baseQuery(account: account)
-        SecItemDelete(query as CFDictionary)
+        do {
+            try deleteGeneric(service: service, account: account)
+        } catch {
+            logger.error("Delete failed for \(account, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: - Generic key/value access
@@ -215,8 +193,8 @@ public enum KeychainStorage {
     }
 
     /// Write an arbitrary UTF-8 string under `(service, account)`. Overwrites
-    /// an existing item at the same key (delete-then-add, mirroring the CADC
-    /// `save` helper). Designed for addons storing their own credentials
+    /// an existing item at the same key in place, so a write that fails leaves
+    /// the old value; one that may not be changed is replaced. Designed for addons storing their own credentials
     /// outside the CADC token/username/password trio — e.g. the Thought
     /// addon's OpenAI API key, or a future Anthropic/Ollama token.
     ///
@@ -230,15 +208,19 @@ public enum KeychainStorage {
             throw Error.invalidEncoding
         }
 
-        // Clear any existing item first so the add succeeds deterministically
-        // without needing to branch on errSecDuplicateItem.
-        let deleteQuery = genericBaseQuery(service: service, account: account)
-        let deleteStatus = SecItemDelete(deleteQuery as CFDictionary)
-        if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
-            throw Error.osStatus(deleteStatus)
+        let query = genericBaseQuery(service: service, account: account)
+        let update = [kSecValueData as String: dataBytes]
+        let updateStatus = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+        if updateStatus == errSecSuccess { return }
+        if updateStatus != errSecItemNotFound {
+            // An item another build of the app made may refuse to be changed, though not replaced.
+            let deleteStatus = SecItemDelete(query as CFDictionary)
+            guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
+                throw Error.osStatus(updateStatus)
+            }
         }
 
-        var addQuery = genericBaseQuery(service: service, account: account)
+        var addQuery = query
         addQuery[kSecValueData as String] = dataBytes
         addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 

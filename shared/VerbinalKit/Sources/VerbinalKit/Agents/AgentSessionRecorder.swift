@@ -10,8 +10,8 @@ import MCPCore
 /// What the MCP bridge tells the session log: a session opened, a call
 /// began and ended, the session closed (plan 23 L2). The bridge serves one
 /// connection, so one session; the app keeps the log (interface
-/// segregation: four calls, nothing more; dependency inversion: the kit
-/// declares it, the app implements it).
+/// segregation: only what the bridge itself sees; dependency inversion: the
+/// kit declares it, the app implements it).
 public protocol AgentSessionRecorder: Sendable {
     /// An assistant connected: `client` is its `name/version`; `relay` who
     /// its relay is, when it said (plan 52 A6).

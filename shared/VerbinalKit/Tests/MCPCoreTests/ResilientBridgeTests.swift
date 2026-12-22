@@ -547,6 +547,122 @@ final class ResilientBridgeTests: XCTestCase {
         XCTAssertEqual(text, "The server it last named has quit.")
     }
 
+    // MARK: - A link lost, or a relay ended, while it connects
+
+    /// One connection to the app, scripted: what a send does, and when the app hangs up.
+    private final class ScriptedLink: MCPTransport, @unchecked Sendable {
+        let incoming: AsyncThrowingStream<Data, Error>
+        private let inbound: AsyncThrowingStream<Data, Error>.Continuation
+        private let lock = NSLock()
+        private var wasClosed = false
+        private let onSend: @Sendable (Data, ScriptedLink) async throws -> Void
+
+        init(onSend: @escaping @Sendable (Data, ScriptedLink) async throws -> Void = { _, _ in }) {
+            self.onSend = onSend
+            (incoming, inbound) = AsyncThrowingStream.makeStream()
+        }
+
+        var isClosed: Bool { lock.withLock { wasClosed } }
+        func hangUp() { inbound.finish() }
+        func send(_ payload: Data) async throws { try await onSend(payload, self) }
+
+        func close() async {
+            lock.withLock { wasClosed = true }
+            inbound.finish()
+        }
+    }
+
+    private func relay(to link: ScriptedLink, after delay: Duration = .zero)
+        -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: Inbox, task: Task<Void, Never>) {
+        let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
+        let once = Flag()
+        let bridge = ResilientBridge(
+            client: bridgeEnd,
+            connect: {
+                guard !once.isSet else { return nil }
+                once.set()
+                // Not cut short when the relay ends: a connect under way goes on.
+                if delay > .zero { await Task.detached { try? await Task.sleep(for: delay) }.value }
+                return link
+            },
+            manifest: ToolManifestCache(url: cacheURL),
+            configuration: .init(serverName: "Verbinal", serverVersion: "1.4.4", notRunningMessage: notRunning,
+                                 reconnectInterval: .milliseconds(20), firstConnectGrace: .milliseconds(20)))
+        let task = Task { await bridge.run() }
+        return (bridge, clientEnd, Inbox(clientEnd), task)
+    }
+
+    private let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_search","arguments":{}}}"#
+
+    func testAnAppThatHangsUpWhileTheRelayAttachesIsNotTakenForAttached() async throws {
+        let link = ScriptedLink { _, link in
+            link.hangUp()
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let (_, client, inbox, task) = relay(to: link)
+        defer { task.cancel() }
+        try await Task.sleep(for: .milliseconds(300))
+        try await send(client, call)
+        let answer = result(try await inbox.take(id(1)))
+        XCTAssertEqual(answer["isError"] as? Bool, true, "answered as closed, not sent down a dead link")
+        XCTAssertTrue(link.isClosed)
+    }
+
+    func testARequestAnsweredWhileItsSendFailsIsNotAnsweredTwice() async throws {
+        let link = ScriptedLink { frame, link in
+            guard String(decoding: frame, as: UTF8.self).contains("run_search") else { return }
+            link.hangUp()
+            try await Task.sleep(for: .milliseconds(100))
+            throw MCPTransportError.closed
+        }
+        let (_, client, inbox, task) = relay(to: link)
+        defer { task.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+        try await send(client, call)
+        _ = try await inbox.take(id(1))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(inbox.poll(id(1)), "one request, one answer")
+    }
+
+    func testARelayEndedWhileItConnectsDropsTheLink() async throws {
+        for byStop in [true, false] {
+            let link = ScriptedLink()
+            let (bridge, client, _, task) = relay(to: link, after: .milliseconds(200))
+            try await Task.sleep(for: .milliseconds(60))
+            if byStop { await bridge.stop("closed by the person") } else { await client.close() }
+            let finished = await ends(task)
+            XCTAssertTrue(finished)
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertTrue(link.isClosed, byStop ? "stopped" : "the client hung up")
+        }
+    }
+
+    /// The closed bridge agrees to the version the app will agree to, and answers a modern request in its shape.
+    func testWhileClosedItAnswersAsTheAppWould() async throws {
+        let app = FakeApp()
+        let (client, inbox, task) = start(app)
+        defer { task.cancel() }
+        try await send(client, #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#)
+        let hello = result(try await inbox.take(id(1)))
+        XCTAssertEqual(hello["protocolVersion"] as? String, MCPProtocol.legacy[0])
+        try await send(client, #"{"jsonrpc":"2.0","id":2,"method":"ping","params":{"# + modernMeta + "}}")
+        let pong = result(try await inbox.take(id(2)))
+        XCTAssertEqual(pong["resultType"] as? String, "complete")
+        XCTAssertNotNil((pong["_meta"] as? [String: Any])?[MCPProtocol.Meta.serverInfo])
+    }
+
+    func testAnEndWhoseOtherEndIsGoneSaysSo() async throws {
+        var ends: (InMemoryTransport, InMemoryTransport)? = InMemoryTransport.pair()
+        let kept = try XCTUnwrap(ends).0
+        ends = nil
+        do {
+            try await kept.send(Data("{}".utf8))
+            XCTFail("nobody to receive it")
+        } catch {
+            XCTAssertEqual(error as? MCPTransportError, .closed)
+        }
+    }
+
     func testOnlyASecretOfTheRelaysShapeHasAFingerprint() {
         let secret = AgentSession.newRelaySecret()
         let fingerprint = AgentSession.relayFingerprint(introduction: ["secret": secret])

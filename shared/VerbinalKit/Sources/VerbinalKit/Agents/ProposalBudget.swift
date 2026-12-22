@@ -15,9 +15,8 @@ import Foundation
 /// is exceeded we ask the store to `withdraw` the proposal — no partial
 /// batch ever lands visibly.
 ///
-/// Reset semantics: per-turn (chat) and per-session (external) callers
-/// reset their counts at well-defined boundaries:
-///   * chat: end of turn
+/// Reset semantics: external callers reset their counts at a well-defined
+/// boundary; the user is never capped:
 ///   * external: MCP session disconnect
 ///   * user: never (the user sees the strip; that's the natural cap)
 public actor ProposalBudget {
@@ -30,11 +29,11 @@ public actor ProposalBudget {
     }
 
     /// Reserve a slot. Returns `true` on success, `false` when the
-    /// origin's per-turn cap would be exceeded. The caller is expected
+    /// origin's per-turn cap would be exceeded — never the user's. The caller is expected
     /// to withdraw the proposal it just enqueued on `false`.
     public func tryAccept(origin: OperationOrigin) -> Bool {
         let current = counts[origin, default: 0]
-        guard current < limit else { return false }
+        guard origin == .user || current < limit else { return false }
         counts[origin] = current + 1
         return true
     }

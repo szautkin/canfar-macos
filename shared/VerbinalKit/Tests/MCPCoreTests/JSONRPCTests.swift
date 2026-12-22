@@ -144,4 +144,25 @@ final class JSONRPCTests: XCTestCase {
         let decoded = try decoder.decode(JSONValue.self, from: bytes)
         XCTAssertEqual(decoded, value)
     }
+
+    // MARK: - Envelope rules
+
+    func testANotificationIsEncodedWithoutAnID() throws {
+        let bytes = try encoder.encode(JSONRPCRequest(id: .null, method: "notify"))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        XCTAssertNil(object["id"])
+    }
+
+    func testAFrameThatIsNoResponseIsNotDecodedAsOne() {
+        for frame in [#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
+                      #"{"jsonrpc":"1.0","id":1,"result":{}}"#,
+                      #"{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":1,"message":"m"}}"#] {
+            XCTAssertThrowsError(try decoder.decode(JSONRPCResponse.self, from: Data(frame.utf8)), frame)
+        }
+    }
+
+    func testAnIDReadWithJSONSerializationIsATextOrAWholeNumber() throws {
+        let ids = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(#"[0,1,"1",true,false,1.5,null]"#.utf8)) as? [Any])
+        XCTAssertEqual(ids.map { JSONRPCID(jsonObject: $0) }, [.int(0), .int(1), .string("1"), nil, nil, nil, nil])
+    }
 }

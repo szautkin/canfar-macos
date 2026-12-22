@@ -28,6 +28,9 @@ extension NetworkClient {
 
     func reportTrouble(at url: URL?) {
         guard let url, isTrustedAuthHost(url.host), let handler = onServiceTrouble else { return }
-        Task { await handler(url) }
+        // The app's own errand: not the work of whoever's request failed.
+        WorkContext.apps("A service did not answer, so the registry is asked where it is").begin {
+            _ = Task { await handler(url) }
+        }
     }
 }

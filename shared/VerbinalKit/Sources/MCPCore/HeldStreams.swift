@@ -84,9 +84,6 @@ struct HeldStreams {
     /// A stream asked for while the app is away: the bridge confirms it, and asks the app for it when it is
     /// back. One that cannot be a stream is refused, as the app would refuse it.
     mutating func openedWhileAway(_ request: JSONRPCRequest) -> Data {
-        if let declared = MCPProtocol.declaredVersion(in: request.params), !MCPProtocol.supported.contains(declared) {
-            return Self.encode(MCPProtocol.unsupported(id: request.id, requested: declared))
-        }
         held[request.id] = Held(request: request, name: "")
         return confirm(request.id)
     }
@@ -94,6 +91,10 @@ struct HeldStreams {
     /// The bridge confirms stream `id` itself: the client gets its `active`, or its refusal.
     private mutating func confirm(_ id: JSONRPCID) -> Data {
         guard let stream = held[id] else { return Data() }
+        if let declared = MCPProtocol.declaredVersion(in: stream.request.params), !MCPProtocol.supported.contains(declared) {
+            held[id] = nil
+            return Self.encode(MCPProtocol.unsupported(id: id, requested: declared))
+        }
         switch EventsWire.Subscription.parse(stream.request.params) {
         case .failure(let refusal):
             held[id] = nil
@@ -112,7 +113,7 @@ struct HeldStreams {
     mutating func fromApp(_ object: [String: Any], _ frame: Data) -> [Data]? {
         guard let method = object["method"] as? String else { return answered(object, frame) }
         let params = object["params"] as? [String: Any]
-        guard let id = Self.id(((params?["_meta"] as? [String: Any])?[ListSubscriptions.idKey])) else { return nil }
+        guard let id = JSONRPCID(jsonObject: (params?["_meta"] as? [String: Any])?[ListSubscriptions.idKey]) else { return nil }
         // A stream's notice once it is no longer held, cancelled as it was sent: the client hears nothing more.
         guard var stream = held[id] else { return EventsWire.notices.contains(method) ? [] : nil }
         defer { held[id] = stream }
@@ -150,7 +151,7 @@ struct HeldStreams {
     /// The answer to a held stream: its last frame. A stream the app refuses when asked again has had its
     /// `active`: it ends as streams end, told why.
     private mutating func answered(_ object: [String: Any], _ frame: Data) -> [Data]? {
-        guard let id = Self.id(object["id"]), let stream = held.removeValue(forKey: id) else { return nil }
+        guard let id = JSONRPCID(jsonObject: object["id"]), let stream = held.removeValue(forKey: id) else { return nil }
         guard let error = object["error"] as? [String: Any], stream.confirmed, !stream.ended else { return [frame] }
         let code = error["code"] as? Int ?? EventsWire.Code.forbidden
         let message = error["message"] as? String ?? "Verbinal refused this stream when it was back."
@@ -188,13 +189,15 @@ struct HeldStreams {
         var requests: [Data] = []
         for id in Array(held.keys) {
             guard var stream = held[id], !stream.ended else { continue }
-            stream.resuming = true
-            held[id] = stream
             var params = Held.params(stream.request)
             params["cursor"] = stream.fromApp.map(JSONValue.string) ?? params["cursor"] ?? .null
             let request = JSONRPCRequest(id: id, method: EventsWire.stream,
                                          params: try? JSONEncoder().encode(JSONValue.object(params)))
-            if let bytes = try? JSONEncoder().encode(request) { requests.append(bytes) }
+            if let bytes = try? JSONEncoder().encode(request) {
+                stream.resuming = true
+                held[id] = stream
+                requests.append(bytes)
+            }
         }
         return requests
     }
@@ -236,14 +239,6 @@ struct HeldStreams {
                 "data": .object([:])]
     }
 
-    static func id(_ raw: Any?) -> JSONRPCID? {
-        switch raw {
-        case let number as NSNumber where !(number is Bool): return .int(number.intValue)
-        case let text as String: return .string(text)
-        default: return nil
-        }
-    }
-
     private static func encode(_ response: JSONRPCResponse) -> Data {
         (try? JSONEncoder().encode(response)) ?? Data()
     }
@@ -264,6 +259,13 @@ final class StreamBeats: @unchecked Sendable {
         }
         lock.withLock { timers.updateValue(timer, forKey: id) }?.cancel()
     }
+
+    /// Stops stream `id`'s beat, if it has one.
+    func stop(_ id: JSONRPCID) {
+        lock.withLock { timers.removeValue(forKey: id) }?.cancel()
+    }
+
+    deinit { stopAll() }
 
     func stopAll() {
         let all = lock.withLock {

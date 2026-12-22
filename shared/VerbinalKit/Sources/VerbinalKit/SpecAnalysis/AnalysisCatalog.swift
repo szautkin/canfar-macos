@@ -53,8 +53,9 @@ public struct AnalysisCatalog: Sendable, Equatable {
             // A value suggested from another analysis's run names a value that analysis gives (plan 68 T5).
             for parameter in descriptor.parameters {
                 guard case .fromRun(let analysis, let value, _)? = parameter.suggested else { continue }
+                // One value under the output's own name: one per component is `<name>_1`.
                 let gives = descriptors.first { $0.id == analysis }?.outputs.contains { output in
-                    output.name == value && { if case .value = output.kind { true } else { false } }()
+                    output.name == value && !output.perComponent && { if case .value = output.kind { true } else { false } }()
                 } ?? false
                 if !gives { problems.append("\(descriptor.id): \(parameter.name) is suggested from \(analysis)'s \(value), which it does not give") }
             }
@@ -75,7 +76,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
             problems.append("its version \(descriptor.version) is not major.minor.patch")
         }
         for (name, text) in [("title", descriptor.title), ("summary", descriptor.summary), ("method", descriptor.method)]
-        where text.trimmingCharacters(in: .whitespaces).isEmpty {
+        where isBlank(text) {
             problems.append("it has no \(name)")
         }
         if !descriptor.summary.hasSuffix(".") { problems.append("its summary is not a sentence ending in a full stop") }
@@ -93,14 +94,29 @@ public struct AnalysisCatalog: Sendable, Equatable {
             problems.append("a CANFAR analysis names its recipe's function on arrays")
         }
         problems += parameterProblems(descriptor.parameters)
+        // What the cautions read by name before a run.
+        if let name = descriptor.inputs.errorsParameter, !isNumeric(descriptor.parameter(name)) {
+            problems.append("it takes errors from \(name), which is not one of its numbers")
+        }
+        if let reach = descriptor.inputs.reach {
+            if !isNumeric(descriptor.parameter(reach.zmax)) {
+                problems.append("it reaches up to \(reach.zmax), which is not one of its numbers")
+            }
+            if !(reach.rest.lowerBound > 0 && reach.rest.upperBound.isFinite && reach.leastZ > -1 && reach.leastZ.isFinite) {
+                problems.append("its reach is not of real wavelengths")
+            }
+        }
         problems += outputProblems(descriptor.outputs)
         // A caution it cannot say would reach the person as a code (plan 59 M2).
         for check in descriptor.cautions {
             if AnalysisWording.cautions["\(id).\(check.code)"] ?? AnalysisWording.cautions[check.code] == nil {
                 problems.append("caution \(check.rawValue) has no wording")
             }
-            if [.mediumUnknown, .mediumUnknownAmongKnown].contains(check), descriptor.inputs.data != .spectrum {
+            if descriptor.inputs.data != .spectrum {
                 problems.append("caution \(check.rawValue) is of spectra: it takes \(descriptor.inputs.data.said.several)")
+            }
+            if check == .bandLeftSelected, descriptor.inputs.band == .optional {
+                problems.append("caution \(check.rawValue) is checked of every optional band: do not list it")
             }
             if check.comparesSpectra, descriptor.inputs.count.upperBound < 2 || !descriptor.inputs.observations {
                 problems.append("caution \(check.rawValue) compares spectra and their observations: it takes neither")
@@ -117,13 +133,23 @@ public struct AnalysisCatalog: Sendable, Equatable {
             problems.append("its overlay \(overlay) is not one of its series")
         }
         if let choice = descriptor.inputs.correctsFrames {
-            guard case .choice(let options, _)? = descriptor.parameter(choice.parameter)?.kind,
-                  options.contains(where: { $0.id == choice.corrects }) else {
+            let options: [AnalysisParameter.Option] = if case .choice(let options, _)? = descriptor.parameter(choice.parameter)?.kind { options } else { [] }
+            if !options.contains(where: { $0.id == choice.corrects }) {
                 problems.append("it corrects frames by \(choice.parameter) \(choice.corrects), which is not one of its choices")
-                return problems
             }
         }
         return problems
+    }
+
+    private static func isBlank(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func isNumeric(_ parameter: AnalysisParameter?) -> Bool {
+        switch parameter?.kind {
+        case .number, .integer: true
+        default: false
+        }
     }
 
     private static func parameterProblems(_ parameters: [AnalysisParameter]) -> [String] {
@@ -136,7 +162,10 @@ public struct AnalysisCatalog: Sendable, Equatable {
                 problems.append("parameter \(name) is not lower camel case")
             }
             if reservedNames.contains(name) { problems.append("parameter \(name) takes a name every analysis tool uses") }
-            if parameter.title.isEmpty || parameter.help.isEmpty { problems.append("parameter \(name) has no title or help") }
+            if isBlank(parameter.title) || isBlank(parameter.help) { problems.append("parameter \(name) has no title or help") }
+            if let suggestion = parameter.suggested, !fits(suggestion, parameter) {
+                problems.append("parameter \(name) is of a kind its suggestion cannot fill")
+            }
             switch parameter.kind {
             case .number(_, let range, let value):
                 if let range, let value, !range.contains(value) { problems.append("parameter \(name)'s default is out of its range") }
@@ -148,8 +177,10 @@ public struct AnalysisCatalog: Sendable, Equatable {
                 if !ids.contains(value) { problems.append("parameter \(name)'s default is not one of its options") }
             case .numbers(_, let max):
                 if max < 1 { problems.append("parameter \(name) takes no numbers") }
-                if case .bandPeaks(let countFrom?)? = parameter.suggested, !parameters.contains(where: { $0.name == countFrom }) {
-                    problems.append("parameter \(name)'s suggestion counts by \(countFrom), which it does not take")
+                if case .bandPeaks(let countFrom?)? = parameter.suggested {
+                    if case .integer? = parameters.first(where: { $0.name == countFrom })?.kind {} else {
+                        problems.append("parameter \(name)'s suggestion counts by \(countFrom), which is not one of its whole numbers")
+                    }
                 }
             case .ranges(_, let max):
                 if max < 1 { problems.append("parameter \(name) takes no ranges") }
@@ -160,12 +191,21 @@ public struct AnalysisCatalog: Sendable, Equatable {
         return problems
     }
 
+    private static func fits(_ suggestion: AnalysisParameter.Suggestion, _ parameter: AnalysisParameter) -> Bool {
+        switch (suggestion, parameter.kind) {
+        case (.bandPeaks, .numbers), (.bandMarks, .ranges): true
+        case (.fromRun, _): isNumeric(parameter)
+        default: false
+        }
+    }
+
     private static func outputProblems(_ outputs: [AnalysisDescriptor.Output]) -> [String] {
         var problems: [String] = []
         var names: Set<String> = []
         if outputs.isEmpty { problems.append("it gives nothing") }
         for output in outputs {
             if !names.insert(output.name).inserted { problems.append("output \(output.name) is listed twice") }
+            if isBlank(output.title) { problems.append("output \(output.name) has no title") }
             if output.name.range(of: #"^[a-z][a-zA-Z0-9]*$"#, options: .regularExpression) == nil {
                 problems.append("output \(output.name) is not lower camel case")
             }

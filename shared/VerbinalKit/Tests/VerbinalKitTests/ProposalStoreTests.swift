@@ -127,6 +127,28 @@ final class ProposalExpiryTests: XCTestCase {
         XCTAssertEqual(state, .applying)
     }
 
+    /// Its applier runs on: it cannot be said withdrawn or rejected meanwhile.
+    func testOneBeingAppliedCannotBeWithdrawnOrRejected() async {
+        let clock = Clock(start)
+        let store = InMemoryProposalStore(now: { clock.now })
+        let running = await store.enqueue(proposal(at: start))
+        _ = await store.beginApply(running.id)
+        let withdrew = await store.withdraw(running.id)
+        let rejected = await store.markRejected(running.id)
+        XCTAssertFalse(withdrew)
+        XCTAssertFalse(rejected)
+        _ = await store.markApplied(running.id, by: .person)
+        let state = await store.state(running.id)
+        XCTAssertEqual(state, .applied)
+    }
+
+    func testTheUserIsNotCapped() async {
+        let budget = ProposalBudget(limit: 1)
+        let first = await budget.tryAccept(origin: .user)
+        let second = await budget.tryAccept(origin: .user)
+        XCTAssertTrue(first && second)
+    }
+
     /// The reported case: a proposal left in the journal for six days.
     func testAnOldProposalFromTheJournalExpires() async throws {
         let journal = DiskPersistence<ProposalJournal>(subdirectory: "ProposalExpiryTests-\(UUID().uuidString)",

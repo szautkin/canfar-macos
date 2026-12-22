@@ -44,9 +44,8 @@ public struct ListSubscriptions: Sendable {
 
     /// The confirmation of subscription `id`: send it, then `open` it, so nothing for it comes first.
     public static func acknowledgment(_ id: JSONRPCID, tools: Bool) -> Data {
-        let agreed: [String: Any] = tools ? ["toolsListChanged": true] : [:]
-        return frame(["jsonrpc": "2.0", "method": acknowledged,
-                      "params": ["_meta": [idKey: raw(id)], "notifications": agreed] as [String: Any]])
+        let agreed: [String: JSONValue] = tools ? ["toolsListChanged": .bool(true)] : [:]
+        return frame(acknowledged, params: ["_meta": .object([idKey: id.jsonValue]), "notifications": .object(agreed)])
     }
 
     /// Subscription `id` is open, once its confirmation is sent.
@@ -71,22 +70,14 @@ public struct ListSubscriptions: Sendable {
 
     /// The request a `notifications/cancelled` cancels, from its parsed `params`.
     public static func cancelledRequest(in params: Any?) -> JSONRPCID? {
-        guard let object = params as? [String: Any] else { return nil }
-        switch object["requestId"] {
-        case let number as NSNumber where !(number is Bool): return .int(number.intValue)
-        case let text as String: return .string(text)
-        default: return nil
-        }
+        JSONRPCID(jsonObject: (params as? [String: Any])?["requestId"])
     }
 
     /// The server ends every subscription (the person closed the connection): the answer to each
     /// `subscriptions/listen`, its end. None is open after.
     public mutating func closeAll() -> [Data] {
         defer { open.removeAll() }
-        return open.map { subscription in
-            frame(["jsonrpc": "2.0", "id": raw(subscription.id),
-                   "result": ["resultType": "complete", "_meta": [Self.idKey: raw(subscription.id)]] as [String: Any]])
-        }
+        return open.map { EventsWire.complete($0.id) }
     }
 
     // MARK: - The tool list changed
@@ -94,15 +85,15 @@ public struct ListSubscriptions: Sendable {
     /// The notices one change of the list owes: one to each subscription that asked for it.
     public func toolsChangedNotices() -> [Data] {
         open.filter(\.tools).map { subscription in
-            frame(["jsonrpc": "2.0", "method": Self.toolsChanged, "params": ["_meta": [Self.idKey: raw(subscription.id)]]])
+            Self.frame(Self.toolsChanged, params: ["_meta": .object([Self.idKey: subscription.id.jsonValue])])
         }
     }
 
     /// The older handshake's notice, which names no subscription; from the app to its relay, with the
     /// list's fingerprint.
     public static func plainToolsChanged(fingerprint: String? = nil) -> Data {
-        guard let fingerprint else { return frame(["jsonrpc": "2.0", "method": toolsChanged]) }
-        return frame(["jsonrpc": "2.0", "method": toolsChanged, "params": ["_meta": [fingerprintKey: fingerprint]]])
+        guard let fingerprint else { return frame(toolsChanged) }
+        return frame(toolsChanged, params: ["_meta": .object([fingerprintKey: .string(fingerprint)])])
     }
 
     /// The fingerprint the app put on its notice; nil on any other frame.
@@ -113,21 +104,11 @@ public struct ListSubscriptions: Sendable {
 
     // MARK: - Frames
 
-    private static func raw(_ id: JSONRPCID) -> Any {
-        switch id {
-        case .int(let number): return number
-        case .string(let text): return text
-        case .null: return NSNull()
-        }
+    private static func frame(_ method: String, params: [String: JSONValue]? = nil) -> Data {
+        var object: [String: JSONValue] = ["jsonrpc": .string("2.0"), "method": .string(method)]
+        object["params"] = params.map(JSONValue.object)
+        return JSONValue.object(object).frameBytes
     }
-
-    private func raw(_ id: JSONRPCID) -> Any { Self.raw(id) }
-
-    private static func frame(_ object: [String: Any]) -> Data {
-        (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
-    }
-
-    private func frame(_ object: [String: Any]) -> Data { Self.frame(object) }
 }
 
 /// What tells two tool lists apart (plan 96 tier 0): the same for the same tools, in the same order,
@@ -135,12 +116,13 @@ public struct ListSubscriptions: Sendable {
 /// for a client on 2026-07-28, where `1.0` may arrive as `1`.
 public enum ToolsFingerprint {
     public static func of(_ tools: [ToolDefinitionWire]) -> String {
-        var text = ""
+        var hasher = SHA256()
         for tool in tools {
-            text += canonical(.string(tool.name)) + "\u{1F}" + canonical(.string(tool.description)) + "\u{1F}"
+            let text = canonical(.string(tool.name)) + "\u{1F}" + canonical(.string(tool.description)) + "\u{1F}"
                 + canonical(tool.inputSchema) + "\u{1E}"
+            hasher.update(data: Data(text.utf8))
         }
-        return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        return hasher.finalize().hexString
     }
 
     /// One text for one value: keys in order, a whole number written the same as an integer or not, a
@@ -157,7 +139,7 @@ public enum ToolsFingerprint {
             return "s\(text.utf8.count):" + text
         case .array(let items): return "[" + items.map(canonical).joined(separator: ",") + "]"
         case .object(let fields):
-            return "{" + fields.keys.sorted().map { canonical(.string($0)) + ":" + canonical(fields[$0]!) }
+            return "{" + fields.sorted { $0.key < $1.key }.map { canonical(.string($0.key)) + ":" + canonical($0.value) }
                 .joined(separator: ",") + "}"
         }
     }

@@ -28,6 +28,8 @@ actor ToolListNotices {
     /// The fingerprint of the last list the client got or was told of; nil before it had one.
     private var known: String?
     private var work: Task<Void, Never>?
+    /// The connection is over: nothing more is computed or sent.
+    private var closed = false
 
     init(compute: @escaping @Sendable () async -> [ToolDefinitionWire]) {
         self.compute = compute
@@ -62,10 +64,22 @@ actor ToolListNotices {
         }
     }
 
-    /// A `subscriptions/listen`: confirmed, then open — nothing for it comes before its confirmation.
+    /// A `subscriptions/listen`: confirmed, then open — nothing for it comes before its
+    /// confirmation. In order with the comparing and the ending, so neither falls between.
     func listen(_ request: JSONRPCRequest) async {
+        await inOrder { await self.confirm(request) }
+    }
+
+    private func confirm(_ request: JSONRPCRequest) async {
+        guard !closed else { return }
         let tools = ListSubscriptions.asksForTools(request.params)
-        try? await transport?.send(ListSubscriptions.acknowledgment(request.id, tools: tools))
+        do {
+            try await transport?.send(ListSubscriptions.acknowledgment(request.id, tools: tools))
+        } catch {
+            // Unconfirmed is not open.
+            logger.notice("a subscription's confirmation was not sent: \(errorWords(error), privacy: .public)")
+            return
+        }
         listeners.open(request.id, tools: tools)
     }
 
@@ -76,7 +90,18 @@ actor ToolListNotices {
 
     /// Ends every subscription, each with its answer: the person is closing the connection.
     func end() async {
+        await inOrder { await self.sendEnds() }
+    }
+
+    private func sendEnds() async {
         for frame in listeners.closeAll() { try? await transport?.send(frame) }
+    }
+
+    /// The transport is gone: lets go of it and of every subscription.
+    func close() {
+        closed = true
+        transport = nil
+        listeners = ListSubscriptions()
     }
 
     // MARK: - Comparing
@@ -84,6 +109,7 @@ actor ToolListNotices {
     /// The list now, against `seen` — or, `fromLast`, against the last one the client got or was told
     /// of. Nothing to compare against is no change.
     private func compare(against seen: String?, fromLast: Bool) async {
+        guard !closed else { return }
         let current = ToolsFingerprint.of(await compute())
         let before = fromLast ? known : seen
         known = current

@@ -153,8 +153,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
             email: "a@example.com",
             firstName: "Alice",
             lastName: "Astronomer",
-            institute: "CADC",
-            internalID: nil
+            institute: "CADC"
         )
         controller.apply(username: "alice", userInfo: info)
         XCTAssertTrue(controller.statusMessage.contains("Alice Astronomer"))

@@ -87,10 +87,13 @@ public struct CallTiming: Codable, Sendable, Equatable {
     static func judge(_ records: [RequestLedger.Record], failed: Bool, seconds: Double,
                       now: Date) -> (String, RequestOutcome.Retry?) {
         func time(_ s: Double) -> String { Self.duration(s) }
-        // A service asked again that then answered is judged by its answer.
-        var last: [String: RequestLedger.Record] = [:]
-        for record in records { last[record.service.id] = record }
-        let lasts = last.values.sorted { $0.id < $1.id }
+        // A service asked again that then answered is judged by its answer. Asked again: after
+        // the first had ended — requests side by side each count.
+        let lasts = records.filter { record in
+            guard let ended = record.finished else { return true }
+            return !records.contains { $0.service.id == record.service.id && $0.id != record.id && $0.started >= ended }
+        }.sorted { $0.id < $1.id }
+        let services = Set(lasts.map(\.service.id)).count
         let unanswered = lasts.filter { !$0.isFinished || $0.outcome == .cancelled }
         let failures = lasts.filter { $0.outcome?.isFailure == true && $0.outcome != .cancelled }
         // A call that answered handled what its requests met — a 404 that
@@ -99,7 +102,8 @@ public struct CallTiming: Codable, Sendable, Equatable {
         // result not written yet).
         if !failed {
             let along = failures.map { "\($0.service.name) \($0.outcome?.meaning ?? "")\($0.code.map { " (\($0))" } ?? "")" }
-                + unanswered.map { "\($0.service.name) was still being asked" }
+                // One cancelled is over: a mirror that lost the race, say.
+                + unanswered.filter { !$0.isFinished }.map { "\($0.service.name) was still being asked" }
             if !along.isEmpty {
                 return ("It answered in \(time(seconds)); on the way, \(along.joined(separator: "; ")).", nil)
             }
@@ -119,9 +123,9 @@ public struct CallTiming: Codable, Sendable, Equatable {
         let answered = records.filter { $0.isFinished && $0.outcome?.isFailure != true }
         if let slowest = (answered.isEmpty ? lasts : answered).max(by: { $0.seconds(now: now) < $1.seconds(now: now) }) {
             let s = slowest.seconds(now: now)
-            let services = lasts.count > 1 ? " to \(lasts.count) services" : ""
-            let others = answered.count > 1 ? " (the slowest of \(answered.count) requests\(services))"
-                : lasts.count > 1 ? " (of \(lasts.count) services asked)" : ""
+            let toServices = services > 1 ? " to \(services) services" : ""
+            let others = answered.count > 1 ? " (the slowest of \(answered.count) requests\(toServices))"
+                : services > 1 ? " (of \(services) services asked)" : ""
             let verdict = s >= slow
                 ? "\(slowest.service.name) answered in \(time(s)): slow, but it answered\(others)."
                 : "\(slowest.service.name) answered in \(time(s))\(others)."
@@ -133,11 +137,14 @@ public struct CallTiming: Codable, Sendable, Equatable {
 
     /// "0.4 s", "48 s", "3 min 5 s", "1 h 2 min".
     public static func duration(_ seconds: Double) -> String {
-        if seconds < 10 { return String(format: "%.1f s", seconds) }
+        let seconds = seconds.isFinite ? max(0, seconds) : 0
+        // 9.96 reads "10 s", not "10.0 s".
+        if seconds < 9.95 { return String(format: "%.1f s", seconds) }
         let s = Int(seconds.rounded())
         if s < 60 { return "\(s) s" }
         if s < 3600 { return s % 60 == 0 ? "\(s / 60) min" : "\(s / 60) min \(s % 60) s" }
-        return "\(s / 3600) h \((s % 3600) / 60) min"
+        let minutes = (s % 3600) / 60
+        return minutes == 0 ? "\(s / 3600) h" : "\(s / 3600) h \(minutes) min"
     }
 }
 

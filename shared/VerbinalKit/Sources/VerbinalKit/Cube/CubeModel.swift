@@ -88,6 +88,7 @@ public actor CubeModel {
     private var full: [Float]?              // entire cube when small enough
     private var cache: [Int: [Float]] = [:] // LRU plane cache otherwise
     private var lru: [Int] = []
+    private var reading: [Int: Task<[Float], Error>] = [:] // planes on their way
 
     private static let fullRAMLimit = 320_000_000   // bytes of float32
     private static let planeCacheMax = 12
@@ -111,15 +112,22 @@ public actor CubeModel {
     /// Open a cube from a data source: parse structure, pick the science cube HDU.
     public static func open(source: CubeDataSource) async throws -> CubeModel {
         let hdus = try await FITSCube.parseStructure(source: source)
+        // A gzip's HDUs are read from its uncompressed start: the offsets are
+        // not the compressed bytes', so no plane can be read from them.
+        if source.size >= 2, Gzip.holds(try await source.read(offset: 0, length: 2)) {
+            throw FITSError.gzipCompressed(name: source.name)
+        }
         let cubes = FITSCube.findCubeHDUs(hdus)
         guard let sci = FITSCube.preferredCube(cubes) else {
             // Distinguish "it's a 2D image" from "no image at all" for a better message.
-            if let twoD = hdus.first(where: { $0.header.naxis >= 2 && $0.header.naxis1 > 1 && $0.header.naxis2 > 1 }) {
+            // A table's two axes are bytes and rows, not pixels.
+            let images = hdus.filter { !$0.isTable }
+            if let twoD = images.first(where: { $0.header.naxis >= 2 && $0.header.naxis1 > 1 && $0.header.naxis2 > 1 }) {
                 throw FITSError.invalidFile("\(source.name) is a 2D image (\(twoD.header.naxis1)×\(twoD.header.naxis2)), not a cube")
             }
             // Three axes, but a spatial one a pixel wide: a JCMT pointing is 1 × 1 × N, one
             // spectrum. "No 3D cube HDU found" said none of that (handout 75).
-            if let flat = hdus.first(where: { $0.header.naxis >= 3 && $0.header.int("NAXIS3") > 1 }) {
+            if let flat = images.first(where: { $0.header.naxis >= 3 && $0.header.int("NAXIS3") > 1 }) {
                 let h = flat.header
                 let shape = "\(h.naxis1)×\(h.naxis2)×\(h.int("NAXIS3"))"
                 if h.naxis1 == 1 && h.naxis2 == 1 {
@@ -148,13 +156,17 @@ public actor CubeModel {
         onProgress: @Sendable (CubeIngestProgress) -> Void
     ) async throws {
         self.wcs = await CubeWCS.build(source: source, hdus: allHDUs, hdu: hdu)
-        let totalBytes = nx * ny * nz * 4
-        let planeElems = nx * ny
+        let (planeElems, planeOverflow) = nx.multipliedReportingOverflow(by: ny)
+        let (voxels, cubeOverflow) = planeElems.multipliedReportingOverflow(by: nz)
+        guard !planeOverflow, !cubeOverflow, voxels <= Int.max / 4 else {
+            throw FITSError.invalidFile("Cube too large: \(nx)×\(ny)×\(nz)")
+        }
 
-        if totalBytes <= Self.fullRAMLimit {
+        if voxels * 4 <= Self.fullRAMLimit {
             onProgress(.init(stage: "ACQUIRING DATA", fraction: 0))
             var buf = [Float](repeating: 0, count: planeElems * nz)
             for z in 0..<nz {
+                try Task.checkCancellation()
                 let plane = try await FITSCube.extractPlane(source: source, hdu: hdu, channel: z)
                 buf.withUnsafeMutableBufferPointer { dst in
                     plane.withUnsafeBufferPointer { src in
@@ -172,11 +184,21 @@ public actor CubeModel {
         } else {
             // Streamed cube: sample planes for statistics, never hold it all.
             onProgress(.init(stage: "SAMPLING STATISTICS", fraction: 0))
-            let samplePlanes = 24
+            let samplePlanes = Swift.min(24, nz)
+            // Of all the sampled planes' pixels, only those the statistics
+            // will read are kept: every `step`th, counted across the planes.
+            let step = Swift.max(1, planeElems * samplePlanes / Self.statsSample)
             var samples: [Float] = []
+            var next = 0
             for i in 0..<samplePlanes {
-                let z = nz <= 1 ? 0 : Int((Double(i) / Double(samplePlanes - 1)) * Double(nz - 1))
-                samples.append(contentsOf: try await FITSCube.extractPlane(source: source, hdu: hdu, channel: z))
+                try Task.checkCancellation()
+                let z = samplePlanes <= 1 ? 0 : Int((Double(i) / Double(samplePlanes - 1)) * Double(nz - 1))
+                let plane = try await FITSCube.extractPlane(source: source, hdu: hdu, channel: z)
+                while next < plane.count {
+                    samples.append(plane[next])
+                    next += step
+                }
+                next -= plane.count
                 onProgress(.init(stage: "SAMPLING STATISTICS", fraction: Double(i + 1) / Double(samplePlanes)))
                 await Task.yield()
             }
@@ -197,12 +219,16 @@ public actor CubeModel {
             touchLRU(z)
             return hit
         }
-        let plane = try await FITSCube.extractPlane(source: source, hdu: hdu, channel: z)
+        // Asked again while it is read: the same read answers both.
+        if let pending = reading[z] { return try await pending.value }
+        let task = Task { [source, hdu] in try await FITSCube.extractPlane(source: source, hdu: hdu, channel: z) }
+        reading[z] = task
+        defer { reading[z] = nil }
+        let plane = try await task.value
         cache[z] = plane
         lru.append(z)
-        if lru.count > Self.planeCacheMax, let evict = lru.first {
-            lru.removeFirst()
-            cache.removeValue(forKey: evict)
+        if lru.count > Self.planeCacheMax {
+            cache.removeValue(forKey: lru.removeFirst())
         }
         return plane
     }
@@ -238,7 +264,7 @@ public actor CubeModel {
             var count = 0
             for i in 0..<planeElems {
                 let v = full[base + i]
-                if v == v { sum += Double(v); count += 1 }
+                if v.isFinite { sum += Double(v); count += 1 }
             }
             out[z] = count > 0 ? Float(sum / Double(count)) : .nan
         }
@@ -261,15 +287,17 @@ public actor CubeModel {
         onProgress: @Sendable (CubeIngestProgress) -> Void
     ) async throws {
         guard let stats else { return }
-        let binZ = Swift.max(ceilDiv(nz, Swift.min(max3D, 2048)), 1)
-        var binXY = Swift.max(ceilDiv(nx, max3D), ceilDiv(ny, max3D), 1)
+        let edge = Swift.max(max3D, 1)
+        let binZ = Swift.max(ceilDiv(nz, Swift.min(edge, 2048)), 1)
+        var binXY = Swift.max(ceilDiv(nx, edge), ceilDiv(ny, edge), 1)
         let oNz = ceilDiv(nz, binZ)
-        while ceilDiv(nx, binXY) * ceilDiv(ny, binXY) * oNz * 2 > byteBudget { binXY += 1 }
+        // One voxel across is as coarse as it gets, whatever the budget.
+        while ceilDiv(nx, binXY) * ceilDiv(ny, binXY) * oNz * 2 > byteBudget, binXY < Swift.max(nx, ny) { binXY += 1 }
         let oNx = ceilDiv(nx, binXY)
         let oNy = ceilDiv(ny, binXY)
 
         var data = [UInt16](repeating: 0, count: oNx * oNy * oNz)
-        var sum = [Float](repeating: 0, count: oNx * oNy)
+        var sum = [Double](repeating: 0, count: oNx * oNy)
         var cnt = [Int32](repeating: 0, count: oNx * oNy)
         let range = (stats.hi - stats.lo) == 0 ? 1 : (stats.hi - stats.lo)
         let eps: Float = 1.0 / 2048   // keep valid values away from the 0 sentinel
@@ -278,21 +306,29 @@ public actor CubeModel {
         var xo = [Int](repeating: 0, count: nx)
         for x in 0..<nx { xo[x] = x / binXY }
 
+        let planeElems = nx * ny
         for zo in 0..<oNz {
             for i in 0..<(oNx * oNy) { sum[i] = 0; cnt[i] = 0 }
             let z0 = zo * binZ
             let z1 = Swift.min(z0 + binZ, nz)
             for z in z0..<z1 {
-                let plane = try await plane(z)
-                plane.withUnsafeBufferPointer { p in
+                try Task.checkCancellation()
+                // In memory: a view of the plane, not a copy of it.
+                let values: ArraySlice<Float>
+                if let full {
+                    values = full[(z * planeElems)..<((z + 1) * planeElems)]
+                } else {
+                    values = try await plane(z)[...]
+                }
+                values.withUnsafeBufferPointer { p in
                     for y in 0..<ny {
                         let rowIn = y * nx
                         let rowOut = (y / binXY) * oNx
                         for x in 0..<nx {
                             let v = p[rowIn + x]
-                            if v == v {   // not NaN
+                            if v.isFinite {
                                 let idx = rowOut + xo[x]
-                                sum[idx] += v
+                                sum[idx] += Double(v)
                                 cnt[idx] += 1
                             }
                         }
@@ -302,7 +338,8 @@ public actor CubeModel {
             let slab = zo * oNx * oNy
             for i in 0..<(oNx * oNy) {
                 if cnt[i] == 0 { continue }   // stays 0 = invalid
-                var t = (sum[i] / Float(cnt[i]) - stats.lo) / range
+                var t = (Float(sum[i] / Double(cnt[i])) - stats.lo) / range
+                guard t.isFinite else { continue }
                 t = t < 0 ? 0 : (t > 1 ? 1 : t)
                 data[slab + i] = floatToHalfBits(eps + t * (1 - eps))
             }
@@ -316,10 +353,12 @@ public actor CubeModel {
 
     // MARK: - Statistics
 
+    /// About how many pixels the statistics read.
+    private static let statsSample = 4_000_000
+
     /// NaN-aware robust percentile statistics over a sampled subset.
     static func computeStats(_ data: [Float]) -> CubeStats {
-        let maxSample = 4_000_000
-        let stride = Swift.max(1, data.count / maxSample)
+        let stride = Swift.max(1, data.count / statsSample)
         var finite: [Float] = []
         finite.reserveCapacity(data.count / stride + 1)
         var nan = 0, seen = 0
@@ -327,7 +366,7 @@ public actor CubeModel {
         while i < data.count {
             let v = data[i]
             seen += 1
-            if v == v { finite.append(v) } else { nan += 1 }
+            if v.isFinite { finite.append(v) } else { nan += 1 }
             i += stride
         }
         if finite.isEmpty {
@@ -347,4 +386,5 @@ public actor CubeModel {
     }
 }
 
-private func ceilDiv(_ a: Int, _ b: Int) -> Int { (a + b - 1) / Swift.max(b, 1) }
+/// `a` over `b` rounded up, for `a` ≥ 0 and `b` ≥ 1.
+private func ceilDiv(_ a: Int, _ b: Int) -> Int { a / b + (a % b == 0 ? 0 : 1) }

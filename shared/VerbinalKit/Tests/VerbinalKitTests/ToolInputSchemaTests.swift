@@ -233,6 +233,14 @@ final class ArgumentProblemTests: XCTestCase {
         XCTAssertEqual(said("{"), "the arguments are not JSON: give an object of named arguments")
         XCTAssertEqual(said(#"{"mode":"fits","items":[{"rating":1.5}]}"#),
                        "1.5 does not fit the argument it is given for: a whole number takes no fraction (man gives each argument's type)")
+        XCTAssertEqual(said(#"{"mode":"fits","items":[{"rating":99999999999999999999}]}"#),
+                       "99999999999999999999 does not fit the argument it is given for: it is out of range (man gives each argument's type)")
+        // A type's own decoder refusing the whole value is said, not called bad JSON.
+        XCTAssertEqual(ArgumentProblem.said(DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "give one of a or b"))),
+                       "give one of a or b")
+        XCTAssertEqual(ArgumentProblem.kind(DateInterval.self), "a DateInterval")
+        XCTAssertEqual(ArgumentProblem.kind(Set<String>.self), "a list")
+        XCTAssertEqual(ArgumentProblem.kind(Int?.self), "a whole number")
         for json in ["{}", #"{"mode":"volume"}"#, #"{"mode":"fits","items":[{"rating":"x"}]}"#] {
             let words = said(json)
             XCTAssertFalse(words.contains("DecodingError") || words.contains("CodingKeys") || words.contains("Swift."), words)

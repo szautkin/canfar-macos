@@ -33,20 +33,24 @@ enum Shrinker {
     /// `attempt` makes a history from the choices it is given and runs it:
     /// its failure, nil when it passed. The shrinker reads which choices the
     /// history used once `attempt` is done, so no caller can report them
-    /// before they are drawn.
-    static func shrink(_ start: [UInt64], failing signature: FailureSignature, budget: Int,
-                       attempt: (Choices) async -> FailureSignature?) async -> Result {
+    /// before they are drawn. `startFlags` says which of `start` are a
+    /// list's choices to go on (`Choices.flags`): they are not values, so
+    /// they are not lowered with the values that happen to equal them.
+    static func shrink(_ start: [UInt64], flags startFlags: Set<Int> = [], failing signature: FailureSignature,
+                       budget: Int, attempt: (Choices) async -> FailureSignature?) async -> Result {
         var best = start
+        var flags = startFlags
         var runs = 0
 
         // Runs `candidate`; keeps it when it fails the same way and is smaller.
         func accept(_ candidate: [UInt64]) async -> Bool {
-            guard runs < budget else { return false }
+            guard runs < budget, candidate != best else { return false }
             runs += 1
             let choices = Choices(replaying: candidate)
             let failure = await attempt(choices)
             guard failure == signature, isSmaller(choices.drawn, than: best) else { return false }
             best = choices.drawn
+            flags = choices.flags
             return true
         }
 
@@ -67,8 +71,9 @@ enum Shrinker {
                 }
             }
 
-            // Set runs of choices to zero: the simplest values.
-            for size in stride(from: 8, through: 1, by: -1) {
+            // Set runs of choices to zero: the simplest values. One on its
+            // own is the next step's.
+            for size in stride(from: 8, through: 2, by: -1) {
                 var index = 0
                 while index + size <= best.count && runs < budget {
                     if best[index..<(index + size)].contains(where: { $0 != 0 }) {
@@ -111,7 +116,7 @@ enum Shrinker {
             // Lower repeated choices together: a failure that needs two
             // equal values (two Macs writing the same thing) keeps them equal.
             for value in Set(best.filter { $0 > 0 }).sorted() where runs < budget {
-                let positions = best.indices.filter { best[$0] == value }
+                let positions = best.indices.filter { best[$0] == value && !flags.contains($0) }
                 guard positions.count > 1 else { continue }
                 func lowered(to target: UInt64) -> [UInt64] {
                     var candidate = best
@@ -123,7 +128,8 @@ enum Shrinker {
                     continue
                 }
                 var low: UInt64 = 0, high = value
-                while high - low > 1 && runs < budget {
+                // A kept history may have moved the choices.
+                while high - low > 1 && runs < budget && positions.allSatisfy({ $0 < best.count && best[$0] == high }) {
                     let middle = low + (high - low) / 2
                     if await accept(lowered(to: middle)) {
                         improved = true

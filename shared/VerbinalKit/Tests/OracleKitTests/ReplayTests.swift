@@ -82,6 +82,13 @@ final class ReplayTests: XCTestCase {
                        "swift test --package-path shared/VerbinalKit --filter 'OracleKitTests.ReplayTests/testX$'")
     }
 
+    func testAQuoteInALawsIdStaysInsideItsQuotes() {
+        let identity = OracleTestIdentity(file: "/x/VerbinalTests/A.swift", module: "VerbinalTests",
+                                          testClass: "A", method: "testX")
+        XCTAssertTrue(OracleReplay.command(lawID: "a note's tags", historySeed: 1, identity: identity)
+            .hasPrefix("TEST_RUNNER_ORACLE_LAW='a note'\\''s tags' "))
+    }
+
     func testTheReplayLineForAnAppTest() {
         let identity = OracleTestIdentity(file: "/Users/x/canfar-mac/VerbinalTests/SyncOracleTests.swift",
                                           module: "VerbinalTests", testClass: "SyncOracleTests", method: "testNothingIsLost")

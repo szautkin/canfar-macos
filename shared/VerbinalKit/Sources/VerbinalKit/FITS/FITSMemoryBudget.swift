@@ -40,10 +40,12 @@ public enum FITSMemoryBudget {
     /// "1.5 GB, and 1.5 GB is free" would read as a mistake.
     public static func refusal(width: Int, height: Int, availableBytes: Int64 = availableBytes()) -> String? {
         let (count, overflow) = width.multipliedReportingOverflow(by: height)
-        let pixelBytes = overflow ? Int64.max : Int64(count) * 4
-        guard overflow || pixelBytes > maxImageBytes(availableBytes: availableBytes) else { return nil }
+        let (pixelBytes, bytesOverflow) = Int64(count).multipliedReportingOverflow(by: 4)
+        let (total, totalOverflow) = pixelBytes.addingReportingOverflow(headroom)
+        let uncountable = overflow || bytesOverflow || totalOverflow
+        guard uncountable || pixelBytes > maxImageBytes(availableBytes: availableBytes) else { return nil }
         let size = "\(width.formatted()) × \(height.formatted())"
-        let needed = overflow ? "more memory than any computer has" : "about \(gigabytes(pixelBytes + headroom)) of memory"
+        let needed = uncountable ? "more memory than any computer has" : "about \(gigabytes(total)) of memory"
         return "This image is \(size) pixels; opening it needs \(needed), and \(gigabytes(availableBytes)) is free. "
             + "Close other apps and open it again, or download a cutout of the part you need."
     }
@@ -64,9 +66,12 @@ public enum FITSMemoryBudget {
         #if canImport(Darwin)
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
+        // Each mach_host_self() is another reference to the port, to give back.
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         let result = withUnsafeMutablePointer(to: &stats) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(host, HOST_VM_INFO64, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return Int64(ProcessInfo.processInfo.physicalMemory / 2) }

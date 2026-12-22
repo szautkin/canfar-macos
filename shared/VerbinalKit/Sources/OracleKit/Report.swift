@@ -39,6 +39,8 @@ enum OracleReplay {
     /// with `historySeed`, only that history; without, the whole test.
     static func command(lawID: String, historySeed: UInt64?, identity: OracleTestIdentity) -> String {
         let test = "\(identity.module).\(identity.testClass)/\(identity.method)"
+        // A quote inside a quoted word ends it: close, escape, open again.
+        let lawID = lawID.replacingOccurrences(of: "'", with: "'\\''")
         if identity.file.contains("/shared/VerbinalKit/Tests/") {
             let environment = historySeed.map { "ORACLE_LAW='\(lawID)' ORACLE_REPLAY=\(hex($0)) " } ?? ""
             return environment + "swift test --package-path shared/VerbinalKit --filter '\(test)$'"

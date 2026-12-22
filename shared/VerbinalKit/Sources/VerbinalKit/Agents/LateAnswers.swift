@@ -10,16 +10,19 @@ import Foundation
 /// (plan 58 E). It was thrown away before, so the repeat started over and
 /// waited its whole time again. Now it is kept for `keep` seconds, by the
 /// tool and its arguments, and a repeat while the first still runs waits for
-/// that one instead of starting another. Failures are not kept: asked again,
-/// a failed read is tried again.
+/// that one instead of starting another. Each caller has its own. Failures
+/// are not kept: asked again, a failed read is tried again.
 final class LateAnswers: @unchecked Sendable {
     struct Key: Hashable, Sendable {
         let tool: String
         let arguments: Data
+        /// Who asked: one caller's answer is not another's.
+        let caller: String
 
         /// The arguments in one spelling, so key order does not matter.
-        init(tool: String, arguments: Data) {
+        init(tool: String, arguments: Data, caller: String = "") {
             self.tool = tool
+            self.caller = caller
             // Arguments left out are the empty object, as the tool reads them.
             let arguments = arguments.isNullOrEmpty ? Data("{}".utf8) : arguments
             self.arguments = (try? JSONSerialization.jsonObject(with: arguments))

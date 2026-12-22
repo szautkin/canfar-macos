@@ -13,11 +13,11 @@ import Foundation
 /// that the table is read-only; new tools can't be registered at runtime
 /// (which keeps the surface auditable).
 ///
-/// Concurrency model: actor-isolated state, but the dispatch path runs
-/// most of the actual work synchronously (table lookup is cheap; the
-/// tool's `invoke` is async and the actor awaits it). Audit emit and
-/// budget gating happen *after* the tool returns so a failing budget
-/// reservation can withdraw the proposal before we reply to the agent.
+/// Concurrency model: every stored property is immutable or locks itself, so
+/// the dispatch path is `nonisolated` — calls decode and hash their arguments
+/// side by side, not in a queue for the actor. Budget gating happens *after*
+/// the tool returns so a failing budget reservation can withdraw the proposal
+/// before we reply to the agent.
 public actor AIToolRouter {
 
     public struct ToolMetadata: Sendable, Equatable {
@@ -27,7 +27,6 @@ public actor AIToolRouter {
 
     private let table: [String: any AITool]
     private let metadata: [String: ToolMetadata]
-    private let manifest: [AIToolDefinition]
     private let externalManifest: [AIToolDefinition]
     private let auditSink: any AuditSink
     /// Optional hook installed by the host. When set, the router
@@ -76,7 +75,6 @@ public actor AIToolRouter {
     ) {
         var table: [String: any AITool] = [:]
         var metadata: [String: ToolMetadata] = [:]
-        var manifest: [AIToolDefinition] = []
         var externalManifest: [AIToolDefinition] = []
         for tool in tools {
             let name = tool.name
@@ -88,14 +86,12 @@ public actor AIToolRouter {
             let tty = type(of: tool)
             let meta = ToolMetadata(agentSafe: tty.agentSafe, verbClass: tty.verbClass)
             metadata[name] = meta
-            manifest.append(tool.definition)
             if meta.agentSafe {
                 externalManifest.append(tool.definition)
             }
         }
         self.table = table
         self.metadata = metadata
-        self.manifest = manifest
         self.externalManifest = externalManifest
         self.auditSink = auditSink
         self.autoApplyHook = autoApplyHook
@@ -146,7 +142,7 @@ public actor AIToolRouter {
     /// responsive. Without this, a non-cancellable wedge (stalled mmap
     /// read, CPU-bound render) held the serve loop for minutes and every
     /// queued request timed out client-side (2026-07-21 Mac QA, F5).
-    public func dispatch(
+    public nonisolated func dispatch(
         name: String,
         rawArguments: Data,
         context: AIToolContext
@@ -174,42 +170,52 @@ public actor AIToolRouter {
     }
 
     /// `dispatch`, with what the call took.
-    public func dispatchTraced(
+    public nonisolated func dispatchTraced(
         name: String,
         rawArguments: Data,
         context: AIToolContext
     ) async -> Traced {
-        let started = Date()
+        let started = ContinuousClock.now
         let trace = RequestTrace(parent: nil)
-        let result = await trace.run { await dispatchUntraced(name: name, rawArguments: rawArguments, context: context) }
-        let why = (metadata[name]?.verbClass.takesWhy ?? false) ? Cause.take(from: rawArguments).why : nil
-        return Traced(result: result, seconds: Date().timeIntervalSince(started), trace: trace, why: why)
+        let answer = await trace.run { await dispatchUntraced(name: name, rawArguments: rawArguments, context: context) }
+        return Traced(result: answer.result, seconds: Self.seconds(since: started), trace: trace, why: answer.why)
     }
 
-    private func dispatchUntraced(
+    private nonisolated func dispatchUntraced(
         name: String,
         rawArguments: Data,
         context: AIToolContext
-    ) async -> ToolResult {
+    ) async -> (result: ToolResult, why: String?) {
         // Pulse the "agent is working" indicator at dispatch START —
         // matching Windows — so the user sees activity during a slow or
         // ultimately-failing call, not only after it completes.
         if case .external = context.origin {
             onDispatchStart?(name, context.origin.label)
         }
+        let started = ContinuousClock.now
         let verbClass = metadata[name]?.verbClass ?? .read
-        let ceiling = verbClass == .sessionControl ? .infinity
-            : dispatchCeilingOverride ?? Self.dispatchCeiling(for: verbClass)
-        let deadlineHit = DeadlineFlag()
-        // What an assistant's call sets going is the assistant's (plan 17 A1).
-        let initiator: Initiator = context.origin == .user ? .person : .assistant
         // A `why` is the router's, not the tool's: taken off before the tool
         // checks its arguments, and made the call's cause, with the session
         // and the call, for whatever the call records (plan 23 K). Every
         // write publishes it; a view change may give one too, kept the same —
         // it was refused as an unknown argument, and the change with it
         // (plan 74 S-5). A read's is refused, saying why.
-        let (arguments, why) = verbClass.takesWhy ? Cause.take(from: rawArguments) : (rawArguments, nil)
+        let (given, why) = verbClass.takesWhy ? Cause.take(from: rawArguments) : (rawArguments, nil)
+        // Every gate comes first: a call that is not allowed must not read an
+        // answer kept for another, nor start or join one.
+        let tool: any AITool
+        let meta: ToolMetadata
+        let arguments: Data
+        switch admit(name: name, given: given, rawArguments: rawArguments, context: context, started: started) {
+        case .refused(let refusal):
+            return (refusal, why)
+        case .admitted(let admittedTool, let admittedMeta, let canonical):
+            (tool, meta, arguments) = (admittedTool, admittedMeta, canonical)
+        }
+        let ceiling = verbClass == .sessionControl ? .infinity
+            : dispatchCeilingOverride ?? Self.dispatchCeiling(for: verbClass)
+        // What an assistant's call sets going is the assistant's (plan 17 A1).
+        let initiator: Initiator = context.origin == .user ? .person : .assistant
         let cause = Cause(why: why, session: context.session, call: context.requestID)
         // When the call began: the activity bar's task for a call carrying on
         // counts from here, not from when its answer was given up (plan 74 S-4).
@@ -219,19 +225,28 @@ public actor AIToolRouter {
         // until it ends (plan 30 L). Waiting for the person is not work.
         let wait = verbClass == .sessionControl ? .infinity : answerWait
         // A read asked again: its late answer, or the one still running (plan 58 E) —
-        // whatever its why.
+        // whatever its why. Only for the same caller: some reads answer by session.
         let isRead = verbClass == .read
-        let key = LateAnswers.Key(tool: name, arguments: arguments)
+        let key = LateAnswers.Key(tool: name, arguments: arguments,
+                                  caller: "\(context.origin.label)\n\(context.session?.uuidString ?? "")")
         if isRead {
-            if let kept = lateAnswers.answer(for: key) { return kept }
+            // A repeat answered without running the tool is still a call, and audited.
+            func repeated(_ result: ToolResult, tag: String? = nil) -> (result: ToolResult, why: String?) {
+                emitAudit(name: name, args: rawArguments, context: context,
+                          outcome: tag.map { .failed(tag: $0) } ?? Self.outcome(of: result),
+                          verbClass: verbClass, durationMS: msSince(started))
+                return (result, why)
+            }
+            if let kept = lateAnswers.answer(for: key) { return repeated(kept) }
             // The earlier one may end, with nothing to keep, before this can wait for it: then ask anew.
             while !lateAnswers.begin(key) {
                 switch await lateAnswers.wait(for: key, upTo: wait) {
-                case .answer(let waited): return waited
+                case .answer(let waited): return repeated(waited)
                 case .notKept: continue
                 case .stillRunning:
-                    return .failed(.backendError(
-                        "\(name) with these arguments is still working, from an earlier call; it carries on in Verbinal, on the activity bar (list_activity): ask again with the same arguments within \(Int(LateAnswers.keep / 60)) minutes for its answer"))
+                    return repeated(.failed(.backendError(
+                        "\(name) with these arguments is still working, from an earlier call; it carries on in Verbinal, on the activity bar (list_activity): ask again with the same arguments within \(Int(LateAnswers.keep / 60)) minutes for its answer")),
+                        tag: "stillRunning")
                 }
             }
         }
@@ -245,6 +260,9 @@ public actor AIToolRouter {
             onDeadline: {
                 late.set()
                 let detail = self.decisions.deadlineReached(name, after: wait)
+                self.emitAudit(name: name, args: rawArguments, context: context,
+                               outcome: .failed(tag: "answerDeadline"), verbClass: verbClass,
+                               durationMS: Int(wait * 1000))
                 if let onCarryOn = self.onCarryOn {
                     Task { await carried.begin(await onCarryOn(name, origin, called)) }
                 }
@@ -258,81 +276,98 @@ public actor AIToolRouter {
                 let result = await withHardDeadline(
                     seconds: ceiling,
                     onDeadline: {
-                        deadlineHit.set()
                         let detail = self.decisions.deadlineReached(name, after: ceiling)
+                        self.emitAudit(name: name, args: rawArguments, context: context,
+                                       outcome: .failed(tag: "dispatchDeadline"), verbClass: verbClass,
+                                       durationMS: Int(ceiling * 1000))
                         return ToolResult.failed(.backendError(
                             "\(name) exceeded the \(Int(ceiling))s dispatch deadline — \(detail.isEmpty ? "" : detail + "; ")the app-side operation was asked to cancel and may still be finishing in the background. The server stays responsive; check state with a read tool before retrying."))
                     },
-                    work: { await self.dispatchInner(name: name, rawArguments: arguments, context: context) })
+                    work: {
+                        await self.dispatchInner(tool: tool, meta: meta, name: name, arguments: arguments,
+                                                 rawArguments: rawArguments, context: context,
+                                                 inlineWait: { self.inlineWait(since: started, answered: late.value) })
+                    })
                 if isRead { self.lateAnswers.end(key, result: result, late: late.value) }
                 if case .failed(let reason) = result { await carried.end(failure: reason.message) } else { await carried.end(failure: nil) }
                 return result
             }
         ) } }
-        if deadlineHit.value {
-            emitAudit(name: name, args: rawArguments, context: context,
-                      outcome: .failed(tag: "dispatchDeadline"),
-                      verbClass: verbClass,
-                      durationMS: Int(ceiling * 1000))
-        }
-        return result
+        return (result, why)
     }
 
-    private func dispatchInner(
+    /// What the gates let through, or the refusal, already audited.
+    private enum Admission {
+        case refused(ToolResult)
+        case admitted(any AITool, ToolMetadata, arguments: Data)
+    }
+
+    /// The gates a call passes before anything runs or is read for it: the
+    /// tool exists, the caller may use it, and its arguments are ones it
+    /// takes. `given` is `rawArguments` without its `why`; the answer's are
+    /// the same with each alias renamed to the declared spelling.
+    private nonisolated func admit(
         name: String,
+        given: Data,
         rawArguments: Data,
-        context: AIToolContext
-    ) async -> ToolResult {
-        let started = Date()
+        context: AIToolContext,
+        started: ContinuousClock.Instant
+    ) -> Admission {
+        func refused(_ tag: String, _ verbClass: VerbClass, _ reason: ToolFailureReason) -> Admission {
+            emitAudit(name: name, args: rawArguments, context: context,
+                      outcome: .failed(tag: tag), verbClass: verbClass, durationMS: msSince(started))
+            return .refused(.failed(reason))
+        }
 
         guard let tool = table[name], let meta = metadata[name] else {
-            let outcome = AuditOutcome.failed(tag: "unknownTool")
-            emitAudit(name: name, args: rawArguments, context: context,
-                      outcome: outcome, verbClass: .read,
-                      durationMS: msSince(started))
-            return .failed(.unknownTarget(name))
+            return refused("unknownTool", .read, .unknownTarget(name))
         }
 
         // External-access gate. User-only tools must not be called from
         // the bridge layer (the bridge is supposed to filter via the
         // external manifest, but defence in depth is cheap).
         if case .external = context.origin, !meta.agentSafe {
-            let outcome = AuditOutcome.failed(tag: "notAgentSafe")
-            emitAudit(name: name, args: rawArguments, context: context,
-                      outcome: outcome, verbClass: meta.verbClass,
-                      durationMS: msSince(started))
-            return .failed(.unknownTarget(name))
+            return refused("notAgentSafe", meta.verbClass, .unknownTarget(name))
         }
 
-        // A read given a why: its own sentence, not "unknown argument(s) ["why"]" (plan 74 S-5).
-        if !meta.verbClass.takesWhy, ToolInputSchema.properties(tool.definition.inputSchema)?[Cause.argumentName] == nil,
-           ToolInputSchema.argumentObject(in: rawArguments)?[Cause.argumentName] != nil {
-            emitAudit(name: name, args: rawArguments, context: context,
-                      outcome: .failed(tag: "invalidArgument"), verbClass: meta.verbClass,
-                      durationMS: msSince(started))
-            return .failed(.invalidArgument("\(name): `why` is for a change, and \(name) changes nothing — call it without one"))
-        }
-        // A change's text `why` was taken off; one still here is not a text.
-        if meta.verbClass.takesWhy, ToolInputSchema.properties(tool.definition.inputSchema)?[Cause.argumentName] == nil,
-           ToolInputSchema.argumentObject(in: rawArguments)?[Cause.argumentName] != nil {
-            emitAudit(name: name, args: rawArguments, context: context,
-                      outcome: .failed(tag: "invalidArgument"), verbClass: meta.verbClass,
-                      durationMS: msSince(started))
-            return .failed(.invalidArgument("\(name): `why` is a text, one sentence"))
+        let schema = tool.definition.inputSchema
+        let object = ToolInputSchema.argumentObject(in: given)
+        if ToolInputSchema.properties(schema)?[Cause.argumentName] == nil, object?[Cause.argumentName] != nil {
+            // A change's text `why` was taken off; one still here is not a text. A read given a
+            // why has its own sentence, not "unknown argument(s) ["why"]" (plan 74 S-5).
+            return refused("invalidArgument", meta.verbClass, .invalidArgument(meta.verbClass.takesWhy
+                ? "\(name): `why` is a text, one sentence"
+                : "\(name): `why` is for a change, and \(name) changes nothing — call it without one"))
         }
 
-        let arguments: Data
-        switch ToolInputSchema.check(schema: tool.definition.inputSchema, arguments: rawArguments) {
+        switch ToolInputSchema.check(schema: schema, object: object, arguments: given) {
         case .accepted(let canonical):
-            arguments = canonical
+            return .admitted(tool, meta, arguments: canonical)
         case .refused(let why):
-            let outcome = AuditOutcome.failed(tag: "invalidArgument")
-            emitAudit(name: name, args: rawArguments, context: context,
-                      outcome: outcome, verbClass: meta.verbClass,
-                      durationMS: msSince(started))
-            return .failed(.invalidArgument("\(name): \(why)"))
+            return refused("invalidArgument", meta.verbClass, .invalidArgument("\(name): \(why)"))
         }
+    }
 
+    /// How long an auto-applied write may still hold its call: the inline wait,
+    /// but never past the answer, or its job id is lost. Once the caller has
+    /// been answered there is nobody to hurry for, so the apply is followed to
+    /// its end, and the activity bar says how it went.
+    private nonisolated func inlineWait(since started: ContinuousClock.Instant, answered: Bool) -> TimeInterval {
+        if answered { return .infinity }
+        let left = answerWait - Self.seconds(since: started) - min(1, answerWait / 10)
+        return max(0, min(autoApplyInlineWait, left))
+    }
+
+    private nonisolated func dispatchInner(
+        tool: any AITool,
+        meta: ToolMetadata,
+        name: String,
+        arguments: Data,
+        rawArguments: Data,
+        context: AIToolContext,
+        inlineWait: @Sendable () -> TimeInterval
+    ) async -> ToolResult {
+        let started = ContinuousClock.now
         let result = await tool.invoke(arguments: arguments, context: context)
         let durationMS = msSince(started)
 
@@ -373,61 +408,26 @@ public actor AIToolRouter {
                     // The apply records its own outcome, so one that
                     // outlives the call (a 1.6 GB download) is still
                     // reported — by get_job_status — when it ends.
-                    let jobs = applyJobs
-                    await jobs.start(proposal)
+                    await applyJobs.start(proposal)
                     let race = await withHardDeadline(
-                        seconds: autoApplyInlineWait,
+                        seconds: inlineWait(),
                         cancelsWork: false,
                         onDeadline: { AutoApplyRace.stillApplying },
                         work: {
-                            do {
-                                let extra = try await hook.apply(proposal.id)
-                                await jobs.succeed(proposal.id, result: extra)
-                                return AutoApplyRace.applied(extra)
-                            } catch let refusal as ProposalApplyError {
-                                // Given what it cannot take — a recipe's refusal — is no failed job (QA 2026-11-17).
-                                guard case .refused = refusal else {
-                                    // Its words, not the Swift value's: `backendError("…")` (QA 79 F-B5b).
-                                    await jobs.fail(proposal.id, message: refusal.message)
-                                    return AutoApplyRace.failed(refusal.message)
-                                }
-                                await jobs.refuse(proposal.id, message: refusal.message)
-                                return AutoApplyRace.refused(refusal.message)
-                            } catch {
-                                await jobs.fail(proposal.id, message: errorWords(error))
-                                return AutoApplyRace.failed(errorWords(error))
-                            }
+                            await self.applyAtOnce(proposal, hook: hook, name: name, rawArguments: rawArguments,
+                                                   verbClass: meta.verbClass, context: context, started: started)
                         })
                     switch race {
                     case .applied(let extra):
-                        emitAudit(name: name, args: rawArguments, context: context,
-                                  outcome: .applied(proposal.id),
-                                  verbClass: meta.verbClass,
-                                  durationMS: msSince(started))
                         let ack = AutoAppliedAck(proposal: proposal, extraJSON: extra)
                         let body = (try? JSONEncoder().encode(ack)) ?? Data()
                         return .data(body)
                     case .failed(let message):
-                        // The applier threw — withdraw the optimistic
-                        // proposal so a deterministically failing write
-                        // can't linger in the queue only to fail again.
-                        // Mirrors the budget-cap path below.
-                        _ = await context.proposals.withdraw(proposal.id)
-                        emitAudit(name: name, args: rawArguments, context: context,
-                                  outcome: .failed(tag: "autoApplyFailed"),
-                                  verbClass: meta.verbClass,
-                                  durationMS: msSince(started))
                         // Its id, for withdraw_proposal and the log (QA 2026-10-15, Q11).
                         return .failed(.backendError(
                             "auto-apply failed, and nothing waits in Pending (proposal \(proposal.id.uuidString)): \(message)"))
                     case .refused(let said):
-                        // As a refusal checked before anything is sent: the argument named, and why. Withdrawn, as a
-                        // failure is, so it cannot wait in Pending to be refused again.
-                        _ = await context.proposals.withdraw(proposal.id)
-                        emitAudit(name: name, args: rawArguments, context: context,
-                                  outcome: .failed(tag: "autoApplyRefused"),
-                                  verbClass: meta.verbClass,
-                                  durationMS: msSince(started))
+                        // As a refusal checked before anything is sent: the argument named, and why.
                         return .failed(.invalidArgument(
                             "\(said) Nothing waits in Pending (proposal \(proposal.id.uuidString))."))
                     case .stillApplying:
@@ -467,8 +467,54 @@ public actor AIToolRouter {
 
     // MARK: - Internals
 
+    /// Applies a proposal the person's permissions allow, and settles it: the
+    /// job, Pending and the audit say how it ended even when the call has long
+    /// since answered "still applying".
+    private nonisolated func applyAtOnce(
+        _ proposal: PendingProposal,
+        hook: AutoApplyHook,
+        name: String,
+        rawArguments: Data,
+        verbClass: VerbClass,
+        context: AIToolContext,
+        started: ContinuousClock.Instant
+    ) async -> AutoApplyRace {
+        func audit(_ outcome: AuditOutcome) {
+            emitAudit(name: name, args: rawArguments, context: context,
+                      outcome: outcome, verbClass: verbClass, durationMS: msSince(started))
+        }
+        // A failed or refused apply's proposal is withdrawn, so a deterministically failing
+        // write cannot wait in Pending to fail again.
+        func withdraw(_ tag: String) async {
+            _ = await context.proposals.withdraw(proposal.id)
+            audit(.failed(tag: tag))
+        }
+        do {
+            let extra = try await hook.apply(proposal.id)
+            // Audited before the job says it is done, here and below.
+            audit(.applied(proposal.id))
+            await applyJobs.succeed(proposal.id, result: extra)
+            return .applied(extra)
+        } catch let refusal as ProposalApplyError {
+            // Given what it cannot take — a recipe's refusal — is no failed job (QA 2026-11-17).
+            guard case .refused = refusal else {
+                // Its words, not the Swift value's: `backendError("…")` (QA 79 F-B5b).
+                await withdraw("autoApplyFailed")
+                await applyJobs.fail(proposal.id, message: refusal.message)
+                return .failed(refusal.message)
+            }
+            await withdraw("autoApplyRefused")
+            await applyJobs.refuse(proposal.id, message: refusal.message)
+            return .refused(refusal.message)
+        } catch {
+            await withdraw("autoApplyFailed")
+            await applyJobs.fail(proposal.id, message: errorWords(error))
+            return .failed(errorWords(error))
+        }
+    }
+
     /// Records whether `proposal` applied at once or waits, with the rule.
-    private func record(_ proposal: PendingProposal, _ decision: AutoApplyDecision) {
+    private nonisolated func record(_ proposal: PendingProposal, _ decision: AutoApplyDecision) {
         var cause = Cause.current
         cause.proposal = proposal.id
         decisions.record(decision.appliesAtOnce ? .appliedAtOnce : .heldForPerson,
@@ -476,7 +522,7 @@ public actor AIToolRouter {
                          subject: proposal.summary, cause: cause)
     }
 
-    private func emitAudit(
+    private nonisolated func emitAudit(
         name: String,
         args: Data,
         context: AIToolContext,
@@ -497,59 +543,22 @@ public actor AIToolRouter {
         auditSink.record(entry)
     }
 
-    private func msSince(_ start: Date) -> Int {
-        Int(Date().timeIntervalSince(start) * 1000.0)
-    }
-}
-
-/// Lock-guarded flag set from the deadline racer (off-actor) and read
-/// back on the router after the race resolves.
-private final class DeadlineFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var flag = false
-    func set() {
-        lock.lock()
-        flag = true
-        lock.unlock()
-    }
-    var value: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return flag
-    }
-}
-
-/// How an auto-apply raced its call's deadline.
-private enum AutoApplyRace: Sendable {
-    case applied(Data?)
-    case failed(String)
-    /// The argument named and why: the applier's refusal.
-    case refused(String)
-    case stillApplying
-}
-
-/// A call carrying on past its answer: what shows it, told when it ends —
-/// whichever of the two comes first (plan 30 L).
-final class CarriedOn: @unchecked Sendable {
-    private let lock = NSLock()
-    private var finish: (@Sendable (String?) async -> Void)?
-    /// How it ended: `.some(nil)` succeeded, `.some(why)` failed.
-    private var ended: String??
-
-    func begin(_ finish: @escaping @Sendable (String?) async -> Void) async {
-        let already: String?? = lock.withLock {
-            self.finish = finish
-            return ended
+    /// What the audit says of a result a repeat was given without running the tool.
+    private static func outcome(of result: ToolResult) -> AuditOutcome {
+        switch result {
+        case .data, .image: .data
+        case .proposed(let proposal): .proposed(proposal.id)
+        case .failed(let reason): .failed(tag: reason.auditTag)
         }
-        if let already { await finish(already) }
     }
 
-    /// Ended: nil when it succeeded, else why it failed.
-    func end(failure: String?) async {
-        let finish: (@Sendable (String?) async -> Void)? = lock.withLock {
-            ended = .some(failure)
-            return self.finish
-        }
-        await finish?(failure)
+    /// Time on a clock that setting the computer's does not move.
+    private static func seconds(since start: ContinuousClock.Instant) -> TimeInterval {
+        let elapsed = start.duration(to: .now).components
+        return TimeInterval(elapsed.seconds) + TimeInterval(elapsed.attoseconds) / 1e18
+    }
+
+    private nonisolated func msSince(_ start: ContinuousClock.Instant) -> Int {
+        Int(Self.seconds(since: start) * 1000.0)
     }
 }

@@ -43,6 +43,29 @@ final class CallTimingTests: XCTestCase {
                        "the CADC archive search answered in 0.4 s.")
     }
 
+    /// Two requests side by side are not one asked again: the one that failed is still told.
+    func testAFailureBesideAnAnswerIsStillTold() {
+        let records = [record(tap, at: 0, took: 5, .timedOut), record(tap, at: 1, took: 0.2)]
+        let (verdict, retry) = CallTiming.judge(records, failed: true, seconds: 5, now: start.addingTimeInterval(6))
+        XCTAssertTrue(verdict.contains("after 5.0 s"), verdict)
+        XCTAssertNotNil(retry)
+    }
+
+    /// A request cancelled once another had answered is not "still being asked".
+    func testACancelledRequestIsNotStillBeingAsked() {
+        let records = [record(tap, at: 0, took: 1, .cancelled), record(storage, at: 0, took: 0.5)]
+        XCTAssertFalse(CallTiming.judge(records, failed: false, seconds: 1, now: start.addingTimeInterval(2)).0
+            .contains("still being asked"))
+    }
+
+    func testDurationsAreSaidPlainly() {
+        XCTAssertEqual(CallTiming.duration(9.96), "10 s")
+        XCTAssertEqual(CallTiming.duration(3600), "1 h")
+        XCTAssertEqual(CallTiming.duration(3725), "1 h 2 min")
+        XCTAssertEqual(CallTiming.duration(-1.2), "0.0 s")
+        XCTAssertEqual(CallTiming.duration(.infinity), "0.0 s")
+    }
+
     /// A request that failed, asked again and then answered, is judged by
     /// its answer: the time it took to fail is not an answer's.
     func testAFailureAskedAgainIsJudgedByItsAnswer() {

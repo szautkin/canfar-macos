@@ -366,7 +366,7 @@ private struct AgentsSettingsTab: View {
 
     private func icon(for entry: AuditEntry) -> String {
         switch entry.outcome {
-        case .ok, .data: return "checkmark.circle"
+        case .data: return "checkmark.circle"
         case .proposed: return "tray.and.arrow.down"
         case .applied: return "wand.and.stars"
         case .failed: return "exclamationmark.triangle"
@@ -375,7 +375,7 @@ private struct AgentsSettingsTab: View {
 
     private func color(for entry: AuditEntry) -> Color {
         switch entry.outcome {
-        case .ok, .data: return .green
+        case .data: return .green
         case .proposed: return .blue
         case .applied: return .purple
         case .failed: return .orange
@@ -386,7 +386,7 @@ private struct AgentsSettingsTab: View {
     /// conveys state, not just the adjacent tool name.
     private func accessibilityLabel(for entry: AuditEntry) -> String {
         switch entry.outcome {
-        case .ok, .data: return String(localized: "Succeeded")
+        case .data: return String(localized: "Succeeded")
         case .proposed: return String(localized: "Proposed")
         case .applied: return String(localized: "Applied")
         case .failed: return String(localized: "Failed")
@@ -397,7 +397,7 @@ private struct AgentsSettingsTab: View {
     /// tag ("data", "ok") on a French Mac too (QA 82, G6).
     static func outcomeWords(for entry: AuditEntry) -> String {
         switch entry.outcome {
-        case .ok, .data: String(localized: "answered")
+        case .data: String(localized: "answered")
         case .proposed: String(localized: "proposed")
         case .applied: String(localized: "applied")
         case .failed: String(localized: "failed")

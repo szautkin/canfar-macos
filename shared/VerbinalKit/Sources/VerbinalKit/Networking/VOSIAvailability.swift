@@ -20,19 +20,18 @@ public struct VOSIAvailability: Equatable, Sendable {
 
     /// Nil when `data` is not an availability document.
     public init?(_ data: Data) {
-        let text = String(decoding: data, as: UTF8.self)
-        guard let available = Self.element("available", in: text) else { return nil }
-        self.available = available.lowercased() == "true"
-        self.note = Self.element("note", in: text)
-    }
-
-    /// The text of the first `<available>` or `<note>`, with or without a namespace prefix.
-    private static func element(_ name: String, in text: String) -> String? {
-        let pattern = "<(?:[A-Za-z_][\\w.-]*:)?\(name)(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z_][\\w.-]*:)?\(name)>"
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text) else { return nil }
-        let value = text[range].trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+        guard let root = try? XMLTreeElement.parse(data) else { return nil }
+        let elements = [root] + root.descendants
+        func text(_ name: String) -> String? {
+            let value = elements.first { $0.name == name }?.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return value?.isEmpty == false ? value : nil
+        }
+        // An `xs:boolean`, and nothing else.
+        switch text("available")?.lowercased() {
+        case "true", "1": available = true
+        case "false", "0": available = false
+        default: return nil
+        }
+        note = text("note")
     }
 }

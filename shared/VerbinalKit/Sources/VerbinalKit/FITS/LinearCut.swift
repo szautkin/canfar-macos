@@ -20,7 +20,7 @@ public enum LinearCut {
 
     /// The cut for `samples` in any order; non-finite values are ignored.
     public static func firstLook(samples: [Float]) -> (lo: Float, hi: Float) {
-        let step = max(1, samples.count / maxSamples)
+        let step = stride(for: samples.count)
         var finite: [Float] = []
         finite.reserveCapacity(min(samples.count, maxSamples))
         for i in Swift.stride(from: 0, to: samples.count, by: step) where samples[i].isFinite {
@@ -28,6 +28,15 @@ public enum LinearCut {
         }
         finite.sort()
         return firstLook(sorted: finite)
+    }
+
+    /// How far apart the looked-at samples are, so that at most `maxSamples`
+    /// are: a prime, since a step that divides an image's width would look at
+    /// the same few columns of every row.
+    static func stride(for count: Int) -> Int {
+        var step = max(1, (count + maxSamples - 1) / maxSamples)
+        while step > 3, (2...Int(Double(step).squareRoot())).contains(where: { step % $0 == 0 }) { step += 1 }
+        return step
     }
 
     /// The cut for finite values sorted ascending.
@@ -67,8 +76,19 @@ public enum LinearCut {
     /// The median, and the spread as a Gaussian σ from the median absolute deviation.
     static func centreAndSpread(_ sorted: [Float]) -> (centre: Float, spread: Float) {
         let median = sorted[sorted.count / 2]
-        var deviations = sorted.map { abs($0 - median) }
-        deviations.sort()
-        return (median, deviations[deviations.count / 2] * 1.4826)
+        // Sorted values' deviations rise going away from the median on either
+        // side: merge the two sides as far as the middle one.
+        var below = sorted.count / 2 - 1, above = sorted.count / 2
+        var deviation: Float = 0
+        for _ in 0...(sorted.count / 2) {
+            if above >= sorted.count || (below >= 0 && median - sorted[below] <= sorted[above] - median) {
+                deviation = median - sorted[below]
+                below -= 1
+            } else {
+                deviation = sorted[above] - median
+                above += 1
+            }
+        }
+        return (median, deviation * 1.4826)
     }
 }

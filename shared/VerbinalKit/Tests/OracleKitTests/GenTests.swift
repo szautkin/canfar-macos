@@ -104,6 +104,17 @@ final class GenTests: XCTestCase {
         XCTAssertFalse(values.contains(200), "a special outside the range is left out")
     }
 
+    func testNumbersStayInARangeWiderThanTheLargestNumber() {
+        let widest = -Double.greatestFiniteMagnitude...Double.greatestFiniteMagnitude
+        let numbers = Gen.double(widest)
+        XCTAssertTrue((0..<200).allSatisfy { widest.contains(numbers.generate(Choices(seed: UInt64($0)))) })
+    }
+
+    func testAVeryWideLengthStillStopsEarly() {
+        let lists = Gen.bool.array(0...10_000_000)
+        XCTAssertLessThan(lists.generate(Choices(seed: 1)).count, 10_000_000)
+    }
+
     /// Each step of a history sees the state the steps before it made: no
     /// step that cannot happen, even from choices the shrinker made up.
     func testAHistoryHasOnlyStepsThatCanHappen() {

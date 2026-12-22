@@ -26,21 +26,12 @@ public final class AddonBeacon {
     private let continuation: AsyncStream<AddonActivationContext>.Continuation
     public let activations: AsyncStream<AddonActivationContext>
 
+    /// Longest `ctx` read. Any app or web page can send an activation URL.
+    private static let longestPayload = 64 * 1024
+
     public init(manifest: AddonManifest) {
         self.manifest = manifest
-        var tempContinuation: AsyncStream<AddonActivationContext>.Continuation?
-        self.activations = AsyncStream<AddonActivationContext> { cont in
-            tempContinuation = cont
-        }
-        // AsyncStream invokes its build closure synchronously, so the
-        // continuation must be captured by now. If a future stdlib change ever
-        // breaks that contract, fail loudly at construction rather than deferring
-        // to a confusing force-unwrap crash on the first URL activation.
-        precondition(
-            tempContinuation != nil,
-            "AsyncStream build closure did not run synchronously; continuation was not captured"
-        )
-        self.continuation = tempContinuation!
+        (activations, continuation) = AsyncStream.makeStream(of: AddonActivationContext.self)
         Self.logger.info("AddonBeacon live: \(manifest.addonID, privacy: .public) v\(manifest.version, privacy: .public)")
     }
 
@@ -48,15 +39,17 @@ public final class AddonBeacon {
     /// `.onOpenURL(_:)` handler. Decodes the `ctx` query parameter and yields
     /// the decoded context onto `activations`.
     ///
-    /// Unknown URLs (missing host, missing `ctx`, non-matching scheme) are
-    /// logged at `.warning` and dropped — never crashes.
+    /// A URL with another scheme or host, or a payload that cannot be used,
+    /// is logged and dropped — never crashes. One with no `ctx` is a plain
+    /// launch.
     public func handleIncomingURL(_ url: URL) {
-        guard url.scheme == manifest.urlScheme else {
-            Self.logger.warning("Ignoring URL with wrong scheme: \(url.absoluteString, privacy: .public)")
+        // Schemes and hosts are the same in any case (RFC 3986).
+        guard url.scheme?.lowercased() == manifest.urlScheme.lowercased() else {
+            Self.logger.warning("Ignoring URL with wrong scheme: \(url.scheme ?? "none", privacy: .public) \(url.absoluteString, privacy: .private)")
             return
         }
-        guard url.host == "activate" else {
-            Self.logger.warning("Ignoring URL with unsupported host: \(url.absoluteString, privacy: .public)")
+        guard url.host?.lowercased() == "activate" else {
+            Self.logger.warning("Ignoring URL with unsupported host: \(url.host ?? "none", privacy: .public) \(url.absoluteString, privacy: .private)")
             return
         }
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -65,9 +58,19 @@ public final class AddonBeacon {
             continuation.yield(.launchEmpty)
             return
         }
+        guard ctxValue.utf8.count <= Self.longestPayload else {
+            Self.logger.warning("Ignoring an activation payload of \(ctxValue.utf8.count) bytes")
+            return
+        }
         do {
             let context = try AddonActivationContext.decode(from: ctxValue)
-            continuation.yield(context)
+            switch context {
+            case .openFile(let file) where !file.isFileURL,
+                 .openSkyCoordinate(_, _, _, let file?) where !file.isFileURL:
+                Self.logger.warning("Ignoring an activation that names no file on this Mac")
+            default:
+                continuation.yield(context)
+            }
         } catch {
             Self.logger.error("Activation decode failed: \(error.localizedDescription, privacy: .public)")
         }

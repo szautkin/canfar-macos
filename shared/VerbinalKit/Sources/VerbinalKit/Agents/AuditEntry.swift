@@ -45,20 +45,33 @@ public struct AuditEntry: Sendable, Codable, Equatable {
         self.timestamp = timestamp
         self.origin = origin
         self.originLabel = originLabel
-        self.toolName = toolName
+        // An unknown tool's name is whatever a client sent.
+        self.toolName = String(toolName.prefix(Self.maxToolName))
         self.verbClass = verbClass
         self.outcome = outcome
         self.durationMS = durationMS
         self.payloadHash = payloadHash
     }
 
+    static let maxToolName = 128
+
     /// Compute the full SHA-256 hex of `data`. Returns "empty" for
     /// empty input so audit lines don't show an unexpected constant
     /// when args are absent.
     public static func payloadHash(of data: Data) -> String {
         guard !data.isEmpty else { return "empty" }
-        let digest = SHA256.hash(data: data)
-        return digest.compactMap { String(format: "%02x", $0) }.joined()
+        return hex(SHA256.hash(data: data))
+    }
+
+    /// `bytes` in lower-case hex.
+    static func hex(_ bytes: some Sequence<UInt8>) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        var out: [UInt8] = []
+        for byte in bytes {
+            out.append(digits[Int(byte >> 4)])
+            out.append(digits[Int(byte & 0x0f)])
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// Single-line stable rendering for log aggregation. Hash is
@@ -67,7 +80,9 @@ public struct AuditEntry: Sendable, Codable, Equatable {
         var parts: [String] = []
         parts.append("request_id=\(requestID.uuidString)")
         parts.append("origin=\(origin.tag)")
-        parts.append("tool=\(toolName)")
+        // One field of one line: a client's name for a tool can add no field and no line.
+        let tool = String(toolName.map { $0.isWhitespace || $0 == "=" || $0.unicodeScalars.contains { $0.properties.generalCategory == .control } ? "_" : $0 })
+        parts.append("tool=\(tool)")
         parts.append("class=\(verbClass.rawValue)")
         parts.append("outcome=\(outcome.tag)")
         parts.append("ms=\(durationMS)")
@@ -97,15 +112,13 @@ public enum AuditOrigin: Codable, Sendable, Equatable {
             // 6-char fingerprint of the clientID — enough to disambiguate
             // concurrent agents, not enough to reconstruct.
             let digest = SHA256.hash(data: Data(id.utf8))
-            let hex = digest.compactMap { String(format: "%02x", $0) }.joined()
-            return .external(clientFingerprint: String(hex.prefix(6)))
+            return .external(clientFingerprint: AuditEntry.hex(digest.prefix(3)))
         }
     }
 }
 
 /// Outcome bucketing for audit. Discriminant tag is short and stable.
 public enum AuditOutcome: Codable, Sendable, Equatable {
-    case ok
     case data
     /// Proposal enqueued. Carries the proposal UUID so downstream
     /// logging can join the audit row to the proposal lifecycle event
@@ -121,7 +134,6 @@ public enum AuditOutcome: Codable, Sendable, Equatable {
 
     public var tag: String {
         switch self {
-        case .ok: return "ok"
         case .data: return "data"
         case .proposed(let id): return "proposed(\(id.uuidString))"
         case .applied(let id): return "applied(\(id.uuidString))"

@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 
 /// The tool list Verbinal last gave an assistant, kept next to the socket
 /// sidecar so the bridge can list the same tools while the app is closed.
@@ -13,7 +14,10 @@ public struct ToolManifestCache: Sendable {
 
     private let locate: @Sendable () -> URL?
 
-    /// A cache at a known file (tests), or nowhere when `url` is nil.
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "ToolManifestCache")
+
+    /// A cache at a known file (tests), or nowhere when `url` is nil. The
+    /// events go in a second file beside it, `<name>-events.json`.
     public init(url: URL?) {
         locate = { url }
     }
@@ -22,8 +26,20 @@ public struct ToolManifestCache: Sendable {
     /// on first use, not here: looking the container up can stall, and the
     /// bridge must answer the handshake first.
     public static func standard() -> ToolManifestCache {
-        ToolManifestCache(locate: {
-            (try? SocketSidecar.appWriteDirectory())?.appendingPathComponent(fileName)
+        // Looked up once it is found: each look asks the system for the
+        // container and makes the folder.
+        let found = OSAllocatedUnfairLock<URL?>(initialState: nil)
+        return ToolManifestCache(locate: {
+            found.withLock { url in
+                if url == nil {
+                    do {
+                        url = try SocketSidecar.appWriteDirectory().appendingPathComponent(fileName)
+                    } catch {
+                        logger.error("no folder for the tool list: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
+                return url
+            }
         })
     }
 
@@ -32,26 +48,45 @@ public struct ToolManifestCache: Sendable {
     }
 
     public func load() -> [ToolDefinitionWire] {
-        guard let url = locate(), let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode(ListToolsResult.self, from: data) else { return [] }
-        return list.tools
+        read(ListToolsResult.self, at: locate())?.tools ?? []
     }
 
     public func save(_ tools: [ToolDefinitionWire]) {
-        guard let url = locate(), let data = try? JSONEncoder().encode(ListToolsResult(tools: tools)) else { return }
-        try? data.write(to: url, options: [.atomic])
+        write(ListToolsResult(tools: tools), at: locate())
     }
 
     /// The app's events, as its `events/list` gave them last (plan 96 tier 3): the bridge lists them
     /// while the app is closed, as it lists the tools.
     public func loadEvents() -> JSONValue? {
-        guard let url = eventsURL(), let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(JSONValue.self, from: data)
+        read(JSONValue.self, at: eventsURL())
     }
 
     public func saveEvents(_ events: JSONValue) {
-        guard let url = eventsURL(), let data = try? JSONEncoder().encode(events) else { return }
-        try? data.write(to: url, options: [.atomic])
+        write(events, at: eventsURL())
+    }
+
+    /// Nil when there is no file yet, and, said in the log, when it cannot be read.
+    private func read<T: Decodable>(_ type: T.Type, at url: URL?) -> T? {
+        guard let url else { return nil }
+        do {
+            return try JSONDecoder().decode(type, from: Data(contentsOf: url))
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        } catch {
+            Self.logger.error("cannot read \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    private func write(_ value: some Encodable, at url: URL?) {
+        guard let url else { return }
+        do {
+            let data = try JSONEncoder().encode(value)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: [.atomic])
+        } catch {
+            Self.logger.error("cannot write \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// Beside the tools: `mcp-tools-events.json`.

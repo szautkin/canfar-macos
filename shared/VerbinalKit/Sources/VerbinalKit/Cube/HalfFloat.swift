@@ -32,7 +32,8 @@ public func floatToHalfBits(_ value: Float) -> UInt16 {
         let m = mantissa | 0x0080_0000                // restore implicit 1
         let shift = UInt32(14 - e)
         var half = m >> shift
-        if (m >> (shift - 1)) & 1 != 0 { half += 1 }  // round to nearest
+        let tie = UInt32(1) << (shift - 1), rest = m & ((UInt32(1) << shift) - 1)
+        if rest > tie || (rest == tie && half & 1 != 0) { half += 1 }
         return sign | UInt16(truncatingIfNeeded: half)
     }
     var half = UInt32(e << 10) | (mantissa >> 13)     // normal

@@ -34,7 +34,8 @@ enum MCPReply {
         case .data(let bytes):
             // Wrap raw JSON in a single text content block. Agents that
             // want structured content can parse the JSON.
-            let text = String(data: bytes, encoding: .utf8) ?? ""
+            // A stray byte is one replacement character, not an empty answer.
+            let text = String(decoding: bytes, as: UTF8.self)
             let payload = CallToolResult(content: [.text(text)] + timing, isError: false)
             return success(id: id, body: payload)
 

@@ -7,20 +7,48 @@
 import Foundation
 import os.log
 
+/// Where the sign-in is kept between launches: the Keychain, or a test's own.
+public protocol CredentialStore: Sendable {
+    /// A nil password removes one stored before.
+    func save(token: String, username: String, password: String?)
+    func clear()
+}
+
+public struct KeychainCredentialStore: CredentialStore {
+    public init() {}
+
+    public func save(token: String, username: String, password: String?) {
+        KeychainStorage.saveCredentials(token: token, username: username, password: password)
+    }
+
+    public func clear() { KeychainStorage.clearToken() }
+}
+
 public final class AuthService: Sendable {
     private let network: NetworkClient
     /// Where the services are, read on each request (plan 53 A2).
     private let endpointsSource: any EndpointsSource
     private var endpoints: APIEndpoints { endpointsSource.current }
+    private let credentials: any CredentialStore
+    /// Sign-ins and sign-outs so far: a request CADC answers late must not
+    /// undo one made while it was out.
+    private struct Generation: Sendable {
+        var signIns = 0
+        var signOuts = 0
+    }
+    private let generation = OSAllocatedUnfairLock(initialState: Generation())
     private let logger = Logger(subsystem: "com.codebg.Verbinal", category: "Auth")
 
-    public init(network: NetworkClient, endpoints: any EndpointsSource = APIEndpoints()) {
+    public init(network: NetworkClient, endpoints: any EndpointsSource = APIEndpoints(),
+                credentials: any CredentialStore = KeychainCredentialStore()) {
         self.network = network
         self.endpointsSource = endpoints
+        self.credentials = credentials
     }
 
     /// Logs in with username/password. Returns an AuthResult.
     public func login(username: String, password: String, rememberMe: Bool = true) async -> AuthResult {
+        let signOuts = generation.withLock { $0.signOuts }
         do {
             // POST form-urlencoded to /ac/login — response is plain text token.
             // `allowAuthRetry: false`: a 401 here means bad credentials, and
@@ -38,11 +66,15 @@ public final class AuthService: Sendable {
                 return AuthResult(success: false, errorMessage: "Empty token received")
             }
 
+            guard !Task.isCancelled, generation.withLock({ $0.signOuts }) == signOuts else {
+                return AuthResult(success: false, errorMessage: Self.signedOutMeanwhile)
+            }
+
             // Set token on network client for subsequent requests
             await network.setToken(token)
 
             // Get canonical username from /whoami (case-sensitive for storage paths).
-            // Don't use validateToken() here — it clears the token on failure.
+            // Not validateToken(): the sign-in holds whether or not /whoami answers.
             let canonicalUsername: String
             if let apiUsername = try? await network.getText(endpoints.whoAmIURL, allowAuthRetry: false),
                !apiUsername.isEmpty {
@@ -65,21 +97,23 @@ public final class AuthService: Sendable {
             // Stored under kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             // so the password is readable only by this app's Keychain
             // access group on this device, while unlocked.
-            if rememberMe {
-                KeychainStorage.saveCredentials(
-                    token: token,
-                    username: canonicalUsername,
-                    password: password
-                )
-            } else {
-                KeychainStorage.saveCredentials(
-                    token: token,
-                    username: canonicalUsername
-                )
+            let kept = rememberMe ? password : nil
+            let cancelled = Task.isCancelled
+            // Checked and written under one lock, so a sign-out cannot fall between.
+            let saved = generation.withLock { generation in
+                guard !cancelled, generation.signOuts == signOuts else { return false }
+                generation.signIns += 1
+                credentials.save(token: token, username: canonicalUsername, password: kept)
+                return true
+            }
+            guard saved else {
+                await drop(token)
+                return AuthResult(success: false, errorMessage: Self.signedOutMeanwhile)
             }
 
-            // Fetch user info
-            let userInfo = await getUserInfo(username: canonicalUsername)
+            // Fetch user info. No 401 recovery: it signs in again, or out,
+            // over the sign-in just made.
+            let userInfo = await getUserInfo(username: canonicalUsername, allowAuthRetry: false)
 
             return AuthResult(
                 success: true,
@@ -126,15 +160,27 @@ public final class AuthService: Sendable {
     /// an expired token would recurse 401 → validate → 401 → … forever,
     /// pinning app launch on the "Checking authentication…" spinner.
     public func validateToken(_ token: String) async -> TokenValidation {
+        let before = generation.withLock { $0 }
+        // The header set here goes wherever the URL says, so the URL is checked here.
+        let whoAmI = endpoints.whoAmIURL
+        guard await network.mayCarryToken(URL(string: whoAmI)) else {
+            return .networkError(String(localized: "CADC's account service is not on a trusted host"))
+        }
         do {
             let username = try await network.getText(
-                endpoints.whoAmIURL,
+                whoAmI,
                 additionalHeaders: ["Authorization": "Bearer \(token)"],
                 timeout: RequestTimeout.lookup,
                 allowAuthRetry: false
             )
             guard !username.isEmpty else { return .expired }
-            await network.setToken(token)
+            let after = generation.withLock { $0 }
+            guard after.signOuts == before.signOuts else { return .networkError(Self.signedOutMeanwhile) }
+            // A newer sign-in's token is not replaced by the one checked here.
+            if after.signIns == before.signIns {
+                await network.setToken(token)
+                if generation.withLock({ $0.signOuts }) != before.signOuts { await drop(token) }
+            }
             return .valid(username)
         } catch let error as NetworkError {
             switch error {
@@ -154,6 +200,13 @@ public final class AuthService: Sendable {
         }
     }
 
+    private static var signedOutMeanwhile: String { String(localized: "Signed out before CADC answered") }
+
+    /// Takes a token no longer wanted off the requests, unless another has replaced it.
+    private func drop(_ token: String) async {
+        if await network.token == token { await network.setToken(nil) }
+    }
+
     /// Why CADC's account service is not available, as its VOSI availability
     /// says; nil when it is, or when it cannot say.
     public func accountServiceUnavailable() async -> String? {
@@ -164,9 +217,10 @@ public final class AuthService: Sendable {
     }
 
     /// Fetches user profile info from the CADC user service (XML response).
-    public func getUserInfo(username: String) async -> UserInfo? {
+    public func getUserInfo(username: String, allowAuthRetry: Bool = true) async -> UserInfo? {
         do {
-            let (data, _) = try await network.get(endpoints.userURL(username), accept: "text/xml")
+            let (data, _) = try await network.get(endpoints.userURL(username), accept: "text/xml",
+                                                  allowAuthRetry: allowAuthRetry)
             guard let xmlString = String(data: data, encoding: .utf8) else { return nil }
             logger.debug("User XML response: \(xmlString, privacy: .private)")
             return parseUserXML(xmlString, username: username)
@@ -176,12 +230,20 @@ public final class AuthService: Sendable {
         }
     }
 
-    /// Parses CADC user XML to extract profile details.
+    /// Parses CADC user XML to extract profile details; nil when it holds
+    /// none, as an error page does. An empty element is no detail.
     private func parseUserXML(_ xml: String, username: String) -> UserInfo? {
-        let firstName = SimpleXML.textOfFirst(localName: "firstName", in: xml)
-        let lastName = SimpleXML.textOfFirst(localName: "lastName", in: xml)
-        let email = SimpleXML.textOfFirst(localName: "email", in: xml)
-        let institute = SimpleXML.textOfFirst(localName: "institute", in: xml)
+        guard let root = try? XMLTreeElement.parse(Data(xml.utf8)) else { return nil }
+        let elements = root.descendants
+        func detail(_ name: String) -> String? {
+            let text = elements.first { $0.name == name }?.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text?.isEmpty == false ? text : nil
+        }
+        let firstName = detail("firstName")
+        let lastName = detail("lastName")
+        let email = detail("email")
+        let institute = detail("institute")
+        guard firstName != nil || lastName != nil || email != nil || institute != nil else { return nil }
 
         logger.debug("Parsed user: firstName=\(firstName ?? "nil", privacy: .private) lastName=\(lastName ?? "nil", privacy: .private)")
 
@@ -190,15 +252,17 @@ public final class AuthService: Sendable {
             email: email,
             firstName: firstName,
             lastName: lastName,
-            institute: institute,
-            internalID: nil
+            institute: institute
         )
     }
 
     /// Clears auth state.
     public func logout() async {
+        generation.withLock { generation in
+            generation.signOuts += 1
+            credentials.clear()
+        }
         await network.setToken(nil)
-        KeychainStorage.clearToken()
     }
 }
 

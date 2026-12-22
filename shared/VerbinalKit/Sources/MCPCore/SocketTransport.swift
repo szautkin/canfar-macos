@@ -27,65 +27,32 @@ import Darwin
 /// operation and is permitted by the default sandbox profile. So we use
 /// POSIX directly, both client and server side.
 ///
-/// **Concurrency model:** the transport spawns one detached read task
-/// per connection that blocks in `read(2)` and pushes frames into the
-/// `incoming` stream. Sends serialise behind an `NSLock` so concurrent
-/// `send` calls never interleave bytes within a single frame. Close is
-/// idempotent and safe to call from any task.
-public final class SocketTransport: MCPTransport, @unchecked Sendable {
-
-    /// File descriptor for the (potentially-unconnected) endpoint. -1
-    /// before `start()` for the client path; valid throughout the
-    /// transport's lifetime for the server-accepted path. Mutating
-    /// requires `stateLock`.
-    private var fd: Int32
+/// **Concurrency model:** see `DescriptorLink`: a reading thread and a
+/// writing queue per connection, so nothing blocks Swift's cooperative pool
+/// and concurrent `send` calls never interleave bytes within a frame. Close
+/// is idempotent and safe to call from any task.
+public final class SocketTransport: MCPTransport, Sendable {
 
     /// Path to connect to, set on the client constructor. `nil` means
     /// the transport already owns a connected fd (server-accepted).
     private let connectingPath: String?
+    private let link: DescriptorLink
 
-    private let decoder: FrameCodec.Decoder
-    private let writeLock = NSLock()
-    private let stateLock = NSLock()
-    private var closed: Bool = false
-    private var started: Bool = false
-    private var readTask: Task<Void, Never>?
-
-    public let incoming: AsyncThrowingStream<Data, Error>
-    private let continuation: AsyncThrowingStream<Data, Error>.Continuation
+    public var incoming: AsyncThrowingStream<Data, Error> { link.incoming }
 
     // MARK: - Constructors
 
     /// Wrap a fd that is already connected (server-side after `accept`).
-    /// `start()` will begin the read loop on first call; you can also
-    /// skip it and the loop will start on first send if needed.
+    /// Frames arrive only once `start()` has been called.
     public init(connectedFD: Int32) {
-        self.fd = connectedFD
-        self.connectingPath = nil
-        self.decoder = FrameCodec.Decoder(mode: .contentLength)
-
-        var c: AsyncThrowingStream<Data, Error>.Continuation!
-        self.incoming = AsyncThrowingStream { c = $0 }
-        self.continuation = c
-
-        continuation.onTermination = { [weak self] _ in
-            self?.tearDown()
-        }
+        connectingPath = nil
+        link = DescriptorLink(socket: connectedFD, mode: .contentLength)
     }
 
     /// Internal init used by the client factory.
-    fileprivate init(connectingTo path: String) {
-        self.fd = -1
-        self.connectingPath = path
-        self.decoder = FrameCodec.Decoder(mode: .contentLength)
-
-        var c: AsyncThrowingStream<Data, Error>.Continuation!
-        self.incoming = AsyncThrowingStream { c = $0 }
-        self.continuation = c
-
-        continuation.onTermination = { [weak self] _ in
-            self?.tearDown()
-        }
+    private init(connectingTo path: String) {
+        connectingPath = path
+        link = DescriptorLink(socket: -1, mode: .contentLength)
     }
 
     /// Convenience factory: a transport that will dial `socketPath` on
@@ -94,203 +61,37 @@ public final class SocketTransport: MCPTransport, @unchecked Sendable {
         SocketTransport(connectingTo: socketPath)
     }
 
+    deinit { link.close() }
+
     // MARK: - Lifecycle
 
     /// Begin the connection (if needed) and the read loop. Idempotent.
     public func start() async throws {
-        try checkOpen()
-        if !markStarted() { return }
-
-        if let path = connectingPath {
-            try await connect(to: path)
-        }
-        beginReceive()
+        try await link.start(connectingTo: connectingPath)
     }
 
     public func send(_ payload: Data) async throws {
-        try checkOpen()
-        let framed = FrameCodec.encode(payload, mode: .contentLength)
-        try writeAll(framed)
+        try await link.send(payload)
     }
 
     public func close() async {
-        tearDown()
+        link.close()
     }
 
-    // MARK: - Connect
-
-    private func connect(to path: String) async throws {
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            DispatchQueue.global(qos: .utility).async {
-                let cfd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-                guard cfd >= 0 else {
-                    cont.resume(throwing: MCPTransportError.io(errno, posixMessage()))
-                    return
-                }
-                do {
-                    try withUnixAddr(path: path) { addr, len in
-                        try ptr(of: &addr) { sptr in
-                            let r = Darwin.connect(cfd, sptr, len)
-                            if r != 0 {
-                                let err = errno
-                                Darwin.close(cfd)
-                                throw MCPTransportError.io(err, posixMessage(err))
-                            }
-                        }
-                    }
-                } catch {
-                    cont.resume(throwing: error)
-                    return
-                }
-                self.stateLock.lock()
-                self.fd = cfd
-                self.stateLock.unlock()
-                cont.resume()
-            }
-        }
-    }
-
-    // MARK: - Read loop
-
-    private func beginReceive() {
-        readTask = Task.detached(priority: .utility) { [weak self] in
-            self?.readLoop()
-        }
-    }
-
-    private func readLoop() {
-        var buf = [UInt8](repeating: 0, count: 64 * 1024)
-        while true {
-            stateLock.lock()
-            let isClosed = closed
-            let currentFD = fd
-            stateLock.unlock()
-            if isClosed || currentFD < 0 { return }
-
-            let n: Int = buf.withUnsafeMutableBufferPointer { ptr -> Int in
-                return Darwin.read(currentFD, ptr.baseAddress, ptr.count)
-            }
-            if n == 0 {
-                finishStream(with: nil) // clean EOF
-                return
-            }
-            if n < 0 {
-                let err = errno
-                if err == EINTR { continue }
-                finishStream(with: MCPTransportError.io(err, posixMessage(err)))
-                return
-            }
-
-            let chunk = Data(bytes: buf, count: n)
-            do {
-                let frames = try feedDecoder(chunk)
-                for frame in frames {
-                    continuation.yield(frame)
-                }
-            } catch {
-                finishStream(with: MCPTransportError.framing("\(error)"))
-                return
-            }
-        }
-    }
-
-    /// Decoder access guarded by `stateLock`; the decoder is a class
-    /// with mutable state. Lock is never held across an `await` since
-    /// `feed` is synchronous.
-    private func feedDecoder(_ chunk: Data) throws -> [Data] {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return try decoder.feed(chunk)
-    }
-
-    // MARK: - Write
-
-    private func writeAll(_ data: Data) throws {
-        writeLock.lock()
-        defer { writeLock.unlock() }
-
-        stateLock.lock()
-        let writeFD = fd
-        stateLock.unlock()
-        guard writeFD >= 0 else {
-            throw MCPTransportError.closed
-        }
-
-        // Linearise; write() can return short — keep going until the
-        // whole framed payload has been delivered.
-        let total = data.count
-        var sent = 0
-        try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Void in
-            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else {
-                throw MCPTransportError.io(EINVAL, "empty buffer")
-            }
-            while sent < total {
-                let n = Darwin.write(writeFD, base.advanced(by: sent), total - sent)
-                if n < 0 {
-                    let err = errno
-                    if err == EINTR { continue }
-                    throw MCPTransportError.io(err, posixMessage(err))
-                }
-                sent += n
-            }
-        }
-    }
-
-    // MARK: - Close
-
-    private func tearDown() {
-        stateLock.lock()
-        guard !closed else { stateLock.unlock(); return }
-        closed = true
-        let closingFD = fd
-        fd = -1
-        stateLock.unlock()
-        readTask?.cancel()
-        readTask = nil
-        if closingFD >= 0 { _ = Darwin.close(closingFD) }
-        continuation.finish()
-    }
-
-    private func finishStream(with error: Error?) {
-        stateLock.lock()
-        guard !closed else { stateLock.unlock(); return }
-        closed = true
-        let closingFD = fd
-        fd = -1
-        stateLock.unlock()
-        if closingFD >= 0 { _ = Darwin.close(closingFD) }
-        if let error = error {
-            continuation.finish(throwing: error)
-        } else {
-            continuation.finish()
-        }
-    }
-
-    // MARK: - State helpers (sync; never held across `await`)
-
-    private func checkOpen() throws {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        if closed { throw MCPTransportError.closed }
-    }
-
-    private func markStarted() -> Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        if started { return false }
-        started = true
-        return true
+    /// `start()` for an accepted connection, which has nothing to wait for.
+    fileprivate func startReading() throws {
+        try link.startReading()
     }
 }
 
 // MARK: - Listener (server side)
 
 /// Listens on a unix-domain socket path and yields one `SocketTransport`
-/// per accepted connection. Plain POSIX `accept(2)` loop on a background
-/// queue — no Network.framework, no `network.server` entitlement.
+/// per accepted connection. Plain POSIX `accept(2)`, driven by a dispatch
+/// source — no Network.framework, no `network.server` entitlement.
 public final class SocketServer: @unchecked Sendable {
     public let socketPath: String
-    private var listenFD: Int32 = -1
+    private var listener: (any DispatchSourceRead)?
     private var stopped: Bool = false
     private let stateLock = NSLock()
     private let queue: DispatchQueue
@@ -302,88 +103,104 @@ public final class SocketServer: @unchecked Sendable {
                 queue: DispatchQueue = DispatchQueue(label: "MCPCore.SocketServer", qos: .utility)) {
         self.socketPath = socketPath
         self.queue = queue
-        var c: AsyncStream<SocketTransport>.Continuation!
-        self.connections = AsyncStream { c = $0 }
-        self.continuation = c
+        (connections, continuation) = AsyncStream.makeStream(of: SocketTransport.self)
+        continuation.onTermination = { [weak self] _ in self?.stop() }
     }
 
-    /// Bind + listen + spawn the accept loop. Removes any stale socket
-    /// file at `socketPath` first.
+    deinit { stop() }
+
+    /// Bind + listen + accept. Removes any stale socket file at
+    /// `socketPath` first. A second call does nothing.
     public func start() throws {
-        stateLock.lock()
-        if stopped { stateLock.unlock(); throw MCPTransportError.closed }
-        stateLock.unlock()
-
-        try? FileManager.default.removeItem(atPath: socketPath)
-
-        let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            throw MCPTransportError.io(errno, "socket(): \(posixMessage())")
-        }
-
-        do {
-            try withUnixAddr(path: socketPath) { addr, len in
-                try ptr(of: &addr) { sptr in
-                    if Darwin.bind(fd, sptr, len) != 0 {
-                        let err = errno
-                        Darwin.close(fd)
-                        throw MCPTransportError.io(err, "bind(): \(posixMessage(err))")
-                    }
-                }
-            }
-        } catch {
-            throw error
-        }
-
-        if Darwin.listen(fd, 4) != 0 {
-            let err = errno
-            Darwin.close(fd)
-            throw MCPTransportError.io(err, "listen(): \(posixMessage(err))")
-        }
-
-        stateLock.lock()
-        listenFD = fd
-        stateLock.unlock()
-
-        queue.async { [weak self] in
-            self?.acceptLoop(fd: fd)
-        }
-    }
-
-    private func acceptLoop(fd: Int32) {
-        while true {
-            stateLock.lock()
-            let isStopped = stopped
-            stateLock.unlock()
-            if isStopped { return }
-
-            let cfd = Darwin.accept(fd, nil, nil)
-            if cfd < 0 {
-                let err = errno
-                if err == EINTR { continue }
-                // Listener was closed (EBADF) or other terminal error.
-                continuation.finish()
-                return
-            }
-            let transport = SocketTransport(connectedFD: cfd)
-            // Server-accepted transports begin reading on `start()`;
-            // start them here so the consumer (bridge) can drive
-            // `serve(on:)` directly without an extra step.
-            Task.detached { try? await transport.start() }
-            continuation.yield(transport)
+        try stateLock.withLock {
+            if stopped { throw MCPTransportError.closed }
+            if listener != nil { return }
+            try? FileManager.default.removeItem(atPath: socketPath)
+            let fd = try listeningSocket(at: socketPath)
+            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+            source.setEventHandler { [continuation] in acceptPending(on: fd, into: continuation) }
+            // The source owns the descriptor: closed only once no handler can use it.
+            source.setCancelHandler { _ = Darwin.close(fd) }
+            listener = source
+            source.activate()
         }
     }
 
     public func stop() {
-        stateLock.lock()
-        guard !stopped else { stateLock.unlock(); return }
-        stopped = true
-        let fd = listenFD
-        listenFD = -1
-        stateLock.unlock()
-        if fd >= 0 { _ = Darwin.close(fd) }
+        let first = stateLock.withLock {
+            guard !stopped else { return false }
+            stopped = true
+            listener?.cancel()
+            listener = nil
+            return true
+        }
+        guard first else { return }
         try? FileManager.default.removeItem(atPath: socketPath)
         continuation.finish()
+    }
+}
+
+/// A non-blocking socket listening at `path`, which only this user can reach.
+private func listeningSocket(at path: String) throws -> Int32 {
+    let fd = try makeUnixSocket()
+    do {
+        try withUnixAddr(path: path) { addr, len in
+            try ptr(of: &addr) { sptr in
+                if Darwin.bind(fd, sptr, len) != 0 {
+                    let err = errno
+                    throw MCPTransportError.io(err, "bind(): \(posixMessage(err))")
+                }
+            }
+        }
+        // Before `listen`, so nobody can connect while it is open to others.
+        if Darwin.chmod(path, 0o600) != 0 {
+            let err = errno
+            throw MCPTransportError.io(err, "chmod(): \(posixMessage(err))")
+        }
+        if Darwin.listen(fd, 4) != 0 {
+            let err = errno
+            throw MCPTransportError.io(err, "listen(): \(posixMessage(err))")
+        }
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+    } catch {
+        Darwin.close(fd)
+        throw error
+    }
+    return fd
+}
+
+/// Accepts every connection waiting on `fd`.
+private func acceptPending(on fd: Int32, into continuation: AsyncStream<SocketTransport>.Continuation) {
+    while true {
+        let cfd = Darwin.accept(fd, nil, nil)
+        if cfd < 0 {
+            switch errno {
+            case EINTR, ECONNABORTED: continue
+            case EWOULDBLOCK: return
+            case EMFILE, ENFILE, ENOBUFS, ENOMEM:
+                // Nothing free to take it with now: it stays waiting, and the
+                // source, still readable, asks again.
+                usleep(100_000)
+                return
+            default:
+                // A terminal error, which would otherwise fire for ever.
+                continuation.finish()
+                return
+            }
+        }
+        var user = uid_t()
+        var group = gid_t()
+        guard getpeereid(cfd, &user, &group) == 0, user == geteuid() else {
+            Darwin.close(cfd)
+            continue
+        }
+        // It inherits the listener's non-blocking mode.
+        _ = fcntl(cfd, F_SETFL, fcntl(cfd, F_GETFL) & ~O_NONBLOCK)
+        let transport = SocketTransport(connectedFD: cfd)
+        // Read from the start, so the consumer (bridge) can drive
+        // `serve(on:)` directly without an extra step.
+        guard (try? transport.startReading()) != nil else { continue }
+        continuation.yield(transport)
     }
 }
 
@@ -420,6 +237,9 @@ func ptr(of addr: inout sockaddr_un, _ body: (UnsafePointer<sockaddr>) throws ->
     }
 }
 
+/// `strerror_r`: `strerror` may answer from a buffer every thread shares.
 func posixMessage(_ code: Int32 = errno) -> String {
-    String(cString: strerror(code))
+    var buffer = [CChar](repeating: 0, count: 256)
+    _ = strerror_r(code, &buffer, buffer.count)
+    return buffer.withUnsafeBufferPointer { $0.baseAddress.map { String(cString: $0) } ?? "" }
 }

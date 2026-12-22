@@ -83,4 +83,24 @@ final class AddonBeaconTests: XCTestCase {
         let ctx = await iterator.next()
         XCTAssertNil(ctx)
     }
+
+    func testSchemeAndHostMatchInAnyCase() async {
+        let beacon = AddonBeacon(manifest: makeManifest())
+        let ctx = await firstActivation(from: beacon) {
+            beacon.handleIncomingURL(URL(string: "VERBINAL-PI://Activate")!)
+        }
+        XCTAssertEqual(ctx, .launchEmpty)
+    }
+
+    func testAPayloadNamingNoFileOrTooLongIsDropped() async throws {
+        let beacon = AddonBeacon(manifest: makeManifest())
+        for context in [AddonActivationContext.openFile(url: URL(string: "https://example.org/x.fits")!),
+                        .custom(payload: ["long": String(repeating: "a", count: 70_000)])] {
+            beacon.handleIncomingURL(URL(string: "verbinal-pi://activate?ctx=\(try context.encodedForURL())")!)
+        }
+        beacon.finish()
+        var iterator = beacon.activations.makeAsyncIterator()
+        let ctx = await iterator.next()
+        XCTAssertNil(ctx)
+    }
 }

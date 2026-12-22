@@ -1,0 +1,410 @@
+{
+ "batch": "P1-B06",
+ "findings": [
+  {
+   "id": "NR-P1-008",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeModel.swift",
+   "title": "Integer overflow in CubeModel.ingest totalBytes and infinite loop in buildVolume binning loop",
+   "status": "fixed",
+   "note": "Dimension products are checked (error), max3D is at least 1, and the binning loop stops at one voxel across.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testHeadersThatGiveNoPossibleDataAreRefused",
+    "CatalogueCubeMalformedTests.testAByteBudgetTooSmallStillEnds"
+   ]
+  },
+  {
+   "id": "NR-P1-009",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/FITSCube.swift",
+   "title": "Multiple integer overflows, unbounded NAXIS loop, negative-dimension bypass, and missing HDU bounds checks in FITSCube",
+   "status": "fixed",
+   "note": "dataLength is overflow-checked with NAXIS, BITPIX, PCOUNT, GCOUNT bounds; extractPlane checks dimensions and stays inside its HDU.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testHeadersThatGiveNoPossibleDataAreRefused",
+    "CatalogueCubeMalformedTests.testAPlanePastItsHDUIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-072",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Observation.swift",
+   "title": "Non-ivo URLs with query strings fall through to fromBarePublisher and synthesize bogus caom: URIs",
+   "status": "fixed",
+   "note": "The bare COLLECTION?obs form now refuses a collection with '/', ':' or whitespace, so web addresses give nil.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testPublisherIDsThatNameNoObservationGiveNone"
+   ]
+  },
+  {
+   "id": "NR-P1-073",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Catalogues/Sesame.swift",
+   "title": "Sesame.parse only inspects the first <Resolver> block, breaking NED and VizieR fallback in SNV responses",
+   "status": "fixed",
+   "note": "Sesame.parse reads the XML with XMLTreeElement and takes the first Resolver with valid coordinates; the name is what follows the first '='.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testSesameTakesTheFirstResolverThatPlacesTheName"
+   ]
+  },
+  {
+   "id": "NR-P1-074",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Catalogues/VizierASU.swift",
+   "title": "Negative Cone.maxRec causes fatal Array.prefix trap in VizierASU.table",
+   "status": "fixed",
+   "note": "maxRec is clamped to 0 in the request and the prefix (the tool did not validate it, so this trapped); a cone centre or radius out of range is refused.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testAVizierAnswerCutShortOrLackingAColumnIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-075",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Coordinates/Sexagesimal.swift",
+   "title": "Unbounded secondDigits causes fatal Int overflow crash in Sexagesimal.formatHMS and formatDMS",
+   "status": "fixed",
+   "note": "secondDigits is held to 0...9.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testCoordinatesThatAreWrongAreNotRead"
+   ]
+  },
+  {
+   "id": "NR-P1-076",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Coordinates/Sexagesimal.swift",
+   "title": "Sexagesimal parsers violate [0, 360) RA contract, conflate degree/hour unit symbols, and mishandle signs",
+   "status": "fixed",
+   "note": "Only the last field may have a fraction, a first field marked m/s is refused, RA refuses degree marks, Dec refuses 'h' and a second sign, decimal accepts U+2212. NumbersOracleTests and SearchPairOracleTests pass unchanged.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testCoordinatesThatAreWrongAreNotRead"
+   ]
+  },
+  {
+   "id": "NR-P1-077",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeModel.swift",
+   "title": "v == v checks admit ±Infinity pixels, corrupting CubeStats, channelMeans, and Metal VolumeData with Inf/NaN",
+   "status": "fixed",
+   "note": "isFinite in means, volume and statistics; volume sums are Double and a non-finite normalised value stays the invalid sentinel.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testInfinitePixelsAreBlank"
+   ]
+  },
+  {
+   "id": "NR-P1-078",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeRegion.swift",
+   "title": "Unclamped Double-to-Int conversions in CubeRegion.spaxels trap on large finite coordinates",
+   "status": "fixed",
+   "note": "Bounds are held to the plane as Doubles before any Int conversion; a zero width or height is a segment. The squared-overflow case in contains needs a half-width above 1e154 and was left as is (rewriting the sum changes boundary pixels).",
+   "tests": [
+    "CatalogueCubeMalformedTests.testARegionFarOffThePlaneHasNoSpaxels"
+   ]
+  },
+  {
+   "id": "NR-P1-079",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeWCS.swift",
+   "title": "CubeWCS swallows WAVE-TAB errors into bogus linear wavelengths, ignores PC3_3, and reverses CD3_3/CDELT3 precedence",
+   "status": "fixed",
+   "note": "-TAB and EXTNAME match without case, PV3_1 picks EXTVER, a table that cannot be read gives a CHANNEL axis instead of linear wavelengths, and the step is CD3_3 else CDELT3*PC3_3.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testTheSpectralStepFollowsTheMatrix",
+    "CatalogueCubeMalformedTests.testAMissingTableShowsChannels"
+   ]
+  },
+  {
+   "id": "NR-P1-080",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeWCS.swift",
+   "title": "SpectralWCS.format divides by zero on RESTFRQ == 0, omits AWAV air-wavelength formatting, and fabricates 0.00 nm on invalid WAVN",
+   "status": "fixed",
+   "note": "RESTFRQ <= 0 gives no velocity, AWAV reads as WAVE, an impossible wavenumber has no nm readout.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testARestFrequencyOfZeroGivesNoVelocity"
+   ]
+  },
+  {
+   "id": "NR-P1-081",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeWCS.swift",
+   "title": "CelestialWCS silently miscomputes RA---SIN and all other non-CAR projections using TAN equations",
+   "status": "fixed",
+   "note": "SIN, STG and ZEA are now deprojected with FITSWCSTransform (so common radio cubes keep a position), other projections are invalid, CTYPE1 is case-blind, non-finite galactic values show placeholders. TAN and CAR math unchanged.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testProjectionsAreReadOrRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-082",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/FITSCube.swift",
+   "title": "FITSCube.parseStructure returns uncompressed HDU offsets for compressed CubeDataSources, corrupting CubeModel pixel reads",
+   "status": "fixed",
+   "note": "CubeModel.open refuses a source that is still gzip (header-only peeking in parseStructure is unchanged, QA 76 V2).",
+   "tests": [
+    "CatalogueCubeMalformedTests.testAGzipsBytesAreNotReadAsPixels"
+   ]
+  },
+  {
+   "id": "NR-P1-083",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/RemoteCubeDataSource.swift",
+   "title": "RemoteCubeDataSource lacks init/overflow guards and caches truncated or oversized chunk responses",
+   "status": "fixed",
+   "note": "size, chunkSize, keptChunks clamped; end cannot overflow; a short chunk is not kept and an oversized answer is cut to what was asked.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testARemoteSourceDoesNotKeepAShortAnswer"
+   ]
+  },
+  {
+   "id": "NR-P1-206",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Parser.swift",
+   "title": "Unsound nonisolated(unsafe) shared ISO8601DateFormatter statics race across concurrent CAOM2Parser.parse calls",
+   "status": "fixed",
+   "note": "ISO8601DateFormatter's header promises no thread safety; the two shared ISO formatters are now used only under one lock (same parsing)."
+  },
+  {
+   "id": "NR-P1-207",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeModel.swift",
+   "title": "Actor reentrancy race in CubeModel.plane(_:) duplicates LRU entries and prematurely evicts cached planes",
+   "status": "fixed",
+   "note": "A plane being read is shared by whoever asks for it meanwhile, so it enters the LRU once."
+  },
+  {
+   "id": "NR-P1-208",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/RemoteCubeDataSource.swift",
+   "title": "Actor reentrancy race in RemoteCubeDataSource.chunk(_:) duplicates range requests and corrupts LRU cache",
+   "status": "fixed",
+   "note": "A chunk being fetched is shared by whoever asks meanwhile."
+  },
+  {
+   "id": "NR-P1-226",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeModel.swift",
+   "title": "Streamed cube stats sampling blows past the 320 MB RAM cap (and re-reads planes when nz < 24); buildVolume copies RAM cubes plane-by-plane",
+   "status": "fixed",
+   "note": "Samples min(24,nz) distinct planes and keeps only the pixels the statistics would read (same pixels as before when nz >= 24); RAM cubes are binned from slices of the buffer, not copies."
+  },
+  {
+   "id": "NR-P1-227",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/FITSCube.swift",
+   "title": "FITSCube.parseStructure scans entire non-FITS binary files (up to 4 GB / thousands of HTTP ranges) before failing",
+   "status": "fixed",
+   "note": "HDU 0 must begin with SIMPLE (else notFITS, after one block); a later block that does not begin with XTENSION ends the HDUs.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testHeadersThatGiveNoPossibleDataAreRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-242",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Catalogues/CatalogueMirror.swift",
+   "title": "CatalogueMirror.isUsable uses .contains instead of validating all configured endpoints as HTTPS with a host",
+   "status": "fixed",
+   "note": "isUsable requires at least one address and every one https with a host.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testAMirrorWithAnyPlainAddressIsNotUsable"
+   ]
+  },
+  {
+   "id": "NR-P1-256",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Catalogues/CatalogueMirror.swift",
+   "title": "LiveMirrors.update mutates global RequestService registry while omitting init registration and CDS ASU host",
+   "status": "fixed",
+   "note": "Only LiveMirrors.shared names hosts in the ledger (from init too), and a mirror's separate ASU host is named. A removed mirror's host keeps its name: it is not contacted again."
+  },
+  {
+   "id": "NR-P1-289",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Observation.swift",
+   "title": "split(omittingEmptySubsequences: true) plus fallback emits invalid caom:COLLECTION// or promotes productID to observationID",
+   "status": "fixed",
+   "note": "Empty observation segments give nil in all three forms; a productID no longer stands in for the observation.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testPublisherIDsThatNameNoObservationGiveNone"
+   ]
+  },
+  {
+   "id": "NR-P1-290",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Parser.swift",
+   "title": "Missing or incomplete whitespace/newline trimming in provenance inputs, polarization states, and keyword lists",
+   "status": "fixed",
+   "note": "Inputs, states and keywords trim whitespace and newlines through one trimmedText helper.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testCAOM2ReadsNoNumberFromNaNAndTrimsItsLists"
+   ]
+  },
+  {
+   "id": "NR-P1-291",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Parser.swift",
+   "title": "CAOM2Parser.doubleChild accepts NaN and Infinity from XML xs:double fields",
+   "status": "fixed",
+   "note": "doubleChild drops non-finite values; parseVertex's own check became redundant and is gone.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testCAOM2ReadsNoNumberFromNaNAndTrimsItsLists"
+   ]
+  },
+  {
+   "id": "NR-P1-292",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Catalogues/CatalogueMirror.swift",
+   "title": "Empty or whitespace tap string produces relative /sync URL and breaks ASU fallback",
+   "status": "fixed",
+   "note": "Blank addresses become nil in init and in decoding.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testAMirrorWithAnyPlainAddressIsNotUsable"
+   ]
+  },
+  {
+   "id": "NR-P1-293",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Catalogues/VizierASU.swift",
+   "title": "VizierASU.table masks truncated headers, silently drops unknown columns, and lacks coordinate domain guards",
+   "status": "fixed",
+   "note": "A table without its dash line is unreadable, unknown requested columns are refused by name, non-finite or out-of-range declinations are skipped.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testAVizierAnswerCutShortOrLackingAColumnIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-294",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeDataSource.swift",
+   "title": "Unchecked offset + length addition in LocalFileCubeSource.read can overflow and trap",
+   "status": "fixed",
+   "note": "end = offset + min(length, count - offset).",
+   "tests": [
+    "CatalogueCubeMalformedTests.testALocalSourceReadsToItsEndWhateverTheLength"
+   ]
+  },
+  {
+   "id": "NR-P1-295",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeModel.swift",
+   "title": "CubeModel.open misdiagnoses FITS BINTABLE/TABLE files as 2D images with byte-width×row-count dimensions",
+   "status": "fixed",
+   "note": "The 2-D and flat-cube diagnostics leave table HDUs out."
+  },
+  {
+   "id": "NR-P1-296",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeRegion.swift",
+   "title": "CubeModel.meanSpectrum(in:) uses value == value instead of value.isFinite, letting ±Inf spaxels poison channel means",
+   "status": "fixed",
+   "note": "isFinite in the region mean."
+  },
+  {
+   "id": "NR-P1-297",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/HalfFloat.swift",
+   "title": "floatToHalfBits uses round-half-up instead of documented round-to-nearest-even for subnormals",
+   "status": "fixed",
+   "note": "Subnormals round to nearest even.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testHalfFloatTiesGoToEven"
+   ]
+  },
+  {
+   "id": "NR-P1-345",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeModel.swift",
+   "title": "CubeModel.ingest and buildVolume ignore task cancellation on local cubes",
+   "status": "fixed",
+   "note": "checkCancellation in the ingest, sampling and volume loops.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testACancelledIngestStops"
+   ]
+  },
+  {
+   "id": "NR-P1-356",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Observation.swift",
+   "title": "Duplicated and diverged CAOM2 publisher ID parsing between CAOM2Observation and Verbinal/Models/PublisherID.swift",
+   "status": "needs-lead",
+   "note": "Real: PublisherID (app, batch P2-B04's file) reads .../JWST/mirror?x as collection 'mirror'. Proposal: move PublisherID into VerbinalKit/CAOM2 as public, have it drop a trailing 'mirror' path segment, and build CAOM2Observation.observationURI(fromPublisherID:) on it (keeping its slash and bare forms); run PublisherIDResultsTests, ResearchRecordDetailsTests, CAOM2ParserTests."
+  },
+  {
+   "id": "NR-P1-357",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Catalogues/VizierASU.swift",
+   "title": "Triplicated haversine great-circle separation formula across VizierASU, SkyGeometry, and FITSImageFacts",
+   "status": "fixed",
+   "note": "separationArcsec delegates to SkyGeometry.distance; FITSImageFacts' copy was already removed by another batch."
+  },
+  {
+   "id": "NR-P1-358",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Cube/CubeWCS.swift",
+   "title": "CubeWCS.build duplicates SpectralWCS.fromHeader and SpectralWCS.format duplicates Doppler/speed-of-light constants",
+   "status": "fixed",
+   "note": "CubeWCS.build uses SpectralWCS.fromHeader(table:), the velocity uses Doppler and the CODATA constant, and a missing CDELT1 or CDELT2 is 1 whenever there is no CD matrix.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testTheSpectralStepFollowsTheMatrix"
+   ]
+  },
+  {
+   "id": "NR-P1-427",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Coordinates/Sexagesimal.swift",
+   "title": "Per-call regex compilation/evaluation and CharacterSet allocation in Sexagesimal parsing helpers",
+   "status": "fixed",
+   "note": "Character sets are static; the regex is an equivalent character scan."
+  },
+  {
+   "id": "NR-P1-444",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Parser.swift",
+   "title": "Unused Node.attributes dictionary allocated for every XML element and duplicate child lookups in parsePosition",
+   "status": "fixed",
+   "note": "The private Node/TreeBuilder is replaced by XMLTreeElement (which bounds nesting; it keeps attributes because DataLink reads them); parsePosition looks each child up once. Heavy subtrees are not skipped: not needed for correctness. Old and new parser give identical dumps of the three CAOM2 fixtures.",
+   "tests": [
+    "CatalogueCubeMalformedTests.testCAOM2NestedWithoutEndIsMalformed"
+   ]
+  }
+ ]
+}

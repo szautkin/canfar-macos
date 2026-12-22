@@ -76,7 +76,7 @@ public enum VizierASU {
             URLQueryItem(name: "-c.eq", value: "J2000"),
             URLQueryItem(name: "-c.rs", value: String(cone.radiusDeg * 3600)),
             out,
-            URLQueryItem(name: "-out.max", value: String(cone.maxRec)),
+            URLQueryItem(name: "-out.max", value: String(Swift.max(0, cone.maxRec))),
             URLQueryItem(name: "-sort", value: "_r"),
             URLQueryItem(name: "-oc.form", value: "d"),
         ]
@@ -105,6 +105,9 @@ public enum VizierASU {
             }
             throw Refusal.refused(why)
         }
+        guard cone.raDeg.isFinite, (-90...90).contains(cone.decDeg), cone.radiusDeg.isFinite, cone.radiusDeg >= 0 else {
+            throw Refusal.refused("the cone's centre or radius is out of range")
+        }
         // The first table: its names, then its units, then dashes, then rows.
         let body = lines.drop { $0.hasPrefix("#") || $0.trimmingCharacters(in: .whitespaces).isEmpty }
         guard let headerLine = body.first else {
@@ -116,6 +119,9 @@ public enum VizierASU {
             return (headers: (cone.chosen ?? []) + ["sep_arcsec"], rows: [])
         }
         let names = headerLine.components(separatedBy: "\t").map { $0.trimmingCharacters(in: .whitespaces) }
+        // Units, then dashes, stand between the names and the rows.
+        let dashes = body.dropFirst(2).first?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard dashes.hasPrefix("-") else { throw Refusal.unreadable("the answer's table is cut short") }
         var rows: [[String]] = []
         for line in body.dropFirst(3) {
             if line.trimmingCharacters(in: .whitespaces).isEmpty || line.hasPrefix("#") { break }
@@ -123,6 +129,10 @@ public enum VizierASU {
         }
         guard let raIndex = names.firstIndex(of: cone.raColumn), let decIndex = names.firstIndex(of: cone.decColumn) else {
             throw Refusal.refused("\(cone.catalogue) has no \(cone.raColumn) or \(cone.decColumn) column: pass raColumn and decColumn, or it holds no positions")
+        }
+        let unknown = (cone.chosen ?? []).filter { !names.contains($0) }
+        guard unknown.isEmpty else {
+            throw Refusal.refused("\(cone.catalogue) has no column \(unknown.joined(separator: ", "))")
         }
         let keep: [Int] = cone.chosen.map { chosen in chosen.compactMap { names.firstIndex(of: $0) } }
             ?? names.indices.filter { !names[$0].hasPrefix("_") }
@@ -134,7 +144,7 @@ public enum VizierASU {
             measured.append((keep.map { row[$0] }, sep))
         }
         measured.sort { $0.sep < $1.sep }
-        let kept = measured.prefix(cone.maxRec).map { $0.row + [format($0.sep)] }
+        let kept = measured.prefix(Swift.max(0, cone.maxRec)).map { $0.row + [format($0.sep)] }
         return (headers: keep.map { names[$0] } + ["sep_arcsec"], rows: Array(kept))
     }
 
@@ -142,17 +152,16 @@ public enum VizierASU {
     /// (hours for right ascension).
     static func degrees(_ text: String, hours: Bool) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if let value = Double(trimmed) { return value }
+        if let value = Double(trimmed) {
+            return value.isFinite && (hours || (-90...90).contains(value)) ? value : nil
+        }
         return hours ? Sexagesimal.rightAscension(trimmed) : Sexagesimal.declination(trimmed)
     }
 
     /// Great-circle separation in arcseconds, by the haversine formula, as
     /// ADQL's `DISTANCE` gives it.
     public static func separationArcsec(_ ra1: Double, _ dec1: Double, _ ra2: Double, _ dec2: Double) -> Double {
-        let r = Double.pi / 180
-        let dLat = (dec2 - dec1) * r, dLon = (ra2 - ra1) * r
-        let a = sin(dLat / 2) * sin(dLat / 2) + cos(dec1 * r) * cos(dec2 * r) * sin(dLon / 2) * sin(dLon / 2)
-        return 2 * asin(min(1, sqrt(a))) / r * 3600
+        SkyGeometry.distance(SkyPoint(ra: ra1, dec: dec1), SkyPoint(ra: ra2, dec: dec2)) * 3600
     }
 
     static func format(_ arcsec: Double) -> String { String(format: "%.4f", arcsec) }

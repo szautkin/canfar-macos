@@ -36,27 +36,14 @@ public func withToolTimeout<T: Sendable>(
     decisions: DecisionLog = .shared,
     _ work: @escaping @Sendable () async throws -> T
 ) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask {
-            try await work()
-        }
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            // What was still in flight, said and recorded (plan 23 A).
-            let detail = decisions.deadlineReached(label, after: seconds)
-            throw ToolFailureReason.backendError(
+    try await withStructuredTimeout(
+        seconds: seconds, label: label, decisions: decisions,
+        // What was still in flight, said and recorded (plan 23 A).
+        deadline: { detail in
+            ToolFailureReason.backendError(
                 "\(label) exceeded \(Int(seconds))s deadline — \(detail.isEmpty ? "the upstream service may still be processing" : detail). Retry after a short pause if you need the data; the cluster state is unaffected."
             )
-        }
-        defer { group.cancelAll() }
-        // First child to finish wins. If it's the timeout task, the
-        // throw propagates out of `next()` immediately and the
-        // `defer` cancels the in-flight `work`. If it's the work
-        // task, we get the success value; `defer` cancels the
-        // already-finished sleep harmlessly.
-        guard let result = try await group.next() else {
-            throw ToolFailureReason.backendError("\(label) task group produced no result")
-        }
-        return result
-    }
+        },
+        noResult: ToolFailureReason.backendError("\(label) task group produced no result"),
+        work)
 }

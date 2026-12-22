@@ -51,6 +51,7 @@ public actor NetworkClient {
         self.session = session
         self.trustedAuthHostSuffixes = trustedAuthHostSuffixes
         self.ledger = ledger
+        RequestService.addDeploymentHosts(trustedAuthHostSuffixes)
     }
 
     public func setUnauthorizedHandler(_ handler: UnauthorizedHandler?) {
@@ -85,6 +86,7 @@ public actor NetworkClient {
     /// requests.
     public func setTrustedAuthHostSuffixes(_ hosts: [String]) {
         self.trustedAuthHostSuffixes = hosts
+        RequestService.addDeploymentHosts(hosts)
     }
 
     /// Atomically set the token and host allow-list together. Because both
@@ -96,6 +98,7 @@ public actor NetworkClient {
     public func configure(token: String?, trustedAuthHostSuffixes hosts: [String]) {
         self.token = token
         self.trustedAuthHostSuffixes = hosts
+        RequestService.addDeploymentHosts(hosts)
     }
 
     // MARK: - HTTP Methods
@@ -132,88 +135,13 @@ public actor NetworkClient {
     public func getText(_ urlString: String, additionalHeaders: [String: String]? = nil,
                         timeout: TimeInterval = RequestTimeout.standard, allowAuthRetry: Bool = true) async throws -> String {
         let (data, _) = try await get(urlString, additionalHeaders: additionalHeaders, timeout: timeout, allowAuthRetry: allowAuthRetry)
-        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // A stray byte in a job's log is one replacement character, not an empty log.
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public func getJSON<T: Decodable>(_ urlString: String, type: T.Type) async throws -> T {
         let (data, _) = try await get(urlString, accept: "application/json")
         return try Self.jsonDecoder.decode(T.self, from: data)
-    }
-
-    public func post(
-        _ urlString: String,
-        formData: [String: String],
-        headers: [String: String]? = nil,
-        timeout: TimeInterval = RequestTimeout.standard,
-        allowAuthRetry: Bool = true
-    ) async throws -> (Data, HTTPURLResponse) {
-        try await post(
-            urlString,
-            formPairs: formData.map { ($0.key, $0.value) },
-            headers: headers,
-            timeout: timeout,
-            allowAuthRetry: allowAuthRetry
-        )
-    }
-
-    /// POST with ordered `(key, value)` pairs — duplicate keys allowed.
-    /// Skaha headless launches require multi-value form fields (e.g.
-    /// `env=KEY1=VAL1` repeated per environment variable, matching the
-    /// canonical Python `canfar` client). The dictionary variant above
-    /// can't express that; this one is the single source of truth and
-    /// the dictionary form delegates to it.
-    public func post(
-        _ urlString: String,
-        formPairs: [(String, String)],
-        headers: [String: String]? = nil,
-        timeout: TimeInterval = RequestTimeout.standard,
-        allowAuthRetry: Bool = true
-    ) async throws -> (Data, HTTPURLResponse) {
-        var request = try makeRequest(urlString, method: "POST", timeout: timeout)
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-
-        let body = formPairs
-            .map { key, value in
-                "\(Self.formEncode(key))=\(Self.formEncode(value))"
-            }
-            .joined(separator: "&")
-        request.httpBody = body.data(using: .utf8)
-
-        if let headers {
-            for (key, value) in headers {
-                request.setValue(value, forHTTPHeaderField: key)
-            }
-        }
-
-        return try await execute(request, allowAuthRetry: allowAuthRetry)
-    }
-
-    /// Stricter than `.urlQueryAllowed`: also encodes `&`, `=`, `+`, `?`
-    /// so they survive transit through a form-encoded body. Without this
-    /// an env value like `FOO=bar&baz` would get parsed by the server as
-    /// two separate fields.
-    private static let formAllowed: CharacterSet = {
-        var set = CharacterSet.urlQueryAllowed
-        set.subtract(CharacterSet(charactersIn: "&=+?"))
-        return set
-    }()
-
-    private static func formEncode(_ s: String) -> String {
-        s.addingPercentEncoding(withAllowedCharacters: formAllowed) ?? s
-    }
-
-    /// POST with a raw body (e.g. VOSpace setNode XML documents — the
-    /// UpdateNodeAction is a POST, unlike CreateNodeAction's PUT).
-    public func post(
-        _ urlString: String,
-        body: Data,
-        contentType: String,
-        timeout: TimeInterval = RequestTimeout.standard
-    ) async throws -> (Data, HTTPURLResponse) {
-        var request = try makeRequest(urlString, method: "POST", timeout: timeout)
-        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        return try await execute(request)
     }
 
     public func delete(_ urlString: String) async throws -> HTTPURLResponse {
@@ -290,7 +218,7 @@ public actor NetworkClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await ledger.send(request) { request in
+            (data, response) = try await sendReportingTrouble(request) { request in
                 if let delegate {
                     return try await session.upload(for: request, fromFile: fileURL, delegate: delegate)
                 }
@@ -337,7 +265,7 @@ public actor NetworkClient {
         let location: URL
         let response: URLResponse
         do {
-            (location, response) = try await ledger.send(request) { request in
+            (location, response) = try await sendReportingTrouble(request) { request in
                 if let onProgress {
                     if expectedTotal > 0 { onProgress(0, expectedTotal) }
                     return try await downloadWithProgressDelegate(
@@ -352,34 +280,42 @@ public actor NetworkClient {
             throw mapTransferCancellation(error)
         }
 
-        guard let http = response as? HTTPURLResponse else {
-            throw NetworkError.invalidResponse
+        do {
+            guard let http = response as? HTTPURLResponse else {
+                throw NetworkError.invalidResponse
+            }
+            if http.statusCode == 401 {
+                throw NetworkError.unauthorized
+            }
+            if http.statusCode >= 400 {
+                throw NetworkError.httpError(http.statusCode, Self.errorText(atFile: location))
+            }
+            return (location, http)
+        } catch {
+            // The file of a refused download is nobody's.
+            try? FileManager.default.removeItem(at: location)
+            throw error
         }
-        if http.statusCode == 401 {
-            throw NetworkError.unauthorized
-        }
-        if http.statusCode >= 400 {
-            let body = (try? String(contentsOf: location, encoding: .utf8)).map { String($0.prefix(500)) } ?? ""
-            throw NetworkError.httpError(http.statusCode, body)
-        }
-        return (location, http)
     }
 
     /// Classic download-task session — required for live `didWriteData`.
-    /// Copies `protocolClasses` from the client's session so unit tests'
-    /// `MockURLProtocol` still intercepts.
+    /// Configured as the client's session is, so a download goes the same way
+    /// with a progress bar as without (and unit tests' `MockURLProtocol`
+    /// still intercepts).
     private func downloadWithProgressDelegate(
         _ request: URLRequest,
         expectedTotal: Int64,
         onProgress: @escaping TransferProgressHandler
     ) async throws -> (URL, URLResponse) {
-        let protocolClasses = session.configuration.protocolClasses
-        let timeout = request.timeoutInterval
+        let configuration = session.configuration   // a copy
+        // A stall ends the download; its length does not. Capping the
+        // whole transfer at the stall timeout failed any download that
+        // took over five minutes, however steadily it arrived.
+        configuration.timeoutIntervalForRequest = request.timeoutInterval
         let controller = ProgressDownloadController(
             fallbackTotal: expectedTotal,
             onProgress: onProgress,
-            protocolClasses: protocolClasses,
-            timeout: timeout
+            configuration: configuration
         )
         return try await withTaskCancellationHandler {
             try await controller.start(request)
@@ -404,13 +340,45 @@ public actor NetworkClient {
             throw NetworkError.unauthorized
         }
         if httpResponse.statusCode >= 400 {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            throw NetworkError.httpError(httpResponse.statusCode, body)
+            throw NetworkError.httpError(httpResponse.statusCode, Self.errorText(data))
         }
         return (data, httpResponse)
     }
 
+    /// The bytes of a refusal's body that its error keeps: a service can
+    /// answer with a whole web page.
+    private static let errorBytes = 2048
+
+    private static func errorText(_ data: Data) -> String {
+        String(decoding: data.prefix(errorBytes), as: UTF8.self)
+    }
+
+    private static func errorText(atFile url: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+        return errorText((try? handle.read(upToCount: errorBytes)) ?? Data())
+    }
+
     // MARK: - Private
+
+    /// Sends through the ledger, and tells the host when the service is not
+    /// there (plan 53 C3): requests, uploads and downloads alike.
+    private func sendReportingTrouble<T>(
+        _ request: URLRequest,
+        _ send: (URLRequest) async throws -> (T, URLResponse)
+    ) async throws -> (T, URLResponse) {
+        let result: (T, URLResponse)
+        do {
+            result = try await ledger.send(request, send)
+        } catch {
+            if Self.isServiceTrouble(error) { reportTrouble(at: request.url) }
+            throw error
+        }
+        if let http = result.1 as? HTTPURLResponse, Self.isServiceTrouble(status: http.statusCode) {
+            reportTrouble(at: request.url)
+        }
+        return result
+    }
 
     func makeRequest(_ urlString: String, method: String, timeout: TimeInterval = RequestTimeout.standard) throws -> URLRequest {
         guard let url = URL(string: urlString) else {
@@ -420,40 +388,34 @@ public actor NetworkClient {
         request.httpMethod = method
         request.timeoutInterval = timeout
 
-        // Attach the bearer token *only* to hosts in the trusted allow-list.
+        // Attach the bearer token *only* to hosts in the trusted allow-list,
+        // and only over https.
         // DataLink/VOSpace responses can redirect to partner archives whose
         // hostnames we didn't pre-approve; sending CADC credentials there
         // would leak the user's token cross-origin.
-        if let token, !token.isEmpty, isTrustedAuthHost(url.host) {
+        if let token, !token.isEmpty, mayCarryToken(url) {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
         return request
     }
 
-    private func execute(_ request: URLRequest, allowAuthRetry: Bool = true) async throws -> (Data, HTTPURLResponse) {
+    func execute(_ request: URLRequest, allowAuthRetry: Bool = true) async throws -> (Data, HTTPURLResponse) {
         try await execute(request, attempt: allowAuthRetry ? .first : nil)
     }
 
     private func execute(_ request: URLRequest, attempt: UnauthorizedAttempt?) async throws -> (Data, HTTPURLResponse) {
         let session = session
-        let data: Data, response: URLResponse
-        do {
-            (data, response) = try await ledger.send(request) { try await session.data(for: $0) }
-        } catch {
-            if Self.isServiceTrouble(error) { reportTrouble(at: request.url) }
-            throw error
-        }
+        let (data, response) = try await sendReportingTrouble(request) { try await session.data(for: $0) }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw NetworkError.invalidResponse
         }
-        if Self.isServiceTrouble(status: httpResponse.statusCode) { reportTrouble(at: request.url) }
         if httpResponse.statusCode == 401 {
             // Give the auth-lifecycle host a chance to refresh the token
             // (or surface a re-login UI) before we propagate the failure:
             // a first 401, and a second after its retry (plan 34 A). The
             // handler returns true if a retry is worth attempting.
-            if let attempt, let handler = onUnauthorized, await handler(attempt) {
+            if let attempt, let handler = signInHandler(for: request.url), await handler(attempt) {
                 return try await execute(restamped(request), attempt: Self.next(after: attempt))
             }
             throw NetworkError.unauthorized
@@ -464,59 +426,13 @@ public actor NetworkClient {
         // it is CANFAR's trouble (plan 52 E4).
         if NetworkError.isAnonymousRefusal(httpResponse.statusCode, data), attempt == .first,
            request.value(forHTTPHeaderField: "Authorization") != nil,
-           let handler = onUnauthorized, await handler(.first) {
+           let handler = signInHandler(for: request.url), await handler(.first) {
             return try await execute(restamped(request), attempt: nil)
         }
         if httpResponse.statusCode >= 400 {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            throw NetworkError.httpError(httpResponse.statusCode, body)
+            throw NetworkError.httpError(httpResponse.statusCode, Self.errorText(data))
         }
         return (data, httpResponse)
-    }
-}
-
-/// Per-request delegate for async `upload(for:fromFile:delegate:)`.
-/// Upload still delivers `didSendBodyData` on many OS versions; KVO on
-/// `task.progress` covers the cases where it does not.
-private final class TransferProgressTaskDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let fallbackTotal: Int64
-    private let onProgress: NetworkClient.TransferProgressHandler
-    private var progressObservation: NSKeyValueObservation?
-
-    init(fallbackTotal: Int64, onProgress: @escaping NetworkClient.TransferProgressHandler) {
-        self.fallbackTotal = fallbackTotal
-        self.onProgress = onProgress
-    }
-
-    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-        progressObservation = task.progress.observe(
-            \.completedUnitCount,
-            options: [.new]
-        ) { [weak self] progress, _ in
-            guard let self else { return }
-            let completed = progress.completedUnitCount
-            let progressTotal = progress.totalUnitCount
-            let expected =
-                (progressTotal > 0 && progressTotal < Int64.max / 4)
-                ? progressTotal
-                : self.fallbackTotal
-            self.report(transferred: completed, expected: expected)
-        }
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        didSendBodyData bytesSent: Int64,
-        totalBytesSent: Int64,
-        totalBytesExpectedToSend: Int64
-    ) {
-        report(transferred: totalBytesSent, expected: totalBytesExpectedToSend)
-    }
-
-    private func report(transferred: Int64, expected: Int64) {
-        let total = expected > 0 ? expected : fallbackTotal
-        onProgress(transferred, total > 0 ? max(total, transferred) : 0)
     }
 }
 
@@ -525,8 +441,7 @@ private final class TransferProgressTaskDelegate: NSObject, URLSessionTaskDelega
 private final class ProgressDownloadController: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let fallbackTotal: Int64
     private let onProgress: NetworkClient.TransferProgressHandler
-    private let protocolClasses: [AnyClass]?
-    private let timeout: TimeInterval
+    private let configuration: URLSessionConfiguration
 
     private let lock = NSLock()
     private var session: URLSession?
@@ -534,52 +449,51 @@ private final class ProgressDownloadController: NSObject, URLSessionDownloadDele
     private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
     private var movedURL: URL?
     private var finished = false
+    private var cancelled = false
 
     init(
         fallbackTotal: Int64,
         onProgress: @escaping NetworkClient.TransferProgressHandler,
-        protocolClasses: [AnyClass]?,
-        timeout: TimeInterval
+        configuration: URLSessionConfiguration
     ) {
         self.fallbackTotal = fallbackTotal
         self.onProgress = onProgress
-        self.protocolClasses = protocolClasses
-        self.timeout = timeout
+        self.configuration = configuration
     }
 
     func start(_ request: URLRequest) async throws -> (URL, URLResponse) {
         try await withCheckedThrowingContinuation { continuation in
-            self.lock.lock()
-            self.continuation = continuation
-            self.lock.unlock()
-
-            let config = URLSessionConfiguration.ephemeral
-            config.protocolClasses = protocolClasses
-            // A stall ends the download; its length does not. Capping the
-            // whole transfer at the stall timeout failed any download that
-            // took over five minutes, however steadily it arrived.
-            config.timeoutIntervalForRequest = timeout
             // `delegateQueue: nil` → URLSession creates a serial queue; callbacks
             // are not on MainActor (UI hop happens in StorageBrowserModel).
-            let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
             let task = session.downloadTask(with: request)
 
+            // A cancel either comes first and is seen here, or finds both stored.
             self.lock.lock()
-            self.session = session
-            self.task = task
+            let alreadyCancelled = self.cancelled
+            if !alreadyCancelled {
+                self.continuation = continuation
+                self.session = session
+                self.task = task
+            }
             self.lock.unlock()
 
+            guard !alreadyCancelled else {
+                session.invalidateAndCancel()
+                continuation.resume(throwing: CancellationError())
+                return
+            }
             task.resume()
         }
     }
 
     func cancel() {
         lock.lock()
+        cancelled = true
         let task = self.task
-        let session = self.session
         lock.unlock()
         task?.cancel()
-        session?.invalidateAndCancel()
+        finish(.failure(CancellationError()))
     }
 
     func urlSession(
@@ -610,8 +524,10 @@ private final class ProgressDownloadController: NSObject, URLSessionDownloadDele
             }
             try FileManager.default.moveItem(at: location, to: dest)
             lock.lock()
-            movedURL = dest
+            let late = finished
+            if !late { movedURL = dest }
             lock.unlock()
+            if late { try FileManager.default.removeItem(at: dest) }
         } catch {
             finish(.failure(error))
         }
@@ -652,6 +568,7 @@ private final class ProgressDownloadController: NSObject, URLSessionDownloadDele
         let session = self.session
         self.session = nil
         self.task = nil
+        let moved = movedURL
         lock.unlock()
 
         session?.finishTasksAndInvalidate()
@@ -659,6 +576,7 @@ private final class ProgressDownloadController: NSObject, URLSessionDownloadDele
         case .success(let value):
             cont?.resume(returning: value)
         case .failure(let error):
+            if let moved { try? FileManager.default.removeItem(at: moved) }
             cont?.resume(throwing: error)
         }
     }

@@ -50,12 +50,18 @@ public struct FITSWCSTransform: Sendable {
         self.ctype2 = ctype2
         self.isApproximate = isApproximate
         self.sip = sip
+        self.projection = Self.projection(ctype1, ctype2)
     }
 
     /// Valid when the CD matrix is invertible. A 90° `CROTA2` / PC rotation
     /// zeros the diagonal while remaining a perfectly good WCS; a half-zero
     /// scale (CDELT1=0, CDELT2≠0) has det = 0 and is rejected.
-    public var isValid: Bool { abs(simd_determinant(cd)) > 1e-30 }
+    public var isValid: Bool { Self.isInvertible(cd) }
+
+    private static func isInvertible(_ cd: simd_double2x2) -> Bool {
+        let det = simd_determinant(cd)
+        return det.isFinite && abs(det) > 1e-30
+    }
 
     /// North angle in degrees (rotation from celestial North).
     /// North angle in degrees. CD matrix is column-major:
@@ -72,8 +78,9 @@ public struct FITSWCSTransform: Sendable {
 
     /// Pixel scale in arcseconds per pixel (geometric mean).
     public var pixelScaleArcsec: Double {
-        let sx = sqrt(cd[0][0] * cd[0][0] + cd[1][0] * cd[1][0])
-        let sy = sqrt(cd[0][1] * cd[0][1] + cd[1][1] * cd[1][1])
+        // A pixel step along x or y is a column of CD.
+        let sx = sqrt(cd[0][0] * cd[0][0] + cd[0][1] * cd[0][1])
+        let sy = sqrt(cd[1][0] * cd[1][0] + cd[1][1] * cd[1][1])
         return sqrt(sx * sy) * 3600.0
     }
 
@@ -91,9 +98,11 @@ public struct FITSWCSTransform: Sendable {
 
     /// Resolved projection. Both axes must agree on the projection code,
     /// otherwise we fall back to linear.
-    public var projection: Projection {
-        let p1 = Self.projectionCode(from: ctype1)
-        let p2 = Self.projectionCode(from: ctype2)
+    public let projection: Projection
+
+    private static func projection(_ ctype1: String, _ ctype2: String) -> Projection {
+        let p1 = projectionCode(from: ctype1)
+        let p2 = projectionCode(from: ctype2)
         guard p1 == p2 else { return .linear }
         switch p1 {
         case "TAN": return .tan
@@ -114,7 +123,7 @@ public struct FITSWCSTransform: Sendable {
         // so skip it and return the real projection code before it. (Without
         // this, a SIP-tagged header resolves to "SIP" → the linear fallback,
         // discarding the spherical projection entirely.)
-        let parts = ctype.split(separator: "-", omittingEmptySubsequences: true)
+        let parts = ctype.uppercased().split(separator: "-", omittingEmptySubsequences: true)
         guard let last = parts.last else { return "" }
         if last == "SIP", parts.count >= 2 {
             return String(parts[parts.count - 2])
@@ -148,8 +157,7 @@ public struct FITSWCSTransform: Sendable {
 
     /// World (RA, Dec) in degrees → Pixel (0-based). Returns nil if singular.
     public func worldToPixel(ra: Double, dec: Double) -> (x: Double, y: Double)? {
-        let det = simd_determinant(cd)
-        guard abs(det) > 1e-30 else { return nil }
+        guard isValid else { return nil }
 
         let inter: simd_double2
         if let plane = Self.project(ra: ra, dec: dec,
@@ -163,7 +171,11 @@ public struct FITSWCSTransform: Sendable {
         }
 
         let linear = cdInv * inter
-        let offset = sip?.distortedOffsets(U: linear.x, V: linear.y) ?? (u: linear.x, v: linear.y)
+        var offset = (u: linear.x, v: linear.y)
+        if let sip {
+            guard let distorted = sip.distortedOffsets(U: linear.x, V: linear.y) else { return nil }
+            offset = distorted
+        }
         return (x: crpix1 + offset.u, y: crpix2 + offset.v)
     }
 
@@ -213,7 +225,9 @@ public struct FITSWCSTransform: Sendable {
             xi = xNum / cosPsi * (180.0 / .pi)
             eta = yNum / cosPsi * (180.0 / .pi)
         case .sin:
-            // SIN is well-defined throughout the forward hemisphere.
+            // Forward hemisphere only: the far one would land on the near
+            // one's pixels. The slack is rounding at the limb itself.
+            guard cosPsi >= -1e-12 else { return nil }
             xi = xNum * (180.0 / .pi)
             eta = yNum * (180.0 / .pi)
         case .stg:
@@ -254,7 +268,9 @@ public struct FITSWCSTransform: Sendable {
 
         // At the reference pixel, all projections collapse to the centre.
         if rho < 1e-12 {
-            return (ra: crval1, dec: crval2)
+            var ra = crval1.truncatingRemainder(dividingBy: 360.0)
+            if ra < 0 { ra += 360.0 }
+            return (ra: ra, dec: crval2)
         }
 
         let cosPsi: Double
@@ -359,7 +375,7 @@ public struct FITSWCSTransform: Sendable {
         let cd = linearCDMatrix(from: header)
 
         // Non-invertible (missing scale, half-zero CDELT, …) — try legacy RA/DEC.
-        guard abs(simd_determinant(cd)) > 1e-30 else {
+        guard isInvertible(cd) else {
             return fromLegacyHeader(header)
         }
 

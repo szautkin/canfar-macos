@@ -37,7 +37,8 @@ public final class ToolInputsWatch {
     private func arm() {
         withObservationTracking { read() } onChange: { [weak self] in
             // Called as a value is about to change: it is changed by the time this runs.
-            Task { @MainActor in self?.fired() }
+            // Detached: the telling is the app's, not of whoever changed the value.
+            Task.detached { @MainActor in self?.fired() }
         }
     }
 
@@ -49,6 +50,8 @@ public final class ToolInputsWatch {
         pending = Task { [weak self] in
             try? await Task.sleep(for: settle)
             guard !Task.isCancelled, let self, self.watching else { return }
+            // Past settling: the next change starts its own wait and leaves this telling whole.
+            self.pending = nil
             await self.changed()
         }
     }

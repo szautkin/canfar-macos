@@ -1,0 +1,350 @@
+{
+ "batch": "P1-B03",
+ "findings": [
+  {
+   "id": "NR-P1-005",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AIToolRouter.swift",
+   "title": "Background auto-apply after stillApplying never withdraws failed/refused proposals and races with answerWait",
+   "status": "fixed",
+   "note": "A failure or refusal after the inline wait left the proposal in Pending and unaudited: applyAtOnce now withdraws and audits wherever the apply ends. The inline wait is what is left of answerWait (so the job id is not lost); a call already answered follows the apply to its end, so the activity-bar task ends with its outcome. The claim that the orphaned apply is unbounded: appliers bound themselves (withApplierTimeout).",
+   "tests": [
+    "BackgroundApplyTests.testALongApplyThatFailsOrIsRefusedIsWithdrawnAndAudited",
+    "BackgroundApplyTests.testSlowPlanningStillAnswersWithTheJobID",
+    "BackgroundApplyTests.testACallAnsweredWhilePlanningEndsWithItsApplysOutcome"
+   ]
+  },
+  {
+   "id": "NR-P1-037",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AIToolRouter.swift",
+   "title": "LateAnswers lookup/join bypasses agentSafe gate, audit logging, and alias canonicalization",
+   "status": "fixed",
+   "note": "Unknown-tool, agentSafe, why and schema gates (admit) now run before LateAnswers; the key uses canonical arguments and the caller (origin + session); kept, joined and still-working repeats are audited. No in-app .user dispatch exists today, so the bypass was latent.",
+   "tests": [
+    "AgentDispatchTests.testAToolNotForAssistantsGivesThemNoKeptAnswer",
+    "AgentDispatchTests.testAKeptAnswerIsFoundByEitherSpellingAndAudited",
+    "AgentDispatchTests.testOneSessionsLateAnswerIsNotAnothers"
+   ]
+  },
+  {
+   "id": "NR-P1-059",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AIToolRouter.swift",
+   "title": "dispatchDeadline audit logging is unreachable in production when answerWait < dispatchCeiling",
+   "status": "fixed",
+   "note": "dispatchDeadline was checked at the answer wait, before it could be set: now audited inside the ceiling's onDeadline; the answer wait is audited as failed(answerDeadline).",
+   "tests": [
+    "AgentDispatchTests.testTheCeilingIsAuditedAfterTheAnswerWait"
+   ]
+  },
+  {
+   "id": "NR-P1-060",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ApplierTimeout.swift",
+   "title": "withApplierTimeout hangs on non-cancellable deadlocks despite contract and traps on negative/non-finite seconds",
+   "status": "by-design",
+   "note": "The task group waits for work that ignores cancellation, and must: a non-joining deadline would report an apply failed while it still runs, and a retry would apply it twice (O2 G3). The call itself is bounded by the router's hard deadline. Said in the doc comment. The UInt64/Int trap is unreachable: every caller passes a positive constant."
+  },
+  {
+   "id": "NR-P1-061",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ApplyJobRegistry.swift",
+   "title": "ApplyJobRegistry.start blindly evicts still-running background jobs after 60 fast writes",
+   "status": "fixed",
+   "note": "Eviction skips running jobs. testTheRegistryKeepsABoundedHistory only passed by evicting running jobs, so it now finishes each job before expecting the oldest gone.",
+   "tests": [
+    "BackgroundApplyTests.testARunningJobIsNeverDropped"
+   ]
+  },
+  {
+   "id": "NR-P1-062",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/CallTiming.swift",
+   "title": "CallTiming.duration and Int(timeout) fatally crash on NaN/Infinity and mishandle negative/boundary durations",
+   "status": "fixed",
+   "note": "duration clamps negative/non-finite, reads 9.96 as '10 s' and 3600 as '1 h'. Int(timeout) and the encoder's '{}' fallback are unreachable (timeouts and seconds are finite).",
+   "tests": [
+    "CallTimingTests.testDurationsAreSaidPlainly"
+   ]
+  },
+  {
+   "id": "NR-P1-063",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/CallTiming.swift",
+   "title": "CallTiming.judge hides concurrent same-service failures behind faster sibling requests and mislabels cancelled requests as waiting",
+   "status": "fixed",
+   "note": "A later request supersedes an earlier one only if it started after that one ended, so a concurrent failure is still told; a cancelled request is no longer 'still being asked'; 'N services' counts services.",
+   "tests": [
+    "CallTimingTests.testAFailureBesideAnAnswerIsStillTold",
+    "CallTimingTests.testACancelledRequestIsNotStillBeingAsked"
+   ]
+  },
+  {
+   "id": "NR-P1-197",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AIToolRouter.swift",
+   "title": "AIToolRouter is an actor with zero mutable state, unnecessarily serializing concurrent dispatches and manifest reads",
+   "status": "fixed",
+   "note": "dispatch, dispatchTraced and the whole dispatch path are nonisolated (all state is immutable or locked). The type stays an actor so callers' `await` need no change; PublishedManifest now hops once per tool for the verb class.",
+   "tests": [
+    "AgentsTests",
+    "ServerLivenessTests"
+   ]
+  },
+  {
+   "id": "NR-P1-215",
+   "severity": "S2",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AutoApplyPolicy.swift",
+   "title": "Legacy AutoApplyPolicy contradicts live ChangeKind policy and ignores appliedAtOnce for destructive tools",
+   "status": "partial",
+   "note": "rule(for:appliedAtOnce:) no longer says 'waits' for something applied. The verb-class methods stay: toolSentence is PublishedManifest's fallback (get_current_view.autoApplyEnabled still exists) and rule/appliesAtOnce serve AutoApplyHook(shouldAutoApply:) and existing tests.",
+   "tests": [
+    "DecisionLogTests",
+    "AgentsTests"
+   ]
+  },
+  {
+   "id": "NR-P1-224",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AuditSink.swift",
+   "title": "CapturingAuditSink grows unboundedly in production and copies full history on every snapshot",
+   "status": "fixed",
+   "note": "CapturingAuditSink takes an optional capacity; AgentsService passes 1000.",
+   "tests": [
+    "AgentDispatchTests.testABoundedSinkKeepsTheLatest"
+   ]
+  },
+  {
+   "id": "NR-P1-238",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AuditEntry.swift",
+   "title": "Audit log injection and field spoofing via unsanitized toolName in AuditEntry.line()",
+   "status": "fixed",
+   "note": "toolName is cut to 128 at init; line() turns whitespace, '=' and control characters in it to '_'.",
+   "tests": [
+    "AgentDispatchTests.testAClientsToolNameAddsNoLineAndNoField"
+   ]
+  },
+  {
+   "id": "NR-P1-252",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AgentActivityEntry.swift",
+   "title": "Overlapping autoApplied/appliedBy fields and two-step post-hoc patching in AgentActivityEntry",
+   "status": "fixed",
+   "note": "applied(proposal:kind:) takes appliedBy from Cause.current when it is applying that proposal, so the entry is right when appended (no caller changes); init derives autoApplied from appliedBy; applied(by:) sets .applied; doc lists expired.",
+   "tests": [
+    "AgentDispatchTests.testAnEntryMadeDuringAnApplySaysWhoApplied"
+   ]
+  },
+  {
+   "id": "NR-P1-253",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AgentAttribution.swift",
+   "title": "AgentAttribution.forLiveTool fabricates a phantom proposal UUID and drops client OperationOrigin",
+   "status": "partial",
+   "note": "The phantom random id is gone: a live op now carries AgentAttribution.noProposal (all zeros). NOT made optional: older versions could not decode a saved row without it. Left: hide the 'From proposal' row in AgentAttributionBadge.swift:64 when it is noProposal, and pass the OperationOrigin into forLiveTool from AppState+SearchFormTools.swift / AppState+SearchQueryTools.swift (app files outside the batch).",
+   "tests": [
+    "AgentDispatchTests.testALiveOpNamesNoProposal"
+   ]
+  },
+  {
+   "id": "NR-P1-271",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AITool.swift",
+   "title": "ToolFailureReason.sessionEnded interpolates `why` unclipped, violating wire-bounding contract",
+   "status": "fixed",
+   "note": "sessionEnded's why went to the wire unclipped; now clipped at wordsMax like the other app-worded reasons.",
+   "tests": [
+    "ToolFailureReasonTests.testDescriptionTruncatesOverlongInput"
+   ]
+  },
+  {
+   "id": "NR-P1-272",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ApplyJobRegistry.swift",
+   "title": "ApplyJobRegistry leaves retried job IDs stale in eviction order and lacks state-transition guards",
+   "status": "fixed",
+   "note": "A retried id moves to the back; succeed clears message, fail/refuse clear result. No status==running guard: start() resets a retried job, and a guard would let an 'already being applied' failure hide the real outcome.",
+   "tests": [
+    "BackgroundApplyTests.testAJobTriedAgainIsTheNewest"
+   ]
+  },
+  {
+   "id": "NR-P1-273",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ArgumentProblem.swift",
+   "title": "ArgumentProblem.dataCorrupted misreports custom top-level errors as non-JSON and overflows as fractions",
+   "status": "fixed",
+   "note": "A whole-number overflow now says out of range, not 'takes no fraction'; a top-level dataCorrupted with no parser error under it says its own words.",
+   "tests": [
+    "ToolInputSchemaTests.testEachDecodingFailureIsSaidWithoutTheCodesInside"
+   ]
+  },
+  {
+   "id": "NR-P1-274",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ArgumentProblem.swift",
+   "title": "ArgumentProblem.kind misclassifies Set, Optional collections, and custom types via substring matching",
+   "status": "fixed",
+   "note": "Types are matched by the type itself (BinaryInteger, BinaryFloatingPoint, Decimal, Bool, String), Optional unwrapped, Set a list; no substring matching.",
+   "tests": [
+    "ToolInputSchemaTests.testEachDecodingFailureIsSaidWithoutTheCodesInside"
+   ]
+  },
+  {
+   "id": "NR-P1-275",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AutoApplyHook.swift",
+   "title": "AutoAppliedAck silently swallows extraJSON decode errors, potentially hiding bulk partial failures",
+   "status": "fixed",
+   "note": "A result that does not decode is now logged; the ack is otherwise unchanged (the write did apply)."
+  },
+  {
+   "id": "NR-P1-352",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ApplierTimeout.swift",
+   "title": "withApplierTimeout duplicates withToolTimeout verbatim",
+   "status": "fixed",
+   "note": "Both timeouts now call one withStructuredTimeout; error types and words unchanged.",
+   "tests": [
+    "DecisionLogTests"
+   ]
+  },
+  {
+   "id": "NR-P1-367",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AIToolRouter.swift",
+   "title": "Redundant JSON parse/re-encode passes on every dispatch and inconsistent payloadHash inputs",
+   "status": "fixed",
+   "note": "why is taken once (dispatchUntraced returns it); arguments are decoded once and handed to ToolInputSchema.check; every audit hashes the caller's raw bytes, so the hash is deterministic and now includes why.",
+   "tests": [
+    "CauseTests",
+    "ToolInputSchemaTests"
+   ]
+  },
+  {
+   "id": "NR-P1-368",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AuditEntry.swift",
+   "title": "Duplicated String(format:) hex encoding on hot path; AuditOrigin.from formats 32 bytes only to keep 3",
+   "status": "fixed",
+   "note": "One table-driven hex encoder; the fingerprint encodes only its 3 bytes. Same output.",
+   "tests": [
+    "AgentDispatchTests.testTheHashAndFingerprintAreLowerCaseHex"
+   ]
+  },
+  {
+   "id": "NR-P1-409",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AgentSessionRecorder.swift",
+   "title": "AgentSessionGate.isOpen hides state mutation behind a pure-predicate name alongside isAllowed",
+   "status": "partial",
+   "note": "Recorder comment no longer says 'four calls'. isOpen is not renamed: its use-counting is documented on the protocol beside the non-counting isAllowed (plan 96 E6), and a rename touches app code and oracle test worlds."
+  },
+  {
+   "id": "NR-P1-414",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AIToolRouter.swift",
+   "title": "Non-monotonic Date() used to measure call durations in AIToolRouter",
+   "status": "fixed",
+   "note": "Durations use ContinuousClock; Date stays only as the call's timestamp."
+  },
+  {
+   "id": "NR-P1-419",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AgentActivityEntry.swift",
+   "title": "Duplicated proposal-to-entry construction across four AgentActivityEntry factory methods",
+   "status": "fixed",
+   "note": "The four proposal factories share one private helper."
+  },
+  {
+   "id": "NR-P1-420",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AliasedTool.swift",
+   "title": "AliasedToolBox unconditionally appends alias suffix, producing doubled descriptions and dropping target docs",
+   "status": "partial",
+   "note": "The doubled sentence is gone (a description that starts 'Alias of ' is kept as given). The inner tool's description is not copied into the alias: it names the primary tool, and copying would grow tools/list (plan 91).",
+   "tests": [
+    "AgentDispatchTests.testAnAliasIsSaidOnce"
+   ]
+  },
+  {
+   "id": "NR-P1-425",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AITool.swift",
+   "title": "ToolFailureReason.clip scans entire string in O(N) via .count and traps on negative max",
+   "status": "fixed",
+   "note": "clip walks no further than max (index limitedBy), no full count. A negative max is unreachable (every caller passes a constant).",
+   "tests": [
+    "ToolFailureReasonTests"
+   ]
+  },
+  {
+   "id": "NR-P1-426",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AutoApplyHook.swift",
+   "title": "AutoAppliedAck eagerly JSON-parses proposal.payload even when extra.id is already provided",
+   "status": "fixed",
+   "note": "The payload is parsed only when the applier named no id."
+  },
+  {
+   "id": "NR-P1-438",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AIToolRouter.swift",
+   "title": "Unused private `manifest` stored property in AIToolRouter",
+   "status": "fixed",
+   "note": "Unused manifest property removed."
+  },
+  {
+   "id": "NR-P1-439",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AuditEntry.swift",
+   "title": "Dead AuditOutcome.ok enum case never emitted anywhere",
+   "status": "fixed",
+   "note": "AuditOutcome.ok removed (never built, AuditEntry is not stored); SettingsView's four cases now say .data."
+  },
+  {
+   "id": "NR-P1-440",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AutoApplyHook.swift",
+   "title": "Manual Codable implementation on AutoAppliedAck duplicates compiler synthesis",
+   "status": "fixed",
+   "note": "Hand-written Codable removed; the synthesised one is the same keys.",
+   "tests": [
+    "AgentsTests",
+    "BackgroundApplyTests"
+   ]
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import XCTest
 
 /// The code did not do what the model says (plan 95): at which check, and
 /// both sides.
@@ -28,9 +29,14 @@ public struct OracleViolation: Error, Equatable, Sendable, CustomStringConvertib
         guard expectedLines.count > 1 || observedLines.count > 1 else { return nil }
         let common = min(expectedLines.count, observedLines.count)
         let first = (0..<common).first { expectedLines[$0] != observedLines[$0] } ?? common
+        // Two values unequal that read the same (a NaN): no line to point at.
+        guard first < max(expectedLines.count, observedLines.count) else { return nil }
         func line(_ lines: [String]) -> String { first < lines.count ? lines[first] : "(nothing more)" }
-        return "line \(first + 1): expected \(line(expectedLines).trimmingCharacters(in: .whitespaces)); "
-            + "observed \(line(observedLines).trimmingCharacters(in: .whitespaces))"
+        var (wanted, seen) = (line(expectedLines), line(observedLines))
+        let (bare, seenBare) = (wanted.trimmingCharacters(in: .whitespaces), seen.trimmingCharacters(in: .whitespaces))
+        // Lines apart only in their blanks are quoted, blanks and all.
+        (wanted, seen) = bare == seenBare ? ("\"\(wanted)\"", "\"\(seen)\"") : (bare, seenBare)
+        return "line \(first + 1): expected \(wanted); observed \(seen)"
     }
 
     public var description: String {
@@ -61,14 +67,18 @@ extension Oracle {
 
     /// For a calibration: the violation the check in `body` throws on the
     /// wrong answer it is given, or nil when it lets the wrong answer
-    /// through and so cannot see that kind of bug.
-    public static func rejection(_ body: () throws -> Void) -> OracleViolation? {
+    /// through and so cannot see that kind of bug. A check that throws
+    /// anything else judged nothing: that fails the test here, whether it
+    /// wants a violation or none.
+    public static func rejection(file: StaticString = #filePath, line: UInt = #line,
+                                 _ body: () throws -> Void) -> OracleViolation? {
         do {
             try body()
             return nil
         } catch let violation as OracleViolation {
             return violation
         } catch {
+            XCTFail("The check threw \(error) instead of judging the answer.", file: file, line: line)
             return nil
         }
     }

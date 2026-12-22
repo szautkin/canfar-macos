@@ -141,24 +141,30 @@ public enum SocketSidecar {
     public static func read(directories: [URL] = SocketSidecar.candidateDirectories()) throws -> String {
         for dir in directories {
             let url = dir.appendingPathComponent(fileName)
-            guard let line = readLineNonBlocking(at: url) else { continue }
+            guard let line = try readLineNonBlocking(at: url) else { continue }
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { throw Error.malformedSidecar }
+            guard !trimmed.isEmpty, !trimmed.contains(where: \.isNewline) else { throw Error.malformedSidecar }
             return trimmed
         }
         throw Error.sidecarMissing
     }
 
-    /// Best-effort read that never blocks the caller for a stuck vnode.
-    private static func readLineNonBlocking(at url: URL) -> String? {
+    /// Best-effort read that never blocks the caller for a stuck vnode. Nil when there is nothing
+    /// to read here; throws when there is a sidecar and what it holds cannot be a socket's path.
+    private static func readLineNonBlocking(at url: URL) throws -> String? {
         let path = url.path
         let fd = path.withCString { open($0, O_RDONLY | O_NONBLOCK | O_CLOEXEC) }
         guard fd >= 0 else { return nil }
         defer { close(fd) }
         var buffer = [UInt8](repeating: 0, count: 1024)
-        let n = Darwin.read(fd, &buffer, buffer.count)
-        guard n > 0 else { return nil }
-        return String(bytes: buffer.prefix(Int(n)), encoding: .utf8)
+        var n: Int
+        repeat { n = Darwin.read(fd, &buffer, buffer.count) } while n < 0 && errno == EINTR
+        guard n >= 0 else { return nil }
+        // A full buffer is no path: what is past it would be cut off.
+        guard n < buffer.count, let text = String(bytes: buffer.prefix(n), encoding: .utf8) else {
+            throw Error.malformedSidecar
+        }
+        return text
     }
 
     /// Atomically write the socket path. Called by the host app when its
@@ -193,9 +199,10 @@ public enum SocketSidecar {
     /// another Verbinal — the one running, after a test host or a crash —
     /// keeps the sidecar it wrote.
     public static func clear(ifNaming socketPath: String, directory: URL? = nil) {
-        let dirs = directory.map { [$0] } ?? candidateDirectories()
-        guard (try? read(directories: dirs)) == socketPath else { return }
-        clear(directory: directory)
+        // The one the app writes, read and removed: a sidecar elsewhere is another's.
+        guard let dir = directory ?? (try? appWriteDirectory()),
+              (try? read(directories: [dir])) == socketPath else { return }
+        clear(directory: dir)
     }
 
     /// The sockets apps opened in `directory`, newest first (plan 36 2.4):
@@ -215,7 +222,10 @@ public enum SocketSidecar {
     /// Verbinal that quit, crashed or was stopped in Xcode left behind, which
     /// every waiting relay would try.
     public static func deadSockets(in directory: URL? = groupContainerDirectory()) -> [String] {
-        socketsNewestFirst(in: directory).filter { !isListening($0) }
+        socketsNewestFirst(in: directory).filter { path in
+            // Only a refusal says nobody is there: a probe that could not be made says nothing.
+            connectError(path).map { [ECONNREFUSED, ENOENT, ENOTSOCK].contains($0) } ?? false
+        }
     }
 
     /// Removes the dead sockets; one that answers is another running
@@ -227,14 +237,19 @@ public enum SocketSidecar {
 
     /// Whether something listens at `socketPath`: a connect succeeds, and is closed.
     public static func isListening(_ socketPath: String) -> Bool {
+        connectError(socketPath) == 0
+    }
+
+    /// The `errno` of a connect to `socketPath`, 0 when it succeeded; nil when none could be tried.
+    private static func connectError(_ socketPath: String) -> Int32? {
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { return nil }
         defer { Darwin.close(fd) }
-        var listening = false
+        var result: Int32?
         try? withUnixAddr(path: socketPath) { addr, len in
-            try ptr(of: &addr) { listening = Darwin.connect(fd, $0, len) == 0 }
+            try ptr(of: &addr) { result = Darwin.connect(fd, $0, len) == 0 ? 0 : errno }
         }
-        return listening
+        return result
     }
 
     /// Build a fresh socket path. Prefers the App Group container so

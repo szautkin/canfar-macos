@@ -34,16 +34,21 @@ public struct LoggingAuditSink: AuditSink {
     }
 }
 
-/// Test/debug sink that captures entries in memory.
+/// Captures entries in memory, for the Settings audit viewer and for tests:
+/// the last `capacity` of them, or every one when none is given.
 public final class CapturingAuditSink: AuditSink, @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [AuditEntry] = []
+    private let capacity: Int?
 
-    public init() {}
+    public init(capacity: Int? = nil) {
+        self.capacity = capacity
+    }
 
     public func record(_ entry: AuditEntry) {
         lock.lock(); defer { lock.unlock() }
         entries.append(entry)
+        if let capacity, entries.count > capacity { entries.removeFirst(entries.count - capacity) }
     }
 
     public func snapshot() -> [AuditEntry] {

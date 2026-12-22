@@ -12,6 +12,7 @@ import Foundation
 /// told to an assistant.
 public struct RelayIdentity: Codable, Sendable, Equatable {
     public var pid: Int32
+    /// Crosses to the app in whole seconds: an older app's decoder refuses a fraction.
     public var started: Date
     /// The client that launched it: its process, and its name when the
     /// sandbox lets the relay read it.

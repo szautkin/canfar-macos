@@ -27,7 +27,10 @@ public struct AliasedToolBox<Inner: AITool>: AITool {
         self.inner = inner
         self.definition = AIToolDefinition(
             name: name,
-            description: description + " (Alias of `\(inner.definition.name)` for cross-platform wire parity.)",
+            // Said once: a description that begins by saying it is an alias needs no second saying.
+            description: description.hasPrefix("Alias of ")
+                ? description
+                : description + " (Alias of `\(inner.definition.name)` for cross-platform wire parity.)",
             inputSchema: inner.definition.inputSchema
         )
     }

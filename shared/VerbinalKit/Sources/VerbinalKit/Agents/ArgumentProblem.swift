@@ -28,8 +28,13 @@ public enum ArgumentProblem {
             guard !context.codingPath.isEmpty else {
                 // 1.5 for a whole number: "not valid JSON", naming no argument (QA 76-C-2).
                 if let number = unrepresentable(context.underlyingError) {
-                    return "\(number) does not fit the argument it is given for: a whole number takes no fraction (man gives each argument's type)"
+                    // A fraction has a finite value that is not whole; anything else is too large to hold.
+                    let fraction = Double(number).map { $0.isFinite && $0.rounded() != $0 } ?? false
+                    let why = fraction ? "a whole number takes no fraction" : "it is out of range"
+                    return "\(number) does not fit the argument it is given for: \(why) (man gives each argument's type)"
                 }
+                // With no parser's error under it, a type's own decoder refused the value, and said why.
+                if context.underlyingError == nil { return context.debugDescription }
                 return "the arguments are not JSON: give an object of named arguments"
             }
             // A word an enum does not have: "Cannot initialize Mode from invalid String value foo".
@@ -64,13 +69,23 @@ public enum ArgumentProblem {
 
     /// What a value of `type` is, as a JSON argument.
     static func kind(_ type: Any.Type) -> String {
+        if let optional = type as? any OptionalValue.Type { return kind(optional.wrapped) }
+        // By the type itself: by its name, a DateInterval was "a whole number".
+        if type is any BinaryInteger.Type { return "a whole number" }
+        if type is any BinaryFloatingPoint.Type || type == Decimal.self { return "a number" }
+        if type == Bool.self { return "true or false" }
+        if type == String.self { return "a string" }
         let name = String(describing: type)
-        if name.hasPrefix("Array") || name.hasPrefix("[") { return "a list" }
+        if name.hasPrefix("Array") || name.hasPrefix("Set<") || name.hasPrefix("[") { return "a list" }
         if name.hasPrefix("Dictionary") { return "an object" }
-        if name.contains("Int") { return "a whole number" }
-        if name.contains("Double") || name.contains("Float") || name.contains("Decimal") { return "a number" }
-        if name.contains("Bool") { return "true or false" }
-        if name.contains("String") { return "a string" }
         return "a \(name)"
     }
+}
+
+private protocol OptionalValue {
+    static var wrapped: Any.Type { get }
+}
+
+extension Optional: OptionalValue {
+    static var wrapped: Any.Type { Wrapped.self }
 }

@@ -33,7 +33,8 @@ public actor ApplyJobRegistry {
     }
 
     /// Finished jobs are kept so an outcome can be read after the fact;
-    /// bounded so a long session cannot grow it without limit.
+    /// bounded so a long session cannot grow it without limit. A running job
+    /// is never dropped: its outcome would be lost.
     public static let capacity = 60
 
     private var jobs: [UUID: Job] = [:]
@@ -45,30 +46,35 @@ public actor ApplyJobRegistry {
     }
 
     public func start(_ proposal: PendingProposal) {
-        if jobs[proposal.id] == nil { order.append(proposal.id) }
+        // Tried again, it is the newest.
+        order.removeAll { $0 == proposal.id }
+        order.append(proposal.id)
         jobs[proposal.id] = Job(id: proposal.id, kind: proposal.kind, summary: proposal.summary,
                                 started: now(), finished: nil, status: .running, message: nil, result: nil)
-        while order.count > Self.capacity, let oldest = order.first {
-            order.removeFirst()
-            jobs[oldest] = nil
+        while order.count > Self.capacity,
+              let oldest = order.firstIndex(where: { jobs[$0]?.status != .running }) {
+            jobs[order.remove(at: oldest)] = nil
         }
     }
 
     public func succeed(_ id: UUID, result: Data?) {
         jobs[id]?.status = .succeeded
         jobs[id]?.result = result
+        jobs[id]?.message = nil
         jobs[id]?.finished = now()
     }
 
     public func fail(_ id: UUID, message: String) {
         jobs[id]?.status = .failed
         jobs[id]?.message = message
+        jobs[id]?.result = nil
         jobs[id]?.finished = now()
     }
 
     public func refuse(_ id: UUID, message: String) {
         jobs[id]?.status = .refused
         jobs[id]?.message = message
+        jobs[id]?.result = nil
         jobs[id]?.finished = now()
     }
 

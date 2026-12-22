@@ -34,6 +34,12 @@ public protocol ResultReportingApplier: ProposalApplier {
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data
 }
 
+public extension ResultReportingApplier {
+    func apply(_ proposal: PendingProposal) async throws {
+        _ = try await applyReturningResult(proposal)
+    }
+}
+
 /// Registry of appliers, keyed by `kind`. Held by AgentsService so the
 /// strip UI can dispatch without reaching into AppState directly.
 public actor ProposalApplierRegistry {
@@ -77,4 +83,8 @@ public enum ProposalApplyError: Error, Equatable {
         case .refused(let argument, let why): return "\(argument): \(why)"
         }
     }
+}
+
+extension ProposalApplyError: LocalizedError {
+    public var errorDescription: String? { message }
 }

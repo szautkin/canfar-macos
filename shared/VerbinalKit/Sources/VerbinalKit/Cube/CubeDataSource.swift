@@ -46,7 +46,7 @@ public struct LocalFileCubeSource: CubeDataSource {
         guard offset >= 0, length >= 0, offset <= data.count else {
             throw FITSError.invalidFile("Read out of bounds at offset \(offset)")
         }
-        let end = Swift.min(offset + length, data.count)
+        let end = offset + Swift.min(length, data.count - offset)
         // subdata copies just the requested pages out of the mmap.
         return data.subdata(in: (data.startIndex + offset)..<(data.startIndex + end))
     }

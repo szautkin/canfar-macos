@@ -46,6 +46,8 @@ public final class Choices {
     private let prefix: [UInt64]
     /// Every choice made so far, in order.
     public private(set) var drawn: [UInt64] = []
+    /// Where in `drawn` a list chose to go on or stop.
+    private(set) var flags: Set<Int> = []
 
     /// Choices drawn from `seed`.
     public init(seed: UInt64) {
@@ -72,6 +74,21 @@ public final class Choices {
         }
         drawn.append(value)
         return value
+    }
+
+    /// Whether a list goes on: it stops `stop` times in `bound`. Recorded as
+    /// 0 to stop and 1 to go on, so the shrinker has one smaller value to
+    /// try and does not search the whole bound for the same list.
+    func goesOn(stopping stop: UInt64, in bound: UInt64) -> Bool {
+        let goes: Bool
+        if random != nil {
+            goes = random!.next(below: bound) >= stop
+        } else {
+            goes = drawn.count < prefix.count && prefix[drawn.count] > 0
+        }
+        flags.insert(drawn.count)
+        drawn.append(goes ? 1 : 0)
+        return goes
     }
 }
 

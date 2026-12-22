@@ -30,7 +30,7 @@ public final class FolderWatch: Sendable {
 
     /// Nil when the folder cannot be opened for events.
     public init?(directory: URL, changed: @escaping @Sendable () -> Void) {
-        let fd = open(directory.path, O_EVTONLY)
+        let fd = open(directory.path, O_EVTONLY | O_DIRECTORY | O_CLOEXEC)
         guard fd >= 0 else { return nil }
         source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write,
                                                            queue: .global(qos: .utility))

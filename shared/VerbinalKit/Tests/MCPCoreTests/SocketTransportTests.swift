@@ -120,4 +120,114 @@ final class SocketTransportTests: XCTestCase {
 
         await transport.close()
     }
+
+    // MARK: - Ends and failures
+
+    private func socketPair() -> (Int32, Int32) {
+        var fds: [Int32] = [-1, -1]
+        let rc = fds.withUnsafeMutableBufferPointer { Darwin.socketpair(AF_UNIX, SOCK_STREAM, 0, $0.baseAddress) }
+        XCTAssertEqual(rc, 0, "socketpair() failed: \(posixMessage())")
+        return (fds[0], fds[1])
+    }
+
+    /// Without `SO_NOSIGPIPE` this ends the test process.
+    func testSendingToAPeerThatHasGoneThrowsAndDoesNotSignal() async {
+        let (local, peer) = socketPair()
+        let transport = SocketTransport(connectedFD: local)
+        _ = Darwin.close(peer)
+        do {
+            try await transport.send(Data("{}".utf8))
+            XCTFail("expected the send to throw")
+        } catch {
+            XCTAssertEqual(error as? MCPTransportError, .io(EPIPE, ""))
+        }
+        await transport.close()
+    }
+
+    /// A send held up by a peer that does not read is let go by `close`.
+    func testCloseEndsASendThatIsBlocked() async throws {
+        let (local, peer) = socketPair()
+        defer { _ = Darwin.close(peer) }
+        let transport = SocketTransport(connectedFD: local)
+        let sending = Task { try await transport.send(Data(repeating: 0x20, count: 4 * 1024 * 1024)) }
+        // The first byte says the write is under way, and it cannot finish.
+        var byte: UInt8 = 0
+        XCTAssertEqual(Darwin.read(peer, &byte, 1), 1)
+        await transport.close()
+        let result = await sending.result
+        XCTAssertThrowsError(try result.get())
+    }
+
+    /// A transport nobody holds hangs up, and its peer reads the end.
+    func testADroppedTransportClosesItsSocket() async throws {
+        let (local, peer) = socketPair()
+        defer { _ = Darwin.close(peer) }
+        var transport: SocketTransport? = SocketTransport(connectedFD: local)
+        try await transport?.start()
+        transport = nil
+        var limit = timeval(tv_sec: 5, tv_usec: 0)
+        _ = setsockopt(peer, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+        var byte: UInt8 = 0
+        XCTAssertEqual(Darwin.read(peer, &byte, 1), 0, "the end of the stream")
+    }
+
+    func testAStartThatFailedCanBeTriedAgain() async throws {
+        let path = NSTemporaryDirectory() + "mcp-\(UUID().uuidString.prefix(8)).sock"
+        let client = SocketTransport.client(socketPath: path)
+        do {
+            try await client.start()
+            XCTFail("nothing listens yet")
+        } catch {}
+        let server = SocketServer(socketPath: path)
+        try server.start()
+        try server.start() // does nothing: the first listener stays
+        defer { server.stop() }
+
+        try await client.start()
+        var accepted = server.connections.makeAsyncIterator()
+        let next = await accepted.next()
+        let serverSide = try XCTUnwrap(next)
+        try await client.send(Data("{}".utf8))
+        var frames = serverSide.incoming.makeAsyncIterator()
+        let frame = try await frames.next()
+        XCTAssertEqual(frame, Data("{}".utf8))
+
+        let permissions = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+        XCTAssertEqual(permissions, 0o600, "only this user can connect")
+        await client.close()
+        await serverSide.close()
+    }
+
+    /// Concurrent senders: whole frames, and each sender's in its order.
+    func testFramesStayWholeAndInOrder() async throws {
+        let (local, peer) = socketPair()
+        let sender = SocketTransport(connectedFD: local)
+        let receiver = SocketTransport(connectedFD: peer)
+        try await receiver.start()
+        let reading = Task { () -> [String] in
+            var frames: [String] = []
+            for try await frame in receiver.incoming {
+                frames.append(String(decoding: frame.prefix(8), as: UTF8.self))
+                if frames.count == 80 { break }
+            }
+            return frames
+        }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for who in ["a", "b"] {
+                group.addTask {
+                    for number in 0..<40 {
+                        let head = who + String(format: "%07d", number)
+                        try await sender.send(Data((head + String(repeating: who, count: 100_000)).utf8))
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        let frames = try await reading.value
+        for who in ["a", "b"] {
+            XCTAssertEqual(frames.filter { $0.hasPrefix(who) }, (0..<40).map { who + String(format: "%07d", $0) })
+        }
+        await sender.close()
+        await receiver.close()
+    }
 }

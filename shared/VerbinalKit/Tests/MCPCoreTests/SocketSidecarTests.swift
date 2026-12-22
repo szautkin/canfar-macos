@@ -130,4 +130,19 @@ final class SocketSidecarTests: XCTestCase {
         XCTAssertFalse(SocketSidecar.isListening(path))
         XCTAssertFalse(SocketSidecar.isListening(socketPath("never")))
     }
+
+    /// A sidecar that is there and holds no path is said to be malformed, not looked past.
+    func testASidecarThatHoldsNoPathIsMalformed() throws {
+        let file = sidecarDir.appendingPathComponent(SocketSidecar.fileName)
+        let other = sidecarDir.appendingPathComponent("older", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try SocketSidecar.write(socketPath: "/tmp/older.sock", directory: other)
+        for bytes in [Data(), Data([0xFF, 0xFE]), Data("/tmp/a.sock\n/tmp/b.sock\n".utf8),
+                      Data(repeating: 0x41, count: 2000)] {
+            try bytes.write(to: file)
+            XCTAssertThrowsError(try SocketSidecar.read(directories: [sidecarDir, other])) {
+                XCTAssertEqual($0 as? SocketSidecar.Error, .malformedSidecar, "\(bytes.count) bytes")
+            }
+        }
+    }
 }

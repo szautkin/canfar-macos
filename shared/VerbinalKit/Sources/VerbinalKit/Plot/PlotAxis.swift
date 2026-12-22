@@ -22,7 +22,8 @@ public struct PlotAxis: Sendable, Equatable {
         let span = range.upperBound - range.lowerBound
         let largest = max(abs(range.lowerBound), abs(range.upperBound))
         exponent = Self.exponent(forLargest: largest)
-        guard span > 0, span.isFinite, count > 0 else {
+        // A span at the very bottom of what a Double holds has no steps to count.
+        guard span > Self.smallest, span.isFinite, count > 0 else {
             ticks = range.lowerBound.isFinite ? [range.lowerBound] : []
             step = 0
             decimals = 0
@@ -35,7 +36,8 @@ public struct PlotAxis: Sendable, Equatable {
         // asked for about six, 0.3…0.92 gets 0.1, not 0.2's three ticks.
         let nice: Double = fraction < 1.5 ? 1 : fraction < 3 ? 2 : fraction < 7 ? 5 : 10
         step = nice * power
-        let first = (range.lowerBound / step).rounded(.up) * step
+        // The same tolerance at both ends: 0.28 / 0.01 is a hair over 28.
+        let first = (range.lowerBound / step - 1e-9).rounded(.up) * step
         var values: [Double] = []
         var value = first
         while value <= range.upperBound + step * 1e-9, values.count < 1000 {
@@ -44,13 +46,16 @@ public struct PlotAxis: Sendable, Equatable {
         }
         ticks = values
         let scaledStep = step / pow(10, Double(exponent))
-        decimals = max(0, -Int(log10(scaledStep).rounded(.down)))
+        decimals = max(0, -Int((log10(scaledStep) + 1e-9).rounded(.down)))
     }
+
+    /// Spans and values under this are nothing to an axis.
+    private static let smallest = 1e-300
 
     /// The power of ten to write values in: 0 when the largest reads well as it is.
     public static func exponent(forLargest largest: Double) -> Int {
         guard largest.isFinite, largest > 0 else { return 0 }
-        let power = Int(log10(largest).rounded(.down))
+        let power = Int(log10(max(largest, smallest)).rounded(.down))
         return (-2...4).contains(power) ? 0 : power
     }
 
@@ -63,7 +68,9 @@ public struct PlotAxis: Sendable, Equatable {
 
     /// A tick's label, in the axis's power of ten.
     public func label(_ value: Double) -> String {
-        let scaled = value / pow(10, Double(exponent))
+        var scaled = value / pow(10, Double(exponent))
+        // What rounds to zero is written as zero, not "-0.0".
+        if abs(scaled) < 0.5 * pow(10, -Double(decimals)) { scaled = 0 }
         return String(format: "%.\(decimals)f", scaled)
     }
 
@@ -88,14 +95,14 @@ public enum PlotRange {
     /// median: Betelgeuse's deep bands widen an order's spread as much as
     /// noise does, and its bluest orders, all noise, set the range to
     /// −0.6…1.7 (seen live, 2026-11-12). A floor of 10, not a share of the
-    /// typical, so that a bright blue end never hides a faint red one. At most
-    /// `sample` points in all enter the range, evenly taken, so a drag stays
-    /// quick. Nil when nothing is finite.
+    /// typical, so that a bright blue end never hides a faint red one. S/N is
+    /// judged from at most about `sample` points in all, evenly taken, so a
+    /// drag stays quick. Nil when nothing is finite.
     public static func signal(segments: [[Double]], uncertainties: [[Double]]? = nil, sample: Int = 24_000,
                               percentiles: ClosedRange<Double> = 0.5...99.5, margin: Double = 0.06) -> ClosedRange<Double>? {
         let total = segments.reduce(0) { $0 + $1.count }
         guard total > 0 else { return nil }
-        let stride = max(1, total / sample)
+        let stride = max(1, total / max(1, sample))
         var kept = Array(segments.indices)
         if segments.filter({ !$0.isEmpty }).count >= 3 {
             let ratios = segments.indices.map { index in
@@ -104,49 +111,106 @@ public enum PlotRange {
             let known = ratios.compactMap { $0 }
             if !known.isEmpty {
                 let floor = Swift.min(fewestSignalToNoise, median(known) / 3)
-                kept = segments.indices.filter { (ratios[$0] ?? .infinity) >= floor }
+                kept = segments.indices.filter { index in
+                    if let ratio = ratios[index] { return ratio >= floor }
+                    // Too few points to tell. A short stretch in view stays; an order that is mostly
+                    // nothing, a dead one with a spike or two, does not.
+                    let finite = segments[index].reduce(0) { $1.isFinite ? $0 + 1 : $0 }
+                    return finite * 2 >= segments[index].count
+                }
             }
         }
         // The kept segments' points where they are signal, at full resolution: their extremes, so a line a few
         // pixels wide is in the range to its core (plan 65: a core at 0.37 fell under the axis the percentiles
         // gave) — less the points whose σ is far above their segment's (an order's noisy ends) and a pixel that
         // stands alone (a cosmic ray, a bad pixel).
-        let signal = kept.flatMap { index in
-            signalPoints(segments[index], uncertainties.flatMap { index < $0.count ? $0[index] : nil })
+        var low = Double.infinity, high = -Double.infinity
+        for index in kept {
+            forEachSignalPoint(segments[index], uncertainties.flatMap { index < $0.count ? $0[index] : nil }) { value in
+                low = Swift.min(low, value)
+                high = Swift.max(high, value)
+            }
         }
-        if let low = signal.min(), let high = signal.max() {
+        if low <= high {
             return padded(low, high, margin: margin)
         }
         let values = kept.flatMap { index in
             Swift.stride(from: 0, to: segments[index].count, by: stride).map { segments[index][$0] }.filter(\.isFinite)
         }
         guard !values.isEmpty else { return nil }
-        return robust(lows: values, highs: values, percentiles: percentiles, margin: margin)
+        return robust(sortedLows: values.sorted(), sortedHighs: nil, percentiles: percentiles, margin: margin)
     }
 
-    /// A segment's values that are signal: finite; with a σ no more than
-    /// `noisiest` times the segment's median σ; and not a pixel alone, far
-    /// from its four neighbours for how far they are from each other.
-    static func signalPoints(_ flux: [Double], _ sigma: [Double]?, noisiest: Double = 3, alone: Double = 5) -> [Double] {
+    private static let neighbours = [-2, -1, 1, 2]
+
+    /// Gives `body` a segment's values that are signal: finite; with a σ — where
+    /// the segment has any — that is a positive number no more than `noisiest`
+    /// times the segment's median σ; and not a pixel alone, far from its four
+    /// neighbours for how far they are from each other. No allocation a point:
+    /// it runs over every point while the person drags.
+    static func forEachSignalPoint(_ flux: [Double], _ sigma: [Double]?, noisiest: Double = 3, alone: Double = 5,
+                                   _ body: (Double) -> Void) {
         let finiteSigma = sigma.flatMap { $0.count == flux.count ? $0 : nil }
         let typical = finiteSigma.map { values in values.filter { $0.isFinite && $0 > 0 } }.flatMap { $0.isEmpty ? nil : median($0) }
-        return flux.indices.compactMap { index -> Double? in
+        // What flat neighbours are told apart by without a σ: the data's own step. Found when first needed.
+        var step: Double?
+        for index in flux.indices {
             let value = flux[index]
-            guard value.isFinite else { return nil }
-            if let typical, let s = finiteSigma?[index], s.isFinite, s > noisiest * typical { return nil }
-            let neighbours = [index - 2, index - 1, index + 1, index + 2]
-                .filter { flux.indices.contains($0) }.map { flux[$0] }.filter(\.isFinite)
-            guard neighbours.count >= 3, let lowest = neighbours.min(), let highest = neighbours.max() else { return value }
-            return abs(value - median(neighbours)) > alone * (highest - lowest) ? nil : value
+            guard value.isFinite else { continue }
+            if let typical, let s = finiteSigma?[index], !(s.isFinite && s > 0 && s <= noisiest * typical) { continue }
+            // The finite neighbours, kept in order.
+            var near = SIMD4<Double>()
+            var count = 0
+            for other in Self.neighbours where flux.indices.contains(index + other) {
+                let neighbour = flux[index + other]
+                guard neighbour.isFinite else { continue }
+                var slot = count
+                while slot > 0, near[slot - 1] > neighbour {
+                    near[slot] = near[slot - 1]
+                    slot -= 1
+                }
+                near[slot] = neighbour
+                count += 1
+            }
+            if count >= 3 {
+                var spread = near[count - 1] - near[0]
+                if spread == 0 {
+                    if let typical {
+                        spread = typical
+                    } else {
+                        if step == nil { step = smallestStep(flux) }
+                        spread = step ?? 0
+                    }
+                }
+                if abs(value - near[count / 2]) > alone * spread { continue }
+            }
+            body(value)
         }
+    }
+
+    /// The smallest difference between one point and the next that is not nothing.
+    private static func smallestStep(_ flux: [Double]) -> Double {
+        var smallest = Double.infinity
+        for (a, b) in zip(flux, flux.dropFirst()) {
+            let difference = abs(b - a)
+            if difference > 0, difference < smallest { smallest = difference }
+        }
+        return smallest.isFinite ? smallest : 0
     }
 
     /// `low…high` with `margin` of its height on each side; a flat one opened a little.
     static func padded(_ low: Double, _ high: Double, margin: Double) -> ClosedRange<Double> {
+        let most = Double.greatestFiniteMagnitude
         var (low, high) = (low, high)
-        if high <= low { let mid = (high + low) / 2, half = max(abs(mid) * 0.05, 1e-30); low = mid - half; high = mid + half }
-        let pad = (high - low) * margin
-        return (low - pad)...(high + pad)
+        if high <= low {
+            // Not (high + low) / 2, which can overflow.
+            let mid = low + (high - low) / 2, half = max(abs(mid) * 0.05, 1e-30)
+            low = mid - half
+            high = Swift.min(mid + half, most)
+        }
+        // Halved and doubled, so that no difference of finite values overflows.
+        let pad = (high / 2 - low / 2) * max(0, margin) * 2
+        return Swift.max(low - pad, -most)...Swift.min(high + pad, most)
     }
 
     /// The S/N under which a segment is noise, not signal, for the range.
@@ -172,9 +236,11 @@ public enum PlotRange {
             }
         var steps: [Double] = [], values: [Double] = []
         for run in runs {
-            let finite = run.filter(\.isFinite)
-            values += finite
-            steps += zip(finite.dropFirst(), finite).map { abs($0 - $1) }
+            values += run.filter(\.isFinite)
+            // Only points that are next to each other: across a gap the flux has moved on.
+            steps += zip(run.dropFirst(), run).compactMap { next, point in
+                next.isFinite && point.isFinite ? abs(next - point) : nil
+            }
         }
         guard steps.count >= 8 else { return nil }
         let noise = 1.4826 * median(steps) / 2.0.squareRoot()
@@ -188,7 +254,14 @@ public enum PlotRange {
 
     public static func robust(lows: [Double], highs: [Double], percentiles: ClosedRange<Double> = 0.5...99.5,
                               margin: Double = 0.06) -> ClosedRange<Double>? {
-        let lo = lows.filter(\.isFinite).sorted(), hi = highs.filter(\.isFinite).sorted()
+        robust(sortedLows: lows.filter(\.isFinite).sorted(), sortedHighs: highs.filter(\.isFinite).sorted(),
+               percentiles: percentiles, margin: margin)
+    }
+
+    /// `robust` of values already finite and in order; no `sortedHighs`: the lows are both.
+    private static func robust(sortedLows lo: [Double], sortedHighs: [Double]?, percentiles: ClosedRange<Double>,
+                               margin: Double) -> ClosedRange<Double>? {
+        let hi = sortedHighs ?? lo
         guard !lo.isEmpty, !hi.isEmpty else { return nil }
         func at(_ values: [Double], _ percent: Double) -> Double {
             values[min(values.count - 1, max(0, Int((percent / 100 * Double(values.count - 1)).rounded())))]

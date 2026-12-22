@@ -99,6 +99,82 @@ final class PlotSignalRangeTests: XCTestCase {
         XCTAssertLessThan(range.upperBound, 1.2, "the cosmic ray does not set it: \(range)")
     }
 
+    /// The signal's points as they were gathered, an array a pixel: what the
+    /// quicker walk must still give for ordinary data.
+    private func asBefore(_ flux: [Double], _ sigma: [Double]?) -> [Double] {
+        func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
+        let typical = sigma.map { $0.filter { $0.isFinite && $0 > 0 } }.flatMap { $0.isEmpty ? nil : median($0) }
+        return flux.indices.compactMap { index -> Double? in
+            let value = flux[index]
+            guard value.isFinite else { return nil }
+            if let typical, let s = sigma?[index], s.isFinite, s > 3 * typical { return nil }
+            let neighbours = [index - 2, index - 1, index + 1, index + 2]
+                .filter { flux.indices.contains($0) }.map { flux[$0] }.filter(\.isFinite)
+            guard neighbours.count >= 3, let lowest = neighbours.min(), let highest = neighbours.max() else { return value }
+            return abs(value - median(neighbours)) > 5 * (highest - lowest) ? nil : value
+        }
+    }
+
+    func testOrdinaryDataGivesTheSamePointsAsBefore() {
+        var generator = Seeded(state: 11)
+        for _ in 0..<20 {
+            let flux = (0..<2000).map { i in
+                i % 137 == 0 ? Double.nan : i % 211 == 0 ? 40 : Double.random(in: -1...1, using: &generator)
+            }
+            let sigma = (0..<2000).map { i in i % 97 == 0 ? 2.0 : Double.random(in: 0.05...0.1, using: &generator) }
+            for errors in [sigma, nil] {
+                var now: [Double] = []
+                PlotRange.forEachSignalPoint(flux, errors) { now.append($0) }
+                XCTAssertEqual(now, asBefore(flux, errors))
+            }
+        }
+    }
+
+    func testAMaskedPixelsUncertaintyKeepsItOut() throws {
+        var flux = (0..<1000).map { 1 + 0.01 * sin(Double($0)) }
+        var sigma = Array(repeating: 0.01, count: 1000)
+        for (index, bad) in [(100, Double.infinity), (300, .nan), (500, 0), (700, -1)] {
+            flux[index] = 1e6
+            flux[index + 1] = 1e6
+            sigma[index] = bad
+            sigma[index + 1] = bad
+        }
+        let range = try XCTUnwrap(PlotRange.signal(segments: [flux], uncertainties: [sigma]))
+        XCTAssertLessThan(range.upperBound, 1.1, "\(range)")
+    }
+
+    func testADeadOrderWithASpikeIsLeftOut() throws {
+        var generator = Seeded(state: 3)
+        let order = (0..<500).map { _ in 1 + Double.random(in: -0.01...0.01, using: &generator) }
+        var dead = [Double](repeating: .nan, count: 500)
+        dead[10] = 900
+        dead[400] = -900
+        let range = try XCTUnwrap(PlotRange.signal(segments: [order, order, order, dead]))
+        XCTAssertLessThan(range.upperBound, 1.1, "\(range)")
+        XCTAssertGreaterThan(range.lowerBound, 0.9, "\(range)")
+        // A short stretch of good points in view is still in it.
+        let short = try XCTUnwrap(PlotRange.signal(segments: [order, order, order, [2, 2.01, 2, 2.02]]))
+        XCTAssertGreaterThan(short.upperBound, 2, "\(short)")
+    }
+
+    func testAStepOnAFlatStretchIsNotACosmicRay() throws {
+        var counts = [Double](repeating: 5, count: 200)
+        counts[50] = 6
+        counts[150] = 6
+        counts[100] = 500
+        var points: [Double] = []
+        PlotRange.forEachSignalPoint(counts, nil) { points.append($0) }
+        XCTAssertEqual(points.max(), 6, "a step of one stays; a ray of hundreds does not")
+    }
+
+    func testExtremeValuesStillMakeARange() {
+        let most = Double.greatestFiniteMagnitude
+        XCTAssertTrue(PlotRange.padded(most, most, margin: 0).upperBound.isFinite)
+        XCTAssertTrue(PlotRange.padded(-most, most, margin: 0.06).lowerBound.isFinite)
+        XCTAssertEqual(PlotRange.padded(1, 2, margin: -0.6), 1...2)
+        XCTAssertNotNil(PlotRange.signal(segments: [[1, 2, 3]], sample: 0))
+    }
+
     func testOneSpectrumAloneIsItsOwnRange() throws {
         let values = (0..<1000).map { 2 + sin(Double($0) / 50) }
         let range = try XCTUnwrap(PlotRange.signal(segments: [values]))

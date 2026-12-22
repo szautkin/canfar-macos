@@ -183,8 +183,10 @@ public enum ToolFailureReason: Error, Equatable, CustomStringConvertible {
     /// marked truncated. `auditTag` never interpolates input, so log/PII
     /// hygiene there is unaffected.
     public static func clip(_ value: String, max: Int = 200) -> String {
-        guard value.count > max else { return value }
-        return String(value.prefix(max)) + "… (truncated)"
+        // Walks no further than `max`: a server's error page can be megabytes.
+        guard let cut = value.index(value.startIndex, offsetBy: max, limitedBy: value.endIndex),
+              cut != value.endIndex else { return value }
+        return String(value[..<cut]) + "… (truncated)"
     }
 
     /// A refusal in the app's own words, with what it was given inside it: a
@@ -225,7 +227,7 @@ public enum ToolFailureReason: Error, Equatable, CustomStringConvertible {
         case .sessionDeclined:
             return "sessionDeclined: The person declined the session in Verbinal. Ask them in the conversation before calling start_session again."
         case .sessionEnded(let why):
-            return "sessionRequired: \(why) Call start_session again, saying who you are and your purpose; the person allows it in Verbinal."
+            return "sessionRequired: \(Self.clip(why, max: Self.wordsMax)) Call start_session again, saying who you are and your purpose; the person allows it in Verbinal."
         case .notOpen(let what): return "notOpen: \(Self.clip(what))"
         }
     }

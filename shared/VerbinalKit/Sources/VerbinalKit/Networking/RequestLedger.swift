@@ -49,7 +49,8 @@ public final class RequestLedger: @unchecked Sendable {
 
         /// How long it took, or has been waiting.
         public func seconds(now: Date = Date()) -> TimeInterval {
-            (finished ?? now).timeIntervalSince(started)
+            // Never less than none: the clock can be set back while it waits.
+            max(0, (finished ?? now).timeIntervalSince(started))
         }
 
         /// "the CADC archive search had waited 58 s of its 120 s".
@@ -95,14 +96,19 @@ public final class RequestLedger: @unchecked Sendable {
     private var inFlight: [Int: Record] = [:]
     private var finished: [Record] = []
     private var troubleInARow: [String: Int] = [:]
-    private var failing: Set<String> = []
+    /// The services failing now, by id: kept here, as their requests age out
+    /// of `finished`.
+    private var failing: [String: RequestService] = [:]
+    /// Held while a finished request is told, so that a service's "failing"
+    /// and "recovered" arrive in the order they happened.
+    private let delivery = NSRecursiveLock()
     private let observers = Observers<Event>()
 
     private static let ids = IDCounter()
 
     /// `keep`: how many finished requests are remembered.
     public init(keep: Int = 300) {
-        self.keep = keep
+        self.keep = max(0, keep)
     }
 
     // MARK: - Recording
@@ -124,7 +130,9 @@ public final class RequestLedger: @unchecked Sendable {
             let (value, response) = try await send(request)
             let status = (response as? HTTPURLResponse)?.statusCode
             let outcome = status.map { anonymous ? RequestOutcome(anonymousStatus: $0) : RequestOutcome(status: $0) }
-            let done = finish(record.id, outcome ?? .ok, status: status)
+            // An http request answered by something else is not an answer.
+            let isHTTP = request.url?.scheme?.lowercased().hasPrefix("http") == true
+            let done = finish(record.id, outcome ?? (isHTTP ? .serverError : .ok), status: status)
             trace?.note(done)
             return (value, response)
         } catch {
@@ -143,6 +151,8 @@ public final class RequestLedger: @unchecked Sendable {
     }
 
     private func finish(_ id: Int, _ outcome: RequestOutcome, status: Int? = nil, errorCode: Int? = nil) -> Record {
+        delivery.lock()
+        defer { delivery.unlock() }
         let (record, change) = lock.withLock { () -> (Record, Event?) in
             var record = inFlight.removeValue(forKey: id)!
             record.finished = Date()
@@ -165,11 +175,11 @@ public final class RequestLedger: @unchecked Sendable {
         let id = record.service.id
         if record.outcome == .ok {
             troubleInARow[id] = 0
-            return failing.remove(id) == nil ? nil : .serviceRecovered(record.service, record)
+            return failing.removeValue(forKey: id) == nil ? nil : .serviceRecovered(record.service, record)
         }
         guard record.outcome?.isServiceTrouble == true else { return nil }
         troubleInARow[id, default: 0] += 1
-        guard troubleInARow[id]! >= Self.failingAfter, failing.insert(id).inserted else { return nil }
+        guard troubleInARow[id]! >= Self.failingAfter, failing.updateValue(record.service, forKey: id) == nil else { return nil }
         return .serviceFailing(record.service, record)
     }
 
@@ -182,37 +192,39 @@ public final class RequestLedger: @unchecked Sendable {
 
     /// Finished requests, newest last.
     public func recent(_ limit: Int = .max) -> [Record] {
-        lock.withLock { Array(finished.suffix(limit)) }
+        lock.withLock { Array(finished.suffix(max(0, limit))) }
     }
 
     public func isFailing(_ serviceID: String) -> Bool {
-        lock.withLock { failing.contains(serviceID) }
+        lock.withLock { failing[serviceID] != nil }
     }
 
     /// Services failing now.
     public func failingServices() -> [RequestService] {
-        lock.withLock {
-            let ids = failing
-            var seen = Set<String>()
-            return finished.reversed().map(\.service).filter { ids.contains($0.id) && seen.insert($0.id).inserted }
-        }
+        lock.withLock { failing.values.sorted { $0.id < $1.id } }
     }
 
     /// Each service's traffic over the last `window` seconds.
     public func stats(within window: TimeInterval = 15 * 60, now: Date = Date()) -> [ServiceStats] {
-        let (records, failingIDs) = lock.withLock { (finished.filter { now.timeIntervalSince($0.started) <= window }, failing) }
+        let (records, failingNow) = lock.withLock { (finished.filter { now.timeIntervalSince($0.started) <= window }, failing) }
         return Dictionary(grouping: records, by: \.service.id).values.compactMap { calls in
             guard let service = calls.last?.service else { return nil }
             let seconds = calls.map { $0.seconds() }.sorted()
             return ServiceStats(
                 service: service, calls: calls.count,
                 failures: calls.filter { $0.outcome?.isFailure == true }.count,
-                medianSeconds: seconds.isEmpty ? nil : seconds[seconds.count / 2],
+                medianSeconds: Self.median(ofSorted: seconds),
                 lastFailure: calls.last { $0.outcome?.isFailure == true },
                 lastAnswer: calls.last { $0.outcome == .ok }?.finished,
-                isFailing: failingIDs.contains(service.id))
+                isFailing: failingNow[service.id] != nil)
         }
         .sorted { $0.service.id < $1.service.id }
+    }
+
+    private static func median(ofSorted values: [TimeInterval]) -> TimeInterval? {
+        guard !values.isEmpty else { return nil }
+        let middle = values.count / 2
+        return values.count % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2
     }
 
     // MARK: - Observing

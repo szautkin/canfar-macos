@@ -79,23 +79,35 @@ public struct APIEndpoints: Sendable, Equatable {
     public var loginURL: String { url(.login, else: "\(loginBaseURL)/login") }
     public var whoAmIURL: String { url(.whoami, else: "\(loginBaseURL)/whoami") }
     public func userURL(_ username: String) -> String {
-        "\(url(.users, else: "\(loginBaseURL)/users"))/\(username)?idType=HTTP&detail=display"
+        "\(url(.users, else: "\(loginBaseURL)/users"))/\(Self.segment(username))?idType=HTTP&detail=display"
     }
 
     public var sessionsURL: String { url(.sessions, else: "\(skahaBaseURL)/v1/session") }
-    public func sessionURL(_ id: String) -> String { "\(sessionsURL)/\(id)" }
-    public func sessionRenewURL(_ id: String) -> String { "\(sessionsURL)/\(id)?action=renew" }
+    public func sessionURL(_ id: String) -> String { "\(sessionsURL)/\(Self.segment(id))" }
+    public func sessionRenewURL(_ id: String) -> String { "\(sessionURL(id))?action=renew" }
     /// One desktop app, under its desktop's session id.
-    public func desktopAppURL(_ session: String, _ app: String) -> String { "\(sessionsURL)/\(session)/app/\(app)" }
-    public func sessionEventsURL(_ id: String) -> String { "\(sessionsURL)/\(id)?view=events" }
-    public func sessionLogsURL(_ id: String) -> String { "\(sessionsURL)/\(id)?view=logs" }
+    public func desktopAppURL(_ session: String, _ app: String) -> String { "\(sessionURL(session))/app/\(Self.segment(app))" }
+    public func sessionEventsURL(_ id: String) -> String { "\(sessionURL(id))?view=events" }
+    public func sessionLogsURL(_ id: String) -> String { "\(sessionURL(id))?view=logs" }
     public var statsURL: String { "\(sessionsURL)?view=stats" }
 
     public var imagesURL: String { url(.images, else: "\(skahaBaseURL)/v1/image") }
     public var contextURL: String { url(.context, else: "\(skahaBaseURL)/v1/context") }
     public var repositoryURL: String { url(.repository, else: "\(skahaBaseURL)/v1/repository") }
 
-    public func storageURL(_ username: String) -> String { "\(storageBaseURL)/\(username)?limit=0" }
+    public func storageURL(_ username: String) -> String { "\(storageBaseURL)/\(Self.segment(username))?limit=0" }
+
+    // MARK: - Path segments
+
+    private static let segmentAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+
+    /// `value` as one segment of a path, whatever it holds: it cannot add a
+    /// segment, a query or a fragment, nor name the folder above.
+    private static func segment(_ value: String) -> String {
+        if value == "." { return "%2E" }
+        if value == ".." { return "%2E%2E" }
+        return value.addingPercentEncoding(withAllowedCharacters: segmentAllowed) ?? value
+    }
 
     // MARK: - CADC Archive (TAP / CAOM2 / DataLink)
 
@@ -129,19 +141,16 @@ public struct APIEndpoints: Sendable, Equatable {
     /// QA pass had to perform by hand.
     public func dataPubURL(forArtifactURI uri: String) -> URL? {
         guard ArtifactStore.keptAtCADC(uri), let colon = uri.firstIndex(of: ":") else { return nil }
-        let rest = uri[uri.index(after: colon)...]
-        guard !rest.isEmpty else { return nil }
+        // A leading slash would double the one before it; `.` and `..` would
+        // name another place than the file's.
+        let rest = uri[uri.index(after: colon)...].drop { $0 == "/" }
+        let segments = rest.split(separator: "/", omittingEmptySubsequences: false)
+        guard !rest.isEmpty, !segments.contains(where: { $0 == "." || $0 == ".." }) else { return nil }
         // Percent-encode each path segment so filenames containing
         // `#`, `?`, `%`, spaces, etc. round-trip cleanly through
         // URLSession. Slashes between collection and filename are
         // preserved.
-        let encodedRest = rest
-            .split(separator: "/", omittingEmptySubsequences: false)
-            .map { segment -> String in
-                let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
-                return String(segment).addingPercentEncoding(withAllowedCharacters: allowed) ?? String(segment)
-            }
-            .joined(separator: "/")
+        let encodedRest = segments.map { Self.segment(String($0)) }.joined(separator: "/")
         return URL(string: "\(url(.files, else: "\(archiveBaseURL)/data/pub"))/\(encodedRest)")
     }
 }

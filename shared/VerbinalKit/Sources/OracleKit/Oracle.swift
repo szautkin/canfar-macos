@@ -36,13 +36,17 @@ public struct OracleCase<History> {
 
 /// What one run of a property marks: the situations it reached ("a race
 /// between two writes", "a tie at the tenth place").
-public final class OracleContext {
-    public private(set) var situations: Set<String> = []
+/// Locked: a property may mark them from tasks that run at once.
+public final class OracleContext: @unchecked Sendable {
+    private let lock = NSLock()
+    private var marked: Set<String> = []
+
+    public var situations: Set<String> { lock.withLock { marked } }
 
     public init() {}
 
     public func reach(_ situation: String) {
-        situations.insert(situation)
+        lock.withLock { _ = marked.insert(situation) }
     }
 }
 
@@ -89,7 +93,10 @@ public struct OracleConfig: Equatable, Sendable {
         var config = OracleConfig(seed: fixedSeed(for: law), runs: runs, shrinkBudget: shrinkBudget)
         var problems: [String] = []
 
-        if let text = environment["ORACLE_SEED"] {
+        func value(_ name: String) -> String? {
+            environment[name]?.trimmingCharacters(in: .whitespaces)
+        }
+        if let text = value("ORACLE_SEED") {
             if text.lowercased() == "random" {
                 config.seed = UInt64.random(in: .min ... .max)
                 config.seedIsRandom = true
@@ -99,17 +106,17 @@ public struct OracleConfig: Equatable, Sendable {
                 problems.append("ORACLE_SEED=\(text) is not a number, 0x hex, or \"random\"")
             }
         }
-        if let text = environment["ORACLE_RUNS"] {
+        if let text = value("ORACLE_RUNS") {
             if let runs = Int(text), runs > 0 { config.runs = runs } else {
                 problems.append("ORACLE_RUNS=\(text) is not a count above 0")
             }
         }
-        if let text = environment["ORACLE_SHRINK"] {
+        if let text = value("ORACLE_SHRINK") {
             if let budget = Int(text), budget >= 0 { config.shrinkBudget = budget } else {
                 problems.append("ORACLE_SHRINK=\(text) is not a count")
             }
         }
-        if let text = environment["ORACLE_REPLAY"], environment["ORACLE_LAW"].map({ $0 == law.id }) ?? true {
+        if let text = value("ORACLE_REPLAY"), environment["ORACLE_LAW"].map({ $0 == law.id }) ?? true {
             if let seed = number(text) { config.replay = seed } else {
                 problems.append("ORACLE_REPLAY=\(text) is not a number or 0x hex")
             }
@@ -119,9 +126,8 @@ public struct OracleConfig: Equatable, Sendable {
     }
 
     private static func number(_ text: String) -> UInt64? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if trimmed.lowercased().hasPrefix("0x") { return UInt64(trimmed.dropFirst(2), radix: 16) }
-        return UInt64(trimmed)
+        if text.lowercased().hasPrefix("0x") { return UInt64(text.dropFirst(2), radix: 16) }
+        return UInt64(text)
     }
 }
 
@@ -168,7 +174,9 @@ extension Oracle {
         func outcome(_ ran: Int, _ reached: [String: Int], _ failure: OracleFailure<History>?) -> OracleOutcome<History> {
             OracleOutcome(law: law, config: config, ran: ran, reached: reached, failure: failure)
         }
-        if let problem = config.problem {
+        // No histories would be a pass that checked nothing.
+        let noRuns = config.runs > 0 || config.replay != nil ? nil : "\(config.runs) runs is not a count above 0"
+        if let problem = config.problem ?? noRuns {
             return outcome(0, [:], OracleFailure(kind: .refused(problem), history: nil, caseName: nil, historySeed: nil,
                                                  run: nil, choicesBefore: 0, choicesAfter: 0, shrinkRuns: 0))
         }
@@ -189,8 +197,8 @@ extension Oracle {
 
         var reached: [String: Int] = [:]
         var seeds = SplitMix64(seed: config.seed)
-        let historySeeds = config.replay.map { [$0] } ?? (0..<config.runs).map { _ in seeds.next() }
-        for (index, historySeed) in historySeeds.enumerated() {
+        for index in 0..<(config.replay == nil ? config.runs : 1) {
+            let historySeed = config.replay ?? seeds.next()
             let choices = Choices(seed: historySeed)
             let history = histories.generate(choices)
             let result = await once(history, property)
@@ -198,13 +206,21 @@ extension Oracle {
             for situation in result.situations { reached[situation, default: 0] += 1 }
             guard let failing = result.failure else { continue }
 
-            let shrunk = await Shrinker.shrink(choices.drawn, failing: failing.signature, budget: config.shrinkBudget) {
-                await once(histories.generate($0), property).failure?.signature
+            // What each smaller history failed with, so the report's values are
+            // those of the history it shows, with no run more.
+            var kinds: [[UInt64]: OracleFailureKind] = [:]
+            let shrunk = await Shrinker.shrink(choices.drawn, flags: choices.flags, failing: failing.signature,
+                                               budget: config.shrinkBudget) {
+                let history = histories.generate($0)
+                let failure = await once(history, property).failure
+                if let failure, failure.signature == failing.signature, kinds[$0.drawn] == nil {
+                    kinds[$0.drawn] = failure.kind
+                }
+                return failure?.signature
             }
             let smallest = Choices(replaying: shrunk.choices)
             let smallestHistory = histories.generate(smallest)
-            // The smallest history's own failure: its values, not the first one's.
-            let kind = await once(smallestHistory, property).failure?.kind ?? failing.kind
+            let kind = kinds[shrunk.choices] ?? failing.kind
             return outcome(ran, reached, OracleFailure(kind: kind, history: smallestHistory, caseName: nil,
                                                        historySeed: historySeed, run: index + 1,
                                                        choicesBefore: choices.drawn.count,
@@ -241,8 +257,14 @@ extension Oracle {
     /// fails.
     public static func calibrate(_ name: String, file: StaticString = #filePath, line: UInt = #line,
                                  _ body: () throws -> Void) {
-        if rejection(body) == nil {
+        do {
+            try body()
             XCTFail("Calibration \"\(name)\": the check accepted a wrong answer, so it cannot see this kind of bug.",
+                    file: file, line: line)
+        } catch is OracleViolation {
+            // Rejected, as it must.
+        } catch {
+            XCTFail("Calibration \"\(name)\": the check threw \(error) instead of judging the answer.",
                     file: file, line: line)
         }
     }

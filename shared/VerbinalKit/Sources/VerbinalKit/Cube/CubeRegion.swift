@@ -32,17 +32,19 @@ public struct CubeRegion: Sendable, Equatable {
     public func spaxels(nx: Int, ny: Int) -> [Int] {
         guard nx > 0, ny > 0, halfWidth >= 0, halfHeight >= 0,
               centreX.isFinite, centreY.isFinite, halfWidth.isFinite, halfHeight.isFinite else { return [] }
-        let x0 = max(0, Int((centreX - halfWidth).rounded(.up))), x1 = min(nx - 1, Int((centreX + halfWidth).rounded(.down)))
-        let y0 = max(0, Int((centreY - halfHeight).rounded(.up))), y1 = min(ny - 1, Int((centreY + halfHeight).rounded(.down)))
+        // Held to the plane before any becomes an `Int`: a region far off it
+        // can be past what an `Int` holds.
+        let left = max(0, (centreX - halfWidth).rounded(.up)), right = min(Double(nx - 1), (centreX + halfWidth).rounded(.down))
+        let low = max(0, (centreY - halfHeight).rounded(.up)), high = min(Double(ny - 1), (centreY + halfHeight).rounded(.down))
         var inside: [Int] = []
-        if x0 <= x1, y0 <= y1 {
-            for y in y0...y1 {
-                for x in x0...x1 where contains(Double(x), Double(y)) { inside.append(y * nx + x) }
+        if left <= right, low <= high {
+            for y in Int(low)...Int(high) {
+                for x in Int(left)...Int(right) where contains(Double(x), Double(y)) { inside.append(y * nx + x) }
             }
         }
         if inside.isEmpty {
-            let x = Int(centreX.rounded()), y = Int(centreY.rounded())
-            if x >= 0, x < nx, y >= 0, y < ny { inside = [y * nx + x] }
+            let x = centreX.rounded(), y = centreY.rounded()
+            if x >= 0, x <= Double(nx - 1), y >= 0, y <= Double(ny - 1) { inside = [Int(y) * nx + Int(x)] }
         }
         return inside
     }
@@ -52,14 +54,15 @@ public struct CubeRegion: Sendable, Equatable {
         switch shape {
         case .box: return abs(dx) <= halfWidth && abs(dy) <= halfHeight
         case .ellipse:
-            guard halfWidth > 0, halfHeight > 0 else { return dx == 0 && dy == 0 }
+            // No width or no height: a line, or a point.
+            guard halfWidth > 0, halfHeight > 0 else { return abs(dx) <= halfWidth && abs(dy) <= halfHeight }
             return (dx * dx) / (halfWidth * halfWidth) + (dy * dy) / (halfHeight * halfHeight) <= 1
         }
     }
 }
 
 /// A region's spectrum: in each channel, the mean of its spaxels' values,
-/// blanked (NaN) ones left out — the cube's own unit, as DS9's and CARTA's
+/// blanked (NaN) and infinite ones left out — the cube's own unit, as DS9's and CARTA's
 /// region profiles give by default. A sum of Jy/beam is no flux: that
 /// measurement is an analysis's (plan 55, `cube_region_spectrum`).
 public struct CubeRegionSpectrum: Sendable, Equatable {
@@ -84,7 +87,7 @@ extension CubeModel {
             var sum = 0.0, count = 0
             for index in spaxels {
                 let value = cube[base + index]
-                if value == value { sum += Double(value); count += 1 }
+                if value.isFinite { sum += Double(value); count += 1 }
             }
             if count > 0 { values[z] = Float(sum / Double(count)) }
         }

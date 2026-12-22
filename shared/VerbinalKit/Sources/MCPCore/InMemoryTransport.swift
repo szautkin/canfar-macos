@@ -33,8 +33,12 @@ public final class InMemoryTransport: MCPTransport, @unchecked Sendable {
 
     public func send(_ payload: Data) async throws {
         if stateLock.withLock({ closed }) { throw MCPTransportError.closed }
-        peer?.inbound.yield(payload)
+        // The other end gone, or no longer read: said, never dropped without a word.
+        guard let peer, case .enqueued = peer.inbound.yield(payload) else { throw MCPTransportError.closed }
     }
+
+    /// An end released without `close` still hangs up on the other.
+    deinit { peer?.inbound.finish() }
 
     public func close() async {
         let wasOpen = stateLock.withLock {

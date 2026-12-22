@@ -51,6 +51,37 @@ final class CheckTests: XCTestCase {
         XCTAssertEqual(violation?.description, "Violation: the count\n  expected: 4\n  observed: 3")
     }
 
+    func testValuesThatReadTheSamePointAtNoLineAndBlanksAreShown() {
+        XCTAssertNil(OracleViolation(what: "w", expected: "a\nb", observed: "a\nb").difference)
+        XCTAssertEqual(OracleViolation(what: "w", expected: "a\n b", observed: "a\nb").difference,
+                       "line 2: expected \" b\"; observed \"b\"")
+    }
+
+    func testACheckThatThrowsSomethingElseFailsItsTest() {
+        func expectingItsFailure(_ body: () -> Void) {
+            let options = XCTExpectedFailure.Options()
+            options.issueMatcher = { $0.compactDescription.contains("instead of judging") }
+            XCTExpectFailure("a check whose fixture throws, on purpose", options: options, failingBlock: body)
+        }
+        expectingItsFailure { _ = Oracle.rejection { throw ProductionFailed() } }
+        expectingItsFailure { Oracle.calibrate("a broken fixture") { throw ProductionFailed() } }
+    }
+
+    func testNoRunsIsRefusedNotPassed() async {
+        for runs in [0, -1] {
+            let outcome = await Oracle.evaluate(law, histories: Gen.int(0...9), config: OracleConfig(seed: 1, runs: runs)) { _, _ in }
+            XCTAssertEqual(outcome.failure?.kind, .refused("\(runs) runs is not a count above 0"))
+        }
+    }
+
+    func testSituationsMarkedAtOnceAreAllKept() async {
+        let context = OracleContext()
+        await withTaskGroup(of: Void.self) { group in
+            for number in 0..<200 { group.addTask { context.reach("\(number)") } }
+        }
+        XCTAssertEqual(context.situations.count, 200)
+    }
+
     func testRequireNamesTheConstraintAndWhatWasSeen() {
         XCTAssertEqual(Oracle.rejection { try Oracle.require(3 <= 2, "a count never above its limit", observed: "3 of 2") },
                        OracleViolation(what: "a count never above its limit", expected: "it holds", observed: "3 of 2"))

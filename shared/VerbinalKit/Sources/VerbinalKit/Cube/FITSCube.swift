@@ -68,11 +68,16 @@ public enum FITSCube {
                 }
                 offset += blockSize
 
-                // A leading all-blank block where an HDU should start is trailing
-                // padding, not a header — stop cleanly.
-                if !sawAnyCard, let first = asciiCard(block, 0),
-                   first.prefix(8).trimmingCharacters(in: .whitespaces).isEmpty {
-                    return hdus
+                // Every header begins with its own word. A first block without
+                // it is no FITS file (reading on would read the whole of it);
+                // after an HDU it is trailing padding, and the HDUs end.
+                if !sawAnyCard {
+                    let first = asciiCard(block, 0)
+                    if index == 0 {
+                        guard first?.hasPrefix("SIMPLE  ") == true else { throw FITSError.notFITS(name: source.name) }
+                    } else if first?.hasPrefix("XTENSION") != true {
+                        return hdus
+                    }
                 }
 
                 for c in stride(from: 0, to: blockSize, by: cardSize) {
@@ -86,7 +91,7 @@ public enum FITSCube {
             }
 
             let dataOffset = offset
-            let dataBytes = dataLength(of: header)
+            let dataBytes = try dataLength(of: header)
             let wcs = FITSWCSTransform.fromHeader(header)
             hdus.append(FITSHDUnit(id: index, header: header, dataOffset: dataOffset, dataLength: dataBytes, wcs: wcs))
 
@@ -126,15 +131,21 @@ public enum FITSCube {
             throw FITSError.invalidFile("Channel \(channel) out of range [0, \(nz))")
         }
         let (planeElems, overflow) = nx.multipliedReportingOverflow(by: ny)
-        guard !overflow, planeElems > 0 else {
+        guard !overflow, nx > 0, ny > 0 else {
             throw FITSError.invalidFile("Bad cube plane dimensions \(nx)×\(ny)")
         }
         guard planeElems <= FITSLimits.maxPixels else {
             throw FITSError.invalidFile("Cube plane too large: \(planeElems) px exceeds 500 Mpx cap")
         }
-        let bytesPer = abs(h.bitpix) / 8
-        let planeBytes = planeElems * bytesPer
-        let offset = hdu.dataOffset + channel * planeBytes
+        let bytesPer = h.bitpix.magnitude / 8
+        guard bytesPer <= 8 else { throw FITSError.unsupportedBitpix(h.bitpix) }
+        let planeBytes = planeElems * Int(bytesPer)
+        // The plane lies inside its HDU: past it are another HDU's bytes.
+        let (before, tooFar) = channel.multipliedReportingOverflow(by: planeBytes)
+        let (offset, pastEnd) = hdu.dataOffset.addingReportingOverflow(before)
+        guard !tooFar, !pastEnd, planeBytes <= hdu.dataLength, before <= hdu.dataLength - planeBytes else {
+            throw FITSError.invalidFile("Truncated cube plane \(channel)")
+        }
         let slice = try await source.read(offset: offset, length: planeBytes)
         guard slice.count >= planeBytes else {
             throw FITSError.invalidFile("Truncated cube plane \(channel)")
@@ -169,14 +180,27 @@ public enum FITSCube {
     }
 
     /// FITS data-segment byte length: |BITPIX|/8 × GCOUNT × (PCOUNT + ΠNAXISᵢ).
-    private static func dataLength(of header: FITSHeader) -> Int {
+    /// Throws for a header whose numbers give no length a file can have.
+    private static func dataLength(of header: FITSHeader) throws -> Int {
         let naxis = header.naxis
-        guard naxis > 0, abs(header.bitpix) > 0 else { return 0 }
-        let unit = abs(header.bitpix) / 8
-        var nelem = 1
-        for i in 1...naxis { nelem *= Swift.max(header.int("NAXIS\(i)", fallback: 1), 0) }
+        guard naxis != 0, header.bitpix != 0 else { return 0 }
         let pcount = header.int("PCOUNT")
         let gcount = header.int("GCOUNT", fallback: 1)
-        return unit * gcount * (nelem + pcount)
+        // 999 axes is the most FITS allows, and 64 bits the widest value.
+        guard (1...999).contains(naxis), header.bitpix.magnitude <= 64, pcount >= 0, gcount >= 0 else {
+            throw FITSError.invalidFile("Bad data dimensions")
+        }
+        var nelem = 1
+        for i in 1...naxis {
+            let (product, overflow) = nelem.multipliedReportingOverflow(by: Swift.max(header.int("NAXIS\(i)", fallback: 1), 0))
+            guard !overflow else { throw FITSError.invalidFile("Data too large") }
+            nelem = product
+        }
+        let (elements, o1) = nelem.addingReportingOverflow(pcount)
+        let (groupBytes, o2) = Int(header.bitpix.magnitude / 8).multipliedReportingOverflow(by: gcount)
+        let (bytes, o3) = groupBytes.multipliedReportingOverflow(by: elements)
+        // Half of `Int`, so the next HDU's offset can be counted too.
+        guard !o1, !o2, !o3, bytes <= Int.max / 2 else { throw FITSError.invalidFile("Data too large") }
+        return bytes
     }
 }

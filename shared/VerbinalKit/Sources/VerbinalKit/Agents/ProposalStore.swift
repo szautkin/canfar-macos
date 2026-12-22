@@ -107,14 +107,10 @@ public protocol ProposalStore: Sendable {
 public actor InMemoryProposalStore: ProposalStore {
     private var pending: [UUID: PendingProposal] = [:]
     private var pendingOrder: [UUID] = []
-    private var kindByID: [UUID: String] = [:]   // surfaced into events post-resolve
     private var failedIDs: Set<UUID> = []
     private var failureReasons: [UUID: String] = [:]
-    /// Being applied now. Not journaled: after a restart an interrupted
-    /// apply is simply pending again.
-    private var applyingIDs: Set<UUID> = []
-    /// When each apply now running began — journaled, so one the app quit
-    /// during is known after a relaunch (plan 19 S4, QA N7).
+    /// Those being applied now, with when each apply began — journaled, so one
+    /// the app quit during is known after a relaunch (plan 19 S4, QA N7).
     private var applyingStarts: [UUID: Date] = [:]
     /// Why a journaled apply did not finish.
     public static let interruptedReason = "Verbinal quit while this was being applied — apply it again, or withdraw it"
@@ -142,7 +138,6 @@ public actor InMemoryProposalStore: ProposalStore {
             for p in snap.pending {
                 pending[p.id] = p
                 pendingOrder.append(p.id)
-                kindByID[p.id] = p.kind
             }
             failedIDs = Set(snap.failedIDs)
             for (key, reason) in snap.failureReasons ?? [:] {
@@ -179,7 +174,6 @@ public actor InMemoryProposalStore: ProposalStore {
         await expireStale()
         pending[proposal.id] = proposal
         pendingOrder.append(proposal.id)
-        kindByID[proposal.id] = proposal.kind
         failedIDs.remove(proposal.id)
         failureReasons.removeValue(forKey: proposal.id)
         persist()
@@ -206,7 +200,7 @@ public actor InMemoryProposalStore: ProposalStore {
         await expireStale()
         gcTombstones()
         if pending[id] != nil {
-            if applyingIDs.contains(id) { return .applying }
+            if applyingStarts[id] != nil { return .applying }
             return failedIDs.contains(id) ? .failed : .pending
         }
         if let hit = tombstones.first(where: { $0.0 == id }) { return hit.1 }
@@ -224,8 +218,7 @@ public actor InMemoryProposalStore: ProposalStore {
 
     public func beginApply(_ id: UUID) async -> Bool {
         await expireStale()
-        guard pending[id] != nil, !applyingIDs.contains(id) else { return false }
-        applyingIDs.insert(id)
+        guard pending[id] != nil, applyingStarts[id] == nil else { return false }
         applyingStarts[id] = now()
         // A new attempt: the last one's failure is no longer the news.
         failedIDs.remove(id)
@@ -237,14 +230,12 @@ public actor InMemoryProposalStore: ProposalStore {
     @discardableResult
     public func markApplyFailed(_ id: UUID, reason: String?) async -> Bool {
         guard let proposal = pending[id] else { return false }
-        applyingIDs.remove(id)
         applyingStarts.removeValue(forKey: id)
         failedIDs.insert(id)
         failureReasons[id] = reason.flatMap { $0.isEmpty ? nil : $0 }
         persist()
         if let eventLog {
-            let kind = kindByID[id] ?? ""
-            await eventLog.append(.proposalFailed(id: id, kind: kind), session: proposal.session)
+            await eventLog.append(.proposalFailed(id: id, kind: proposal.kind), session: proposal.session)
         }
         return true
     }
@@ -254,41 +245,51 @@ public actor InMemoryProposalStore: ProposalStore {
     }
 
     public func applyingSince(_ id: UUID) -> Date? {
-        applyingIDs.contains(id) ? applyingStarts[id] : nil
+        applyingStarts[id]
     }
 
     // MARK: - Internals
 
     private func resolve(_ id: UUID, as state: ProposalState, by actor: ApplyActor = .person) async -> Bool {
-        guard let proposal = pending.removeValue(forKey: id) else { return false }
+        guard let proposal = take(id, as: state) else { return false }
+        persist()
+        await announce(proposal, as: state, by: actor)
+        return true
+    }
+
+    /// Takes `id` out of the queue into the tombstones, nothing saved or told
+    /// yet; nil when it is not pending. One being applied leaves only as applied:
+    /// its applier runs on, and would make any other outcome a false one.
+    private func take(_ id: UUID, as state: ProposalState) -> PendingProposal? {
+        guard state == .applied || applyingStarts[id] == nil,
+              let proposal = pending.removeValue(forKey: id) else { return nil }
         if let i = pendingOrder.firstIndex(of: id) {
             pendingOrder.remove(at: i)
         }
         failedIDs.remove(id)
         failureReasons.removeValue(forKey: id)
-        applyingIDs.remove(id)
         applyingStarts.removeValue(forKey: id)
-        let kind = kindByID.removeValue(forKey: id) ?? ""
+        gcTombstones()
         tombstones.append((id, state, now()))
         if tombstones.count > tombstoneCap {
             tombstones.removeFirst(tombstones.count - tombstoneCap)
         }
-        persist()
-        if let eventLog {
-            let event: AgentEvent
-            switch state {
-            case .applied:    event = .proposalApplied(id: id, kind: kind, by: actor)
-            case .rejected:   event = .proposalRejected(id: id, kind: kind)
-            case .withdrawn:  event = .proposalWithdrawn(id: id, kind: kind)
-            case .failed:
-                event = .proposalFailed(id: id, kind: kind)
-            case .expired:    event = .proposalExpired(id: id, kind: kind)
-            case .pending, .applying, .unknown:
-                return true  // shouldn't happen via resolve()
-            }
-            await eventLog.append(event, session: proposal.session)
+        return proposal
+    }
+
+    private func announce(_ proposal: PendingProposal, as state: ProposalState, by actor: ApplyActor) async {
+        guard let eventLog else { return }
+        let id = proposal.id, kind = proposal.kind
+        let event: AgentEvent
+        switch state {
+        case .applied:    event = .proposalApplied(id: id, kind: kind, by: actor)
+        case .rejected:   event = .proposalRejected(id: id, kind: kind)
+        case .withdrawn:  event = .proposalWithdrawn(id: id, kind: kind)
+        case .failed:     event = .proposalFailed(id: id, kind: kind)
+        case .expired:    event = .proposalExpired(id: id, kind: kind)
+        case .pending, .applying, .unknown: return  // never a resolution
         }
-        return true
+        await eventLog.append(event, session: proposal.session)
     }
 
     private func gcTombstones() {
@@ -303,10 +304,14 @@ public actor InMemoryProposalStore: ProposalStore {
     private func expireStale() async {
         let current = now()
         let stale = pendingOrder.filter { id in
-            guard let proposal = pending[id], !applyingIDs.contains(id) else { return false }
+            guard let proposal = pending[id], applyingStarts[id] == nil else { return false }
             return proposal.expiresAt <= current
         }
-        for id in stale { _ = await resolve(id, as: .expired) }
+        // All taken and saved once, then told.
+        let expired = stale.compactMap { take($0, as: .expired) }
+        guard !expired.isEmpty else { return }
+        persist()
+        for proposal in expired { await announce(proposal, as: .expired, by: .person) }
     }
 
     private func persist() {

@@ -198,7 +198,7 @@ ORACLES = {
                 (r'public static func velocity\(_ velocity', r'public static func kept'),
                 (r'public static func unit\(withID', r'public static func parse'),
                 (r'public func metres\(_ value', r'guard value\.isFinite, value > 0 else'),
-                (r'^\s*case \.velocity:\s*$', r'return base / factorFromBase'),
+                (r'^\s*case \.velocity:\s*$', r'let value = base / factorFromBase'),
             ]),
             ('shared/VerbinalKit/Sources/VerbinalKit/Spectral/Doppler.swift', [
                 (r'public static func velocity\(observed', r'public static func redshift'),
@@ -222,8 +222,10 @@ ORACLES = {
             ],
             # The decoder's size limits: no payload F1 makes is near 16 MiB. FrameCodecTests holds them.
             'shared/VerbinalKit/Sources/MCPCore/FrameCodec.swift': [
-                (r'if buffer\.count > maxBufferBytes \{', r'var out: \[Data\] = \[\]'),
-                (r'if bodyEnd > maxFrameBytes \{', r'let payload = Data\(buffer'),
+                (r'if buffer\.count > maxBufferBytes \{', r'return out'),
+                (r'// Three bytes past the cap', r'throw DecodeError\.invalidHeader \}'),
+                (r'guard endIdx - start <= FrameCodec\.maxHeaderBytes', r'let header = String'),
+                (r'if bodyEnd - start > maxFrameBytes \{', r'let payload = Data\(buffer'),
                 (r'if length > maxFrameBytes \{', r'pendingBodyLength = length'),
             ],
             'shared/VerbinalKit/Sources/VerbinalKit/FITS/SIPDistortion.swift': [
@@ -298,7 +300,7 @@ ORACLES = {
                 (r'self\.events = services\.eventStream', r'^    \}'),
                 (r'await events\?\.serve\(transport\)', r'logger\.info\("connection opened"\)'),
                 (r'await events\?\.close\(\)', r'let stopping'),
-                (r'if let id, let events, await events\.cancel', r'cancel\(object'),
+                (r'if let events, await events\.cancel', r'cancel\(id\)'),
                 # The tool list's subscriptions end with the streams; they are tier 0's (o6t).
                 (r'await events\?\.endAll\(because: reason\)', r'// MARK: - Dispatch'),
                 (r'extensions: events == nil', r'instructions: identity\.instructions'),
@@ -310,11 +312,11 @@ ORACLES = {
             'shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift': [
                 # Equivalent: a stream no longer open was cancelled, so it sends nothing more, and its next
                 # read, which a cancelled task does not wait in, ends it.
-                (r'guard open\[id\] != nil else \{ return false \}', r'try\? await transport\?\.send\(frame\)'),
+                (r'guard open\[id\] != nil else \{ return false \}', r'if await write\(frame\)'),
                 # Equivalent: a stream's cancel that goes on to the calls finds none, since an id is one request's.
                 (r'^        return true$', r'^    \}'),
                 # Log only.
-                (r'logger\.info\("a stream of events ended', r'try\? await transport\?\.send\(EventsWire\.terminated'),
+                (r'logger\.info\("a stream of events ended', r'_ = await write\(EventsWire\.terminated'),
                 # Memory only: the connection is gone and its streams are cancelled; the table goes with it.
                 (r'open\.removeAll\(\)', r'^    \}'),
             ],
@@ -533,34 +535,75 @@ CONDITION = re.compile(r'^(\s*)(if|guard) (.+?)( else \{| else| \{)\s*$')
 
 
 def code_mask(lines):
-    """Each line with its string literals and comments blanked, so faults go into code only."""
-    masked, in_block = [], False
+    """Each line with its string literals and comments blanked, so faults go into code only.
+    A line that opens or closes a multi-line string is blanked whole."""
+    masked, comment, multiline = [], 0, None     # comment: /* depth; multiline: its closing delimiter
     for line in lines:
-        out, i, quote = [], 0, False
-        if in_block:
-            if '"""' in line:
-                in_block = False
-            masked.append(' ' * len(line))
-            continue
-        if line.count('"""') % 2 == 1:
-            in_block = True
-            masked.append(' ' * len(line))
-            continue
+        out, i = [], 0
+        # Open strings, innermost last: [hashes, parens open in its \( ) or None when in its text].
+        strings = []
+        blank = multiline is not None
         while i < len(line):
-            ch = line[i]
-            if not quote and line.startswith('//', i):
-                out.append(' ' * (len(line) - i))
-                break
-            if ch == '"' and (i == 0 or line[i - 1] != '\\'):
-                quote = not quote
-                out.append(' ')
-            elif quote:
-                out.append(' ')
+            if multiline:
+                if line.startswith(multiline, i) and not _escaped(line, i, multiline.count('#')):
+                    i += len(multiline)
+                    multiline = None
+                else:
+                    out.append(' ')
+                    i += 1
+            elif comment:
+                step = 2 if line.startswith(('*/', '/*'), i) else 1
+                comment += {'*/': -1, '/*': 1}.get(line[i:i + step], 0)
+                out.append(' ' * step)
+                i += step
+            elif strings and strings[-1][1] is None:
+                hashes = strings[-1][0]
+                if line.startswith('\\' + '#' * hashes + '(', i):
+                    strings[-1][1] = 1
+                    step = 2 + hashes
+                elif line[i] == '\\' and hashes == 0:
+                    step = 2
+                elif line.startswith('"' + '#' * hashes, i):
+                    strings.pop()
+                    step = 1 + hashes
+                else:
+                    step = 1
+                out.append(' ' * len(line[i:i + step]))
+                i += step
             else:
-                out.append(ch)
-            i += 1
-        masked.append(''.join(out))
+                if line.startswith('//', i):
+                    out.append(' ' * (len(line) - i))
+                    break
+                if line.startswith('/*', i):
+                    comment = 1
+                    out.append('  ')
+                    i += 2
+                    continue
+                opening = re.compile(r'(#*)("""|")').match(line, i)
+                if opening:
+                    if opening.group(2) == '"""':
+                        multiline, blank = '"""' + opening.group(1), True
+                    else:
+                        strings.append([len(opening.group(1)), None])
+                    out.append(' ' * len(opening.group(0)))
+                    i = opening.end()
+                    continue
+                if strings:                       # code inside an interpolation stays blank
+                    strings[-1][1] += {'(': 1, ')': -1}.get(line[i], 0)
+                    if strings[-1][1] == 0:
+                        strings[-1][1] = None
+                    out.append(' ')
+                else:
+                    out.append(line[i])
+                i += 1
+        masked.append(' ' * len(line) if blank else ''.join(out))
     return masked
+
+
+def _escaped(line, at, hashes):
+    """Whether the delimiter at `at` follows an odd run of backslashes (never, in a raw string)."""
+    before = line[:at]
+    return hashes == 0 and (len(before) - len(before.rstrip('\\'))) % 2 == 1
 
 
 def balanced(text):
@@ -582,8 +625,11 @@ def regions(lines, spans, none=None):
         first = next((n for n, line in enumerate(lines, start=1) if re.search(start, line)), None)
         if first is None:
             sys.exit('oracle-gaps: no line matches %r: the owned code moved' % start)
-        last = next((n - 1 for n, line in enumerate(lines, start=1) if n > first and end and re.search(end, line)),
-                    len(lines))
+        last = len(lines)
+        if end:
+            last = next((n - 1 for n, line in enumerate(lines, start=1) if n > first and re.search(end, line)), None)
+            if last is None:
+                sys.exit('oracle-gaps: no line after %r matches %r: the owned code moved' % (start, end))
         covered.update(range(first, last + 1))
     return covered
 
@@ -593,8 +639,7 @@ def candidates(oracle):
     found = []
     for entry in oracle['owns']:
         path, spans = entry if isinstance(entry, tuple) else (entry, None)
-        lines = open(os.path.join(ROOT, path), encoding='utf-8').read().split('\n')
-        masked = code_mask(lines)
+        lines = read_text(os.path.join(ROOT, path)).split('\n')
         owned = regions(lines, spans) - regions(lines, oracle.get('except', {}).get(path), none=set())
         name = os.path.basename(path)
         if 'kinds' in oracle:
@@ -610,6 +655,7 @@ def candidates(oracle):
                         if new != line:
                             found.append(('%s:%d:%s:0' % (name, number, kind), path, number, kind, line, new))
             continue
+        masked = code_mask(lines)
         for number, (line, code) in enumerate(zip(lines, masked), start=1):
             if not code.strip() or number not in owned or any(re.search(r, code) for r in oracle.get('reports', [])):
                 continue
@@ -631,7 +677,7 @@ def candidates(oracle):
                 for old, new in pairs:
                     for match in re.finditer(r'\b%s\b' % old, code):
                         add(kind, line[:match.start()] + new + line[match.end():])
-            for match in re.finditer(r'(?<= [+-] )1\b', code):
+            for match in re.finditer(r'(?<= [+-] )1(?![.\w])', code):
                 add('off-by-one', line[:match.start()] + '0' + line[match.end():])
             for match in re.finditer(r'(?<=[\s(])!(?=[\w(])', code):
                 add('not', line[:match.start()] + line[match.end():])
@@ -695,8 +741,19 @@ def sample(found, size, seed):
     return sorted(chosen, key=lambda item: (item[1], item[2], item[0]))
 
 
+def read_text(path, errors=None):
+    with open(path, encoding='utf-8', errors=errors) as f:
+        return f.read()
+
+
+def write_text(path, text):
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+
+
 def git_lines(*arguments):
-    output = subprocess.run(['git'] + list(arguments), cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    # Non-ASCII paths as they are, not quoted in octal.
+    output = subprocess.run(['git', '-c', 'core.quotepath=false'] + list(arguments), cwd=ROOT, capture_output=True, text=True, check=True).stdout
     return [line for line in output.split('\n') if line]
 
 
@@ -704,7 +761,9 @@ def reap(build):
     """Ends whatever still runs from `build`: the test host xcodebuild launched, which a timed-out
     run leaves behind, a mutant's loop still in it, and on which every later launch then waits."""
     if build:
-        subprocess.run(['pkill', '-KILL', '-f', os.path.join(build, 'Build', 'Products')], capture_output=True)
+        # pkill reads a regular expression.
+        products = re.sub(r'([][\\.^$*+?(){}|])', r'\\\1', os.path.join(build, 'Build', 'Products'))
+        subprocess.run(['pkill', '-KILL', '-f', products], capture_output=True)
 
 
 def run(command, cwd, log, timeout, env=None, build=None):
@@ -714,6 +773,18 @@ def run(command, cwd, log, timeout, env=None, build=None):
         reap(build)
 
 
+def end_group(process):
+    """Ends the process and everything it started."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        time.sleep(5)
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass                        # it ended by itself
+    process.wait()
+
+
 def _run(command, cwd, log, timeout, env=None):
     with open(log, 'w', encoding='utf-8') as out:
         process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
@@ -721,18 +792,18 @@ def _run(command, cwd, log, timeout, env=None):
         try:
             process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGTERM)
-            time.sleep(5)
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+            end_group(process)
             return 'timed out'
+        except BaseException:
+            # Ctrl-C: nothing may keep writing to the worktree that is about to go.
+            end_group(process)
+            raise
         out.write('\noracle-gaps: exit %d\n' % process.returncode)
     return None
 
 
 def verdict(log):
-    text = open(log, encoding='utf-8', errors='replace').read()
+    text = read_text(log, errors='replace')
     failed = sorted(set(re.findall(r'error: -\[VerbinalTests\.\w+ (\w+)\]', text)))
     executed = re.findall(r'Executed (\d+) tests?, with', text)
     skipped = re.findall(r'Executed \d+ tests?, with (\d+) tests? skipped', text)
@@ -753,7 +824,7 @@ def verdict(log):
 
 def verdict_kit(log):
     """What `swift test` said of a mutant: XCTest's lines and the exit code."""
-    text = open(log, encoding='utf-8', errors='replace').read()
+    text = read_text(log, errors='replace')
     failed = sorted(set(re.findall(r"Test Case '-\[\w+\.\w+ (\w+)\]' failed", text)))
     if failed:
         return 'killed', failed
@@ -762,7 +833,8 @@ def verdict_kit(log):
             return 'no tests ran', []
         skipped = sorted(set(re.findall(r"Test Case '-\[\w+\.\w+ (\w+)\]' skipped", text)))
         return ('skipped', skipped) if skipped else ('survived', [])
-    if re.search(r'\.swift:\d+:\d+: error:', text):
+    # No test ever started: the mutant did not build (a compile, link or manifest error).
+    if re.search(r'\.swift:\d+:\d+: error:', text) or not re.search(r'Test (?:Suite|Case) ', text):
         return 'not compiled', []
     return 'killed', ['the test run failed: ' + (re.findall(r'(?m)^.*(?:error|fatal|signal).*$', text) or ['?'])[-1][:160]]
 
@@ -830,8 +902,10 @@ def main():
         else:
             subprocess.run(['xcodegen', 'generate'], cwd=worktree, check=True, capture_output=True)
             packages = glob.glob(os.path.expanduser('~/Library/Developer/Xcode/DerivedData/Verbinal-*/SourcePackages'))
-            if packages:
-                shutil.copytree(packages[0], os.path.join(derived, 'SourcePackages'), symlinks=True)
+            if not packages:
+                sys.exit('oracle-gaps: no fetched packages: build Verbinal once, then run this again')
+            # Several checkouts leave several; the newest is the one in use.
+            shutil.copytree(max(packages, key=os.path.getmtime), os.path.join(derived, 'SourcePackages'), symlinks=True)
             command = ['xcodebuild', 'test', '-project', 'Verbinal.xcodeproj', '-scheme', 'Verbinal',
                        '-destination', 'platform=macOS', 'CODE_SIGNING_ALLOWED=NO', '-derivedDataPath', derived,
                        '-clonedSourcePackagesDirPath', os.path.join(derived, 'SourcePackages'), '-skipPackageUpdates']
@@ -850,11 +924,11 @@ def main():
 
         for index, (ident, path, number, kind, before, after) in enumerate(chosen, start=1):
             target = os.path.join(worktree, path)
-            original = open(target, encoding='utf-8').read()
+            original = read_text(target)
             lines = original.split('\n')
             assert lines[number - 1] == before, ident
             lines[number - 1] = after
-            open(target, 'w', encoding='utf-8').write('\n'.join(lines))
+            write_text(target, '\n'.join(lines))
             label = 'M%03d' % index
             with open(os.path.join(out, 'mutants', label + '.diff'), 'w', encoding='utf-8') as diff:
                 diff.write('%s  %s:%d  %s\n- %s\n+ %s\n' % (label, path, number, kind, before.strip(), after.strip()))
@@ -863,7 +937,7 @@ def main():
             try:
                 failure = run(command, worktree, log, args.timeout, env, host)
             finally:
-                open(target, 'w', encoding='utf-8').write(original)
+                write_text(target, original)
             state, by = (failure, []) if failure else judge(log)
             results.append({'label': label, 'id': ident, 'file': path, 'line': number, 'kind': kind,
                             'before': before.strip(), 'after': after.strip(), 'verdict': state, 'by': by,

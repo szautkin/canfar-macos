@@ -24,12 +24,13 @@ public actor RemoteCubeDataSource: CubeDataSource {
     /// Chunks by index, and their order of use (most recent last).
     private var chunks: [Int: Data] = [:]
     private var used: [Int] = []
+    private var fetching: [Int: Task<Data, Error>] = [:]
 
     public init(name: String, size: Int, chunkSize: Int = 256 * 1024, keptChunks: Int = 16, fetch: @escaping Fetch) {
         self.name = name
-        self.size = size
-        self.chunkSize = chunkSize
-        self.keptChunks = keptChunks
+        self.size = max(0, size)
+        self.chunkSize = max(1, chunkSize)
+        self.keptChunks = max(0, keptChunks)
         self.fetch = fetch
     }
 
@@ -37,9 +38,10 @@ public actor RemoteCubeDataSource: CubeDataSource {
         guard offset >= 0, length >= 0, offset <= size else {
             throw FITSError.invalidFile("Read out of bounds at offset \(offset)")
         }
-        let end = min(offset + length, size)
+        let end = offset + min(length, size - offset)
         guard end > offset else { return Data() }
-        guard end - offset <= chunkSize else { return try await fetch(offset, end - offset) }
+        // A server may answer with the whole file at offset 0: only what was asked is kept.
+        guard end - offset <= chunkSize else { return Data(try await fetch(offset, end - offset).prefix(end - offset)) }
 
         var result = Data()
         result.reserveCapacity(end - offset)
@@ -62,8 +64,16 @@ public actor RemoteCubeDataSource: CubeDataSource {
             used.append(index)
             return kept
         }
+        // Asked again while it is fetched: the same request answers both.
+        if let pending = fetching[index] { return try await pending.value }
         let start = index * chunkSize
-        let data = try await fetch(start, min(chunkSize, size - start))
+        let expected = min(chunkSize, size - start)
+        let task = Task { [fetch] in Data(try await fetch(start, expected).prefix(expected)) }
+        fetching[index] = task
+        defer { fetching[index] = nil }
+        let data = try await task.value
+        // A short answer is not kept: the next read asks again.
+        guard data.count == expected else { return data }
         chunks[index] = data
         used.append(index)
         while used.count > keptChunks {

@@ -31,7 +31,7 @@ public struct AgentActivityEntry: Codable, Sendable, Equatable, Identifiable {
     /// `nil` for view-state ops (no proposal).
     public let proposalID: UUID?
     /// Final outcome — drives the icon in the activity feed:
-    /// `applied` / `rejected` / `withdrawn` / `live`.
+    /// `applied` / `rejected` / `withdrawn` / `live` / `expired`.
     public let outcome: Outcome
     /// `true` when the apply ran via the auto-apply hook (autonomous
     /// trusted-client path) instead of the user clicking Apply in the
@@ -78,7 +78,8 @@ public struct AgentActivityEntry: Codable, Sendable, Equatable, Identifiable {
         self.originLabel = originLabel
         self.proposalID = proposalID
         self.outcome = outcome
-        self.autoApplied = autoApplied
+        // Who applied it says whether it applied by itself, so the two cannot disagree.
+        self.autoApplied = appliedBy.map { $0 != .person } ?? autoApplied
         self.appliedBy = appliedBy
     }
 
@@ -109,19 +110,48 @@ public struct AgentActivityEntry: Codable, Sendable, Equatable, Identifiable {
     public func applied(by actor: ApplyActor) -> AgentActivityEntry {
         AgentActivityEntry(id: id, timestamp: timestamp, kind: kind, summary: summary,
                            originFingerprint: originFingerprint, originLabel: originLabel, proposalID: proposalID,
-                           outcome: outcome, autoApplied: actor != .person, appliedBy: actor)
+                           outcome: .applied, appliedBy: actor)
     }
 
     // MARK: - Factories
 
     /// Build an `applied` entry from the proposal that just landed.
-    /// Convenience for appliers — they all need this exact shape.
-    /// `autoApplied` is `false` by default (strip click); the
-    /// auto-apply path patches the entry after the applier returns.
+    /// Convenience for appliers — they all need this exact shape. Who is
+    /// applying it travels with the apply (`Cause`); outside one,
+    /// `autoApplied` is `false` by default (strip click).
     public static func applied(
         proposal: PendingProposal,
         kind: String,
         autoApplied: Bool = false
+    ) -> AgentActivityEntry {
+        let cause = Cause.current
+        return from(proposal, kind: kind, outcome: .applied, autoApplied: autoApplied,
+                    appliedBy: cause.proposal == proposal.id ? cause.appliedBy : nil)
+    }
+
+    /// Build an `expired` entry: the proposal waited out its lifetime.
+    public static func expired(proposal: PendingProposal) -> AgentActivityEntry {
+        from(proposal, kind: proposal.kind, outcome: .expired)
+    }
+
+    /// Build a `rejected` entry. Called from the proposal-strip
+    /// reject path so the breadcrumb survives.
+    public static func rejected(proposal: PendingProposal) -> AgentActivityEntry {
+        from(proposal, kind: proposal.kind, outcome: .rejected)
+    }
+
+    /// Build a `withdrawn` entry. Called when the agent retracts its
+    /// own pending proposal.
+    public static func withdrawn(proposal: PendingProposal) -> AgentActivityEntry {
+        from(proposal, kind: proposal.kind, outcome: .withdrawn)
+    }
+
+    private static func from(
+        _ proposal: PendingProposal,
+        kind: String,
+        outcome: Outcome,
+        autoApplied: Bool = false,
+        appliedBy: ApplyActor? = nil
     ) -> AgentActivityEntry {
         AgentActivityEntry(
             kind: kind,
@@ -129,46 +159,9 @@ public struct AgentActivityEntry: Codable, Sendable, Equatable, Identifiable {
             originFingerprint: AuditOrigin.from(proposal.origin).fingerprintString,
             originLabel: proposal.origin.label,
             proposalID: proposal.id,
-            outcome: .applied,
-            autoApplied: autoApplied
-        )
-    }
-
-    /// Build an `expired` entry: the proposal waited out its lifetime.
-    public static func expired(proposal: PendingProposal) -> AgentActivityEntry {
-        AgentActivityEntry(
-            kind: proposal.kind,
-            summary: proposal.summary,
-            originFingerprint: AuditOrigin.from(proposal.origin).fingerprintString,
-            originLabel: proposal.origin.label,
-            proposalID: proposal.id,
-            outcome: .expired
-        )
-    }
-
-    /// Build a `rejected` entry. Called from the proposal-strip
-    /// reject path so the breadcrumb survives.
-    public static func rejected(proposal: PendingProposal) -> AgentActivityEntry {
-        AgentActivityEntry(
-            kind: proposal.kind,
-            summary: proposal.summary,
-            originFingerprint: AuditOrigin.from(proposal.origin).fingerprintString,
-            originLabel: proposal.origin.label,
-            proposalID: proposal.id,
-            outcome: .rejected
-        )
-    }
-
-    /// Build a `withdrawn` entry. Called when the agent retracts its
-    /// own pending proposal.
-    public static func withdrawn(proposal: PendingProposal) -> AgentActivityEntry {
-        AgentActivityEntry(
-            kind: proposal.kind,
-            summary: proposal.summary,
-            originFingerprint: AuditOrigin.from(proposal.origin).fingerprintString,
-            originLabel: proposal.origin.label,
-            proposalID: proposal.id,
-            outcome: .withdrawn
+            outcome: outcome,
+            autoApplied: autoApplied,
+            appliedBy: appliedBy
         )
     }
 

@@ -22,6 +22,7 @@ public enum RequestOutcome: String, Codable, Sendable, CaseIterable {
     case notFound
     case rejected
     case cancelled
+    case localFailure
 
     /// Whether asking again can help, and when.
     public enum Retry: String, Codable, Sendable {
@@ -48,7 +49,7 @@ public enum RequestOutcome: String, Codable, Sendable, CaseIterable {
         case 401: self = .signInNeeded
         case 403: self = .notAllowed
         case 404, 410: self = .notFound
-        case 408: self = .timedOut
+        case 408, 504: self = .timedOut
         case 429, 503: self = .busy
         case 400..<500: self = .rejected
         default: self = .serverError
@@ -75,6 +76,11 @@ public enum RequestOutcome: String, Codable, Sendable, CaseIterable {
             case .invalidURL: self = .rejected
             case .invalidResponse: self = .serverError
             }
+            return
+        }
+        // A file that could not be written here is not the service's doing.
+        if error is CocoaError {
+            self = .localFailure
             return
         }
         guard let urlError = error as? URLError else {
@@ -117,7 +123,7 @@ public enum RequestOutcome: String, Codable, Sendable, CaseIterable {
     public var retry: Retry? {
         switch self {
         case .ok: nil
-        case .timedOut, .unreachable, .offline, .busy, .serverError: .later
+        case .timedOut, .unreachable, .offline, .busy, .serverError, .localFailure: .later
         case .signInNeeded: .afterSignIn
         case .notAllowed, .notFound, .rejected: .no
         case .cancelled: .now
@@ -131,7 +137,7 @@ public enum RequestOutcome: String, Codable, Sendable, CaseIterable {
         case .ok: "answered"
         case .timedOut: "did not answer in time — it is slow or down"
         case .unreachable: "could not be reached — it, or the way to it, is down"
-        case .offline: "could not be reached — this Mac has no network"
+        case .offline: "could not be reached — \(Self.thisDevice) has no network"
         case .busy: "is busy and asked to be asked later"
         case .serverError: "failed on its side"
         case .signInNeeded: "needs the person to sign in"
@@ -139,6 +145,13 @@ public enum RequestOutcome: String, Codable, Sendable, CaseIterable {
         case .notFound: "has no such thing"
         case .rejected: "refused the request as it was made"
         case .cancelled: "was stopped before it answered"
+        case .localFailure: "answered, but \(Self.thisDevice) could not keep what it sent"
         }
     }
+
+    #if os(macOS)
+    private static let thisDevice = "this Mac"
+    #else
+    private static let thisDevice = "this device"
+    #endif
 }

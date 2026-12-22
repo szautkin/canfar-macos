@@ -12,21 +12,18 @@ public struct UserInfo: Codable, Sendable, Equatable {
     public let firstName: String?
     public let lastName: String?
     public let institute: String?
-    public let internalID: String?
 
     public init(
         username: String,
         email: String? = nil,
         firstName: String? = nil,
         lastName: String? = nil,
-        institute: String? = nil,
-        internalID: String? = nil
+        institute: String? = nil
     ) {
         self.username = username
         self.email = email
         self.firstName = firstName
         self.lastName = lastName
         self.institute = institute
-        self.internalID = internalID
     }
 }

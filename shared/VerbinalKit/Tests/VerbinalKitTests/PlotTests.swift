@@ -114,6 +114,48 @@ final class PlotTests: XCTestCase {
         XCTAssertEqual(PlotAxis(range: 3...3, approximately: 5).ticks, [3])
     }
 
+    func testAHairOfRoundingDropsNoTickAndAddsNoDecimal() {
+        XCTAssertEqual(PlotAxis(range: 0.28...0.35, approximately: 7).ticks.first ?? 0, 0.28, accuracy: 1e-12)
+        XCTAssertEqual(PlotAxis(range: 0...6e-5, approximately: 6).decimals, 0)
+        XCTAssertEqual(PlotAxis(range: -1...1, approximately: 4).label(-1e-18), "0.0")
+    }
+
+    func testARangeNextToNothingIsNoAxisToCount() {
+        XCTAssertEqual(PlotAxis(range: 0...1e-323, approximately: 10).ticks, [0])
+        XCTAssertEqual(PlotAxis(range: 0...1e-320, approximately: 1000).step, 0)
+    }
+
+    func testViewsThatHoldNothingDrawNothing() {
+        let envelope = SeriesEnvelope(x: [1, 2, 3], y: [1, 2, 3])
+        for range in [-Double.infinity...2, -Double.greatestFiniteMagnitude...Double.greatestFiniteMagnitude, 10...20, -5...0] {
+            XCTAssertEqual(envelope.rendering(over: range, columns: 100), .points([]), "\(range)")
+        }
+        XCTAssertEqual(envelope.rendering(over: 1...3, columns: .max), .points([(1, 1), (2, 2), (3, 3)]))
+    }
+
+    func testPointsAtTheSamePlaceAsTheEndAreAllDrawn() {
+        let envelope = SeriesEnvelope(x: [1, 2, 3, 3, 3, 4, 5], y: [1, 2, 3, 4, 5, 6, 7])
+        guard case .points(let points) = envelope.rendering(over: 2...3, columns: 100) else { return XCTFail("points") }
+        XCTAssertEqual(points.map(\.x), [1, 2, 3, 3, 3, 4])
+    }
+
+    /// Long gaps at every alignment: the first and last values are those a plain scan finds.
+    func testFirstAndLastAcrossGapsAgreeWithAPlainScan() {
+        let n = 1500
+        let y = (0..<n).map { (100..<700).contains($0) || (900..<1400).contains($0) || $0 % 5 == 0 ? Double.nan : Double($0) }
+        let envelope = SeriesEnvelope(x: (0..<n).map(Double.init), y: y)
+        for start in stride(from: 0, to: n, by: 37) {
+            for end in stride(from: start + 1, through: n, by: 41) {
+                let finite = y[start..<end].filter(\.isFinite)
+                let column = envelope.column(start..<end)
+                XCTAssertEqual(column?.first, finite.first, "\(start)..<\(end)")
+                XCTAssertEqual(column?.last, finite.last, "\(start)..<\(end)")
+                XCTAssertEqual(column?.low, finite.min())
+                XCTAssertEqual(column?.high, finite.max())
+            }
+        }
+    }
+
     // MARK: - Range
 
     func testACosmicRayDoesNotFlattenTheSpectrum() throws {

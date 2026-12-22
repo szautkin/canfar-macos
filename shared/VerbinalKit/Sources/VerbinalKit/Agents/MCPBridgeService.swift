@@ -69,7 +69,7 @@ public actor MCPBridgeService {
     /// Per-connection state. Initialized lazily on the first `initialize`
     /// request — anything before that returns `serverNotInitialized`.
     private var clientID: String?
-    private var initialized: Bool = false
+    private(set) var initialized: Bool = false
     /// This connection's assistant session (plan 23). One bridge serves one
     /// connection, so one session; a relay reconnecting after Verbinal
     /// restarts continues the one it had (plan 34 S).
@@ -79,8 +79,8 @@ public actor MCPBridgeService {
     /// Who the relay is, from its introduction (plan 52 A6); nil from a
     /// client that connects without a relay, or an older relay.
     private var relayIdentity: RelayIdentity?
-    /// A modern client's session opening, which its first calls wait for.
-    private var opening: Task<Void, Never>?
+    /// A modern client's admission and session opening, which its first calls wait for.
+    private var opening: Task<Bool, Never>?
     /// The MCP version the client speaks: its `initialize`'s, or what its
     /// latest request declared.
     private var mcpVersion: String?
@@ -144,6 +144,7 @@ public actor MCPBridgeService {
             logger.notice("transport ended: \(String(describing: error), privacy: .public)")
         }
         await events?.close()
+        await toolList.close()
         let stopping = cancelInFlightCalls()
         _ = await withHardDeadline(seconds: Self.closingGrace, cancelsWork: false, onDeadline: {}) {
             for call in stopping { await call.value }
@@ -164,10 +165,10 @@ public actor MCPBridgeService {
         let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any]
         let method = object?["method"] as? String
         if method == ListSubscriptions.cancelled {
-            let id = ListSubscriptions.cancelledRequest(in: object?["params"])
-            if let id, await toolList.cancel(id) { return }
-            if let id, let events, await events.cancel(id) { return }
-            cancel(object?["params"] as? [String: Any])
+            guard let id = ListSubscriptions.cancelledRequest(in: object?["params"]) else { return }
+            if await toolList.cancel(id) { return }
+            if let events, await events.cancel(id) { return }
+            cancel(id)
             return
         }
         if method == AgentSession.relayNotification {
@@ -182,12 +183,13 @@ public actor MCPBridgeService {
             return
         }
         guard method == "tools/call", inFlightCalls.count < Self.maxConcurrentCalls else {
-            await handleIncoming(frame: frame, transport: transport)
+            await handleIncoming(frame: frame, parsed: object, transport: transport)
             return
         }
         let key = UUID()
-        let requestID = (try? JSONDecoder().decode(JSONRPCRequest.self, from: frame))?.id
+        let requestID = JSONRPCID(jsonObject: object?["id"])
         if let requestID { inFlightByRequest[requestID] = key }
+        // Parsed again in the task: the dictionary cannot be handed to it.
         inFlightCalls[key] = Task { [weak self] in
             guard let self else { return }
             await self.handleIncoming(frame: frame, transport: transport)
@@ -197,7 +199,8 @@ public actor MCPBridgeService {
 
     private func finishInFlightCall(_ key: UUID, requestID: JSONRPCID?) {
         inFlightCalls[key] = nil
-        if let requestID {
+        // A later call under the same id keeps its own entry.
+        if let requestID, inFlightByRequest[requestID] == key {
             inFlightByRequest[requestID] = nil
             cancelledRequests.remove(requestID)
         }
@@ -205,10 +208,8 @@ public actor MCPBridgeService {
 
     /// The client stopped waiting for a request: the call is cancelled —
     /// an approval window closes with it — and no answer is sent.
-    private func cancel(_ params: [String: Any]?) {
-        let raw = params?["requestId"]
-        let id: JSONRPCID? = (raw as? Int).map(JSONRPCID.int) ?? (raw as? String).map(JSONRPCID.string)
-        guard let id, let key = inFlightByRequest[id] else { return }
+    private func cancel(_ id: JSONRPCID) {
+        guard let key = inFlightByRequest[id] else { return }
         logger.info("call cancelled by the client")
         cancelledRequests.insert(id)
         inFlightCalls[key]?.cancel()
@@ -247,7 +248,7 @@ public actor MCPBridgeService {
 
     // MARK: - Dispatch
 
-    private func handleIncoming(frame: Data, transport: any MCPTransport) async {
+    private func handleIncoming(frame: Data, parsed object: [String: Any]? = nil, transport: any MCPTransport) async {
         // Distinguish notifications from requests *before* typed decoding.
         // JSON-RPC notifications omit `id` entirely; per the spec, the
         // server MUST NOT reply to them. Our typed decoder defaults a
@@ -255,10 +256,13 @@ public actor MCPBridgeService {
         // (Zod-based on the Cowork side) then reject — id can be string
         // or number, but never null. So peek at the parsed object first
         // and bail silently on notifications.
-        let parsed = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any]
-        let methodForLog = (parsed?["method"] as? String) ?? "<unknown>"
+        guard let parsed = object ?? (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] else {
+            logger.notice("dropped a frame that is not a JSON object (\(frame.count) bytes)")
+            return
+        }
+        let methodForLog = (parsed["method"] as? String) ?? "<unknown>"
         let idForLog: String = {
-            switch parsed?["id"] {
+            switch parsed["id"] {
             case let n as Int:    return String(n)
             case let n as Int64:  return String(n)
             case let s as String: return "\"\(s)\""
@@ -266,12 +270,17 @@ public actor MCPBridgeService {
             default:              return "<absent>"
             }
         }()
-        let isNotification = parsed?["id"] == nil
+        let isNotification = parsed["id"] == nil
 
         logger.debug("recv \(methodForLog, privacy: .public) id=\(idForLog, privacy: .public) (\(frame.count) bytes)")
 
         if isNotification {
             logger.debug("ignoring notification \(methodForLog, privacy: .public) (no id)")
+            return
+        }
+        // MCP has no null id, and an answer must not carry one.
+        if parsed["id"] is NSNull {
+            logger.notice("dropped \(methodForLog, privacy: .public): its id is null")
             return
         }
 
@@ -293,9 +302,18 @@ public actor MCPBridgeService {
             return
         }
         if let declared { mcpVersion = declared }
-        if declared != nil, request.method != "server/discover" { await openStatelessClient(request) }
+        if declared != nil, request.method != "server/discover", !(await openStatelessClient(request)) {
+            await send(notApproved(id: request.id), transport: transport, method: methodForLog)
+            return
+        }
         // A subscription is answered only when it ends.
-        if request.method == ListSubscriptions.method { return await toolList.listen(request) }
+        if request.method == ListSubscriptions.method {
+            guard initialized else {
+                await send(notInitialized(id: request.id), transport: transport, method: methodForLog)
+                return
+            }
+            return await toolList.listen(request)
+        }
 
         var response: JSONRPCResponse
         switch request.method {
@@ -356,20 +374,33 @@ public actor MCPBridgeService {
         }
     }
 
-    /// A modern client has no handshake: its first request opens the
-    /// connection's session, with the identity it declares (plan 25 V).
-    private func openStatelessClient(_ request: JSONRPCRequest) async {
-        // Calls run side by side: a second waits for the session to open.
+    /// A modern client has no handshake: its first request asks the gate, as
+    /// `initialize` does, then opens the connection's session with the
+    /// identity it declares (plan 25 V). False when the gate refuses.
+    private func openStatelessClient(_ request: JSONRPCRequest) async -> Bool {
+        // Calls run side by side: a second waits for the first's answer.
         if let opening { return await opening.value }
-        guard !initialized else { return }
+        guard !initialized else { return true }
         let info = MCPProtocol.declaredClient(in: request.params)
+        let open = Task { await self.admit(info) }
+        opening = open
+        return await open.value
+    }
+
+    private func admit(_ info: ClientInfo?) async -> Bool {
         let client = info.map { "\($0.name)/\($0.version)" } ?? "unnamed client"
+        guard await approval.permit(client, info) else {
+            logger.notice("stateless client=\(client, privacy: .public) denied")
+            opening = nil
+            return false
+        }
+        // An `initialize` may have opened the connection meanwhile.
+        guard !initialized else { return true }
         clientID = client
         initialized = true
         logger.info("stateless client=\(client, privacy: .public)")
-        let open = Task { await self.openSession(client: client) }
-        opening = open
-        await open.value
+        await openSession(client: client)
+        return true
     }
 
     /// The session opens: a relay's reconnection continues the one the
@@ -414,13 +445,7 @@ public actor MCPBridgeService {
         let permitted = await approval.permit(cid, params.clientInfo)
         guard permitted else {
             logger.notice("initialize denied for \(cid, privacy: .public)")
-            return .failure(
-                id: request.id,
-                error: JSONRPCErrorPayload(
-                    code: JSONRPCErrorCode.sessionNotApproved,
-                    message: "Client not approved by user."
-                )
-            )
+            return notApproved(id: request.id)
         }
 
         let reopened = initialized
@@ -444,26 +469,6 @@ public actor MCPBridgeService {
             instructions: identity.instructions
         )
         return MCPReply.success(id: request.id, body: result)
-    }
-
-    // MARK: - resources/list, resources/read
-
-    /// canfar-mac doesn't expose any MCP resources today (the read tools
-    /// already cover the surface). Returning an empty list satisfies
-    /// clients that gate registration on a successful `resources/list`
-    /// after they see `resources` in the capabilities advertisement.
-    private func handleResourcesList(_ request: JSONRPCRequest) -> JSONRPCResponse {
-        guard initialized else { return notInitialized(id: request.id) }
-        return MCPReply.success(id: request.id, body: ListResourcesResult(resources: []))
-    }
-
-    private func handleResourcesRead(_ request: JSONRPCRequest) -> JSONRPCResponse {
-        guard initialized else { return notInitialized(id: request.id) }
-        // No URI is registered, so any read is invalid.
-        return .failure(id: request.id, error: JSONRPCErrorPayload(
-            code: JSONRPCErrorCode.invalidParams,
-            message: "No resources are exposed by this server."
-        ))
     }
 
     // MARK: - tools/list
@@ -567,28 +572,4 @@ public actor MCPBridgeService {
             ? CallTiming.Note(CallTiming(traced), logToken: token ?? nil, session: session) : nil
         return stamped(MCPReply.toolResult(id: request.id, result: result, note: note))
     }
-
-    /// Every reply names its session in `_meta`, so it can be matched to the
-    /// session's log (plan 25 S).
-    private func stamped(_ response: JSONRPCResponse) -> JSONRPCResponse {
-        guard let result = response.result else { return response }
-        return .success(id: response.id, result: MCPProtocol.withMeta(result, AgentSession.metaKey, session.uuidString))
-    }
-
-    // MARK: - Helpers
-
-    private func notInitialized(id: JSONRPCID) -> JSONRPCResponse {
-        .failure(id: id, error: JSONRPCErrorPayload(
-            code: JSONRPCErrorCode.serverNotInitialized,
-            message: "Server has not been initialized."
-        ))
-    }
-
-    private func invalidParams(_ msg: String) -> JSONRPCErrorPayload {
-        JSONRPCErrorPayload(code: JSONRPCErrorCode.invalidParams, message: msg)
-    }
-
-    /// Marker used as the `result` body for methods that succeed but
-    /// have nothing to report (`logging/setLevel`, `ping`).
-    private struct EmptyObject: Encodable, Sendable {}
 }

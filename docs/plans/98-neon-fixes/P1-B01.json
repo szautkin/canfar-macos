@@ -1,0 +1,320 @@
+{
+ "batch": "P1-B01",
+ "findings": [
+  {
+   "id": "NR-P1-001",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ListSubscriptions.swift",
+   "title": "`!(number is Bool)` on `NSNumber` rejects JSON-RPC IDs `0` and `1` and truncates floats",
+   "status": "fixed",
+   "note": "Real: 0 and 1 satisfy `is Bool`. One JSONRPCID(jsonObject:) (CFBoolean check, exact integers only) now serves ListSubscriptions and HeldStreams.",
+   "tests": [
+    "JSONRPCTests.testAnIDReadWithJSONSerializationIsATextOrAWholeNumber",
+    "ListSubscriptionsTests.testARequestIsCancelledByTheIDZeroOrOne"
+   ]
+  },
+  {
+   "id": "NR-P1-025",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "Shutdown races in `run()`, `stop(_:)`, and `attach()` leak transports, timers, and reconnect loops",
+   "status": "fixed",
+   "note": "A client hang-up now ends the relay as stop() does (beats, handshake, reconnect loop, link), and attach() drops its link if the relay ended while it awaited.",
+   "tests": [
+    "ResilientBridgeTests.testARelayEndedWhileItConnectsDropsTheLink"
+   ]
+  },
+  {
+   "id": "NR-P1-026",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "`fromClient` can emit duplicate JSON-RPC responses and both `fromClient`/`openStream` pass stale `generation`",
+   "status": "fixed",
+   "note": "fromClient and openStream capture the generation before send; a request answered while the send was awaited is not answered again.",
+   "tests": [
+    "ResilientBridgeTests.testARequestAnsweredWhileItsSendFailsIsNotAnsweredTwice"
+   ]
+  },
+  {
+   "id": "NR-P1-027",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "Actor-reentrancy race between `attach()` and `appClosed()` strands `app` on a dead link",
+   "status": "fixed",
+   "note": "A closed generation is recorded even while attaching; attach() checks it before taking the link and returns false if the link was lost during resubscription, so reconnection goes on.",
+   "tests": [
+    "ResilientBridgeTests.testAnAppThatHangsUpWhileTheRelayAttachesIsNotTakenForAttached"
+   ]
+  },
+  {
+   "id": "NR-P1-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/EventsWire.swift",
+   "title": "`EventsWire.notice` clobbers existing `_meta` fields and `EventsWire.frame` silently returns empty `Data()` on encode errors",
+   "status": "already-ok",
+   "note": "No occurrence carries `_meta` (EventSubscriptions.wire and HeldStreams.occurrence list their keys), and event data holds no computed non-finite number that EventsWire could be handed from the bridge or parsed frames; the encode cannot fail."
+  },
+  {
+   "id": "NR-P1-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/FrameCodec.swift",
+   "title": "`FrameCodec.Decoder.feed` allocates before enforcing `maxBufferBytes`, lacks header-size cap, and rejects valid multi-frame chunks",
+   "status": "fixed",
+   "note": "The buffer cap is now applied to what is left after complete frames are taken, and Content-Length headers are capped at 8 KB. The chunk itself is already allocated by the caller (transports read at most 64 KB).",
+   "tests": [
+    "FrameCodecTests.testFramesThatFitMayArriveTogetherPastTheBufferCap",
+    "FrameCodecTests.testContentLengthHeadersAreCapped"
+   ]
+  },
+  {
+   "id": "NR-P1-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/JSONRPC.swift",
+   "title": "`JSONRPCRequest.encode` serializes `\"id\": null` for notifications instead of omitting `id`",
+   "status": "fixed",
+   "note": "A .null id is now omitted when encoding a request.",
+   "tests": [
+    "JSONRPCTests.testANotificationIsEncodedWithoutAnID"
+   ]
+  },
+  {
+   "id": "NR-P1-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/JSONRPC.swift",
+   "title": "`JSONRPCResponse` accepts non-response frames missing both `result` and `error` and `jsonrpc` version is unvalidated",
+   "status": "partial",
+   "note": "Both decoders require jsonrpc 2.0; a response must have a result or an error and not both. Explicit `id: null` still reads as a notification: pinned by JSONRPCTests.testRequestWithExplicitNullIDDecodesToNull and MCP forbids null ids.",
+   "tests": [
+    "JSONRPCTests.testAFrameThatIsNoResponseIsNotDecodedAsOne"
+   ]
+  },
+  {
+   "id": "NR-P1-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/MCPProtocol.swift",
+   "title": "`MCPProtocol.withMeta` accepts unconstrained `Any` and can trigger uncatchable ObjC `NSInvalidArgumentException` in `JSONSerialization`",
+   "status": "fixed",
+   "note": "withMeta takes a String (its only caller passes a UUID string), so JSONSerialization cannot be handed a non-JSON value."
+  },
+  {
+   "id": "NR-P1-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "`answerWhileClosed` bypasses `MCPProtocol.negotiated` and omits modern metadata on `events/list`, `ping`, and `logging/setLevel`",
+   "status": "fixed",
+   "note": "Closed initialize answers MCPProtocol.negotiated (newest legacy when unknown or omitted); closed events/list, ping and logging/setLevel are modernized for modern requests.",
+   "tests": [
+    "ResilientBridgeTests.testWhileClosedItAnswersAsTheAppWould"
+   ]
+  },
+  {
+   "id": "NR-P1-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketSidecar.swift",
+   "title": "`SocketSidecar.read` misclassifies 0-byte, non-UTF-8, and `EINTR` sidecar reads as missing and accepts multi-line paths",
+   "status": "fixed",
+   "note": "Empty, non-UTF-8, multi-line or over-long sidecars throw malformedSidecar; EINTR retried. A file that cannot be opened or read is still passed over (a sandboxed relay gets EPERM on the legacy paths). O_NOFOLLOW/fstat not added: the folder is the app's own container.",
+   "tests": [
+    "SocketSidecarTests.testASidecarThatHoldsNoPathIsMalformed"
+   ]
+  },
+  {
+   "id": "NR-P1-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketSidecar.swift",
+   "title": "`SocketSidecar.clear(ifNaming:)` reads from `candidateDirectories()` but deletes from `appWriteDirectory()`",
+   "status": "fixed",
+   "note": "clear(ifNaming:) reads and removes the one directory the app writes. No test for the nil-directory case: it would touch the real container. The check-then-unlink window is left.",
+   "tests": [
+    "SocketSidecarTests.testClearingRemovesOnlyTheSidecarThatNamesThisSocket"
+   ]
+  },
+  {
+   "id": "NR-P1-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketSidecar.swift",
+   "title": "`SocketSidecar.isListening` uses blocking `connect` and treats all errors (`EAGAIN`/`EINTR`/`EMFILE`) as dead, causing `removeDeadSockets` to unlink live sockets",
+   "status": "partial",
+   "note": "Sockets are removed only on ECONNREFUSED/ENOENT/ENOTSOCK, never when the probe could not be made. Left: on Darwin a full backlog also answers ECONNREFUSED and cannot be told apart; blocking connect on AF_UNIX returns at once there, so no O_NONBLOCK.",
+   "tests": [
+    "SocketSidecarTests.testOnlySocketsNobodyListensAtAreRemoved"
+   ]
+  },
+  {
+   "id": "NR-P1-192",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/HeldStreams.swift",
+   "title": "`StreamBeats` leaks timers/map entries (no `deinit`, no per-stream `stop`), and races `start` against `stopAll`",
+   "status": "fixed",
+   "note": "Added StreamBeats.stop(id) (called on cancel) and deinit; run() now stops all beats. The start/stopAll race cannot happen (only the bridge actor calls them) and intervals are clamped to >= 5 s by HeldStreams and the app, so no guard was added.",
+   "tests": [
+    "BridgeStreamsTests.testWhileAwayEachStreamBeatsAtItsIntervalOnce"
+   ]
+  },
+  {
+   "id": "NR-P1-193",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/InMemoryTransport.swift",
+   "title": "`InMemoryTransport` reads `weak var peer` unsynchronized, silently drops frames on close/dealloc, and lacks `deinit` cleanup",
+   "status": "fixed",
+   "note": "send() throws when the peer is gone or no longer reading, and deinit finishes the peer's stream. `peer` is written only in pair() before publication and weak loads are atomic, so no lock was added.",
+   "tests": [
+    "ResilientBridgeTests.testAnEndWhoseOtherEndIsGoneSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P1-218",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/MCPCore/FrameCodec.swift",
+   "title": "O(N^2) buffer shifting and delimiter re-scanning plus permanent high-water-mark memory retention in `FrameCodec.Decoder`",
+   "status": "fixed",
+   "note": "Read and scan cursors replace removeFirst per frame and re-scanning; the buffer is compacted once per feed and storage over 64 KB is released when drained.",
+   "tests": [
+    "FramingOracleTests",
+    "FrameCodecTests"
+   ]
+  },
+  {
+   "id": "NR-P1-219",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/MCPCore/JSONRPC.swift",
+   "title": "`JSONRPCRequest`/`JSONRPCResponse` perform full `JSONValue` AST round-trips and per-call encoder/decoder allocations on every envelope",
+   "status": "partial",
+   "note": "The bridge no longer decodes every reply whole (see 220). The params/result round trip stays: `params` is raw bytes by contract (JSONRPC.swift doc comment) and Foundation gives no access to a raw sub-value; reordering JSONValue's probes would only move the cost between strings and numbers."
+  },
+  {
+   "id": "NR-P1-220",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "Redundant multi-pass JSON parsing of pass-through frames and synchronous App Group disk I/O inside `ResilientBridge` actor",
+   "status": "partial",
+   "note": "Replies are matched by the id already parsed; JSONRPCResponse is decoded only for the handshake, tools/list and events/list. Left: fromClient still decodes each request, and the small manifest file I/O stays on the actor (moving it adds reentrancy to oracle-held code)."
+  },
+  {
+   "id": "NR-P1-221",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "Uncancelled sleeping timeout `Task`s in `replay`, `pauseBeforeLooking`, and `wait` (plus missing `return` on send failure)",
+   "status": "fixed",
+   "note": "The replay, pause and first-connect timers are cancelled once their wait ends; a failed handshake send returns at once."
+  },
+  {
+   "id": "NR-P1-249",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/MCPCore/RelayWatches.swift",
+   "title": "`ProcessExitWatch` and `FolderWatch` lack an explicit `cancel()` API, coupling resource teardown solely to ARC `deinit`",
+   "status": "by-design",
+   "note": "RelayWatches doc: kept alive by its owner, stops when released. The only owner (MCPStdioBridge) holds them for the process lifetime and no closure captures the watch's owner."
+  },
+  {
+   "id": "NR-P1-263",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/FrameCodec.swift",
+   "title": "Permissive and ambiguous `Content-Length` header parsing in `FrameCodec.Decoder`",
+   "status": "fixed",
+   "note": "A line without ':', a second Content-Length, or a value not in plain digits is invalidHeader.",
+   "tests": [
+    "FrameCodecTests.testContentLengthRejectsAHeaderThatCouldBeReadTwoWays"
+   ]
+  },
+  {
+   "id": "NR-P1-264",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/HeldStreams.swift",
+   "title": "`HeldStreams.confirm` skips protocol-version check and `resubscriptions()` can leave `resuming = true` on silent encode drop",
+   "status": "fixed",
+   "note": "confirm() now refuses an unsupported declared version for appClosed as for openedWhileAway; `resuming` is set only once the request is encoded. Per-call decoder allocation left (a few calls per stream)."
+  },
+  {
+   "id": "NR-P1-265",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/RelayIdentity.swift",
+   "title": "`RelayIdentity` `.iso8601` codec truncates sub-second `started` timestamps, breaking `Equatable` round-trips",
+   "status": "by-design",
+   "note": "Nothing in production compares identities, and the wire stays whole seconds because an older app's `.iso8601` decoder refuses a fraction and would drop the identity; said in a comment."
+  },
+  {
+   "id": "NR-P1-266",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/RelayWatches.swift",
+   "title": "`FolderWatch` omits `O_CLOEXEC`/`O_DIRECTORY` and only monitors `.write`, breaking if the watched folder is replaced",
+   "status": "partial",
+   "note": "Opens with O_DIRECTORY|O_CLOEXEC. Event mask unchanged: the watched App Group folder is not replaced while a relay runs, and the relay also polls.",
+   "tests": [
+    "RelayWatchesTests.testAFileIsNoFolderToWatch"
+   ]
+  },
+  {
+   "id": "NR-P1-339",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "Actor-reentrancy gaps in `listen(_:)`, `openStream(_:_:)`, and `attach()` resubscription error handling",
+   "status": "fixed",
+   "note": "listen() ends the subscription if stopped during its confirmation; openStream does not start a beat once the app is back; a failed resubscription send closes the link's generation."
+  },
+  {
+   "id": "NR-P1-350",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/MCPCore/AgentSession.swift",
+   "title": "Duplicated JSON-RPC frame builders silently returning empty `Data()` and `NSNumber`-as-`Bool` wire checks across MCPCore",
+   "status": "partial",
+   "note": "ListSubscriptions, EventsWire and closeAll now share one JSONValue frame builder and EventsWire.complete. Left: AgentSession.notification stays on JSONSerialization (the relay identity is an Any object), HeldStreams encodes JSONRPCResponse values; these frames cannot fail to encode, and `as? Bool` accepting 1 only affects a client's own toolsListChanged flag."
+  },
+  {
+   "id": "NR-P1-365",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ListSubscriptions.swift",
+   "title": "`ToolsFingerprint` builds large temporary strings with `fields[$0]!` instead of streaming into `SHA256`, plus redundant wrappers/SHA-256 hex formatting",
+   "status": "fixed",
+   "note": "Fingerprint hashes tool by tool (same digest), no force unwrap, redundant wrappers gone, one hexString helper.",
+   "tests": [
+    "ListSubscriptionsTests"
+   ]
+  },
+  {
+   "id": "NR-P1-402",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketSidecar.swift",
+   "title": "`suggestedSocketPath` falls back to predictable world-writable `/tmp` path and collides on in-process restarts",
+   "status": "by-design",
+   "note": "The /tmp path is a last resort unreachable in the app (the group container or sandbox tmp path fits), and the sandbox refuses a bind there (comment in suggestedSocketPath); stop and restart clear and write the sidecar in sequence on the main actor, and start() removes a leftover socket file."
+  },
+  {
+   "id": "NR-P1-433",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift",
+   "title": "Silent response drop in `ResilientBridge.send(_:)` and duplicated doc comment / send wrapper",
+   "status": "fixed",
+   "note": "Duplicated sentence removed; send(response) goes through sendToClient and logs an encode failure."
+  }
+ ]
+}

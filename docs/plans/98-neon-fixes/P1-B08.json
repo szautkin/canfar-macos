@@ -1,0 +1,482 @@
+{
+ "batch": "P1-B08",
+ "findings": [
+  {
+   "id": "NR-P1-014",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSParser.swift",
+   "title": "Negative NAXISi causes infinite loop or crash in FITSParser.parse; unchecked BITPIX and block-offset overflow",
+   "status": "fixed",
+   "note": "BITPIX must be a FITS value before abs(); a negative axis counts as no data (not an error: FITSCutterMalformedTests expects such a file to parse); next-HDU offset arithmetic is overflow-checked.",
+   "tests": [
+    "FITSReadingRulesTests.testANegativeLengthIsNoData",
+    "FITSReadingRulesTests.testImpossibleShapesAreErrorsNotTraps",
+    "FITSReadingRulesTests.testAnHDULongerThanCanBeCountedIsReadOnce"
+   ]
+  },
+  {
+   "id": "NR-P1-015",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSWCSTransform.swift",
+   "title": "SIN projection omits forward-hemisphere check, folding far-hemisphere coordinates onto the image",
+   "status": "fixed",
+   "note": "SIN returns nil for cosPsi < -1e-12 (slack for rounding at the limb).",
+   "tests": [
+    "FITSReadingRulesTests.testTheFarSideOfASINSkyHasNoPixel"
+   ]
+  },
+  {
+   "id": "NR-P1-016",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient+TrustedHosts.swift",
+   "title": "trustedHostSuffixes ignores endpoints.capabilityURLs and serviceRoots, dropping auth tokens after registry host moves",
+   "status": "needs-lead",
+   "note": "Widens where the token goes, which this work may not do. Base URLs (hence registry-moved sign-in, Skaha, storage, archive) are already included; only a capability or serviceRoot on another host outside the CADC families would get no token. Owner decision; if wanted, add https hosts of capabilityURLs/serviceRoots to trustedHosts(from:)."
+  },
+  {
+   "id": "NR-P1-038",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient+TrustedHosts.swift",
+   "title": "Bearer token trust check ignores URL scheme (allows plaintext http://), misses suffix normalization, and includes externalBaseURL",
+   "status": "fixed",
+   "note": "https requirement is in NetworkClient's mayCarryToken (batch B09, NetworkClient+Unauthorized.swift); here externalBaseURL's host leaves the allow-list. Suffix normalisation is unreachable: suffixes come lowercased and non-empty from trustedHosts.",
+   "tests": [
+    "RequestAddressTests.testAnExternalWebPagesHostGetsNoToken"
+   ]
+  },
+  {
+   "id": "NR-P1-105",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSMemoryBudget.swift",
+   "title": "Arithmetic overflow traps in FITSMemoryBudget.refusal on crafted image dimensions",
+   "status": "fixed",
+   "note": "Int64 product and headroom sum are overflow-checked; negative sizes are refused by the callers (extractPixels, decompressor).",
+   "tests": [
+    "FITSReadingRulesTests.testAnImageTooBigToCountIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-106",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSParser.swift",
+   "title": "Index-out-of-range crash and undefined-value misparse in FITSParser.parseCard",
+   "status": "fixed",
+   "note": "split keeps empty parts, so '= /...' no longer traps or reads the comment as value. Requiring '= ' at bytes 8-9 was not done: files read today would read differently.",
+   "tests": [
+    "FITSReadingRulesTests.testAnEmptyValueIsNotItsComment"
+   ]
+  },
+  {
+   "id": "NR-P1-107",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSParser.swift",
+   "title": "Data slice startIndex != 0 crashes FITSParser.parse and extractPixels",
+   "status": "fixed",
+   "note": "A Data slice is rebased in parse and extractPixels; extractPixels refuses non-positive axes and unsupported BITPIX before arithmetic; bounds check no longer adds offset+length.",
+   "tests": [
+    "FITSReadingRulesTests.testASliceReadsAsItsOwnData"
+   ]
+  },
+  {
+   "id": "NR-P1-108",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSParser.swift",
+   "title": "Unaligned bindMemory and missing slice length check in FITSParser.decodeSamples",
+   "status": "fixed",
+   "note": "decodeSamples checks the slice length and reads unaligned; decodeDoubles validates BITPIX before abs() and checks count*width."
+  },
+  {
+   "id": "NR-P1-109",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSRenderEngine.swift",
+   "title": "Missing sign, finiteness, and Int32 bounds guards in FITSRenderEngine.render",
+   "status": "fixed",
+   "note": "render requires positive sizes, count within Int32 and a finite range.",
+   "tests": [
+    "FITSReadingRulesTests.testMaskedPixelsAreTheFloorUnderANegativeCut"
+   ]
+  },
+  {
+   "id": "NR-P1-110",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSRenderEngine.swift",
+   "title": "NaN/Inf pixels render as mid-grey or white whenever minCut < 0 in FITSRenderEngine.render",
+   "status": "fixed",
+   "note": "Non-finite pixels become minCut (the floor), also under a negative cut.",
+   "tests": [
+    "FITSReadingRulesTests.testMaskedPixelsAreTheFloorUnderANegativeCut"
+   ]
+  },
+  {
+   "id": "NR-P1-111",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSSpectrum.swift",
+   "title": "Unchecked rows * rowBytes overflow in FITSTableContent.read",
+   "status": "fixed",
+   "note": "Row byte count overflow-checked and clamped to the file."
+  },
+  {
+   "id": "NR-P1-112",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSWCSTransform.swift",
+   "title": "fromHeader synthesizes WCS for missing CRVAL/non-celestial headers, omits det.isFinite, and never sets isApproximate for linear fallback",
+   "status": "partial",
+   "note": "det.isFinite is now required (isValid and fromHeader). Missing CRPIX/CRVAL defaulting to 0 is the FITS default: by design. NOT changed: isApproximate for .linear projections, although the projection doc comment says it warns. Owner decision: setting it would make FITSCutter refuse CAR/ZPN images and show the 'legacy header keywords' warning text for them.",
+   "tests": [
+    "FITSReadingRulesTests.testAnInfiniteMatrixIsNoWCS"
+   ]
+  },
+  {
+   "id": "NR-P1-113",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSWCSTransform.swift",
+   "title": "pixelScaleArcsec indexes column-major CD matrix row-wise, yielding wrong scale for rotated/sheared WCS",
+   "status": "fixed",
+   "note": "pixelScaleArcsec takes the column norms of CD.",
+   "tests": [
+    "FITSReadingRulesTests.testAPixelScaleIsOfTheColumnsOfCD"
+   ]
+  },
+  {
+   "id": "NR-P1-114",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/Gzip.swift",
+   "title": "Gzip disk cache bypasses caller limit, negative limit crashes inflate, and error message hardcodes 4 GB",
+   "status": "already-ok",
+   "note": "No production caller passes a limit: mapped/inflated default to maxFileSize, so a cached copy was made under the same limit, the limit is never negative and the '4 GB' text is true."
+  },
+  {
+   "id": "NR-P1-115",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/LinearCut.swift",
+   "title": "LinearCut returns lo == hi for flat images, causing FITSRenderEngine.render to fail with nil",
+   "status": "needs-lead",
+   "note": "Real (a flat image renders nothing), but both halves are pinned by VerbinalTests: testAutoCutAllSame expects (42,42) and testRenderZeroRangeReturnsNil expects nil. Proposal: widen a degenerate cut where it is applied (FITSViewerModel.apply, the Auto button in FITSRenderControlsView, iOSFITSControls, the fits_auto_cut closure in AppState+FITSTools): maxCut = lo + (lo == 0 ? 1 : abs(lo)) when !(hi > lo), as CubeModel does for a constant cube."
+  },
+  {
+   "id": "NR-P1-116",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/SIPDistortion.swift",
+   "title": "Unbounded O(order²) DoS loop and NaN coefficient acceptance in SIPDistortion.terms",
+   "status": "fixed",
+   "note": "SIP order clamped to 99 (all a keyword can name, so nothing is truncated); non-finite coefficients dropped."
+  },
+  {
+   "id": "NR-P1-117",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/SIPDistortion.swift",
+   "title": "SIPDistortion Newton solver diverges to NaN/garbage off-frame without checking finiteness or convergence",
+   "status": "fixed",
+   "note": "distortedOffsets returns nil when the residual is not met or the Jacobian is not finite; worldToPixel then returns nil.",
+   "tests": [
+    "FITSReadingRulesTests.testADistortionWithNoInverseThereSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P1-118",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/TileCompression.swift",
+   "title": "Unbounded ZNAXIS in TileCompression.structure allows instant OOM crash on crafted header",
+   "status": "fixed",
+   "note": "ZNAXIS outside 0...999 is no compressed layout; structure() clamps it."
+  },
+  {
+   "id": "NR-P1-119",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/TileCompression.swift",
+   "title": "TileCompression.Layout accepts non-positive or missing ZVAL BLOCKSIZE/BYTEPIX, causing zero-progress spin in RiceDecoder",
+   "status": "fixed",
+   "note": "A ZVAL that is missing or not a number leaves the default; an explicit 0 still throws in the decompressor (existing test). numbered prefixes are a static let."
+  },
+  {
+   "id": "NR-P1-120",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/APIEndpoints.swift",
+   "title": "storageURL ignores capabilityURLs[.nodes] and derived URLs produce double slashes on trailing-slash bases",
+   "status": "already-ok",
+   "note": "nodes becomes storageBaseURL (EndpointRegistryService.swift:214, plan 53), and trailing slashes are dropped where values enter (EndpointSettings.swift:88, EndpointRegistryService.swift:205)."
+  },
+  {
+   "id": "NR-P1-121",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient+Range.swift",
+   "title": "NetworkClient.getRange never triggers service-trouble registry failover on 502/503 or DNS errors",
+   "status": "fixed",
+   "note": "getRange reports 502/503 and connection failures as execute does."
+  },
+  {
+   "id": "NR-P1-122",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient+Range.swift",
+   "title": "Unchecked offset + length overflow, crashing preconditions, and edge-case bugs in NetworkClient+Range",
+   "status": "fixed",
+   "note": "Overflow-checked end byte, expectedContentLength >= 0, lossy decoding of the error preview, Content-Range needs the bytes unit and a non-negative total. Preconditions kept in rangeRead only: every caller goes through validated offsets (RemoteCubeDataSource.read) or constants."
+  },
+  {
+   "id": "NR-P1-209",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/Gzip.swift",
+   "title": "Gzip.copy swallows FileHandle.close() errors before caching and races with removeUnread",
+   "status": "fixed",
+   "note": "handle.close() is called before the partial is kept; mapped() remakes the copy once if it was evicted between being found and mapped."
+  },
+  {
+   "id": "NR-P1-210",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Keychain/KeychainStorage.swift",
+   "title": "Non-atomic delete-then-add Keychain writes create credential-loss window and cross-process races",
+   "status": "fixed",
+   "note": "SecItemUpdate first, SecItemAdd only when there is no item (both CADC and generic writes).",
+   "tests": [
+    "KeychainStorageGenericTests.test_write_overwrites_existing"
+   ]
+  },
+  {
+   "id": "NR-P1-211",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Keychain/KeychainStorage.swift",
+   "title": "Unsynchronized nonisolated(unsafe) Keychain config globals and inability to reset accessGroup to nil",
+   "status": "fixed",
+   "note": "service/accessGroup behind OSAllocatedUnfairLock. No reset to nil added: no caller, and configure documents that unset parameters keep the previous value."
+  },
+  {
+   "id": "NR-P1-212",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient+ServiceTrouble.swift",
+   "title": "Unstructured Task in reportTrouble leaks caller @TaskLocals (RequestTrace/Initiator/Cause) and actor isolation into background registry discovery",
+   "status": "fixed",
+   "note": "The handler task starts under WorkContext.apps (plan 97 F1), no longer carrying the failed request's cause; coalescing is already done by serviceInTrouble's once-per-window throttle."
+  },
+  {
+   "id": "NR-P1-230",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSParser.swift",
+   "title": "BSCALE/BZERO scaling allocates a duplicate full-size pixel buffer in decodeSamples",
+   "status": "fixed",
+   "note": "BSCALE/BZERO applied in place."
+  },
+  {
+   "id": "NR-P1-231",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSRenderEngine.swift",
+   "title": "Hidden Copy-on-Write full-array copies on every vDSP/vForce call and duplicate RGBA bitmap copy in FITSRenderEngine",
+   "status": "fixed",
+   "note": "One pointer for all vDSP/vForce calls; the bitmap is written into a Data handed to CGDataProvider without a second copy."
+  },
+  {
+   "id": "NR-P1-232",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSSpectrum.swift",
+   "title": "FITSTableContent eagerly heap-copies entire non-spectrum BINTABLEs and decodes every table HDU",
+   "status": "fixed",
+   "note": "Rows are a zero-copy slice (FITSSpectrum.read already checks columns before reading values); first(of:) stops at the first spectrum."
+  },
+  {
+   "id": "NR-P1-233",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient+Range.swift",
+   "title": "Per-byte AsyncBytes loop and unconditional task cancellation killing HTTP keep-alive on 206 responses",
+   "status": "partial",
+   "note": "A 206 is now read to its end before the cancel. Per-byte AsyncBytes iteration remains: replacing it means a delegate-based transport through RequestLedger.recordedBytes."
+  },
+  {
+   "id": "NR-P1-244",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Keychain/KeychainStorage.swift",
+   "title": "Swallowed Keychain OSStatus failures can silently leave passwords on sign-out and mask locked/entitlement errors",
+   "status": "fixed",
+   "note": "CADC helpers go through the throwing primitives and log every failure but not-found (read and delete included); signatures unchanged."
+  },
+  {
+   "id": "NR-P1-245",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/APIEndpoints.swift",
+   "title": "Unencoded path parameter interpolation risks URL path/query injection across APIEndpoints",
+   "status": "fixed",
+   "note": "Usernames and session/app ids are encoded as one path segment ('.'/'..' too); dataPubURL drops leading slashes and returns nil for '.'/'..' segments.",
+   "tests": [
+    "RequestAddressTests.testAnIdStaysOneSegment",
+    "RequestAddressTests.testAnArtifactNamesNoOtherFolder"
+   ]
+  },
+  {
+   "id": "NR-P1-304",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSParser.swift",
+   "title": "NUL padding detection fails in parseHeader and real MEF header truncation errors are silently swallowed",
+   "status": "partial",
+   "note": "A NUL-filled block is now recognised as padding. Errors from a later header still end the HDU list rather than propagate: the recorded choice ('Trailing padding or non-standard block — stop parsing, not an error'); propagating would stop files that open today."
+  },
+  {
+   "id": "NR-P1-305",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSWCSTransform.swift",
+   "title": "Case-sensitive CTYPE parsing, unnormalized RA at reference pixel, and out-of-domain linear fallback in FITSWCSTransform",
+   "status": "partial",
+   "note": "CTYPE is uppercased and RA normalised at the reference point. The linear fallback for an out-of-domain plane point is documented as deliberate (comment in pixelToWorld, O5 W1 limits).",
+   "tests": [
+    "FITSReadingRulesTests.testLowercaseProjectionsAreRead"
+   ]
+  },
+  {
+   "id": "NR-P1-306",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/LinearCut.swift",
+   "title": "LinearCut stride exceeds maxSamples by ~2x, aliases with image columns, and can overflow Float in MAD",
+   "status": "fixed",
+   "note": "Sample step is ceil(count/maxSamples) raised to a prime. The MAD overflow cannot make lo/hi non-finite (they are clamped by the data's min/max), so no change there.",
+   "tests": [
+    "FITSReadingRulesTests.testTheSamplesAreNoMoreThanSaidAndNoDivisorOfARoundWidth"
+   ]
+  },
+  {
+   "id": "NR-P1-347",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSMemoryBudget.swift",
+   "title": "Mach send-right leak from mach_host_self() in FITSMemoryBudget.availableBytes",
+   "status": "fixed",
+   "note": "The host port reference from mach_host_self() is deallocated."
+  },
+  {
+   "id": "NR-P1-360",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSSpectrum.swift",
+   "title": "Duplicated BinLayout dispatch and error-propagation binning between FITSSpectrum and Spectrum1D",
+   "status": "needs-lead",
+   "note": "Real duplication, but the shared home is BinLayout.swift (batch B11) and Spectrum1D+Binning.swift (B12). Proposal: BinLayout gets a static grouping helper (parts: [Range<Int>], x: (segment,index)->Double) returning [[(segment,index)]] per bin for both layouts; both binned() call it and keep their own reduction (their sigma rules differ: FITSSpectrum ignores unknown sigmas, Spectrum1D says unknown)."
+  },
+  {
+   "id": "NR-P1-361",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Keychain/KeychainStorage.swift",
+   "title": "Duplicated Keychain query/CRUD implementations and saveCredentials overloads in KeychainStorage",
+   "status": "fixed",
+   "note": "CADC save/load/delete delegate to the generic functions; the two-argument saveCredentials delegates to the three-argument one."
+  },
+  {
+   "id": "NR-P1-376",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSParser.swift",
+   "title": "Per-card regular expression evaluation to trim trailing spaces in FITSParser.parseCard",
+   "status": "fixed",
+   "note": "Regex replaced by a trailing-whitespace loop."
+  },
+  {
+   "id": "NR-P1-377",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSRenderEngine.swift",
+   "title": "Scalar asinhf loop where Accelerate provides vvasinhf, plus stale doc comment and heat endpoint drift",
+   "status": "fixed",
+   "note": "vvasinhf replaces the scalar loop; stale comment and unused bitmapSize removed; heat ramp now ends at 255,255,255.",
+   "tests": [
+    "FITSReadingRulesTests.testTheHeatRampEndsInWhite"
+   ]
+  },
+  {
+   "id": "NR-P1-378",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSSpectrum.swift",
+   "title": "Unnecessary flatMap/filter copies in range computation and redundant scan in FITSSpectrum.point",
+   "status": "fixed",
+   "note": "Ranges are one pass without allocation; redundant hasErrors scan removed."
+  },
+  {
+   "id": "NR-P1-379",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSWCSTransform.swift",
+   "title": "Repeated CTYPE string splitting per coordinate transform and unchecked cd/cdInv pair in FITSWCSTransform",
+   "status": "fixed",
+   "note": "projection is computed once in init; worldToPixel uses isValid. cdInv stays a parameter (signature; fromHeader always passes the inverse)."
+  },
+  {
+   "id": "NR-P1-380",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/Gzip.swift",
+   "title": "Unbounded disk growth in Verbinal-gunzip temporary cache",
+   "status": "fixed",
+   "note": "removeUnread also evicts least lately read copies past a fixed 16 GB, skipping .partial files."
+  },
+  {
+   "id": "NR-P1-381",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/LinearCut.swift",
+   "title": "O(N log N) allocation and sort in LinearCut.centreAndSpread on an already-sorted array",
+   "status": "fixed",
+   "note": "MAD found by merging the two sorted sides; no allocation or sort.",
+   "tests": [
+    "FITSReadingRulesTests.testTheSpreadIsTheMedianDeviationFromTheMedian"
+   ]
+  },
+  {
+   "id": "NR-P1-382",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/SIPDistortion.swift",
+   "title": "Repeated transcendental pow() calls in SIPDistortion evaluation and Jacobian loops",
+   "status": "fixed",
+   "note": "One pass per polynomial for value and derivatives, powers by multiplication."
+  },
+  {
+   "id": "NR-P1-383",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient+TrustedHosts.swift",
+   "title": "APIEndpoints.isCADC rebuilds and sorts the entire trusted-host list on every call",
+   "status": "fixed",
+   "note": "isCADC uses an unsorted set, no sort per call."
+  },
+  {
+   "id": "NR-P1-399",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/APIEndpoints.swift",
+   "title": "acBaseURL is never used by any endpoint URL in APIEndpoints despite being exposed as a user override",
+   "status": "by-design",
+   "note": "acBaseURL is kept and resolved from ums by plan 53 B3; login/whoami/users are gms capabilities (B1). The override moves no request; dropping the field is the owner's call."
+  }
+ ]
+}

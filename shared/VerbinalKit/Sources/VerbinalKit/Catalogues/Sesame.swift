@@ -28,33 +28,28 @@ public enum Sesame {
         return URL(string: (base.hasSuffix("/") ? String(base.dropLast()) : base) + "/-oxp/SNV?" + encoded)
     }
 
-    /// The place the answer gives, or nil when nothing was found.
+    /// The place the answer gives, by the first resolver that has one (one
+    /// that found nothing stands before those that did), or nil.
     public static func parse(_ xml: String) -> Found? {
-        guard let block = firstResolver(in: xml),
-              let ra = value("jradeg", in: block.body).flatMap(Double.init),
-              let dec = value("jdedeg", in: block.body).flatMap(Double.init),
-              (0..<360).contains(ra), (-90...90).contains(dec) else { return nil }
-        // "Sc=Simbad (CDS, via client/server)" → "Simbad".
-        let name = block.name.split(separator: "=").last.map(String.init)?
-            .split(separator: "(").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? block.name
-        return Found(raDeg: ra, decDeg: dec, objectType: value("otype", in: block.body), resolver: name)
+        guard let root = try? XMLTreeElement.parse(Data(xml.utf8)) else { return nil }
+        for resolver in root.descendants where resolver.name == "Resolver" {
+            guard let ra = value("jradeg", in: resolver).flatMap(Double.init),
+                  let dec = value("jdedeg", in: resolver).flatMap(Double.init),
+                  (0..<360).contains(ra), (-90...90).contains(dec) else { continue }
+            return Found(raDeg: ra, decDeg: dec, objectType: value("otype", in: resolver),
+                         resolver: shortName(resolver.attribute("name") ?? ""))
+        }
+        return nil
     }
 
-    private static func firstResolver(in xml: String) -> (name: String, body: String)? {
-        guard let open = xml.range(of: "<Resolver"),
-              let close = xml.range(of: "</Resolver>", range: open.upperBound..<xml.endIndex),
-              let tagEnd = xml.range(of: ">", range: open.upperBound..<close.lowerBound) else { return nil }
-        let tag = xml[open.upperBound..<tagEnd.lowerBound]
-        let name = tag.range(of: "name=\"").flatMap { start in
-            tag[start.upperBound...].firstIndex(of: "\"").map { String(tag[start.upperBound..<$0]) }
-        } ?? ""
-        return (name, String(xml[tagEnd.upperBound..<close.lowerBound]))
+    /// "Sc=Simbad (CDS, via client/server)" → "Simbad".
+    private static func shortName(_ name: String) -> String {
+        let described = name.firstIndex(of: "=").map { name[name.index(after: $0)...] } ?? name[...]
+        return described.prefix { $0 != "(" }.trimmingCharacters(in: .whitespaces)
     }
 
-    private static func value(_ tag: String, in body: String) -> String? {
-        guard let open = body.range(of: "<\(tag)>"), let close = body.range(of: "</\(tag)>", range: open.upperBound..<body.endIndex)
-        else { return nil }
-        let text = body[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+    private static func value(_ tag: String, in resolver: XMLTreeElement) -> String? {
+        let text = resolver.elements(tag).first?.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text?.isEmpty == false ? text : nil
     }
 }

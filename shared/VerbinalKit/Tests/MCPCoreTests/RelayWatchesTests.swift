@@ -36,4 +36,11 @@ final class RelayWatchesTests: XCTestCase {
     func testAFolderThatIsNotThereIsNotWatched() {
         XCTAssertNil(FolderWatch(directory: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)")) {})
     }
+
+    func testAFileIsNoFolderToWatch() throws {
+        let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("watch-\(UUID().uuidString)")
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertNil(FolderWatch(directory: file) {})
+    }
 }

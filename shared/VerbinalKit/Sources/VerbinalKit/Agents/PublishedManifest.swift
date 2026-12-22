@@ -28,15 +28,15 @@ public enum PublishedManifest {
         for definition in await router.externalManifestList() {
             let description = adjustments.descriptionOverrides[definition.name] ?? definition.description
             var ruled = description
-            if let verbClass = await router.verbClass(of: definition.name) {
+            let verbClass = await router.verbClass(of: definition.name)
+            if let verbClass {
                 if let rule, let sentence = await rule(definition.name, verbClass) {
                     ruled = description + " " + sentence
                 } else {
                     ruled = AutoApplyPolicy.describe(description, verbClass: verbClass)
                 }
             }
-            let schema = await router.verbClass(of: definition.name)
-                .map { Cause.publishing(definition.inputSchema, for: $0) } ?? definition.inputSchema
+            let schema = verbClass.map { Cause.publishing(definition.inputSchema, for: $0) } ?? definition.inputSchema
             tools.append(ToolDefinitionWire(name: definition.name, description: ruled, inputSchema: schema))
         }
         tools.append(contentsOf: adjustments.guideTools.map(\.wire))

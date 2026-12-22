@@ -24,14 +24,17 @@ public struct RequestService: Codable, Sendable, Hashable {
     /// The service `url` belongs to. CADC and CANFAR services are known by
     /// their path, whatever host a deployment puts them on; others by a
     /// host registered with `register(host:id:name:)`, or by their host.
+    /// A path as common as `/data` names one only on CADC, CANFAR or the
+    /// deployment's hosts (`addDeploymentHosts`): a partner archive has one too.
     public static func of(_ url: URL?) -> RequestService {
         let host = url?.host?.lowercased() ?? "?"
         if let known = Registry.shared.named(host) {
             return RequestService(id: known.id, name: known.name, host: host)
         }
         let segments = url?.pathComponents.filter { $0 != "/" }.map { $0.lowercased() } ?? []
+        let ours = NetworkClient.host(host, isIn: NetworkClient.defaultCADCHosts) || Registry.shared.isDeployment(host)
         let rule = pathRules
-            .filter { segments.starts(with: $0.prefix) }
+            .filter { segments.starts(with: $0.prefix) && (ours || !commonSegments.contains($0.prefix[0])) }
             .max { $0.prefix.count < $1.prefix.count }
         guard let rule else { return RequestService(id: host, name: host, host: host) }
         return RequestService(id: rule.id, name: rule.name, host: host)
@@ -42,6 +45,13 @@ public struct RequestService: Codable, Sendable, Hashable {
     public static func register(host: String, id: String, name: String) {
         Registry.shared.add(host.lowercased(), id: id, name: name)
     }
+
+    /// The hosts of the endpoints in use, as the client is told them.
+    static func addDeploymentHosts(_ hosts: [String]) {
+        Registry.shared.addDeployment(hosts.map { $0.lowercased() })
+    }
+
+    private static let commonSegments: Set<String> = ["ac", "reg", "data", "arc", "vault"]
 
     /// CADC and CANFAR services by the start of their path — data, not
     /// branches: a service added is a row (ETC).
@@ -69,6 +79,15 @@ public struct RequestService: Codable, Sendable, Hashable {
         private var hosts: [String: (id: String, name: String)] = [
             "images.canfar.net": ("harbor", "the CANFAR image registry"),
         ]
+        private var deployment: Set<String> = []
+
+        func addDeployment(_ hosts: [String]) {
+            lock.withLock { deployment.formUnion(hosts) }
+        }
+
+        func isDeployment(_ host: String) -> Bool {
+            lock.withLock { deployment.contains(host) }
+        }
 
         func add(_ host: String, id: String, name: String) {
             lock.withLock { hosts[host] = (id, name) }

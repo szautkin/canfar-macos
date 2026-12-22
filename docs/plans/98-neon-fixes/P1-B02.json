@@ -1,0 +1,434 @@
+{
+ "batch": "P1-B02",
+ "findings": [
+  {
+   "id": "NR-P1-002",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "Missing SO_NOSIGPIPE on Unix sockets can terminate host app on peer disconnect",
+   "status": "fixed",
+   "note": "Every socket (connected, accepted, wrapped) now has SO_NOSIGPIPE, so a gone peer gives EPIPE.",
+   "tests": [
+    "SocketTransportTests.testSendingToAPeerThatHasGoneThrowsAndDoesNotSignal"
+   ]
+  },
+  {
+   "id": "NR-P1-003",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/StdioTransport.swift",
+   "title": "StdioTransport does not retain injected stdin FileHandle, causing premature FD closure",
+   "status": "fixed",
+   "note": "DescriptorLink retains both FileHandles.",
+   "tests": [
+    "StdioTransportTests.testKeepsTheHandlesItWasGiven"
+   ]
+  },
+  {
+   "id": "NR-P1-004",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonActivationContext.swift",
+   "title": "JSON-encoded URL in AddonActivationContext strips security-scoped bookmark grants",
+   "status": "needs-lead",
+   "note": "Real contract gap with no reachable path: the host only sends .launchEmpty (LandingView.swift:327). Doc corrected. Before a file is ever sent: open it with NSWorkspace.open([file], withApplicationAt: addon.bundleURL) or stage it in the App Group, in AddonRegistry.activate and VerbinalPiApp.handleActivation."
+  },
+  {
+   "id": "NR-P1-028",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "Blocking Darwin.read/write and NSLock run on Swift Concurrency cooperative thread pool",
+   "status": "fixed",
+   "note": "New DescriptorLink: one read thread and one serial write queue per transport; nothing blocks the cooperative pool.",
+   "tests": [
+    "SocketTransportTests.testFramesStayWholeAndInOrder",
+    "SocketTransportTests.testCloseEndsASendThatIsBlocked"
+   ]
+  },
+  {
+   "id": "NR-P1-029",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "POSIX file descriptor use-after-close / FD-reuse race during close() and stop()",
+   "status": "fixed",
+   "note": "close() shuts the socket down (waking read/write) and the fd is closed only when no reader or writer holds it; the listener fd is closed by its dispatch source cancel handler.",
+   "tests": [
+    "SocketTransportTests.testCloseEndsASendThatIsBlocked"
+   ]
+  },
+  {
+   "id": "NR-P1-030",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/StdioTransport.swift",
+   "title": "Blocking Darwin.read and stdout.write pin Swift Concurrency cooperative thread pool",
+   "status": "fixed",
+   "note": "stdin is read on its own thread and stdout written on its own queue; comment corrected. After close() that thread still waits for bytes or EOF (stdio is never closed by us; the bridge exits right after)."
+  },
+  {
+   "id": "NR-P1-036",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonRegistry.swift",
+   "title": "Unverified addon code signatures, unvalidated urlScheme, and global NSWorkspace.open hijacking",
+   "status": "partial",
+   "note": "manifest.addonID must equal the bundle id; urlScheme must be verbinal-[a-z0-9-]+; activation opens the addon bundle itself. Left: code-signature/Team ID check (lead/owner: SecStaticCode requirement covering both MAS and Developer ID signatures, verified against a signed Pi build, else the official addon could be refused).",
+   "tests": [
+    "AddonRegistryTests.testOnlyAVerbinalSchemeLoads"
+   ]
+  },
+  {
+   "id": "NR-P1-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "Socket FD leaks on ENAMETOOLONG/dealloc, missing FD_CLOEXEC, and SocketServer lifecycle holes",
+   "status": "fixed",
+   "note": "fd released on connect/bind failure, deinit on transport and server, FD_CLOEXEC, idempotent start that cannot race stop, accepted transports start without a detached task, stream termination stops the server (a yield after termination drops the transport, whose deinit closes it).",
+   "tests": [
+    "SocketTransportTests.testADroppedTransportClosesItsSocket",
+    "SocketTransportTests.testAStartThatFailedCanBeTriedAgain"
+   ]
+  },
+  {
+   "id": "NR-P1-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/StdioTransport.swift",
+   "title": "writeFramed misreports NSCocoaErrorDomain codes as POSIX errno and skips closed re-check",
+   "status": "fixed",
+   "note": "Writes use Darwin.write with the real errno and re-check closed under the lock.",
+   "tests": [
+    "StdioTransportTests.testSendingIntoAClosedPipeReportsItsErrno"
+   ]
+  },
+  {
+   "id": "NR-P1-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Check.swift",
+   "title": "Oracle.rejection swallows unexpected errors and misreports them as accepted calibrations",
+   "status": "fixed",
+   "note": "calibrate reports a non-violation throw as such; rejection() returns it as a \"the check threw\" violation instead of nil.",
+   "tests": [
+    "CheckTests.testACheckThatThrowsSomethingElseIsNotAnAnswerLetThrough"
+   ]
+  },
+  {
+   "id": "NR-P1-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Gen.swift",
+   "title": "Gen.double overflows to +Infinity or NaN for wide finite ClosedRange<Double> bounds",
+   "status": "fixed",
+   "note": "Interpolates from both ends only when the span overflows, so existing histories are unchanged.",
+   "tests": [
+    "GenTests.testNumbersStayInARangeWiderThanTheLargestNumber"
+   ]
+  },
+  {
+   "id": "NR-P1-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Oracle.swift",
+   "title": "Post-shrink re-execution in Oracle.evaluate can mismatch failure kind and shrunk history",
+   "status": "fixed",
+   "note": "The kind of each matching shrink candidate is remembered by its choices; no extra run, no fallback to the unshrunk values.",
+   "tests": [
+    "OracleRunnerTests"
+   ]
+  },
+  {
+   "id": "NR-P1-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Oracle.swift",
+   "title": "Unvalidated runs crashes if negative, silently passes if 0, and eagerly allocates O(runs) seeds",
+   "status": "fixed",
+   "note": "evaluate refuses runs <= 0 without a replay; seeds drawn lazily (same sequence); ORACLE_* values trimmed. A negative shrinkBudget only means no shrinking.",
+   "tests": [
+    "CheckTests.testNoRunsIsRefusedNotPassed"
+   ]
+  },
+  {
+   "id": "NR-P1-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Shrink.swift",
+   "title": "Shrinker Phase 4 binary search uses stale positions after length-changing shrinks",
+   "status": "fixed",
+   "note": "The lower-together binary search stops once positions move; accept() skips a candidate equal to best."
+  },
+  {
+   "id": "NR-P1-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonBeacon.swift",
+   "title": "Case-sensitive URL scheme/host checks and doc comment contradicting missing-ctx behavior",
+   "status": "fixed",
+   "note": "Scheme and host compared without case; doc matches the missing-ctx behaviour.",
+   "tests": [
+    "AddonBeaconTests.testSchemeAndHostMatchInAnyCase"
+   ]
+  },
+  {
+   "id": "NR-P1-058",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonRegistry.swift",
+   "title": "InstalledAddon.load decodes full AddonManifest before checking schemaVersion, defeating .schemaTooNew",
+   "status": "fixed",
+   "note": "schemaVersion is read from a one-field header before the manifest is decoded. Versions below 1 were never written and still decode as before.",
+   "tests": [
+    "AddonRegistryTests.testANewerSchemaIsSaidThoughItDoesNotDecode"
+   ]
+  },
+  {
+   "id": "NR-P1-194",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "Data race on readTask plus start()/tearDown() FD leak and concurrent start() races",
+   "status": "fixed",
+   "note": "No readTask; connect runs on the serial write queue (concurrent starts coalesce), checks closed before publishing the fd, and a failed start can be retried.",
+   "tests": [
+    "SocketTransportTests.testAStartThatFailedCanBeTriedAgain"
+   ]
+  },
+  {
+   "id": "NR-P1-195",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/StdioTransport.swift",
+   "title": "Unsynchronized data race on readTask between init/beginReceive and finishStream/tearDown",
+   "status": "fixed",
+   "note": "readTask is gone; all state is under the link lock."
+  },
+  {
+   "id": "NR-P1-196",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Oracle.swift",
+   "title": "OracleContext mutates Set<String> without synchronization across async properties",
+   "status": "fixed",
+   "note": "OracleContext is locked.",
+   "tests": [
+    "CheckTests.testSituationsMarkedAtOnceAreAllKept"
+   ]
+  },
+  {
+   "id": "NR-P1-222",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ToolManifestCache.swift",
+   "title": "ToolManifestCache re-resolves App Group container and runs createDirectory on every call",
+   "status": "fixed",
+   "note": "standard() keeps the URL once found, so the container lookup and createDirectory happen once. Reads stay Data(contentsOf:): O_NONBLOCK does nothing for a regular file."
+  },
+  {
+   "id": "NR-P1-223",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Gen.swift",
+   "title": "Gen.history 1_000_000 stop-choice burns ~20 shrink runs per element and rounds to 0 on huge ranges",
+   "status": "fixed",
+   "note": "Stop threshold is at least 1. The go-on choice is recorded as 0/1 (same RNG draw, so the same histories from the same seeds) and the shrinker no longer searches it; flags are kept out of the lower-together phase.",
+   "tests": [
+    "GenTests.testAVeryWideLengthStillStopsEarly",
+    "OracleRunnerTests"
+   ]
+  },
+  {
+   "id": "NR-P1-236",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Report.swift",
+   "title": "Unescaped single quotes in lawID break shell replay commands and risk command injection",
+   "status": "fixed",
+   "note": "Single quotes in lawID are escaped. Dots in --filter are left: ReplayTests pins the line, and \".\" still matches a dot.",
+   "tests": [
+    "ReplayTests.testAQuoteInALawsIdStaysInsideItsQuotes"
+   ]
+  },
+  {
+   "id": "NR-P1-237",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonBeacon.swift",
+   "title": "Public logging of full activation URLs and unbounded/unvalidated URL-scheme payloads",
+   "status": "fixed",
+   "note": "Full URL logged privately; ctx capped at 64 KB; non-file URLs dropped. Non-finite coordinates cannot decode from JSON.",
+   "tests": [
+    "AddonBeaconTests.testAPayloadNamingNoFileOrTooLongIsDropped"
+   ]
+  },
+  {
+   "id": "NR-P1-250",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/OracleKit/OracleLaw.swift",
+   "title": "OracleLawRegistry misses same-statement duplicate IDs and couples tests to a global singleton",
+   "status": "by-design",
+   "note": "Same id and statement is the same law run again (ReplayTests.testTwoLawsInOneFileCannotShareAnId asserts nil); the replay line names the test method. Tests already inject their own OracleLawRegistry()."
+  },
+  {
+   "id": "NR-P1-251",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Report.swift",
+   "title": "OracleReplay hardcodes macOS Verbinal.xcodeproj paths and mishandles empty-module/nested classes",
+   "status": "by-design",
+   "note": "Only VerbinalTests and the kit tests import OracleKit (grep), which is the two commands emitted (docs/oracles.md \"Running them\", pinned by ReplayTests). No nested XCTestCase classes exist and an XCTestCase always has a module."
+  },
+  {
+   "id": "NR-P1-267",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ToolManifestCache.swift",
+   "title": "Silent try? swallows all cache encode, decode, and disk-write errors",
+   "status": "fixed",
+   "note": "Read errors other than a missing file, and all write errors, are logged; write makes the parent folder."
+  },
+  {
+   "id": "NR-P1-268",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/MCPCore/Wire/MCPMessages.swift",
+   "title": "CallToolContent strips extra fields on text blocks and breaks Codable/Equatable round-trips",
+   "status": "fixed",
+   "note": "A text block with extra fields now decodes as .other, keeping them; .other documented as an object with a type.",
+   "tests": [
+    "CallToolContentImageTests.testATextBlockWithMoreFieldsKeepsThem"
+   ]
+  },
+  {
+   "id": "NR-P1-269",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Check.swift",
+   "title": "OracleViolation.difference reports bogus \"(nothing more)\" on equal dumps and hides whitespace diffs",
+   "status": "fixed",
+   "note": "difference is nil when the dumps are equal; lines differing only in blanks are quoted untrimmed.",
+   "tests": [
+    "CheckTests.testValuesThatReadTheSamePointAtNoLineAndBlanksAreShown"
+   ]
+  },
+  {
+   "id": "NR-P1-270",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonRegistry.swift",
+   "title": "AddonRegistry ignores AddonManifest.minimumHostVersion and authRequirement contracts",
+   "status": "needs-lead",
+   "note": "Neither field is enforced and doing so needs new UI (\"update Verbinal\" tile, sign-in prompt). Comments in AddonManifest now say so. Proposal: compatibility on InstalledAddon vs CFBundleShortVersionString, shown by LandingView; the only addon asks 1.2.0, below the host."
+  },
+  {
+   "id": "NR-P1-340",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "Thread-unsafe strerror() and double errno reads in posixMessage",
+   "status": "fixed",
+   "note": "strerror_r, and errno captured once after each failed call."
+  },
+  {
+   "id": "NR-P1-341",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonRegistry.swift",
+   "title": "@MainActor AddonRegistry runs synchronous LaunchServices/disk I/O with singleton coupling and stale comment",
+   "status": "partial",
+   "note": "Stale comment removed. Scan stays synchronous: two LaunchServices lookups and two small plists; async would need AppState/LandingView changes and flash the tile."
+  },
+  {
+   "id": "NR-P1-351",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/MCPCore/StdioTransport.swift",
+   "title": "Duplicated POSIX read loop, stream teardown, and strerror formatting across transports",
+   "status": "fixed",
+   "note": "Both transports share DescriptorLink (read loop, teardown, write, errno text)."
+  },
+  {
+   "id": "NR-P1-366",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/OracleKit/Shrink.swift",
+   "title": "Shrinker Phase 2 (size == 1) and Phase 3 duplicate single-element zeroing on every pass",
+   "status": "fixed",
+   "note": "Zeroing runs start at size 2; single zeroing is only in the lowering phase.",
+   "tests": [
+    "OracleRunnerTests"
+   ]
+  },
+  {
+   "id": "NR-P1-403",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "SocketServer relies on ambient umask and skips getpeereid() peer UID verification",
+   "status": "fixed",
+   "note": "chmod 0600 before listen; accept refuses a peer whose euid differs.",
+   "tests": [
+    "SocketTransportTests.testAStartThatFailedCanBeTriedAgain"
+   ]
+  },
+  {
+   "id": "NR-P1-407",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/MCPCore/ToolManifestCache.swift",
+   "title": "Implicit sibling-file string mangling in eventsURL() hides second cache file",
+   "status": "fixed",
+   "note": "init(url:) doc now says the events go in a second file beside it; names unchanged (on-disk contract)."
+  },
+  {
+   "id": "NR-P1-408",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/MCPCore/Wire/MCPMessages.swift",
+   "title": "CallToolParams omits Equatable and ToolDefinitionWire requires optional MCP description",
+   "status": "partial",
+   "note": "CallToolParams is Equatable. description stays required: the only lists decoded are Verbinal's own, and AIToolDefinition always has a description."
+  },
+  {
+   "id": "NR-P1-434",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/MCPCore/SocketTransport.swift",
+   "title": "False init(connectedFD:) doc comment and duplicated IUO stream setup",
+   "status": "fixed",
+   "note": "Doc comment now says start() is required; makeStream, one initializer in DescriptorLink."
+  },
+  {
+   "id": "NR-P1-435",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonActivationContext.swift",
+   "title": "Unused AddonActivationError.missingContext case and missing Sendable/Equatable conformances",
+   "status": "fixed",
+   "note": "missingContext removed (no reference); Sendable, Equatable."
+  },
+  {
+   "id": "NR-P1-436",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonBeacon.swift",
+   "title": "Manual AsyncStream continuation capture with force-unwrap instead of AsyncStream.makeStream",
+   "status": "fixed",
+   "note": "AsyncStream.makeStream."
+  },
+  {
+   "id": "NR-P1-437",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Addons/AddonManifest.swift",
+   "title": "Unused UniformTypeIdentifiers import and missing Equatable conformance on AddonManifest",
+   "status": "fixed",
+   "note": "Import removed; AddonManifest and InstalledAddon Equatable."
+  }
+ ]
+}

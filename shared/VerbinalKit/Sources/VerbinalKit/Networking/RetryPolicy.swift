@@ -41,8 +41,8 @@ public struct RetryPolicy: Sendable {
         retriesTimeouts: Bool = true
     ) {
         self.maxAttempts = max(1, maxAttempts)
-        self.initialDelay = initialDelay
-        self.maxDelay = maxDelay
+        self.maxDelay = max(.zero, maxDelay)
+        self.initialDelay = min(max(.zero, initialDelay), self.maxDelay)
         self.backoffMultiplier = backoffMultiplier
         self.overallBudget = overallBudget
         self.retriesTimeouts = retriesTimeouts
@@ -67,28 +67,28 @@ public struct RetryPolicy: Sendable {
     /// directly unit-testable without timing-sensitive sleeps.
     func nextDelay(after current: Duration) -> Duration {
         let scaled = current.timeInSeconds * backoffMultiplier
+        // Clamped as a number first: `Duration.seconds` traps on one too large.
+        guard scaled < maxDelay.timeInSeconds else { return maxDelay }
         // A negative multiplier (or precision underflow) must never produce a
         // negative sleep interval.
-        let next = Duration.seconds(max(0, scaled))
-        return next > maxDelay ? maxDelay : next
+        return .seconds(max(0, scaled))
     }
 }
 
 /// Decide whether a given error should trigger a retry.
 ///
-/// Conservative by default — only NetworkErrors with 5xx status, transient
-/// `URLError` codes, and obvious network drops. 4xx (client error) is *not*
-/// retried because the request itself is wrong; retrying won't fix it.
+/// Conservative by default — only NetworkErrors with 5xx status, a request
+/// the service timed out or put off (408, 429), transient `URLError` codes,
+/// and obvious network drops. Any other 4xx (client error) is *not* retried
+/// because the request itself is wrong; retrying won't fix it.
 @inlinable
 public func isTransient(_ error: Error) -> Bool {
     if let netErr = error as? NetworkError {
         switch netErr {
-        case .httpError(let code, _) where code >= 500 && code < 600:
+        case .httpError(let code, _) where (500..<600).contains(code) || code == 408 || code == 429:
             return true
         case .invalidResponse:
             return true
-        case .invalidURL, .unauthorized:
-            return false
         default:
             return false
         }
@@ -118,16 +118,19 @@ public func retrying<T: Sendable>(
     var attempt = 0
     var delay = policy.initialDelay
     let started = ContinuousClock.now
-    // Each decision says its rule, and names the request's service when the
-    // work has a trace (plan 23 A).
+    // Each decision says its rule, and names the service of the request this
+    // attempt saw fail (plan 23 A): a trace of its own, so that work running
+    // beside it is not blamed.
+    var trace = RequestTrace()
     func decide(_ rule: Decision.Rule, _ error: Error, _ why: String) {
-        let service = RequestTrace.current?.records.last(where: \.isFinished)?.service.name ?? "the request"
+        let service = trace.records.last { $0.outcome?.isFailure == true }?.service.name ?? "the request"
         decisions.record(rule, "\(service) \(RequestOutcome(error: error).meaning); \(why)")
     }
     while true {
         attempt += 1
+        trace = RequestTrace()
         do {
-            return try await operation()
+            return try await trace.run(operation)
         } catch {
             // Don't retry on cancellation — the caller meant for us to stop.
             if error is CancellationError { throw error }
@@ -136,7 +139,7 @@ public func retrying<T: Sendable>(
                 decide(.notRetried, error, "not asked again: \(attempt) attempts made")
                 throw error
             }
-            if !policy.retriesTimeouts, (error as? URLError)?.code == .timedOut {
+            if !policy.retriesTimeouts, RequestOutcome(error: error) == .timedOut {
                 decide(.notRetried, error, "not asked again: a request that timed out would wait its whole timeout again")
                 throw error
             }
@@ -147,8 +150,11 @@ public func retrying<T: Sendable>(
                 decide(.notRetried, error, "not asked again: the time allowed for it is spent")
                 throw error
             }
-            decide(.retried, error, "asked again in \(delay.formatted(.units(allowed: [.seconds, .milliseconds], width: .abbreviated))), attempt \(attempt + 1) of \(policy.maxAttempts)")
-            try await Task.sleep(for: delay)
+            // Up to a quarter sooner, so that requests which failed together do
+            // not all come back together.
+            let pause = Duration.seconds(delay.timeInSeconds * Double.random(in: 0.75...1))
+            decide(.retried, error, "asked again in \(pause.formatted(.units(allowed: [.seconds, .milliseconds], width: .abbreviated))), attempt \(attempt + 1) of \(policy.maxAttempts)")
+            try await Task.sleep(for: pause)
             // Exponential backoff, clamped to maxDelay.
             delay = policy.nextDelay(after: delay)
         }

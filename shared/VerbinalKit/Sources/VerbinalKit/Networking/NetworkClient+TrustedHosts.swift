@@ -21,18 +21,23 @@ extension NetworkClient {
     /// always unioned with the classic CADC/CANFAR families so a partial
     /// override cannot lock the app out of the defaults mid-session.
     public static func trustedHostSuffixes(from endpoints: APIEndpoints) -> [String] {
-        var hosts = Set(defaultCADCHosts.map { $0.lowercased() })
+        trustedHosts(from: endpoints).sorted()
+    }
+
+    /// The same hosts, unordered: the services' only, not the external web
+    /// pages', which a browser opens and no request of ours goes to.
+    static func trustedHosts(from endpoints: APIEndpoints) -> Set<String> {
+        var hosts = Set(defaultCADCHosts)
         let urls = [
             endpoints.loginBaseURL, endpoints.skahaBaseURL, endpoints.acBaseURL,
-            endpoints.storageBaseURL, endpoints.registryBaseURL,
-            endpoints.archiveBaseURL, endpoints.externalBaseURL,
+            endpoints.storageBaseURL, endpoints.registryBaseURL, endpoints.archiveBaseURL,
         ]
         for urlString in urls {
             if let host = URL(string: urlString)?.host?.lowercased(), !host.isEmpty {
                 hosts.insert(host)
             }
         }
-        return hosts.sorted()
+        return hosts
     }
 
     /// Whether the bearer token would be attached to a request to `host`.
@@ -43,7 +48,7 @@ extension NetworkClient {
     }
 
     /// Whether `host` is one of `suffixes` or under one of them.
-    static func host(_ host: String?, isIn suffixes: [String]) -> Bool {
+    static func host(_ host: String?, isIn suffixes: some Sequence<String>) -> Bool {
         guard let host = host?.lowercased() else { return false }
         return suffixes.contains { suffix in
             host == suffix || host.hasSuffix("." + suffix)
@@ -55,6 +60,6 @@ extension APIEndpoints {
     /// Whether `url` is on CADC or CANFAR: the endpoints in use, or the
     /// classic families. A DataLink row on a partner archive's host is not.
     public func isCADC(_ url: URL?) -> Bool {
-        NetworkClient.host(url?.host, isIn: NetworkClient.trustedHostSuffixes(from: self))
+        NetworkClient.host(url?.host, isIn: NetworkClient.trustedHosts(from: self))
     }
 }

@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 
 /// Lets the host opt write proposals into auto-apply at dispatch time —
 /// i.e. the agent's tool call returns a *result*, not a "queued for
@@ -105,9 +106,18 @@ public struct AutoAppliedAck: Codable, Sendable {
         self.proposalID = proposal.id
         self.kind = proposal.kind
         self.summary = proposal.summary
-        let extra = extraJSON.flatMap { try? JSONDecoder().decode(Extra.self, from: $0) }
-        let payloadID = Self.stringField("id", in: proposal.payload)
-        self.id = extra?.id ?? payloadID
+        let extra = extraJSON.flatMap { data -> Extra? in
+            do {
+                return try JSONDecoder().decode(Extra.self, from: data)
+            } catch {
+                // What it said — a partial failure among it — is missing from the answer: said in the log.
+                Logger(subsystem: "com.codebg.Verbinal.agent", category: "autoApply")
+                    .error("\(proposal.kind, privacy: .public): the applier's result did not decode: \(error, privacy: .public)")
+                return nil
+            }
+        }
+        // The payload is parsed only when the applier named no id: it can be a whole upload.
+        self.id = extra?.id ?? Self.stringField("id", in: proposal.payload)
         self.succeeded = extra?.succeeded
         self.failed = extra?.failed
         self.note = extra?.note
@@ -154,38 +164,6 @@ public struct AutoAppliedAck: Codable, Sendable {
             return nil
         }
         return obj[key] as? String
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case applied, proposalID, kind, summary, id, succeeded, failed, note, file, changed
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(applied, forKey: .applied)
-        try c.encode(proposalID, forKey: .proposalID)
-        try c.encode(kind, forKey: .kind)
-        try c.encode(summary, forKey: .summary)
-        try c.encodeIfPresent(id, forKey: .id)
-        try c.encodeIfPresent(succeeded, forKey: .succeeded)
-        try c.encodeIfPresent(failed, forKey: .failed)
-        try c.encodeIfPresent(note, forKey: .note)
-        try c.encodeIfPresent(file, forKey: .file)
-        try c.encodeIfPresent(changed, forKey: .changed)
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        applied = try c.decode(Bool.self, forKey: .applied)
-        proposalID = try c.decode(UUID.self, forKey: .proposalID)
-        kind = try c.decode(String.self, forKey: .kind)
-        summary = try c.decode(String.self, forKey: .summary)
-        id = try c.decodeIfPresent(String.self, forKey: .id)
-        succeeded = try c.decodeIfPresent([String].self, forKey: .succeeded)
-        failed = try c.decodeIfPresent([FailedItem].self, forKey: .failed)
-        note = try c.decodeIfPresent(String.self, forKey: .note)
-        file = try c.decodeIfPresent(String.self, forKey: .file)
-        changed = try c.decodeIfPresent(Bool.self, forKey: .changed)
     }
 }
 

@@ -21,6 +21,8 @@ import Foundation
 /// reported in `clientInfo.name/version` during `initialize` — that's
 /// also already in the helper log, so this carries no fresh secrets.
 public struct AgentAttribution: Codable, Sendable, Equatable {
+    /// `noProposal` for a live op. Not optional: older versions could not
+    /// read a stored row without it.
     public let proposalID: UUID
     /// 6-char SHA-256 prefix of the clientID. Stable across calls
     /// from the same agent instance, opaque enough to not reveal the
@@ -47,6 +49,9 @@ public struct AgentAttribution: Codable, Sendable, Equatable {
         self.summary = summary
     }
 
+    /// The `proposalID` of what no proposal made.
+    public static let noProposal = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+
     /// Build an attribution from the proposal that's about to land. The
     /// applier calls this at the moment the user clicks Apply.
     public static func from(proposal: PendingProposal) -> AgentAttribution {
@@ -62,12 +67,12 @@ public struct AgentAttribution: Codable, Sendable, Equatable {
     /// Build an attribution for a LIVE view-state op (no proposal) — e.g.
     /// a search an agent ran directly. These bypass the proposal queue,
     /// so there's no `PendingProposal` to stamp from; we synthesize one
-    /// with a fresh id and the originating tool as the label so the row
+    /// with no proposal and the originating tool as the label so the row
     /// still carries the agent badge. `label` is the tool name (the same
     /// synthetic origin used for the live activity log).
     public static func forLiveTool(label: String, summary: String) -> AgentAttribution {
         AgentAttribution(
-            proposalID: UUID(),
+            proposalID: noProposal,
             originFingerprint: "agent",
             originLabel: label,
             appliedAt: Date(),

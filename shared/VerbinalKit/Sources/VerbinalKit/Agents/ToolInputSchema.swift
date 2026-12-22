@@ -86,7 +86,13 @@ public enum ToolInputSchema {
     /// Arguments that are not a JSON object pass through for the tool's own
     /// decoder to reject.
     public static func check(schema: JSONValue, arguments: Data) -> ArgumentCheck {
-        guard let given = argumentObject(in: arguments) else { return .accepted(arguments) }
+        check(schema: schema, object: argumentObject(in: arguments), arguments: arguments)
+    }
+
+    /// `check`, for a caller that has decoded `arguments` already: `object` is
+    /// their `argumentObject`.
+    static func check(schema: JSONValue, object: [String: JSONValue]?, arguments: Data) -> ArgumentCheck {
+        guard let given = object else { return .accepted(arguments) }
         switch canonical(.object(given), schema: schema, path: "") {
         case .refused(let why):
             return .refused(why)
@@ -105,6 +111,10 @@ public enum ToolInputSchema {
     /// the schema forbids others, its unknown keys refused, naming where they
     /// are — and the same for each value it holds and each item of an array.
     private static func canonical(_ value: JSONValue, schema: JSONValue, path: String) -> Canonical {
+        // A count, a limit, a page out of its range: refused, as `{}` is — get_session_log took
+        // limit 0, −1 and 1e9 and answered 1, 1 and 500 unsaid (75-FIX-1). A measurement's
+        // range is its tool's to word, with what to do instead.
+        if let why = outOfRange(value, schema: schema, at: path) { return .refused(why) }
         if let items = value.arrayValue {
             guard let itemSchema = schema.objectValue?["items"] else { return .value(value, changed: false) }
             var checked: [JSONValue] = []
@@ -119,7 +129,9 @@ public enum ToolInputSchema {
             }
             return .value(.array(checked), changed: changed)
         }
-        guard let given = value.objectValue, let props = properties(schema) else { return .value(value, changed: false) }
+        // An object schema that lists no properties declares none.
+        let declared = properties(schema) ?? (schema.objectValue?["type"] == .string("object") ? [:] : nil)
+        guard let given = value.objectValue, let props = declared else { return .value(value, changed: false) }
         let forbidden = additionalPropertiesForbidden(schema)
         let spellings = declaredSpellings(props)
         var canonical: [String: JSONValue] = [:]
@@ -136,10 +148,6 @@ public enum ToolInputSchema {
                 return .refused("`\(both)` are two spellings of `\(path.isEmpty ? name : "\(path).\(name)")`; pass it once")
             }
             let at = path.isEmpty ? name : "\(path).\(name)"
-            // A count, a limit, a page out of its range: refused, as `{}` is — get_session_log took
-            // limit 0, −1 and 1e9 and answered 1, 1 and 500 unsaid (75-FIX-1). A measurement's
-            // range is its tool's to word, with what to do instead.
-            if let why = outOfRange(child, schema: childSchema, at: at) { return .refused(why) }
             switch Self.canonical(child, schema: childSchema, path: at) {
             case .refused(let why): return .refused(why)
             case .value(let checked, let childChanged):
@@ -171,15 +179,19 @@ public enum ToolInputSchema {
     /// whole; nil when it is inside, has no range, or is not a whole-number
     /// argument.
     static func outOfRange(_ value: JSONValue, schema: JSONValue, at path: String) -> String? {
-        guard let object = schema.objectValue, object["type"]?.stringValue == "integer" else { return nil }
-        let given: Double
+        // "integer", or ["integer", "null"] for one that may be left out.
+        guard let object = schema.objectValue,
+              object["type"]?.stringValue == "integer" || object["type"]?.arrayValue?.contains(.string("integer")) == true
+        else { return nil }
+        let given: Int
         switch value {
-        case .int(let whole): given = Double(whole)
-        case .double(let number): given = number
+        case .int(let whole): given = whole
+        case .double(let number):
+            // The decoder says 1.5 for a whole number is "not valid JSON", naming no argument (QA 76-C-2).
+            guard let whole = Int(exactly: number) else { return "`\(path)` is a whole number, not \(number)" }
+            given = whole
         default: return nil
         }
-        // The decoder says 1.5 for a whole number is "not valid JSON", naming no argument (QA 76-C-2).
-        guard given.rounded() == given, abs(given) < 9.2e18 else { return "`\(path)` is a whole number, not \(given)" }
         func bound(_ key: String) -> Double? {
             switch object[key] {
             case .int(let whole)?: Double(whole)
@@ -187,19 +199,23 @@ public enum ToolInputSchema {
             default: nil
             }
         }
-        let low = bound("minimum"), high = bound("maximum"), above = bound("exclusiveMinimum")
-        let inside = (low.map { given >= $0 } ?? true) && (high.map { given <= $0 } ?? true) && (above.map { given > $0 } ?? true)
+        // The first and last whole numbers inside, the stricter bound winning.
+        let low = [bound("minimum")?.rounded(.up), bound("exclusiveMinimum").map { $0.rounded(.down) + 1 }]
+            .compactMap { $0 }.max()
+        let high = [bound("maximum")?.rounded(.down), bound("exclusiveMaximum").map { $0.rounded(.up) - 1 }]
+            .compactMap { $0 }.min()
+        let inside = (low.map { Double(given) >= $0 } ?? true) && (high.map { Double(given) <= $0 } ?? true)
         guard !inside else { return nil }
         func said(_ number: Double) -> String {
-            number.rounded() == number && abs(number) < 1e15 ? String(Int(number)) : String(number)
+            abs(number) < 1e15 ? String(Int(number)) : String(number)
         }
-        let range = switch (low ?? above.map { $0 + 1 }, high) {
+        let range = switch (low, high) {
         case let (low?, high?): "from \(said(low)) to \(said(high))"
         case let (low?, nil): "at least \(said(low))"
         case let (nil, high?): "at most \(said(high))"
         case (nil, nil): "in its range"
         }
-        return "`\(path)` is \(range), not \(said(given))"
+        return "`\(path)` is \(range), not \(given)"
     }
 
     /// What `schema` requires, in its order.
@@ -260,8 +276,10 @@ public enum ToolInputSchema {
     static func declaredSpellings(_ props: [String: JSONValue]) -> [String: String] {
         var map: [String: String] = [:]
         for name in props.keys { map[name] = name }
-        for name in props.keys {
-            for alias in [camelCase(name), snakeCase(name), idSpelling(name)].compactMap({ $0 }) where map[alias] == nil {
+        // In order, so a twin two names share goes to the same one every run.
+        for name in props.keys.sorted() {
+            let camel = camelCase(name)
+            for alias in [camel, snakeCase(name), idSpelling(name), idSpelling(camel)].compactMap({ $0 }) where map[alias] == nil {
                 map[alias] = name
             }
         }
@@ -283,15 +301,23 @@ public enum ToolInputSchema {
         return String(first) + parts.dropFirst().map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
     }
 
+    /// `fooBar` → `foo_bar`, an acronym kept whole: `observationID` → `observation_id`,
+    /// `ADQLQuery` → `adql_query`, `rowIDs` → `row_ids`.
     static func snakeCase(_ name: String) -> String {
+        let letters = Array(name)
         var out = ""
-        for (i, ch) in name.enumerated() {
-            if ch.isUppercase {
-                if i > 0 { out.append("_") }
-                out.append(contentsOf: ch.lowercased())
-            } else {
+        for (i, ch) in letters.enumerated() {
+            guard ch.isUppercase else {
                 out.append(ch)
+                continue
             }
+            if i > 0, letters[i - 1] != "_" {
+                let next = i + 1 < letters.count ? letters[i + 1] : nil
+                let plural = next == "s" && (i + 2 == letters.count || letters[i + 2].isUppercase)
+                let endsAcronym = next?.isLowercase == true && !plural
+                if !letters[i - 1].isUppercase || endsAcronym { out.append("_") }
+            }
+            out.append(contentsOf: ch.lowercased())
         }
         return out
     }

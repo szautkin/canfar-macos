@@ -5,7 +5,6 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import UniformTypeIdentifiers
 
 /// Describes a single addon: what it is, how to reach it, what it claims to do,
 /// and whether it needs the host's CADC credentials.
@@ -13,7 +12,7 @@ import UniformTypeIdentifiers
 /// Every addon declares a manifest. Official addons (same team ID as the host)
 /// are discovered by LaunchServices bundle-id scan; community addons drop a JSON
 /// copy of their manifest into the shared App Group container on first launch.
-public struct AddonManifest: Codable, Sendable, Identifiable {
+public struct AddonManifest: Codable, Sendable, Equatable, Identifiable {
 
     /// Protocol-schema version. Bumped when breaking fields are added. The host
     /// ignores manifests it does not understand so old host binaries cannot
@@ -46,8 +45,8 @@ public struct AddonManifest: Codable, Sendable, Identifiable {
     /// Semver of the addon build.
     public var version: String
 
-    /// Minimum compatible host version. The host refuses to activate an addon
-    /// that requires a newer host and surfaces an "update Verbinal" tile.
+    /// Minimum compatible host version. Declared by the addon; the host does
+    /// not check it yet.
     public var minimumHostVersion: String
 
     /// Capabilities the addon advertises. See `AddonCapability`.
@@ -115,8 +114,8 @@ public enum AddonAuthRequirement: String, Codable, Sendable, Equatable {
     case none
     /// Addon functions without auth but offers more when signed in.
     case cadcOptional
-    /// Addon cannot function without the CADC token. Activation will prompt
-    /// the user to sign in if they have not already.
+    /// Addon cannot function without the CADC token. The host does not yet
+    /// ask for a sign-in on activation.
     case cadcRequired
 }
 

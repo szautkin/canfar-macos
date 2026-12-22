@@ -5,10 +5,10 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 
 public enum CAOM2ParserError: Error, LocalizedError {
     case malformedXML(underlying: Error?)
-    case missingRoot
     case missingRequiredField(String)
 
     public var errorDescription: String? {
@@ -16,7 +16,6 @@ public enum CAOM2ParserError: Error, LocalizedError {
         case .malformedXML(let e):
             if let e { return "Malformed CAOM2 XML: \(e.localizedDescription)" }
             return "Malformed CAOM2 XML"
-        case .missingRoot: return "CAOM2 document has no root element"
         case .missingRequiredField(let f): return "CAOM2 document missing required field: \(f)"
         }
     }
@@ -24,33 +23,27 @@ public enum CAOM2ParserError: Error, LocalizedError {
 
 /// Tolerant CAOM-2 XML reader.
 ///
-/// Builds a minimal in-memory DOM from `XMLParser` (SAX) events so the
-/// same code path runs on macOS and iOS — Foundation's `XMLDocument` and
-/// `XMLElement` are macOS-only. Element matching uses `localName` so the
-/// document namespace prefix (`caom2:`, `vodml:`, …) doesn't matter and
-/// schema-version drift across `v2.4` / `v2.5` is tolerated. Unknown
-/// elements are skipped, not errored — we don't want a future schema
-/// additive change to make every observation unviewable.
+/// Reads the document as an `XMLTreeElement` tree, so the same code path runs
+/// on macOS and iOS — Foundation's `XMLDocument` is macOS-only. Elements are
+/// matched by local name, so the namespace prefix (`caom2:`, `vodml:`, …)
+/// doesn't matter and schema-version drift across `v2.4` / `v2.5` is
+/// tolerated. Unknown elements are skipped, not errored — we don't want a
+/// future schema additive change to make every observation unviewable.
 public enum CAOM2Parser {
 
     public static func parse(data: Data) throws -> CAOM2Observation {
-        let builder = TreeBuilder()
-        let parser = XMLParser(data: data)
-        // shouldProcessNamespaces stays at its default (false) so element
-        // names arrive prefixed (e.g. `caom2:observation`) and we strip
-        // the prefix in the SAX delegate. This matches the localName
-        // semantics the rest of the parser depends on.
-        parser.delegate = builder
-        guard parser.parse() else {
-            throw CAOM2ParserError.malformedXML(underlying: parser.parserError)
+        let root: XMLTreeElement
+        do {
+            root = try XMLTreeElement.parse(data)
+        } catch {
+            throw CAOM2ParserError.malformedXML(underlying: error)
         }
-        guard let root = builder.root else { throw CAOM2ParserError.missingRoot }
         return try parseObservation(root)
     }
 
     // MARK: - Observation
 
-    private static func parseObservation(_ el: Node) throws -> CAOM2Observation {
+    private static func parseObservation(_ el: XMLTreeElement) throws -> CAOM2Observation {
         guard let collection = textChild(el, "collection"), !collection.isEmpty else {
             throw CAOM2ParserError.missingRequiredField("collection")
         }
@@ -77,7 +70,7 @@ public enum CAOM2Parser {
 
     // MARK: - Section parsers
 
-    private static func parseProposal(_ el: Node) -> CAOM2Observation.Proposal {
+    private static func parseProposal(_ el: XMLTreeElement) -> CAOM2Observation.Proposal {
         CAOM2Observation.Proposal(
             id: textChild(el, "id"),
             pi: textChild(el, "pi"),
@@ -87,7 +80,7 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parseTarget(_ el: Node) -> CAOM2Observation.Target {
+    private static func parseTarget(_ el: XMLTreeElement) -> CAOM2Observation.Target {
         CAOM2Observation.Target(
             name: textChild(el, "name"),
             type: textChild(el, "type"),
@@ -98,7 +91,7 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parseTelescope(_ el: Node) -> CAOM2Observation.Telescope {
+    private static func parseTelescope(_ el: XMLTreeElement) -> CAOM2Observation.Telescope {
         let x = doubleChild(el, "geoLocationX")
         let y = doubleChild(el, "geoLocationY")
         let z = doubleChild(el, "geoLocationZ")
@@ -111,14 +104,14 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parseInstrument(_ el: Node) -> CAOM2Observation.Instrument {
+    private static func parseInstrument(_ el: XMLTreeElement) -> CAOM2Observation.Instrument {
         CAOM2Observation.Instrument(
             name: textChild(el, "name"),
             keywords: keywordList(child(el, "keywords"))
         )
     }
 
-    private static func parseEnvironment(_ el: Node) -> CAOM2Observation.Environment {
+    private static func parseEnvironment(_ el: XMLTreeElement) -> CAOM2Observation.Environment {
         CAOM2Observation.Environment(
             seeing: doubleChild(el, "seeing"),
             humidity: doubleChild(el, "humidity"),
@@ -130,7 +123,7 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parsePlane(_ el: Node) -> CAOM2Observation.Plane {
+    private static func parsePlane(_ el: XMLTreeElement) -> CAOM2Observation.Plane {
         CAOM2Observation.Plane(
             productID: textChild(el, "productID") ?? "",
             creatorID: textChild(el, "creatorID"),
@@ -149,9 +142,9 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parseProvenance(_ el: Node) -> CAOM2Observation.Provenance {
+    private static func parseProvenance(_ el: XMLTreeElement) -> CAOM2Observation.Provenance {
         let inputs: [String] = children(of: child(el, "inputs"), named: "planeURI")
-            .map(\.text)
+            .map(trimmedText)
             .filter { !$0.isEmpty }
         return CAOM2Observation.Provenance(
             name: textChild(el, "name"),
@@ -166,7 +159,7 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parseMetrics(_ el: Node) -> CAOM2Observation.Metrics {
+    private static func parseMetrics(_ el: XMLTreeElement) -> CAOM2Observation.Metrics {
         CAOM2Observation.Metrics(
             sourceNumberDensity: doubleChild(el, "sourceNumberDensity"),
             background: doubleChild(el, "background"),
@@ -182,7 +175,7 @@ public enum CAOM2Parser {
     /// `xsi:type="caom2:Polygon"` discriminator on `bounds`); older
     /// documents `points/vertex`. The `samples/vertices` that follow repeat
     /// the outline with segment-control entries and are not read.
-    private static func parsePosition(_ el: Node) -> CAOM2Observation.Position? {
+    private static func parsePosition(_ el: XMLTreeElement) -> CAOM2Observation.Position? {
         var polygon: [(Double, Double)] = []
         if let bounds = child(el, "bounds") {
             // Walk to the polygon points list — name varies slightly across versions.
@@ -197,37 +190,35 @@ public enum CAOM2Parser {
             }
         }
 
-        let dimNAXIS1 = intChild(child(el, "dimension"), "naxis1")
-        let dimNAXIS2 = intChild(child(el, "dimension"), "naxis2")
+        let dimension = child(el, "dimension")
         let dim: (Int, Int)?
-        if let d1 = dimNAXIS1, let d2 = dimNAXIS2 { dim = (d1, d2) } else { dim = nil }
+        if let d1 = intChild(dimension, "naxis1"), let d2 = intChild(dimension, "naxis2") { dim = (d1, d2) } else { dim = nil }
+        let resolution = doubleChild(el, "resolution")
+        let sampleSize = doubleChild(el, "sampleSize")
+        let timeDependent = boolChild(el, "timeDependent")
 
         // Don't bother synthesising a Position if every field is empty.
-        if polygon.isEmpty
-            && dim == nil
-            && doubleChild(el, "resolution") == nil
-            && doubleChild(el, "sampleSize") == nil
-            && boolChild(el, "timeDependent") == nil {
+        if polygon.isEmpty && dim == nil && resolution == nil && sampleSize == nil && timeDependent == nil {
             return nil
         }
 
         return CAOM2Observation.Position(
             polygon: polygon.map { (ra: $0.0, dec: $0.1) },
             dimensionPixels: dim,
-            resolutionArcsec: doubleChild(el, "resolution"),
-            sampleSizeArcsec: doubleChild(el, "sampleSize"),
-            timeDependent: boolChild(el, "timeDependent")
+            resolutionArcsec: resolution,
+            sampleSizeArcsec: sampleSize,
+            timeDependent: timeDependent
         )
     }
 
-    private static func parseVertex(_ el: Node) -> (Double, Double)? {
+    private static func parseVertex(_ el: XMLTreeElement) -> (Double, Double)? {
         // Vertex shapes seen in the wild:
         //  • <vertex><cval1>RA</cval1><cval2>Dec</cval2></vertex>
         //  • <vertex coord="1"><cval1>...</cval1>...</vertex>
         // Older docs have <coord1>/<coord2>. Try all.
         let ra = doubleChild(el, "cval1") ?? doubleChild(el, "coord1")
         let dec = doubleChild(el, "cval2") ?? doubleChild(el, "coord2")
-        guard let ra, let dec, ra.isFinite, dec.isFinite else { return nil }
+        guard let ra, let dec else { return nil }
         return (ra, dec)
     }
 
@@ -235,7 +226,7 @@ public enum CAOM2Parser {
     /// inside `bounds/lower` and `bounds/upper`. Some older docs use
     /// `samples` / range `start.val` / `end.val` — the latter two are
     /// pulled in as a fallback when bounds are absent.
-    private static func parseEnergy(_ el: Node) -> CAOM2Observation.Energy {
+    private static func parseEnergy(_ el: XMLTreeElement) -> CAOM2Observation.Energy {
         var lower = doubleChild(child(el, "bounds"), "lower")
         var upper = doubleChild(child(el, "bounds"), "upper")
         if lower == nil || upper == nil {
@@ -255,7 +246,7 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parseTime(_ el: Node) -> CAOM2Observation.Time {
+    private static func parseTime(_ el: XMLTreeElement) -> CAOM2Observation.Time {
         CAOM2Observation.Time(
             lowerMJD: doubleChild(child(el, "bounds"), "lower"),
             upperMJD: doubleChild(child(el, "bounds"), "upper"),
@@ -263,14 +254,14 @@ public enum CAOM2Parser {
         )
     }
 
-    private static func parsePolarization(_ el: Node) -> CAOM2Observation.Polarization {
+    private static func parsePolarization(_ el: XMLTreeElement) -> CAOM2Observation.Polarization {
         let states = children(of: child(el, "states"), named: "state")
-            .map(\.text)
+            .map(trimmedText)
             .filter { !$0.isEmpty }
         return CAOM2Observation.Polarization(states: states)
     }
 
-    private static func parseArtifact(_ el: Node) -> CAOM2Observation.Artifact {
+    private static func parseArtifact(_ el: XMLTreeElement) -> CAOM2Observation.Artifact {
         let length = textChild(el, "contentLength").flatMap(Int64.init)
         return CAOM2Observation.Artifact(
             uri: textChild(el, "uri") ?? "",
@@ -286,30 +277,35 @@ public enum CAOM2Parser {
 
     /// First direct child of `parent` whose local name equals `name`.
     /// Tolerates a nil parent so call sites can chain without `if let`.
-    private static func child(_ parent: Node?, _ name: String) -> Node? {
-        parent?.children.first { $0.localName == name }
+    private static func child(_ parent: XMLTreeElement?, _ name: String) -> XMLTreeElement? {
+        parent?.children.first { $0.name == name }
     }
 
     /// All direct children whose local name equals `name`. Empty if
     /// `parent` is nil.
-    private static func children(of parent: Node?, named name: String) -> [Node] {
-        (parent?.children ?? []).filter { $0.localName == name }
+    private static func children(of parent: XMLTreeElement?, named name: String) -> [XMLTreeElement] {
+        (parent?.children ?? []).filter { $0.name == name }
     }
 
-    private static func textChild(_ parent: Node?, _ name: String) -> String? {
-        let value = child(parent, name)?.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func textChild(_ parent: XMLTreeElement?, _ name: String) -> String? {
+        let value = child(parent, name).map(trimmedText)
         return (value?.isEmpty == false) ? value : nil
     }
 
-    private static func doubleChild(_ parent: Node?, _ name: String) -> Double? {
-        textChild(parent, name).flatMap(Double.init)
+    private static func trimmedText(_ element: XMLTreeElement) -> String {
+        element.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func intChild(_ parent: Node?, _ name: String) -> Int? {
+    private static func doubleChild(_ parent: XMLTreeElement?, _ name: String) -> Double? {
+        // XML's `NaN` and `INF` are no measurement, and break the model's equality.
+        textChild(parent, name).flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    private static func intChild(_ parent: XMLTreeElement?, _ name: String) -> Int? {
         textChild(parent, name).flatMap(Int.init)
     }
 
-    private static func boolChild(_ parent: Node?, _ name: String) -> Bool? {
+    private static func boolChild(_ parent: XMLTreeElement?, _ name: String) -> Bool? {
         guard let s = textChild(parent, name)?.lowercased() else { return nil }
         switch s {
         case "true", "1": return true
@@ -323,12 +319,11 @@ public enum CAOM2Parser {
     ///   • full ISO-8601 with `Z` or `±HH:MM`
     /// Try the plain UTC form first (matches the common case in fixtures);
     /// fall back to ISO-8601 with and without fractional seconds.
-    private static func dateChild(_ parent: Node?, _ name: String) -> Date? {
+    private static func dateChild(_ parent: XMLTreeElement?, _ name: String) -> Date? {
         guard let raw = textChild(parent, name) else { return nil }
         return Self.plainUTCFractional.date(from: raw)
             ?? Self.plainUTC.date(from: raw)
-            ?? Self.iso8601Fractional.date(from: raw)
-            ?? Self.iso8601.date(from: raw)
+            ?? Self.zonedDate(raw)
     }
 
     private static let plainUTC: DateFormatter = {
@@ -347,11 +342,14 @@ public enum CAOM2Parser {
         return f
     }()
 
-    // ISO8601DateFormatter is documented thread-safe (Apple
-    // formatter docs); the compiler can't infer that, so we mark
-    // the statics `nonisolated(unsafe)` to silence the strict-
-    // concurrency warning without locking. Used read-only after
-    // the once-initialiser populates them.
+    private static func zonedDate(_ raw: String) -> Date? {
+        isoLock.withLock { _ in iso8601Fractional.date(from: raw) ?? iso8601.date(from: raw) }
+    }
+
+    // `ISO8601DateFormatter` is not promised thread-safe, and parses run at
+    // once: the two are used only under this lock.
+    private static let isoLock = OSAllocatedUnfairLock()
+
     nonisolated(unsafe) private static let iso8601Fractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -367,71 +365,18 @@ public enum CAOM2Parser {
     /// Keyword lists are stored as `<keywords><keyword>...</keyword>...</keywords>`
     /// in some schema versions and as a single space-separated string in
     /// others. Handle both.
-    private static func keywordList(_ container: Node?) -> [String] {
+    private static func keywordList(_ container: XMLTreeElement?) -> [String] {
         guard let container else { return [] }
         let elements = children(of: container, named: "keyword")
         if !elements.isEmpty {
             return elements
-                .map { $0.text.trimmingCharacters(in: .whitespaces) }
+                .map(trimmedText)
                 .filter { !$0.isEmpty }
         }
-        let raw = container.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = trimmedText(container)
         if !raw.isEmpty {
             return raw.split(whereSeparator: { $0.isWhitespace || $0 == ";" }).map(String.init)
         }
         return []
-    }
-
-    // MARK: - Minimal tree built from SAX events
-
-    /// Direct-children only. `text` accumulates the character data that
-    /// arrives while this node is on top of the parser stack — i.e. the
-    /// element's *immediate* text, not the descendant string-value. CAOM2
-    /// only reads leaf text, so this matches the old `XMLElement.stringValue`
-    /// behavior in practice while sidestepping the surprise that property
-    /// returns concatenated descendant text.
-    fileprivate final class Node {
-        let localName: String
-        let attributes: [String: String]
-        var text: String = ""
-        var children: [Node] = []
-
-        init(localName: String, attributes: [String: String]) {
-            self.localName = localName
-            self.attributes = attributes
-        }
-    }
-
-    private final class TreeBuilder: NSObject, XMLParserDelegate {
-        var root: Node?
-        private var stack: [Node] = []
-
-        func parser(_ parser: XMLParser, didStartElement elementName: String,
-                     namespaceURI: String?, qualifiedName: String?,
-                     attributes attrs: [String: String]) {
-            let local = elementName.split(separator: ":").last.map(String.init) ?? elementName
-            let node = Node(localName: local, attributes: attrs)
-            if let parent = stack.last {
-                parent.children.append(node)
-            } else {
-                root = node
-            }
-            stack.append(node)
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            stack.last?.text += string
-        }
-
-        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
-            if let s = String(data: CDATABlock, encoding: .utf8) {
-                stack.last?.text += s
-            }
-        }
-
-        func parser(_ parser: XMLParser, didEndElement elementName: String,
-                     namespaceURI: String?, qualifiedName: String?) {
-            _ = stack.popLast()
-        }
     }
 }

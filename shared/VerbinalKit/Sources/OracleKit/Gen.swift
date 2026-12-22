@@ -75,12 +75,13 @@ public struct Gen<Value> {
         // Going on with a chance of extra/(extra + 1) makes `extra` steps past
         // the least, on average.
         let extra = Double(count.upperBound - count.lowerBound) / 2
-        let stop = UInt64((1_000_000 / (extra + 1)).rounded())
+        // Never 0, which a very wide count would round to: no list would stop early.
+        let stop = max(1, UInt64((1_000_000 / (extra + 1)).rounded()))
         return Gen { choices in
             var state = initial
             var steps: [Step] = []
             while steps.count < count.upperBound {
-                if steps.count >= count.lowerBound, choices.draw(below: 1_000_000) < stop { break }
+                if steps.count >= count.lowerBound, !choices.goesOn(stopping: stop, in: 1_000_000) { break }
                 let next = step(state).generate(choices)
                 apply(&state, next)
                 steps.append(next)
@@ -138,7 +139,10 @@ extension Gen where Value == Double {
                 return edges[Int(choices.draw(below: UInt64(edges.count)))]
             default:
                 let unit = Double(choices.draw(below: 1 << 53)) / Double(UInt64(1) << 53)
-                return range.lowerBound + unit * (range.upperBound - range.lowerBound)
+                let span = range.upperBound - range.lowerBound
+                // A span past the largest number would give infinity, or NaN.
+                return span.isFinite ? range.lowerBound + unit * span
+                    : range.lowerBound * (1 - unit) + range.upperBound * unit
             }
         }
     }

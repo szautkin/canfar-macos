@@ -1,0 +1,313 @@
+{
+ "batch": "P1-B05",
+ "findings": [
+  {
+   "id": "NR-P1-070",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolInputSchema.swift",
+   "title": "snakeCase splits acronyms (*ID -> *_i_d, *URL -> *_u_r_l) breaking alias canonicalization; unordered alias resolution",
+   "status": "fixed",
+   "note": "snakeCase keeps acronyms whole, imageID and image_id accept each other, aliases are assigned in sorted order.",
+   "tests": [
+    "ToolInputSpellingTests.testAnAcronymIsOneWord"
+   ]
+  },
+  {
+   "id": "NR-P1-071",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolTimeout.swift",
+   "title": "Unchecked UInt64(seconds * 1e9) and Int(seconds) conversions fatally trap on negative, NaN, or infinite deadlines",
+   "status": "already-ok",
+   "note": "Every caller of withToolTimeout/withApplierTimeout passes a positive constant; the router's .infinity ceiling never reaches them (P1-B03 judged NR-P1-060 the same way)."
+  },
+  {
+   "id": "NR-P1-202",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift",
+   "title": "In-flight request cancellation, duplicate-ID tracking, and stateless session teardown races",
+   "status": "fixed",
+   "note": "A finishing call now removes only its own request-id entry, and the tool list is closed with the connection. Not changed: calls cancelled at close still answer (the closingGrace comment intends it), and the calls that await a session opening are awaited before closed()."
+  },
+  {
+   "id": "NR-P1-203",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalStore.swift",
+   "title": "withdraw and markRejected resolve proposals while actively applying, falsifying final state",
+   "status": "fixed",
+   "note": "A proposal being applied can only leave as applied; rejectProposal records a rejection only when it happened.",
+   "tests": [
+    "ProposalExpiryTests.testOneBeingAppliedCannotBeWithdrawnOrRejected"
+   ]
+  },
+  {
+   "id": "NR-P1-204",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolListNotices.swift",
+   "title": "Actor reentrancy between listen()/compare() and end() violates E1 subscription ordering and opens unacknowledged listeners",
+   "status": "fixed",
+   "note": "listen and end run in the same ordered chain as comparing, and an unsent confirmation opens nothing. A client's own cancel can still cross a notice already being sent."
+  },
+  {
+   "id": "NR-P1-205",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Auth/AuthService.swift",
+   "title": "getUserInfo omits allowAuthRetry: false during login, and in-flight login/validateToken can overwrite state after logout",
+   "status": "fixed",
+   "note": "login's profile fetch does not retry auth, and a sign-in/out generation stops a late login or token check from writing over a sign-out (or an older check over a newer sign-in).",
+   "tests": [
+    "AuthServiceSignOutTests.testASignOutWhileSigningInIsNotUndone",
+    "AuthServiceSignOutTests.testASignOutWhileCheckingATokenIsNotUndone"
+   ]
+  },
+  {
+   "id": "NR-P1-240",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift",
+   "title": "ApprovalGate and initialization checks bypassed by stateless MCP clients and subscriptions/listen",
+   "status": "fixed",
+   "note": "A modern client's first request now asks approval.permit before anything opens, and subscriptions/listen before initialization is refused.",
+   "tests": [
+    "SessionGateTests.testAModernClientTheGateRefusesGetsNothing"
+   ]
+  },
+  {
+   "id": "NR-P1-241",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Auth/AuthService.swift",
+   "title": "validateToken sends Bearer token via unchecked additionalHeaders, bypassing NetworkClient trusted-host allow-list",
+   "status": "fixed",
+   "note": "The token is put on /whoami only for a trusted host over https (or http to this Mac).",
+   "tests": [
+    "AuthServiceSignOutTests.testATokenIsNotSentToAnUntrustedHost"
+   ]
+  },
+  {
+   "id": "NR-P1-255",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Auth/AuthService.swift",
+   "title": "AuthService hard-codes global KeychainStorage (blocking unit tests of login/logout) and has stale comment",
+   "status": "fixed",
+   "note": "CredentialStore injected (default Keychain), one save call, comment corrected.",
+   "tests": [
+    "AuthServiceSignOutTests.testASignInKeepsThePasswordOnlyWhenAsked"
+   ]
+  },
+  {
+   "id": "NR-P1-280",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift",
+   "title": "Duplicate cancellation ID parsing bridges JSON booleans to Int 0/1 and cancels wrong requests",
+   "status": "fixed",
+   "note": "cancel() takes the id already parsed by ListSubscriptions.cancelledRequest; the second parser that read true as 1 is gone. Needs P1-B01's cancelledRequest (the base one rejects ids 0 and 1).",
+   "tests": [
+    "SessionGateTests.testOnlyARequestsOwnIDCancelsItAndNullIDsGetNoAnswer"
+   ]
+  },
+  {
+   "id": "NR-P1-281",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift",
+   "title": "Malformed JSON frames silently treated as notifications; explicit null id bypasses guard",
+   "status": "fixed",
+   "note": "A frame that is not a JSON object is logged as such, and a null id gets no answer.",
+   "tests": [
+    "SessionGateTests.testOnlyARequestsOwnIDCancelsItAndNullIDsGetNoAnswer"
+   ]
+  },
+  {
+   "id": "NR-P1-282",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPReply.swift",
+   "title": "Non-UTF-8 byte in ToolResult.data silently discards entire payload as empty success",
+   "status": "fixed",
+   "note": "Reply bytes are decoded with replacement characters.",
+   "tests": [
+    "SessionGateTests.testAByteThatIsNotTextDoesNotEmptyAReply"
+   ]
+  },
+  {
+   "id": "NR-P1-283",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalBudget.swift",
+   "title": "ProposalBudget caps OperationOrigin.user at limit despite documented no-cap contract",
+   "status": "fixed",
+   "note": ".user is never capped; stale `chat` comment removed.",
+   "tests": [
+    "ProposalExpiryTests.testTheUserIsNotCapped"
+   ]
+  },
+  {
+   "id": "NR-P1-284",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalStore.swift",
+   "title": "enqueue/init can duplicate UUIDs in pendingOrder and state(_:) reads oldest tombstone",
+   "status": "already-ok",
+   "note": "The only enqueue caller (JSONWriteTool.swift:86) passes a new PendingProposal with a fresh UUID, so no id is enqueued or resolved twice."
+  },
+  {
+   "id": "NR-P1-285",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolInputSchema.swift",
+   "title": "outOfRange skipped for array items, loses 64-bit integer precision, and misformats exclusive bounds",
+   "status": "fixed",
+   "note": "Range is checked for every value (array items too), with exact whole numbers, exclusiveMaximum and the stricter bound named.",
+   "tests": [
+    "ToolInputSpellingTests.testAListsItemsAreHeldToTheirRange",
+    "ToolInputSpellingTests.testTheStricterBoundIsNamedAndALargeWholeNumberIsWhole"
+   ]
+  },
+  {
+   "id": "NR-P1-286",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolInputSchema.swift",
+   "title": "additionalProperties: false is silently ignored when object schema omits properties key",
+   "status": "fixed",
+   "note": "An object schema without properties is treated as declaring none.",
+   "tests": [
+    "ToolInputSpellingTests.testAnObjectWithNoPropertiesStillForbidsOthers"
+   ]
+  },
+  {
+   "id": "NR-P1-287",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolListNotices.swift",
+   "title": "introduced(seen: nil) computes manifest needlessly and sets known fingerprint before client ever fetched tools/list",
+   "status": "by-design",
+   "note": "Oracle O6 E2 (EventsOracleTests, 'listening, the person allows a kind of change') owes a notice to a client that listened and never listed; skipping the introduction's baseline broke that law, so it was left."
+  },
+  {
+   "id": "NR-P1-288",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Auth/AuthService.swift",
+   "title": "parseUserXML returns empty strings instead of nil (breaking UI), never fails on invalid XML, parses 4x, and userURL lacks encoding",
+   "status": "fixed",
+   "note": "Parsed once; empty elements are nil; no details at all gives nil. The username encoding is P1-B08's change in APIEndpoints.userURL.",
+   "tests": [
+    "AuthServiceSignOutTests.testASignInKeepsThePasswordOnlyWhenAsked"
+   ]
+  },
+  {
+   "id": "NR-P1-342",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolInputsWatch.swift",
+   "title": "ToolInputsWatch cancels in-flight changed() callbacks on burst updates and lacks deinit cleanup",
+   "status": "fixed",
+   "note": "A change during a telling no longer cancels it (ToolListNotices already serialises overlaps). No deinit: the pending task holds self weakly and does nothing once the watch is gone."
+  },
+  {
+   "id": "NR-P1-343",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolInputsWatch.swift",
+   "title": "ToolInputsWatch inherits mutator task-locals (Initiator/Cause/RequestTrace) into background watch callbacks",
+   "status": "fixed",
+   "note": "onChange hops with a detached task, so the mutator's task-locals do not reach the telling.",
+   "tests": [
+    "ToolInputsWatchTests.testTheTellingCarriesNothingOfWhoeverMadeTheChange"
+   ]
+  },
+  {
+   "id": "NR-P1-344",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolListNotices.swift",
+   "title": "ToolListNotices lacks close() teardown, leaving transport retained and queued manifest work running post-disconnect",
+   "status": "fixed",
+   "note": "ToolListNotices.close() drops the transport and subscriptions; queued work computes and sends nothing."
+  },
+  {
+   "id": "NR-P1-354",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalApplier.swift",
+   "title": "ResultReportingApplier omits default apply(_:) (duplicated 21x) and ProposalApplyError lacks LocalizedError",
+   "status": "partial",
+   "note": "Default apply(_:) and LocalizedError added. The 21 identical wrappers in Verbinal/ remain (they still compile and behave the same); deleting them is a mechanical app-side follow-up."
+  },
+  {
+   "id": "NR-P1-355",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolTimeout.swift",
+   "title": "withToolTimeout is a verbatim copy-paste duplicate of withApplierTimeout",
+   "status": "fixed",
+   "note": "Both timeouts call one withStructuredTimeout (P1-B03's edit to ApplierTimeout.swift and ToolTimeout.swift; the two must land together).",
+   "tests": [
+    "DecisionLogTests"
+   ]
+  },
+  {
+   "id": "NR-P1-371",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift",
+   "title": "4x redundant JSON decode/re-encode passes on incoming frames and outbound payloads",
+   "status": "partial",
+   "note": "The id is read from the parsed frame instead of a second decode, and inline requests reuse the parse. A tools/call task still parses again, and the reply round-trips need JSONRPCResponse/MCPProtocol (MCPCore) to change shape."
+  },
+  {
+   "id": "NR-P1-372",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalStore.swift",
+   "title": "expireStale performs O(N²) full-journal disk writes per batch and tombstones are never GC'd on mutation",
+   "status": "fixed",
+   "note": "Expiry takes all stale items, saves once, then tells; tombstones are collected on each resolution."
+  },
+  {
+   "id": "NR-P1-373",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/PublishedManifest.swift",
+   "title": "PublishedManifest.tools performs 3N+1 serial actor hops (double verbClass lookup + per-tool MainActor hops) and risks torn snapshots",
+   "status": "partial",
+   "note": "The second verbClass lookup is gone. One rule hop per tool remains; an atomic snapshot needs AIToolRouter and AgentsService, and a torn list is corrected by ToolInputsWatch's next look."
+  },
+  {
+   "id": "NR-P1-411",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Observers.swift",
+   "title": "@discardableResult on Observers.observe hides observer leaks on long-lived singletons",
+   "status": "by-design",
+   "note": "Observers.observe is documented to run until stopObserving; AppEventHub's observers live as long as the app. Dropping @discardableResult only adds `_ =` at app call sites."
+  },
+  {
+   "id": "NR-P1-442",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalStore.swift",
+   "title": "Redundant kindByID and applyingIDs collections plus stale contradicting persistence comment",
+   "status": "fixed",
+   "note": "kindByID and applyingIDs removed; comment corrected."
+  },
+  {
+   "id": "NR-P1-443",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Auth/UserInfo.swift",
+   "title": "Unused UserInfo.internalID property is always nil and never read",
+   "status": "fixed",
+   "note": "internalID removed (and from the one app test that passed nil)."
+  }
+ ]
+}

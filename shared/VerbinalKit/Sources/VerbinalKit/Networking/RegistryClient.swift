@@ -62,9 +62,11 @@ public struct RegistryClient: Sendable {
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout
-        let (data, response) = try await session.recordedData(for: request, in: ledger)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
+        let (data, response) = try await session.recordedData(for: request, in: ledger, anonymous: true)
+        guard let http = response as? HTTPURLResponse else { throw NetworkError.invalidResponse }
+        guard (200...299).contains(http.statusCode) else {
+            // With its status: a 503 is tried again, and said as one.
+            throw NetworkError.httpError(http.statusCode, "")
         }
         return data
     }
@@ -75,7 +77,8 @@ public struct RegistryClient: Sendable {
     /// comments and blank lines ignored, whitespace tolerated.
     public static func parseResourceCaps(_ text: String) -> [String: String] {
         var map: [String: String] = [:]
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: true) {
+        // Any line ending: "\r\n" is one Character, which is not "\n".
+        for rawLine in text.split(whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
             guard let eq = line.firstIndex(of: "=") else { continue }
@@ -89,12 +92,13 @@ public struct RegistryClient: Sendable {
 
     /// Parse a VOSI capabilities document down to the parts the app needs:
     /// each `<capability standardID=…>` and the `<accessURL>` text beneath
-    /// it. Malformed XML yields an empty array, never a crash.
+    /// it. Malformed XML yields an empty array, never a crash — a document cut
+    /// short gives none, not the capabilities that came through.
     public static func parseCapabilities(_ data: Data) -> [Capability] {
         let delegate = CapabilitiesParserDelegate()
         let parser = XMLParser(data: data)
         parser.delegate = delegate
-        parser.parse()
+        guard parser.parse() else { return [] }
         return delegate.capabilities
     }
 
@@ -111,7 +115,7 @@ public struct RegistryClient: Sendable {
 
     /// First accessURL published for the given standard ID, if any.
     public static func accessURL(for standardID: String, in capabilities: [Capability]) -> String? {
-        capabilities.first(where: { $0.standardID == standardID })?.accessURLs.first
+        capabilities.lazy.filter { $0.standardID == standardID }.compactMap(\.accessURLs.first).first
     }
 }
 

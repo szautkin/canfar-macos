@@ -22,6 +22,7 @@ final class ToolFailureReasonTests: XCTestCase {
             .planePublisherIdNotSupported(huge),
             .backendError(huge),
             .notReadable(huge),
+            .sessionEnded(why: huge),
         ]
         for reason in cases {
             let desc = reason.description

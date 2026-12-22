@@ -43,11 +43,11 @@ public enum AutoApplyPolicy {
         case .semanticWrite:
             return appliedAtOnce ? "applied at once: Auto-apply is on and this is not a delete"
                                  : "waits in Pending: Auto-apply is off, so the person applies each change"
-        case .destructive:
+        case .destructive where !appliedAtOnce:
             return "waits in Pending: a delete always waits for the person, whatever Auto-apply says"
-        case .standingInstruction:
+        case .standingInstruction where !appliedAtOnce:
             return "waits in Pending: what every later assistant is told always waits for the person"
-        case .read, .viewState, .proposalLifecycle, .undo, .sessionControl:
+        case .destructive, .standingInstruction, .read, .viewState, .proposalLifecycle, .undo, .sessionControl:
             return appliedAtOnce ? "applied at once" : "waits in Pending"
         }
     }

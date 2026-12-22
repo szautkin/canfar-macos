@@ -29,8 +29,8 @@ public struct FITSSpectrum: Sendable, Equatable {
 
     public var pointCount: Int { segments.reduce(0) { $0 + $1.wavelength.count } }
 
-    public var wavelengthRange: ClosedRange<Double>? { Self.range(segments.flatMap(\.wavelength)) }
-    public var fluxRange: ClosedRange<Double>? { Self.range(segments.flatMap(\.flux)) }
+    public var wavelengthRange: ClosedRange<Double>? { range(\.wavelength) }
+    public var fluxRange: ClosedRange<Double>? { range(\.flux) }
 
     /// How large the error is, when the spectrum has one: the median of
     /// |error ÷ flux|, and the median error as a fraction of the flux's
@@ -159,16 +159,20 @@ public struct FITSSpectrum: Sendable, Equatable {
     private static func point(_ points: [(Segment, Int)]) -> Point {
         let n = Double(points.count)
         let errors = points.compactMap { segment, index in segment.error?[index] }.filter(\.isFinite)
-        let hasErrors = points.contains { $0.0.error != nil }
         return Point(wavelength: points.reduce(0) { $0 + $1.0.wavelength[$1.1] } / n,
                      flux: points.reduce(0) { $0 + $1.0.flux[$1.1] } / n,
-                     error: hasErrors && !errors.isEmpty ? errors.reduce(0) { $0 + $1 * $1 }.squareRoot() / Double(errors.count) : nil)
+                     error: !errors.isEmpty ? errors.reduce(0) { $0 + $1 * $1 }.squareRoot() / Double(errors.count) : nil)
     }
 
-    private static func range(_ values: [Double]) -> ClosedRange<Double>? {
-        let finite = values.filter(\.isFinite)
-        guard let low = finite.min(), let high = finite.max() else { return nil }
-        return low...high
+    private func range(_ values: KeyPath<Segment, [Double]>) -> ClosedRange<Double>? {
+        var low = Double.infinity, high = -Double.infinity
+        for segment in segments {
+            for value in segment[keyPath: values] where value.isFinite {
+                low = min(low, value)
+                high = max(high, value)
+            }
+        }
+        return low <= high ? low...high : nil
     }
 }
 
@@ -182,8 +186,12 @@ public enum FITSTableContent: Sendable, Equatable {
     /// The content of `hdu`, read from the file's bytes; nil when it is not a binary table.
     public static func read(_ hdu: FITSHDUnit, in file: Data) -> FITSTableContent? {
         guard let table = FITSBinaryTable(header: hdu.header) else { return nil }
-        let end = min(file.count, hdu.dataOffset + table.rows * table.rowBytes)
-        let rows = hdu.dataOffset < end ? file.subdata(in: hdu.dataOffset..<end) : Data()
+        // The rows where they are in the file, not copied; a header that
+        // claims more than the file holds gets what there is.
+        let start = min(max(0, hdu.dataOffset), file.count)
+        let (bytes, overflow) = table.rows.multipliedReportingOverflow(by: table.rowBytes)
+        let length = overflow ? file.count - start : min(max(0, bytes), file.count - start)
+        let rows = file[(file.startIndex + start)..<(file.startIndex + start + length)]
         if let spectrum = FITSSpectrum.read(table, rows: rows) { return .spectrum(spectrum) }
         return .columns(table.columns.map(\.description))
     }
@@ -191,8 +199,13 @@ public enum FITSTableContent: Sendable, Equatable {
     /// The file's first table, the first holding a spectrum preferred; nil
     /// when it has no binary table.
     public static func first(of file: FITSFile, in data: Data) -> (hdu: FITSHDUnit, content: FITSTableContent)? {
-        let tables = file.hdus.compactMap { hdu in read(hdu, in: data).map { (hdu: hdu, content: $0) } }
-        return tables.first { $0.content.spectrum != nil } ?? tables.first
+        var table: (hdu: FITSHDUnit, content: FITSTableContent)?
+        for hdu in file.hdus {
+            guard let content = read(hdu, in: data) else { continue }
+            if content.spectrum != nil { return (hdu, content) }
+            table = table ?? (hdu, content)
+        }
+        return table
     }
 
     public var spectrum: FITSSpectrum? {

@@ -20,9 +20,9 @@ public enum AddonActivationContext: Codable, Sendable, Equatable {
     /// User tapped the tile with no further context.
     case launchEmpty
 
-    /// Open a file the host picked via `NSOpenPanel`. The URL is a
-    /// security-scoped bookmark serialized into the activation payload; the
-    /// addon must call `startAccessingSecurityScopedResource()` on it.
+    /// Open a file. The payload carries the file's address only, not the
+    /// host's right to read it: a sandboxed addon can open it only where it
+    /// may read already. The host sends no file today.
     case openFile(url: URL)
 
     /// Center the addon on a sky coordinate (for notebook-with-target-preset,
@@ -54,14 +54,12 @@ public extension AddonActivationContext {
     }
 }
 
-public enum AddonActivationError: LocalizedError {
+public enum AddonActivationError: LocalizedError, Sendable, Equatable {
     case invalidPayload
-    case missingContext
 
     public var errorDescription: String? {
         switch self {
         case .invalidPayload: return "Could not decode addon activation payload."
-        case .missingContext: return "Addon activation URL did not include a context."
         }
     }
 }

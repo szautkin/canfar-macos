@@ -32,6 +32,7 @@ public enum Sexagesimal {
         guard degrees.isFinite else { return nil }
         var hours = (degrees / 15).truncatingRemainder(dividingBy: 24)
         if hours < 0 { hours += 24 }
+        let secondDigits = clamped(secondDigits)
         let perSecond = scale(secondDigits)
         let day = 24 * 3600 * perSecond
         let total = Int((hours * 3600 * Double(perSecond)).rounded()) % day
@@ -47,6 +48,7 @@ public enum Sexagesimal {
     /// - Returns: nil when `degrees` is not finite or lies outside ±90°.
     public static func formatDMS(degrees: Double, secondDigits: Int = 1, style: Style = .letters) -> String? {
         guard degrees.isFinite, (-90.0...90.0).contains(degrees) else { return nil }
+        let secondDigits = clamped(secondDigits)
         let perSecond = scale(secondDigits)
         let total = Int((abs(degrees) * 3600 * Double(perSecond)).rounded())
         let f = fields(total, perSecond: perSecond)
@@ -104,7 +106,9 @@ public enum Sexagesimal {
     /// Strict sexagesimal hours (`HH:MM:SS.ss`, `HH MM SS`, `HHhMMmSSs`), at
     /// least hours and minutes. Degrees.
     public static func parseHMS(_ text: String) -> Double? {
-        guard let parts = components(text), parts.count >= 2 else { return nil }
+        // Degree marks say the text is not in hours.
+        guard !text.lowercased().contains(where: { $0 == "d" || $0 == "\u{00B0}" }),
+              let parts = components(text), parts.count >= 2 else { return nil }
         let (h, m, s) = (parts[0], parts[1], parts.count > 2 ? parts[2] : 0)
         guard h >= 0, h < 24, m >= 0, m < 60, s >= 0, s < 60 else { return nil }
         return (h + m / 60 + s / 3600) * 15
@@ -115,8 +119,10 @@ public enum Sexagesimal {
     public static func parseDMS(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         let negative = trimmed.hasPrefix("-") || trimmed.hasPrefix("\u{2212}")
-        let unsigned = trimmed.drop { "+-\u{2212}".contains($0) }
-        guard let parts = components(String(unsigned)), parts.count >= 2 else { return nil }
+        // One sign, and an hour mark says the text is not in degrees.
+        let unsigned = negative || trimmed.hasPrefix("+") ? String(trimmed.dropFirst()) : trimmed
+        guard !unsigned.contains(where: { "+-\u{2212}".contains($0) }), !unsigned.lowercased().contains("h"),
+              let parts = components(unsigned), parts.count >= 2 else { return nil }
         let (d, m, s) = (parts[0], parts[1], parts.count > 2 ? parts[2] : 0)
         guard d >= 0, d <= 90, m >= 0, m < 60, s >= 0, s < 60 else { return nil }
         let value = d + m / 60 + s / 3600
@@ -126,8 +132,11 @@ public enum Sexagesimal {
 
     // MARK: - Internals
 
+    /// Nine is past a `Double`'s precision, and more would overflow the count.
+    private static func clamped(_ digits: Int) -> Int { min(max(digits, 0), 9) }
+
     private static func scale(_ digits: Int) -> Int {
-        (0..<max(0, digits)).reduce(1) { acc, _ in acc * 10 }
+        (0..<digits).reduce(1) { acc, _ in acc * 10 }
     }
 
     /// Splits a count of 1/`perSecond` seconds into its fields.
@@ -145,22 +154,37 @@ public enum Sexagesimal {
     /// A single decimal number, with a point or a comma; nil for anything
     /// with more than one field.
     private static func decimal(_ text: String) -> Double? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty,
-              trimmed.range(of: #"^[+-]?(\d+([.,]\d*)?|[.,]\d+)$"#, options: .regularExpression) != nil
-        else { return nil }
-        return Double(trimmed.replacingOccurrences(of: ",", with: "."))
+        var number = text.trimmingCharacters(in: .whitespaces)
+        if number.hasPrefix("\u{2212}") { number = "-" + number.dropFirst() }
+        var digits = 0, points = 0
+        for (index, character) in number.unicodeScalars.enumerated() {
+            switch character {
+            case "0"..."9": digits += 1
+            case ".", ",": points += 1
+            case "+", "-": guard index == 0 else { return nil }
+            default: return nil
+            }
+        }
+        guard digits > 0, points <= 1 else { return nil }
+        return Double(number.replacingOccurrences(of: ",", with: "."))
     }
 
-    /// Numeric fields separated by spaces, colons, or unit letters/marks.
+    private static let separators = CharacterSet(charactersIn: ": hmsd\u{00B0}'\"\u{2032}\u{2033}")
+    private static let smallerUnits = CharacterSet(charactersIn: "ms'\"\u{2032}\u{2033}")
+
+    /// Numeric fields separated by spaces, colons, or unit letters/marks:
+    /// only the last may have a fraction, and the first is never marked as
+    /// minutes or seconds.
     private static func components(_ text: String) -> [Double]? {
-        let separators = CharacterSet(charactersIn: ": hmsd\u{00B0}'\"\u{2032}\u{2033}")
-        let tokens = text.trimmingCharacters(in: .whitespaces)
-            .lowercased()
+        let lowered = text.trimmingCharacters(in: .whitespaces).lowercased()
+        let tokens = lowered
             .components(separatedBy: separators)
             .filter { !$0.isEmpty }
         guard !tokens.isEmpty, tokens.count <= 3 else { return nil }
+        let afterFirst = String.UnicodeScalarView(lowered.unicodeScalars.drop { !separators.contains($0) }.drop { $0 == " " })
+        if let mark = afterFirst.first, smallerUnits.contains(mark) { return nil }
         let values = tokens.compactMap { Double($0.replacingOccurrences(of: ",", with: ".")) }
-        return values.count == tokens.count ? values : nil
+        guard values.count == tokens.count, values.dropLast().allSatisfy({ $0 == $0.rounded() }) else { return nil }
+        return values
     }
 }

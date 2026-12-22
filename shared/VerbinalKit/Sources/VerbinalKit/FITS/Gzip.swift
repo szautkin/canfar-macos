@@ -45,7 +45,15 @@ public enum Gzip {
     public static func mapped(_ url: URL, limit: Int = FITSLimits.maxFileSize) throws -> Data {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard holds(data) else { return data }
-        return try Data(contentsOf: try copy(of: url, data: data, limit: limit), options: .mappedIfSafe)
+        func uncompressed() throws -> Data {
+            try Data(contentsOf: try copy(of: url, data: data, limit: limit), options: .mappedIfSafe)
+        }
+        do {
+            return try uncompressed()
+        } catch CocoaError.fileReadNoSuchFile {
+            // Cleared by another read between being found and being mapped.
+            return try uncompressed()
+        }
     }
 
     /// As much of a gzip's start as `data` holds, at most `limit` bytes: a
@@ -69,6 +77,8 @@ public enum Gzip {
     static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Verbinal-gunzip", isDirectory: true)
     /// A copy not read for this long goes when another is made.
     static let keptFor: TimeInterval = 3 * 86_400
+    /// The most the copies may take together; past it the least lately read go.
+    static let keptBytes = 4 * FITSLimits.maxFileSize
 
     /// The uncompressed copy of `url`, whose bytes are `data`.
     static func copy(of url: URL, data: Data, limit: Int, in folder: URL = folder) throws -> URL {
@@ -88,6 +98,8 @@ public enum Gzip {
             let handle = try FileHandle(forWritingTo: partial)
             defer { try? handle.close() }
             try inflate(data, name: url.lastPathComponent, limit: limit) { try handle.write(contentsOf: $0) }
+            // A write that fails only here would leave a short copy kept.
+            try handle.close()
         } catch {
             try? files.removeItem(at: partial)
             throw error
@@ -102,14 +114,27 @@ public enum Gzip {
         return copy
     }
 
-    /// Removes the copies not read for `keptFor`. One mapped still stays
-    /// readable to whoever maps it.
-    static func removeUnread(in folder: URL, now: Date = Date()) {
+    /// Removes the copies not read for `keptFor`, then the oldest of the rest
+    /// while they take more than `maxBytes`. One mapped still stays readable
+    /// to whoever maps it.
+    static func removeUnread(in folder: URL, now: Date = Date(), maxBytes: Int = keptBytes) {
         let files = FileManager.default
-        guard let copies = try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+        guard let copies = try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys)) else { return }
+        var kept: [(url: URL, date: Date, size: Int)] = []
         for copy in copies {
-            let date = (try? copy.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
-            if now.timeIntervalSince(date) > keptFor { try? files.removeItem(at: copy) }
+            let values = try? copy.resourceValues(forKeys: keys)
+            let date = values?.contentModificationDate ?? now
+            if now.timeIntervalSince(date) > keptFor {
+                try? files.removeItem(at: copy)
+            } else if copy.pathExtension != "partial" {  // being written
+                kept.append((copy, date, values?.fileSize ?? 0))
+            }
+        }
+        var total = 0
+        for copy in kept.sorted(by: { $0.date > $1.date }) {
+            total += copy.size
+            if total > maxBytes { try? files.removeItem(at: copy.url) }
         }
     }
 

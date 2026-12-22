@@ -153,7 +153,7 @@ public struct ListResourcesResult: Codable, Sendable, Equatable {
 
 // MARK: - tools/call
 
-public struct CallToolParams: Codable, Sendable {
+public struct CallToolParams: Codable, Sendable, Equatable {
     public let name: String
     public let arguments: JSONValue?
 
@@ -167,20 +167,19 @@ public struct CallToolParams: Codable, Sendable {
 public enum CallToolContent: Codable, Sendable, Equatable {
     case text(String)
     /// Allow opaque JSON content blocks for forward-compatibility with
-    /// future MCP content types (image, resource, etc.).
+    /// future MCP content types (image, resource, etc.), and for a text block
+    /// with fields `.text` cannot hold. An object with a string `type`.
     case other(JSONValue)
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let type = try c.decode(String.self, forKey: .type)
-        switch type {
-        case "text":
-            let text = try c.decode(String.self, forKey: .text)
-            self = .text(text)
-        default:
-            // Re-encode the whole thing as a JSONValue so callers can
-            // inspect; we just don't have a typed accessor for it.
-            let raw = try JSONValue(from: decoder)
+        // The whole block, so that no field is dropped.
+        let raw = try JSONValue(from: decoder)
+        if type == "text", case .object(let fields) = raw,
+           fields.keys.allSatisfy({ CodingKeys(stringValue: $0) != nil }) {
+            self = .text(try c.decode(String.self, forKey: .text))
+        } else {
             self = .other(raw)
         }
     }

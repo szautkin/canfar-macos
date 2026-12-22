@@ -171,6 +171,70 @@ final class SessionGateTests: XCTestCase {
         _ = await serving.value
     }
 
+    /// The connection's gate is asked whichever way a client opens it, and a
+    /// client that has not opened it cannot listen.
+    func testAModernClientTheGateRefusesGetsNothing() async throws {
+        let bridge = MCPBridgeService(
+            router: AIToolRouter(tools: [Named("describe_app")], auditSink: CapturingAuditSink()),
+            identity: .init(name: "Verbinal", version: "1.4.4"),
+            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)),
+            approval: MCPBridgeService.ApprovalGate { _, _ in false })
+        let (client, server) = InMemoryTransport.pair()
+        let serving = Task { await bridge.serve(on: server) }
+        var replies = client.incoming.makeAsyncIterator()
+        func code(_ frame: String) async throws -> Int? {
+            try await client.send(Data(frame.utf8))
+            let next = try await replies.next()
+            let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(next)) as? [String: Any])
+            return (reply["error"] as? [String: Any])?["code"] as? Int
+        }
+        let meta = #""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}"#
+        let listed = try await code(#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{\#(meta)}}"#)
+        XCTAssertEqual(listed, JSONRPCErrorCode.sessionNotApproved)
+        let called = try await code(#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"describe_app",\#(meta)}}"#)
+        XCTAssertEqual(called, JSONRPCErrorCode.sessionNotApproved)
+        let listened = try await code(#"{"jsonrpc":"2.0","id":3,"method":"subscriptions/listen","params":{}}"#)
+        XCTAssertEqual(listened, JSONRPCErrorCode.serverNotInitialized)
+        await client.close()
+        await server.close()
+        _ = await serving.value
+    }
+
+    /// A truth value is no request id, and a null or unreadable frame gets no answer.
+    func testOnlyARequestsOwnIDCancelsItAndNullIDsGetNoAnswer() async throws {
+        let bridge = MCPBridgeService(
+            router: AIToolRouter(tools: [Waits()], auditSink: CapturingAuditSink()),
+            identity: .init(name: "Verbinal", version: "1.4.4"),
+            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)))
+        let (client, server) = InMemoryTransport.pair()
+        let serving = Task { await bridge.serve(on: server) }
+        var replies = client.incoming.makeAsyncIterator()
+        func id() async throws -> Int? {
+            let next = try await replies.next()
+            return (try JSONSerialization.jsonObject(with: try XCTUnwrap(next)) as? [String: Any])?["id"] as? Int
+        }
+        try await client.send(Data(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#.utf8))
+        _ = try await id()
+        try await client.send(Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"start_session"}}"#.utf8))
+        try await client.send(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":true}}"#.utf8))
+        let answered = try await id()
+        XCTAssertEqual(answered, 1, "the call was not cancelled, so it is answered")
+        try await client.send(Data(#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#.utf8))
+        try await client.send(Data("not json".utf8))
+        try await client.send(Data(#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#.utf8))
+        let next = try await id()
+        XCTAssertEqual(next, 2)
+        await client.close()
+        await server.close()
+        _ = await serving.value
+    }
+
+    func testAByteThatIsNotTextDoesNotEmptyAReply() throws {
+        let reply = MCPReply.toolResult(id: .int(1), result: .data(Data([0x61, 0xFF, 0x62])))
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(reply.result)) as? [String: Any])
+        XCTAssertEqual((result["content"] as? [[String: Any]])?.first?["text"] as? String, "a\u{FFFD}b")
+    }
+
     private func call(_ bridge: MCPBridgeService, _ client: InMemoryTransport,
                       _ iterator: inout AsyncThrowingStream<Data, Error>.AsyncIterator,
                       _ id: Int, _ tool: String) async throws -> [String: Any] {

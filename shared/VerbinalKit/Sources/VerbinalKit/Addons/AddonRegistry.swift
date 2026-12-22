@@ -22,12 +22,11 @@ import AppKit
 @MainActor
 public final class AddonRegistry {
 
-    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "AddonRegistry")
+    private nonisolated static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "AddonRegistry")
 
     /// Known first-party addon bundle IDs. LaunchServices cannot do a
     /// bundle-ID-prefix query on macOS, so we maintain this list explicitly.
-    /// Append a line per new official addon as they ship. Nonisolated so the
-    /// nonisolated `InstalledAddon.load` can reach it without a main hop.
+    /// Append a line per new official addon as they ship.
     /// Kept sorted alphabetically so the diff for each new addon is minimal.
     internal nonisolated static let officialCandidateBundleIDs: [String] = [
         "com.codebg.Verbinal.addon.notebook",
@@ -51,6 +50,8 @@ public final class AddonRegistry {
                 continue
             }
             switch InstalledAddon.load(fromBundleAt: appURL) {
+            case .success(let installed) where installed.id != bundleID:
+                Self.logger.warning("The manifest of \(bundleID, privacy: .public) names another addon: \(installed.id, privacy: .public)")
             case .success(let installed):
                 results.append(installed)
             case .failure(let error):
@@ -63,8 +64,9 @@ public final class AddonRegistry {
         #endif
     }
 
-    /// Launch an addon with an activation payload. Returns `true` if the system
-    /// successfully handed the URL off; the addon may still refuse to honor it.
+    /// Launch an addon with an activation payload. Returns `true` when the
+    /// system was asked to hand the URL over; a failure after that is logged,
+    /// and the addon may still refuse to honor it.
     @discardableResult
     public func activate(_ addon: InstalledAddon, context: AddonActivationContext) -> Bool {
         #if os(macOS)
@@ -75,7 +77,14 @@ public final class AddonRegistry {
             components.host = "activate"
             components.queryItems = [URLQueryItem(name: "ctx", value: encoded)]
             guard let url = components.url else { return false }
-            return NSWorkspace.shared.open(url)
+            // To the addon's own bundle: another app may claim the same scheme.
+            NSWorkspace.shared.open([url], withApplicationAt: addon.bundleURL,
+                                    configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if let error {
+                    Self.logger.error("Activation failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            return true
         } catch {
             Self.logger.error("Activation encoding failed: \(error.localizedDescription, privacy: .public)")
             return false
@@ -87,7 +96,7 @@ public final class AddonRegistry {
 }
 
 /// An installed addon: manifest + on-disk install state.
-public struct InstalledAddon: Identifiable, Sendable {
+public struct InstalledAddon: Identifiable, Sendable, Equatable {
     public var id: String { manifest.addonID }
     public let manifest: AddonManifest
     public let bundleURL: URL
@@ -105,6 +114,7 @@ public struct InstalledAddon: Identifiable, Sendable {
         case missingManifest
         case decodeFailed(Error)
         case schemaTooNew(got: Int, supported: Int)
+        case badURLScheme(String)
 
         public var errorDescription: String? {
             switch self {
@@ -114,6 +124,8 @@ public struct InstalledAddon: Identifiable, Sendable {
                 return "Manifest decode failed: \(error.localizedDescription)"
             case .schemaTooNew(let got, let supported):
                 return "Addon manifest schema version \(got) is newer than the \(supported) this Verbinal understands. Update Verbinal."
+            case .badURLScheme(let scheme):
+                return "Addon URL scheme \"\(scheme)\" is not a verbinal- scheme."
             }
         }
     }
@@ -123,7 +135,7 @@ public struct InstalledAddon: Identifiable, Sendable {
     ///
     /// Gates on `schemaVersion` — a manifest with a newer schema than the host
     /// understands is rejected so future addons cannot cause silent misread of
-    /// unknown fields.
+    /// unknown fields. Read first: a newer manifest may not decode at all.
     public static func load(fromBundleAt url: URL) -> Result<InstalledAddon, LoadError> {
         let plistURL = url
             .appendingPathComponent("Contents/Resources/\(manifestResourceName).\(manifestResourceExtension)")
@@ -133,16 +145,26 @@ public struct InstalledAddon: Identifiable, Sendable {
         do {
             let data = try Data(contentsOf: plistURL)
             let decoder = PropertyListDecoder()
-            let manifest = try decoder.decode(AddonManifest.self, from: data)
-            if manifest.schemaVersion > AddonManifest.currentSchemaVersion {
+            let version = try decoder.decode(SchemaHeader.self, from: data).schemaVersion
+            if version > AddonManifest.currentSchemaVersion {
                 return .failure(.schemaTooNew(
-                    got: manifest.schemaVersion,
+                    got: version,
                     supported: AddonManifest.currentSchemaVersion
                 ))
+            }
+            let manifest = try decoder.decode(AddonManifest.self, from: data)
+            // The host opens this scheme: only an addon's own kind, never file or https.
+            if manifest.urlScheme.wholeMatch(of: #/verbinal-[a-z0-9-]+/#) == nil {
+                return .failure(.badURLScheme(manifest.urlScheme))
             }
             return .success(InstalledAddon(manifest: manifest, bundleURL: url))
         } catch {
             return .failure(.decodeFailed(error))
         }
     }
+}
+
+/// The one field every manifest has, whatever its schema.
+private struct SchemaHeader: Decodable {
+    let schemaVersion: Int
 }

@@ -27,6 +27,11 @@ import Foundation
 /// `proposalRejected`. The user sees a real outcome instead of an
 /// invisible hang.
 ///
+/// The bound holds for work that answers cancellation: the task group waits
+/// for it to end. Deliberately so — an apply reported failed while it still
+/// ran could be applied a second time. The call itself is bounded by the
+/// router's hard deadline.
+///
 /// `seconds` should be chosen per-operation: a `vospace_mkdir` should
 /// not need more than 30s, a 500 MB upload over a typical link can
 /// reasonably want 10 min. Conservative bound; not a polling interval.
@@ -36,17 +41,35 @@ public func withApplierTimeout<T: Sendable>(
     decisions: DecisionLog = .shared,
     _ work: @escaping @Sendable () async throws -> T
 ) async throws -> T {
+    try await withStructuredTimeout(
+        seconds: seconds, label: label, decisions: decisions,
+        // What was still in flight, said and recorded (plan 23 A).
+        deadline: { detail in
+            ProposalApplyError.backendError(
+                "\(label) exceeded \(Int(seconds))s deadline — \(detail.isEmpty ? "operation may still be running app-side" : detail); it may have gone through all the same: check before trying again"
+            )
+        },
+        noResult: ProposalApplyError.backendError("\(label) task group produced no result"),
+        work)
+}
+
+/// The race `withApplierTimeout` and `withToolTimeout` share: `deadline` words
+/// the error from what was still in flight.
+func withStructuredTimeout<T: Sendable>(
+    seconds: TimeInterval,
+    label: String,
+    decisions: DecisionLog,
+    deadline: @escaping @Sendable (_ detail: String) -> any Error,
+    noResult: any Error,
+    _ work: @escaping @Sendable () async throws -> T
+) async throws -> T {
     try await withThrowingTaskGroup(of: T.self) { group in
         group.addTask {
             try await work()
         }
         group.addTask {
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            // What was still in flight, said and recorded (plan 23 A).
-            let detail = decisions.deadlineReached(label, after: seconds)
-            throw ProposalApplyError.backendError(
-                "\(label) exceeded \(Int(seconds))s deadline — \(detail.isEmpty ? "operation may still be running app-side" : detail); it may have gone through all the same: check before trying again"
-            )
+            throw deadline(decisions.deadlineReached(label, after: seconds))
         }
         defer { group.cancelAll() }
         // First child to finish wins. If it's the timeout task, the
@@ -54,9 +77,7 @@ public func withApplierTimeout<T: Sendable>(
         // `defer` cancels the in-flight `work`. If it's the work
         // task, we get the success value; `defer` cancels the
         // already-finished sleep harmlessly.
-        guard let result = try await group.next() else {
-            throw ProposalApplyError.backendError("\(label) task group produced no result")
-        }
+        guard let result = try await group.next() else { throw noResult }
         return result
     }
 }

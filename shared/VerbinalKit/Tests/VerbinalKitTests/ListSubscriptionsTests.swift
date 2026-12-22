@@ -334,4 +334,24 @@ final class ToolInputsWatchTests: XCTestCase {
         try await settled()
         XCTAssertEqual(count.now, 3, "stopped")
     }
+
+    /// The telling is the app's own: it does not carry the reason of whoever changed the value.
+    func testTheTellingCarriesNothingOfWhoeverMadeTheChange() async throws {
+        let settings = Settings()
+        let count = Count()
+        let watch = ToolInputsWatch(settle: .milliseconds(30), read: { _ = settings.allowed },
+                                    changed: { if Cause.current.why == nil { count.add() } })
+        Cause.$current.withValue(Cause(why: "an assistant's")) { settings.allowed = true }
+        try await settled()
+        XCTAssertEqual(count.now, 1)
+        watch.stop()
+    }
+
+    /// As a client sends them: `0` and `1` are the first ids most clients use.
+    func testARequestIsCancelledByTheIDZeroOrOne() {
+        for number in 0...1 {
+            XCTAssertEqual(ListSubscriptions.cancelledRequest(Data(#"{"requestId":\#(number)}"#.utf8)), .int(number))
+        }
+        XCTAssertNil(ListSubscriptions.cancelledRequest(Data(#"{"requestId":1.5}"#.utf8)))
+    }
 }

@@ -30,11 +30,25 @@ public struct CatalogueMirror: Codable, Sendable, Equatable, Identifiable {
         self.id = id
         self.name = name
         self.place = place
-        self.tap = tap
-        self.asu = asu
-        self.sesame = sesame
+        self.tap = Self.given(tap)
+        self.asu = Self.given(asu)
+        self.sesame = Self.given(sesame)
         self.enabled = enabled
         self.builtIn = builtIn
+    }
+
+    /// A saved list is read through `init`, so a blank address is none.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(id: c.decode(String.self, forKey: .id), name: c.decode(String.self, forKey: .name),
+                      place: c.decode(String.self, forKey: .place), tap: c.decodeIfPresent(String.self, forKey: .tap),
+                      asu: c.decodeIfPresent(String.self, forKey: .asu), sesame: c.decodeIfPresent(String.self, forKey: .sesame),
+                      enabled: c.decode(Bool.self, forKey: .enabled), builtIn: c.decode(Bool.self, forKey: .builtIn))
+    }
+
+    private static func given(_ address: String?) -> String? {
+        let trimmed = address?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed?.isEmpty == false ? trimmed : nil
     }
 
     /// The service id the request ledger names its requests by, one per host:
@@ -57,9 +71,14 @@ public struct CatalogueMirror: Codable, Sendable, Equatable, Identifiable {
         return asu
     }
 
-    /// Whether it can do anything Verbinal asks: HTTPS, and a cone or names.
+    /// Whether Verbinal may ask it: a cone or names, and every address it
+    /// gives an HTTPS one with a host.
     public var isUsable: Bool {
-        [tap, asu, sesame].compactMap { $0 }.contains { $0.lowercased().hasPrefix("https://") }
+        let addresses = [tap, asu, sesame].compactMap { $0 }
+        return !addresses.isEmpty && addresses.allSatisfy { address in
+            guard let url = URL(string: address), url.scheme?.lowercased() == "https" else { return false }
+            return url.host?.isEmpty == false
+        }
     }
 
     /// Shipped with the app: CDS first, then the mirrors that answered from a
@@ -148,29 +167,36 @@ extension CatalogueMirror {
 public final class LiveMirrors: Sendable {
     /// The app's list: Settings writes it, every client reads it (as the
     /// request ledger is one for the app).
-    public static let shared = LiveMirrors()
+    public static let shared = LiveMirrors(namesHosts: true)
 
     private let value: OSAllocatedUnfairLock<[CatalogueMirror]>
+    /// Only the app's list names hosts in the process's ledger; another
+    /// list (a test's, a preview's) leaves it alone.
+    private let namesHosts: Bool
 
-    public init(_ mirrors: [CatalogueMirror] = CatalogueMirror.defaults) {
+    public init(_ mirrors: [CatalogueMirror] = CatalogueMirror.defaults, namesHosts: Bool = false) {
         value = OSAllocatedUnfairLock(initialState: mirrors)
+        self.namesHosts = namesHosts
+        if namesHosts { Self.nameInLedger(mirrors) }
     }
 
     public var current: [CatalogueMirror] { value.withLock { $0 } }
 
     public func update(_ mirrors: [CatalogueMirror]) {
         value.withLock { $0 = mirrors }
-        Self.nameInLedger(mirrors)
+        if namesHosts { Self.nameInLedger(mirrors) }
     }
 
     /// Names each mirror's hosts in the request ledger, so the session log
     /// and the health check say "the VizieR mirror at CfA", by one id.
     public static func nameInLedger(_ mirrors: [CatalogueMirror]) {
         for mirror in mirrors {
-            if let host = mirror.coneHost {
+            // A cone goes to TAP's host, or to the interface's own.
+            let asuHost = URL(string: mirror.asu ?? "")?.host?.lowercased()
+            for host in Set([mirror.coneHost, asuHost].compactMap { $0 }) {
                 RequestService.register(host: host, id: mirror.coneServiceID, name: "the VizieR mirror at \(mirror.name) (\(host))")
             }
-            if let host = mirror.sesameHost, host != mirror.coneHost {
+            if let host = mirror.sesameHost, host != mirror.coneHost, host != asuHost {
                 RequestService.register(host: host, id: mirror.sesameServiceID, name: "Sesame at \(mirror.name) (\(host))")
             }
         }

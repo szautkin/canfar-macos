@@ -57,6 +57,26 @@
         }
       }
     },
+    "%@ could not be kept as the download folder." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas pu être gardé comme dossier de téléchargement."
+          }
+        }
+      }
+    },
+    "%@ holds a value that has no place on %@'s axis." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ contient une valeur qui n'a pas de place sur l'axe de %@."
+          }
+        }
+      }
+    },
     "%@ is not a file Spec opens: a FITS file, or a CSV, ECSV or text table." : {
       "localizations" : {
         "fr" : {
@@ -205,6 +225,16 @@
         }
       }
     },
+    "CADC's account service is not on a trusted host" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service de compte du CADC n’est pas sur un hôte de confiance"
+          }
+        }
+      }
+    },
     "Catalogue cross-match sample builder (VizieR × CADC)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -212,6 +242,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Échantillon par appariement de catalogues (VizieR × CADC)"
+          }
+        }
+      }
+    },
+    "Clipping would leave too few channels to fit: the baseline is the one before it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rejet ne laisserait pas assez de canaux pour l’ajustement : la ligne de base est celle d’avant."
           }
         }
       }
@@ -535,6 +575,16 @@
         }
       }
     },
+    "Signed out before CADC answered" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déconnecté avant la réponse du CADC"
+          }
+        }
+      }
+    },
     "Smooths what the plot draws, to see a weak line through the noise" : {
       "localizations" : {
         "fr" : {
@@ -576,12 +626,32 @@
         }
       }
     },
+    "the Portal's launch defaults" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "les réglages de lancement du portail"
+          }
+        }
+      }
+    },
     "The spectra you open to review appear here: a FITS spectrum such as an _x1d, a one-dimensional image, or a CSV or ECSV table." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les spectres que vous ouvrez pour les examiner apparaissent ici : un spectre FITS comme un _x1d, une image à une dimension, ou une table CSV ou ECSV."
+          }
+        }
+      }
+    },
+    "These spectra share no stretch of the axis: the earlier ones share %@, and %@ covers %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces spectres n'ont aucun intervalle de l'axe en commun : les précédents partagent %@, et %@ couvre %@."
           }
         }
       }
@@ -593,6 +663,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photométrie en séries temporelles d’étoiles variables (CFHT / NEOSSat)"
+          }
+        }
+      }
+    },
+    "Verbinal could not open its database: notes and settings made now are lost when you quit. %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinal n’a pas pu ouvrir sa base de données : les notes et réglages faits maintenant seront perdus à la fermeture. %@"
           }
         }
       }

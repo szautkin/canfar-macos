@@ -72,7 +72,7 @@ public enum MCPProtocol {
     }
 
     /// `result` with `value` under `key` in its `_meta`.
-    public static func withMeta(_ result: Data, _ key: String, _ value: Any) -> Data {
+    public static func withMeta(_ result: Data, _ key: String, _ value: String) -> Data {
         guard var object = (try? JSONSerialization.jsonObject(with: result)) as? [String: Any] else { return result }
         var meta = object["_meta"] as? [String: Any] ?? [:]
         meta[key] = value

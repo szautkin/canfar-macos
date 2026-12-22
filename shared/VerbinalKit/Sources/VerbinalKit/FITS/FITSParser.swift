@@ -24,6 +24,8 @@ public enum FITSParser {
     /// so a gzip is never uncompressed here, out of its reader's sight.
     public static func parse(from data: Data, url: URL? = nil) throws -> FITSFile {
         if Gzip.holds(data) { throw FITSError.gzipCompressed(name: url?.lastPathComponent) }
+        // Offsets count from the first byte, which in a slice is not index 0.
+        let data = data.startIndex == 0 ? data : Data(data)
         // A text file named .fits, and a FITS file cut short, were "No image HDU found" (QA 79 F-B5b).
         guard data.starts(with: Data("SIMPLE".utf8)) else { throw FITSError.notFITS(name: url?.lastPathComponent) }
         let fileURL = url ?? URL(fileURLWithPath: "/unknown.fits")
@@ -31,7 +33,7 @@ public enum FITSParser {
         var hdus: [FITSHDUnit] = []
         var hduIndex = 0
 
-        while offset + blockSize <= data.count {
+        while offset <= data.count - blockSize {
             // Try to parse next HDU header. Stop if we hit padding or invalid data.
             let header: FITSHeader
             let headerEndOffset: Int
@@ -60,14 +62,16 @@ public enum FITSParser {
                 guard header.naxis >= 1, header.naxis <= 999 else {
                     throw FITSError.invalidFile("NAXIS \(header.naxis) out of range [1, 999]")
                 }
-                guard abs(header.bitpix) > 0 else {
-                    throw FITSError.invalidFile("BITPIX must be non-zero")
+                guard [8, 16, 32, 64, -32, -64].contains(header.bitpix) else {
+                    throw FITSError.unsupportedBitpix(header.bitpix)
                 }
                 // Pure product of the axis lengths: ∏ NAXISi (i = 1…NAXIS).
                 var axesProduct = 1
                 for i in 1...header.naxis {
                     let axisSize = header.int("NAXIS\(i)")
-                    let (newProduct, overflow) = axesProduct.multipliedReportingOverflow(by: axisSize)
+                    // A negative length is no data: taken as written, it walked back
+                    // through the file, for ever in some shapes.
+                    let (newProduct, overflow) = axesProduct.multipliedReportingOverflow(by: max(0, axisSize))
                     guard !overflow else {
                         throw FITSError.invalidFile("NAXIS product overflow at axis \(i)")
                     }
@@ -109,9 +113,12 @@ public enum FITSParser {
                 compression: compression
             ))
 
-            // Advance to next 2880-byte boundary
-            let totalDataBlocks = (dataLength + blockSize - 1) / blockSize
-            offset = dataOffset + totalDataBlocks * blockSize
+            // Advance to next 2880-byte boundary; past the file when the
+            // header claims more than can be counted.
+            let totalDataBlocks = dataLength / blockSize + (dataLength % blockSize == 0 ? 0 : 1)
+            let (paddedLength, paddedOverflow) = totalDataBlocks.multipliedReportingOverflow(by: blockSize)
+            let (next, nextOverflow) = dataOffset.addingReportingOverflow(paddedLength)
+            offset = paddedOverflow || nextOverflow ? data.count : next
             hduIndex += 1
         }
 
@@ -119,6 +126,8 @@ public enum FITSParser {
         if hdus.isEmpty { throw FITSError.cutShort(name: url?.lastPathComponent) }
         return FITSFile(url: fileURL, hdus: hdus)
     }
+
+    private static let blankOrNUL = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0"))
 
     /// Parse header cards until END keyword. No artificial limit on header size.
     /// Tolerates trailing padding blocks that lack a valid FITS keyword.
@@ -130,7 +139,7 @@ public enum FITSParser {
             // Check first card of this block — if it's all spaces/nulls, this is padding, not a header
             let firstCardData = data[offset..<(offset + cardSize)]
             if let firstCard = String(data: firstCardData, encoding: .ascii) {
-                let firstKeyword = firstCard.prefix(8).trimmingCharacters(in: .whitespaces)
+                let firstKeyword = firstCard.prefix(8).trimmingCharacters(in: Self.blankOrNUL)
                 if firstKeyword.isEmpty && header.orderedCards.isEmpty {
                     // Padding block at start of a would-be HDU — not a real header
                     throw FITSError.invalidFile("No valid header (padding block)")
@@ -205,12 +214,14 @@ public enum FITSParser {
                     comment = ""
                 }
                 // Strip trailing spaces from value per FITS spec
-                return FITSCard(keyword: keyword, value: value.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression), comment: comment)
+                while value.last?.isWhitespace == true { value.removeLast() }
+                return FITSCard(keyword: keyword, value: value, comment: comment)
             }
         }
 
-        // Numeric/boolean value: split by /
-        let parts = rest.split(separator: "/", maxSplits: 1)
+        // Numeric/boolean value: split by /. An empty value stays a part, so
+        // that what follows the slash is not read as the value.
+        let parts = rest.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
         let value = String(parts[0]).trimmingCharacters(in: .whitespaces)
         let comment = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
         return FITSCard(keyword: keyword, value: value, comment: comment)
@@ -221,6 +232,7 @@ public enum FITSParser {
     /// Extract pixel data from a FITS HDU as Float32 array with BSCALE/BZERO applied.
     public static func extractPixels(from data: Data, hdu: FITSHDUnit) throws -> [Float] {
         let header = hdu.header
+        let data = data.startIndex == 0 ? data : Data(data)
 
         // fpack-compressed: delegate to the Rice decompressor
         if hdu.isCompressed {
@@ -231,17 +243,20 @@ public enum FITSParser {
         guard !countOverflow else {
             throw FITSError.invalidFile("Image dimensions overflow: \(header.naxis1) × \(header.naxis2)")
         }
-        guard count > 0 else { throw FITSError.invalidFile("Empty image") }
+        guard count > 0, header.naxis1 > 0 else { throw FITSError.invalidFile("Empty image") }
         if let refusal = FITSMemoryBudget.refusal(width: header.naxis1, height: header.naxis2) {
             throw FITSError.invalidFile(refusal)
         }
 
+        guard [8, 16, 32, -32, -64].contains(header.bitpix) else {
+            throw FITSError.unsupportedBitpix(header.bitpix)
+        }
         let bytesPerPixel = abs(header.bitpix) / 8
         let expectedBytes = count * bytesPerPixel
         guard hdu.dataLength >= expectedBytes else {
             throw FITSError.invalidFile("Truncated data: expected \(expectedBytes) bytes, got \(hdu.dataLength)")
         }
-        guard hdu.dataOffset + hdu.dataLength <= data.count else {
+        guard hdu.dataOffset >= 0, hdu.dataLength <= data.count - hdu.dataOffset else {
             throw FITSError.invalidFile("Data segment extends beyond file")
         }
 
@@ -272,38 +287,42 @@ public enum FITSParser {
         guard count > 0 else { return [] }
         let supported: Set<Int> = [8, 16, 32, -32, -64]
         guard supported.contains(bitpix) else { throw FITSError.unsupportedBitpix(bitpix) }
+        let (needed, neededOverflow) = count.multipliedReportingOverflow(by: abs(bitpix) / 8)
+        guard !neededOverflow, slice.count >= needed else { throw FITSError.invalidFile("Truncated data") }
 
         var pixels = [Float](repeating: 0, count: count)
         pixels.withUnsafeMutableBufferPointer { out in
+            // Unaligned, as a slice of a file may be.
             slice.withUnsafeBytes { raw in
                 switch bitpix {
                 case 8:
-                    let p = raw.bindMemory(to: UInt8.self)
                     if let blank {
-                        for i in 0..<count { let v = Int(p[i]); out[i] = v == blank ? .nan : Float(v) }
+                        for i in 0..<count { let v = Int(raw[i]); out[i] = v == blank ? .nan : Float(v) }
                     } else {
-                        for i in 0..<count { out[i] = Float(p[i]) }
+                        for i in 0..<count { out[i] = Float(raw[i]) }
                     }
                 case 16:
-                    let p = raw.bindMemory(to: UInt16.self)
+                    func sample(_ i: Int) -> Int16 { Int16(bigEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self)) }
                     if let blank {
-                        for i in 0..<count { let v = Int(Int16(bitPattern: p[i].bigEndian)); out[i] = v == blank ? .nan : Float(v) }
+                        for i in 0..<count { let v = Int(sample(i)); out[i] = v == blank ? .nan : Float(v) }
                     } else {
-                        for i in 0..<count { out[i] = Float(Int16(bitPattern: p[i].bigEndian)) }
+                        for i in 0..<count { out[i] = Float(sample(i)) }
                     }
                 case 32:
-                    let p = raw.bindMemory(to: UInt32.self)
+                    func sample(_ i: Int) -> Int32 { Int32(bigEndian: raw.loadUnaligned(fromByteOffset: i * 4, as: Int32.self)) }
                     if let blank {
-                        for i in 0..<count { let v = Int(Int32(bitPattern: p[i].bigEndian)); out[i] = v == blank ? .nan : Float(v) }
+                        for i in 0..<count { let v = Int(sample(i)); out[i] = v == blank ? .nan : Float(v) }
                     } else {
-                        for i in 0..<count { out[i] = Float(Int32(bitPattern: p[i].bigEndian)) }
+                        for i in 0..<count { out[i] = Float(sample(i)) }
                     }
                 case -32: // IEEE 754 float, big-endian
-                    let p = raw.bindMemory(to: UInt32.self)
-                    for i in 0..<count { out[i] = Float(bitPattern: p[i].bigEndian) }
+                    for i in 0..<count {
+                        out[i] = Float(bitPattern: UInt32(bigEndian: raw.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)))
+                    }
                 default: // -64: IEEE 754 double, big-endian
-                    let p = raw.bindMemory(to: UInt64.self)
-                    for i in 0..<count { out[i] = Float(Double(bitPattern: p[i].bigEndian)) }
+                    for i in 0..<count {
+                        out[i] = Float(Double(bitPattern: UInt64(bigEndian: raw.loadUnaligned(fromByteOffset: i * 8, as: UInt64.self))))
+                    }
                 }
             }
         }
@@ -312,9 +331,10 @@ public enum FITSParser {
         if bscale != 1.0 || bzero != 0.0 {
             var scale = bscale
             var zero = bzero
-            var result = [Float](repeating: 0, count: count)
-            vDSP_vsmsa(pixels, 1, &scale, &zero, &result, 1, vDSP_Length(count))
-            pixels = result
+            pixels.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                vDSP_vsmsa(base, 1, &scale, &zero, base, 1, vDSP_Length(count))
+            }
         }
 
         return pixels
@@ -327,9 +347,10 @@ public enum FITSParser {
     static func decodeDoubles(_ slice: Data, bitpix: Int, count: Int, blank: Int64?,
                               bscale: Double, bzero: Double) throws -> [Double] {
         guard count > 0 else { return [] }
-        let width = abs(bitpix) / 8
         guard [8, 16, 32, 64, -32, -64].contains(bitpix) else { throw FITSError.unsupportedBitpix(bitpix) }
-        guard slice.count >= count * width else { throw FITSError.invalidFile("Truncated data") }
+        let width = abs(bitpix) / 8
+        let (needed, neededOverflow) = count.multipliedReportingOverflow(by: width)
+        guard !neededOverflow, slice.count >= needed else { throw FITSError.invalidFile("Truncated data") }
         return slice.withUnsafeBytes { raw -> [Double] in
             (0..<count).map { i in
                 let at = i * width

@@ -109,36 +109,45 @@ public struct SpectralWCS: Sendable {
     }
 
     /// The spectral axis of a header — a cube's third, unless `axis` names
-    /// another (a one-pointing cube's, plan 61 T4) — without a lookup table.
-    public static func fromHeader(_ h: FITSHeader, axis n: Int = 3) -> SpectralWCS {
+    /// another (a one-pointing cube's, plan 61 T4); `table` is its lookup
+    /// table, when one was read.
+    public static func fromHeader(_ h: FITSHeader, axis n: Int = 3, table: [Double]? = nil) -> SpectralWCS {
         let restfrq: Double? = h.contains("RESTFRQ") ? h.double("RESTFRQ") : (h.contains("RESTFREQ") ? h.double("RESTFREQ") : nil)
         return SpectralWCS(ctype: (h.string("CTYPE\(n)") ?? "").trimmingCharacters(in: .whitespaces),
                            cunit: (h.string("CUNIT\(n)") ?? "").trimmingCharacters(in: .whitespaces),
-                           restfrq: restfrq, table: nil, crval: h.double("CRVAL\(n)"), crpix: h.double("CRPIX\(n)", fallback: 1),
-                           cdelt: h.contains("CDELT\(n)") ? h.double("CDELT\(n)") : h.double("CD\(n)_\(n)", fallback: 1))
+                           restfrq: restfrq, table: table, crval: h.double("CRVAL\(n)"), crpix: h.double("CRPIX\(n)", fallback: 1),
+                           cdelt: step(h, axis: n))
+    }
+
+    /// The axis's step: `CDn_n` when the header has it, else `CDELTn` × `PCn_n`
+    /// (as the celestial matrix is read).
+    private static func step(_ h: FITSHeader, axis n: Int) -> Double {
+        if h.contains("CD\(n)_\(n)") { return h.double("CD\(n)_\(n)") }
+        return h.double("CDELT\(n)", fallback: 1) * h.double("PC\(n)_\(n)", fallback: 1)
     }
 
     public func format(channel: Int) -> Readout {
         let v = value(atChannel: channel)
         let t = ctype.uppercased()
-        let cKMS = 299_792.458
 
         if t.hasPrefix("FREQ") {
             let hz = v * (spectralUnit?.factorFromBase ?? 1)
-            let vel = restfrq.map { cKMS * (1 - hz / $0) }
+            // A RESTFRQ of 0 (a common placeholder) is no rest frequency.
+            let rest = restfrq.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+            let c = PhysicalConstants.codata2018.speedOfLight
+            let vel = rest.flatMap { Doppler.velocity(observed: c / hz, rest: c / $0, convention: .radio) }
             return Readout(primary: String(format: "%.5f GHz", hz / 1e9),
-                           secondary: vel.map { String(format: "%.2f km/s", $0) },
-                           axisLabel: restfrq != nil ? "VELOCITY km/s" : "FREQ GHz")
+                           secondary: vel.map { String(format: "%.2f km/s", $0 / 1000) },
+                           axisLabel: rest != nil ? "VELOCITY km/s" : "FREQ GHz")
         }
         if t.hasPrefix("WAVN") {
-            let unit = spectralUnit ?? .perCentimetre
+            let unit = spectralUnit ?? .perMetre
             let perCm = SpectralUnit.convert(v, from: unit, to: .perCentimetre) ?? v
-            let nm = unit.metres(v).map { $0 * 1e9 } ?? 0
             return Readout(primary: String(format: "%.3f cm⁻¹", perCm),
-                           secondary: String(format: "λ %.2f nm", nm),
+                           secondary: unit.metres(v).map { String(format: "λ %.2f nm", $0 * 1e9) },
                            axisLabel: "WAVENUMBER cm⁻¹")
         }
-        if t.hasPrefix("WAVE") {
+        if t.hasPrefix("WAVE") || t.hasPrefix("AWAV") {
             let um = SpectralUnit.convert(v, from: spectralUnit ?? .metres, to: .micrometres) ?? v
             return Readout(primary: String(format: "%.4f µm", um), secondary: nil, axisLabel: "WAVELENGTH µm")
         }
@@ -156,11 +165,11 @@ public struct SpectralWCS: Sendable {
     }
 }
 
-/// Celestial (axes 1–2) world coordinates for cubes: TAN or CAR projection,
+/// Celestial (axes 1–2) world coordinates for cubes: TAN, SIN, STG, ZEA or CAR,
 /// equatorial or galactic frame, CD or PC·CDELT matrix. A focused companion to
 /// the 2D `FITSWCSTransform`, tuned for the radio/IR cube corpus (galactic, CAR).
 public struct CelestialWCS: Sendable {
-    public enum Projection: Sendable { case tan, car }
+    public enum Projection: Sendable { case tan, car, sin, stg, zea }
     public enum Frame: Sendable { case equatorial, galactic }
 
     public let valid: Bool
@@ -201,6 +210,18 @@ public struct CelestialWCS: Sendable {
         let dx = x + 1 - crpix1
         let dy = y + 1 - crpix2
 
+        let zenithal: FITSWCSTransform.Projection? = switch projection {
+        case .sin: .sin
+        case .stg: .stg
+        case .zea: .zea
+        case .tan, .car: nil
+        }
+        if let zenithal {
+            return FITSWCSTransform.deproject(xi: cd11 * dx + cd12 * dy, eta: cd21 * dx + cd22 * dy,
+                                              crval1: crval1, crval2: crval2, projection: zenithal)
+                .map { (lon: $0.ra, lat: $0.dec) }
+        }
+
         if projection == .car {
             // Plate carrée with reference on the equator: world = crval + intermediate.
             var lon = crval1 + cd11 * dx + cd12 * dy
@@ -226,8 +247,8 @@ public struct CelestialWCS: Sendable {
     public func formatSky(lon: Double, lat: Double) -> SkyReadout {
         if frame == .galactic {
             return SkyReadout(lonLabel: "GLON", latLabel: "GLAT",
-                              lon: String(format: "%.3f°", lon),
-                              lat: String(format: "%@%.3f°", lat >= 0 ? "+" : "−", abs(lat)))
+                              lon: lon.isFinite ? String(format: "%.3f°", lon) : "--.---°",
+                              lat: lat.isFinite ? String(format: "%@%.3f°", lat >= 0 ? "+" : "−", abs(lat)) : "--.---°")
         }
         return SkyReadout(lonLabel: "RA", latLabel: "DEC",
                           lon: Sexagesimal.readoutHMS(degrees: lon),
@@ -235,28 +256,30 @@ public struct CelestialWCS: Sendable {
     }
 
     static func from(header h: FITSHeader) -> CelestialWCS {
-        let ctype1 = h.string("CTYPE1") ?? ""
-        let valid = ctype1.hasPrefix("RA-") || ctype1.hasPrefix("GLON")
-        let projection: Projection = ctype1.contains("-CAR") ? .car : .tan
+        let ctype1 = (h.string("CTYPE1") ?? "").uppercased()
+        // "RA---SIN" → SIN ("-SIP" is distortion, not a projection); a bare
+        // "GLON" names none, and was always read as TAN.
+        var parts = ctype1.split(separator: "-")
+        if parts.last == "SIP" { parts.removeLast() }
+        let projections: [Substring: Projection] = ["TAN": .tan, "CAR": .car, "SIN": .sin, "STG": .stg, "ZEA": .zea]
+        let named: Projection? = parts.count > 1 ? parts.last.flatMap { projections[$0] } : .tan
+        // Another projection read as TAN would be a wrong position: no position.
+        let valid = (ctype1.hasPrefix("RA-") || ctype1.hasPrefix("GLON")) && named != nil
+        let projection = named ?? .tan
         let frame: Frame = ctype1.hasPrefix("GLON") ? .galactic : .equatorial
-        let m = FITSWCSTransform.linearCDMatrix(from: h)
-        // Column-major simd: column 0 = (CD1_1, CD2_1), column 1 = (CD1_2, CD2_2).
-        var cd11 = m.columns.0.x, cd12 = m.columns.1.x
-        var cd21 = m.columns.0.y, cd22 = m.columns.1.y
-        // Radio cubes often omit CD/PC and state only CDELT; the shared
-        // builder then treats missing CDELT as 0 (so 2D WCS can fall through
-        // to legacy RA/DEC). Restore the cube default of 1°/px.
-        let hasLinear = h.contains("CD1_1") || h.contains("CD1_2")
-            || h.contains("CD2_1") || h.contains("CD2_2")
-            || h.contains("PC1_1") || h.contains("PC1_2")
-            || h.contains("PC2_1") || h.contains("PC2_2")
-            || h.contains("CDELT1") || h.contains("CDELT2")
-        if !hasLinear {
-            cd11 = h.double("CDELT1", fallback: 1)
-            cd12 = 0
-            cd21 = 0
-            cd22 = h.double("CDELT2", fallback: 1)
+        // Radio cubes often omit CD/PC and a CDELT; the shared builder then
+        // treats it as 0 (so 2D WCS can fall through to legacy RA/DEC). The
+        // cube default is FITS's 1°/px.
+        var linear = h
+        if !["CD1_1", "CD1_2", "CD2_1", "CD2_2"].contains(where: h.contains) {
+            for key in ["CDELT1", "CDELT2"] where !h.contains(key) {
+                linear.add(FITSCard(keyword: key, value: "1", comment: ""))
+            }
         }
+        // Column-major simd: column 0 = (CD1_1, CD2_1), column 1 = (CD1_2, CD2_2).
+        let m = FITSWCSTransform.linearCDMatrix(from: linear)
+        let cd11 = m.columns.0.x, cd12 = m.columns.1.x
+        let cd21 = m.columns.0.y, cd22 = m.columns.1.y
 
         return CelestialWCS(valid: valid, projection: projection, frame: frame,
                             crval1: h.double("CRVAL1"), crval2: h.double("CRVAL2"),
@@ -280,27 +303,30 @@ public struct CubeWCS: Sendable {
         let h = hdu.header
         let ctype3 = (h.string("CTYPE3") ?? "").trimmingCharacters(in: .whitespaces)
 
-        var table: [Double]? = nil
-        if ctype3.contains("-TAB") {
+        var spectral = SpectralWCS.fromHeader(h)
+        if ctype3.uppercased().contains("-TAB") {
             let tableExt = h.string("PS3_0") ?? "WCS-TABLE"
             let colName = h.string("PS3_1") ?? "wavelength"
-            if let ext = hdus.first(where: { ($0.header.string("EXTNAME") ?? "") == tableExt }) {
+            var table: [Double]?
+            if let ext = hdus.first(where: { isTable($0.header, named: tableExt, version: h) }) {
                 table = try? await FITSCube.readBintableColumn(source: source, hdu: ext, column: colName)
+            }
+            if let table, !table.isEmpty {
+                spectral = SpectralWCS.fromHeader(h, table: table)
+            } else {
+                // Without its table the axis has no values: the linear keywords
+                // only index it. Show channel numbers, not invented wavelengths.
+                spectral = SpectralWCS(ctype: "", cunit: "", restfrq: nil, table: nil, crval: 1, crpix: 1, cdelt: 1)
             }
         }
 
-        let restfrq: Double? = h.contains("RESTFRQ") ? h.double("RESTFRQ")
-            : (h.contains("RESTFREQ") ? h.double("RESTFREQ") : nil)
-
-        let spectral = SpectralWCS(
-            ctype: ctype3,
-            cunit: (h.string("CUNIT3") ?? "").trimmingCharacters(in: .whitespaces),
-            restfrq: restfrq,
-            table: table,
-            crval: h.double("CRVAL3"),
-            crpix: h.double("CRPIX3", fallback: 1),
-            cdelt: h.contains("CDELT3") ? h.double("CDELT3") : h.double("CD3_3", fallback: 1)
-        )
         return CubeWCS(spectral: spectral, celestial: .from(header: h))
+    }
+
+    /// Whether `header` is the lookup table `PS3_0` names, of the version
+    /// `PV3_1` gives when the cube's header `cube` has one.
+    private static func isTable(_ header: FITSHeader, named name: String, version cube: FITSHeader) -> Bool {
+        guard (header.string("EXTNAME") ?? "").caseInsensitiveCompare(name) == .orderedSame else { return false }
+        return !cube.contains("PV3_1") || header.double("EXTVER", fallback: 1) == cube.double("PV3_1", fallback: 1)
     }
 }

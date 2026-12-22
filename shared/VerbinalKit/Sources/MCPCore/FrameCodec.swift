@@ -37,6 +37,9 @@ public enum FrameCodec {
     /// header terminator) we error out rather than growing forever.
     public static let maxBufferBytes: Int = 32 * 1024 * 1024
 
+    /// Cap on a `Content-Length` frame's headers: ours is under 40 bytes.
+    public static let maxHeaderBytes: Int = 8 * 1024
+
     public enum DecodeError: Error, Equatable {
         case invalidHeader
         case missingContentLength
@@ -77,6 +80,12 @@ public enum FrameCodec {
         public let maxBufferBytes: Int
 
         private var buffer: [UInt8] = []
+        /// Where the unread bytes begin: a frame taken moves it, and `feed` drops the read ones once.
+        private var start = 0
+        /// Up to here the unread bytes hold no delimiter, so each byte is searched once.
+        private var scanned = 0
+        /// Above this, storage a large frame grew is given back.
+        private static let keptCapacity = 64 * 1024
         /// In `.contentLength` mode: once we've parsed the header, the body
         /// length is staged here until enough body bytes have arrived.
         private var pendingBodyLength: Int?
@@ -98,12 +107,14 @@ public enum FrameCodec {
         /// caller should discard it.
         public func feed(_ chunk: Data) throws -> [Data] {
             buffer.append(contentsOf: chunk)
-            if buffer.count > maxBufferBytes {
-                throw DecodeError.bufferOverflow(have: buffer.count, max: maxBufferBytes)
-            }
             var out: [Data] = []
             while let frame = try extractOne() {
                 out.append(frame)
+            }
+            compact()
+            // What is left is part of one frame: past this it never becomes one.
+            if buffer.count > maxBufferBytes {
+                throw DecodeError.bufferOverflow(have: buffer.count, max: maxBufferBytes)
             }
             return out
         }
@@ -119,58 +130,86 @@ public enum FrameCodec {
             }
         }
 
+        private func consume(to end: Int) {
+            start = end
+            scanned = end
+        }
+
+        private func compact() {
+            guard start > 0 else { return }
+            if start < buffer.count {
+                buffer.removeFirst(start)
+            } else if buffer.capacity > Self.keptCapacity {
+                buffer = []
+            } else {
+                buffer.removeAll(keepingCapacity: true)
+            }
+            scanned -= start
+            start = 0
+        }
+
         private func extractNdjson() throws -> Data? {
-            guard let nlIdx = buffer.firstIndex(of: 0x0A) else { return nil }
+            guard let nlIdx = buffer[scanned...].firstIndex(of: 0x0A) else {
+                scanned = buffer.count
+                return nil
+            }
             // An empty line is an empty payload, as `encode` frames one: some peers send
             // them to keep the line alive, and the bridge drops them (plan 95 D28).
-            if nlIdx == 0 {
-                buffer.removeFirst(1)
+            if nlIdx == start {
+                consume(to: nlIdx + 1)
                 return Data()
             }
             // CR before LF? strip it (tolerate \r\n line endings)
             var bodyEnd = nlIdx
-            if bodyEnd > 0 && buffer[bodyEnd - 1] == 0x0D {
+            if buffer[bodyEnd - 1] == 0x0D {
                 bodyEnd -= 1
             }
-            if bodyEnd > maxFrameBytes {
-                throw DecodeError.bodyTooLarge(declared: bodyEnd, max: maxFrameBytes)
+            if bodyEnd - start > maxFrameBytes {
+                throw DecodeError.bodyTooLarge(declared: bodyEnd - start, max: maxFrameBytes)
             }
-            let payload = Data(buffer[..<bodyEnd])
-            buffer.removeFirst(nlIdx + 1)
+            let payload = Data(buffer[start..<bodyEnd])
+            consume(to: nlIdx + 1)
             return payload
         }
 
         private func extractContentLength() throws -> Data? {
             // If a body length is staged, try to satisfy it.
             if let length = pendingBodyLength {
-                guard buffer.count >= length else { return nil }
-                let payload = Data(buffer.prefix(length))
-                buffer.removeFirst(length)
+                guard buffer.count - start >= length else { return nil }
+                let payload = Data(buffer[start..<start + length])
+                consume(to: start + length)
                 pendingBodyLength = nil
                 return payload
             }
             // Otherwise, look for the header terminator (\r\n\r\n).
-            guard let endIdx = findHeaderEnd() else { return nil }
-            let headerBytes = buffer[..<endIdx]
-            guard let header = String(bytes: headerBytes, encoding: .utf8) else {
+            guard let endIdx = findHeaderEnd() else {
+                // Three bytes past the cap may be the terminator's beginning.
+                if buffer.count - start > FrameCodec.maxHeaderBytes + 3 { throw DecodeError.invalidHeader }
+                return nil
+            }
+            guard endIdx - start <= FrameCodec.maxHeaderBytes,
+                  let header = String(bytes: buffer[start..<endIdx], encoding: .utf8) else {
                 throw DecodeError.invalidHeader
             }
-            buffer.removeFirst(endIdx + 4) // 4 = \r\n\r\n
+            consume(to: endIdx + 4) // 4 = \r\n\r\n
 
             // Parse header lines (case-insensitive key matching).
             var declaredLength: Int?
             for line in header.split(separator: "\r\n", omittingEmptySubsequences: true) {
-                guard let colonOffset = line.firstIndex(of: ":") else { continue }
+                guard let colonOffset = line.firstIndex(of: ":") else { throw DecodeError.invalidHeader }
                 let key = line[..<colonOffset]
                     .trimmingCharacters(in: .whitespaces)
                     .lowercased()
                 let value = line[line.index(after: colonOffset)...]
                     .trimmingCharacters(in: .whitespaces)
                 if key == "content-length" {
-                    declaredLength = Int(value)
+                    // One length, in plain digits: two of them, or a sign, could be read two ways.
+                    guard declaredLength == nil, value.utf8.allSatisfy({ (0x30...0x39).contains($0) }),
+                          let length = Int(value) else { throw DecodeError.invalidHeader }
+                    declaredLength = length
                 }
             }
-            guard let length = declaredLength, length >= 0 else {
+            guard let length = declaredLength else {
                 throw DecodeError.missingContentLength
             }
             if length > maxFrameBytes {
@@ -182,14 +221,12 @@ public enum FrameCodec {
 
         /// Locate the four-byte sequence `\r\n\r\n`.
         private func findHeaderEnd() -> Int? {
-            let pattern: [UInt8] = [0x0D, 0x0A, 0x0D, 0x0A]
-            guard buffer.count >= pattern.count else { return nil }
-            outer: for i in 0...(buffer.count - pattern.count) {
-                for j in 0..<pattern.count where buffer[i + j] != pattern[j] {
-                    continue outer
-                }
-                return i
+            var i = scanned
+            while i + 3 < buffer.count {
+                if buffer[i] == 0x0D, buffer[i + 1] == 0x0A, buffer[i + 2] == 0x0D, buffer[i + 3] == 0x0A { return i }
+                i += 1
             }
+            scanned = i
             return nil
         }
     }

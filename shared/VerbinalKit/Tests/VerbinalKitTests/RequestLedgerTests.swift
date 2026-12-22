@@ -262,6 +262,128 @@ final class RequestLedgerTests: XCTestCase {
         XCTAssertFalse(stats.isFailing)
     }
 
+    func testAPartnerArchivesDataIsNotCADCs() {
+        XCTAssertEqual(RequestService.of(URL(string: "https://archive.eso.org/data/x.fits")).id, "archive.eso.org")
+        XCTAssertEqual(RequestService.of(URL(string: "https://mast.stsci.edu/arc/x")).id, "mast.stsci.edu")
+        XCTAssertEqual(RequestService.of(URL(string: "https://ws-cadc.canfar.net/data/pub/x")).id, "cadc-data")
+    }
+
+    func testADeploymentsHostsKeepTheirNames() async {
+        _ = NetworkClient(trustedAuthHostSuffixes: ["src.deployment.example"])
+        XCTAssertEqual(RequestService.of(URL(string: "https://src.deployment.example/arc/nodes")).id, "vospace")
+    }
+
+    func testAGatewayTimeoutIsATimeoutAndALocalFailureIsNotTheServices() {
+        XCTAssertEqual(RequestOutcome(status: 504), .timedOut)
+        XCTAssertEqual(RequestOutcome(error: CocoaError(.fileWriteOutOfSpace)), .localFailure)
+        XCTAssertFalse(RequestOutcome.localFailure.isServiceTrouble)
+    }
+
+    func testAServiceStaysFailingAfterItsRequestsAreForgotten() async throws {
+        let ledger = RequestLedger(keep: 1)
+        let tap = request("https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/argus/sync")
+        for _ in 0..<3 { _ = try await ledger.send(tap, answer(500)) }
+        _ = try await ledger.send(request("https://ws-uv.canfar.net/skaha/v1/session"), answer(200))
+        XCTAssertEqual(ledger.failingServices().map(\.id), ["cadc-tap"])
+    }
+
+    func testNegativeLimitsAreNone() async throws {
+        let ledger = RequestLedger(keep: -1)
+        _ = try await ledger.send(request("https://ws-uv.canfar.net/skaha/v1/session"), answer(200))
+        XCTAssertEqual(ledger.recent(-1), [])
+    }
+
+    func testAnHTTPRequestAnsweredByNoHTTPIsNotAnAnswer() async throws {
+        let ledger = RequestLedger()
+        let url = "https://ws-uv.canfar.net/skaha/v1/session"
+        _ = try await ledger.send(request(url)) { request -> (Data, URLResponse) in
+            (Data(), URLResponse(url: request.url!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))
+        }
+        XCTAssertEqual(ledger.recent().last?.outcome, .serverError)
+    }
+
+    /// A recovery that lands while "failing" is being told waits its turn.
+    func testFailingAndRecoveredArriveInTheOrderTheyHappened() async throws {
+        let ledger = RequestLedger()
+        let events = EventBox()
+        let tap = request("https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/argus/sync")
+        let recovered = DispatchSemaphore(value: 0)
+        let ok = answer(200)
+        let failures = EventBox()
+        ledger.observe { event in
+            switch event {
+            case .finished(let record) where record.outcome != .ok:
+                failures.add("x")
+                guard failures.values.count == 3 else { return }
+                Task.detached {
+                    _ = try? await ledger.send(tap, ok)
+                    recovered.signal()
+                }
+                _ = recovered.wait(timeout: .now() + 0.5)
+            case .serviceFailing: events.add("failing")
+            case .serviceRecovered: events.add("recovered")
+            default: break
+            }
+        }
+        for _ in 0..<3 { _ = try await ledger.send(tap, answer(500)) }
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in events.values.count == 2 }, object: nil)],
+                          timeout: 5)
+        XCTAssertEqual(events.values, ["failing", "recovered"])
+    }
+
+    func testTheMedianOfAnEvenNumberIsBetweenTheTwo() async throws {
+        let ledger = RequestLedger()
+        let url = "https://ws-uv.canfar.net/skaha/v1/session"
+        _ = try await ledger.send(request(url), answer(200))
+        _ = try await ledger.send(request(url), answer(200))
+        let records = ledger.recent()
+        let stats = try XCTUnwrap(ledger.stats().first)
+        XCTAssertEqual(try XCTUnwrap(stats.medianSeconds), (records[0].seconds() + records[1].seconds()) / 2, accuracy: 1e-9)
+        XCTAssertEqual(records[0].seconds(now: .distantPast), records[0].seconds())
+        var waiting = records[0]
+        waiting.finished = nil
+        XCTAssertEqual(waiting.seconds(now: .distantPast), 0, "a clock set back")
+    }
+
+    // MARK: - Retrying
+
+    func testBusyAndTimedOutAreTriedAgainButNotAfterALongWait() async {
+        XCTAssertTrue(isTransient(NetworkError.httpError(429, "")))
+        XCTAssertTrue(isTransient(NetworkError.httpError(408, "")))
+        let tries = EventBox()
+        _ = try? await retrying(.longRequests, decisions: DecisionLog()) { () async throws -> Int in
+            tries.add("x")
+            throw NetworkError.httpError(504, "")
+        }
+        XCTAssertEqual(tries.values.count, 1)
+    }
+
+    func testDelaysTooLargeAreTheLargestAllowed() {
+        let policy = RetryPolicy(initialDelay: .seconds(60), maxDelay: .seconds(2), backoffMultiplier: .infinity)
+        XCTAssertEqual(policy.initialDelay, .seconds(2))
+        XCTAssertEqual(policy.nextDelay(after: .seconds(1)), .seconds(2))
+    }
+
+    func testARetryNamesTheServiceItsOwnRequestFailedAt() async {
+        let ledger = RequestLedger()
+        let decisions = DecisionLog()
+        let said = EventBox()
+        decisions.observers.observe { said.add($0.sentence) }
+        let skaha = request("https://ws-uv.canfar.net/skaha/v1/session")
+        let tap = request("https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/argus/sync")
+        let call = RequestTrace()
+        _ = try? await call.run {
+            try await retrying(.none, decisions: decisions) { () async throws -> Int in
+                _ = try await ledger.send(tap, self.answer(500))
+                _ = try await ledger.send(skaha, self.answer(200))
+                throw NetworkError.httpError(500, "")
+            }
+        }
+        XCTAssertEqual(said.values.count, 1)
+        XCTAssertTrue(said.values.first?.hasPrefix("the CADC archive search") == true, "\(said.values)")
+        XCTAssertEqual(call.records.count, 2, "the call still sees both")
+    }
+
     private final class EventBox: @unchecked Sendable {
         private let lock = NSLock()
         private var list: [String] = []

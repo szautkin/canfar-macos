@@ -171,4 +171,29 @@ final class FrameCodecTests: XCTestCase {
         combined.append(FrameCodec.encode(c, mode: .contentLength))
         XCTAssertEqual(try dec.feed(combined), [a, b, c])
     }
+
+    // MARK: - Limits and headers
+
+    func testFramesThatFitMayArriveTogetherPastTheBufferCap() throws {
+        let dec = FrameCodec.Decoder(mode: .ndjson, maxBufferBytes: 10)
+        XCTAssertEqual(try dec.feed(Data("aaaaaaa\nbbbbbbb\ncc".utf8)), [Data("aaaaaaa".utf8), Data("bbbbbbb".utf8)])
+        XCTAssertEqual(try dec.feed(Data("cc\n".utf8)), [Data("cccc".utf8)])
+    }
+
+    func testContentLengthHeadersAreCapped() {
+        let dec = FrameCodec.Decoder(mode: .contentLength)
+        let endless = Data(repeating: 0x41, count: FrameCodec.maxHeaderBytes + 4)
+        XCTAssertThrowsError(try dec.feed(endless)) { XCTAssertEqual($0 as? FrameCodec.DecodeError, .invalidHeader) }
+    }
+
+    func testContentLengthRejectsAHeaderThatCouldBeReadTwoWays() {
+        let headers = ["Content-Length: 2\r\nContent-Length: 3", "Content-Length: +2", "Content-Length: two",
+                       "Content-Length: -1", "Content-Length: 2\r\nnot a header"]
+        for header in headers {
+            let dec = FrameCodec.Decoder(mode: .contentLength)
+            XCTAssertThrowsError(try dec.feed(Data("\(header)\r\n\r\n{}".utf8)), header) {
+                XCTAssertEqual($0 as? FrameCodec.DecodeError, .invalidHeader, header)
+            }
+        }
+    }
 }

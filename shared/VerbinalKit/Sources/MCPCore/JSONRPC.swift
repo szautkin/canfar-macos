@@ -26,6 +26,29 @@ public enum JSONRPCID: Codable, Hashable, Sendable {
     case string(String)
     case null
 
+    /// The id in a frame read with `JSONSerialization`: a text or a whole number. Nil for anything
+    /// else, a truth value included: `0` and `1` are not ones, though Swift's `is Bool` says so.
+    public init?(jsonObject: Any?) {
+        switch jsonObject {
+        case let text as String:
+            self = .string(text)
+        case let number as NSNumber where CFGetTypeID(number) != CFBooleanGetTypeID():
+            guard let whole = number as? Int else { return nil }
+            self = .int(whole)
+        default:
+            return nil
+        }
+    }
+
+    /// The id inside a frame being built.
+    var jsonValue: JSONValue {
+        switch self {
+        case .int(let number): return .int(number)
+        case .string(let text): return .string(text)
+        case .null: return .null
+        }
+    }
+
     public init(from decoder: Swift.Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
@@ -76,7 +99,7 @@ public struct JSONRPCRequest: Codable, Sendable {
 
     public init(from decoder: Swift.Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.jsonrpc = try c.decode(String.self, forKey: .jsonrpc)
+        self.jsonrpc = try c.decodeJSONRPCVersion(forKey: .jsonrpc)
         // Distinguish an *absent* id (notification → .null) from a
         // *present-but-malformed* id (e.g. `id: [1,2,3]`). The latter must
         // surface as a DecodingError rather than silently collapsing to
@@ -101,7 +124,8 @@ public struct JSONRPCRequest: Codable, Sendable {
     public func encode(to encoder: Swift.Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(jsonrpc, forKey: .jsonrpc)
-        try c.encode(id, forKey: .id)
+        // A notification has no `id` member at all.
+        if id != .null { try c.encode(id, forKey: .id) }
         try c.encode(method, forKey: .method)
         if let params = params {
             let any = try JSONDecoder().decode(JSONValue.self, from: params)
@@ -153,17 +177,22 @@ public struct JSONRPCResponse: Codable, Sendable {
 
     public init(from decoder: Swift.Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.jsonrpc = try c.decode(String.self, forKey: .jsonrpc)
+        self.jsonrpc = try c.decodeJSONRPCVersion(forKey: .jsonrpc)
         self.id = try c.decode(JSONRPCID.self, forKey: .id)
-        if let err = try c.decodeIfPresent(JSONRPCErrorPayload.self, forKey: .error) {
+        let err = try c.decodeIfPresent(JSONRPCErrorPayload.self, forKey: .error)
+        // A response has a result or an error: neither is a request, or nothing.
+        let hasResult = c.contains(.result)
+        let both = try err != nil && hasResult && !c.decodeNil(forKey: .result)
+        guard err != nil || hasResult, !both else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "a response has a result or an error"))
+        }
+        if let err {
             self.error = err
             self.result = nil
-        } else if c.contains(.result) {
+        } else {
             let any = try c.decode(JSONValue.self, forKey: .result)
             self.result = try JSONEncoder().encode(any)
-            self.error = nil
-        } else {
-            self.result = nil
             self.error = nil
         }
     }
@@ -181,6 +210,16 @@ public struct JSONRPCResponse: Codable, Sendable {
             // Empty success — encode `result: null`.
             try c.encodeNil(forKey: .result)
         }
+    }
+}
+
+private extension KeyedDecodingContainer {
+    func decodeJSONRPCVersion(forKey key: Key) throws -> String {
+        let version = try decode(String.self, forKey: key)
+        guard version == "2.0" else {
+            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "jsonrpc must be \"2.0\"")
+        }
+        return version
     }
 }
 
@@ -239,4 +278,9 @@ public enum JSONValue: Codable, Sendable, Equatable {
         case .object(let o): try c.encode(o)
         }
     }
+}
+
+extension JSONValue {
+    /// The bytes of a frame built here. It holds no number JSON cannot say, so encoding never fails.
+    var frameBytes: Data { (try? JSONEncoder().encode(self)) ?? Data() }
 }

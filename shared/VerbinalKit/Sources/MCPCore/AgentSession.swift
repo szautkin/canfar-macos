@@ -94,10 +94,15 @@ public enum AgentSession {
     public static func relayFingerprint(introduction params: [String: Any]?) -> String? {
         guard let secret = params?["secret"] as? String, secret.count == 43,
               secret.unicodeScalars.allSatisfy({ CharacterSet.base64URL.contains($0) }) else { return nil }
-        return SHA256.hash(data: Data(secret.utf8)).map { String(format: "%02x", $0) }.joined()
+        return SHA256.hash(data: Data(secret.utf8)).hexString
     }
 }
 
 private extension CharacterSet {
     static let base64URL = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+}
+
+extension Sequence where Element == UInt8 {
+    /// A digest as it is written: two hex digits a byte.
+    var hexString: String { map { String(format: "%02x", $0) }.joined() }
 }

@@ -1,0 +1,508 @@
+{
+ "batch": "P1-B09",
+ "findings": [
+  {
+   "id": "NR-P1-017",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RegistryClient.swift",
+   "title": "parseResourceCaps fails completely on CRLF (\\r\\n) line endings due to Swift grapheme clustering",
+   "status": "fixed",
+   "note": "resource-caps is split on any newline (CRLF is one Character).",
+   "tests": [
+    "NetworkLayerTests.testResourceCapsWithWindowsLineEndings"
+   ]
+  },
+  {
+   "id": "NR-P1-018",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "PlotAxis.init fatally crashes on subnormal/tiny spans where rough or pow(10, exponent) underflows to 0",
+   "status": "fixed",
+   "note": "Spans under 1e-300 take the one-tick path and the exponent is floored there.",
+   "tests": [
+    "PlotTests.testARangeNextToNothingIsNoAxisToCount"
+   ]
+  },
+  {
+   "id": "NR-P1-019",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "PlotRange.signal crashes with division by zero when sample == 0",
+   "status": "fixed",
+   "note": "sample clamped to 1.",
+   "tests": [
+    "PlotSignalRangeTests.testExtremeValuesStillMakeARange"
+   ]
+  },
+  {
+   "id": "NR-P1-034",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "ProgressDownloadController task cancellation race drops cancels or hangs continuation",
+   "status": "fixed",
+   "note": "A cancel before the task was stored did nothing. A lock-held `cancelled` flag is seen by start(), and cancel() finishes the continuation itself.",
+   "tests": [
+    "NetworkLayerTests.testADownloadCancelledBeforeItStartsDoesNotRun"
+   ]
+  },
+  {
+   "id": "NR-P1-035",
+   "severity": "S1",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "PlotRange.signalPoints performs 5 heap allocations + sort per pixel at full resolution just to compute min/max",
+   "status": "fixed",
+   "note": "Low/high are streamed and neighbours sorted on the stack: no allocation per point. typical σ is still the exact median (one sort a segment), so ordinary data gives the same points. Doc comment on `sample` corrected.",
+   "tests": [
+    "PlotSignalRangeTests.testOrdinaryDataGivesTheSamePointsAsBefore"
+   ]
+  },
+  {
+   "id": "NR-P1-123",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "Streaming putFile and downloadFile never notify onServiceTrouble on 502/503 or connection errors",
+   "status": "fixed",
+   "note": "Requests, uploads and downloads now send through one helper that records and reports a service that is not there.",
+   "tests": [
+    "NetworkLayerTests.testAnUploadAndADownloadTellOfAServiceThatIsNotThere"
+   ]
+  },
+  {
+   "id": "NR-P1-124",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "Temporary download files leaked on 401/HTTP errors and error body read unboundedly into memory",
+   "status": "fixed",
+   "note": "Refused or failed downloads remove their temp file; the error reads only the first 2048 bytes.",
+   "tests": [
+    "NetworkLayerTests.testARefusedDownloadLeavesNoFile"
+   ]
+  },
+  {
+   "id": "NR-P1-125",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "ProgressDownloadController discards injected URLSessionConfiguration and breaks cache semantics",
+   "status": "fixed",
+   "note": "The progress session is now built from a copy of the client's session configuration, with only the stall timeout set.",
+   "tests": [
+    "NetworkLayerTests.testADownloadWithProgressGoesAsTheSessionIsSetUp"
+   ]
+  },
+  {
+   "id": "NR-P1-126",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "401 retry invokes CADC re-authentication on untrusted third-party hosts and duplicates retryUnauthorized",
+   "status": "fixed",
+   "note": "The sign-in handler is asked only for requests the token goes with (signInHandler(for:)), in execute and retryUnauthorized; stale 'once' comment corrected. The two loops stay (execute also has the anonymous-400 path).",
+   "tests": [
+    "NetworkLayerTests.testAPartnerArchives401DoesNotAskAboutTheSignIn"
+   ]
+  },
+  {
+   "id": "NR-P1-127",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RegistryClient.swift",
+   "title": "RegistryClient.fetch accepts non-HTTP responses and erases HTTP statuses into non-retryable URLError.badServerResponse",
+   "status": "fixed",
+   "note": "Sent as anonymous; non-HTTP is invalidResponse; non-2xx is NetworkError.httpError with its status.",
+   "tests": [
+    "NetworkLayerTests.testARegistryThatFailsSaysItsStatus"
+   ]
+  },
+  {
+   "id": "NR-P1-128",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RegistryClient.swift",
+   "title": "parseCapabilities ignores parser.parse() failure and returns partial results on malformed/truncated XML",
+   "status": "fixed",
+   "note": "A failed parse gives [].",
+   "tests": [
+    "NetworkLayerTests.testCapabilitiesCutShortGiveNone"
+   ]
+  },
+  {
+   "id": "NR-P1-129",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestLedger.swift",
+   "title": "Negative keep or recent(limit:) fatally traps in Array.removeFirst / Array.suffix",
+   "status": "fixed",
+   "note": "keep and limit clamped at 0.",
+   "tests": [
+    "RequestLedgerTests.testNegativeLimitsAreNone"
+   ]
+  },
+  {
+   "id": "NR-P1-130",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestLedger.swift",
+   "title": "RequestLedger.send records non-HTTPURLResponse as .ok and can falsely recover a failing service",
+   "status": "fixed",
+   "note": "An http(s) request answered by a non-HTTP response is serverError; other schemes stay ok.",
+   "tests": [
+    "RequestLedgerTests.testAnHTTPRequestAnsweredByNoHTTPIsNotAnAnswer"
+   ]
+  },
+  {
+   "id": "NR-P1-131",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestLedger.swift",
+   "title": "RequestLedger.failingServices() silently drops failing services after 300 other requests finish",
+   "status": "fixed",
+   "note": "Failing services are kept by id with their RequestService, not rebuilt from the trimmed history (now ordered by id).",
+   "tests": [
+    "RequestLedgerTests.testAServiceStaysFailingAfterItsRequestsAreForgotten"
+   ]
+  },
+  {
+   "id": "NR-P1-132",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestOutcome.swift",
+   "title": "RequestOutcome(error:) misclassifies arbitrary local/disk errors as remote .unreachable service trouble",
+   "status": "fixed",
+   "note": "CocoaError (a local file failure) is the new outcome localFailure, not service trouble. Other unknown errors stay unreachable.",
+   "tests": [
+    "RequestLedgerTests.testAGatewayTimeoutIsATimeoutAndALocalFailureIsNotTheServices"
+   ]
+  },
+  {
+   "id": "NR-P1-133",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestService.swift",
+   "title": "RequestService.of(_:) applies CADC pathRules to arbitrary third-party hosts, misattributing external archive failures to CADC",
+   "status": "fixed",
+   "note": "Only the common segments (ac, reg, data, arc, vault) are limited to CADC/CANFAR or the deployment's hosts, which NetworkClient registers from its trusted list; distinctive ones (skaha, argus, cavern…) name a service on any host as before.",
+   "tests": [
+    "RequestLedgerTests.testAPartnerArchivesDataIsNotCADCs",
+    "RequestLedgerTests.testADeploymentsHostsKeepTheirNames"
+   ]
+  },
+  {
+   "id": "NR-P1-134",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RetryPolicy.swift",
+   "title": "retriesTimeouts: false fails to suppress retries on HTTP 504 Gateway Timeout",
+   "status": "fixed",
+   "note": "504 is timedOut, and retrying asks RequestOutcome for the timeout, so longRequests does not retry it.",
+   "tests": [
+    "RequestLedgerTests.testBusyAndTimedOutAreTriedAgainButNotAfterALongWait"
+   ]
+  },
+  {
+   "id": "NR-P1-135",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RetryPolicy.swift",
+   "title": "RetryPolicy.nextDelay traps on Double overflow/infinity and initialDelay is not clamped to maxDelay",
+   "status": "fixed",
+   "note": "Delays clamped in init; nextDelay clamps as a Double before building the Duration.",
+   "tests": [
+    "RequestLedgerTests.testDelaysTooLargeAreTheLargestAllowed"
+   ]
+  },
+  {
+   "id": "NR-P1-136",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/VOSIAvailability.swift",
+   "title": "VOSIAvailability regex XML parser breaks on comments, entities, closing-tag whitespace, and xs:boolean validation",
+   "status": "fixed",
+   "note": "Parsed with XMLTreeElement (comments, entities, spaced end tags); only xs:boolean values, else nil.",
+   "tests": [
+    "NetworkLayerTests.testAvailabilityIsReadAsXML"
+   ]
+  },
+  {
+   "id": "NR-P1-137",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "PlotRange treats nil-S/N dead segments as infinite S/N and rejects valid points on flat continuums",
+   "status": "fixed",
+   "note": "A segment with no S/N is left out only when it is mostly non-finite (a short stretch in view stays, which coalescing to 0 would drop). Flat neighbours are judged by typical σ, else the smallest step in the segment.",
+   "tests": [
+    "PlotSignalRangeTests.testADeadOrderWithASpikeIsLeftOut",
+    "PlotSignalRangeTests.testAStepOnAFlatStretchIsNotACosmicRay"
+   ]
+  },
+  {
+   "id": "NR-P1-138",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "PlotRange.signalPoints keeps masked bad pixels whose uncertainty sigma is +infinity, NaN, or <= 0",
+   "status": "fixed",
+   "note": "With a usable σ column, a point whose σ is non-finite or <= 0 does not set the range (it is still drawn).",
+   "tests": [
+    "PlotSignalRangeTests.testAMaskedPixelsUncertaintyKeepsItOut"
+   ]
+  },
+  {
+   "id": "NR-P1-139",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "PlotRange.padded overflows on extreme finite values and traps on negative margin",
+   "status": "fixed",
+   "note": "Midpoint and pad cannot overflow, negative margin is 0, ends clamped to finite.",
+   "tests": [
+    "PlotSignalRangeTests.testExtremeValuesStillMakeARange"
+   ]
+  },
+  {
+   "id": "NR-P1-140",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "PlotAxis drops exact lower-bound ticks, inflates decimals on FP drift, and formats \"-0.0\" labels",
+   "status": "fixed",
+   "note": "Tolerance on the first tick and on decimals; no negative zero label.",
+   "tests": [
+    "PlotTests.testAHairOfRoundingDropsNoTickAndAddsNoDecimal"
+   ]
+  },
+  {
+   "id": "NR-P1-141",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/SeriesEnvelope.swift",
+   "title": "SeriesEnvelope.rendering breaks/traps on non-finite ranges and drops duplicate upper-bound points in .points mode",
+   "status": "fixed",
+   "note": "Non-finite or overflowing ranges and views wholly outside draw nothing; duplicates at the upper end are all drawn; no 2*columns overflow.",
+   "tests": [
+    "PlotTests.testViewsThatHoldNothingDrawNothing",
+    "PlotTests.testPointsAtTheSamePlaceAsTheEndAreAllDrawn"
+   ]
+  },
+  {
+   "id": "NR-P1-142",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCatalog.swift",
+   "title": "AnalysisCatalog fails to validate inputs.reach.zmax, inputs.errorsParameter, perComponent .fromRun, and suggestion parameter kinds",
+   "status": "fixed",
+   "note": "reach.zmax, errorsParameter, fromRun (not per component, numeric target), suggestion/kind fit and countFrom are checked; early return removed.",
+   "tests": [
+    "AnalysisCatalogCheckTests.testWhatADescriptorNamesIsThere"
+   ]
+  },
+  {
+   "id": "NR-P1-213",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestLedger.swift",
+   "title": "Concurrent request completions can deliver .serviceFailing and .serviceRecovered out of order",
+   "status": "fixed",
+   "note": "A separate recursive `delivery` lock is held over finish's state change and notify, so events arrive in order; the state lock is still released before observers run. Observers only hand off.",
+   "tests": [
+    "RequestLedgerTests.testFailingAndRecoveredArriveInTheOrderTheyHappened"
+   ]
+  },
+  {
+   "id": "NR-P1-217",
+   "severity": "S2",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RetryPolicy.swift",
+   "title": "isTransient(_:) duplicates RequestOutcome, omits HTTP 429/408 retries, and has a dead switch branch",
+   "status": "fixed",
+   "note": "408 and 429 are transient; the dead arm removed. isTransient keeps its own URLError list: deriving it from RequestOutcome would also retry TLS failures.",
+   "tests": [
+    "RequestLedgerTests.testBusyAndTimedOutAreTriedAgainButNotAfterALongWait"
+   ]
+  },
+  {
+   "id": "NR-P1-234",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/SeriesEnvelope.swift",
+   "title": "SeriesEnvelope.column degrades to O(N) on NaN-heavy spans, runs unused scans in extremes(), and uses % in inner loop",
+   "status": "fixed",
+   "note": "extremes skips first/last; first/last finite step over empty pyramid blocks; bit mask.",
+   "tests": [
+    "PlotTests.testFirstAndLastAcrossGapsAgreeWithAPlainScan"
+   ]
+  },
+  {
+   "id": "NR-P1-246",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "Bearer token attached to cleartext http:// URLs on trusted hosts",
+   "status": "fixed",
+   "note": "mayCarryToken(url), used by makeRequest and restamped: trusted host and https; http only to localhost/127.0.0.1/::1 (an endpoint override on this Mac).",
+   "tests": [
+    "NetworkLayerTests.testTheTokenIsNotSentInTheClear"
+   ]
+  },
+  {
+   "id": "NR-P1-259",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestService.swift",
+   "title": "RequestService uses irreversible process-global Registry.shared singleton with no unregister/reset API",
+   "status": "already-ok",
+   "note": "Registering only gives a host a name and overwrites by key: CatalogueMirror.swift:171 re-registers the same hosts, and a removed mirror is no longer requested, so its entry is never read. Tests register their own hosts. An unregister would have no production caller."
+  },
+  {
+   "id": "NR-P1-307",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "Form encoding leaves `;` unencoded, getText swallows non-UTF-8, and error bodies are unbounded",
+   "status": "fixed",
+   "note": "';' is percent-encoded in forms; getText decodes lossily instead of answering \"\" (throwing would have lost a whole job log for one byte); error bodies keep 2048 bytes.",
+   "tests": [
+    "NetworkLayerTests.testAFormValuesSemicolonIsEncoded",
+    "NetworkLayerTests.testTextWithAStrayByteIsNotEmpty",
+    "NetworkLayerTests.testAnErrorKeepsOnlyTheStartOfItsBody"
+   ]
+  },
+  {
+   "id": "NR-P1-308",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RegistryClient.swift",
+   "title": "accessURL(for:in:) stops at first matching capability even when its accessURLs is empty",
+   "status": "fixed",
+   "note": "First non-empty accessURL among all capabilities of the standard ID.",
+   "tests": [
+    "NetworkLayerTests.testAnEmptyCapabilityDoesNotHideTheNextOfItsName"
+   ]
+  },
+  {
+   "id": "NR-P1-309",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestLedger.swift",
+   "title": "Wall-clock duration can go negative and stats(within:) computes upper-middle instead of true median",
+   "status": "fixed",
+   "note": "Elapsed seconds never negative; true median for an even count.",
+   "tests": [
+    "RequestLedgerTests.testTheMedianOfAnEvenNumberIsBetweenTheTwo"
+   ]
+  },
+  {
+   "id": "NR-P1-310",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RequestOutcome.swift",
+   "title": "RequestOutcome.offline.meaning hardcodes \"this Mac\" in shared macOS/iOS VerbinalKit",
+   "status": "fixed",
+   "note": "'this device' outside macOS."
+  },
+  {
+   "id": "NR-P1-311",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/PlotAxis.swift",
+   "title": "signalToNoise computes adjacent deltas across NaN gaps and robust() sorts identical arrays twice",
+   "status": "fixed",
+   "note": "Scatter only between adjacent finite points; the fallback sorts its values once.",
+   "tests": [
+    "PlotSignalRangeTests.testTheRealOrdersOfBetelgeuseKeepToWhereItHasSignal"
+   ]
+  },
+  {
+   "id": "NR-P1-312",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCatalog.swift",
+   "title": "AnalysisCatalog misses whitespace/output-title checks, spectrum-only caution guards, and duplicate bandLeftSelected",
+   "status": "fixed",
+   "note": "Blank titles/help/output titles, any caution on non-spectrum data and a listed bandLeftSelected on an optional band are reported.",
+   "tests": [
+    "AnalysisCatalogCheckTests.testWhatADescriptorNamesIsThere"
+   ]
+  },
+  {
+   "id": "NR-P1-348",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkClient.swift",
+   "title": "TransferProgressTaskDelegate mutates progressObservation without synchronization under @unchecked Sendable",
+   "status": "fixed",
+   "note": "The observation is lock-held and invalidated on completion."
+  },
+  {
+   "id": "NR-P1-349",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RetryPolicy.swift",
+   "title": "RetryPolicy.decide attributes retry decisions to the wrong service under concurrent RequestTrace sharing",
+   "status": "fixed",
+   "note": "Each attempt has its own child trace; the decision names its failed request. The parent trace still gets every record.",
+   "tests": [
+    "RequestLedgerTests.testARetryNamesTheServiceItsOwnRequestFailedAt"
+   ]
+  },
+  {
+   "id": "NR-P1-384",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/NetworkError.swift",
+   "title": "NetworkError.errorDescription copies full body to Data for every HTTP error before checking status == 400",
+   "status": "fixed",
+   "note": "String overload of isAnonymousRefusal; errorDescription copies no body."
+  },
+  {
+   "id": "NR-P1-385",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/RetryPolicy.swift",
+   "title": "Deterministic retry backoff lacks jitter, risking thundering-herd retries during 503 storms",
+   "status": "fixed",
+   "note": "Each pause is 75–100 % of the backoff delay (nextDelay stays deterministic); the decision log says the pause slept."
+  },
+  {
+   "id": "NR-P1-386",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Networking/VOSIAvailability.swift",
+   "title": "VOSIAvailability compiles two NSRegularExpression instances on every parse call",
+   "status": "fixed",
+   "note": "The regexes are gone (XMLTreeElement).",
+   "tests": [
+    "NetworkLayerTests.testAvailabilityIsReadAsXML"
+   ]
+  },
+  {
+   "id": "NR-P1-387",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/SeriesEnvelope.swift",
+   "title": "SeriesEnvelope.init doubles peak memory with two throwaway full-length arrays",
+   "status": "fixed",
+   "note": "Level 0 is built straight from y.",
+   "tests": [
+    "PlotTests.testColumnsAgreeWithAPlainScan"
+   ]
+  },
+  {
+   "id": "NR-P1-446",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Plot/SeriesEnvelope.swift",
+   "title": "Redundant private nextUp(_:) wrapper used inconsistently with Double.nextUp",
+   "status": "fixed",
+   "note": "Helper removed."
+  }
+ ]
+}

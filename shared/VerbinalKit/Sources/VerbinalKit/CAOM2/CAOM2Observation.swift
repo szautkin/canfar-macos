@@ -358,13 +358,13 @@ extension CAOM2Observation {
         // it as a fast path and validate shape.
         if trimmed.lowercased().hasPrefix("caom:") {
             let body = String(trimmed.dropFirst("caom:".count))
-            let parts = body.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
-            guard parts.count == 2,
+            // A trailing /productID (the plane-level form) is left out, the
+            // same way the ivo:// branch does.
+            let parts = body.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count >= 2,
                   !parts[0].isEmpty,
                   !parts[1].isEmpty else { return nil }
-            // Strip a trailing /productID if the caller pasted the
-            // plane-level form, the same way the ivo:// branch does.
-            let observationID = parts[1].split(separator: "/", maxSplits: 1).first.map(String.init) ?? parts[1]
+            let observationID = parts[1]
             return "caom:\(parts[0])/\(observationID)"
         }
 
@@ -388,7 +388,7 @@ extension CAOM2Observation {
         // chaining doesn't 400 on the publisher form the search tool itself
         // returns.
         if let queryPart = url.query, !queryPart.isEmpty {
-            let observationID = queryPart.split(separator: "/", maxSplits: 1).first.map(String.init) ?? queryPart
+            guard let observationID = observationID(ofPlane: queryPart) else { return nil }
             return "caom:\(collection)/\(observationID)"
         }
         // Slash form: `ivo://cadc.nrc.ca/COLLECTION/observationID`.
@@ -405,8 +405,18 @@ extension CAOM2Observation {
         guard let q = trimmed.firstIndex(of: "?") else { return nil }
         let collection = String(trimmed[..<q])
         let rest = String(trimmed[trimmed.index(after: q)...])
-        let observationID = rest.split(separator: "/", maxSplits: 1).first.map(String.init) ?? rest
-        guard !collection.isEmpty, !observationID.isEmpty else { return nil }
+        // A collection is one word: anything else before the `?` is a web
+        // address or other text, not a publisher.
+        guard !collection.isEmpty,
+              !collection.contains(where: { $0 == "/" || $0 == ":" || $0.isWhitespace }),
+              let observationID = observationID(ofPlane: rest) else { return nil }
         return "caom:\(collection)/\(observationID)"
+    }
+
+    /// `observationID` or `observationID/productID`: the observation's part,
+    /// nil when it is empty (a product must not stand in for it).
+    private static func observationID(ofPlane text: String) -> String? {
+        let observation = text.prefix { $0 != "/" }
+        return observation.isEmpty ? nil : String(observation)
     }
 }

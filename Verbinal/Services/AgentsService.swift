@@ -249,7 +249,7 @@ final class AgentsService {
     ) {
         self.defaults = defaults
         self.identity = identity
-        self.auditSink = CapturingAuditSink()
+        self.auditSink = CapturingAuditSink(capacity: 1000)
         // Build the event log first so the proposal store can fan-out
         // arrivals/applications/rejections/withdrawals to it.
         let log = EventLog()
@@ -413,8 +413,8 @@ final class AgentsService {
         // activity feed entry carries the kind/summary/origin that the
         // tombstoned proposal would otherwise drop.
         let snapshot = await proposals.list(origin: nil).first(where: { $0.id == id })
-        _ = await proposals.markRejected(id)
-        if let snapshot {
+        // False while it is being applied: then nothing was rejected.
+        if await proposals.markRejected(id), let snapshot {
             activityStore.append(.rejected(proposal: snapshot))
         }
         await refreshPending()

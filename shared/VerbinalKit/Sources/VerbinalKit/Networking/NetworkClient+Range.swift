@@ -31,13 +31,17 @@ extension NetworkClient {
     /// phone's memory. Past the end (416), no bytes.
     public func getRange(_ urlString: String, offset: Int, length: Int,
                          timeout: TimeInterval = RequestTimeout.standard) async throws -> RangeRead {
-        precondition(offset >= 0 && length > 0, "a range starts at 0 or later and asks for at least a byte")
         var request = try makeRequest(urlString, method: "GET", timeout: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         return try await retryUnauthorized(original: request) { request in
             do {
                 return try await self.session.rangeRead(request, offset: offset, length: length, in: self.ledger)
             } catch {
+                // A service that is not there, as `execute` tells it.
+                if Self.isServiceTrouble(error) { self.reportTrouble(at: request.url) }
+                if case NetworkError.httpError(let status, _) = error, Self.isServiceTrouble(status: status) {
+                    self.reportTrouble(at: request.url)
+                }
                 throw self.mapTransferCancellation(error)
             }
         }
@@ -54,7 +58,8 @@ extension URLSession {
                           in ledger: RequestLedger = .shared) async throws -> RangeRead {
         precondition(offset >= 0 && length > 0, "a range starts at 0 or later and asks for at least a byte")
         var request = request
-        request.setValue("bytes=\(offset)-\(offset + length - 1)", forHTTPHeaderField: "Range")
+        let (last, overflow) = offset.addingReportingOverflow(length - 1)
+        request.setValue("bytes=\(offset)-\(overflow ? Int.max : last)", forHTTPHeaderField: "Range")
         let (bytes, response) = try await recordedBytes(for: request, in: ledger)
         guard let http = response as? HTTPURLResponse else { throw NetworkError.invalidResponse }
         defer { bytes.task.cancel() }
@@ -63,7 +68,7 @@ extension URLSession {
             return RangeRead(data: try await Self.read(bytes, upTo: length),
                              totalBytes: Self.contentRangeTotal(http), honoredRange: true)
         case 200:
-            let total = http.expectedContentLength > 0 ? Int(http.expectedContentLength) : nil
+            let total = http.expectedContentLength >= 0 ? Int(http.expectedContentLength) : nil
             let data = offset == 0 ? try await Self.read(bytes, upTo: length) : Data()
             return RangeRead(data: data, totalBytes: total, honoredRange: false)
         case 416:
@@ -71,7 +76,8 @@ extension URLSession {
         case 401:
             throw NetworkError.unauthorized
         default:
-            let body = String(data: try await Self.read(bytes, upTo: 500), encoding: .utf8) ?? ""
+            // A character cut at the limit is one replacement, not an empty body.
+            let body = String(decoding: try await Self.read(bytes, upTo: 500), as: UTF8.self)
             throw NetworkError.httpError(http.statusCode, body)
         }
     }
@@ -80,17 +86,22 @@ extension URLSession {
     private static func read(_ bytes: URLSession.AsyncBytes, upTo limit: Int) async throws -> Data {
         var data = Data()
         data.reserveCapacity(min(limit, 1 << 20))
+        // Stops at the byte after the limit, so a body that ends there is
+        // read to its end and its connection is left whole.
         for try await byte in bytes {
-            data.append(byte)
             if data.count >= limit { break }
+            data.append(byte)
         }
         return data
     }
 
-    /// `Content-Range: bytes 0-99/1000` → 1000; nil for `*` or none.
+    /// `Content-Range: bytes 0-99/1000` → 1000; nil for `*`, another unit or none.
     static func contentRangeTotal(_ response: HTTPURLResponse) -> Int? {
         guard let header = response.value(forHTTPHeaderField: "Content-Range"),
-              let slash = header.lastIndex(of: "/") else { return nil }
-        return Int(header[header.index(after: slash)...].trimmingCharacters(in: .whitespaces))
+              header.lowercased().hasPrefix("bytes"),
+              let slash = header.lastIndex(of: "/"),
+              let total = Int(header[header.index(after: slash)...].trimmingCharacters(in: .whitespaces)),
+              total >= 0 else { return nil }
+        return total
     }
 }

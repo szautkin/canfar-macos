@@ -132,25 +132,14 @@ public enum EventsWire {
 
     /// The stream's answer, its last frame.
     public static func complete(_ id: JSONRPCID) -> Data {
-        frame(["jsonrpc": .string("2.0"), "id": value(id),
-               "result": .object(["resultType": .string("complete"),
-                                  "_meta": .object([ListSubscriptions.idKey: value(id)])])])
+        JSONValue.object(["jsonrpc": .string("2.0"), "id": id.jsonValue,
+                          "result": .object(["resultType": .string("complete"),
+                                             "_meta": .object([ListSubscriptions.idKey: id.jsonValue])])]).frameBytes
     }
 
     private static func notice(_ method: String, _ id: JSONRPCID, _ params: [String: JSONValue]) -> Data {
-        frame(["jsonrpc": .string("2.0"), "method": .string(method),
-               "params": .object(params.merging(["_meta": .object([ListSubscriptions.idKey: value(id)])]) { $1 })])
-    }
-
-    private static func value(_ id: JSONRPCID) -> JSONValue {
-        switch id {
-        case .int(let number): return .int(number)
-        case .string(let text): return .string(text)
-        case .null: return .null
-        }
-    }
-
-    private static func frame(_ object: [String: JSONValue]) -> Data {
-        (try? JSONEncoder().encode(JSONValue.object(object))) ?? Data()
+        JSONValue.object(["jsonrpc": .string("2.0"), "method": .string(method),
+                          "params": .object(params.merging(["_meta": .object([ListSubscriptions.idKey: id.jsonValue])]) { $1 })])
+            .frameBytes
     }
 }
