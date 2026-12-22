@@ -17,6 +17,7 @@ and changes neither. It fails when
 
 Run from anywhere: python3 scripts/manual-coverage.py
 """
+import functools
 import json
 import os
 import re
@@ -44,19 +45,34 @@ def read(*parts):
 # --- The app's inventory, from its sources -----------------------------------
 
 def enum_cases(source, enum_name):
-    block = re.search(r'enum ' + enum_name + r'\b[^{]*\{(.*?)\n\}', source, re.S)
+    """The names of every `case` of the enum, from the lines of its own body."""
+    start = re.search(r'\benum ' + enum_name + r'\b[^{]*\{', source)
+    if not start:
+        sys.exit(f'manual-coverage: no `enum {enum_name}` in the source: it moved')
+    # Comments and strings blanked, so their braces and commas do not count.
+    body = re.sub(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*', ' ', source[start.end():], flags=re.S)
+    depth, declarations, current = 0, [], ''
+    for line in body.splitlines():
+        if depth == 0 and (current or re.match(r'\s*(indirect\s+)?case\s', line)):
+            current += ' ' + line.strip()
+            if not current.endswith(',') and current.count('(') == current.count(')'):
+                declarations.append(current)
+                current = ''
+        depth += line.count('{') - line.count('}')
+        if depth < 0:
+            break
     cases = []
-    for line in block.group(1).splitlines():
-        m = re.match(r'\s*case ([a-zA-Z, ]+)$', line)
-        if m:
-            cases += [c.strip() for c in m.group(1).split(',')]
+    for declaration in declarations:
+        names = re.sub(r'^\s*(indirect\s+)?case\s+', '', declaration)
+        while '(' in names:     # associated values have commas of their own
+            names, replaced = re.subn(r'\([^()]*\)', '', names)
+            if not replaced:
+                break
+        found = (re.match(r'\s*`?(\w+)', one) for one in names.split(','))
+        cases += [name.group(1) for name in found if name]
+    if not cases:
+        sys.exit(f'manual-coverage: no case found in `enum {enum_name}`')
     return cases
-
-
-def active_sheets():
-    source = read('Verbinal', 'ViewModels', 'AppState.swift')
-    m = re.search(r'enum ActiveSheet\b.*?\n\s*case ([a-zA-Z, ]+)\n', source, re.S)
-    return [c.strip() for c in m.group(1).split(',')]
 
 
 def menu_items():
@@ -83,11 +99,14 @@ def shortcuts():
             path = os.path.join(folder, name)
             with open(path, encoding='utf-8') as f:
                 text = f.read()
-            for m in re.finditer(r'\.keyboardShortcut\(([^)]*)\)', text):
+            for m in re.finditer(r'\.keyboardShortcut\(((?:[^()]|\([^()]*\))*)\)', text):
                 args = m.group(1)
                 if 'defaultAction' in args or 'cancelAction' in args:
                     continue
-                key = re.match(r'\s*(?:"([^"]+)"|\.(\w+))', args)
+                key = re.match(r'\s*(?:KeyEquivalent\()?\s*(?:"([^"]+)"|\.(\w+))', args)
+                if not key:
+                    problem(f'{os.path.relpath(path, ROOT)}: cannot read the key of .keyboardShortcut({args})')
+                    continue
                 key = key.group(1).upper() if key.group(1) else KEYS.get(key.group(2), key.group(2))
                 mods = re.search(r'modifiers:\s*(\[[^\]]*\]|\.\w+)', args)
                 mods = mods.group(1) if mods else '.command'
@@ -107,7 +126,11 @@ def catalogue():
     words = {}
     for key, entry in strings.items():
         units = {lang: entry.get('localizations', {}).get(lang, {}).get('stringUnit') for lang in LANGS}
-        words[key] = tuple(units[lang]['value'] if units[lang] else key for lang in LANGS)
+        # English is the key itself when it has no unit; French is then missing,
+        # unless the string is one that is not translated at all.
+        untranslated = None if entry.get('shouldTranslate', True) else key
+        words[key] = (units['en']['value'] if units['en'] else key,
+                      units['fr']['value'] if units['fr'] else untranslated)
     return words
 
 
@@ -126,12 +149,14 @@ def code_strings():
 
 def slug(heading):
     """GitHub's anchor for a heading."""
-    text = re.sub(r'[*_`]', '', heading.strip().lower())
-    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
-    text = ''.join(c for c in text if c in ' -' or unicodedata.category(c)[0] in 'LN')
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', heading.strip().lower())
+    # Emphasis marks go; an underscore inside a name stays.
+    text = re.sub(r'(?<!\w)_+(?=\w)|(?<=\w)_+(?!\w)', '', text)
+    text = ''.join(c for c in text if c in ' -_' or unicodedata.category(c)[0] in 'LN')
     return text.replace(' ', '-')
 
 
+@functools.lru_cache(maxsize=None)
 def chapter(lang, name):
     path = os.path.join(MANUAL, lang, name)
     if not os.path.exists(path):
@@ -140,15 +165,23 @@ def chapter(lang, name):
         return f.read()
 
 
-def without_code(text):
+def without_fences(text):
     return re.sub(r'```.*?```', '', text, flags=re.S)
 
 
+def without_code(text):
+    """No fenced blocks and no code spans: what is in them is not Markdown."""
+    return re.sub(r'(`+)(?:(?!\n\s*\n).)+?\1', '', without_fences(text), flags=re.S)
+
+
 def headings(text):
-    return re.findall(r'^(#{1,6}) (.+?)\s*$', without_code(text), re.M)
+    return re.findall(r'^(#{1,6}) (.+?)\s*$', without_fences(text), re.M)
 
 
-def anchors(text):
+@functools.lru_cache(maxsize=None)
+def anchors(path):
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
     seen, out = {}, set()
     for _, h in headings(text):
         s = slug(h)
@@ -168,7 +201,10 @@ def coverage_rows():
             section = m.group(1).strip()
             rows[section] = []
             continue
-        cells = [c.strip() for c in line.strip().strip('|').split('|')] if line.startswith('|') else []
+        cells = []
+        if line.startswith('|'):
+            inner = re.sub(r'^\||(?<!\\)\|$', '', line.strip())
+            cells = [c.strip().replace('\\|', '|') for c in re.split(r'(?<!\\)\|', inner)]
         if len(cells) == 4 and section and not set(cells[0]) <= set('-: ') and cells[0] != 'Item':
             item, label, chap, head = (c.strip('`') for c in cells)
             rows[section].append((item, label, chap, head))
@@ -178,7 +214,11 @@ def coverage_rows():
 def check_rows(section, wanted, rows, words, need_label=True, every=True):
     """`every`: each of `wanted` must have a row. A row's item must be one of
     `wanted` either way."""
-    by_item = {r[0]: r for r in rows.get(section, [])}
+    by_item = {}
+    for row in rows.get(section, []):
+        if row[0] in by_item:
+            problem(f'COVERAGE.md ▸ {section}: `{row[0]}` has more than one row')
+        by_item[row[0]] = row
     for item in wanted if every else ():
         if item not in by_item:
             problem(f'COVERAGE.md ▸ {section}: no row for `{item}`')
@@ -199,20 +239,23 @@ def check_rows(section, wanted, rows, words, need_label=True, every=True):
             continue
         for lang, said in zip(LANGS, words[label]):
             text = chapter(lang, chap) or ''
-            if said not in text:
+            if said is None:
+                problem(f'"{label}" has no French in Localizable.xcstrings ({section} ▸ {item})')
+            elif said not in text:
                 problem(f'{lang}/{chap} does not name "{said}" ({section} ▸ {item})')
 
 
 def check_shortcuts():
+    found = sorted(shortcuts().items())
     for lang in LANGS:
         text = chapter(lang, SHORTCUTS_CHAPTER) or ''
-        for combo, where in sorted(shortcuts().items()):
+        for combo, where in found:
             if combo not in text:
                 problem(f'{lang}/{SHORTCUTS_CHAPTER} has no {combo} (used in {where})')
 
 
 def shape(text):
-    body = without_code(text)
+    body = without_fences(text)
     return ([len(level) for level, _ in headings(text)],
             len(re.findall(r'^\s*\d+\. ', body, re.M)),
             [os.path.basename(p) for p in re.findall(r'!\[[^\]]*\]\(([^)\s]+)', body)])
@@ -241,7 +284,7 @@ def check_links():
                 text = without_code(f.read())
             for m in re.finditer(r'(!?)\[[^\]]*\]\(([^)\s]+)\)', text):
                 picture, target = m.group(1), m.group(2)
-                if re.match(r'[a-z]+:', target):
+                if re.match(r'[a-zA-Z][a-zA-Z0-9+.-]*:', target):
                     continue
                 file_part, _, anchor = target.partition('#')
                 where = os.path.normpath(os.path.join(folder, file_part)) if file_part else path
@@ -251,10 +294,8 @@ def check_links():
                     continue
                 if picture and os.path.getsize(where) > PICTURE_LIMIT:
                     problem(f'{rel}: picture {target} is over {PICTURE_LIMIT // 1024} KB')
-                if anchor and where.endswith('.md'):
-                    with open(where, encoding='utf-8') as f:
-                        if anchor not in anchors(f.read()):
-                            problem(f'{rel}: no heading for #{anchor} in {os.path.relpath(where, ROOT)}')
+                if anchor and where.endswith('.md') and anchor not in anchors(where):
+                    problem(f'{rel}: no heading for #{anchor} in {os.path.relpath(where, ROOT)}')
 
 
 def main():
@@ -263,7 +304,8 @@ def main():
     app_modes = read('Verbinal', 'Models', 'AppMode.swift')
     settings = read('Verbinal', 'Settings', 'Shared', 'SettingsSection.swift')
     check_rows('Screens', enum_cases(app_modes, 'AppMode'), rows, words)
-    check_rows('Sheets', active_sheets(), rows, words)
+    app_state = read('Verbinal', 'ViewModels', 'AppState.swift')
+    check_rows('Sheets', enum_cases(app_state, 'ActiveSheet'), rows, words)
     check_rows('Settings', enum_cases(settings, 'SettingsSection'), rows, words)
     check_rows('Menus', menu_items(), rows, words)
     check_rows('Interaction areas', parity_areas(), rows, words, need_label=False)

@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
-# Build the bundled Python distribution that ships inside Verbinal.app.
+# Build the bundled Python distribution that ships inside VerbinalPi.app.
 #
 # Stages:
-#   1. Download python-build-standalone (CPython 3.12, arm64-apple-darwin, install_only).
-#   2. Extract to build cache under $CACHE_DIR (idempotent — skipped when cache hit).
-#   3. `pip install` the scientific baseline (numpy, astropy, matplotlib) into the extracted prefix.
-#   4. Strip extraneous files (tests, __pycache__, pip docs) to keep size down.
-#   5. Codesign every embedded Mach-O binary with the runtime's hardened settings.
-#   6. Copy the final tree to $OUTPUT_DIR (expected to be an Xcode-supplied per-build path).
+#   1. Download python-build-standalone (CPython 3.12, arm64-apple-darwin, install_only)
+#      and check its sha256.
+#   2. Build the base: extract, then `pip install` the scientific baseline (numpy, astropy,
+#      matplotlib). Cached, and never changed once built.
+#   3. Copy the base to $OUTPUT_DIR (the app's Resources, when Xcode runs this).
+#   4. Strip from the copy what the app does not need, and the package installers.
+#   5. Codesign every Mach-O in the copy.
 #
 # Inputs  (env):
 #   PYTHON_VERSION         — CPython version, e.g. 3.12.7. Default pulled from PBS_INDEX_TAG below.
 #   PBS_INDEX_TAG          — python-build-standalone release tag. Update both together.
 #   ARCH                   — arm64 (default) | x86_64 | universal2 (universal2 requires two downloads).
-#   CACHE_DIR              — where the downloaded + extracted distribution is cached. Default: .python-bundle-cache
-#   OUTPUT_DIR             — destination prefix. Default: $CACHE_DIR/python (so a local run works without Xcode).
+#   CACHE_DIR              — where the download and the base are cached. Default: .python-bundle-cache
+#   OUTPUT_DIR             — destination prefix, replaced. Default: $CACHE_DIR/python.
 #   SIGN_IDENTITY          — code-signing identity. Default: "-" (ad-hoc). Xcode provides the real identity.
-#   EXPECTED_SHA256        — optional hash of the source tarball; when set the script aborts on mismatch.
+#   ENTITLEMENTS           — entitlements plist for the executables in bin/ (the sandboxed interpreter).
+#   EXPECTED_SHA256        — hash of the source tarball. Pinned below for the default; required otherwise.
 #   SKIP_PACKAGES=1        — skip pip install step (for fast iteration).
 #   SKIP_SIGNING=1         — skip codesign (only useful for local experiments; breaks sandboxed launch).
 #   KEEP_PIP=1             — keep pip / setuptools / wheel in the final bundle. Default is to
@@ -27,8 +29,8 @@
 #   $OUTPUT_DIR/bin/python3   — the relocatable interpreter.
 #   $OUTPUT_DIR/lib/python3.12 — stdlib + site-packages with the bundled scientific stack.
 #
-# This script is intentionally idempotent: re-running with the same PYTHON_VERSION and package
-# list reuses the cache and only re-runs steps whose inputs changed. Delete $CACHE_DIR to force.
+# Idempotent: the base is keyed by version, tag, arch and package list, so changing any of
+# them builds a new one. Delete $CACHE_DIR to force.
 
 set -euo pipefail
 
@@ -46,6 +48,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE_DIR="${CACHE_DIR:-$REPO_ROOT/.python-bundle-cache}"
 OUTPUT_DIR="${OUTPUT_DIR:-$CACHE_DIR/python}"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+PY_MM="${PYTHON_VERSION%.*}"                          # e.g. 3.12
 
 case "$ARCH" in
     arm64)       PBS_TRIPLE="aarch64-apple-darwin" ;;
@@ -54,78 +57,107 @@ case "$ARCH" in
     *)           echo "ERROR: unsupported ARCH=$ARCH" >&2; exit 2 ;;
 esac
 
+# The tarballs this script has been built with. Add a line when changing the default.
+case "${PYTHON_VERSION}+${PBS_INDEX_TAG}-${ARCH}" in
+    3.12.7+20241016-arm64) PINNED_SHA256="95dd397e3aef4cc1846867cf20be704bdd74edd16ea8032caf01e48f0c53d65d" ;;
+    *)                     PINNED_SHA256="" ;;
+esac
+EXPECTED_SHA256="${EXPECTED_SHA256:-$PINNED_SHA256}"
+
+# Exact versions, dependencies included, so every build bundles the same code.
+REQUIRED_PACKAGES=(
+    "numpy==2.1.3"
+    "astropy==6.1.7"
+    "astropy-iers-data==0.2026.4.13.0.58.2"
+    "pyerfa==2.0.1.5"
+    "PyYAML==6.0.3"
+    "packaging==26.1"
+    "matplotlib==3.9.4"
+    "contourpy==1.3.3"
+    "cycler==0.12.1"
+    "fonttools==4.62.1"
+    "kiwisolver==1.5.0"
+    "pillow==12.2.0"
+    "pyparsing==3.3.2"
+    "python-dateutil==2.9.0.post0"
+    "six==1.17.0"
+)
+if [[ "${SKIP_PACKAGES:-0}" == "1" ]]; then
+    PACKAGES_KEY="nopackages"
+else
+    PACKAGES_KEY="$(printf '%s\n' "${REQUIRED_PACKAGES[@]}" | shasum -a 256 | cut -c1-12)"
+fi
+
 TARBALL_NAME="cpython-${PYTHON_VERSION}+${PBS_INDEX_TAG}-${PBS_TRIPLE}-install_only_stripped.tar.gz"
 DOWNLOAD_URL="https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_INDEX_TAG}/${TARBALL_NAME}"
 TARBALL_PATH="$CACHE_DIR/$TARBALL_NAME"
-EXTRACT_DIR="$CACHE_DIR/extracted-${PYTHON_VERSION}-${PBS_INDEX_TAG}-${ARCH}"
+BASE_DIR="$CACHE_DIR/base-${PYTHON_VERSION}-${PBS_INDEX_TAG}-${ARCH}-${PACKAGES_KEY}"
 
 mkdir -p "$CACHE_DIR"
 
 log() { printf '[bundle-python] %s\n' "$*"; }
 
-# ------------------------------------------------------------------
-# 1. Download (skip if cached).
-# ------------------------------------------------------------------
-if [[ ! -f "$TARBALL_PATH" ]]; then
-    log "downloading $TARBALL_NAME"
-    curl -fSL --retry 3 --retry-delay 2 -o "$TARBALL_PATH.part" "$DOWNLOAD_URL"
-    mv "$TARBALL_PATH.part" "$TARBALL_PATH"
-else
-    log "tarball cached at $TARBALL_PATH"
-fi
-
-if [[ -n "${EXPECTED_SHA256:-}" ]]; then
-    log "verifying sha256"
-    actual="$(shasum -a 256 "$TARBALL_PATH" | awk '{print $1}')"
+verify_sha256() {
+    local actual
+    actual="$(shasum -a 256 "$1" | awk '{print $1}')"
     if [[ "$actual" != "$EXPECTED_SHA256" ]]; then
         echo "ERROR: sha256 mismatch for $TARBALL_NAME" >&2
         echo "  expected: $EXPECTED_SHA256" >&2
         echo "  actual:   $actual" >&2
+        rm -f "$1"
         exit 3
     fi
-fi
+}
 
 # ------------------------------------------------------------------
-# 2. Extract.
+# 1. Download (skip if cached). Nothing unverified keeps the tarball's name.
 # ------------------------------------------------------------------
-if [[ ! -d "$EXTRACT_DIR/python" ]]; then
-    log "extracting to $EXTRACT_DIR"
-    rm -rf "$EXTRACT_DIR"
-    mkdir -p "$EXTRACT_DIR"
-    tar -xzf "$TARBALL_PATH" -C "$EXTRACT_DIR"
+if [[ -z "$EXPECTED_SHA256" ]]; then
+    echo "ERROR: no pinned sha256 for $TARBALL_NAME — set EXPECTED_SHA256" >&2
+    exit 3
+fi
+if [[ ! -f "$TARBALL_PATH" ]]; then
+    log "downloading $TARBALL_NAME"
+    curl -fSL --retry 3 --retry-delay 2 -o "$TARBALL_PATH.part" "$DOWNLOAD_URL"
+    verify_sha256 "$TARBALL_PATH.part"
+    mv "$TARBALL_PATH.part" "$TARBALL_PATH"
 else
-    log "extracted dir cached at $EXTRACT_DIR"
-fi
-
-PY_PREFIX="$EXTRACT_DIR/python"
-PY_BIN="$PY_PREFIX/bin/python3"
-
-if [[ ! -x "$PY_BIN" ]]; then
-    echo "ERROR: $PY_BIN not executable after extraction" >&2
-    exit 4
+    log "tarball cached at $TARBALL_PATH"
+    verify_sha256 "$TARBALL_PATH"
 fi
 
 # ------------------------------------------------------------------
-# 3. Install scientific baseline.
+# 2. Build the base aside, and give it its name only when it is complete.
 # ------------------------------------------------------------------
-PACKAGES_STAMP="$EXTRACT_DIR/.packages-installed"
-REQUIRED_PACKAGES=(
-    "numpy==2.1.*"
-    "astropy==6.1.*"
-    "matplotlib==3.9.*"
-)
-
-if [[ "${SKIP_PACKAGES:-0}" == "1" ]]; then
-    log "SKIP_PACKAGES=1 — leaving site-packages untouched"
-elif [[ -f "$PACKAGES_STAMP" ]] && \
-     diff -q "$PACKAGES_STAMP" <(printf '%s\n' "${REQUIRED_PACKAGES[@]}") >/dev/null 2>&1; then
-    log "packages already installed, skipping"
+if [[ ! -d "$BASE_DIR" ]]; then
+    BUILDING="$(mktemp -d "$CACHE_DIR/building.XXXXXX")"
+    trap 'rm -rf "$BUILDING"' EXIT
+    log "extracting"
+    tar -xzf "$TARBALL_PATH" -C "$BUILDING"
+    PY_BIN="$BUILDING/python/bin/python3"
+    if [[ ! -x "$PY_BIN" ]]; then
+        echo "ERROR: $PY_BIN not executable after extraction" >&2
+        exit 4
+    fi
+    if [[ "${SKIP_PACKAGES:-0}" == "1" ]]; then
+        log "SKIP_PACKAGES=1 — leaving site-packages untouched"
+    else
+        log "installing: ${REQUIRED_PACKAGES[*]}"
+        "$PY_BIN" -m pip install --no-cache-dir --only-binary=:all: "${REQUIRED_PACKAGES[@]}"
+    fi
+    mv "$BUILDING" "$BASE_DIR"
+    trap - EXIT
 else
-    log "installing: ${REQUIRED_PACKAGES[*]}"
-    "$PY_BIN" -m pip install --no-cache-dir --upgrade pip >/dev/null
-    "$PY_BIN" -m pip install --no-cache-dir "${REQUIRED_PACKAGES[@]}"
-    printf '%s\n' "${REQUIRED_PACKAGES[@]}" > "$PACKAGES_STAMP"
+    log "base cached at $BASE_DIR"
 fi
+
+# ------------------------------------------------------------------
+# 3. Copy the base; everything below changes the copy only.
+# ------------------------------------------------------------------
+log "copying → $OUTPUT_DIR"
+rm -rf "$OUTPUT_DIR"
+mkdir -p "$(dirname "$OUTPUT_DIR")"
+cp -R "$BASE_DIR/python" "$OUTPUT_DIR"
 
 # ------------------------------------------------------------------
 # 4. Strip caches. DO NOT touch "tests"/"test" subdirs blindly — some third-party
@@ -133,13 +165,16 @@ fi
 # as a public submodule used by internal imports, so stripping them breaks
 # `import astropy`. Only strip pycache and stdlib `test/` (always unused at runtime).
 # ------------------------------------------------------------------
+LIB="$OUTPUT_DIR/lib/python${PY_MM}"
+if [[ ! -d "$LIB" ]]; then
+    echo "ERROR: no stdlib at $LIB" >&2
+    exit 5
+fi
 log "stripping caches"
-find "$PY_PREFIX" -type d -name "__pycache__"  -prune -exec rm -rf {} + 2>/dev/null || true
-find "$PY_PREFIX" -type f -name "*.pyc"        -delete                              2>/dev/null || true
+find "$OUTPUT_DIR" -type d -name "__pycache__" -prune -exec rm -rf {} +
+find "$OUTPUT_DIR" -type f -name "*.pyc" -delete
 # Remove only the stdlib's own self-test suite (safe; never imported at runtime).
-rm -rf "$PY_PREFIX/lib/python3.12/test" 2>/dev/null || true
-rm -rf "$PY_PREFIX/lib/python3.12/unittest/test" 2>/dev/null || true
-rm -rf "$PY_PREFIX/lib/python3.12/lib2to3/tests" 2>/dev/null || true
+rm -rf "$LIB/test" "$LIB/unittest/test" "$LIB/lib2to3/tests"
 
 # Strip package managers unless explicitly kept. App Store Review Guideline 2.5.2
 # forbids apps from downloading and executing code not reviewed by Apple, so the
@@ -148,54 +183,57 @@ if [[ "${KEEP_PIP:-0}" != "1" ]]; then
     log "stripping pip / setuptools / wheel (set KEEP_PIP=1 to retain — not MAS-safe)"
 
     # Binaries.
-    rm -f "$PY_PREFIX/bin/pip" "$PY_PREFIX/bin/pip3" "$PY_PREFIX/bin/pip3."* 2>/dev/null || true
-    rm -f "$PY_PREFIX/bin/wheel" "$PY_PREFIX/bin/wheel3" "$PY_PREFIX/bin/wheel3."* 2>/dev/null || true
+    rm -f "$OUTPUT_DIR/bin/pip" "$OUTPUT_DIR/bin/pip3" "$OUTPUT_DIR/bin/pip3."*
+    rm -f "$OUTPUT_DIR/bin/wheel" "$OUTPUT_DIR/bin/wheel3" "$OUTPUT_DIR/bin/wheel3."*
 
-    # Site-packages.
-    SITE_PACKAGES="$PY_PREFIX/lib/python3.12/site-packages"
-    for pkg in pip pip-*.dist-info _distutils_hack setuptools setuptools-*.dist-info \
-               pkg_resources wheel wheel-*.dist-info; do
-        rm -rf "$SITE_PACKAGES/"$pkg 2>/dev/null || true
+    # Site-packages. The patterns are matched there, not where the script was run from.
+    SITE_PACKAGES="$LIB/site-packages"
+    for pkg in "$SITE_PACKAGES"/{pip,_distutils_hack,setuptools,pkg_resources,wheel} \
+               "$SITE_PACKAGES"/{pip,setuptools,wheel}-*.dist-info; do
+        rm -rf "$pkg"
     done
 
     # distutils command stubs (stdlib is slim without these too, but numpy/matplotlib
     # don't need them at runtime — only at build time).
-    rm -rf "$PY_PREFIX/lib/python3.12/distutils" 2>/dev/null || true
-    rm -rf "$PY_PREFIX/lib/python3.12/ensurepip" 2>/dev/null || true
-
+    rm -rf "$LIB/distutils"
     # ensurepip's wheels (bundled copies of pip + setuptools inside stdlib).
-    rm -rf "$PY_PREFIX/lib/python3.12/site-packages/_distutils_hack" 2>/dev/null || true
+    rm -rf "$LIB/ensurepip"
+
+    if [[ -e "$SITE_PACKAGES/pip" || -e "$LIB/ensurepip" ]]; then
+        echo "ERROR: pip is still in the bundle" >&2
+        exit 5
+    fi
 fi
 
 # ------------------------------------------------------------------
 # 5. Codesign.
-# Every .dylib / .so / executable in the tree needs the app's identity,
-# hardened runtime, and entitlements (cs.allow-unsigned-executable-memory,
-# cs.disable-library-validation, inherit) so the subprocess can load
-# C-extension .so files that Apple didn't sign.
+# Every Mach-O needs the app's identity and the hardened runtime. The executables
+# also get ENTITLEMENTS (sandbox inherit and the cs.* exceptions CPython needs to
+# load extensions Apple didn't sign). A signing failure fails the build.
 # ------------------------------------------------------------------
 if [[ "${SKIP_SIGNING:-0}" == "1" ]]; then
     log "SKIP_SIGNING=1 — leaving binaries unsigned (sandbox launch WILL fail)"
 else
     log "codesigning (identity: $SIGN_IDENTITY)"
+    # A secure timestamp needs a real certificate and Apple's server: Release only.
+    TIMESTAMP="--timestamp=none"
+    if [[ "$SIGN_IDENTITY" != "-" && "${CONFIGURATION:-}" == "Release" ]]; then
+        TIMESTAMP="--timestamp"
+    fi
+    sign() {
+        codesign --force --options=runtime "$TIMESTAMP" --sign "$SIGN_IDENTITY" "$@"
+    }
+    is_mach_o() {
+        [[ "$(file -b "$1")" == Mach-O* ]]
+    }
     # Sign .so/.dylib first (leaves), then executables (roots).
     while IFS= read -r -d '' bin; do
-        codesign --force --options=runtime --timestamp=none --sign "$SIGN_IDENTITY" "$bin" 2>/dev/null || true
-    done < <(find "$PY_PREFIX" \( -name "*.so" -o -name "*.dylib" \) -type f -print0)
+        if is_mach_o "$bin"; then sign "$bin"; fi
+    done < <(find "$OUTPUT_DIR" \( -name "*.so" -o -name "*.dylib" \) -type f -print0)
 
     while IFS= read -r -d '' bin; do
-        codesign --force --options=runtime --timestamp=none --sign "$SIGN_IDENTITY" "$bin" 2>/dev/null || true
-    done < <(find "$PY_PREFIX/bin" -type f -perm +111 -print0)
-fi
-
-# ------------------------------------------------------------------
-# 6. Copy to OUTPUT_DIR.
-# ------------------------------------------------------------------
-if [[ "$OUTPUT_DIR" != "$PY_PREFIX" ]]; then
-    log "copying → $OUTPUT_DIR"
-    rm -rf "$OUTPUT_DIR"
-    mkdir -p "$(dirname "$OUTPUT_DIR")"
-    cp -R "$PY_PREFIX" "$OUTPUT_DIR"
+        if is_mach_o "$bin"; then sign ${ENTITLEMENTS:+--entitlements "$ENTITLEMENTS"} "$bin"; fi
+    done < <(find "$OUTPUT_DIR/bin" -type f -perm +111 -print0)
 fi
 
 # ------------------------------------------------------------------

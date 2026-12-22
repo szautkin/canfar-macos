@@ -9,35 +9,25 @@ Consumed by:
                               -exportOptionsPlist scripts/mas-export-options.plist
 
 Notes:
-  - method=app-store produces a signed .pkg ready for `xcrun altool --upload-app`
-    (or the newer `xcrun notarytool` equivalent for MAS).
+  - method=app-store-connect produces a signed .pkg ready for `xcrun altool --upload-app`.
   - teamID matches DEVELOPMENT_TEAM in project.yml.
-  - signingStyle=manual requires the MAS provisioning profile (see project.yml
-    Release config PROVISIONING_PROFILE_SPECIFIER).
-  - Do NOT enable uploadBitcode (removed from MAS) or uploadSymbols (DWARF is
-    embedded already via DEBUG_INFORMATION_FORMAT=dwarf-with-dsym).
+  - signingStyle=automatic, as project.yml's Release config: Xcode makes the
+    distribution profile, so mas-submit.sh passes -allowProvisioningUpdates.
+  - uploadSymbols=true sends the archive's .dSYM files, without which crash
+    reports are not symbolicated.
 -->
 <plist version="1.0">
 <dict>
     <key>method</key>
-    <string>app-store</string>
+    <string>app-store-connect</string>
     <key>teamID</key>
     <string>A4ABW5VD88</string>
     <key>destination</key>
     <string>export</string>
     <key>signingStyle</key>
-    <string>manual</string>
-    <key>signingCertificate</key>
-    <string>3rd Party Mac Developer Application</string>
-    <key>installerSigningCertificate</key>
-    <string>3rd Party Mac Developer Installer</string>
-    <key>provisioningProfiles</key>
-    <dict>
-        <key>com.codebg.Verbinal</key>
-        <string>Verbinal MAS</string>
-    </dict>
+    <string>automatic</string>
     <key>uploadSymbols</key>
-    <false/>
+    <true/>
     <key>stripSwiftSymbols</key>
     <true/>
 </dict>

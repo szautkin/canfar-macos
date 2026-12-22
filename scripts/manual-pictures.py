@@ -58,24 +58,43 @@ class Spawned:
         self.proc = subprocess.Popen([os.path.join(app, 'Contents', 'MacOS', 'Verbinal'), 'mcp'],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
         self.answers, self.lock, self.next = {}, threading.Condition(), 0
+        self.writing, self.gone = threading.Lock(), None
         threading.Thread(target=self._read, daemon=True).start()
         self._request('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
                                      'clientInfo': {'name': 'manual-pictures', 'version': '1.0'}})
         self._send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
 
+    def close(self):
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            self.proc.kill()
+            self.proc.wait()
+
     def _send(self, message):
-        self.proc.stdin.write((json.dumps(message) + '\n').encode())
-        self.proc.stdin.flush()
+        data = (json.dumps(message) + '\n').encode()
+        with self.writing:
+            while data:                      # an unbuffered pipe may take part of it
+                data = data[self.proc.stdin.write(data):]
 
     def _read(self):
-        for raw in self.proc.stdout:
-            message = json.loads(raw)
-            if 'method' in message and 'id' in message:      # the server asks (ping)
-                self._send({'jsonrpc': '2.0', 'id': message['id'], 'result': {}})
-            elif 'id' in message:
-                with self.lock:
-                    self.answers[message['id']] = message
-                    self.lock.notify_all()
+        why = '`Verbinal mcp` ended'
+        try:
+            for raw in self.proc.stdout:
+                message = json.loads(raw)
+                if 'method' in message and 'id' in message:      # the server asks (ping)
+                    self._send({'jsonrpc': '2.0', 'id': message['id'], 'result': {}})
+                elif 'id' in message:
+                    with self.lock:
+                        self.answers[message['id']] = message
+                        self.lock.notify_all()
+        except (OSError, ValueError) as error:
+            why = f'`Verbinal mcp` could not be read: {error}'
+        finally:
+            with self.lock:
+                self.gone = why
+                self.lock.notify_all()
 
     def _request(self, method, params, wait=300):
         with self.lock:
@@ -83,8 +102,10 @@ class Spawned:
             rid = self.next
         self._send({'jsonrpc': '2.0', 'id': rid, 'method': method, 'params': params})
         with self.lock:
-            if not self.lock.wait_for(lambda: rid in self.answers, timeout=wait):
+            if not self.lock.wait_for(lambda: rid in self.answers or self.gone, timeout=wait):
                 sys.exit(f'No answer to {method} in {wait} s')
+            if rid not in self.answers:
+                sys.exit(f'No answer to {method}: {self.gone}')
             return self.answers.pop(rid)
 
     def call(self, tool, arguments):
@@ -97,16 +118,24 @@ class Held:
     def __init__(self, folder):
         self.folder = folder
 
+    def close(self):
+        pass                             # the helper's session, not ours to end
+
     def call(self, tool, arguments, wait=300):
         rid = f'pic{time.time_ns()}'
         with open(os.path.join(self.folder, 'in'), 'w') as fifo:
             fifo.write(json.dumps({'id': rid, 'name': tool, 'arguments': arguments}) + '\n')
         path = os.path.join(self.folder, f'resp-{rid}.json')
-        for _ in range(wait * 10):
-            if os.path.exists(path):
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            try:
                 with open(path) as f:
-                    return json.load(f)
-            time.sleep(0.1)
+                    answer = json.load(f)
+            except (FileNotFoundError, json.JSONDecodeError):    # not there, or half written
+                time.sleep(0.1)
+                continue
+            os.remove(path)
+            return answer
         sys.exit(f'No answer to {tool} in {wait} s')
 
 
@@ -156,45 +185,59 @@ def personal_terms(session):
     return [t for t in (auth.get('displayName'), auth.get('username')) if t]
 
 
+def listed(listing):
+    """The targets of a `list_ui_targets` answer; a run without the listing cannot go on."""
+    if not isinstance(listing, dict):
+        sys.exit(f'list_ui_targets answered {listing}')
+    return listing.get('targets', [])
+
+
 def boxes(session, words, fields=()):
     """Where the words show, and the named fields, whose values the listing does not give."""
     found = []
     for word in words:
         listing = text_of(session.call('list_ui_targets', {'kind': 'all', 'contains': word, 'limit': 500}))
-        found += [t['at'] for t in (listing or {}).get('targets', []) if t.get('at')]
+        found += [t['at'] for t in listed(listing) if t.get('at')]
     for name in fields:
         listing = text_of(session.call('list_ui_targets', {'kind': 'all', 'contains': name, 'limit': 500}))
-        found += [t['at'] for t in (listing or {}).get('targets', [])
+        found += [t['at'] for t in listed(listing)
                   if t.get('at') and t.get('name') == name and t.get('kind') in ('textField', 'secureField')]
     return found
 
 
 def ring(session, shot, labels):
     """Ring each callout's target in the app; answer where each is, in points, in order."""
-    callouts = [c if isinstance(c, dict) else {'target': c} for c in shot.get('callouts', [])]
+    callouts = [dict(c) if isinstance(c, dict) else {'target': c} for c in shot.get('callouts', [])]
     if not callouts:
         return []
     if any('help' in c for c in callouts):
         # A control named after the person (the account menu) is found by its tooltip.
         listing = text_of(session.call('list_ui_targets', {'limit': 500}))
-        by_help = {t.get('help'): t['id'] for t in listing.get('targets', []) if t.get('help')}
+        by_help = {t.get('help'): t['id'] for t in listed(listing)}
         for c in callouts:
             if 'help' in c:
-                c['target'] = by_help.get(labels.get(c['help'], c['help']), c['help'])
+                words = localized(c['help'], labels)
+                c['target'] = by_help.get(labels.get(words, words), words)
     hints = [{'target': localized(c, labels)['target'], 'style': 'ring'} for c in callouts]
     shown = text_of(session.call('show_ui_hints', {'mode': 'replace', 'untilClosed': True, 'hints': hints}))
+    if not isinstance(shown, dict):
+        sys.exit(f'{shot["name"]}: show_ui_hints answered {shown}')
     if shown.get('missing'):
         print(f'  {shot["name"]}: no callout target for {[m.get("target") for m in shown["missing"]]}')
     # Each callout keeps its own number, whether or not the ones before it were found.
     ids = {h['target']: h['id'] for h in shown.get('shown', [])}
+    where = {t.get('id'): t.get('at')
+             for t in listed(text_of(session.call('list_ui_targets', {'kind': 'all', 'limit': 500})))}
     placed = []
     for number, (callout, hint) in enumerate(zip(callouts, hints), 1):
         if hint['target'] not in ids:
             continue
-        listing = text_of(session.call('list_ui_targets', {'kind': 'all', 'contains': ids[hint['target']], 'limit': 50}))
-        at = next((t['at'] for t in listing.get('targets', []) if t.get('id') == ids[hint['target']]), None)
-        if at:
-            placed.append((number, at, callout.get('at', 'corner')))
+        found = ids[hint['target']]
+        if found not in where:          # past the listing's limit: ask for it alone
+            listing = text_of(session.call('list_ui_targets', {'kind': 'all', 'contains': found, 'limit': 50}))
+            where.update({t.get('id'): t.get('at') for t in listed(listing)})
+        if where.get(found):
+            placed.append((number, where[found], callout.get('at', 'corner')))
     return placed
 
 
@@ -210,9 +253,51 @@ def badge(draw, number, rect, where, font):
     draw.text((cx, cy), str(number), fill=(255, 255, 255), font=font, anchor='mm')
 
 
+def redactions(session, shot, labels, private):
+    """What to blur, in window points, as the window is now."""
+    fields = [localized({'target': f}, labels)['target'] for f in shot.get('blurFields', [])]
+    rects = boxes(session, private + shot.get('blur', []), fields) + shot.get('blurRects', [])
+    if 'blurRows' in shot:
+        # A list of the person's own files: only the rows the picture is about stay readable.
+        ax, ay, aw, ah = shot['blurRows']['within']
+        keep = tuple(shot['blurRows'].get('keep', []))
+        listing = text_of(session.call('list_ui_targets', {'kind': 'all', 'limit': 500}))
+        rects += [t['at'] for t in listed(listing)
+                  if t.get('kind') == 'row' and t.get('at')
+                  and ax <= t['at'][0] and t['at'][0] + t['at'][2] <= ax + aw
+                  and ay <= t['at'][1] and t['at'][1] + t['at'][3] <= ay + ah
+                  and not t.get('name', '').split(', ')[0].lower().endswith(keep)]   # "name, size"
+    return rects
+
+
+def blur(picture, rects, scale, pad=3):
+    for x, y, w, h in rects:
+        if w <= 0 or h <= 0:
+            continue
+        left, top, right, bottom = (round(v * scale) for v in (x - pad, y - pad, x + w + pad, y + h + pad))
+        box = (max(0, left), max(0, top), min(picture.width, right), min(picture.height, bottom))
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        region = picture.crop(box)
+        small = region.resize((max(1, region.width // 12), max(1, region.height // 12)))
+        picture.paste(small.resize(region.size).filter(ImageFilter.GaussianBlur(6)), box)
+
+
 def shoot(session, shot, lang, labels, private):
     session.call('clear_ui_hints', {})
     proposals = []
+    try:
+        take(session, shot, lang, labels, private, proposals)
+    finally:
+        # However it ended: no sheet, ring or waiting example is left in the app.
+        for tool, arguments in shot.get('after', []):
+            session.call(tool, localized(arguments, labels))
+        session.call('clear_ui_hints', {})
+        for proposal in proposals:
+            session.call('withdraw_proposal', {'id': proposal})
+
+
+def take(session, shot, lang, labels, private, proposals):
     for tool, arguments in shot.get('steps', []):
         answer = text_of(session.call(tool, localized(arguments, labels)))
         if isinstance(answer, dict) and answer.get('missing'):
@@ -224,7 +309,10 @@ def shoot(session, shot, lang, labels, private):
     callouts = ring(session, shot, labels)
     time.sleep(BANNER_SECONDS)
 
+    rects = redactions(session, shot, labels, private)
     answer = session.call('capture_view', {'maxPixels': 2048})
+    if 'error' in answer:
+        sys.exit(f'{shot["name"]}: capture_view: {answer["error"]}')
     picture, frame = None, None
     for block in answer['result'].get('content', []):
         if block.get('type') == 'image':
@@ -233,26 +321,13 @@ def shoot(session, shot, lang, labels, private):
             frame = json.loads(block['text'])
     if picture is None:
         sys.exit(f'{shot["name"]}: no picture: {frame}')
+    if not isinstance(frame, dict) or not frame.get('points', {}).get('width'):
+        sys.exit(f'{shot["name"]}: no window size with the picture: {frame}')
     scale = picture.width / frame['points']['width']
 
-    pad = 3
-    fields = [localized({'target': f}, labels)['target'] for f in shot.get('blurFields', [])]
-    rects = boxes(session, private + shot.get('blur', []), fields) + shot.get('blurRects', [])
-    if 'blurRows' in shot:
-        # A list of the person's own files: only the rows the picture is about stay readable.
-        ax, ay, aw, ah = shot['blurRows']['within']
-        keep = tuple(shot['blurRows'].get('keep', []))
-        listing = text_of(session.call('list_ui_targets', {'kind': 'all', 'limit': 500}))
-        rects += [t['at'] for t in listing.get('targets', [])
-                  if t.get('kind') == 'row' and t.get('at')
-                  and ax <= t['at'][0] and t['at'][0] + t['at'][2] <= ax + aw
-                  and ay <= t['at'][1] and t['at'][1] + t['at'][3] <= ay + ah
-                  and not t.get('name', '').split(', ')[0].lower().endswith(keep)]   # "name, size"
-    for x, y, w, h in rects:
-        box = tuple(round(v * scale) for v in (x - pad, y - pad, x + w + pad, y + h + pad))
-        region = picture.crop(box)
-        small = region.resize((max(1, region.width // 12), max(1, region.height // 12)))
-        picture.paste(small.resize(region.size).filter(ImageFilter.GaussianBlur(6)), box)
+    # Listed again in case the window moved under the capture: both places are blurred.
+    rects += redactions(session, shot, labels, private)
+    blur(picture, rects, scale)
 
     left, top = 0, 0
     if 'crop' in shot:
@@ -279,10 +354,6 @@ def shoot(session, shot, lang, labels, private):
     if os.path.getsize(path) > SIZE_LIMIT:
         picture.quantize(colors=256, method=Image.Quantize.FASTOCTREE,
                          dither=Image.Dither.NONE).save(path, optimize=True)
-    for tool, arguments in shot.get('after', []):
-        session.call(tool, localized(arguments, labels))
-    for proposal in proposals:
-        session.call('withdraw_proposal', {'id': proposal})
     print(f'  {os.path.relpath(path, ROOT)}  {picture.width}×{picture.height}  '
           f'{os.path.getsize(path) // 1024} KB')
 
@@ -300,12 +371,20 @@ def main():
         shots = json.load(f)['pictures']
     if args.only:
         wanted = set(args.only.split(','))
+        unknown = wanted - {s['name'] for s in shots}
+        if unknown:
+            sys.exit(f'No such picture in pictures.json: {", ".join(sorted(unknown))}')
         shots = [s for s in shots if s['name'] in wanted]
 
-    if args.held:
-        session = Held(args.held)
-    else:
-        session = Spawned(args.app)
+    session = Held(args.held) if args.held else Spawned(args.app)
+    try:
+        take_all(session, args, shots)
+    finally:
+        session.close()
+
+
+def take_all(session, args, shots):
+    if not args.held:
         print('Allow the session in Verbinal…')
         started = text_of(session.call('start_session', {
             'agent': 'manual-pictures', 'model': 'a script',

@@ -5,41 +5,31 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import Observation
 import os.log
+import VerbinalKit
 
 /// Auto-saves notebook state every 30 seconds to protect against crashes.
-@Observable
 @MainActor
 final class AutoSaveService {
     private static let logger = Logger(subsystem: "com.codebg.VerbinalPi", category: "AutoSave")
     private static let interval: TimeInterval = 30
     private var timer: Task<Void, Never>?
-    private var lastSavedSource: String?
+    /// The file this notebook's state is in, which a rename of the notebook does not move.
+    private(set) var writtenURL: URL?
+    private var writtenData: Data?
 
     static var autoSaveDirectory: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("Verbinal/AutoSave", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+        AppSupport.directory.appendingPathComponent("Verbinal/AutoSave", isDirectory: true)
     }
 
     func start(model: NotebookModel) {
         stop()
-        timer = Task {
+        timer = Task { [weak self, weak model] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(Self.interval))
-                guard !Task.isCancelled, model.isDirty else { continue }
-
-                let currentSource = model.cells.map(\.source).joined()
-                guard currentSource != lastSavedSource else { continue }
-
-                do {
-                    try autoSave(model: model)
-                    lastSavedSource = currentSource
-                } catch {
-                    Self.logger.warning("Auto-save failed: \(error.localizedDescription)")
-                }
+                guard !Task.isCancelled, let self, let model else { return }
+                self.saveNow(model)
             }
         }
     }
@@ -49,26 +39,29 @@ final class AutoSaveService {
         timer = nil
     }
 
-    func cleanup(for model: NotebookModel) {
-        let path = autoSavePath(for: model)
-        try? FileManager.default.removeItem(at: path)
+    /// Write the notebook if it has unsaved changes that are not yet on disk.
+    func saveNow(_ model: NotebookModel) {
+        guard model.isDirty else { return }
+        do {
+            let data = try model.serializedData()
+            let url = autoSavePath(for: model)
+            guard data != writtenData || url != writtenURL else { return }
+            try FileManager.default.createDirectory(at: Self.autoSaveDirectory, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            if let old = writtenURL, old != url { try? FileManager.default.removeItem(at: old) }
+            writtenURL = url
+            writtenData = data
+            Self.logger.debug("Auto-saved to \(url.lastPathComponent)")
+        } catch {
+            Self.logger.warning("Auto-save failed: \(error.localizedDescription)")
+        }
     }
 
-    private func autoSave(model: NotebookModel) throws {
-        let path = autoSavePath(for: model)
-        let doc = NotebookDocument(
-            metadata: NotebookDocMetadata(kernelspec: KernelSpec(), languageInfo: LanguageInfo()),
-            cells: model.cells.map { cell in
-                NotebookCellData(
-                    cellType: cell.cellType == .markdown ? "markdown" : "code",
-                    source: NotebookParser.splitSourceLines(cell.source),
-                    id: NotebookParser.generateCellId()
-                )
-            }
-        )
-        let data = try NotebookParser.serialize(doc)
-        try data.write(to: path, options: .atomic)
-        Self.logger.debug("Auto-saved to \(path.lastPathComponent)")
+    /// Remove the autosave: the notebook is saved, or its changes were given up.
+    func cleanup() {
+        if let url = writtenURL { try? FileManager.default.removeItem(at: url) }
+        writtenURL = nil
+        writtenData = nil
     }
 
     private func autoSavePath(for model: NotebookModel) -> URL {

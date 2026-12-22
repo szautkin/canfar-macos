@@ -5,15 +5,47 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import Observation
 
 /// Captures notebook cell state snapshots for undo/redo.
-@Observable
 @MainActor
 final class UndoRedoService {
+    /// The cell objects themselves, so a restored cell keeps its identity and
+    /// with it everything the file knew about it.
+    private struct CellState {
+        let cell: NotebookCell
+        let type: NotebookCell.CellType
+        let source: String
+        let outputs: [CellOutput]
+        let executionCount: Int?
+        let isOutputCollapsed: Bool
+
+        init(_ cell: NotebookCell) {
+            self.cell = cell
+            type = cell.cellType
+            source = cell.source
+            outputs = cell.outputs
+            executionCount = cell.executionCount
+            isOutputCollapsed = cell.isOutputCollapsed
+        }
+
+        func restored() -> NotebookCell {
+            cell.cellType = type
+            cell.source = source
+            cell.outputs = outputs
+            cell.executionCount = executionCount
+            cell.isOutputCollapsed = isOutputCollapsed
+            return cell
+        }
+    }
+
     private struct Snapshot {
-        let cells: [(type: NotebookCell.CellType, source: String)]
+        let cells: [CellState]
         let selectedIndex: Int
+
+        init(_ cells: [NotebookCell], _ selectedIndex: Int) {
+            self.cells = cells.map(CellState.init)
+            self.selectedIndex = selectedIndex
+        }
     }
 
     private var undoStack: [Snapshot] = []
@@ -25,11 +57,7 @@ final class UndoRedoService {
 
     /// Capture current state before a mutation.
     func captureState(cells: [NotebookCell], selectedIndex: Int) {
-        let snapshot = Snapshot(
-            cells: cells.map { ($0.cellType, $0.source) },
-            selectedIndex: selectedIndex
-        )
-        undoStack.append(snapshot)
+        undoStack.append(Snapshot(cells, selectedIndex))
         if undoStack.count > maxDepth {
             undoStack.removeFirst()
         }
@@ -39,31 +67,25 @@ final class UndoRedoService {
     /// Restore the previous state. Returns the restored cells and selected index.
     func undo(currentCells: [NotebookCell], currentSelectedIndex: Int) -> (cells: [NotebookCell], selectedIndex: Int)? {
         guard let snapshot = undoStack.popLast() else { return nil }
-
-        // Save current state to redo
-        redoStack.append(Snapshot(
-            cells: currentCells.map { ($0.cellType, $0.source) },
-            selectedIndex: currentSelectedIndex
-        ))
-
-        return restoreSnapshot(snapshot)
+        redoStack.append(Snapshot(currentCells, currentSelectedIndex))
+        return restore(snapshot)
     }
 
     /// Redo the last undone action.
     func redo(currentCells: [NotebookCell], currentSelectedIndex: Int) -> (cells: [NotebookCell], selectedIndex: Int)? {
         guard let snapshot = redoStack.popLast() else { return nil }
-
-        undoStack.append(Snapshot(
-            cells: currentCells.map { ($0.cellType, $0.source) },
-            selectedIndex: currentSelectedIndex
-        ))
-
-        return restoreSnapshot(snapshot)
+        undoStack.append(Snapshot(currentCells, currentSelectedIndex))
+        return restore(snapshot)
     }
 
-    private func restoreSnapshot(_ snapshot: Snapshot) -> (cells: [NotebookCell], selectedIndex: Int) {
-        let cells = snapshot.cells.map { NotebookCell(cellType: $0.type, source: $0.source) }
-        let idx = min(snapshot.selectedIndex, max(0, cells.count - 1))
-        return (cells: cells, selectedIndex: idx)
+    func clear() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+    }
+
+    private func restore(_ snapshot: Snapshot) -> (cells: [NotebookCell], selectedIndex: Int) {
+        let cells = snapshot.cells.map { $0.restored() }
+        let index = max(0, min(snapshot.selectedIndex, cells.count - 1))
+        return (cells: cells, selectedIndex: index)
     }
 }

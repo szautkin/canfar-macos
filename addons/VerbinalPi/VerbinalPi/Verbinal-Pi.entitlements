@@ -3,9 +3,9 @@
 <!--
 Entitlements for Verbinal Pi (bundle id com.codebg.Verbinal.addon.notebook).
 
-Pi adds a bundled CPython interpreter and an in-app notebook; that forces three
-cs.* keys plus `inherit` for the subprocess. These keys are absent from the
-host Verbinal entitlements.
+The app runs Python only as a subprocess, so the hardened-runtime exceptions
+CPython needs are on the bundled interpreter (../Python.entitlements), not on
+this process, which can read the shared keychain.
 
 Keychain access group matches the host's:
     A4ABW5VD88.codebg.verbinal.family
@@ -20,15 +20,8 @@ second sign-in.
     <true/>
     <key>com.apple.security.files.user-selected.read-write</key>
     <true/>
-    <key>com.apple.security.files.downloads.read-write</key>
-    <true/>
-    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-    <true/>
-    <key>com.apple.security.cs.disable-library-validation</key>
-    <true/>
-    <key>com.apple.security.cs.allow-jit</key>
-    <true/>
-    <key>com.apple.security.inherit</key>
+    <!-- Lets a recent notebook be opened again after a relaunch. -->
+    <key>com.apple.security.files.bookmarks.app-scope</key>
     <true/>
     <key>keychain-access-groups</key>
     <array>

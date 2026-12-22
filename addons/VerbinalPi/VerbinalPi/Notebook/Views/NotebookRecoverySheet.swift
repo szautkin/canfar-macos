@@ -10,6 +10,8 @@ struct NotebookRecoverySheet: View {
     @Binding var isPresented: Bool
     @Binding var recoverableFiles: [(url: URL, name: String, date: Date)]
     var tabHost: NotebookTabHostModel
+    /// Why each file that did not open was refused; it stays listed to be discarded.
+    @State private var failures: [URL: String] = [:]
 
     var body: some View {
         VStack(spacing: 16) {
@@ -22,23 +24,28 @@ struct NotebookRecoverySheet: View {
 
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(Array(recoverableFiles.enumerated()), id: \.offset) { idx, file in
+                    ForEach(recoverableFiles, id: \.url) { file in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.name)
                                     .font(.caption.bold())
-                                Text(formatDate(file.date))
+                                Text(file.date.formatted(date: .abbreviated, time: .shortened))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
+                                if let failure = failures[file.url] {
+                                    Label(failure, systemImage: "exclamationmark.triangle")
+                                        .font(.caption2)
+                                        .foregroundStyle(.red)
+                                }
                             }
                             Spacer()
                             Button("Recover") {
-                                recoverFile(at: idx)
+                                recover(file.url)
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                             Button("Discard") {
-                                discardFile(at: idx)
+                                discard(file.url)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -52,8 +59,8 @@ struct NotebookRecoverySheet: View {
 
             HStack {
                 Button("Recover All") {
-                    for i in (0..<recoverableFiles.count).reversed() {
-                        recoverFile(at: i)
+                    for file in recoverableFiles {
+                        recover(file.url)
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -70,34 +77,22 @@ struct NotebookRecoverySheet: View {
         .frame(width: 450)
     }
 
-    private func recoverFile(at index: Int) {
-        guard index < recoverableFiles.count else { return }
-        let file = recoverableFiles[index]
+    private func recover(_ url: URL) {
         do {
-            let model = NotebookModel()
-            try model.openFile(url: file.url)
-            model.isDirty = true
-            model.filePath = nil // forces Save As
-            tabHost.tabs.append(model)
-            tabHost.activeTabIndex = tabHost.tabs.count - 1
-            try? FileManager.default.removeItem(at: file.url)
+            try tabHost.recover(url)
+            remove(url)
         } catch {
-            // Silently skip — file may be corrupt
+            failures[url] = "Could not be opened: \(error.localizedDescription)"
         }
-        recoverableFiles.remove(at: index)
-        if recoverableFiles.isEmpty { isPresented = false }
     }
 
-    private func discardFile(at index: Int) {
-        guard index < recoverableFiles.count else { return }
-        try? FileManager.default.removeItem(at: recoverableFiles[index].url)
-        recoverableFiles.remove(at: index)
-        if recoverableFiles.isEmpty { isPresented = false }
+    private func discard(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+        remove(url)
     }
 
-    private func formatDate(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "MMM d, yyyy HH:mm"
-        return f.string(from: date)
+    private func remove(_ url: URL) {
+        recoverableFiles.removeAll { $0.url == url }
+        if recoverableFiles.isEmpty { isPresented = false }
     }
 }

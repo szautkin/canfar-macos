@@ -6,8 +6,9 @@
 
 import numpy as np, warnings
 from astropy.io import fits
-from astropy.wcs import WCS
-warnings.simplefilter('ignore')
+from astropy.wcs import WCS, FITSFixedWarning
+# Only the header notices; a convergence or numerical warning must show.
+warnings.simplefilter('ignore', FITSFixedWarning)
 h=fits.Header()
 h['NAXIS']=2; h['NAXIS1']=4096; h['NAXIS2']=2051
 h['CTYPE1']='RA---TAN-SIP'; h['CTYPE2']='DEC--TAN-SIP'
@@ -30,7 +31,7 @@ h2['CTYPE1']='RA---TAN'; h2['CTYPE2']='DEC--TAN'
 w2=WCS(h2)
 lin=[w2.all_pix2world([[x,y]],0)[0] for x,y in pts]
 off=[np.hypot(*(np.array(w.all_world2pix([f],0)[0])-np.array(w2.all_world2pix([f],0)[0]))) for f in fwd]
-print('// header A/B:', {f'A_{p}_{q}':c for (p,q),c in A.items()})
+print('// header A/B:', {f'A_{p}_{q}':c for (p,q),c in A.items()}, {f'B_{p}_{q}':c for (p,q),c in B.items()})
 print('max SIP offset px', max(off))
 # inverse check
 inv=[w.all_world2pix([f],0,tolerance=1e-12,maxiter=50)[0] for f in fwd]
@@ -39,7 +40,7 @@ print('inv err', max(np.hypot(*(np.array(i)-np.array(p))) for i,p in zip(inv,pts
 uu,vv=np.meshgrid(np.linspace(-2048,2048,41),np.linspace(-1026,1026,21)); u=uu.ravel(); v=vv.ravel()
 def poly(coefs,u,v): return sum(c*u**p*v**q for (p,q),c in coefs.items())
 U=u+poly(A,u,v); V=v+poly(B,u,v)
-terms=[(p,q) for p in range(5) for q in range(5) if 1<=p+q<=4 or p+q==0]
+terms=[(p,q) for p in range(5) for q in range(5) if p+q<=4]
 M=np.stack([U**p*V**q for p,q in terms],1)
 ap=np.linalg.lstsq(M,u-U,rcond=None)[0]; bp=np.linalg.lstsq(M,v-V,rcond=None)[0]
 AP={t:c for t,c in zip(terms,ap)}; BP={t:c for t,c in zip(terms,bp)}

@@ -1,0 +1,320 @@
+{
+ "batch": "P7-B07",
+ "findings": [
+  {
+   "id": "NR-P7-014",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "scripts/bundle-python.sh",
+   "title": "codesign swallows all errors, omits required sandbox entitlements, and disables secure timestamps",
+   "status": "fixed",
+   "note": "Signing errors are no longer hidden, only Mach-O files are signed, bin/ executables get ENTITLEMENTS, secure timestamp for a real identity in Release (none otherwise). Ran ad-hoc on the cached tarball with SKIP_PACKAGES=1."
+  },
+  {
+   "id": "NR-P7-015",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "scripts/mas-submit.sh",
+   "title": "APP_STORE_KEY_PATH is documented and required in errors but completely ignored by altool invocation",
+   "status": "fixed",
+   "note": "Credentials are checked before the build; APP_STORE_KEY_PATH is staged as AuthKey_<id>.p8 in API_PRIVATE_KEYS_DIR (optional if the key is already in altool's folders); issuer and password required. Run with stubbed xcodebuild/xcrun."
+  },
+  {
+   "id": "NR-P7-016",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "scripts/mas-submit.sh",
+   "title": "xcodebuild archive pipeline swallows build failures with || true and silently breaks without xcbeautify",
+   "status": "fixed",
+   "note": "xcbeautify only when installed; no '|| true': a failing archive stops the script with its status."
+  },
+  {
+   "id": "NR-P7-026",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "scripts/bundle-python.sh",
+   "title": "Unverified remote Python tarball download, cache poisoning on hash mismatch, and unpinned pip installs",
+   "status": "partial",
+   "note": "A tarball sha256 is pinned (taken from the local cached copy; compare it with the release's SHA256SUMS), a hash is required for any other version, the .part is verified before being renamed, and every package including dependencies has an exact version. Left: pip --require-hashes needs a lockfile with wheel hashes, which needs network."
+  },
+  {
+   "id": "NR-P7-082",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/project.yml",
+   "title": "Overlapping sources entries include VerbinalPi/Resources twice",
+   "status": "fixed",
+   "note": "The parent sources entry excludes Resources/**; the built app still has the plist and harness once at the top of Resources.",
+   "tests": [
+    "pi test (XcodeGen + build of the add-on)"
+   ]
+  },
+  {
+   "id": "NR-P7-083",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/bundle-python.sh",
+   "title": "Hardcoded python3.12 paths and CWD globbing silently bypass MAS pip stripping on other Python versions",
+   "status": "fixed",
+   "note": "lib/python<major.minor> is derived from PYTHON_VERSION, globs expand inside site-packages, rm errors are no longer silenced, and the build fails if pip is still there."
+  },
+  {
+   "id": "NR-P7-084",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/bundle-python.sh",
+   "title": "In-place mutation of shared cache breaks idempotency, package updates, and interrupted extractions",
+   "status": "fixed",
+   "note": "The base (extract + packages) is built aside, renamed when complete, keyed by the package list and never modified; stripping and signing act on the copy. Checked: a KEEP_PIP=1 run after a stripped one still has pip."
+  },
+  {
+   "id": "NR-P7-085",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/manual-coverage.py",
+   "title": "Fragile Swift regex parsers silently drop multi-line/annotated enum cases and crash on non-literal shortcuts",
+   "status": "fixed",
+   "note": "One enum parser by brace depth for every enum (multi-line lists, raw and associated values, comments), clear exit when an enum or a case is not found; an unreadable .keyboardShortcut is reported."
+  },
+  {
+   "id": "NR-P7-086",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/manual-pictures.py",
+   "title": "shoot() leaks UI state/proposals on error, misaligns post-capture PII blur boxes, and fails to clamp crop boxes",
+   "status": "fixed",
+   "note": "shoot cleans up in finally (after steps, hints, proposals); capture_view errors and frame are checked; blur boxes are listed before and after the capture, clamped, empty ones skipped. Exercised with stubs, not against the app."
+  },
+  {
+   "id": "NR-P7-087",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/mas-export-options.plist",
+   "title": "uploadSymbols is disabled based on incorrect dwarf-with-dsym assumption, breaking MAS crash symbolication",
+   "status": "fixed",
+   "note": "uploadSymbols true, comment corrected. Not exported against Apple."
+  },
+  {
+   "id": "NR-P7-088",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/oracle-gaps",
+   "title": "code_mask mishandles escaped backslashes, string interpolations, block comments, and commented triple-quotes",
+   "status": "fixed",
+   "note": "code_mask handles escaped backslashes, interpolations, raw strings, nested block comments and \"\"\" inside comments."
+  },
+  {
+   "id": "NR-P7-089",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/oracle-gaps",
+   "title": "regions() silently extends unmatched non-None end regexes to EOF, risking silent blind spots in except spans",
+   "status": "fixed",
+   "note": "An end pattern that matches nothing now stops the run. It showed stale table entries that had silently run to the end of the file (SpectralUnit velocity; three in EventSubscriptions) and one broken by another batch's MCPBridgeService edit; all corrected. o6w now mutates more lines (about 22 more), so it may show new survivors."
+  },
+  {
+   "id": "NR-P7-090",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/oracle-gaps",
+   "title": "verdict_kit misclassifies linker failures as killed mutants and file I/O omits context managers",
+   "status": "fixed",
+   "note": "A kit run where no test started is 'not compiled'; files are read and written with context managers. The kit has no Swift Testing tests, so no markers for it."
+  },
+  {
+   "id": "NR-P7-091",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "scripts/test-headless-jobs.sh",
+   "title": "launch_job lacks HTTP/URL-encoding checks, misclassifies lowercase errors as IDs, and line 84 repeats HTTP request on parse failure",
+   "status": "fixed",
+   "note": "curl -sS with --data-urlencode and HTTP status checks, progress on stderr and ID on stdout, one session-list request, array of IDs, non-zero exit when a launch failed. Run with a stub curl."
+  },
+  {
+   "id": "NR-P7-107",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "scripts/manual-pictures.py",
+   "title": "Spawned MCP client has unsynchronized concurrent stdin writes, 300s hang on reader death, and leaks child process",
+   "status": "fixed",
+   "note": "Writes are locked and complete; end of the server or bad output wakes waiters at once; the child is closed/killed in finally. Exercised with a stub server."
+  },
+  {
+   "id": "NR-P7-108",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "scripts/oracle-gaps",
+   "title": "Orphaned build process groups on Ctrl-C, unguarded os.killpg race, and unescaped regex in pkill -f",
+   "status": "fixed",
+   "note": "Any interruption ends the child's process group, ProcessLookupError is tolerated, the pkill pattern is escaped; reap is otherwise unchanged."
+  },
+  {
+   "id": "NR-P7-118",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "addons/VerbinalPi/project.yml",
+   "title": "Release configuration omits ENABLE_HARDENED_RUNTIME despite cs.* entitlements",
+   "status": "fixed",
+   "note": "ENABLE_HARDENED_RUNTIME: YES in Release.",
+   "tests": [
+    "pi test (XcodeGen + build of the add-on)"
+   ]
+  },
+  {
+   "id": "NR-P7-119",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "scripts/mas-submit.sh",
+   "title": "Plaintext APP_PASSWORD passed on xcrun altool command line",
+   "status": "fixed",
+   "note": "The password is passed as @env:APP_PASSWORD (or the given @keychain:/@env:), never on argv."
+  },
+  {
+   "id": "NR-P7-120",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "scripts/test-headless-jobs.sh",
+   "title": "CADC bearer token accepted via CLI arg and passed in curl argv",
+   "status": "fixed",
+   "note": "The token comes from CANFAR_TOKEN, the Keychain or a prompt, never $1, and reaches curl through -K on a descriptor; the login hint keeps the password off argv."
+  },
+  {
+   "id": "NR-P7-127",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "scripts/mas-export-options.plist",
+   "title": "MAS export options drifted from project.yml Automatic signing and use deprecated method/cert names",
+   "status": "fixed",
+   "note": "method app-store-connect, automatic signing like project.yml, manual certificates and profile removed; mas-submit passes -allowProvisioningUpdates. Needs the owner's Xcode account signed in; not run for real."
+  },
+  {
+   "id": "NR-P7-128",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "scripts/oracle-gaps",
+   "title": "Arbitrary DerivedData glob order, git quotepath fragility, and 440-line hardcoded oracle manifest in runner script",
+   "status": "fixed",
+   "note": "Newest SourcePackages (clear exit when there are none), core.quotepath=false, no code_mask for data oracles. The ORACLES table stays in the script, where docs/oracles.md points."
+  },
+  {
+   "id": "NR-P7-159",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "scripts/manual-coverage.py",
+   "title": "Missing French localizations silently fall back to English key and duplicate COVERAGE rows are ignored",
+   "status": "fixed",
+   "note": "French no longer falls back to the English key for a row's label (except shouldTranslate=false), duplicate rows are flagged, escaped pipes kept in cells. Current manual passes."
+  },
+  {
+   "id": "NR-P7-160",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "scripts/manual-coverage.py",
+   "title": "Anchor slugifier strips underscores and link checker ignores inline code and uppercase URL schemes",
+   "status": "fixed",
+   "note": "slug keeps underscores in names, code spans are ignored for links, schemes match in any case."
+  },
+  {
+   "id": "NR-P7-161",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "scripts/manual-llms.py",
+   "title": "manual-llms rewrites links inside code blocks, ignores mkdocs nav/exclude_docs, and has unguarded regex groups",
+   "status": "fixed",
+   "note": "Fenced code is left alone, chapters and their order come from mkdocs.yml's nav, missing values exit with a message. Output compared with the previous one: identical except the version."
+  },
+  {
+   "id": "NR-P7-162",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "scripts/manual-pictures.py",
+   "title": "ring() mutates shot dicts in-place with N+1 RPCs and --only skips early validation",
+   "status": "fixed",
+   "note": "Callouts are copied, help in two languages works, one listing for positions (single query only past its limit), --only names are checked first."
+  },
+  {
+   "id": "NR-P7-163",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "scripts/oracle-gaps",
+   "title": "off-by-one regex matches floating-point literals like + 1.5",
+   "status": "fixed",
+   "note": "off-by-one matches only a standalone 1."
+  },
+  {
+   "id": "NR-P7-166",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "scripts/manual-pictures.py",
+   "title": "Held.call races on non-atomic response files and leaks resp-*.json files",
+   "status": "fixed",
+   "note": "Half-written answers are retried, read files removed, deadline by time.monotonic."
+  },
+  {
+   "id": "NR-P7-194",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "addons/VerbinalPi/project.yml",
+   "title": "Python pre-build script double-copies bundle, uses ambiguous cert name, and skips hash pin",
+   "status": "fixed",
+   "note": "Bundling is a post-build phase writing straight into the app's Resources, signs with EXPANDED_CODE_SIGN_IDENTITY; the sha256 is pinned in the script. Release build not run."
+  },
+  {
+   "id": "NR-P7-210",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "addons/VerbinalPi/project.yml",
+   "title": "Duplicated deployment target and bundle identifier settings",
+   "status": "fixed",
+   "note": "Deployment target and bundle identifier are each set once.",
+   "tests": [
+    "pi test (XcodeGen + build of the add-on)"
+   ]
+  },
+  {
+   "id": "NR-P7-212",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "scripts/manual-llms.py",
+   "title": "Hardcoded stale version string and duplicated repository URLs in llms.txt generator",
+   "status": "fixed",
+   "note": "Version from project.yml (now says 1.4.3, was 1.4); repository and Windows/Linux links from mkdocs.yml."
+  },
+  {
+   "id": "NR-P7-215",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "scripts/manual-coverage.py",
+   "title": "check_shortcuts walks the entire Swift source tree twice and chapters/anchors are re-read uncached",
+   "status": "fixed",
+   "note": "Shortcuts are walked once; chapters, anchors and linked files are cached."
+  },
+  {
+   "id": "NR-P7-223",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "scripts/bundle-python.sh",
+   "title": "Duplicate _distutils_hack deletion and stale Verbinal.app header comment",
+   "status": "fixed",
+   "note": "Duplicate removal gone; header names VerbinalPi.app."
+  },
+  {
+   "id": "NR-P7-224",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "scripts/mas-submit.sh",
+   "title": "Stale 'bundles Python automatically' log message and pipefail-unsafe find | head -n 1",
+   "status": "fixed",
+   "note": "Log line corrected; the .pkg is found by a glob."
+  },
+  {
+   "id": "NR-P7-225",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "scripts/reference/sip_astropy.py",
+   "title": "Global warning suppression, misleading A/B print label, and redundant polynomial degree predicate",
+   "status": "fixed",
+   "note": "Only FITSFixedWarning is filtered, both A and B printed, predicate simplified. Not run (astropy not installed)."
+  }
+ ]
+}

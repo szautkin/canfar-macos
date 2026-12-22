@@ -26,31 +26,37 @@ private let logger = Logger(subsystem: "com.codebg.Verbinal.addon.notebook", cat
 @main
 struct VerbinalPiApp: App {
 
+    @NSApplicationDelegateAdaptor private var appDelegate: PiAppDelegate
     @State private var tabHost: NotebookTabHostModel
     private let beacon: AddonBeacon
 
     init() {
-        // Route Keychain through the shared family access group, so the token
-        // the host wrote (under kSecAttrService = "com.codebg.Verbinal") is
-        // visible to this addon without a second sign-in.
-        KeychainStorage.configure(accessGroup: "A4ABW5VD88.codebg.verbinal.family")
-
         // Load the baked-in manifest from Contents/Resources/VerbinalAddon.plist
         // so host + addon agree on identity. The manifest is the same file
         // `AddonRegistry.discoverInstalled()` reads from this bundle.
         let manifest = Self.loadBakedManifest()
+
+        // Route Keychain through the shared family access group, so the token
+        // the host wrote (under kSecAttrService = "com.codebg.Verbinal") is
+        // visible to this addon without a second sign-in.
+        if case .official(_, let accessGroup) = manifest.trust {
+            KeychainStorage.configure(accessGroup: accessGroup)
+        }
+
         self.beacon = AddonBeacon(manifest: manifest)
         _tabHost = State(initialValue: NotebookTabHostModel())
         logger.info("Verbinal Pi launched, manifest v\(manifest.version, privacy: .public)")
     }
 
     var body: some Scene {
-        WindowGroup {
+        // One window: the activation stream takes a single reader.
+        Window("Verbinal Pi", id: "main") {
             PiRootView(tabHost: tabHost)
                 .onOpenURL { url in
                     beacon.handleIncomingURL(url)
                 }
                 .task {
+                    appDelegate.tabHost = tabHost
                     // Drain activation stream and dispatch to notebook tab host.
                     for await ctx in beacon.activations {
                         await handleActivation(ctx)
@@ -70,14 +76,14 @@ struct VerbinalPiApp: App {
             break
 
         case .openFile(let url):
-            openSecurityScopedFile(url)
+            open(url)
 
         case .openSkyCoordinate(let ra, let dec, _, let fileURL):
             // Future: pre-populate a cone-search / cutout cell. For now,
             // log and open the attached file if present.
             logger.info("Activation with sky coord RA=\(ra) Dec=\(dec); will open \(fileURL?.lastPathComponent ?? "—", privacy: .public)")
             if let fileURL {
-                openSecurityScopedFile(fileURL)
+                open(fileURL)
             }
 
         case .custom(let payload):
@@ -85,13 +91,10 @@ struct VerbinalPiApp: App {
         }
     }
 
-    /// Open a URL received in an activation payload with security-scoped resource
-    /// balancing. The `stopAccessing…` call must match `startAccessing…`; without
-    /// it the kernel leaks the access grant.
+    /// Open a URL received in an activation payload. The notebook holds the
+    /// file's security scope for as long as it is open.
     @MainActor
-    private func openSecurityScopedFile(_ url: URL) {
-        let didStart = url.startAccessingSecurityScopedResource()
-        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+    private func open(_ url: URL) {
         do {
             try tabHost.openFile(url: url)
         } catch {
@@ -101,39 +104,26 @@ struct VerbinalPiApp: App {
 
     // MARK: - Manifest loading
 
-    private static func loadBakedManifest() -> AddonManifest {
-        // Hard-coded fallback used only if the plist resource is missing
-        // (local dev builds without the Copy-File build phase wired up).
-        // Production builds always resolve through the bundle.
-        let fallback = AddonManifest(
-            addonID: "com.codebg.Verbinal.addon.notebook",
-            displayName: "Notebook",
-            subtitle: "Run Jupyter notebooks locally",
-            systemIconName: "terminal",
-            urlScheme: "verbinal-notebook",
-            version: "1.0.0",
-            minimumHostVersion: "1.2.0",
-            capabilities: [
-                .viewer(fileTypes: ["public.python-script", "public.json"]),
-                .producer
-            ],
-            authRequirement: .cadcOptional,
-            trust: .official(
-                teamID: "A4ABW5VD88",
-                keychainAccessGroup: "A4ABW5VD88.codebg.verbinal.family"
-            ),
-            appStoreID: nil
-        )
-
-        guard
-            let url = Bundle.main.url(forResource: "VerbinalAddon", withExtension: "plist"),
-            let data = try? Data(contentsOf: url),
-            let decoded = try? PropertyListDecoder().decode(AddonManifest.self, from: data)
-        else {
-            logger.warning("Falling back to hard-coded manifest (plist not in bundle)")
-            return fallback
+    /// The manifest is part of the signed bundle: without it the app is not
+    /// the addon the host knows, so a broken build stops here with the reason.
+    static func loadBakedManifest(from bundle: Bundle = .main) -> AddonManifest {
+        guard let url = bundle.url(forResource: "VerbinalAddon", withExtension: "plist") else {
+            fatalError("VerbinalAddon.plist is missing from the app bundle")
         }
-        return decoded
+        do {
+            return try PropertyListDecoder().decode(AddonManifest.self, from: Data(contentsOf: url))
+        } catch {
+            fatalError("VerbinalAddon.plist could not be read: \(error)")
+        }
+    }
+}
+
+/// Keeps unsaved work and ends the kernels when the app quits.
+final class PiAppDelegate: NSObject, NSApplicationDelegate {
+    var tabHost: NotebookTabHostModel?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        tabHost?.prepareToQuit()
     }
 }
 

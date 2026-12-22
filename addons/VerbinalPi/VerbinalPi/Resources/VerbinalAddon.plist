@@ -3,8 +3,8 @@
 <!--
 Addon manifest baked into the Pi bundle at Contents/Resources/VerbinalAddon.plist.
 The Verbinal host reads this file via AddonRegistry.discoverInstalled() to
-present the Notebook tile on its landing page. Keep in sync with the fallback
-manifest in VerbinalPiApp.swift.
+present the Notebook tile on its landing page. The app reads its own identity
+from here too.
 -->
 <plist version="1.0">
 <dict>
@@ -32,7 +32,8 @@ manifest in VerbinalPiApp.swift.
                 <key>fileTypes</key>
                 <array>
                     <string>public.python-script</string>
-                    <string>public.json</string>
+                    <string>org.jupyter.notebook</string>
+                    <string>net.daringfireball.markdown</string>
                 </array>
             </dict>
         </dict>

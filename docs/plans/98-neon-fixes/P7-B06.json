@@ -1,0 +1,373 @@
+{
+ "batch": "P7-B06",
+ "findings": [
+  {
+   "id": "NR-P7-008",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/KernelService.swift",
+   "title": "KernelService.start() permanently wedges after any startup error and leaks timed-out Python processes",
+   "status": "fixed",
+   "note": "start() now runs from .stopped or .error, a second call awaits the one starting, and a start that times out terminates the process.",
+   "tests": [
+    "KernelServiceTests.testAKernelThatDiesMidCellSaysSoAndStartsAgain"
+   ]
+  },
+  {
+   "id": "NR-P7-009",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/ViewModels/NotebookModel.swift",
+   "title": "Saving a notebook silently wipes all cell outputs, original metadata, and cell IDs",
+   "status": "fixed",
+   "note": "Saving dropped outputs, metadata and ids. New NotebookFile keeps the file's JSON and writes it back, changing only what was edited; kernel outputs are saved in nbformat shape. Also: a .py/.md file is no longer overwritten with notebook JSON (Save goes to Save As), and JSON that is not a notebook is refused.",
+   "tests": [
+    "NotebookFileTests.testOpenAndSaveKeepsEverything",
+    "NotebookFileTests.testEditingOneCellLeavesItsOutputsAndTheOthers",
+    "NotebookFileTests.testRunOutputsAreSavedAsTheKernelSentThem",
+    "NotebookFileTests.testJSONThatIsNotANotebookIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P7-010",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Views/Components/PythonTextEditor.swift",
+   "title": "Out-of-bounds NSRangeException crash on selectedRanges restore and stale Coordinator.parent binding",
+   "status": "fixed",
+   "note": "coordinator.parent is updated, the restored selection is clamped, token ranges are bounds-checked.",
+   "tests": [
+    "NotebookModelTests.testASelectionIsCutToShorterText"
+   ]
+  },
+  {
+   "id": "NR-P7-011",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Views/NotebookRootView.swift",
+   "title": "Global NSEvent key monitor captures stale tab model across tab switches and hijacks NSSavePanel/other windows",
+   "status": "fixed",
+   "note": "NotebookView has .id(model.id); the monitor removes any earlier one and acts only on keys in its own window with no sheet or modal panel, and not while a text control has focus in command mode."
+  },
+  {
+   "id": "NR-P7-012",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Resources/kernel_harness.py",
+   "title": "Magic-line parser executes shell commands inside string literals, skips remaining cell code, and breaks on silent commands",
+   "status": "fixed",
+   "note": "Magic lines are recognised only where a statement starts (not in strings, brackets, comments or continuations) and run in place, the rest of the cell still runs, a failed command fails the cell, %conda says it is unsupported.",
+   "tests": [
+    "test_kernel_harness.HarnessTests.test_code_after_a_magic_line_runs",
+    "test_kernel_harness.HarnessTests.test_a_bang_line_inside_a_string_is_not_run",
+    "test_kernel_harness.HarnessTests.test_a_failing_command_fails_the_cell"
+   ]
+  },
+  {
+   "id": "NR-P7-013",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/VerbinalPiApp.swift",
+   "title": "openSecurityScopedFile() revokes sandbox file access immediately via defer, breaking subsequent saves and kernel cwd",
+   "status": "fixed",
+   "note": "The model holds the security scope for as long as the notebook is open; the start/stop around open is gone."
+  },
+  {
+   "id": "NR-P7-019",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/KernelService.swift",
+   "title": "Process exit monitor races with kernel restart to wipe active kernel and pins cooperative pool threads",
+   "status": "fixed",
+   "note": "Task.detached/waitUntilExit replaced by terminationHandler tagged with a kernel generation, so an old exit cannot clear the new kernel.",
+   "tests": [
+    "KernelServiceTests.testARestartedKernelOutlivesTheOldOnesExit"
+   ]
+  },
+  {
+   "id": "NR-P7-024",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/ViewModels/NotebookModel.swift",
+   "title": "Pip argument injection, swallowed errors showing fake success, and missing busy guard in installMissingPackages()",
+   "status": "fixed",
+   "note": "Only plain distribution names reach %pip; errors and a failed exit status show as failure; kernelState is busy and requests are queued; the cell marks the notebook dirty; the clear timer is cancellable; no offer to install when the bundled Python has no pip.",
+   "tests": [
+    "NotebookModelTests.testOnlyPlainPackageNamesAreInstalled"
+   ]
+  },
+  {
+   "id": "NR-P7-025",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "addons/VerbinalPi/VerbinalPi/Verbinal-Pi.entitlements",
+   "title": "Main app entitlements illegally declare com.apple.security.inherit",
+   "status": "fixed",
+   "note": "inherit removed from the app; new Python.entitlements (sandbox + inherit + cs.*) is applied to the bundled interpreter by bundle-python.sh. Not verified with a signed Release build."
+  },
+  {
+   "id": "NR-P7-073",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/AutoSaveService.swift",
+   "title": "AutoSaveService is never started anywhere and forms a strong retain cycle when started",
+   "status": "fixed",
+   "note": "Auto-save was never started and its task held the model. Tabs now start it, the task holds both weakly, and quitting writes dirty tabs for recovery."
+  },
+  {
+   "id": "NR-P7-074",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/KernelService.swift",
+   "title": "Single-shot Darwin.write breaks on large cells/EINTR and reader threads use exception-prone FileHandle.availableData",
+   "status": "fixed",
+   "note": "Writes loop over partial writes and EINTR; readers use POSIX read instead of availableData.",
+   "tests": [
+    "KernelServiceTests.testACellLargerThanThePipeBufferRuns"
+   ]
+  },
+  {
+   "id": "NR-P7-075",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/PythonDiscovery.swift",
+   "title": "tryPython() risks pipe deadlock/hang without timeout and spawns Processes for nonexistent paths",
+   "status": "fixed",
+   "note": "Candidates are pre-filtered with isExecutableFile, stderr goes to null, stdout is read before waiting, a hung probe is killed after 10 s, and probing runs on a GCD queue.",
+   "tests": [
+    "KernelServiceTests.testAProbeThatHangsIsGivenUpOn"
+   ]
+  },
+  {
+   "id": "NR-P7-076",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/RecentNotebooksService.swift",
+   "title": "RecentNotebooksService stores raw paths without security-scoped bookmarks, breaking sandboxed reopen after relaunch",
+   "status": "fixed",
+   "note": "Entries keep a security-scoped bookmark (optional field, old files still read), reopening resolves it, paths are standardized, service is @MainActor; added the bookmarks.app-scope entitlement. Sandboxed relaunch not tried.",
+   "tests": [
+    "NotebookModelTests.testARecentNotebookResolvesThroughItsBookmark"
+   ]
+  },
+  {
+   "id": "NR-P7-077",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/ViewModels/NotebookModel.swift",
+   "title": "saveFile() fails to compile off macOS, saveFileAs() mutates filePath before write succeeds, and forces .json content type",
+   "status": "fixed",
+   "note": "filePath is assigned only after the write succeeds, the panel allows the ipynb type, and the non-macOS path throws."
+  },
+  {
+   "id": "NR-P7-078",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/ViewModels/NotebookModel.swift",
+   "title": "runCell executes markdown as Python and masks dead kernel as idle; openFile leaks stale state and drops HTML outputs",
+   "status": "fixed",
+   "note": "Markdown cells are not run; kernelState is read from the service after a run; openFile resets counters, errors and packages; the dependency task is cancellable and weak; text/html is kept. A missing Python at open is handled by re-checking when discovery finds one.",
+   "tests": [
+    "NotebookModelTests.testRunningAMarkdownCellStartsNoKernel"
+   ]
+  },
+  {
+   "id": "NR-P7-079",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/ViewModels/NotebookTabHostModel.swift",
+   "title": "closeTab(at:) shifts active tab incorrectly when closing preceding tabs and discards unsaved changes without prompt",
+   "status": "fixed",
+   "note": "Active index is decremented for a tab closed to its left; a modified tab asks Save / Cancel / Don't Save; URLs compared standardized; unused members removed.",
+   "tests": [
+    "NotebookModelTests.testClosingATabToTheLeftKeepsTheActiveOne",
+    "NotebookModelTests.testClosingAModifiedTabAsks"
+   ]
+  },
+  {
+   "id": "NR-P7-080",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Views/NotebookRootView.swift",
+   "title": "Bypassed Python discovery on URL launch, dirty-tab clobber on toolbar Open, security-scoped leak, and unwired shortcuts in monolithic NotebookRootView",
+   "status": "fixed",
+   "note": "Discovery runs for the whole root view; toolbar Open goes through the tab host; Cmd+O and Shift+Return wired; run disabled while busy or starting; dead non-macOS branches removed; view split into NotebookRootView, NotebookView, NotebookCellView."
+  },
+  {
+   "id": "NR-P7-081",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Resources/kernel_harness.py",
+   "title": "Shell magic timeout is ineffective (blocks on stdout) and %pip argument parsing breaks quoted specs and non-install subcommands",
+   "status": "fixed",
+   "note": "Commands run with a timeout that kills their process group, stdin closed (they could read the protocol); %pip uses shlex and adds --break-system-packages only to install/uninstall.",
+   "tests": [
+    "test_kernel_harness.HarnessTests.test_a_command_does_not_read_the_protocol",
+    "test_kernel_harness.HarnessTests.test_a_silent_command_is_not_compiled_as_python"
+   ]
+  },
+  {
+   "id": "NR-P7-105",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/KernelService.swift",
+   "title": "Actor reentrancy corrupts single-consumer AsyncStream in execute() and kernel crash silently returns empty idle state",
+   "status": "fixed",
+   "note": "Requests are queued so the stream has one reader; a stream ending without an answer throws .died. No execution timeout was added on purpose: it is the person's own code, Restart ends it, and a limit would need a new setting.",
+   "tests": [
+    "KernelServiceTests.testRequestsMadeTogetherEachGetTheirOwnAnswer",
+    "KernelServiceTests.testAKernelThatDiesMidCellSaysSoAndStartsAgain"
+   ]
+  },
+  {
+   "id": "NR-P7-106",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "addons/VerbinalPi/VerbinalPi/VerbinalPiApp.swift",
+   "title": "WindowGroup attaches multiple consumers to single-consumer AddonBeacon AsyncStream and leaks Python kernels on quit",
+   "status": "fixed",
+   "note": "Single Window scene; an app delegate saves dirty tabs' autosaves and ends the kernels on quit."
+  },
+  {
+   "id": "NR-P7-112",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Views/NotebookRootView.swift",
+   "title": "Synchronous base64/NSImage decoding and regex/Markdown/ANSI/HTML parsing inside SwiftUI body on every render",
+   "status": "fixed",
+   "note": "Images, highlighted source, Markdown, ANSI and HTML are cached (NSCache, 500 entries)."
+  },
+  {
+   "id": "NR-P7-117",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "addons/VerbinalPi/VerbinalPi/Verbinal-Pi.entitlements",
+   "title": "Broad Hardened Runtime exemptions on Keychain-bearing main app and unnecessary Downloads access",
+   "status": "fixed",
+   "note": "cs.* and downloads read-write removed from the app; cs.* moved to the interpreter's entitlements. Not verified with a signed Release build."
+  },
+  {
+   "id": "NR-P7-156",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/AutoSaveService.swift",
+   "title": "Delimiter-less autosave diffing, orphaned autosave files after Save As, and duplicated serialization",
+   "status": "fixed",
+   "note": "Autosave is compared by the serialized bytes, remembers the file it wrote (rename removes the old one), is removed on save, shares serialization with saving; @Observable and the getter side effect gone.",
+   "tests": [
+    "NotebookModelTests.testAutoSaveFollowsAChangeOfCellTypeAndARename",
+    "NotebookModelTests.testSavingRemovesTheAutoSave"
+   ]
+  },
+  {
+   "id": "NR-P7-157",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Views/NotebookRecoverySheet.swift",
+   "title": "Silent recovery failure leaves corrupt autosaves looping forever, unstable ForEach offset IDs, and per-render DateFormatter",
+   "status": "fixed",
+   "note": "Rows are identified by URL; a failed recovery is shown and stays listed to discard; dates use formatted(); the new autosave is written before the old one is removed.",
+   "tests": [
+    "NotebookModelTests.testARecoveredNotebookHasAnAutoSaveBeforeTheOldOneGoes"
+   ]
+  },
+  {
+   "id": "NR-P7-158",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Resources/kernel_harness.py",
+   "title": "Multi-statement cells drop trailing expression results and SystemExit kills kernel without boundary sentinel",
+   "status": "fixed",
+   "note": "A trailing expression is the cell result (unless ended with ';'), and SystemExit is reported without ending the kernel.",
+   "tests": [
+    "test_kernel_harness.HarnessTests.test_the_last_expression_is_the_result",
+    "test_kernel_harness.HarnessTests.test_exit_leaves_the_kernel_running"
+   ]
+  },
+  {
+   "id": "NR-P7-165",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/PythonDiscovery.swift",
+   "title": "PythonDiscoveryService.reset() races with in-flight discovery task and keeps redundant legacy wrapper",
+   "status": "fixed",
+   "note": "A generation counter makes reset() discard an in-flight search and clear isSearching; the legacy PythonDiscovery wrapper is removed."
+  },
+  {
+   "id": "NR-P7-176",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/EmbeddedKernelHarness.swift",
+   "title": "Verbatim duplication of kernel_harness.py inside EmbeddedKernelHarness.swift",
+   "status": "fixed",
+   "note": "Embedded copy deleted; the harness is only the bundled resource (project.yml already copies it), and a missing one throws harnessNotFound.",
+   "tests": [
+    "KernelServiceTests.testACellLargerThanThePipeBufferRuns"
+   ]
+  },
+  {
+   "id": "NR-P7-177",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "addons/VerbinalPi/VerbinalPi/Resources/VerbinalAddon.plist",
+   "title": "Duplicated AddonManifest/keychain group across VerbinalAddon.plist and VerbinalPiApp.swift, swallowed decode errors, and overbroad public.json UTI",
+   "status": "fixed",
+   "note": "Keychain group comes from the manifest; the hard-coded fallback is gone (a missing or undecodable plist stops with the reason); capabilities name org.jupyter.notebook (declaring that UTI in Info.plist is P7-B05's NR-P7-066) and Markdown.",
+   "tests": [
+    "NotebookModelTests.testTheBundledManifestLoads"
+   ]
+  },
+  {
+   "id": "NR-P7-192",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/KernelService.swift",
+   "title": "O(N²) buffer compaction in reader thread, non-Sendable AsyncStream<[Any]>, and uncached synchronous Python discovery in start()",
+   "status": "fixed",
+   "note": "Line splitting is by offset with one compaction per chunk; messages are parsed on the reader thread into a Sendable KernelResult; discovery is cached and off the actor.",
+   "tests": [
+    "NotebookFileTests.testAssemblerJoinsLinesSplitAcrossChunks"
+   ]
+  },
+  {
+   "id": "NR-P7-193",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Views/Components/PythonTextEditor.swift",
+   "title": "Synchronous full-cell regex highlighting on every keystroke breaks IME composition and duplicates SyntaxHighlightedView",
+   "status": "fixed",
+   "note": "No highlighting during IME composition, debounced above 5000 characters, cached font, one PythonHighlighter.highlight used by editor and read view."
+  },
+  {
+   "id": "NR-P7-195",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/NotebookSettingsService.swift",
+   "title": "Unused NotebookSettingsService duplicates VerbinalKit.DiskPersistence and lacks @MainActor isolation",
+   "status": "fixed",
+   "note": "Never instantiated: NotebookSettingsService deleted."
+  },
+  {
+   "id": "NR-P7-196",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/UndoRedoService.swift",
+   "title": "UndoRedoService is unreachable from UI, snapshots discard cell outputs/IDs, and deleteSelectedCell captures before guard",
+   "status": "fixed",
+   "note": "Undo/redo is reachable as Cmd+Z / Shift+Cmd+Z in command mode (the text editor keeps its own undo), restores the same cell objects with outputs, clamps the index, and is captured for delete (after the guard), move, type change, paste and clear.",
+   "tests": [
+    "NotebookModelTests.testUndoOfADeleteBringsBackTheCellWithItsOutputs",
+    "NotebookModelTests.testDeletingNothingRecordsNoUndoStep"
+   ]
+  },
+  {
+   "id": "NR-P7-207",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "addons/VerbinalPi/VerbinalPi/Notebook/Services/KernelService.swift",
+   "title": "Stale temp harness caching by static CFBundleVersion, abrupt stop(), and unused KernelError cases",
+   "status": "fixed",
+   "note": "Temp harness cache removed with the embedded copy; stop() sends quit, closes stdin, then SIGTERM after 0.5 s and SIGKILL after 2 s more; unused cases removed (getState is now used)."
+  }
+ ]
+}

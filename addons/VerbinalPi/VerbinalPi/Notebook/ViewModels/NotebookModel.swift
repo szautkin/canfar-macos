@@ -8,7 +8,23 @@ import Foundation
 import Observation
 #if os(macOS)
 import AppKit
+import UniformTypeIdentifiers
 #endif
+
+/// Access to a file the person chose, held for as long as this object lives.
+private final class ScopedAccess {
+    private let url: URL
+    private let started: Bool
+
+    init(_ url: URL) {
+        self.url = url
+        started = url.startAccessingSecurityScopedResource()
+    }
+
+    deinit {
+        if started { url.stopAccessingSecurityScopedResource() }
+    }
+}
 
 /// Manages a single notebook: kernel lifecycle, cells, file I/O, execution.
 @Observable
@@ -28,6 +44,7 @@ final class NotebookModel: Identifiable {
     var showDependencyAlert = false
     var isInstallingPackages = false
     var installStatusMessage: String?
+    var installFailed = false
 
     // File state
     var filePath: URL?
@@ -37,16 +54,21 @@ final class NotebookModel: Identifiable {
     // Cell clipboard
     var cellClipboard: (source: String, type: NotebookCell.CellType)?
 
+    @ObservationIgnored private var file = NotebookFile()
+    @ObservationIgnored private var fileAccess: ScopedAccess?
+    @ObservationIgnored private var dependencyScan: Task<Void, Never>?
+    @ObservationIgnored private var statusClear: Task<Void, Never>?
+
     func startAutoSave() {
         autoSave.start(model: self)
     }
 
+    /// Stop auto-saving and remove the autosave: the notebook is being closed.
     func stopAutoSave() {
         autoSave.stop()
-        autoSave.cleanup(for: self)
+        autoSave.cleanup()
     }
 
-    var isPythonAvailable: Bool { PythonDiscovery.findPython3() != nil }
     var isKernelRunning: Bool { kernelState == .idle || kernelState == .busy }
 
     var fileName: String {
@@ -64,90 +86,82 @@ final class NotebookModel: Identifiable {
     // MARK: - File I/O
 
     func openFile(url: URL) throws {
+        let access = ScopedAccess(url)
         let data = try Data(contentsOf: url)
-        let ext = url.pathExtension.lowercased()
 
-        let doc: NotebookDocument
-        switch ext {
-        case "py":
-            doc = NotebookParser.fromPythonFile(data)
-        case "md":
-            doc = NotebookParser.fromMarkdownFile(data)
-        default:
-            doc = try NotebookParser.parse(data)
-        }
-
-        cells = doc.cells.map { cellData in
-            let cell = NotebookCell(
-                cellType: cellData.cellType == "markdown" ? .markdown : .code,
-                source: cellData.sourceText
-            )
-            cell.executionCount = cellData.executionCount
-            cell.isOutputCollapsed = cellData.metadata.collapsed ?? false
-            // Convert stored outputs
-            if let outputs = cellData.outputs {
-                cell.outputs = outputs.compactMap { convertOutput($0) }
+        let opened: (file: NotebookFile, cells: [NotebookCell])
+        switch url.pathExtension.lowercased() {
+        case "py", "md":
+            guard let text = String(data: data, encoding: .utf8) else {
+                throw CocoaError(.fileReadInapplicableStringEncoding)
             }
-            return cell
+            let type: NotebookCell.CellType = url.pathExtension.lowercased() == "md" ? .markdown : .code
+            opened = (NotebookFile(), [NotebookCell(cellType: type, source: text)])
+        default:
+            opened = try NotebookFile.open(data)
         }
 
-        if cells.isEmpty { cells = [NotebookCell(cellType: .code)] }
+        file = opened.file
+        cells = opened.cells.isEmpty ? [NotebookCell(cellType: .code)] : opened.cells
         selectedCellId = cells.first?.id
         filePath = url
+        fileAccess = access
         isDirty = false
+        isEditMode = false
+        executionCounter = 0
+        errorMessage = nil
+        missingPackages = []
+        showDependencyAlert = false
+        undoRedo.clear()
 
         // Check for missing Python dependencies
         checkDependencies()
     }
 
+    /// The notebook as `.ipynb` data.
+    func serializedData() throws -> Data {
+        try file.data(for: cells)
+    }
+
     func saveFile() throws {
-        guard let url = filePath else {
+        // A .py or .md file is never overwritten with notebook JSON.
+        guard let url = filePath, url.pathExtension.lowercased() == "ipynb" else {
+            #if os(macOS)
             try saveFileAs()
             return
+            #else
+            throw CocoaError(.featureUnsupported)
+            #endif
         }
-        let data = try serializeToData()
-        try data.write(to: url, options: .atomic)
+        try write(to: url)
+    }
+
+    /// Write to `url`, which becomes the notebook's file only once it holds it.
+    func write(to url: URL) throws {
+        let access = url == filePath ? fileAccess : ScopedAccess(url)
+        try serializedData().write(to: url, options: .atomic)
+        filePath = url
+        fileAccess = access
         isDirty = false
+        autoSave.cleanup()
     }
 
     #if os(macOS)
     func saveFileAs() throws {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = filePath?.lastPathComponent ?? "Untitled.ipynb"
-        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = filePath.map { "\($0.deletingPathExtension().lastPathComponent).ipynb" }
+            ?? "Untitled.ipynb"
+        if let notebook = UTType(filenameExtension: "ipynb", conformingTo: .json) {
+            panel.allowedContentTypes = [notebook]
+        }
         panel.canCreateDirectories = true
         panel.title = "Save Notebook"
 
         let response = panel.runModal()
         guard response == .OK, let url = panel.url else { return }
-        filePath = url
-        let data = try serializeToData()
-        try data.write(to: url, options: .atomic)
-        isDirty = false
-    }
-
-    func openWithPicker() throws {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.title = "Open Notebook"
-        panel.message = "Select a .ipynb, .py, or .md file"
-
-        let response = panel.runModal()
-        guard response == .OK, let url = panel.url else { return }
-        try openFile(url: url)
+        try write(to: url)
     }
     #endif
-
-    func newNotebook() {
-        let doc = NotebookParser.createEmpty()
-        cells = doc.cells.map { NotebookCell(cellType: .code, source: $0.sourceText) }
-        if cells.isEmpty { cells = [NotebookCell(cellType: .code)] }
-        selectedCellId = cells.first?.id
-        filePath = nil
-        isDirty = false
-        executionCounter = 0
-    }
 
     // MARK: - Kernel Lifecycle
 
@@ -156,7 +170,7 @@ final class NotebookModel: Identifiable {
         errorMessage = nil
         do {
             try await kernelService.start(workingDirectory: filePath?.deletingLastPathComponent())
-            kernelState = .idle
+            kernelState = await kernelService.getState()
         } catch {
             kernelState = .error(error.localizedDescription)
             errorMessage = error.localizedDescription
@@ -175,22 +189,24 @@ final class NotebookModel: Identifiable {
 
     // MARK: - Undo/Redo
 
+    private var selectedIndex: Int {
+        cells.firstIndex(where: { $0.id == selectedCellId }) ?? 0
+    }
+
     private func captureForUndo() {
-        let idx = cells.firstIndex(where: { $0.id == selectedCellId }) ?? 0
-        undoRedo.captureState(cells: cells, selectedIndex: idx)
+        undoRedo.captureState(cells: cells, selectedIndex: selectedIndex)
     }
 
     func undo() {
-        let idx = cells.firstIndex(where: { $0.id == selectedCellId }) ?? 0
-        guard let restored = undoRedo.undo(currentCells: cells, currentSelectedIndex: idx) else { return }
-        cells = restored.cells
-        selectedCellId = cells.indices.contains(restored.selectedIndex) ? cells[restored.selectedIndex].id : cells.first?.id
-        isDirty = true
+        apply(undoRedo.undo(currentCells: cells, currentSelectedIndex: selectedIndex))
     }
 
     func redo() {
-        let idx = cells.firstIndex(where: { $0.id == selectedCellId }) ?? 0
-        guard let restored = undoRedo.redo(currentCells: cells, currentSelectedIndex: idx) else { return }
+        apply(undoRedo.redo(currentCells: cells, currentSelectedIndex: selectedIndex))
+    }
+
+    private func apply(_ restored: (cells: [NotebookCell], selectedIndex: Int)?) {
+        guard let restored else { return }
         cells = restored.cells
         selectedCellId = cells.indices.contains(restored.selectedIndex) ? cells[restored.selectedIndex].id : cells.first?.id
         isDirty = true
@@ -223,9 +239,9 @@ final class NotebookModel: Identifiable {
     }
 
     func deleteSelectedCell() {
-        captureForUndo()
         guard let sel = selectedCell else { return }
-        let idx = cells.firstIndex(where: { $0.id == sel.id }) ?? 0
+        captureForUndo()
+        let idx = selectedIndex
         cells.removeAll { $0.id == sel.id }
         if cells.isEmpty { cells = [NotebookCell(cellType: .code)] }
         selectedCellId = cells[min(idx, cells.count - 1)].id
@@ -236,12 +252,15 @@ final class NotebookModel: Identifiable {
         guard let idx = cells.firstIndex(where: { $0.id == cell.id }) else { return }
         let newIdx = idx + direction
         guard newIdx >= 0, newIdx < cells.count else { return }
+        captureForUndo()
         cells.swapAt(idx, newIdx)
         isDirty = true
     }
 
     func changeCellType(_ type: NotebookCell.CellType) {
-        selectedCell?.cellType = type
+        guard let cell = selectedCell, cell.cellType != type else { return }
+        captureForUndo()
+        cell.cellType = type
         isDirty = true
     }
 
@@ -252,6 +271,7 @@ final class NotebookModel: Identifiable {
 
     func pasteCell() {
         guard let clip = cellClipboard else { return }
+        captureForUndo()
         let newCell = NotebookCell(cellType: clip.type, source: clip.source)
         if let sel = selectedCell, let idx = cells.firstIndex(where: { $0.id == sel.id }) {
             cells.insert(newCell, at: idx + 1)
@@ -280,6 +300,7 @@ final class NotebookModel: Identifiable {
     }
 
     func clearAllOutputs() {
+        captureForUndo()
         for cell in cells {
             cell.outputs = []
             cell.executionCount = nil
@@ -290,6 +311,11 @@ final class NotebookModel: Identifiable {
     // MARK: - Execution
 
     func runCell(_ cell: NotebookCell) async {
+        // Markdown is shown, not run.
+        guard cell.cellType == .code else {
+            isEditMode = false
+            return
+        }
         if !isKernelRunning { await startKernel() }
         guard isKernelRunning else { return }
 
@@ -300,15 +326,16 @@ final class NotebookModel: Identifiable {
         kernelState = .busy
 
         do {
-            let outputs = try await kernelService.execute(code: cell.source, execCount: count)
-            cell.outputs = outputs
+            let result = try await kernelService.execute(code: cell.source, execCount: count)
+            cell.outputs = result.outputs
             cell.executionCount = count
+            file.ran(cell, result)
         } catch {
             cell.outputs = [CellOutput(type: .error, text: error.localizedDescription, imageBase64: nil)]
         }
 
         cell.isExecuting = false
-        kernelState = .idle
+        kernelState = await kernelService.getState()
         isDirty = true
     }
 
@@ -331,115 +358,87 @@ final class NotebookModel: Identifiable {
     // MARK: - Dependencies
 
     func checkDependencies() {
-        guard let pythonPath = PythonDiscovery.findPython3() else { return }
+        dependencyScan?.cancel()
+        // Until discovery has found a Python there is nothing to ask; the root
+        // view checks again when it does.
+        guard let pythonPath = PythonDiscoveryService.shared.pythonPath,
+              PythonDiscoveryService.canInstallPackages(with: pythonPath) else { return }
         let sources = cells.filter { $0.cellType == .code }.map(\.source)
         // Isolation strategy: the package scan launches a `pip list` subprocess
         // and must not block the MainActor. We hand the inputs (plain value types:
         // `sources`, `pythonPath`) to a detached task, do the blocking work inside
         // a `nonisolated` helper that captures NO `self`, then marshal the result
-        // back onto the MainActor in a single hop. Keeping the off-actor work in a
-        // `nonisolated static` helper makes the boundary explicit and prevents an
-        // accidental future capture of MainActor-isolated state across it.
-        Task.detached {
-            let missing = Self.scanMissingPackages(sources: sources, pythonPath: pythonPath)
-            await MainActor.run {
-                self.missingPackages = missing
-                self.showDependencyAlert = !missing.isEmpty
-            }
+        // back onto the MainActor in a single hop.
+        dependencyScan = Task { [weak self] in
+            let missing = await Task.detached {
+                Self.scanMissingPackages(sources: sources, pythonPath: pythonPath)
+            }.value
+            // A newer scan, or another file, has taken its place.
+            guard !Task.isCancelled, let self else { return }
+            self.missingPackages = missing
+            self.showDependencyAlert = !missing.isEmpty
         }
     }
 
     /// Off-actor dependency scan. Runs `DependencyScanner.findMissing`, which
     /// spawns a `pip list` subprocess and blocks until it exits — therefore this
-    /// MUST run off the MainActor (it is the body of the detached task above).
-    /// Being `nonisolated static` it has no access to `self`/MainActor state,
-    /// so the inputs/outputs are the only values that cross the actor boundary.
+    /// MUST run off the MainActor.
     nonisolated static func scanMissingPackages(sources: [String], pythonPath: String) -> [String] {
         DependencyScanner.findMissing(sources: sources, pythonPath: pythonPath)
     }
 
+    /// A plain distribution name: nothing pip would read as a flag, a URL or a path.
+    nonisolated static func isPackageName(_ name: String) -> Bool {
+        name.range(of: #"\A[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?\z"#, options: .regularExpression) != nil
+    }
+
     func installMissingPackages() async {
-        guard !missingPackages.isEmpty else { return }
-        let packages = missingPackages.joined(separator: " ")
+        let names = missingPackages.filter(Self.isPackageName)
+        missingPackages = []
+        guard !names.isEmpty, !isInstallingPackages else { return }
+        let packages = names.joined(separator: " ")
 
         isInstallingPackages = true
-        installStatusMessage = "Installing \(missingPackages.count) package(s)..."
+        installFailed = false
+        statusClear?.cancel()
+        installStatusMessage = "Installing \(names.count) package(s)..."
+        defer { isInstallingPackages = false }
 
         if !isKernelRunning { await startKernel() }
         guard isKernelRunning else {
-            isInstallingPackages = false
+            installFailed = true
             installStatusMessage = "Failed: kernel not running"
             return
         }
 
-        let code = "%pip install \(packages)"
-        let outputs = try? await kernelService.execute(code: code, execCount: 0)
-
+        kernelState = .busy
         // Show results in a cell at the top
-        let installCell = NotebookCell(cellType: .code, source: "# Installed: \(packages)")
-        if let outputs, !outputs.isEmpty {
-            installCell.outputs = outputs
-            // Check if any output contains "Successfully installed"
-            let success = outputs.contains { $0.text.contains("Successfully installed") }
-            installStatusMessage = success ? "Packages installed successfully" : "Installation completed (check output for details)"
-        } else {
-            installCell.outputs = [CellOutput(type: .stdout, text: "pip install completed", imageBase64: nil)]
-            installStatusMessage = "Installation completed"
+        let installCell = NotebookCell(cellType: .code, source: "# pip install \(packages)")
+        var result: KernelResult?
+        do {
+            let answer = try await kernelService.execute(code: "%pip install \(packages)", execCount: 0)
+            result = answer
+            installCell.outputs = answer.outputs
+            installFailed = !answer.succeeded
+        } catch {
+            installCell.outputs = [CellOutput(type: .error, text: error.localizedDescription, imageBase64: nil)]
+            installFailed = true
         }
+        kernelState = await kernelService.getState()
+        installStatusMessage = installFailed
+            ? "Installation failed (check output for details)"
+            : "Packages installed successfully"
+        captureForUndo()
         cells.insert(installCell, at: 0)
+        if let result { file.ran(installCell, result) }
         selectedCellId = installCell.id
-
-        missingPackages = []
-        isInstallingPackages = false
+        isDirty = true
 
         // Clear status after 5 seconds
-        Task {
+        statusClear = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
-            installStatusMessage = nil
-        }
-    }
-
-    // MARK: - Private
-
-    private func serializeToData() throws -> Data {
-        var doc = NotebookDocument(
-            metadata: NotebookDocMetadata(kernelspec: KernelSpec(), languageInfo: LanguageInfo()),
-            cells: cells.map { cell in
-                var cellData = NotebookCellData(
-                    cellType: cell.cellType == .markdown ? "markdown" : "code",
-                    source: NotebookParser.splitSourceLines(cell.source),
-                    id: NotebookParser.generateCellId()
-                )
-                cellData.executionCount = cell.executionCount
-                if cell.cellType == .code {
-                    cellData.outputs = [] // outputs not serialized for simplicity
-                }
-                cellData.metadata = CellMeta(collapsed: cell.isOutputCollapsed ? true : nil)
-                return cellData
-            }
-        )
-        return try NotebookParser.serialize(doc)
-    }
-
-    private func convertOutput(_ data: CellOutputData) -> CellOutput? {
-        switch data.outputType {
-        case "stream":
-            let name = data.name ?? "stdout"
-            return CellOutput(type: name == "stderr" ? .stderr : .stdout, text: data.text?.text ?? "", imageBase64: nil)
-        case "execute_result":
-            let text = data.data?["text/plain"]?.text ?? ""
-            return CellOutput(type: .result, text: text, imageBase64: nil)
-        case "display_data":
-            if let b64 = data.data?["image/png"]?.text {
-                return CellOutput(type: .image, text: "", imageBase64: b64)
-            }
-            let text = data.data?["text/plain"]?.text ?? ""
-            return CellOutput(type: .result, text: text, imageBase64: nil)
-        case "error":
-            let tb = data.traceback?.joined(separator: "\n") ?? "\(data.ename ?? "Error"): \(data.evalue ?? "")"
-            return CellOutput(type: .error, text: tb, imageBase64: nil)
-        default:
-            return nil
+            guard !Task.isCancelled else { return }
+            self?.installStatusMessage = nil
         }
     }
 }

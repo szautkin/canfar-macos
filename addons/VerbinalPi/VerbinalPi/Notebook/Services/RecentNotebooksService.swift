@@ -14,16 +14,34 @@ struct RecentNotebookEntry: Codable, Identifiable, Equatable {
     let path: String
     let name: String
     let openedAt: Date
+    /// What lets the sandbox open the file again after a relaunch.
+    var bookmark: Data?
 
     init(url: URL) {
+        let url = url.standardizedFileURL
         self.id = UUID()
         self.path = url.path
         self.name = url.lastPathComponent
         self.openedAt = Date()
+        self.bookmark = try? url.bookmarkData(options: .withSecurityScope)
+    }
+
+    /// The file, with its access scope when a bookmark can be resolved.
+    func resolvedURL() -> URL {
+        if let bookmark {
+            var stale = false
+            // A stale bookmark still resolves; opening records a fresh one.
+            if let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope,
+                                  relativeTo: nil, bookmarkDataIsStale: &stale) {
+                return url
+            }
+        }
+        return URL(fileURLWithPath: path)
     }
 }
 
 @Observable
+@MainActor
 final class RecentNotebooksService {
     private static let logger = Logger(subsystem: "com.codebg.VerbinalPi", category: "RecentNotebooks")
     private let maxEntries = 15
@@ -40,8 +58,9 @@ final class RecentNotebooksService {
     }
 
     func add(url: URL) {
-        entries.removeAll { $0.path == url.path }
-        entries.insert(RecentNotebookEntry(url: url), at: 0)
+        let entry = RecentNotebookEntry(url: url)
+        entries.removeAll { $0.path == entry.path }
+        entries.insert(entry, at: 0)
         if entries.count > maxEntries {
             entries = Array(entries.prefix(maxEntries))
         }

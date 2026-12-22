@@ -19,9 +19,14 @@ Sentinel: \\x04__CANFAR_EXEC_BOUNDARY__\\x04
 
 import sys
 import io
+import os
+import ast
 import json
+import shlex
+import signal
 import traceback
 import base64
+import subprocess
 
 SENTINEL = "\x04__CANFAR_EXEC_BOUNDARY__\x04"
 
@@ -70,42 +75,100 @@ def _capture_display_data(obj):
     return None
 
 
+def _run(cmd, shell, timeout):
+    """Run a command in its own process group, so a timeout ends all of it."""
+    proc = subprocess.Popen(cmd, shell=shell, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE if not shell else subprocess.STDOUT,
+                            text=True, errors="replace", start_new_session=True)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except BaseException:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (AttributeError, OSError):
+            proc.kill()
+        proc.wait()
+        raise
+    if out:
+        sys.stdout.write(out)
+    if err:
+        sys.stderr.write(err)
+    return proc.returncode
+
+
 def _handle_magic(line):
-    import subprocess as _sp
-    if line.startswith("%pip ") or line.startswith("!pip "):
-        args = line.split(None, 1)[1]
-        cmd = [sys.executable, "-m", "pip"] + args.split() + ["--break-system-packages"]
-        try:
-            result = _sp.run(cmd, capture_output=True, text=True, timeout=300)
-            outputs = []
-            if result.stdout:
-                outputs.append({"type": "stream", "name": "stdout", "text": result.stdout})
-            if result.stderr:
-                outputs.append({"type": "stream", "name": "stderr", "text": result.stderr})
-            return outputs
-        except Exception as e:
-            return [{"type": "error", "ename": type(e).__name__, "evalue": str(e), "traceback": [str(e)]}]
+    """Run one `!` or `%` line; its output goes to the cell's streams. True when it worked."""
+    words = line.split(None, 1)
+    name = words[0]
+    args = words[1] if len(words) > 1 else ""
+    try:
+        if name in ("%pip", "!pip"):
+            parts = shlex.split(args)
+            if parts and parts[0] in ("install", "uninstall"):
+                parts.append("--break-system-packages")
+            return _run([sys.executable, "-m", "pip"] + parts, False, 300) == 0
+        if line.startswith("!"):
+            return _run(line[1:].strip(), True, 120) == 0
+        if name == "%matplotlib":
+            sys.stdout.write("Matplotlib backend: Agg (inline)\n")
+            return True
+        sys.stderr.write("%s is not supported here.\n" % name)
+        return False
+    except Exception as e:
+        sys.stderr.write("%s: %s\n" % (type(e).__name__, e))
+        return False
 
-    if line.startswith("!"):
-        shell_cmd = line[1:].strip()
-        try:
-            proc = _sp.Popen(shell_cmd, shell=True, stdout=_sp.PIPE, stderr=_sp.STDOUT, text=True)
-            collected = []
-            for out_line in proc.stdout:
-                collected.append(out_line)
-            proc.wait(timeout=120)
-            text = "".join(collected)
-            outputs = []
-            if text:
-                outputs.append({"type": "stream", "name": "stdout", "text": text})
-            return outputs
-        except Exception as e:
-            return [{"type": "error", "ename": type(e).__name__, "evalue": str(e), "traceback": [str(e)]}]
 
-    if line.startswith("%matplotlib"):
-        return [{"type": "stream", "name": "stdout", "text": "Matplotlib backend: Agg (inline)\n"}]
+_MAGIC_NAME = "__verbinal_magic__"
+_MAGIC_PERCENT = ("%pip", "%conda", "%matplotlib")
 
-    return None
+
+def _scan_line(line, quote, depth):
+    """Follow strings and brackets across one line: (open triple quote, depth, continued)."""
+    i, end = 0, len(line)
+    while i < end:
+        if quote:
+            if line[i] == "\\":
+                i += 2
+            elif line.startswith(quote, i):
+                i += len(quote)
+                quote = None
+            else:
+                i += 1
+            continue
+        c = line[i]
+        if c == "#":
+            break
+        if c in "\"'":
+            quote = c * 3 if line.startswith(c * 3, i) else c
+            i += len(quote)
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth = max(0, depth - 1)
+        i += 1
+    continued = line.endswith("\\")
+    # A plain string ends with its line unless a backslash carries it on.
+    if quote and len(quote) == 1 and not continued:
+        quote = None
+    return quote, depth, continued
+
+
+def _transform_magics(code):
+    """Turn the magic lines that are statements of their own into calls, in place."""
+    out = []
+    quote, depth, continued = None, 0, False
+    for line in code.split("\n"):
+        s = line.strip()
+        starts_statement = quote is None and depth == 0 and not continued
+        if starts_statement and (s.startswith("!") or (s.split(None, 1) or [""])[0] in _MAGIC_PERCENT):
+            indent = line[:len(line) - len(line.lstrip())]
+            out.append("%s%s(%r)" % (indent, _MAGIC_NAME, s))
+            continue
+        out.append(line)
+        quote, depth, continued = _scan_line(line, quote, depth)
+    return "\n".join(out)
 
 
 def execute_code(code, exec_count):
@@ -113,20 +176,13 @@ def execute_code(code, exec_count):
     outputs = []
     success = True
     code = code.replace("\r\n", "\n").replace("\r", "\n")
+    failed_magics = []
 
-    # Check for magic lines
-    lines = code.split("\n")
-    for line in lines:
-        s = line.strip()
-        if s and (s.startswith("!") or s.startswith("%pip") or s.startswith("%conda") or s.startswith("%matplotlib")):
-            result = _handle_magic(s)
-            if result:
-                for out in result:
-                    send(out)
-                send({"type": "execute_reply", "exec_count": exec_count, "success": True})
-                send_status("idle")
-                send_boundary()
-                return
+    def magic(line):
+        if not _handle_magic(line):
+            failed_magics.append(line)
+
+    _user_ns[_MAGIC_NAME] = magic
 
     old_stdout, old_stderr = sys.stdout, sys.stderr
     captured_out = io.StringIO()
@@ -136,12 +192,18 @@ def execute_code(code, exec_count):
     try:
         sys.stdout = captured_out
         sys.stderr = captured_err
-        try:
-            compiled = compile(code, "<cell>", "eval")
-            result = eval(compiled, _user_ns)
-        except SyntaxError:
-            exec(compile(code, "<cell>", "exec"), _user_ns)
-    except Exception as e:
+        tree = ast.parse(_transform_magics(code), "<cell>", "exec")
+        # As in Jupyter, a last line that is an expression is the cell's result.
+        last = None
+        if tree.body and isinstance(tree.body[-1], ast.Expr) and not code.rstrip().endswith(";"):
+            last = tree.body.pop()
+        exec(compile(tree, "<cell>", "exec"), _user_ns)
+        if last is not None:
+            result = eval(compile(ast.Expression(last.value), "<cell>", "eval"), _user_ns)
+            call = last.value
+            if isinstance(call, ast.Call) and getattr(call.func, "id", None) == _MAGIC_NAME:
+                result = None
+    except BaseException as e:  # sys.exit() in a cell must not end the kernel
         success = False
         tb = e.__traceback__
         while tb is not None and "kernel_harness" in (tb.tb_frame.f_code.co_filename or ""):
@@ -153,6 +215,9 @@ def execute_code(code, exec_count):
     finally:
         sys.stdout = old_stdout
         sys.stderr = old_stderr
+
+    if failed_magics:
+        success = False
 
     stdout_text = captured_out.getvalue()
     if stdout_text:
