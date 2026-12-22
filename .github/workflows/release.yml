@@ -14,6 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: The tag is the app's version
+        run: |
+          version=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' project.yml)
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but project.yml says $version"
+            exit 1
+          fi
+
+      - name: Manual coverage
+        run: python3 scripts/manual-coverage.py
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -29,13 +40,19 @@ jobs:
             -derivedDataPath .derivedData \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Test VerbinalKit
+        working-directory: shared/VerbinalKit
+        run: swift test
+
+      # A generic destination builds Release for Apple silicon and Intel;
+      # this runner's own would build only its architecture.
       - name: Build release app
         run: |
           xcodebuild build \
             -project Verbinal.xcodeproj \
             -scheme Verbinal \
             -configuration Release \
-            -destination 'platform=macOS' \
+            -destination 'generic/platform=macOS' \
             -derivedDataPath .derivedData \
             CODE_SIGNING_ALLOWED=NO
 

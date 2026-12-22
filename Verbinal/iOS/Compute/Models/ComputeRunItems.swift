@@ -30,10 +30,12 @@ struct ComputeRunItem: Identifiable, Equatable, Sendable {
     var fromThisDevice = false
 
     var isFinished: Bool { status != nil && status != ComputeRun.running && !isWaiting }
-    var isFailure: Bool { ["error", "timeout", ComputeRun.noResult, ComputeRun.notSent].contains(status ?? "") }
+    var isFailure: Bool {
+        [ComputeRun.failed, ComputeRun.timedOut, ComputeRun.noResult, ComputeRun.notSent].contains(status ?? "")
+    }
     /// The code's first non-empty line, for the list.
     var firstLine: String {
-        code?.split(separator: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        code?.split(whereSeparator: \.isNewline).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             .map(String.init) ?? ""
     }
 }
@@ -64,8 +66,9 @@ enum ComputeRunItems {
     static func listings(out: [ArcFile], done: [ArcFile], inbox: [ArcFile], limit: Int) -> [Listing] {
         func stems(_ files: [ArcFile]) -> [String: Date?] {
             var byID: [String: Date?] = [:]
-            for file in files where file.name.hasSuffix(".json") {
-                byID[String(file.name.dropLast(".json".count)).lowercased()] = file.modified
+            // The name keeps its case: /arc tells `A.json` from `a.json`.
+            for file in files where file.name.hasSuffix(".json") && file.name != ".json" {
+                byID[String(file.name.dropLast(".json".count))] = file.modified
             }
             return byID
         }
@@ -78,7 +81,13 @@ enum ComputeRunItems {
                     isWaiting: waiting[id] != nil && results[id] == nil,
                     modified: (results[id] ?? nil) ?? (waiting[id] ?? nil) ?? (requests[id] ?? nil))
         }
-        return Array(listings.sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }.prefix(limit))
+        return Array(listings.sorted { isNewer($0.modified, $0.id, than: $1.modified, $1.id) }.prefix(limit))
+    }
+
+    /// Newest first; runs of one time, or of none, by id, so a reload keeps their order.
+    private static func isNewer(_ date: Date?, _ id: String, than other: Date?, _ otherID: String) -> Bool {
+        let date = date ?? .distantPast, other = other ?? .distantPast
+        return date == other ? id < otherID : date > other
     }
 
     /// A run from its files.
@@ -91,13 +100,14 @@ enum ComputeRunItems {
         item.isWaiting = listing.isWaiting
         item.date = listing.modified
         if let result {
-            item.status = result.status?.trimmingCharacters(in: .whitespaces).lowercased()
+            let status = result.status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            item.status = status?.isEmpty == false ? status : nil
             item.exitCode = result.exit_code
             item.durationMs = result.duration_ms
             item.stdout = result.decodedStdout
             item.stderr = result.decodedStderr
             item.truncated = result.truncated == true
-            item.date = result.finished_at.flatMap(parseDate) ?? listing.modified
+            item.date = result.finished_at.flatMap(SharedFormatters.isoDate) ?? listing.modified
         }
         return item
     }
@@ -109,17 +119,22 @@ enum ComputeRunItems {
         let localByID = Dictionary(local.map { (RunCodeContract.sanitize($0.id).lowercased(), $0) },
                                    uniquingKeysWith: { first, _ in first })
         var items = arc.map { item -> ComputeRunItem in
-            guard let run = localByID[item.id] else { return item }
+            guard let run = localByID[item.id.lowercased()] else { return item }
             var marked = item
             marked.fromThisDevice = true
             marked.code = marked.code ?? run.code
             marked.language = marked.language ?? run.language
             marked.timeoutSeconds = marked.timeoutSeconds ?? run.timeoutSeconds
+            // With no result on /arc, this device's giving up on the run still holds.
+            if marked.status == nil, !marked.isWaiting,
+               run.status == ComputeRun.noResult || run.status == ComputeRun.notSent {
+                marked.status = run.status
+            }
             return marked
         }
-        let onArc = Set(arc.map(\.id))
-        for (id, run) in localByID where !onArc.contains(id) {
-            var item = ComputeRunItem(id: id)
+        let onArc = Set(arc.map { $0.id.lowercased() })
+        for (key, run) in localByID where !onArc.contains(key) {
+            var item = ComputeRunItem(id: RunCodeContract.sanitize(run.id))
             item.language = run.language
             item.code = run.code
             item.timeoutSeconds = run.timeoutSeconds
@@ -130,7 +145,7 @@ enum ComputeRunItems {
             item.fromThisDevice = true
             items.append(item)
         }
-        return items.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        return items.sorted { isNewer($0.date, $0.id, than: $1.date, $1.id) }
     }
 
     /// The FITS files a run's output names in the person's home, relative to
@@ -139,22 +154,17 @@ enum ComputeRunItems {
     static func homeFITSPaths(in text: String, username: String) -> [String] {
         guard !username.isEmpty else { return [] }
         let home = NSRegularExpression.escapedPattern(for: "/arc/home/\(username)/")
-        let pattern = "(?:\(home)|~/)([^\\s'\"`]+?\\.(?:fits|fit|fts)(?:\\.fz|\\.gz)?)(?![\\w.])"
+        // A path starts the text or follows a space, a quote or a mark, so a URL's
+        // `/~/` is not one; and it is relative, so `~//etc` is not one either.
+        let start = "(?<![^\\s'\"`(\\[\\{<>:=,;|])"
+        let pattern = "\(start)(?:\(home)|~/)([^\\s'\"`/][^\\s'\"`]*?\\.(?:fits|fit|fts)(?:\\.fz|\\.gz)?)(?![\\w.])"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
-        var seen: [String] = []
+        var paths: [String] = [], seen: Set<String> = []
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let range = Range(match.range(at: 1), in: text) else { continue }
             let path = String(text[range])
-            if !path.contains(".."), !seen.contains(path) { seen.append(path) }
+            if !path.split(separator: "/").contains(".."), seen.insert(path).inserted { paths.append(path) }
         }
-        return seen
-    }
-
-    private static func parseDate(_ iso: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: iso) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: iso)
+        return paths
     }
 }

@@ -136,9 +136,9 @@ enum ComputeRunText {
     static func status(_ run: ComputeRunItem) -> String {
         if run.isWaiting { return String(localized: "Waiting") }
         switch run.status ?? ComputeRun.running {
-        case "ok": return String(localized: "Done")
-        case "error": return String(localized: "Error")
-        case "timeout": return String(localized: "Timed out")
+        case ComputeRun.succeeded: return String(localized: "Done")
+        case ComputeRun.failed: return String(localized: "Error")
+        case ComputeRun.timedOut: return String(localized: "Timed out")
         case ComputeRun.noResult: return String(localized: "No result")
         case ComputeRun.notSent: return String(localized: "Not sent")
         case ComputeRun.running: return String(localized: "Running")

@@ -6,7 +6,7 @@
          uses ExportOptions.plist; this file is the iOS sibling so the
          two archive flows don't interfere. -->
     <key>method</key>
-    <string>app-store</string>
+    <string>app-store-connect</string>
 
     <key>destination</key>
     <string>upload</string>

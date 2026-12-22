@@ -6,6 +6,14 @@ on:
   pull_request:
     branches: [master, main]
 
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its run; every push to main runs to the end.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     name: Build and Test
@@ -22,16 +30,7 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
-      - name: Build
-        run: |
-          xcodebuild build \
-            -project Verbinal.xcodeproj \
-            -scheme Verbinal \
-            -destination 'platform=macOS' \
-            -derivedDataPath .derivedData \
-            CODE_SIGNING_ALLOWED=NO
-
-      - name: Test
+      - name: Build and test
         run: |
           xcodebuild test \
             -project Verbinal.xcodeproj \
@@ -59,11 +58,20 @@ jobs:
 
       - name: Pick an iPhone simulator
         run: |
+          set -euo pipefail
+          # The newest iOS the selected Xcode's SDK can run (the image has later
+          # Xcodes' runtimes too), and not older than the app's iOS 17.
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
           udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          print(next(d["udid"] for runtime, ds in devices.items() if "iOS" in runtime
-                     for d in ds if d["name"].startswith("iPhone")))')
+          import json, re, sys
+          newest = tuple(map(int, sys.argv[1].split(".")[:2]))
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              match = re.search(r"\.iOS-(\d+)-(\d+)", runtime)
+              if match and (17, 0) <= (int(match[1]), int(match[2])) <= newest:
+                  version = (int(match[1]), int(match[2]))
+                  found += [(version, d["udid"]) for d in devices if d["name"].startswith("iPhone")]
+          print(max(found)[1])' "$sdk")
           echo "IPHONE_SIMULATOR=$udid" >> "$GITHUB_ENV"
 
       - name: Test iOS
@@ -79,21 +87,29 @@ jobs:
       - name: Test VerbinalKit on iOS Simulator
         working-directory: shared/VerbinalKit
         run: |
-          only=""
-          for t in FITSAutoCutTests RiceUnfoldTests BitReaderTests FITSDisplayLimitsTests \
-                   FITSSpectrumTests LinearCutTests RiceFixtureTests TileCompressionHeaderTests \
-                   SIPDistortionTests ColormapTests CubeAccuracyTests CubeModelTests \
-                   SexagesimalTests SimpleXMLParserTests KeychainStorageGenericTests \
-                   RequestLedgerTests DiskPersistenceTests ChangeLogTests RangeReadTests \
-                   FITSContentTests GzipTests LineListTests FluxUnitTests ProductSpectrumTests \
-                   SeparateImagesAndCubeReaderTests SpectralUnitTests SourceFactsTests \
-                   SpectrumShapesNotReadTests SpectrumBinningTests SpectrumSmoothingTests \
-                   SpectrumReaderTests SpectrumTableTests VelocityAxisTests; do
-            only="$only -only-testing:VerbinalKitTests/$t"
-          done
+          classes=(
+            FITSAutoCutTests RiceUnfoldTests BitReaderTests FITSDisplayLimitsTests
+            FITSSpectrumTests LinearCutTests RiceFixtureTests TileCompressionHeaderTests
+            SIPDistortionTests ColormapTests CubeAccuracyTests CubeModelTests
+            SexagesimalTests SimpleXMLParserTests KeychainStorageGenericTests
+            RequestLedgerTests DiskPersistenceTests ChangeLogTests RangeReadTests
+            FITSContentTests GzipTests LineListTests FluxUnitTests ProductSpectrumTests
+            SeparateImagesAndCubeReaderTests SpectralUnitTests SourceFactsTests
+            SpectrumShapesNotReadTests SpectrumBinningTests SpectrumSmoothingTests
+            SpectrumReaderTests SpectrumTableTests VelocityAxisTests CubeAxisUnitTests
+            CubeRegionSpectrumTests CubeSpectrumTests RiceDecoderTests
+            FITSDecompressorIntegrationTests FITSImageFactsTests FITSMalformedTableTests
+            FITSHeaderValueTests FITSMalformedCompressionTests FITSCompressedContentTests
+            PlaneSpectraTests PlotTests PlotSignalRangeTests PhotometryTableTests
+            Spectrum1DPeaksTests SpectrumReaderConformanceTests SesameTests VizierASUTests
+            CatalogueMirrorTests XMLTreeTests QueryEncodingTests MeasuredTextTests
+            UnitMachineTextTests
+          )
+          only=()
+          for t in "${classes[@]}"; do only+=("-only-testing:VerbinalKitTests/$t"); done
           xcodebuild test \
             -scheme VerbinalKit-Package \
             -destination "platform=iOS Simulator,id=$IPHONE_SIMULATOR" \
             -derivedDataPath ../../.derivedData-kit-ios \
-            $only \
+            "${only[@]}" \
             CODE_SIGNING_ALLOWED=NO

@@ -20,6 +20,11 @@ struct ComputeRun: Codable, Equatable, Identifiable, Sendable {
         case user
     }
 
+    /// The watcher's verdicts, as a result file says them.
+    static let succeeded = "ok"
+    static let failed = "error"
+    static let timedOut = "timeout"
+
     /// Still out: sent, nothing back yet.
     static let running = "running"
     /// Set by the app: nothing came back in the time the run could have taken.

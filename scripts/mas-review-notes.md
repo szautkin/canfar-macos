@@ -58,7 +58,7 @@ downloads via NSSavePanel.
 
 `PrivacyInfo.xcprivacy` declares:
 
-  - Data collection: User ID + Credentials, linked to user, not for tracking,
+  - Data collection: User ID, linked to user, not for tracking,
     purpose "App functionality". These are the user's CADC username/password
     that the app transmits (over TLS) to CANFAR's authentication service at
     the user's direction. Verbinal operates no servers of its own.

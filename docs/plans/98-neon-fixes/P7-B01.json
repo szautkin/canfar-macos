@@ -1,0 +1,230 @@
+{
+ "batch": "P7-B01",
+ "findings": [
+  {
+   "id": "NR-P7-001",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "ExportOptions.plist",
+   "title": "Malformed XML trailing </content></invoke> tags in ExportOptions.plist",
+   "status": "fixed",
+   "note": "Stray </content></invoke> after </plist> removed (plutil accepted it, xmllint did not).",
+   "tests": [
+    "PackagingManifestTests.testEveryPropertyListIsWellFormedXML"
+   ]
+  },
+  {
+   "id": "NR-P7-002",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/PrivacyInfo.xcprivacy",
+   "title": "Invalid Apple privacy manifest constant NSPrivacyCollectedDataTypeCredentials",
+   "status": "fixed",
+   "note": "NSPrivacyCollectedDataTypeCredentials is not in Xcode's own list (DVTCorePlistStructDefs); entry removed from the Mac manifest (User ID remains) and review notes updated. The iOS copy is P7-B04's (NR-P7-007).",
+   "tests": [
+    "PackagingManifestTests.testThePrivacyManifestDeclaresTypesAppleDefines"
+   ]
+  },
+  {
+   "id": "NR-P7-003",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Compute/Models/ComputeRunItems.swift",
+   "title": "Lowercasing /arc run IDs causes 404s for all uppercase UUID runs on case-sensitive VOSpace",
+   "status": "fixed",
+   "note": "Listings keep the file name's case; the match with local runs is case-insensitive on both sides. The old test expected the lowercased id 'b' for a run whose file is B.json; corrected to 'B'.",
+   "tests": [
+    "ComputeRunContractTests.testAnIDKeepsItsCaseAsItsFileIsNamed"
+   ]
+  },
+  {
+   "id": "NR-P7-022",
+   "severity": "S1",
+   "category": "SEC",
+   "file": ".github/workflows/release.yml",
+   "title": "Public macOS release DMG and ZIP are shipped unsigned and un-notarized",
+   "status": "needs-lead",
+   "note": "README.md:124-130 documents the GitHub build as unsigned (the store is the signed channel). Signing needs the owner's Developer ID certificate, a Developer ID profile (restricted keychain/app-group entitlements) and a notary API key as repository secrets; then release.yml: import certificate, archive with entitlements, exportArchive method developer-id, notarytool submit --wait, stapler, verify. Ad-hoc signing is not a fix: the restricted entitlements would not be honoured. Also README's right-click Open no longer bypasses Gatekeeper on macOS 15+."
+  },
+  {
+   "id": "NR-P7-027",
+   "severity": "S2",
+   "category": "BUG",
+   "file": ".github/workflows/release.yml",
+   "title": "Release workflow builds single-arch non-archive binary without VerbinalKit tests or tag-version check",
+   "status": "fixed",
+   "note": "release.yml checks tag == MARKETING_VERSION, runs manual coverage and the kit tests, and builds Release with generic/platform=macOS (universal). Not run: no release can be run here."
+  },
+  {
+   "id": "NR-P7-028",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "ExportOptions.plist",
+   "title": "ExportOptions.plist omits destination=upload and uses wrong ODR key for Swift libraries",
+   "status": "fixed",
+   "note": "Removed the unrelated embedOnDemandResourcesAssetPacksInBundle key and comment; the header now says it writes a package and uploads nothing. destination=upload was not added: it would make a hand export start uploading."
+  },
+  {
+   "id": "NR-P7-029",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Info.plist",
+   "title": "macOS Info.plist registers public.data in CFBundleDocumentTypes, matching all file types",
+   "status": "fixed",
+   "note": "Info.plist claims gov.nasa.gsfc.fits (imported type as on iOS) instead of public.data plus ignored extensions; a second Alternate entry for gzip keeps m31.fits.gz openable from Finder.",
+   "tests": [
+    "PackagingManifestTests.testTheMacOpensFITSFilesOnly"
+   ]
+  },
+  {
+   "id": "NR-P7-113",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/iOS/Compute/Models/ComputeRunItems.swift",
+   "title": "homeFITSPaths accepts leading-slash paths, lacks left boundary, and rejects valid '..' filenames",
+   "status": "fixed",
+   "note": "A path must start the text or follow space/quote/bracket/punctuation, cannot begin with '/', and '..' is checked per component.",
+   "tests": [
+    "ComputeRunContractTests.testOnlyPathsInsideTheHomeAreOffered"
+   ]
+  },
+  {
+   "id": "NR-P7-121",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": ".xcode-version",
+   "title": "Unconsumed .xcode-version (26.6) conflicts with project.yml (16.0) and CI runners",
+   "status": "by-design",
+   "note": "CONTRIBUTING.md:33-35: .xcode-version names the development Xcode and CI uses the image default on purpose (older compiler check); project.yml's xcodeVersion is XcodeGen's project format/minimum (README: Xcode 16 or newer). 26.6 may be stale (27.3 is installed): the owner's call."
+  },
+  {
+   "id": "NR-P7-126",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "project.yml",
+   "title": "Fragile 30+ path negative-exclude list for VerbinalIOS and manual 18-path source list in VerbinalIOSTests",
+   "status": "needs-lead",
+   "note": "Real structure debt, many files. Proposal: add a VerbinalIOSCore target to shared/VerbinalKit/Package.swift holding Verbinal/iOS/*/Models and the pure services the test target lists (ComputeRun, RunCodeContract first), import it in both targets; separately move sources into Shared/, macOS/, iOS/ roots. Its own plan."
+  },
+  {
+   "id": "NR-P7-129",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Compute/Models/ComputeRunItems.swift",
+   "title": "Unstable tie-breaking, empty-status false success, and CRLF/edge-case bugs in ComputeRunItems",
+   "status": "fixed",
+   "note": "Bare .json ignored; ties sorted by id; empty status is nil; a local noResult/notSent holds while /arc has no result (not ok/error, so a failed read is still polled); CRLF first line fixed. Negative limit not guarded: the only caller passes the constant 25.",
+   "tests": [
+    "ComputeRunContractTests"
+   ]
+  },
+  {
+   "id": "NR-P7-167",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "ExportOptions.plist",
+   "title": "Divergent duplicate export plists and deprecated method=app-store in ExportOptions plists",
+   "status": "partial",
+   "note": "method is app-store-connect in both root plists (xcodebuild -help lists app-store as deprecated) and ExportOptions.plist says which flow uses which file. No plist deleted (the owner may export by hand); teamID must be literal there. scripts/mas-export-options.plist belongs to P7-B07."
+  },
+  {
+   "id": "NR-P7-168",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Verbinal.entitlements",
+   "title": "Hardcoded team ID A4ABW5VD88 in Verbinal.entitlements instead of Xcode build variables",
+   "status": "by-design",
+   "note": "The literals match the code that uses the groups (SocketSidecar.swift:36-43 appGroupID, AppState.swift:278 keychain group). Changing only the entitlements would make them disagree on another team and changes nothing on this one."
+  },
+  {
+   "id": "NR-P7-178",
+   "severity": "S3",
+   "category": "OPT",
+   "file": ".github/workflows/ci.yml",
+   "title": "Redundant xcodebuild build+test passes and missing concurrency cancellation in CI",
+   "status": "fixed",
+   "note": "macOS: the separate Build step is gone (the test step builds the same scheme); concurrency group cancels superseded PR runs, every main push still runs. The iOS generic build stays: it is CONTRIBUTING's gate 3 and builds both simulator arches."
+  },
+  {
+   "id": "NR-P7-179",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Compute/Models/ComputeRunItems.swift",
+   "title": "Per-call ISO8601DateFormatter/NSRegularExpression allocations and O(M²) deduplication in ComputeRunItems",
+   "status": "partial",
+   "note": "parseDate replaced by SharedFormatters.isoDate (added to VerbinalIOSTests sources); dedup uses a Set. The regex is still compiled per call: the per-render call is memoised by NR-P7-180 in the view (P7-B02)."
+  },
+  {
+   "id": "NR-P7-197",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "helpers/canfar-mcp/CanfarMCP.entitlements",
+   "title": "Orphaned CanfarMCP.entitlements file for removed standalone helper executable",
+   "status": "fixed",
+   "note": "Deleted the unreferenced CanfarMCP.entitlements. CanfarMCPHelper.swift is in P3-B09 (NR-P3-087 asks to delete it)."
+  },
+  {
+   "id": "NR-P7-198",
+   "severity": "S3",
+   "category": "SEC",
+   "file": ".github/workflows/ci.yml",
+   "title": "Missing least-privilege permissions block in CI workflow",
+   "status": "fixed",
+   "note": "ci.yml now has permissions: contents: read."
+  },
+  {
+   "id": "NR-P7-199",
+   "severity": "S3",
+   "category": "SEC",
+   "file": ".github/workflows/manual-site.yml",
+   "title": "Workflow-level pages:write and id-token:write over-privilege the manual build job",
+   "status": "fixed",
+   "note": "Top level is contents: read; build job has pages: read (configure-pages), deploy job alone has pages: write and id-token: write."
+  },
+  {
+   "id": "NR-P7-200",
+   "severity": "S3",
+   "category": "TEST",
+   "file": ".github/workflows/ci.yml",
+   "title": "Fragile iOS simulator selection and brittle 31-class hardcoded VerbinalKitTests allowlist in CI",
+   "status": "partial",
+   "note": "Simulator is now the newest runtime >=17 that is not newer than the selected Xcode's SDK (the image carries later runtimes), with pipefail; the iOS-shared kit classes missing from the list are added and the list is a bash array. Running the whole kit target on iOS by guarding Mac-only tests was not done (plan 47 keeps MCP/agents/cutouts out; ~90 files)."
+  },
+  {
+   "id": "NR-P7-201",
+   "severity": "S3",
+   "category": "TEST",
+   "file": ".github/workflows/manual-site.yml",
+   "title": "Manual site build (--strict) and manual-llms.py never run on pull requests",
+   "status": "fixed",
+   "note": "pull_request trigger with the same paths builds only; configure-pages, upload and deploy are skipped there, and PR runs have their own concurrency group so they cannot displace a pending publish."
+  },
+  {
+   "id": "NR-P7-202",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/iOS/Compute/Models/ComputeRunItems.swift",
+   "title": "Stringly-typed ComputeRunItem.status duplicates raw watcher status literals",
+   "status": "fixed",
+   "note": "ok/error/timeout are now ComputeRun.succeeded/failed/timedOut, used by ComputeRunItem and ComputeRunText. Status stays a String: it is persisted and written by the watcher."
+  },
+  {
+   "id": "NR-P7-211",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "project.yml",
+   "title": "Redundant and asymmetric build settings in project.yml",
+   "status": "fixed",
+   "note": "Removed the base MACOSX_DEPLOYMENT_TARGET, PRODUCT_BUNDLE_IDENTIFIER and PRODUCT_NAME (every target sets its own; built apps still 14.4/17.0, com.codebg.Verbinal, Verbinal) and excluded Verbinal-iOS.entitlements from the Mac target. .xcode-version is not a conflict (see NR-P7-121); ci/release step duplication left."
+  },
+  {
+   "id": "NR-P7-216",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Info-iOS.plist",
+   "title": "macOS-only keys LSApplicationCategoryType and NSHumanReadableCopyright in Info-iOS.plist",
+   "status": "fixed",
+   "note": "Removed the two Mac-only keys from Info-iOS.plist; iOS build passes."
+  }
+ ]
+}

@@ -2,10 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- App Store Connect upload. For direct distribution outside MAS,
-         use "developer-id" + a Developer ID certificate. -->
+    <!-- A Mac App Store package from an archive, by hand:
+         xcodebuild -exportArchive. With no "destination" key it writes the
+         package to the export folder and uploads nothing. Releases go through
+         Xcode's Organizer; scripts/mas-submit.sh has its own options file.
+         Outside the store, use "developer-id" and a Developer ID certificate. -->
     <key>method</key>
-    <string>app-store</string>
+    <string>app-store-connect</string>
 
     <!-- Your Apple Developer team ID. Confirms which Mac App
          Distribution certificate to use when more than one matches. -->
@@ -18,12 +21,6 @@
     <key>signingStyle</key>
     <string>automatic</string>
 
-    <!-- Embed Swift libraries in the package — required for MAS
-         when the app links against any system framework with
-         backward-compat shim. Default is true; pinning explicitly. -->
-    <key>embedOnDemandResourcesAssetPacksInBundle</key>
-    <true/>
-
     <!-- Strip Swift symbols to reduce binary size. App Store Connect
          re-symbolicates from the dSYM in the archive. -->
     <key>stripSwiftSymbols</key>
@@ -35,5 +32,3 @@
     <true/>
 </dict>
 </plist>
-</content>
-</invoke>

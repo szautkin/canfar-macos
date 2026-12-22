@@ -64,7 +64,7 @@ final class ComputeRunItemsTests: XCTestCase {
         var elsewhere = ComputeRunItem(id: "z")
         elsewhere.date = t0.addingTimeInterval(10)
         let merged = ComputeRunItems.merge(arc: [onArc, elsewhere], local: [mine, sentHere])
-        XCTAssertEqual(merged.map(\.id), ["b", "a", "z"], "newest first; ids as their files are named")
+        XCTAssertEqual(merged.map(\.id), ["B", "a", "z"], "newest first; ids as their files are named")
         XCTAssertEqual(merged.map(\.fromThisDevice), [true, true, false])
         XCTAssertEqual(merged.first?.status, ComputeRun.running)
         XCTAssertFalse(merged.first?.isFinished ?? true)
