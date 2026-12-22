@@ -36,6 +36,10 @@ STRETCH_BINS = 200
 FEWEST_STRETCHES = 4
 # How far from the whole spectrum's peak a stretch's is looked for.
 STRETCH_SEARCH_KMS = 20.0
+# Past this many lags the correlation's sums are taken by FFT: the same numbers, sooner.
+FFT_LAGS = 256
+# By FFT, a variance below this share of its sum of squares is rounding: the channels are flat.
+FFT_FLAT = 1e-10
 # In Å, where the atmosphere absorbs: O2 γ, B and A, and water.
 TELLURIC = ((6270.0, 6340.0), (6860.0, 6960.0), (7150.0, 7350.0), (7590.0, 7720.0), (8120.0, 8350.0),
             (8950.0, 9850.0), (11000.0, 11600.0), (13400.0, 15000.0), (18000.0, 19500.0))
@@ -48,12 +52,21 @@ def pixel_of(x, lower, upper):
     overlaps repeat a wavelength, so only true steps count."""
     import numpy
 
+    _positive(x)
     inside = numpy.log(x[(x >= lower) & (x <= upper)])
     steps = numpy.diff(inside)
     steps = steps[steps > 0]
     if len(steps) == 0:
         raise InvalidInput("sources", "A spectrum has too few points in the stretch they share.")
     return float(numpy.median(steps))
+
+
+def _positive(x):
+    """A logarithmic grid takes wavelengths above 0."""
+    import numpy
+
+    if not numpy.all(numpy.asarray(x) > 0):
+        raise InvalidInput("sources", "A spectrum's wavelengths are not all above 0.")
 
 
 def clear_of_telluric(angstrom):
@@ -76,6 +89,9 @@ def prepared(x, y, sigma, grid, step, pixel, keep, continuum_kms=CONTINUUM_KMS, 
     import numpy
     from scipy.ndimage import uniform_filter1d
 
+    _positive(x)
+    if len(x) < 2:
+        raise InvalidInput("sources", "A spectrum has too few points in the stretch they share.")
     ln_x = numpy.log(x)
     flux = numpy.interp(grid, ln_x, y)
     right = numpy.clip(numpy.searchsorted(ln_x, grid), 1, len(ln_x) - 1)
@@ -94,17 +110,23 @@ def prepared(x, y, sigma, grid, step, pixel, keep, continuum_kms=CONTINUUM_KMS, 
     if spike is not None and deviation > 0:
         valid &= numpy.abs(values) <= spike * deviation
         values = numpy.where(valid, values, 0.0)
+        if valid.sum() < FEWEST_BINS:
+            raise InvalidInput("sources", "A spectrum has too few usable points once its spikes are left out.")
     if sigma is None:
         return values, valid.astype(float), None
     noise = numpy.interp(grid, ln_x, sigma) / scale
     usable = valid & (noise > 0)
+    if not usable.any():
+        raise InvalidInput("sources", "A spectrum has no usable errors in the stretch they share.")
     typical = float(numpy.median(noise[usable]))
     weights = numpy.where(usable, numpy.minimum((typical / numpy.where(noise > 0, noise, typical)) ** 2, WEIGHT_CAP), 0.0)
     return numpy.where(usable, values, 0.0), weights, numpy.where(usable, noise, 0.0)
 
 
 def aligned(n, lag):
-    """The slices of two arrays of ``n`` that line up at ``lag``."""
+    """The slices of two arrays of ``n`` that line up at ``lag``: empty at
+    a lag as long as they are."""
+    lag = max(-n, min(n, lag))
     return (slice(0, n - lag), slice(lag, n)) if lag >= 0 else (slice(-lag, n), slice(0, n + lag))
 
 
@@ -113,6 +135,8 @@ def correlation(a, wa, b, wb, lags):
     1 for the same shape; NaN where they share no channels."""
     import numpy
 
+    if len(lags) > FFT_LAGS:
+        return _correlation_by_fft(a, wa, b, wb, lags)
     curve = numpy.full(len(lags), numpy.nan)
     for index, lag in enumerate(lags):
         left, right = aligned(len(a), int(lag))
@@ -128,14 +152,57 @@ def correlation(a, wa, b, wb, lags):
     return curve
 
 
+def _correlation_by_fft(a, wa, b, wb, lags):
+    """``correlation``, its sums over every lag taken at once: each is a
+    cross-correlation of one spectrum's weights, or weighted values or
+    squares, with the other's."""
+    import numpy
+
+    n = len(a)
+    lags = numpy.asarray(lags).astype(int)
+    curve = numpy.full(len(lags), numpy.nan)
+    within = numpy.abs(lags) < n
+    if not within.any():
+        return curve
+    wanted = lags[within]
+    # Long enough that no lag wraps around.
+    size = 1 << int(n + numpy.abs(wanted).max()).bit_length()
+
+    def transforms(v, w):
+        return [numpy.fft.rfft(term, size) for term in (w, w * v, w * v * v, (w > 0).astype(float))]
+
+    first, second = transforms(a, wa), transforms(b, wb)
+
+    def summed(p, q):
+        return numpy.fft.irfft(numpy.conj(p) * q, size)[wanted % size]
+
+    total = summed(first[0], second[0])
+    sum_a, sum_b = summed(first[1], second[0]), summed(first[0], second[1])
+    square_a, square_b = summed(first[2], second[0]), summed(first[0], second[2])
+    # Which lags share a channel is a count: rounding cannot make one of none.
+    shared = (summed(first[3], second[3]) > 0.5) & (total > 0)
+    safe = numpy.where(shared, total, 1.0)
+    variance_a = square_a - sum_a ** 2 / safe
+    variance_b = square_b - sum_b ** 2 / safe
+    covariance = summed(first[1], second[1]) - sum_a * sum_b / safe
+    good = shared & (variance_a > FFT_FLAT * square_a) & (variance_b > FFT_FLAT * square_b)
+    found = numpy.full(len(wanted), numpy.nan)
+    found[good] = covariance[good] / numpy.sqrt(variance_a[good] * variance_b[good])
+    curve[within] = found
+    return curve
+
+
 def vertex(lags, values):
     """The peak between bins, from a parabola through them: (lag, its
-    second derivative there)."""
+    second derivative there); the middle lag and 0 when they show none —
+    a bin without a value, or a top outside them."""
     import numpy
 
     centre = float(lags[len(lags) // 2])
+    if not numpy.isfinite(values).all():
+        return centre, 0.0
     a, b, _ = numpy.polyfit(lags - centre, values, 2)
-    if a >= 0:
+    if a >= 0 or not abs(b / (2 * a)) <= (lags[-1] - lags[0]) / 2:
         return centre, 0.0
     return centre - b / (2 * a), 2 * a
 
@@ -172,6 +239,8 @@ def stretch_spread(reference, target, top, step):
         if best < VERTEX or best > len(lags) - 1 - VERTEX or curve[best] < WEAK_PEAK:
             continue
         window = slice(best - VERTEX, best + VERTEX + 1)
+        if not numpy.isfinite(curve[window]).all():
+            continue
         found.append(vertex(lags[window], curve[window])[0])
     if len(found) < FEWEST_STRETCHES:
         return None

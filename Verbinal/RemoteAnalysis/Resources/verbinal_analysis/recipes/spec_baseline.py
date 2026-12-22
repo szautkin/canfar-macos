@@ -31,9 +31,12 @@ rms — the spectrum, its baseline and which channels were fitted, carrying
 what its source is so it opens as its source did.
 """
 
+import math
+
 from .. import inputs
 from ..envelope import InvalidInput, Result
 from ..known_answers import case
+from ..stats import MAD_PER_SIGMA
 
 ANALYSIS = "spec_baseline"
 VERSION = "1.2.0"
@@ -46,7 +49,7 @@ def run(request, workdir):
     """Reads the source, fits its baseline, and keeps the subtracted spectrum as a product."""
     parameters = request.get("parameters") or {}
     source = inputs.spectrum(request, workdir)
-    order = int(parameters.get("order", 1))
+    order = parameters.get("order", 1)
     found = fit_baseline(source.x, source.flux, source.sigma, order=order, exclude=parameters.get("exclude") or [])
     result = Result()
     for name, (value, sigma, unit) in measured(found, source).items():
@@ -105,8 +108,14 @@ def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20, seed
 
     x = numpy.asarray(x, dtype=float)
     y = numpy.asarray(y, dtype=float)
-    if order not in ORDERS:
+    # A bool is an int to Python, and 1.5 is no order: neither is rounded into one.
+    if isinstance(order, bool) or order not in ORDERS:
         raise InvalidInput("order", f"The order is 0 to 7, not {order}.")
+    order = int(order)
+    if not (clip > 0 and math.isfinite(clip)):
+        raise InvalidInput("clip", "The clip is a number of σ above 0.")
+    if not iterations >= 1:
+        raise InvalidInput("iterations", "It iterates once or more.")
     usable = numpy.isfinite(x) & numpy.isfinite(y)
     weights = None
     if sigma is not None:
@@ -115,7 +124,12 @@ def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20, seed
         weights = numpy.where(usable, 1.0 / numpy.where(sigma > 0, sigma, 1.0), 0.0)
     warnings = []
     fitted = usable.copy()
-    windows = [sorted(float(end) for end in window) for window in exclude]
+    try:
+        windows = [sorted(float(end) for end in window) for window in exclude]
+    except (TypeError, ValueError):
+        windows = None
+    if windows is None or any(len(window) != 2 or not all(map(math.isfinite, window)) for window in windows):
+        raise InvalidInput("exclude", "Each line window is a from and a to.")
     empty = []
     for low, high in windows:
         inside = (x >= low) & (x <= high)
@@ -153,13 +167,18 @@ def fit_baseline(x, y, sigma, order=1, exclude=(), clip=3.0, iterations=20, seed
             scaled = numpy.where(usable, residuals / numpy.where(usable, sigma, 1.0), numpy.nan) \
                 if sigma is not None else numpy.where(usable, residuals, numpy.nan)
             middle = float(numpy.median(scaled[fitted]))
-            spread = 1.4826 * float(numpy.median(numpy.abs(scaled[fitted] - middle)))
+            spread = MAD_PER_SIGMA * float(numpy.median(numpy.abs(scaled[fitted] - middle)))
             if spread <= 0:
                 settled = True
                 break
             kept = usable & (numpy.abs(scaled - middle) <= clip * spread)
             kept = _grown(kept, usable, along)
             if numpy.array_equal(kept, fitted):
+                settled = True
+                break
+            if kept.sum() <= order + 1:
+                warnings.append(("tooFewChannels", "Clipping would leave too few channels to fit: the baseline is the "
+                                                   "one before it.", {}))
                 settled = True
                 break
             fitted = kept

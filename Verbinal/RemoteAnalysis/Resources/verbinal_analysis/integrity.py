@@ -19,8 +19,8 @@ import os
 
 MANIFEST = "manifest.json"
 #: What Python itself writes beside the files, never part of the package.
+#: Only the folder: a ``.pyc`` anywhere else is imported as a module is.
 _IGNORED_DIRECTORIES = {"__pycache__"}
-_IGNORED_SUFFIXES = (".pyc",)
 
 
 def file_hash(path):
@@ -37,13 +37,21 @@ def files_in(root):
     found = []
     for directory, subdirectories, names in os.walk(root):
         subdirectories[:] = sorted(d for d in subdirectories if d not in _IGNORED_DIRECTORIES)
-        for name in sorted(names):
-            if name.endswith(_IGNORED_SUFFIXES):
-                continue
+        # A linked folder is not walked into, and Python would import from it: named as a file.
+        linked = [d for d in subdirectories if os.path.islink(os.path.join(directory, d))]
+        for name in sorted(names + linked):
             relative = os.path.relpath(os.path.join(directory, name), root).replace(os.sep, "/")
             if relative != MANIFEST:
                 found.append(relative)
     return found
+
+
+def _differs(path, expected):
+    """Whether the file is not the manifest's: one that cannot be read is not."""
+    try:
+        return file_hash(path) != expected
+    except OSError:
+        return True
 
 
 def check(root):
@@ -55,12 +63,14 @@ def check(root):
             raw = handle.read()
         manifest = json.loads(raw)
         listed = manifest["files"]
+        if not isinstance(listed, dict):
+            raise TypeError("its files are not names with their hashes")
     except (OSError, ValueError, KeyError, TypeError) as error:
         return {"intact": False, "version": None, "manifest": None, "changed": [], "missing": [], "extra": [],
                 "problem": f"No readable manifest: {error}"}
     present = set(files_in(root))
     changed = sorted(path for path, expected in listed.items()
-                     if path in present and file_hash(os.path.join(root, path)) != expected)
+                     if path in present and _differs(os.path.join(root, path), expected))
     missing = sorted(path for path in listed if path not in present)
     extra = sorted(present - set(listed))
     return {

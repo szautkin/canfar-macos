@@ -34,6 +34,8 @@ import math
 from .. import inputs
 from ..envelope import InvalidInput, Result
 from ..known_answers import case
+from ..stats import MAD_PER_SIGMA
+from .spec_stack_epochs import _merge_duplicates
 
 ANALYSIS = "spec_normalize_continuum"
 VERSION = "1.4.0"
@@ -44,8 +46,6 @@ METHODS = ("spline", "median")
 FEWEST_POINTS = 20
 #: Fewer continuum points than this share of the spectrum is said.
 FEW_CONTINUUM = 0.3
-#: The median absolute deviation per σ of a normal distribution.
-MAD_PER_SIGMA = 1.4826
 #: A normal distribution's interquartile range per σ.
 IQR_PER_SIGMA = 1.34898
 
@@ -131,11 +131,16 @@ def normalize_continuum(x, y, sigma, method="spline", spacing=100, low=2.0, high
         raise InvalidInput("band", f"The spectrum holds {count} points; a continuum needs at least {FEWEST_POINTS}.")
     if not 5 <= spacing <= count // 2:
         raise InvalidInput("spacing", f"The spacing is from 5 to {count // 2} points for {count} points, not {spacing}.")
-    if low <= 0 or high <= 0:
-        raise InvalidInput("low" if low <= 0 else "high", "A clipping limit is a positive number of σ.")
+    for name, limit in (("low", low), ("high", high)):
+        if not (limit > 0 and math.isfinite(limit)):
+            raise InvalidInput(name, "A clipping limit is a positive number of σ.")
     if not 1 <= iterations <= 50:
         raise InvalidInput("iterations", "It iterates from 1 to 50 times.")
     errors = None if sigma is None else numpy.asarray(sigma, dtype=float)
+    if not (numpy.isfinite(x).all() and numpy.isfinite(y).all()):
+        raise InvalidInput("sources", "The spectrum has points that are not numbers.")
+    if numpy.any(numpy.diff(x) < 0):
+        raise InvalidInput("sources", "The spectrum's axis is not in order.")
     warnings = []
 
     # First, against a running median: narrow lines barely move it.
@@ -243,19 +248,11 @@ def _fit(x, y, errors, keep, method, spacing):
     from scipy.interpolate import LSQUnivariateSpline
     errs = None if errors is None else errors[keep]
     # Overlapping echelle orders can repeat wavelengths; LSQUnivariateSpline requires strictly increasing xs.
-    if len(xs) > 1 and numpy.any(numpy.diff(xs) == 0):
-        ux, inv = numpy.unique(xs, return_inverse=True)
-        if errs is not None:
-            w = numpy.where(errs > 0, 1.0 / numpy.where(errs > 0, errs, 1.0) ** 2, 0.0)
-            wsum = numpy.bincount(inv, weights=w)
-            ok = wsum > 0
-            xs = ux[ok]
-            ys = numpy.bincount(inv, weights=w * ys)[ok] / wsum[ok]
-            errs = 1.0 / numpy.sqrt(wsum[ok])
-        else:
-            cnt = numpy.bincount(inv)
-            xs = ux
-            ys = numpy.bincount(inv, weights=ys) / cnt
+    xs, ys, errs = _merge_duplicates(xs, ys, errs)
+    merged = numpy.isfinite(ys)
+    xs, ys, errs = xs[merged], ys[merged], None if errs is None else errs[merged]
+    if len(xs) < 4:
+        raise InvalidInput("band", f"The continuum points are at {len(xs)} wavelengths; a spline needs at least 4.")
     weights = None if errs is None else 1.0 / numpy.where(errs > 0, errs, numpy.inf)
     if weights is not None and not numpy.all(numpy.isfinite(weights)):
         weights = None

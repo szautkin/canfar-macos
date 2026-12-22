@@ -36,13 +36,13 @@ given. A stretch holds fewer lines than the whole, so its scatter runs above
 the errors even with noise alone: hence "well more".
 """
 
-import hashlib
 import math
 
 from .. import inputs
 from ..envelope import InvalidInput, Result, remedy
 from ..known_answers import case
 from .. import frames
+from ..stats import seeded_rng
 # Its tests' names for what moved to frames (plan 59 1.3: its test file passes unchanged).
 from ..frames import air_to_vacuum as _air_to_vacuum, observation_time as _time  # noqa: F401
 from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, aligned as _aligned,
@@ -162,13 +162,20 @@ def same_units(sources):
     import astropy.units as u
     import numpy
 
+    if len(sources) < 2:
+        raise InvalidInput("sources", "A radial velocity takes 2 spectra or more: each is measured against the first.")
+    for source in sources:
+        if source.x_unit is None:
+            raise InvalidInput("sources", f"{source.name} has no spectral unit: a velocity needs one.")
     first = sources[0]
-    if first.x_unit is None:
-        raise InvalidInput("sources", f"{first.name} has no spectral unit: a velocity needs one.")
     xs, ys, sigmas = in_first_units(sources)
     out_x, out_y, out_sigma = [], [], []
     for x, y, sigma in zip(xs, ys, sigmas):
-        angstrom = (numpy.asarray(x) * first.x_unit).to_value(u.AA, equivalencies=u.spectral())
+        try:
+            angstrom = (numpy.asarray(x) * first.x_unit).to_value(u.AA, equivalencies=u.spectral())
+        except u.UnitConversionError:
+            raise InvalidInput("sources", f"{first.name}'s axis ({first.x_unit}) is not a wavelength, frequency or "
+                                          f"energy: a velocity needs one.")
         order = numpy.argsort(angstrom, kind="stable")
         out_x.append(angstrom[order])
         out_y.append(y[order])
@@ -241,7 +248,7 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
     if not with_errors:
         warnings.append(("noErrorColumn", "A spectrum has no error column: each σ comes from the shape of its "
                                           "correlation.", {}))
-    rng = numpy.random.default_rng(int(hashlib.sha256(str(seed).encode()).hexdigest()[:16], 16))
+    rng = seeded_rng(seed)
 
     corrections, frames_in, missing = [], [], []
     for index, observation in enumerate(observations):
@@ -271,8 +278,11 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
         top = int(numpy.nanargmax(curve))
         peak = float(curve[top])
         at_edge = top < VERTEX or top > len(lags) - 1 - VERTEX
-        if at_edge or (peak < WEAK_PEAK and _better_beyond(reference, target, span, peak, reach, step)):
-            needed = _reach_needed(reference, target, span, reach, step)
+        outside, beyond = None, None
+        if at_edge or peak < WEAK_PEAK:
+            outside, beyond = _beyond(reference, target, span, reach, step)
+        if at_edge or (peak < WEAK_PEAK and _better(beyond, peak)):
+            needed = _reach_needed(lags, curve, outside, beyond, span, step)
             reach_needed = max(reach_needed, needed)
             warnings.append(("peakAtEdge", f"The best match of Spectrum {index + 1} is at or beyond the edge of the reach: "
                                            f"widen it.", {"spectrum": index + 1, "reach": needed}))
@@ -283,9 +293,12 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
         window = slice(top - VERTEX, top + VERTEX + 1)
         lag, curvature = _vertex(lags[window], curve[window])
         measured_kms = C_KMS * math.expm1(lag * step)
-        if with_errors and draws > 0:
+        if not numpy.isfinite(curve[window]).all():
+            # No shape around the best bin to read a σ from.
+            spread = None
+        elif with_errors and draws > 0:
             # The peak's own width, in bins: a Gaussian peak of s bins is that of lines √2 narrower.
-            width = math.sqrt(-peak / curvature) if curvature < 0 and peak > 0 else 0.0
+            width = _peak_width(peak, curvature, span)
             models = {i: _model(ys[i], width * step / math.sqrt(2) / pixels[i] / MODEL_SMOOTHING) for i in (0, index)}
 
             def again(i):
@@ -320,7 +333,7 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
         peaks.append(peak)
 
     highest, lowest = int(numpy.argmax(rv)), int(numpy.argmin(rv))
-    span_sigma = math.hypot(sigma_rv[highest] or 0.0, sigma_rv[lowest] or 0.0)
+    span_sigma = _span_sigma(sigma_rv, highest, lowest)
     times = [_time(observation) for observation in observations]
     timed = all(time is not None for time in times)
     return {"count": count, "rv": rv, "sigma": sigma_rv, "sigma_errors": sigma_errors, "sigma_stretches": sigma_stretches,
@@ -331,23 +344,26 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
             "reach_needed": reach_needed or None}
 
 
-def _better_beyond(reference, target, span, peak, reach, step):
-    """Whether a far better match lies past the reach: asked only of a poor
-    one, since a velocity out of reach leaves only noise inside it."""
+def _beyond(reference, target, span, reach, step):
+    """The lags past the reach, out to where a poor match is looked for, and
+    the correlation at each: the same number of them either side."""
     import numpy
 
     n = len(reference[0])
     farthest = min(int(math.ceil(math.log1p(max(BEYOND_KMS, 3 * reach) / C_KMS) / step)), n // 2 - 1)
-    if farthest <= span:
-        return False
     outside = numpy.concatenate([numpy.arange(-farthest, -span), numpy.arange(span + 1, farthest + 1)])
-    curve = _correlation(reference[0], reference[1], target[0], target[1], outside)
-    if not numpy.isfinite(curve).any():
-        return False
-    return float(numpy.nanmax(curve)) > max(WEAK_PEAK, BETTER_BEYOND * peak)
+    return outside, _correlation(reference[0], reference[1], target[0], target[1], outside)
 
 
-def _reach_needed(reference, target, span, reach, step):
+def _better(beyond, peak):
+    """Whether a far better match lies past the reach: asked only of a poor
+    one, since a velocity out of reach leaves only noise inside it."""
+    import numpy
+
+    return bool(numpy.isfinite(beyond).any() and float(numpy.nanmax(beyond)) > max(WEAK_PEAK, BETTER_BEYOND * peak))
+
+
+def _reach_needed(lags, curve, outside, beyond, span, step):
     """The reach that takes in the best match past the edge, in whole km/s:
     1.5 times its velocity, and at least twice the window searched — under a
     few bins the search keeps its fewest, wider than the reach asked, so
@@ -355,13 +371,31 @@ def _reach_needed(reference, target, span, reach, step):
     at most ``REACH_MOST``."""
     import numpy
 
-    n = len(reference[0])
     searched = C_KMS * math.expm1(span * step)
-    farthest = min(int(math.ceil(math.log1p(max(BEYOND_KMS, 3 * reach) / C_KMS) / step)), n // 2 - 1)
-    lags = numpy.arange(-farthest, farthest + 1)
-    curve = _correlation(reference[0], reference[1], target[0], target[1], lags)
-    best = abs(C_KMS * math.expm1(float(lags[int(numpy.nanargmax(curve))]) * step)) if numpy.isfinite(curve).any() else 0.0
+    below = len(outside) // 2
+    every = numpy.concatenate([outside[:below], lags, outside[below:]])
+    values = numpy.concatenate([beyond[:below], curve, beyond[below:]])
+    best = abs(C_KMS * math.expm1(float(every[int(numpy.nanargmax(values))]) * step)) if numpy.isfinite(values).any() else 0.0
     return float(min(REACH_MOST, math.ceil(max(2.0 * searched, 1.5 * best))))
+
+
+def _peak_width(peak, curvature, most):
+    """The correlation peak's width in bins, from its height and second
+    derivative; never past the reach searched (``most``): a top that is
+    nearly flat would ask the draws for lags longer than the spectra."""
+    if not (curvature < 0 and peak > 0):
+        return 0.0
+    return min(math.sqrt(-peak / curvature), float(most))
+
+
+def _span_sigma(sigma_rv, highest, lowest):
+    """The σ of the span, the two extremes' in quadrature; the first's is 0,
+    being the reference. None when an extreme has no σ, or both are one
+    epoch: never an exactness that was not measured."""
+    if highest == lowest:
+        return None
+    ends = [0.0 if index == 0 else sigma_rv[index] for index in (highest, lowest)]
+    return None if None in ends else math.hypot(*ends)
 
 
 def _shared(wa, wb, lag):

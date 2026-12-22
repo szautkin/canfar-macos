@@ -9,10 +9,12 @@ sends it, and images where they are — sent with the run, in the person's
 home, or fetched once into the project's cache. These need numpy and
 astropy: they run on the compute image, and are skipped elsewhere."""
 
+import io
 import os
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 import support  # noqa: F401
 
@@ -96,12 +98,21 @@ class InputsTests(unittest.TestCase):
         try:
             original = os.path.join(elsewhere, "cfht.fits")
             image_hdus().writeto(original)
-            source = {"kind": "image", "url": "file://" + original, "checksum": "md5:abc", "name": "cfht.fits"}
-            found = inputs.image({"inputs": [source]}, self.workdir)
-            self.assertTrue(found.path.startswith(os.path.join(self.workdir, "cache")))
-            os.remove(original)
-            again = inputs.image({"inputs": [source]}, self.workdir)
+            with open(original, "rb") as handle:
+                served = handle.read()
+            asked = []
+
+            def urlopen(url, timeout=None, context=None):
+                asked.append(url)
+                return io.BytesIO(served)
+
+            source = {"kind": "image", "url": "https://archive.test/cfht.fits", "checksum": "md5:abc", "name": "cfht.fits"}
+            with unittest.mock.patch("urllib.request.urlopen", urlopen):
+                found = inputs.image({"inputs": [source]}, self.workdir)
+                self.assertTrue(found.path.startswith(os.path.join(self.workdir, "cache")))
+                again = inputs.image({"inputs": [source]}, self.workdir)
             self.assertEqual(again.path, found.path, "the cached copy, not asked again")
+            self.assertEqual(asked, [source["url"]])
             self.assertEqual([n for n in os.listdir(os.path.join(self.workdir, "cache")) if "partial" in n], [])
         finally:
             shutil.rmtree(elsewhere, ignore_errors=True)

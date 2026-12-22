@@ -91,11 +91,8 @@ def spectrum(request, workdir, index=0):
     import numpy
     from astropy.table import Table
 
-    sources = request.get("inputs") or []
-    if index >= len(sources):
-        raise InvalidInput("sources", f"The analysis needs source {index + 1}, and {len(sources)} came.")
-    source = sources[index]
-    table = Table.read(os.path.join(workdir, source["table"]), format="ascii.ecsv")
+    source = _source(request, index)
+    table = Table.read(_inside(workdir, source.get("table", ""), source), format="ascii.ecsv")
     names = table.colnames
     if len(names) < 2 or "flux" not in names:
         raise InvalidInput("sources", f"{source.get('name', 'The source')} came without its flux column.")
@@ -170,12 +167,20 @@ def _observation(meta):
 def write_product(workdir, run_id, name, extension, write):
     """Writes a product with ``write(path)`` to ``products/<run>_<name>.<ext>``
     atomically, and answers that path from ``workdir``."""
-    relative = f"products/{run_id}_{name}.{extension}"
+    file_name = f"{run_id}_{name}.{extension}"
+    if os.path.basename(file_name) != file_name:
+        raise InvalidInput("runID", f"A run's name cannot hold a path: {run_id}")
+    relative = f"products/{file_name}"
     final = os.path.join(workdir, relative)
     os.makedirs(os.path.dirname(final), exist_ok=True)
     partial = os.path.join(os.path.dirname(final), f".{os.path.basename(final)}.partial-{os.getpid()}")
-    write(partial)
-    os.replace(partial, final)
+    try:
+        write(partial)
+        os.replace(partial, final)
+    finally:
+        # A write that failed leaves nothing behind.
+        if os.path.exists(partial):
+            os.remove(partial)
     return relative
 
 
@@ -183,8 +188,8 @@ def write_product(workdir, run_id, name, extension, write):
 
 class Photometry:
     """One source's flux points, in order along the axis: ``x``, ``flux``
-    and ``sigma`` (None where a point has none), each band's name, and the
-    units."""
+    and ``sigma`` (NaN where a point has none), each band's name, and the
+    units (None for one astropy cannot do arithmetic with)."""
 
     def __init__(self, x, flux, sigma, bands, x_unit, flux_unit, name, axis="wavelength"):
         self.axis = axis
@@ -205,7 +210,7 @@ def photometry(request, workdir, index=0):
     source = _source(request, index)
     table = Table.read(_inside(workdir, source.get("table", ""), source), format="ascii.ecsv")
     names = table.colnames
-    if "flux" not in names or len(names) < 3:
+    if "flux" not in names or len(names) < 2:
         raise InvalidInput("sources", f"{source.get('name', 'The photometry')} came without its flux column.")
     axis = next((n for n in names if n in ("wavelength", "frequency", "energy", "wavenumber")), None)
     if axis is None:
@@ -217,8 +222,10 @@ def photometry(request, workdir, index=0):
     keep = numpy.isfinite(x) & numpy.isfinite(flux)
     order = numpy.argsort(x[keep], kind="stable")
     sigma = numpy.where(numpy.isfinite(sigma) & (sigma > 0), sigma, numpy.nan)[keep][order]
+    x_unit, _ = arithmetic_unit(table[axis].unit)
+    flux_unit, _ = arithmetic_unit(table["flux"].unit)
     return Photometry(x[keep][order], flux[keep][order], sigma, [bands[i] for i in numpy.flatnonzero(keep)[order]],
-                      table[axis].unit, table["flux"].unit, source.get("name", "photometry"), axis=axis)
+                      x_unit, flux_unit, source.get("name", "photometry"), axis=axis)
 
 
 # MARK: - Images
@@ -259,18 +266,25 @@ def image(request, workdir, index=0, timeout=300):
             hdu = next((h for h in hdus if getattr(h, "data", None) is not None and h.data.ndim >= 2), None)
             if hdu is None:
                 raise InvalidInput("sources", f"{name} holds no image.")
-        data = numpy.asarray(hdu.data, dtype=float)
+        if hdu.data is None:
+            raise InvalidInput("sources", f"{name}'s HDU {wanted} holds no data.")
+        try:
+            data = numpy.asarray(hdu.data, dtype=float)
+        except (TypeError, ValueError):
+            raise InvalidInput("sources", f"{name}'s HDU {wanted} is a table, not an image.")
+        # An extension without a name is known by its place.
+        found = wanted if wanted is not None else hdu.name or next(i for i, h in enumerate(hdus) if h is hdu)
         while data.ndim > 2 and data.shape[0] == 1:
             data = data[0]
         if data.ndim != 2:
-            raise InvalidInput("sources", f"{name}'s HDU {hdu.name or 0} is not an image: it has {data.ndim} axes.")
+            raise InvalidInput("sources", f"{name}'s HDU {found} is not an image: it has {data.ndim} axes.")
         header = hdu.header.copy()
     try:
         wcs = WCS(header, naxis=2)
         wcs = wcs if wcs.has_celestial else None
     except Exception:
         wcs = None
-    return Image(data, header, wcs, path, name, wanted if wanted is not None else hdu.name or 0)
+    return Image(data, header, wcs, path, name, found)
 
 
 def image_path(source, workdir, timeout=300):
@@ -278,7 +292,13 @@ def image_path(source, workdir, timeout=300):
     is CADC's and not yet in ``cache/``."""
     if source.get("file"):
         given = source["file"]
-        path = os.path.expanduser(given) if given.startswith("~") else _inside(workdir, given, source)
+        if given.startswith("~"):
+            # The person's own home, named as theirs and never climbed out of.
+            if not given.startswith("~/") or ".." in given.split("/"):
+                raise InvalidInput("sources", f"{source.get('name', 'A source')} is not in your home folder: {given}")
+            path = os.path.expanduser(given)
+        else:
+            path = _inside(workdir, given, source)
         if not os.path.isfile(path):
             raise InvalidInput("sources", f"{source.get('name', given)} is not at {given}.")
         return path
@@ -294,23 +314,30 @@ def image_path(source, workdir, timeout=300):
 
 def _fetch(url, path, timeout):
     """``url`` into ``path``, written beside and renamed, with the person's
-    proxy certificate — CADC's files are theirs to read."""
+    proxy certificate — CADC's files are theirs to read. Only the web: a
+    ``file:`` URL would copy any file of the session into the project."""
+    import http.client
     import shutil
     import urllib.error
+    import urllib.parse
     import urllib.request
 
     from .environment import ssl_context
     os.makedirs(os.path.dirname(path), exist_ok=True)
     partial = f"{path}.partial-{os.getpid()}"
     try:
-        context = ssl_context() if url.startswith("https:") else None
+        scheme = urllib.parse.urlsplit(url).scheme
+        if scheme not in ("https", "http"):
+            raise InvalidInput("sources", f"The image's address is not a web one: {url}")
+        context = ssl_context() if scheme == "https" else None
         with urllib.request.urlopen(url, timeout=timeout, context=context) as response, open(partial, "wb") as out:
             shutil.copyfileobj(response, out, 1 << 20)
         os.replace(partial, path)
-    except (urllib.error.URLError, OSError) as error:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as error:
+        raise InvalidInput("sources", f"The image could not be fetched from CADC: {getattr(error, 'reason', error)}")
+    finally:
         if os.path.exists(partial):
             os.remove(partial)
-        raise InvalidInput("sources", f"The image could not be fetched from CADC: {getattr(error, 'reason', error)}")
 
 
 # MARK: - Where a source is

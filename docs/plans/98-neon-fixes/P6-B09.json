@@ -1,0 +1,369 @@
+{
+ "batch": "P6-B09",
+ "findings": [
+  {
+   "id": "NR-P6-005",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_radial_velocity.py",
+   "title": "Uncapped CCF peak `width` crashes `aligned()` and causes OOM/hang in `_drawn_spread()` and `_model()`",
+   "status": "fixed",
+   "note": "Peak width = min(sqrt(-peak/C''), reach span in bins), which bounds both the draws' search and the model smoothing; unchanged whenever the peak is narrower than the reach.",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_the_peak_is_never_wider_than_the_reach"
+   ]
+  },
+  {
+   "id": "NR-P6-089",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/known_answers.py",
+   "title": "`known_answers.run()` crashes on `None` or `NaN`/`Inf` case outputs instead of reporting failure",
+   "status": "fixed",
+   "note": "None/NaN answers are reported as wrong (NaN said as a string, so the JSON encodes); a non-dict is that case's error.",
+   "tests": [
+    "test_edge_cases.KnownAnswerEdgeTests.test_none_or_nan_for_an_answer_is_a_wrong_answer_the_json_can_hold"
+   ]
+  },
+  {
+   "id": "NR-P6-090",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/logspectrum.py",
+   "title": "`aligned()` wraps negative slice stops when `abs(lag) >= n`, crashing `correlation()`",
+   "status": "fixed",
+   "note": "aligned() clamps the lag to +-n, so a longer lag gives empty slices and NaN.",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_a_lag_longer_than_the_spectra_shares_nothing"
+   ]
+  },
+  {
+   "id": "NR-P6-091",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/logspectrum.py",
+   "title": "`vertex()` and `stretch_spread()` fail on `NaN` neighbors and allow unbounded parabolic extrapolation",
+   "status": "fixed",
+   "note": "vertex() answers (middle lag, 0) for a non-finite bin or a top farther than the window's half-width (|b/2a| > (lags[-1]-lags[0])/2); stretch_spread skips a stretch with a non-finite window. The same vertex serves template redshift.",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_a_top_outside_the_bins_or_a_missing_one_is_no_peak"
+   ]
+  },
+  {
+   "id": "NR-P6-092",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_fit_line_profile.py",
+   "title": "Unconstrained covariance draws violate positive width bounds and corrupt Voigt/Gaussian uncertainties",
+   "status": "fixed",
+   "note": "draws < 0 is refused; covariance draws with stddev/fwhm <= 0 are left out (a truncated normal, so sigma is no longer inflated by unphysical negative widths; no change for well-measured widths).",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_draws_of_the_covariance_never_count_a_negative_width"
+   ]
+  },
+  {
+   "id": "NR-P6-093",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_normalize_continuum.py",
+   "title": "`_fit()` crashes when duplicate-x merging leaves `< 4` points or on unsorted/non-finite inputs",
+   "status": "fixed",
+   "note": "normalize_continuum refuses non-finite x/y and an unsorted axis; fewer than 4 distinct continuum wavelengths is InvalidInput band. The 4-wavelength test needs scipy (not run here).",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_a_continuum_refuses_what_it_cannot_take",
+    "test_edge_cases.RecipeEdgeTests.test_a_continuum_at_fewer_than_4_wavelengths_is_refused"
+   ]
+  },
+  {
+   "id": "NR-P6-094",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_radial_velocity.py",
+   "title": "`radial_velocities()` passes unchecked `NaN` window bins to `_vertex()`, crashing with `notFinite`",
+   "status": "fixed",
+   "note": "A non-finite bin in the peak window gives the top bin's velocity and no sigma from errors/shape (noSigma warning, unless the stretches' scatter gives one).",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_a_top_outside_the_bins_or_a_missing_one_is_no_peak"
+   ]
+  },
+  {
+   "id": "NR-P6-095",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_radial_velocity.py",
+   "title": "`span_sigma` fabricates `0.0 km/s` uncertainty when an extreme epoch has `sigma_rv is None`",
+   "status": "fixed",
+   "note": "sigma(span) = sqrt(s_hi^2 + s_lo^2) with s of the reference = 0 by definition; omitted when a non-reference extreme has no sigma or both extremes are one epoch (all equal).",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_a_span_is_no_surer_than_its_ends"
+   ]
+  },
+  {
+   "id": "NR-P6-096",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_radial_velocity.py",
+   "title": "`same_units()` crashes on 0 inputs or non-spectral units and ignores missing units on `sources[1:]`",
+   "status": "fixed",
+   "note": "same_units refuses < 2 sources, any source without an axis unit, and an axis that does not convert to Angstrom.",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_an_axis_that_is_no_wavelength_is_refused"
+   ]
+  },
+  {
+   "id": "NR-P6-146",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/logspectrum.py",
+   "title": "`correlation()` uses an O(N * L) Python loop instead of FFT cross-correlation",
+   "status": "fixed",
+   "note": "Above 256 lags the sums are FFT cross-correlations: C = (Sab - Sa Sb/W)/sqrt((Saa - Sa^2/W)(Sbb - Sb^2/W)); shared channels counted so no overlap stays NaN. Measured here on 4e5 bins: 6x to 90x faster, max difference from the loop 6e-18.",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_many_lags_give_the_same_numbers_by_fft"
+   ]
+  },
+  {
+   "id": "NR-P6-152",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/inputs.py",
+   "title": "`write_product()` allows path traversal via `run_id` and leaks partial files on error",
+   "status": "fixed",
+   "note": "A run id holding a path is refused (InvalidInput runID) and the .partial file is removed when the write or rename fails. The app only sends ids it makes, so this is defence in depth.",
+   "tests": [
+    "test_edge_cases.FileTests.test_a_product_never_leaves_products_and_a_failed_write_leaves_nothing"
+   ]
+  },
+  {
+   "id": "NR-P6-153",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/inputs.py",
+   "title": "`_inside()` and `image_path()` allow symlink and tilde path traversal",
+   "status": "partial",
+   "note": "A ~ path must now be ~/... with no '..'. Symlinks are deliberately still followed: a person's /arc home commonly links into project space, realpath containment would refuse their own files, and whoever can plant a link or write the request already runs code in that home.",
+   "tests": [
+    "test_edge_cases.FileTests.test_a_home_path_is_never_climbed_out_of"
+   ]
+  },
+  {
+   "id": "NR-P6-154",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/inputs.py",
+   "title": "`_fetch()` permits `file://` URLs and forwards client proxy certificate to arbitrary HTTPS hosts",
+   "status": "partial",
+   "note": "Only http(s) is fetched; HTTPException/ValueError become InvalidInput and the partial is removed. Not done: restricting the certificate to CADC hosts or refusing cross-host redirects (CADC data URLs redirect to other hosts that need it, and DataLink may point off CADC); http stays allowed, with no certificate. No shipped recipe calls inputs.image yet.",
+   "tests": [
+    "test_edge_cases.FileTests.test_only_a_web_address_is_fetched",
+    "test_edge_cases.FileTests.test_a_fetch_that_breaks_off_is_refused_and_leaves_no_part"
+   ]
+  },
+  {
+   "id": "NR-P6-155",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/inputs.py",
+   "title": "`spectrum()` bypasses `_inside()` path confinement and duplicates `_source()`",
+   "status": "fixed",
+   "note": "spectrum() now goes through _source and _inside like photometry().",
+   "tests": [
+    "test_edge_cases.InputEdgeTests.test_a_spectrum_is_read_only_from_the_runs_folder"
+   ]
+  },
+  {
+   "id": "NR-P6-156",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/integrity.py",
+   "title": "`integrity.files_in()` ignores top-level `.pyc` files and symlinked directories",
+   "status": "fixed",
+   "note": ".pyc is ignored only inside __pycache__ (already skipped as a folder); a symlinked folder is listed as a file, so it shows as extra.",
+   "tests": [
+    "test_edge_cases.IntegrityEdgeTests.test_a_stray_pyc_and_a_linked_folder_are_not_verbinals"
+   ]
+  },
+  {
+   "id": "NR-P6-220",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/inputs.py",
+   "title": "`photometry()` wrongly rejects 2-column tables and skips `arithmetic_unit()`",
+   "status": "fixed",
+   "note": "Two columns (axis, flux) are accepted, units pass arithmetic_unit, docstring says NaN.",
+   "tests": [
+    "test_edge_cases.InputEdgeTests.test_photometry_needs_only_its_axis_and_flux"
+   ]
+  },
+  {
+   "id": "NR-P6-221",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/inputs.py",
+   "title": "`image()` mishandles empty/table HDUs when `hdu` is specified and misreports unnamed HDU index",
+   "status": "fixed",
+   "note": "Empty and table HDUs are InvalidInput; an unnamed extension is reported by its index.",
+   "tests": [
+    "test_edge_cases.InputEdgeTests.test_an_hdu_that_is_no_image_is_refused_and_an_unnamed_one_is_known_by_its_place"
+   ]
+  },
+  {
+   "id": "NR-P6-222",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/integrity.py",
+   "title": "`integrity.check()` crashes on non-dict `manifest[\"files\"]` or unreadable files outside `try`",
+   "status": "fixed",
+   "note": "A non-dict files list is 'no readable manifest'; a file that cannot be read counts as changed.",
+   "tests": [
+    "test_edge_cases.IntegrityEdgeTests.test_a_manifest_of_another_shape_is_no_manifest",
+    "test_edge_cases.IntegrityEdgeTests.test_a_file_that_cannot_be_read_is_changed"
+   ]
+  },
+  {
+   "id": "NR-P6-223",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/logspectrum.py",
+   "title": "`pixel_of()` and `prepared()` lack guards for `x <= 0`, `len(x) < 2`, and empty `usable` after spike rejection",
+   "status": "fixed",
+   "note": "Wavelengths <= 0 and < 2 points are refused; valid bins are rechecked against FEWEST_BINS after spike rejection; no usable error is refused instead of median([]). Template redshift uses spike=None, so the recheck does not reach it. The spike recheck and empty-usable guard have no test (need scipy).",
+   "tests": [
+    "test_edge_cases.CorrelationEdgeTests.test_a_wavelength_of_0_or_below_is_refused"
+   ]
+  },
+  {
+   "id": "NR-P6-224",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_baseline.py",
+   "title": "Over-clipping with no `exclude` windows fails with a misleading `\"exclude\"` error instead of keeping previous fit",
+   "status": "fixed",
+   "note": "Clipping down to <= order+1 channels keeps the previous fit and warns tooFewChannels (new code, translated in AnalysisWarnings.swift with French).",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_clipping_that_leaves_too_few_keeps_the_baseline_before_it"
+   ]
+  },
+  {
+   "id": "NR-P6-225",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_baseline.py",
+   "title": "Unvalidated `order`, `exclude` window shape, `clip`, and `iterations` parameters",
+   "status": "fixed",
+   "note": "order must be a whole number (no bool, no truncation of 1.5), each window two finite ends, clip finite > 0, iterations >= 1; refused by parameter name.",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_a_baselines_parameters_are_refused_by_name"
+   ]
+  },
+  {
+   "id": "NR-P6-226",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_fit_line_profile.py",
+   "title": "`fit_profile()` lacks finite/sorted input sanitization and includes zero steps in `narrowerThanSampling` check",
+   "status": "fixed",
+   "note": "Non-finite x/y, sigma <= 0 and an unsorted axis are refused (not filtered or re-sorted: the model is zipped with the caller's x). The sampling step is the median positive step, computed once: repeated order-overlap wavelengths no longer pull it to 0.",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_a_fit_refuses_what_it_cannot_take",
+    "test_edge_cases.RecipeEdgeTests.test_the_scatter_is_about_zero_and_a_channel_ignores_repeats"
+   ]
+  },
+  {
+   "id": "NR-P6-227",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_fit_line_profile.py",
+   "title": "`numpy.std(residual)` underestimates scatter when `continuum == \"none\"` and `sigma is None`",
+   "status": "fixed",
+   "note": "Without errors, scatter = sqrt(sum r^2/(N - free)), the same sum chi2r uses, so chi2r is 1 by construction also with continuum none; unchanged with a constant or linear continuum (mean residual 0).",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_the_scatter_is_about_zero_and_a_channel_ignores_repeats"
+   ]
+  },
+  {
+   "id": "NR-P6-228",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_line_moments.py",
+   "title": "`line_moments()` drops channels using discarded `sigma` when `rms` is supplied and accepts `inf` parameters",
+   "status": "fixed",
+   "note": "With rms given the file's sigma is not read, so no channel is dropped for it; clip and rms must be finite.",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_a_given_rms_keeps_the_channels_the_files_errors_would_drop"
+   ]
+  },
+  {
+   "id": "NR-P6-229",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_line_moments.py",
+   "title": "Early return on `second <= 0` drops `m1_sigma` even though `m1` is returned",
+   "status": "fixed",
+   "note": "sigma(m1) = sqrt(sum (sigma_i dx_i (x_i - m1))^2)/|S| is computed before the second-moment return.",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_the_centroid_keeps_its_sigma_without_a_dispersion"
+   ]
+  },
+  {
+   "id": "NR-P6-230",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_line_moments.py",
+   "title": "Unstable `argsort(x)` can misalign `found[\"used_flux\"]` against `source.x` on duplicate wavelengths",
+   "status": "fixed",
+   "note": "Stable sort, and the 'used' series is plotted against the sorted x returned with it."
+  },
+  {
+   "id": "NR-P6-231",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_normalize_continuum.py",
+   "title": "`low <= 0 or high <= 0` validation fails to reject `NaN` clipping limits",
+   "status": "fixed",
+   "note": "Limits must be finite and > 0.",
+   "tests": [
+    "test_edge_cases.RecipeEdgeTests.test_a_continuum_refuses_what_it_cannot_take"
+   ]
+  },
+  {
+   "id": "NR-P6-266",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_normalize_continuum.py",
+   "title": "Duplicate-wavelength inverse-variance merging duplicated from `spec_stack_epochs._merge_duplicates`",
+   "status": "fixed",
+   "note": "The spline fit uses spec_stack_epochs._merge_duplicates (same weighted mean 1/sigma^2, checked numerically equal to the old code), then drops NaN rows. Imported rather than moved, since another batch owns that file."
+  },
+  {
+   "id": "NR-P6-295",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_radial_velocity.py",
+   "title": "`_better_beyond()` and `_reach_needed()` compute the wide-lag correlation twice",
+   "status": "fixed",
+   "note": "The lags past the reach are correlated once; reach_needed joins them to the inner curve in the same lag order, so argmax is as before."
+  },
+  {
+   "id": "NR-P6-308",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_fit_line_profile.py",
+   "title": "Profile product writer omits `inputs.carried([source])` and `_uncertainties()` has unused `fitter` parameter",
+   "status": "fixed",
+   "note": "The profile product carries inputs.carried([source]); unused fitter argument removed. The product test assertion needs scipy (not run here).",
+   "tests": [
+    "test_fit_line_profile (product test, needs scipy)"
+   ]
+  },
+  {
+   "id": "NR-P6-326",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_radial_velocity.py",
+   "title": "Duplicated SHA-256 RNG seeding and Gaussian/MAD constants across recipes",
+   "status": "fixed",
+   "note": "New verbinal_analysis/stats.py holds FWHM_PER_SIGMA, MAD_PER_SIGMA and seeded_rng (same seed formula)."
+  }
+ ]
+}

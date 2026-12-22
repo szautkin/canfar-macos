@@ -42,9 +42,21 @@ def blames_of(name):
 
 
 def _close(got, expected, rel):
-    if isinstance(expected, (list, tuple)):
-        return len(got) == len(expected) and all(_close(g, e, rel) for g, e in zip(got, expected))
-    return math.isclose(float(got), float(expected), rel_tol=rel, abs_tol=rel * 1e-12)
+    try:
+        if isinstance(expected, (list, tuple)):
+            return len(got) == len(expected) and all(_close(g, e, rel) for g, e in zip(got, expected))
+        return math.isclose(float(got), float(expected), rel_tol=rel, abs_tol=rel * 1e-12)
+    except (TypeError, ValueError):
+        return False
+
+
+def _sayable(value):
+    """``value`` as the answer's JSON can hold it: NaN and infinity as words."""
+    if isinstance(value, (list, tuple)):
+        return [_sayable(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    return value
 
 
 def run(cases=None, missing=()):
@@ -60,11 +72,11 @@ def run(cases=None, missing=()):
             continue
         try:
             got = compute()
+            wrong = {key: {"expected": value, "got": _sayable(got.get(key))} for key, value in expected.items()
+                     if key not in got or not _close(got[key], value, rel)}
         except Exception as error:
             results.append({"name": name, "status": "error", "error": f"{type(error).__name__}: {error}", "blames": blames})
             continue
-        wrong = {key: {"expected": value, "got": got.get(key)} for key, value in expected.items()
-                 if key not in got or not _close(got[key], value, rel)}
         if wrong:
             results.append({"name": name, "status": "wrong", "wrong": wrong, "blames": blames})
         else:

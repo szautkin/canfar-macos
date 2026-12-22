@@ -55,6 +55,7 @@ import math
 from .. import inputs
 from ..envelope import InvalidInput, Result
 from ..known_answers import case
+from ..stats import FWHM_PER_SIGMA
 
 ANALYSIS = "spec_line_moments"
 VERSION = "1.2.0"
@@ -62,8 +63,6 @@ NEEDS = ["numpy", "astropy"]
 
 #: Channels a window needs.
 FEWEST_CHANNELS = 3
-#: A Gaussian's FWHM per σ.
-FWHM_PER_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
 #: Moment 0 below this many σ: no line, and no centroid or dispersion.
 DETECTED = 3.0
 #: The first or last channel above this many σ: the window cuts the line.
@@ -88,7 +87,7 @@ def run(request, workdir):
     if found["sigma_covers"] is not None:
         result.text("sigmaCovers", found["sigma_covers"])
     result.add_series("flux", source.x, source.flux)
-    result.add_series("used", source.x, found["used_flux"])
+    result.add_series("used", found["x"], found["used_flux"])
     result.warn_all(found["warnings"])
     return result
 
@@ -137,6 +136,9 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, baselineChannels=None, seed=No
     x = numpy.asarray(x, dtype=float)
     y = numpy.asarray(y, dtype=float)
     keep = numpy.isfinite(x) & numpy.isfinite(y)
+    if rms is not None:
+        # The rms stands for every channel's σ: the file's errors are not read, nor channels dropped for them.
+        sigma = None
     if sigma is not None:
         sigma = numpy.asarray(sigma, dtype=float)
         keep &= numpy.isfinite(sigma) & (sigma > 0)
@@ -145,13 +147,13 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, baselineChannels=None, seed=No
         sigma = sigma[keep]
     if len(x) < FEWEST_CHANNELS:
         raise InvalidInput("band", f"The window holds {len(x)} channels; moments need at least {FEWEST_CHANNELS}.")
-    if not clip >= 0:
+    if not (clip >= 0 and math.isfinite(clip)):
         raise InvalidInput("clip", "The clip is a number of σ, 0 or more.")
-    if rms is not None and not rms > 0:
+    if rms is not None and not (rms > 0 and math.isfinite(rms)):
         raise InvalidInput("rms", "The rms is a flux above 0.")
     if baselineChannels is not None and not baselineChannels >= 2:
         raise InvalidInput("baselineChannels", "The baseline's channels are how many it was fitted on: 2 or more.")
-    order = numpy.argsort(x)
+    order = numpy.argsort(x, kind="stable")
     x, y = x[order], y[order]
     warnings = []
     if rms is not None:
@@ -189,7 +191,7 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, baselineChannels=None, seed=No
         "peak": float(y[peak_index]), "peak_sigma": float(sigma[peak_index]) if sigma is not None else None,
         "peak_at": float(x[peak_index]),
         "snr": abs(m0) / m0_sigma if m0_sigma else None,
-        "channels": int(len(x)), "channels_used": channels_used,
+        "channels": int(len(x)), "channels_used": channels_used, "x": x,
         "used_flux": numpy.where(used, y, numpy.nan),
         "sigma_covers": sigma_covers,
         "warnings": warnings,
@@ -223,6 +225,9 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, baselineChannels=None, seed=No
         return found
     m1 = float(numpy.sum(y[used] * x[used] * dx[used]) / s)
     second = float(numpy.sum(y[used] * (x[used] - m1) ** 2 * dx[used]) / s)
+    if sigma is not None:
+        # The centroid's σ asks nothing of the spread.
+        found.update(m1_sigma=math.sqrt(float(numpy.sum((sigma[used] * dx[used] * (x[used] - m1)) ** 2))) / abs(s))
     if second <= 0:
         warnings.append(("noDispersion", "The weighted spread is not positive: the noise in the window's wings outweighs "
                                          "the line. Narrow the band, or set a clip.", {}))
@@ -232,9 +237,8 @@ def line_moments(x, y, sigma, clip=0.0, rms=None, baselineChannels=None, seed=No
     found.update(m1=m1, m2=m2, fwhm=FWHM_PER_SIGMA * m2)
     if sigma is not None:
         su, du, xu = sigma[used], dx[used], x[used]
-        m1_sigma = math.sqrt(float(numpy.sum((su * du * (xu - m1)) ** 2))) / abs(s)
         m2_sigma = math.sqrt(float(numpy.sum((su * du * ((xu - m1) ** 2 - second)) ** 2))) / (2.0 * m2 * abs(s))
-        found.update(m1_sigma=m1_sigma, m2_sigma=m2_sigma, fwhm_sigma=FWHM_PER_SIGMA * m2_sigma)
+        found.update(m2_sigma=m2_sigma, fwhm_sigma=FWHM_PER_SIGMA * m2_sigma)
     return found
 
 

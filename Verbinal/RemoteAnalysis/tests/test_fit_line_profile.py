@@ -218,6 +218,7 @@ class FitLineProfileTests(unittest.TestCase):
                      "# - {name: wavelength, unit: Angstrom, datatype: float64}",
                      "# - {name: flux, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}",
                      "# - {name: uncertainty, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}",
+                     "# meta:", "#   object: HD 1",
                      "# schema: astropy-2.0", "wavelength flux uncertainty"]
             lines += [f"{float(a)!r} {float(b)!r} {1e-17!r}" for a, b in zip(self.x, y)]
             with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
@@ -238,6 +239,7 @@ class FitLineProfileTests(unittest.TestCase):
             table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
             self.assertEqual(table.colnames[0], "wavelength")
             self.assertIn("component_1", table.colnames)
+            self.assertEqual(table.meta["object"], "HD 1", "what the source is goes with its product")
             self.assertEqual(json.loads(json.dumps(table.meta["parameters"]))["draws"], 40)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)

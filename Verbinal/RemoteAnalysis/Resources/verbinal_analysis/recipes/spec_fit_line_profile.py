@@ -22,20 +22,18 @@ squares); each σ the spread of refits to Monte Carlo draws of the errors,
 or, with no draws, the fit's covariance.
 """
 
-import hashlib
 import itertools
 import math
 
 from .. import inputs
 from ..envelope import Failure, InvalidInput, Result, remedy
 from ..known_answers import case
+from ..stats import FWHM_PER_SIGMA, seeded_rng
 
 ANALYSIS = "spec_fit_line_profile"
 VERSION = "1.2.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
-#: Gaussian FWHM per σ.
-FWHM_PER_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
 #: Where σ comes from (plan 59 A1).
 SIGMA_FROM = ("auto", "errors", "scaled")
 #: How many parameters each component and continuum has.
@@ -80,6 +78,8 @@ def run(request, workdir):
                 [f"component_{i}" for i in range(1, len(found["curves"]) + 1)]:
             if name in table.colnames and source.flux_unit is not None:
                 table[name].unit = source.flux_unit
+        # What its source is goes with it: it opens in Spec Viewer as its source did (plan 66 piece 0).
+        table.meta.update(inputs.carried([source]))
         table.meta.update({"analysis": ANALYSIS, "version": VERSION, "run": request.get("runID", ""),
                            "source": source.name, "medium": source.medium, "chi2r": found["chi2r"],
                            "parameters": dict(parameters)})
@@ -166,8 +166,18 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
         raise InvalidInput("components", "It fits from 1 to 3 components.")
     if len(centres) > components:
         raise InvalidInput("centres", f"{len(centres)} starting centres for {components} components.")
+    if draws < 0:
+        raise InvalidInput("draws", "The Monte Carlo draws are 0 or more.")
     x = numpy.asarray(x, dtype=float)
     y = numpy.asarray(y, dtype=float)
+    if not (numpy.isfinite(x).all() and numpy.isfinite(y).all()):
+        raise InvalidInput("sources", "The spectrum has points that are not numbers.")
+    if sigma is not None:
+        sigma = numpy.asarray(sigma, dtype=float)
+        if not (numpy.isfinite(sigma) & (sigma > 0)).all():
+            raise InvalidInput("sources", "Each error is a number above 0.")
+    if numpy.any(numpy.diff(x) < 0):
+        raise InvalidInput("sources", "The spectrum's axis is not in order.")
     free = components * COMPONENT_PARAMETERS[profile] + CONTINUUM_PARAMETERS[continuum]
     if len(x) < free + 3:
         raise InvalidInput("band", f"The band holds {len(x)} points; {components} {profile} component(s) and "
@@ -183,7 +193,7 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
     if sigma is None:
         scaled_sigma = None
     else:
-        scaled_sigma = numpy.asarray(sigma, dtype=float) / ys
+        scaled_sigma = sigma / ys
 
     starts = []
     for centre in centres:
@@ -196,8 +206,7 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
     best, fitter = _fit(model, t, f, scaled_sigma)
     if scaled_sigma is None:
         # No error array: σ from the scatter around a first fit, said.
-        residual = f - best(t)
-        scatter = float(numpy.std(residual) * math.sqrt(len(t) / max(len(t) - free, 1)))
+        scatter = _scatter(f - best(t), free)
         scaled_sigma = numpy.full_like(f, scatter if scatter > 0 else 1e-12)
         best, fitter = _fit(best, t, f, scaled_sigma)
         warnings.append(("noErrorColumn", "The spectrum has no error column: each σ comes from the scatter around "
@@ -205,7 +214,7 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
     chi2r = float(numpy.sum(((f - best(t)) / scaled_sigma) ** 2) / max(len(t) - free, 1))
 
     values = _derived(best, components, profile, continuum, xs, ys, x0)
-    spreads, failed = _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, continuum,
+    spreads, failed = _uncertainties(best, t, f, scaled_sigma, components, profile, continuum,
                                      xs, ys, x0, draws, seed)
     if failed:
         warnings.append(("monteCarloFailures", f"{failed} of {draws} Monte Carlo refits did not converge; "
@@ -229,12 +238,13 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
             warnings.append(("errorsTooLarge", f"The errors look too large for this line (χ²ᵣ {chi2r:.3g}).", args))
         if poor:
             narrower = _narrower(values, float(x.min()), float(x.max()))
+    step = _channel_step(x)
     for index, component in enumerate(values):
         for key in ("centre", "fwhm", "amplitude", "flux"):
             own = spreads[index][key]
             component[f"{key}_errors_sigma"] = own
             component[f"{key}_sigma"] = None if own is None else own * scale
-        if component["fwhm"] < 2.5 * float(numpy.median(numpy.abs(numpy.diff(numpy.sort(x))))):
+        if component["fwhm"] < 2.5 * step:
             warnings.append(("narrowerThanSampling",
                              f"Component {index + 1}'s FWHM is under 2.5 channels: it may be unresolved.",
                              {"component": index + 1}))
@@ -242,6 +252,25 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
     continuum_curve = (_continuum(best, continuum)(t) * ys) if continuum != "none" else numpy.zeros_like(y)
     return {"components": values, "chi2r": chi2r, "sigma_scale": scale, "narrower": narrower,
             "model": best(t) * ys, "continuum": continuum_curve, "curves": curves, "warnings": warnings}
+
+
+def _scatter(residual, free):
+    """The errors' stand-in without an error column: the residuals' rms about
+    the fit — about zero, not about their mean, which a fit without a
+    continuum leaves off zero — over the degrees of freedom."""
+    import numpy
+
+    return float(math.sqrt(numpy.sum(residual ** 2) / max(len(residual) - free, 1)))
+
+
+def _channel_step(x):
+    """A channel's typical width: the median step along the axis, the zero
+    ones of overlapping orders that repeat a wavelength left out."""
+    import numpy
+
+    steps = numpy.diff(numpy.sort(x))
+    steps = steps[steps > 0]
+    return float(numpy.median(steps)) if len(steps) else 0.0
 
 
 def _narrower(values, lower, upper):
@@ -340,13 +369,13 @@ def _derived(model, components, profile, continuum, xs, ys, x0):
     return values
 
 
-def _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, continuum, xs, ys, x0, draws, seed):
+def _uncertainties(best, t, f, scaled_sigma, components, profile, continuum, xs, ys, x0, draws, seed):
     """Each derived value's σ: the spread of refits to ``draws`` Monte Carlo
     draws of the errors; with none, of values drawn from the fit's
     covariance. Seeded by the run, so a run gives the same σ again."""
     import numpy
 
-    rng = numpy.random.default_rng(int(hashlib.sha256(str(seed).encode()).hexdigest()[:16], 16))
+    rng = seeded_rng(seed)
     samples = []
     failed = 0
     best_centres = [c["centre"] for c in _derived(best, components, profile, continuum, xs, ys, x0)]
@@ -378,6 +407,10 @@ def _uncertainties(best, fitter, t, f, scaled_sigma, components, profile, contin
                 parameters = numpy.array(best.parameters)
                 parameters[positions] = drawn
                 trial.parameters = parameters
+                # A draw past zero width is no line: its σ would count a negative FWHM and flux.
+                if any(value <= 0 for name, value in zip(trial.param_names, parameters)
+                       if name.startswith(("stddev", "fwhm"))):
+                    continue
                 samples.append(matched(_derived(trial, components, profile, continuum, xs, ys, x0)))
     spreads = []
     for index in range(components):

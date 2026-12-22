@@ -179,6 +179,8 @@ enum AnalysisWarnings {
             if let order = count("order") {
                 return String(localized: "An order of \(order) with no line windows can follow a broad line: give the windows, or lower the order.")
             }
+        case ("spec_baseline", "tooFewChannels"):
+            return String(localized: "Clipping would leave too few channels to fit: the baseline is the one before it.")
         case ("spec_baseline", "notSettled"):
             if let rounds = count("rounds") {
                 return String(localized: "The clipping did not settle in \(rounds) rounds: give the line windows.")
