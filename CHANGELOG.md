@@ -6,6 +6,99 @@ in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Version 1.4.4 (21), for macOS 14.4 or newer: fixes and improvements. The whole code was reviewed, file by
+file, and what that found is fixed, or written down with why not (`docs/plans/98-neon-fixes/README.md`). The storage sync, saving a project
+and what an assistant may do without asking were tested against models of what they must never do
+(`docs/plans/95-oracles.md`). And a connected assistant can hear what happens, instead of asking again and
+again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with their next release.
+
+### Added
+- **An assistant can listen** (the manual's chapter 12). Verbinal tells it what happens as it happens: a
+  request to CADC or CANFAR answered, a session or a batch job changing status, a search, a sync, an export or
+  a Remote Compute run ending, a conflict waiting for you, its own session about to end.
+  - What it hears are ids, states and numbers, never a text that a service or a person wrote. By default it
+    hears what its own calls caused; what Verbinal does by itself, such as the storage sync, is Verbinal's.
+  - **Settings ▸ AI Agent ▸ Connected Assistants** lists what each assistant listens to, with **Stop**.
+  - It goes on across a restart of Verbinal, and listening alone does not keep a session open.
+  - For clients of MCP 2026-07-28 with the events extension: `events/list`, `events/stream`, `events/poll`.
+    For any other: the new tool `list_events`, which waits up to 40 s for the next.
+  - An assistant is told when its tools change: a permission, a guide tool, a description.
+- **conda environments** in what Image Content Discovery lists of an image. They were never found.
+- **Finder** offers Verbinal for `.fits.gz`, and knows `.fits`, `.fit`, `.fts` and `.fz` as FITS images.
+
+### Changed
+- **Asked first:** Delete in the Research list, and Clear of recent searches, of saved queries and of the
+  batch jobs' history.
+- Research's buttons go on to another line in a narrow window, at full size, instead of shrinking to icons.
+- Saved queries are kept until you delete them. The 21st used to remove the oldest.
+- A name that would write over another file gets a number: exports made in the same second, and downloads.
+- The analysis code is version 1.7.0. Your next run, or **Get Ready…**, puts it in your storage.
+
+### Fixed
+**Search and Research**
+- **A frequency or energy limit was searched the wrong way round**: "> 100 GHz" found what is below it. One
+  limit alone was concerned, in Spectral Coverage and Rest-frame Energy; a range was right.
+- Each query run from the ADQL editor replaced the last one in Recent Searches.
+- The search form refuses a number it cannot read, and reads a radius written apart from its unit. Cells
+  without a value sort last.
+- CSV results with Windows line endings were read as one line.
+- Downloads that ended at the same moment under one name could replace one another, with no error.
+- A note could be lost when its move to another record failed, and a Research file when two moves or removals of
+  it ran at once.
+- An export with two attached files of the same name failed whole. Large exports no longer hold the window.
+
+**FITS, Cube and Spec viewers**
+- **North Up** puts north up, on linked tabs too. The blink overlay is aligned to the image under it. Readouts,
+  the crosshair and Go To were half a pixel off. The pixel scale of a rotated image was wrong.
+- An image compressed with fpack opens as an image, not as a table. Blank pixels are drawn as the darkest, never grey
+  or white. An image all of one value is drawn, instead of nothing.
+- Cubes in the SIN, STG and ZEA projections, as many radio cubes are, had wrong sky positions.
+- A second cube of the same size showed the first one's volume.
+- Filter names keep their prime: g', r', i'. SPECSYS is read everywhere. Text spectra with a `segment` column
+  open as separate orders, and units keep their case (mHz is not MHz).
+- Files that are damaged, or whose headers hold impossible sizes, are refused with why. Several ended Verbinal.
+
+**Storage and the sync**
+- Edits made on two Macs: a second conflict could replace the first, a removed item could come back, and
+  an item one Mac could not take could be sent on older, or as removed. A choice made on a conflict is final.
+- A folder with more than 500 items was taken for the whole of it, by what decides whether an assistant's delete
+  asks you first. It asks now.
+- Permissions could not be changed on names with a space or a special character. A transfer that fails in
+  passing is tried again. Your home folder cannot be deleted by a tool.
+- A collection whose folder in your storage is public is not synced, and says so.
+
+**Portal, batch jobs and sign-in**
+- A **Flexible** session relaunched from history was sent as fixed, with 2 cores and 8 GB.
+- The launch form keeps what you typed when the image list is refreshed under it.
+- Signing out while a sign-in or a renewal is under way stays signed out. An expired session asks once.
+- The jobs list goes on after a sign-in is renewed. A job no longer listed has ended. Sessions still waiting to
+  start are listed.
+
+**Remote Analysis and Remote Compute**
+- Edits made just before leaving a project, while a save was under way, while storage was down or while Copy to
+  Storage ran could be lost. Two projects opened quickly one after the other no longer mix.
+- The checks before a run now read bands given in km/s. Fits of very small fluxes are drawn at their scale.
+  Stacking refuses a mixture of units.
+- The output of a run stayed on its spinner when the run chosen before it had ended the same way.
+- Image discovery kept a probe that failed as a success with no packages.
+
+**Assistants**
+- A change applied at once that then fails leaves Pending. A session cannot withdraw another's proposal. An
+  approval to stop an ended session can no longer stop one at work.
+- Tools say at once what could only have failed after your approval: signed out, no such file, a title taken.
+- Verbinal could end when an assistant's app quit at the wrong moment.
+
+**And more**
+- Going to the Portal from another screen could make the window's least size wrong, or end Verbinal.
+- Three icons were not drawn: Remove File in Research, a folder's access in the file browser, About in Settings.
+- And many more: `docs/plans/98-neon-fixes/README.md` has every finding and what became of it.
+
+### Known issues
+- On macOS 14 and 15, at the least window width, some of Search's and Research's controls can be cut, and the
+  small controls of Spec Viewer and Remote Analysis are small (`docs/plans/89-macos-15-layout.md`).
+
 ## [1.4.3 for iPhone and iPad] - 2026-12-01
 
 Spec, Spec Viewer's spectra on iPhone and iPad: a fifth place, for everyone,

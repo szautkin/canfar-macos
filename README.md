@@ -84,6 +84,8 @@ screen, setting and shortcut of Verbinal 1.4.
     you by default, and every change says why;
   - your assistant can see the window, point things out with numbered hints, and show
     its work on the activity bar, without ever pressing a button for you;
+  - your assistant can hear what happens as it happens, such as a session starting or a run ending, instead of
+    asking again and again: you see what it listens to, and can stop it (new in 1.4.4);
   - a session log explains every call, every change and every request to CADC and CANFAR.
 
   A guided setup wizard connects Claude in a few clicks; Settings ▸ MCP Clients gives Codex,

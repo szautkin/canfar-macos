@@ -4,6 +4,13 @@
 clarification and polishing from the code changes please; plan first, and explain; also, fetch latest
 Apple guidance … and review our code base within this framework" (the person, 2026-11-28).
 
+## 1.4.4 carries fixes instead, 2026-12-23
+
+"just cut a release branch, we are going to submit to the store our fixes and improvements" (the person), with
+the store's folder named for 1.4.4. So 1.4.4 (21) is the review's fixes and the assistants' events (plans 95
+to 98), and what this plan calls 1.4.4 waits for a release of its own after it. Its rules stand: the Terms'
+text and their version are unchanged in 1.4.4, nothing legal rides with the code, and the draft stays parked.
+
 ## Decided, 2026-11-28
 
 "1.4.3 heading out to the store; 1.4.4 legal polish, updated terms to the store, and 1.4.4 published to
