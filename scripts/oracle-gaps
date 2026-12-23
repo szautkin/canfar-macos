@@ -5,9 +5,10 @@
 It puts one fault at a time into a copy of the files an oracle owns — a mutant —
 and runs that oracle against it. A mutant the oracle fails on is killed; one it
 passes survived (one whose tests skipped, as a locked screen makes them, is
-neither), and each survivor starts an investigation: the oracle's
-histories, what it observes, or what it compares is improved, and the check runs
-again, until every survivor is killed or written down as unable to matter
+neither; one that never ends, or takes over 4 GB, is stopped, and counts as
+seen), and each survivor starts an investigation: the oracle's histories, what
+it observes, or what it compares is improved, and the check runs again, until
+every survivor is killed or written down as unable to matter
 (an equivalent mutant). "Enforcement gaps are not waived."
 
 Each mutant is one change, of these kinds:
@@ -49,6 +50,7 @@ Run from anywhere:
 It writes summary.md and results.json, and one diff a mutant, in --out.
 """
 import argparse
+import ctypes
 import datetime
 import glob
 import json
@@ -57,6 +59,7 @@ import random
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -102,13 +105,19 @@ ORACLES = {
                 (r'let declaredWhenFound', r'let collection: Collection'),
                 (r'func exported\(\) async', r'^    \}'),
             ],
+            # What the log says of an item the store refused.
+            'Verbinal/StorageSync/Services/SyncApplied.swift': [
+                (r'logger\.error\(', r'^        \}'),
+            ],
         },
         'reports': [r'\bCause\b', r'\bInitiator\b', r'changes\.done\(', r'\bprogress\b', r'\bwatcher\b',
                     r'\bcounted\(', r'\bpaused\b', r'\bsavedAt\b', r'\btakenSinceSave\b', r'\bwhy\(',
                     r'static func line\(', r'\blastSync\b', r'\bbytes\b'],
         'tests': ['VerbinalTests/SyncOracleTests/testS%d' % n + name for n, name in [
             (1, 'NothingIsLost'), (2, 'TheMacsAgree'), (3, 'NoFalseConflict'),
-            (4, 'AChangeBeatsARemoval'), (5, 'NeverAClock'), (6, 'NeverDeletes'), (7, 'AChoiceIsFinal')]],
+            (4, 'AChangeBeatsARemoval'), (5, 'NeverAClock'), (6, 'NeverDeletes'), (7, 'AChoiceIsFinal')]]
+            # A store that refuses what it is given, which the oracle's devices never do.
+            + ['VerbinalTests/StorageSyncRefusedItemTests'],
     },
     # Plan 95 O3: saving while the project changes.
     'o3': {
@@ -233,6 +242,10 @@ ORACLES = {
                 (r'guard endIdx - start <= FrameCodec\.maxHeaderBytes', r'let header = String'),
                 (r'if bodyEnd - start > maxFrameBytes \{', r'let payload = Data\(buffer'),
                 (r'if length > maxFrameBytes \{', r'pendingBodyLength = length'),
+                # Memory and time only: storage given back, and bytes not searched twice.
+                (r'\} else if buffer\.capacity > Self\.keptCapacity \{', r'buffer = \[\]'),
+                (r'scanned = buffer\.count', r'return nil'),
+                (r'^            scanned = i$', r'return nil'),
             ],
             'shared/VerbinalKit/Sources/VerbinalKit/FITS/SIPDistortion.swift': [
                 (r'public static func from\(header', r'public func correct\('),
@@ -240,7 +253,7 @@ ORACLES = {
             ],
         },
         'reports': [],
-        'tests': ['NumbersOracleTests', 'FramingOracleTests', 'ResilientBridgeTests/testAnEmptyLineFromTheClientNeverReachesTheApp'],
+        'tests': ['NumbersOracleTests', 'FramingOracleTests', 'FrameCodecTests', 'ResilientBridgeTests/testAnEmptyLineFromTheClientNeverReachesTheApp'],
     },
     # Plan 96 O6, tier 0: an assistant listening for its tool list's changes is told each, and only those,
     # across Verbinal's restarts — the kit's. A client at the app without such a relay is
@@ -775,18 +788,39 @@ def git_lines(*arguments):
     return [line for line in output.split('\n') if line]
 
 
+# A test that takes this much is a mutant's loop, filling memory: the most any of them needs is under 2 GB.
+MEMORY_LIMIT = 4 * 1024 ** 3
+
+
+def pattern(build):
+    """What pgrep and pkill know the processes of `build` by: they read a regular expression."""
+    return re.sub(r'([][\\.^$*+?(){}|])', r'\\\1', build)
+
+
 def reap(build):
-    """Ends whatever still runs from `build`: the test host xcodebuild launched, which a timed-out
-    run leaves behind, a mutant's loop still in it, and on which every later launch then waits."""
-    if build:
-        # pkill reads a regular expression.
-        products = re.sub(r'([][\\.^$*+?(){}|])', r'\\\1', os.path.join(build, 'Build', 'Products'))
-        subprocess.run(['pkill', '-KILL', '-f', products], capture_output=True)
+    """Ends whatever still runs from `build`: the test host xcodebuild launched, or the test program
+    swift test did, each in a group of its own. A timed-out run leaves it behind, a mutant's loop still
+    in it: every later launch then waits on it, or it takes all the memory there is."""
+    subprocess.run(['pkill', '-KILL', '-f', pattern(build)], capture_output=True)
 
 
-def run(command, cwd, log, timeout, env=None, build=None):
+def footprint(pid):
+    """The memory a process takes, in bytes, compressed and swapped out with it (its resident size
+    leaves those out); 0 when it has gone."""
+    usage = ctypes.create_string_buffer(512)
+    if ctypes.CDLL(None).proc_pid_rusage(pid, 0, usage) != 0:      # RUSAGE_INFO_V0
+        return 0
+    return struct.unpack_from('<Q', usage, 72)[0]                  # ri_phys_footprint
+
+
+def takes_too_much(build):
+    pids = subprocess.run(['pgrep', '-f', pattern(build)], capture_output=True, text=True).stdout.split()
+    return any(footprint(int(pid)) > MEMORY_LIMIT for pid in pids)
+
+
+def run(command, cwd, log, timeout, env, build):
     try:
-        return _run(command, cwd, log, timeout, env)
+        return _run(command, cwd, log, timeout, env, build)
     finally:
         reap(build)
 
@@ -798,20 +832,27 @@ def end_group(process):
         time.sleep(5)
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass                        # it ended by itself
+    except (ProcessLookupError, PermissionError):
+        pass                        # it ended by itself (macOS refuses a signal to a group of the ended)
     process.wait()
 
 
-def _run(command, cwd, log, timeout, env=None):
+def _run(command, cwd, log, timeout, env, build):
     with open(log, 'w', encoding='utf-8') as out:
         process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
                                    env=env, start_new_session=True)
         try:
-            process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            end_group(process)
-            return 'timed out'
+            until = time.time() + timeout
+            while True:
+                try:
+                    process.wait(timeout=2)
+                    break
+                except subprocess.TimeoutExpired:
+                    verdict = 'timed out' if time.time() > until else 'out of memory' if takes_too_much(build) else None
+                    if verdict:
+                        reap(build)             # The loop first: it goes on filling memory while the rest ends.
+                        end_group(process)
+                        return verdict
         except BaseException:
             # Ctrl-C: nothing may keep writing to the worktree that is about to go.
             end_group(process)
@@ -933,7 +974,8 @@ def main():
         judge = verdict_kit if oracle.get('kit') else verdict
 
         started = time.time()
-        host = None if oracle.get('kit') else derived
+        # What a run leaves behind is known by where it was built.
+        host = derived if oracle.get('kit') else os.path.join(derived, 'Build', 'Products')
         failure = run(command, worktree, os.path.join(out, 'baseline.log'), args.timeout * 2, env, host)
         state, by = (failure, []) if failure else judge(os.path.join(out, 'baseline.log'))
         if state != 'survived':

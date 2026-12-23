@@ -174,6 +174,16 @@ final class FrameCodecTests: XCTestCase {
 
     // MARK: - Limits and headers
 
+    /// A large frame, whose storage is given back, is delivered once.
+    func testALargeFrameIsNotReadAgain() throws {
+        let large = Data(repeating: 0x61, count: 200 * 1024)
+        for mode in [FrameCodec.Mode.ndjson, .contentLength] {
+            let decoder = FrameCodec.Decoder(mode: mode)
+            XCTAssertEqual(try decoder.feed(FrameCodec.encode(large, mode: mode)), [large])
+            XCTAssertEqual(try decoder.feed(FrameCodec.encode(Data("{}".utf8), mode: mode)), [Data("{}".utf8)])
+        }
+    }
+
     func testFramesThatFitMayArriveTogetherPastTheBufferCap() throws {
         let dec = FrameCodec.Decoder(mode: .ndjson, maxBufferBytes: 10)
         XCTAssertEqual(try dec.feed(Data("aaaaaaa\nbbbbbbb\ncc".utf8)), [Data("aaaaaaa".utf8), Data("bbbbbbb".utf8)])
@@ -200,6 +210,15 @@ final class FrameCodecTests: XCTestCase {
         let dec = FrameCodec.Decoder(mode: .contentLength)
         let endless = Data(repeating: 0x41, count: FrameCodec.maxHeaderBytes + 4)
         XCTAssertThrowsError(try dec.feed(endless)) { XCTAssertEqual($0 as? FrameCodec.DecodeError, .invalidHeader) }
+    }
+
+    /// A header of the full size is taken, its last byte arriving by itself.
+    func testContentLengthTakesAHeaderOfTheFullSize() throws {
+        let length = "Content-Length: 2\r\nX: "
+        let header = length + String(repeating: "a", count: FrameCodec.maxHeaderBytes - length.utf8.count)
+        let decoder = FrameCodec.Decoder(mode: .contentLength)
+        XCTAssertEqual(try decoder.feed(Data((header + "\r\n\r").utf8)), [])
+        XCTAssertEqual(try decoder.feed(Data("\n{}".utf8)), [Data("{}".utf8)])
     }
 
     func testContentLengthRejectsAHeaderThatCouldBeReadTwoWays() {
