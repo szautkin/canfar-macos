@@ -44,7 +44,8 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
     struct Pass {
         let context: StorageKindContext
         var bases: [String: SyncBase]
-        var imported = 0
+        /// The items taken from storage: one decided twice arrives once.
+        var arrived: Set<String> = []
         var sent = 0
         /// Found by this pass.
         var conflicts: [SyncConflict] = []
@@ -153,7 +154,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                 conflicts[conflict.id] = conflict
             }
         }
-        return StorageKindOutcome(imported: pass.imported, sent: pass.sent,
+        return StorageKindOutcome(imported: pass.arrived.count, sent: pass.sent,
                                   memory: CollectionSync.memory(of: pass.bases)
                                       .merging(SyncApplied.memory(of: refused, kind: id, held: held)) { base, _ in base },
                                   conflicts: conflicts.values.sorted { $0.id < $1.id }, found: found.count)
@@ -309,7 +310,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                 // A choice waiting here is a change here too (plan 95).
                 if let base, mine.content == base.hash, pass.fieldsWaiting(name, of: id) == nil {
                     await drop(theirs, name, &pass)
-                    pass.imported += 1
+                    pass.arrived.insert(name)
                     pass.bases[name] = CollectionSync.base(of: theirs)
                     return .done
                 }
@@ -354,7 +355,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                     pass.conflicts.append(conflict(.removedHere, name: name, item: theirs, revision: revision, theirs: theirs))
                 }
                 await keep(theirs, name, &pass)
-                pass.imported += 1
+                pass.arrived.insert(name)
                 pass.bases[name] = CollectionSync.base(of: theirs)
                 return .done
             }
@@ -367,7 +368,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                 let theirsChanged = revision.hash != base.hash || (base.rev.map { $0 != revision.rev } ?? false)
                 if !mineChanged {
                     await keep(theirs, name, &pass)
-                    pass.imported += 1
+                    pass.arrived.insert(name)
                     pass.bases[name] = CollectionSync.base(of: theirs)
                     return .done
                 }
@@ -397,13 +398,13 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         if result.merged == theirContent {
             // All of this device's changes are there already, or wait for the person.
             await keep(theirs, name, &pass)
-            pass.imported += 1
+            pass.arrived.insert(name)
             pass.bases[name] = CollectionSync.base(of: theirs)
             return .done
         }
         guard let merged else { return .done }
         await keep(merged, name, &pass)
-        pass.imported += 1
+        pass.arrived.insert(name)
         return try await write(merged, name: name, after: Expected(revision), &pass)
     }
 

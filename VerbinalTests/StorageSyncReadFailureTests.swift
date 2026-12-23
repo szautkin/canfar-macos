@@ -255,4 +255,103 @@ final class StorageSyncRefusedItemTests: XCTestCase {
         let arrived = await here.items()
         XCTAssertEqual(arrived.map(\.content), [kept.content])
     }
+
+    // MARK: - What is said of it
+
+    /// The item as one side changed it: its note, and its rating.
+    private func item(_ note: String, rating: Int, at seconds: TimeInterval) -> ResearchItem {
+        var item = item(note, at: seconds)
+        item.note = .init(text: note, rating: rating, tags: [])
+        return item
+    }
+
+    /// Both devices with the item, and here a store that may refuse.
+    private func both(_ remote: StorageSyncTests.FakeVOSpace) async
+        -> (other: StorageSyncTests.FakeResearch, there: StorageSync, here: Refusing, mine: StorageSync) {
+        let other = StorageSyncTests.FakeResearch(), here = Refusing()
+        await other.apply(item("first", rating: 3, at: 10))
+        let there = sync(other, remote, "other"), mine = sync(here, remote, "here")
+        await there.sync(.signedIn)
+        await mine.sync(.signedIn)
+        return (other, there, here, mine)
+    }
+
+    private func arrived(_ sync: StorageSync) async -> Int? {
+        await sync.status().kinds.first { $0.id == "research" }?.imported
+    }
+
+    func testWhatIsRefusedIsNotSaidToHaveArrived() async throws {
+        let remote = await storage()
+        let (other, there, here, mine) = await both(remote)
+        let first = await arrived(mine)
+        XCTAssertEqual(first, 1)
+
+        await other.set(item("second", rating: 3, at: 20))
+        await there.sync(.asked)
+        here.setRefusing(true)
+        await mine.sync(.asked)
+        let refused = await arrived(mine)
+        XCTAssertEqual(refused, 0)
+        here.setRefusing(false)
+        await mine.sync(.asked)
+        let taken = await arrived(mine)
+        XCTAssertEqual(taken, 1)
+    }
+
+    /// Changed here, and changed then removed there: this device's change goes
+    /// onto the other's. Refused, it is no arrival, and not one fewer.
+    func testAnItemPutBackTogetherAndRefusedTakesNothingFromTheCount() async throws {
+        let remote = await storage()
+        let (other, there, here, mine) = await both(remote)
+        await other.set(item("second", rating: 3, at: 20))
+        await there.sync(.asked)
+        await other.drop("one")
+        await there.sync(.asked)
+        await here.base.set(item("first", rating: 5, at: 30))
+        here.setRefusing(true)
+        await mine.sync(.asked)
+        let refused = await arrived(mine)
+        XCTAssertEqual(refused, 0)
+    }
+
+    /// An item another device writes over as this one writes it is decided
+    /// twice: it arrives once.
+    func testAnItemDecidedTwiceArrivesOnce() async throws {
+        let remote = await storage()
+        let (other, there, here, mine) = await both(remote)
+        await other.set(item("second", rating: 3, at: 20))
+        await there.sync(.asked)
+        await here.base.set(item("first", rating: 5, at: 30))
+        let path = "\(folder)/\(ResearchItem.fileName(for: "one"))"
+        await remote.whenWritten(path, alsoPut: path, item("third", rating: 3, at: 40).encoded())
+        await mine.sync(.asked)
+        let count = await arrived(mine)
+        XCTAssertEqual(count, 1)
+    }
+
+    /// Nothing is left to choose of what was refused, but what already waited
+    /// for the person still does.
+    func testARefusedItemsConflictIsFoundWhenItIsTakenAndAnOlderOneStays() async throws {
+        let remote = await storage()
+        let (other, there, here, mine) = await both(remote)
+        await other.set(item("from there", rating: 3, at: 20))
+        await there.sync(.asked)
+        await here.base.set(item("from here", rating: 3, at: 30))
+        here.setRefusing(true)
+        await mine.sync(.asked)
+        let whileRefused = await mine.status().conflicts
+        XCTAssertEqual(whileRefused, [], "the item is as it was: nothing to choose")
+
+        here.setRefusing(false)
+        await mine.sync(.asked)
+        let found = await mine.status().conflicts
+        XCTAssertEqual(found.map { $0.fields.map(\.path) }, [[["note", "text"]]])
+
+        await other.set(item("from there again", rating: 1, at: 40))
+        await there.sync(.asked)
+        here.setRefusing(true)
+        await mine.sync(.asked)
+        let stays = await mine.status().conflicts
+        XCTAssertEqual(stays, found)
+    }
 }

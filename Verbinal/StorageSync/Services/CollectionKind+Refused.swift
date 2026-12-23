@@ -31,9 +31,8 @@ extension CollectionKind {
         let had = CollectionSync.bases(from: context.memory)
         for name in refused { pass.bases[name] = had[name] }
         pass.conflicts.removeAll { refused.contains($0.fileName) }
-        pass.waiting = pass.waiting.filter { !refused.contains($0.value.fileName) }
         for row in context.waiting where refused.contains(row.fileName) { pass.waiting[row.id] = row }
-        pass.imported -= refused.count
+        pass.arrived.subtract(refused)
         return refused
     }
 }
