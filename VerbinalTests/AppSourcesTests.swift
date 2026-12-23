@@ -124,6 +124,25 @@ final class AppSourcesTests: XCTestCase {
         XCTAssertEqual(told.count, 4, "a stopped watch tells nothing")
     }
 
+    /// Stopped with a look on its way, the watch tells nothing; started again, it hears.
+    func testAWatchStoppedMidLookTellsNothingAndHearsWhenStartedAgain() async throws {
+        let center = NotificationCenter(), workspace = NotificationCenter()
+        var state = AppHappening.WindowState.shown
+        var told: [AppHappening.WindowState] = []
+        let watch = WindowWatch(read: { state }) { told.append($0) }
+        watch.start(center: center, workspace: workspace)
+        state = .hidden
+        center.post(name: NSApplication.didHideNotification, object: nil)
+        watch.stop()
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(told, [])
+        watch.start(center: center, workspace: workspace)
+        state = .shown
+        center.post(name: NSApplication.didUnhideNotification, object: nil)
+        try await eventually("the watch started again tells the move") { told == [.shown] }
+        watch.stop()
+    }
+
     func testARunsEndIsToldOnceWithItsVerdict() throws {
         let (observers, heard) = listening()
         let store = ComputeRunStore(persistence: nil, happenings: observers)

@@ -98,10 +98,7 @@ struct AgentEventFeed {
                                session: nil, at: Date())]
         case .happening(let happening, let at, let cause):
             return [Self.occurrence(happening, at: at, cause: cause)]
-        case .callBegan(_, let call, let tool):
-            self.called(call, tool)
-            return []
-        case .opened, .callEnded, .closed, .note, .settled:
+        case .opened, .callBegan, .callEnded, .closed, .note, .settled:
             return []
         }
     }

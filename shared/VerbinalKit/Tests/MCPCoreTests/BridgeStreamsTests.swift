@@ -154,6 +154,22 @@ final class BridgeStreamsTests: BridgeTestCase {
         XCTAssertEqual(meta?["io.modelcontextprotocol/subscriptionId"] as? String, "t")
     }
 
+    /// A stream refused while Verbinal is closed is not held: its id may be asked with again.
+    func testAStreamRefusedWhileVerbinalIsClosedLeavesItsIdFree() {
+        let badParams: [[String: Any]] = [
+            ["name": "request.finished", "_meta": ["io.modelcontextprotocol/protocolVersion": "1999-01-01"]],
+            ["name": "request.finished", "maxEvents": 0]]
+        for params in badParams {
+            var streams = HeldStreams(heartbeats: EventsWire.heartbeats, heartbeat: 1000)
+            let request = JSONRPCRequest(id: .string("s"), method: EventsWire.stream,
+                                         params: try? JSONSerialization.data(withJSONObject: params))
+            let refusal = try? JSONSerialization.jsonObject(with: streams.openedWhileAway(request)) as? [String: Any]
+            XCTAssertNotNil(refusal?["error"], "\(params)")
+            XCTAssertNil(streams.refusal(request), "\(params)")
+            XCTAssertTrue(streams.held.isEmpty, "\(params)")
+        }
+    }
+
     /// A stream asked of Verbinal that it quit before confirming is confirmed by the bridge, from where it
     /// asked, and told Verbinal closed when it asks for that; one that cannot be a stream is refused then.
     func testAStreamVerbinalHadNotConfirmedIsConfirmedByTheBridgeWhenItQuits() async throws {

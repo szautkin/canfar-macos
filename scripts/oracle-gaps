@@ -174,7 +174,7 @@ ORACLES = {
             'Verbinal/Search/Services/SavedQueryStore.swift': [(r'updated\.savedAt = Date\(\)', r'queries\.removeAll \{')],
         },
         'reports': [r'\bChangeLog\b', r'\bchanges\.done', r'\blogger\b', r'\bactivity\.'],
-        'tests': ['VerbinalTests/GateOracleTests', 'VerbinalTests/NewFilesOracleTests'],
+        'tests': ['VerbinalTests/GateOracleTests', 'VerbinalTests/NewFilesOracleTests', 'VerbinalTests/DownloadsFolderTests'],
     },
     # Plan 95 O4: FlowLayout's arithmetic. Its SwiftUI glue (sizeThatFits, placeSubviews) is the layout
     # tests' (HalfScreenLayoutTests, ViewerLayoutTests).
@@ -265,6 +265,8 @@ ORACLES = {
         'except': {
             # Equivalent: the keys' order tells nothing, as long as it is one order; no two keys are the same.
             'shared/VerbinalKit/Sources/MCPCore/ListSubscriptions.swift': [(r'fields\.sorted \{', r'.')],
+            # Memory only: nothing is computed or sent once it is closed.
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/ToolListNotices.swift': [(r'^        transport = nil$', r'^    \}')],
             # A listen in a version Verbinal does not speak is refused, as every request: plan 25 V's,
             # ResilientBridgeTests.testWhileClosedAModernClientIsAnsweredInItsOwnShape.
             'shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift': [
@@ -328,6 +330,8 @@ ORACLES = {
                 # Memory only: the connection is gone and its streams are cancelled; the table goes with it.
                 (r'open\.removeAll\(\)', r'^    \}'),
             ],
+            # The tool list's: ListSubscriptionsTests.
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift': [(r'await toolList\.close\(\)', r'.')],
         },
         'reports': [],
         'tests': ['EventsWireOracleTests', 'EventsWireTests', 'EventSubscriptionsTests'],
@@ -408,7 +412,7 @@ ORACLES = {
             'Verbinal/AgentSession/Services/AgentEventFeed.swift': [
                 (r'tasks\[task\.id\] = nil', r'name = "activity\.finished"'),
                 # Memory only (plan 97): a call 500 calls old is forgotten; its requests are long told.
-                (r'called\.append\(call\)', r'^    \}'),
+                (r'guard tools\.updateValue', r'^    \}'),
             ],
         },
         'reports': [],
@@ -446,6 +450,8 @@ ORACLES = {
             ('Verbinal/AgentSession/Services/SessionApprovals.swift', [(r'func endingSoon\(\)', r'^    \}')]),
         ],
         'except': {
+            # Time only: the wait it lets go of tells nothing once the app is gone.
+            'Verbinal/AgentSession/Services/AppSurface.swift': [(r'ending\?\.cancel\(\)', r'.')],
             # The observers of a watch started twice, or stopped: AppKit's bookkeeping. More of them tell
             # nothing more, since a look tells only a move.
             'Verbinal/AgentSession/Services/WindowWatch.swift': [
@@ -474,6 +480,10 @@ ORACLES = {
             ('shared/VerbinalKit/Sources/VerbinalKit/Agents/Cause.swift', [
                 (r'public func begin<T>', r'^    \}'), (r'public static func apps', r'^    \}')]),
         ],
+        'except': {
+            # The trace of the call under way: the kit's CauseTests.testTheAppsWorkLeavesTheCallsTrace.
+            'shared/VerbinalKit/Sources/VerbinalKit/Agents/Cause.swift': [(r'context\.leavesTrace = true', r'.')],
+        },
         'reports': [],
         'tests': ['VerbinalTests/SyncAttributionOracleTests', 'VerbinalTests/CadencedPollerTests',
                   'VerbinalTests/WorkSyncTests/testTheBarsRetryIsTheRetriersSync',

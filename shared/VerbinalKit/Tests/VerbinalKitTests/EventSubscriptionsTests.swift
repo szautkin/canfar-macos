@@ -57,10 +57,36 @@ final class EventSubscriptionsTests: XCTestCase {
         }
     }
 
+    /// What the person's list of an assistant's streams was told, the newest last.
+    private actor PersonsList: AgentSessionRecorder {
+        private(set) var told: [[JSONRPCID]] = []
+        func listening(_ session: UUID, to streams: OpenStreams) { told.append(streams.streams.map(\.id)) }
+        func opened(_ session: UUID, client: String, relay: RelayIdentity?) {}
+        func callBegan(_ session: UUID, call: UUID, tool: String) {}
+        func callEnded(_ session: UUID, call: UUID, tool: String, traced: AIToolRouter.Traced) -> Int? { nil }
+        func closed(_ session: UUID) {}
+    }
+
+    /// Counts the frames that reach it, and holds the first until let go.
+    private actor SlowLine: MCPTransport {
+        nonisolated let incoming = AsyncThrowingStream<Data, Error> { $0.finish() }
+        private(set) var arrived = 0
+        private var first: CheckedContinuation<Void, Never>?
+        func send(_ payload: Data) async throws {
+            arrived += 1
+            if arrived == 1 { await withCheckedContinuation { first = $0 } }
+        }
+        func letGo() {
+            first?.resume()
+            first = nil
+        }
+        func close() async {}
+    }
+
     private let catalogue = EventCatalogue([EventType("a.one", "", fields: [])])
 
-    private func request(cursor: String) -> JSONRPCRequest {
-        JSONRPCRequest(id: .int(1), method: EventsWire.stream,
+    private func request(_ id: Int = 1, cursor: String) -> JSONRPCRequest {
+        JSONRPCRequest(id: .int(id), method: EventsWire.stream,
                        params: Data(#"{"name":"a.one","cursor":"\#(cursor)"}"#.utf8))
     }
 
@@ -73,12 +99,13 @@ final class EventSubscriptionsTests: XCTestCase {
     }
 
     func testAStreamThatCannotBeWrittenStops() async throws {
-        let stream = AgentEventStream(launch: "0000abcd")
-        let subscriptions = EventSubscriptions(catalogue: catalogue, stream: stream, gate: nil)
+        let stream = AgentEventStream(launch: "0000abcd"), list = PersonsList()
+        let subscriptions = EventSubscriptions(catalogue: catalogue, stream: stream, gate: nil, recorder: list)
         await subscriptions.serve(Line(broken: true))
         let refused = await subscriptions.stream(request(cursor: "0000abcd.0"), session: UUID())
         XCTAssertNil(refused)
-        try await until { await subscriptions.cancel(.int(1)) == false }
+        // Off the list by itself: to cancel it here would stop it.
+        try await until { await list.told.last == [] }
         let waiting = await stream.waitingReaders
         XCTAssertEqual(waiting, 0, "it reads on for no one")
     }
@@ -92,6 +119,35 @@ final class EventSubscriptionsTests: XCTestCase {
         _ = await subscriptions.stream(request(cursor: "0000abcd.0"), session: UUID())
         try await until { line.sent.last == "answer" }
         XCTAssertEqual(line.sent, ["notifications/events/active", "notifications/events/terminated", "answer"])
+    }
+
+    /// Every stream ended at once is off the person's list.
+    func testStreamsEndedTogetherAreOffThePersonsList() async throws {
+        let list = PersonsList()
+        let subscriptions = EventSubscriptions(catalogue: catalogue, stream: AgentEventStream(launch: "0000abcd"), gate: nil,
+                                               recorder: list)
+        await subscriptions.serve(Line())
+        let session = UUID()
+        for id in [1, 2] { _ = await subscriptions.stream(request(id, cursor: "0000abcd.0"), session: session) }
+        await subscriptions.endAll(because: "The person closed your connection.")
+        let told = await list.told
+        XCTAssertEqual(told, [[.int(1)], [.int(1), .int(2)], []])
+    }
+
+    /// A frame waits for the one before it to be written: none passes another on a slow connection.
+    func testAFrameWaitsForTheOneBeforeIt() async throws {
+        let subscriptions = EventSubscriptions(catalogue: catalogue, stream: AgentEventStream(launch: "0000abcd"), gate: nil)
+        let line = SlowLine(), session = UUID()
+        await subscriptions.serve(line)
+        _ = await subscriptions.stream(request(1, cursor: "0000abcd.0"), session: session)
+        try await until { await line.arrived == 1 }
+        _ = await subscriptions.stream(request(2, cursor: "0000abcd.0"), session: session)
+        try await Task.sleep(for: .milliseconds(50))
+        let early = await line.arrived
+        XCTAssertEqual(early, 1, "the second stream's first frame waits")
+        await line.letGo()
+        try await until { await line.arrived == 2 }
+        await subscriptions.close()
     }
 
     /// Two requests with one id, both being checked: one stream opens, and the other is refused.

@@ -96,6 +96,27 @@ final class ListSubscriptionsTests: XCTestCase {
         ((frame["params"] as? [String: Any]) ?? (frame["result"] as? [String: Any]))?["_meta"] as? [String: Any]
     }
 
+    /// Once the connection has closed, a change is not looked into: there is no one to tell.
+    func testTheListIsNotComputedOnceTheConnectionHasClosed() async throws {
+        let computed = OSAllocatedUnfairLock(initialState: 0)
+        let service = MCPBridgeService(
+            router: AIToolRouter(tools: [Echo()], auditSink: CapturingAuditSink()),
+            identity: .init(name: "Verbinal", version: "1.4.4", instructions: ""),
+            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)),
+            toolRule: { _, _ in
+                computed.withLock { $0 += 1 }
+                return nil
+            })
+        let client = MCPTestClient(service)
+        try await client.initialize()
+        await service.toolsMayHaveChanged()
+        let before = computed.withLock { $0 }
+        XCTAssertGreaterThan(before, 0)
+        await client.close()
+        await service.toolsMayHaveChanged()
+        XCTAssertEqual(computed.withLock { $0 }, before)
+    }
+
     func testAClientListeningAtTheAppIsToldEachChangeOnItsSubscription() async throws {
         try await send(1, "server/discover", ["_meta": modernMeta])
         let discovered = try await client.next()
