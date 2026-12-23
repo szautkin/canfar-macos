@@ -48,21 +48,31 @@ final class SpecProjectConcurrencyTests: XCTestCase {
         RemoteAnalysisModel(workspace: SpecViewerModel(identity: { FileIdentity.key($0) }), projects: store).session
     }
 
+    /// The write itself, not only the save asked for: before it, a second save's edits go with the first's.
+    private func untilAWriteIsUnderWay(_ remote: FakeStorage) async {
+        while await remote.writesHeld == 0 { await Task.yield() }
+    }
+
     // MARK: - The store
 
     func testTwoSavesAtOnceWriteOneAfterTheOtherAndKeepBoth() async throws {
         let remote = FakeStorage()
         let store = store(remote)
         try await store.create(project("P"), in: .storage)
-        await remote.setWriteDelay(.milliseconds(80))
+        await remote.holdWrites()
         var titled = try XCTUnwrap(store.open?.project)
         titled.title = "Renamed"
         let first = Task { await store.save(titled) }
-        while store.open?.project.title != "Renamed" { await Task.yield() }
+        await untilAWriteIsUnderWay(remote)
         var noted = try XCTUnwrap(store.open?.project)
         noted.notes = "seen"
-        await store.save(noted)
+        let edited = noted
+        let second = Task { await store.save(edited) }
+        while store.open?.project.notes != "seen" { await Task.yield() }
+        await remote.releaseWrites()
         await first.value
+        XCTAssertEqual(store.open?.project.notes, "seen", "what was typed meanwhile stays on screen")
+        await second.value
         let file = try await stored(remote, "P")
         XCTAssertEqual([file.project.title, file.project.notes], ["Renamed", "seen"])
         XCTAssertEqual(file.rev, 3, "each save one revision on")
@@ -76,21 +86,68 @@ final class SpecProjectConcurrencyTests: XCTestCase {
             let remote = FakeStorage()
             let store = store(remote)
             try await store.create(project("P"), in: .storage)
-            await remote.setWriteDelay(.milliseconds(80))
+            await remote.holdWrites()
             let before = try XCTUnwrap(store.open?.project)
             var noted = before
             noted.notes = "typed"
             let edited = noted
             let first = Task { await store.save(edited) }
-            while store.open?.project.notes != "typed" { await Task.yield() }
+            await untilAWriteIsUnderWay(remote)
             let second = Task { await store.save(before) }
             while store.open?.project.notes != before.notes { await Task.yield() }
             if leaves { store.close() }
+            await remote.releaseWrites()
             await first.value
             await second.value
             let file = try await stored(remote, "P")
             XCTAssertEqual(file.project.notes, before.notes, leaves ? "left" : "open")
             XCTAssertEqual(file.rev, 3, leaves ? "left" : "open")
+        }
+    }
+
+    /// Another Mac's edit, merged by a save while this one is edited on: the save after keeps all three.
+    func testAnotherMacsEditMergedDuringASaveStaysWhileThisOneIsEditedOn() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        try await store.create(project("P"), in: .storage)
+        var theirs = try await stored(remote, "P")
+        theirs.project.notes = "from the other Mac"
+        theirs.rev += 1
+        theirs.device = "another"
+        await remote.put(try theirs.data(), StorageProjectPlace.path("P"))
+        await remote.holdWrites()
+        var mine = try XCTUnwrap(store.open?.project)
+        mine.view.redshift = 0.5
+        let moved = mine
+        let first = Task { await store.save(moved) }
+        await untilAWriteIsUnderWay(remote)
+        mine.title = "Renamed"
+        let titled = mine
+        let second = Task { await store.save(titled) }
+        while store.open?.project.title != "Renamed" { await Task.yield() }
+        await remote.releaseWrites()
+        await first.value
+        await second.value
+        let file = try await stored(remote, "P")
+        XCTAssertEqual([file.project.title, file.project.notes], ["Renamed", "from the other Mac"])
+        XCTAssertEqual(file.project.view.redshift, 0.5)
+    }
+
+    /// A file in storage that cannot be read does not pass when storage answers: it is a failure, not a wait,
+    /// and what was edited here is kept.
+    func testASaveOverAFileThatCannotBeReadFailsAndKeepsTheEdits() async throws {
+        for unreadable in ["no project", #"{"format":0,"title":"P","created":"2026-11-13T10:00:00Z"}"#] {
+            let remote = FakeStorage()
+            let store = store(remote)
+            try await store.create(project("P"), in: .storage)
+            await remote.put(Data(unreadable.utf8), StorageProjectPlace.path("P"))
+            var noted = try XCTUnwrap(store.open?.project)
+            noted.notes = "typed"
+            await store.save(noted)
+            guard case .failed = store.status else { return XCTFail("\(store.status), \(unreadable)") }
+            XCTAssertEqual(store.device.cached["storage/P"]?.unsent, true, unreadable)
+            let there = await remote.file(StorageProjectPlace.path("P"))
+            XCTAssertEqual(there, Data(unreadable.utf8))
         }
     }
 
@@ -265,6 +322,29 @@ final class SpecProjectConcurrencyTests: XCTestCase {
         XCTAssertEqual(session.workspace.sources.map(\.url.lastPathComponent), ["b.csv"])
         XCTAssertFalse(session.loadingProject)
         XCTAssertEqual(store.open?.entry.name, "B")
+    }
+
+    /// Saved while its files are still being read, a project keeps those not read yet.
+    func testAProjectSavedWhileItIsStillReadingKeepsItsSources() async throws {
+        let store = store()
+        let session = session(store)
+        let a = try spectrum("a.csv")
+        _ = await session.workspace.open(a)
+        try await session.createProject(named: "A", in: .mac, adding: true)
+        await session.leaveProject()
+        var waiting: CheckedContinuation<URL?, Never>?
+        let opening = Task {
+            try await session.openProject(.init(name: "A", place: .mac)) { _ in
+                await withCheckedContinuation { waiting = $0 }
+            }
+        }
+        while waiting == nil { await Task.yield() }
+        await session.saveSettling()
+        XCTAssertEqual(store.open?.project.sources.map(\.name), ["a.csv"])
+        waiting?.resume(returning: a)
+        _ = try await opening.value
+        XCTAssertEqual(session.workspace.sources.map(\.url.lastPathComponent), ["a.csv"])
+        XCTAssertFalse(session.loadingProject)
     }
 
     func testAProjectMadeWhileAnotherIsStillReadingTakesNoneOfItsFiles() async throws {

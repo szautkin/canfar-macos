@@ -230,6 +230,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertEqual(there, newer, "never written over")
         guard case .failed(let why) = store.status else { return XCTFail("\(store.status)") }
         XCTAssertTrue(why.contains("newer Verbinal"), why)
+        XCTAssertEqual(store.device.cached["storage/M57"]?.unsent, true, "this Mac's changes stay here")
     }
 
     /// Plan 67 D6 (the person: "force uniquness, timestamp?"): a title is one

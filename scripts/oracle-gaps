@@ -148,6 +148,8 @@ ORACLES = {
                 (r'var shown = workspace\.display', r'workspace\.refreshPlot\(\)'),
                 # A question to add, asked in the project before: SpecProjectMembershipTests' (o3b M003).
                 (r'^        pendingAdd = nil$', r'// Its own runs, none yet'),
+                # Ids kept from the project before: each is its own, so none is ever met in the new one.
+                (r'^        heldSourceIDs = \[\]$', r'assistantNote = nil'),
             ],
             # Another Mac's revision, merged, a project gone from storage, and the revision a save takes so
             # the other Macs see it: O3 has one Mac. SpecProjectTests holds them
@@ -158,6 +160,8 @@ ORACLES = {
                 (r'base: entry\.place == \.storage \? keptBase', r'await findMacCopy\(\)'),
                 (r'    func save\(_ project: SpecProject, force: Bool = false\)', r'guard var current = open'),
                 (r'^\s*if inStorage \{$', r'try await place\.write\(try file\.data\(\)'),
+                # A save is asked for with the project it is of: the same, twice.
+                (r'^            current\.project = snapshot$', r'^        \}'),
             ],
         },
         'reports': [r'\bstatus\b', r'saveActivity', r'\bChangeLog\b', r'\bchanges\.', r'\blogger\b', r'\btell\('],
