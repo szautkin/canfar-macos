@@ -151,6 +151,26 @@ final class SpecProjectConcurrencyTests: XCTestCase {
         }
     }
 
+    /// Of two projects opened one after the other, the last asked for is the one open, though read first.
+    func testTheLastProjectAskedForIsTheOneOpen() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        try await store.create(project("Slow"), in: .storage)
+        try await store.create(project("Quick"), in: .storage)
+        await remote.holdRead(of: StorageProjectPlace.path("Slow"))
+        let slow = Task { try await store.open(.init(name: "Slow", place: .storage)) }
+        while await !remote.isReadHeld { await Task.yield() }
+        try await store.open(.init(name: "Quick", place: .storage))
+        await remote.releaseRead()
+        do {
+            _ = try await slow.value
+            XCTFail("the first opening went on")
+        } catch {
+            XCTAssertTrue(error is ProjectOpenSuperseded, "\(error)")
+        }
+        XCTAssertEqual(store.open?.entry.name, "Quick")
+    }
+
     /// What is settled before a project is left has landed, whoever asked for the save.
     func testSettlingWaitsForASaveOnItsWay() async throws {
         let remote = FakeStorage()
@@ -322,6 +342,86 @@ final class SpecProjectConcurrencyTests: XCTestCase {
         XCTAssertEqual(session.workspace.sources.map(\.url.lastPathComponent), ["b.csv"])
         XCTAssertFalse(session.loadingProject)
         XCTAssertEqual(store.open?.entry.name, "B")
+    }
+
+    /// A project with two files, closed: each file's reading waits for the test.
+    private func twoFileProject(_ session: SpecProjectSession) async throws -> (a: URL, b: URL) {
+        let a = try spectrum("a.csv"), b = try spectrum("b.csv")
+        for file in [a, b] { _ = await session.workspace.open(file) }
+        try await session.createProject(named: "Two", in: .mac, adding: true)
+        await session.leaveProject()
+        return (a, b)
+    }
+
+    /// What is still to be read is listed, and only that; an opening another took the place of leaves its list alone.
+    func testOnlyWhatIsNotReadYetIsListedAsOpening() async throws {
+        let session = session(store())
+        let (a, b) = try await twoFileProject(session)
+        var asked: [String] = []
+        var waiting: CheckedContinuation<URL?, Never>?
+        func opening() -> Task<Void, Error> {
+            Task {
+                _ = try await session.openProject(.init(name: "Two", place: .mac)) { source in
+                    asked.append(source.name)
+                    if source.name == "a.csv" { return a }
+                    return await withCheckedContinuation { waiting = $0 }
+                }
+            }
+        }
+        let first = opening()
+        while waiting == nil { await Task.yield() }
+        XCTAssertEqual(session.projectOpening.map(\.name), ["b.csv"])
+        let earlier = waiting
+        waiting = nil
+        let second = opening()
+        while waiting == nil { await Task.yield() }
+        earlier?.resume(returning: b)
+        do {
+            try await first.value
+            XCTFail("the first opening went on")
+        } catch {
+            XCTAssertTrue(error is ProjectOpenSuperseded, "\(error)")
+        }
+        XCTAssertEqual(session.projectOpening.map(\.name), ["b.csv"], "the second still waits for it")
+        waiting?.resume(returning: b)
+        try await second.value
+        XCTAssertEqual(session.projectOpening, [])
+        XCTAssertEqual(asked, ["a.csv", "b.csv", "a.csv", "b.csv"])
+        XCTAssertEqual(session.workspace.sources.map(\.url.lastPathComponent), ["a.csv", "b.csv"])
+    }
+
+    /// Closed while a file of it is being read, a project leaves that file out of what is open after.
+    func testAFileReadForAProjectClosedMeanwhileIsNotLeftOpen() async throws {
+        let store = store()
+        let session = session(store)
+        let slow = folder.appendingPathComponent("slow.csv")
+        let rows = (0..<60_000).map { "\(4000 + Double($0) * 0.01),1.5" }.joined(separator: "\n")
+        try Data("wavelength [Angstrom],flux\n\(rows)\n".utf8).write(to: slow)
+        _ = await session.workspace.open(slow)
+        try await session.createProject(named: "S", in: .mac, adding: true)
+        await session.leaveProject()
+        let opening = Task { try await session.openProject(.init(name: "S", place: .mac)) { _ in slow } }
+        while !session.workspace.document.state.isOpening { await Task.yield() }
+        session.closeProject()
+        do {
+            _ = try await opening.value
+            XCTFail("the opening went on")
+        } catch {
+            XCTAssertTrue(error is ProjectOpenSuperseded, "\(error)")
+        }
+        XCTAssertTrue(session.workspace.isEmpty)
+    }
+
+    /// A source whose file is not found, removed as soon as its project is open, does not come back as another Mac's.
+    func testAMissingSourceRemovedAtOnceDoesNotComeBack() async throws {
+        let store = store()
+        let session = session(store)
+        let (_, b) = try await twoFileProject(session)
+        let missing = try await session.openProject(.init(name: "Two", place: .mac)) { $0.name == "a.csv" ? nil : b }
+        session.removeMissing(try XCTUnwrap(missing.first))
+        await session.saveSettling()
+        XCTAssertEqual(store.open?.project.sources.map(\.name), ["b.csv"])
+        XCTAssertEqual(session.projectMissing, [])
     }
 
     /// Saved while its files are still being read, a project keeps those not read yet.

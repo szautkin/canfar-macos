@@ -40,6 +40,15 @@ final class SpecProjectTests: XCTestCase {
             held = []
             for write in now { write.resume() }
         }
+        /// The next read of `path` waits here until released.
+        private var slowPath: String?
+        private var slowRead: CheckedContinuation<Void, Never>?
+        var isReadHeld: Bool { slowRead != nil }
+        func holdRead(of path: String) { slowPath = path }
+        func releaseRead() {
+            slowRead?.resume()
+            slowRead = nil
+        }
         func put(_ data: Data, _ path: String) { files[path] = data }
         func file(_ path: String) -> Data? { files[path] }
 
@@ -54,6 +63,10 @@ final class SpecProjectTests: XCTestCase {
         func read(_ path: String) async throws -> Data {
             if down { throw URLError(.notConnectedToInternet) }
             reads.append(path)
+            if path == slowPath {
+                slowPath = nil
+                await withCheckedContinuation { slowRead = $0 }
+            }
             guard let data = files[path] else { throw NetworkError.httpError(404, "") }
             return data
         }
