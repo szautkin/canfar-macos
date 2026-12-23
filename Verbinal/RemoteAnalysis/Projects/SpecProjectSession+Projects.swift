@@ -258,14 +258,9 @@ extension SpecProjectSession {
     /// Copies the project `name` on this Mac to the person's storage: as
     /// the viewer shows it, when it is the one open.
     func copyProjectToStorage(_ name: String) async throws {
-        var shown: SpecProject?
-        // Notes just typed are saved first: the copy is what the person sees.
-        await saveTypedNotes()
-        await settleWrites()
-        if let open = projects.open, open.entry == .init(name: name, place: .mac) {
-            shown = current(open)
-        }
-        try await projects.copyToStorage(name, as: shown)
+        // Edits still settling, and notes just typed, are saved first: the copy is what the person sees.
+        await saveSettling()
+        try await projects.copyToStorage(name)
     }
 
     /// Asks the person before the open project is deleted, saying what goes

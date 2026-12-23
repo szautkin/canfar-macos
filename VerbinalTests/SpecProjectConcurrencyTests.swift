@@ -272,4 +272,45 @@ final class SpecProjectConcurrencyTests: XCTestCase {
         let file = try await stored(remote, "A")
         XCTAssertEqual(file.project.notes, "typed just now")
     }
+
+    /// Its files take minutes to go: the copy wrote the project as it was at the start, and opened that.
+    func testWhatIsDoneWhileAProjectIsCopiedGoesWithTheCopy() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        let session = session(store)
+        try await session.createProject(named: "A", in: .mac, adding: false)
+        try await store.macPlace.writeFile(Data("first".utf8), "runs/r1/run.json", of: "A")
+        let inStorage = "\(StorageProjectPlace.folder)/A/runs"
+
+        await remote.holdWrites()
+        let copy = Task { try await session.copyProjectToStorage("A") }
+        try await eventually("its first file on its way") { await remote.writesHeld == 1 }
+        await session.setProjectNotes("while its files went")
+        try await store.macPlace.writeFile(Data("second".utf8), "runs/r2/run.json", of: "A")
+        await remote.releaseHeld()
+        try await eventually("the file written since, on its way") {
+            let first = await remote.file("\(inStorage)/r1/run.json"), held = await remote.writesHeld
+            return first != nil && held == 1
+        }
+        await remote.releaseHeld()
+        try await eventually("project.json on its way") {
+            let second = await remote.file("\(inStorage)/r2/run.json"), held = await remote.writesHeld
+            return second != nil && held == 1
+        }
+        XCTAssertEqual(store.open?.entry, .init(name: "A", place: .mac), "open from this Mac until the copy is whole")
+        await session.setProjectNotes("while project.json went")
+        await remote.releaseHeld()
+        try await eventually("the copy with the first note, and the save of the second on its way") {
+            await remote.writesHeld == 1
+        }
+        let first = try await stored(remote, "A")
+        XCTAssertEqual(first.project.notes, "while its files went")
+        await remote.releaseWrites()
+        try await copy.value
+
+        XCTAssertEqual(store.open?.entry, .init(name: "A", place: .storage))
+        XCTAssertEqual(store.open?.project.notes, "while project.json went")
+        let last = try await stored(remote, "A")
+        XCTAssertEqual(last.project.notes, "while project.json went")
+    }
 }

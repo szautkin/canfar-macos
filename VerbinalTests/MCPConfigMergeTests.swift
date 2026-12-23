@@ -48,6 +48,20 @@ final class MCPConfigMergeTests: XCTestCase {
     }
 
     @MainActor
+    func testServersThatAreNoObjectAreNotReplaced() throws {
+        for config in [#"{"mcpServers":["other"]}"#, #"{"mcpServers":"other"}"#] {
+            let (service, folder) = try grantedClaudeSettings(config)
+            XCTAssertThrowsError(try service.mergeVerbinalEntry(), config)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["claude_desktop_config.json"])
+            XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("claude_desktop_config.json"), encoding: .utf8), config)
+        }
+        // None yet, said as null.
+        let (empty, _) = try grantedClaudeSettings(#"{"mcpServers":null}"#)
+        try empty.mergeVerbinalEntry()
+        guard case .entry = empty.probeConfig() else { return XCTFail("\(empty.probeConfig())") }
+    }
+
+    @MainActor
     func testTheWrittenConfigHasPlainPathsABackupAndNoLeftovers() throws {
         let (service, folder) = try grantedClaudeSettings(#"{"mcpServers":{"other":{"command":"/x"}}}"#)
 

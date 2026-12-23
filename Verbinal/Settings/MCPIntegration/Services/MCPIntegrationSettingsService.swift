@@ -259,6 +259,10 @@ final class MCPIntegrationSettingsService {
                     guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
                         throw MCPConfigError.readFailed("existing config is not a valid JSON object")
                     }
+                    // Something else under that name is not ours to replace.
+                    if let servers = obj["mcpServers"], !(servers is [String: Any]), !(servers is NSNull) {
+                        throw MCPConfigError.readFailed("mcpServers in the existing config is not a JSON object")
+                    }
                     existing = obj
                     originalData = data
                 }

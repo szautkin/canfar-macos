@@ -34,6 +34,12 @@ final class SpecProjectTests: XCTestCase {
             for write in held { write.resume() }
             held = []
         }
+        /// Those waiting go; the next one waits.
+        func releaseHeld() {
+            let now = held
+            held = []
+            for write in now { write.resume() }
+        }
         func put(_ data: Data, _ path: String) { files[path] = data }
         func file(_ path: String) -> Data? { files[path] }
 

@@ -71,6 +71,8 @@ For the change log of the release that carries it.
 - Runs are kept per account. A failed compute session is cleared before a launch; two askers share one launch.
 - A probe that failed is a failed row, with its reason; conda environments are listed. The inspector installs
   one release of syft, checked against its checksum.
+- Copy to Storage takes what is done in the project while its files go, and the files a run writes meanwhile. Both
+  were left out, and the edits lost.
 - The analysis package is 1.7.0. Redeploying it removes its folder first.
 
 **Assistants**
@@ -82,6 +84,7 @@ For the change log of the release that carries it.
   `delete_sessions_bulk` fails when none was deleted; `get_data_links` can answer empty after 20 s;
   `launch_headless_job` refuses bad environment names; `set_vospace_acl` refuses blank group names.
 - The bridge looks again at once when it is told Verbinal is back.
+- An `mcpServers` in Claude Desktop's configuration that is not a JSON object is refused, not replaced.
 
 **iPhone and iPad**
 - Reminders follow a change made in Settings. An expired session is not shown as failed. Empty load and storage
@@ -99,6 +102,8 @@ Each was left as it is. The finding's own record says more.
 - **NR-P8-035**, the screens: the check of Home's tiles never bounds the last line. Proposed: bound it too.
 - **NR-P8-466**, the sync's S5 (never a clock) has no hand-made cases. Proposed: replay the others' with the
   clock ten years off.
+- **O3**, saving a project: its histories have no copy to storage. The edits lost during one were found by reading,
+  and a unit test holds the fix. Proposed: a step for it.
 - **NR-P8-516, 349**: split `SyncOracleTests` (2,317 lines) into files, and simplify one walk of its model.
 
 **Security**
@@ -143,6 +148,8 @@ On what is committed, 2026-12-23, on macOS 27.2.1 with the screen locked:
 | Recipes, Python | 64 | 156 | 0 |
 
 - The one failure is `testS3NoFalseConflict` (D29, above).
+- After that run, two older errors were fixed, Copy to Storage and Claude Desktop's configuration (above), each with
+  a test that failed before. The project, connection and guardrail tests and oracle O3 were run again, and pass.
 - The Release build works for Apple silicon and Intel, with Xcode 27.3. CI builds with 16.4: it has not run on this
   branch, which is not pushed.
 

@@ -97,13 +97,14 @@ extension SpecProjectStore {
         return abs(file.project.created.timeIntervalSince(stored.created)) < 1
     }
 
-    /// Copies the project `name` on this Mac to the person's storage — as
-    /// `shown`, when it is open — and opens it from there if it was open.
+    /// Copies the project `name` on this Mac to the person's storage, and
+    /// opens it from there if it was open. Its files can take minutes: what
+    /// is done in it meanwhile, and the files it makes, go with it.
     /// One named before names were kept as storage takes them goes under
     /// its kept name: "NGC 6720 North" as "NGC_6720_North".
     /// The Mac's copy stays until the person removes it (plan 55: moving is
     /// the person's confirmed, reversible action).
-    func copyToStorage(_ name: String, as shown: SpecProject? = nil) async throws {
+    func copyToStorage(_ name: String) async throws {
         let from = Entry(name: name, place: .mac), to = Entry(name: Self.keptName(name), place: .storage)
         let storagePlace = try place(.storage)
         await refresh()
@@ -112,27 +113,39 @@ extension SpecProjectStore {
         guard !entries.contains(to) else {
             throw Problem(.refused, String(localized: "Your storage has a project “\(to.name)” already"), retry: false)
         }
-        var project: SpecProject
-        if let shown {
-            project = shown
-        } else {
+        /// As it is open now, or as its file says.
+        func current() async throws -> SpecProjectFile {
+            if let open, open.entry == from { return SpecProjectFile(project: open.project, rev: 1, device: device.device) }
             guard let data = try await macPlace.read(name) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
-            project = try SpecProjectFile(data: data).project
+            return SpecProjectFile(project: try SpecProjectFile(data: data).project, rev: 1, device: device.device)
         }
-        let file = SpecProjectFile(project: project, rev: 1, device: device.device)
+        var sent: Set<String> = []
+        /// The files that have not gone: a run that ends during the copy writes more.
+        func sendFiles() async throws {
+            while case let more = macFiles(of: name).filter({ !sent.contains($0) }), !more.isEmpty {
+                try await copyFiles(more, of: name, to: to.name, in: storagePlace)
+                sent.formUnion(more)
+            }
+        }
+        // One that cannot be read is refused before any file goes.
+        var file = try await current()
         let files = macFiles(of: name)
         try await changes.run("copy_project_to_storage",
                               "the project “\(name)” and its \(files.count) run and product files to your CANFAR storage at \(storagePlace.location(to.name))") {
             // Its runs' folders and products first, project.json last: a copy cut short is no project there (79-P-7).
-            try await self.copyFiles(files, of: name, to: to.name, in: storagePlace)
+            try await sendFiles()
+            file = try await current()
             try await storagePlace.write(try file.data(), to.name)
         }
         cache(file, to, unsent: false)
-        if open?.entry == from {
-            open = Open(entry: to, project: project, rev: 1, base: project)
+        if let now = open, now.entry == from {
+            open = Open(entry: to, project: now.project, rev: 1, base: file.project)
             status = .saved(Date())
+            // Changed while project.json was on its way.
+            if now.project != file.project { await save(now.project, force: true) }
         }
         await refresh()
+        try await sendFiles()
     }
 
     /// Removes the project `name` from this Mac — only when storage has it
