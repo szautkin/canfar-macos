@@ -38,6 +38,37 @@ final class PollCadenceTests: XCTestCase {
         XCTAssertEqual(cadence.seconds, PollCadence.idleSeconds)
     }
 
+    /// A launch seen elsewhere turns an idle wait into a busy one, without waiting it out.
+    @MainActor
+    func testAWaitUnderWayIsShortened() async {
+        var cadence = PollCadence(watchCeiling: PollCadence.sessionWatchSeconds)
+        cadence.observe(inFlight: false, changed: false)
+        var asked = PollCadence.idleSeconds
+        var told: [Int] = []
+
+        let waited = await cadence.countdown(atMost: { asked }) { left in
+            told.append(left)
+            asked = 1
+        }
+
+        XCTAssertTrue(waited)
+        XCTAssertEqual(told, [PollCadence.idleSeconds, 1, 0])
+    }
+
+    @MainActor
+    func testACancelledCountdownTellsNothingMore() async {
+        var told: [Int] = []
+        let countdown = Task { @MainActor in
+            await PollCadence(watchCeiling: PollCadence.jobsWatchSeconds).countdown { told.append($0) }
+        }
+        while told.isEmpty { await Task.yield() }
+        countdown.cancel()
+
+        let waited = await countdown.value
+        XCTAssertFalse(waited)
+        XCTAssertEqual(told, [5])
+    }
+
     /// No surface is ever slower than it used to be while work is in flight.
     func testCeilingsNeverExceedTheOldFixedIntervals() {
         XCTAssertLessThanOrEqual(PollCadence.sessionWatchSeconds, 15)

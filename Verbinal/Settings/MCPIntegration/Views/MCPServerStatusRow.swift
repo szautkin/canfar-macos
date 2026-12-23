@@ -8,7 +8,7 @@
 import SwiftUI
 
 /// Single authoritative MCP server-status row, derived from
-/// `AgentsService.isRunning` + `socketPath` (+ `lastError`).
+/// `AgentsService.isRunning` + `socketPath` (+ `serverProblem`).
 ///
 /// Lives in one place so the AI Agent tab (the server's home) and the
 /// MCP Clients tab can't drift in wording: previously the same state
@@ -18,8 +18,9 @@ import SwiftUI
 /// form (one line, no socket path), pointing back here.
 struct MCPServerStatusRow: View {
     let isRunning: Bool
-    let socketPath: String?
-    let lastError: String?
+    /// The full row's only: the compact one shows neither.
+    var socketPath: String? = nil
+    var problem: String? = nil
     /// `.compact` collapses to a single status line with an "manage in
     /// the AI Agent tab" pointer (used on the MCP Clients tab where the
     /// AI Agent tab owns the controls).
@@ -60,8 +61,8 @@ struct MCPServerStatusRow: View {
                             .truncationMode(.middle)
                             .lineLimit(1)
                     }
-                    if let lastError {
-                        Text(lastError)
+                    if let problem {
+                        Text(problem)
                             .font(.caption2)
                             .foregroundStyle(.red)
                     }

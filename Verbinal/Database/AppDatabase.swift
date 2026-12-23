@@ -26,6 +26,9 @@ struct AppDatabase {
     /// The writer (a `DatabasePool` on disk). Reads also go through it.
     let writer: any DatabaseWriter
     var reader: any DatabaseReader { writer }
+    /// Why the on-disk file could not be opened, when this is the session-only store
+    /// that stands in for it: what is written now is gone at quit. Nil otherwise.
+    private(set) var openFailure: String?
 
     init(_ writer: any DatabaseWriter) throws {
         self.writer = writer
@@ -47,6 +50,13 @@ struct AppDatabase {
         try AppDatabase(try DatabaseQueue())
     }
 
+    /// The store that stands in for a file that could not be opened.
+    static func sessionOnly(because reason: String) throws -> AppDatabase {
+        var database = try makeInMemory()
+        database.openFailure = reason
+        return database
+    }
+
     /// Process-wide shared database (the app's single local store). Falls back to
     /// an in-memory database if the on-disk file can't be opened, so a storage
     /// failure degrades to a session-only store rather than crashing the app
@@ -58,7 +68,7 @@ struct AppDatabase {
             logger.error("On-disk DB open failed: \(error.localizedDescription, privacy: .public) — falling back to in-memory (no persistence this session)")
             // makeInMemory only fails on a malformed migration, which is a
             // programmer error caught in tests, not a runtime condition.
-            return try! makeInMemory()
+            return try! sessionOnly(because: error.localizedDescription)
         }
     }()
 

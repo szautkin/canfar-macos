@@ -82,11 +82,26 @@ final class HeadlessService: Sendable {
         return try await changes.run("launch_headless_job", what) { try await launch(params, count: count) }
     }
 
+    /// The name replica `replica` (from 0) of `count` is launched under.
+    static func replicaName(_ name: String, _ replica: Int, of count: Int) -> String {
+        count == 1 ? name : "\(name)-\(replica + 1)"
+    }
+
     private func launch(_ params: HeadlessLaunchParams, count: Int) async throws -> [String] {
         var jobIDs: [String] = []
+        // Read once: every replica of one launch goes to the same server.
+        let url = endpoints.sessionsURL
+        // `x-skaha-registry-auth`, when the caller supplied registry
+        // credentials (image discovery's settings-driven path, or any future
+        // call site that needs Harbor auth). Skaha rejects pulls from private
+        // namespaces with HTTP 400 when it is absent.
+        var headers: [String: String]?
+        if let auth = params.registryAuthHeader, !auth.isEmpty {
+            headers = ["x-skaha-registry-auth": auth]
+        }
 
-        for replica in 0..<count {
-            let replicaName = count == 1 ? params.name : "\(params.name)-\(replica + 1)"
+        for replica in 0..<count where !params.alreadyLaunched.contains(replica) {
+            let replicaName = Self.replicaName(params.name, replica, of: count)
 
             var pairs: [(String, String)] = [
                 ("type", "headless"),
@@ -108,8 +123,8 @@ final class HeadlessService: Sendable {
             if let gpus = params.gpus, gpus > 0 {
                 pairs.append(("gpus", String(gpus)))
             }
-            for (key, value) in params.env {
-                pairs.append(("env", "\(key)=\(value)"))
+            for variable in params.env {
+                pairs.append(("env", "\(variable.key)=\(variable.value)"))
             }
             // Auto-inject Python-client parity env vars.
             pairs.append(("env", "REPLICA_ID=\(replica + 1)"))
@@ -118,20 +133,9 @@ final class HeadlessService: Sendable {
                 pairs.append(("replicas", String(count)))
             }
 
-            // Build `x-skaha-registry-auth` header when the caller
-            // supplied registry credentials (image discovery's
-            // settings-driven path, or any future call site that
-            // needs Harbor auth). Skaha rejects pulls from private
-            // namespaces with HTTP 400 when the header is absent.
-            // Built once per replica because the header value is a
-            // constant for the whole launch fan-out.
-            var headers: [String: String]?
-            if let auth = params.registryAuthHeader, !auth.isEmpty {
-                headers = ["x-skaha-registry-auth": auth]
-            }
             do {
                 let (data, _) = try await network.post(
-                    endpoints.sessionsURL,
+                    url,
                     formPairs: pairs,
                     headers: headers,
                     // The ImageDiscoveryCoordinator's K8s-race retry

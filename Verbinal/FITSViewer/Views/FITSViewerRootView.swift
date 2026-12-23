@@ -43,3 +43,17 @@ struct FITSViewerRootView: View {
         }
     }
 }
+
+// MARK: - Environment Key
+
+private struct FITSToastKey: EnvironmentKey {
+    static let defaultValue: ToastManager? = nil
+}
+
+extension EnvironmentValues {
+    /// Optional ToastManager for FITS viewer components. Injected at FITSViewerRootView.
+    var fitsToast: ToastManager? {
+        get { self[FITSToastKey.self] }
+        set { self[FITSToastKey.self] = newValue }
+    }
+}

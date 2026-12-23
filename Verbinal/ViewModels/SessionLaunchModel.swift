@@ -423,7 +423,7 @@ final class SessionLaunchModel {
     /// Standard tab had launched the Advanced tab's image after it.
     func launch(from tab: FormTab) async {
         useCustomImage = tab == .advanced
-        guard !sessionName.isEmpty else {
+        guard !sessionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             refuse(String(localized: "Session name is required"))
             return
         }

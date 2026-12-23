@@ -57,16 +57,23 @@ struct PollCadence: Equatable {
     }
 
     /// Waits `seconds`, reporting the seconds left (for "Auto-refresh 5s").
-    /// - Returns: false when the task was cancelled.
+    /// - Parameter atMost: the wait the evidence asks for now, read each second: news
+    ///   from elsewhere (a launch) shortens a wait already under way.
+    /// - Returns: false when the task was cancelled; no second is told after that.
     @MainActor
-    func countdown(_ tick: (Int) -> Void) async -> Bool {
-        for left in stride(from: seconds, to: 0, by: -1) {
+    func countdown(atMost: () -> Int = { .max }, _ tick: (Int) -> Void) async -> Bool {
+        var left = seconds
+        while !Task.isCancelled {
+            left = min(left, atMost())
+            guard left > 0 else {
+                tick(0)
+                return true
+            }
             tick(left)
-            if Task.isCancelled { return false }
-            try? await Task.sleep(for: .seconds(1))
+            do { try await Task.sleep(for: .seconds(1)) } catch { return false }
+            left -= 1
         }
-        tick(0)
-        return !Task.isCancelled
+        return false
     }
 }
 
@@ -100,7 +107,8 @@ extension CadencedPoller {
         Task { [weak self] in
             while !Task.isCancelled {
                 guard let wait = self?.cadence else { return }
-                let waited = await wait.countdown { [weak self] in self?.pollCountdown = $0 }
+                let waited = await wait.countdown(atMost: { [weak self] in self?.cadence.seconds ?? 0 },
+                                                  { [weak self] in self?.pollCountdown = $0 })
                 guard waited, let self else { return }
                 await self.poll()
             }

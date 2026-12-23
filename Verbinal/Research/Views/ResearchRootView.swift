@@ -12,6 +12,18 @@ struct ResearchRootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let reason = AppDatabase.shared.openFailure {
+                Label("Verbinal could not open its database: what you add to Research and the AI Guide now is lost when you quit. \(reason)",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.red.opacity(0.08))
+                Divider()
+            }
+
             // Error banner
             if let problem = researchModel.downloadProblem {
                 HStack(spacing: 8) {
@@ -26,6 +38,21 @@ struct ResearchRootView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(.red.opacity(0.08))
+                Divider()
+            }
+
+            // Where a download went, for the moment it is said.
+            if let success = researchModel.lastSuccess {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle")
+                        .foregroundStyle(.green)
+                    Text(success)
+                        .font(.caption)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.green.opacity(0.08))
                 Divider()
             }
 
@@ -54,7 +81,8 @@ struct ResearchRootView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if researchModel.hasActiveDownloads {
+                // Finished and failed rows stay their moment too.
+                if !researchModel.activeDownloads.isEmpty {
                     DownloadProgressView(model: researchModel)
                         .frame(maxWidth: .infinity)
                         .background(.bar)

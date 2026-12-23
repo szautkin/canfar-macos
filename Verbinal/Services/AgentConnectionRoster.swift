@@ -35,24 +35,28 @@ final class AgentConnectionRoster {
 
     /// Closes the connection serving `session`, its relay told why.
     func close(serving session: UUID, telling reason: String) async {
-        var serving: [(transport: SocketTransport, bridge: MCPBridgeService?)] = []
-        for connection in connections.values {
-            if let bridge = connection.bridge, await bridge.session == session { serving.append(connection) }
+        var serving: [(token: UUID, transport: SocketTransport, bridge: MCPBridgeService?)] = []
+        for (token, connection) in connections {
+            if let bridge = connection.bridge, await bridge.session == session {
+                serving.append((token, connection.transport, connection.bridge))
+            }
         }
-        await Self.close(serving, telling: reason)
+        // Off the roster before closing, so that none is closed or told twice.
+        let closing = serving.compactMap { connections.removeValue(forKey: $0.token) }
+        await Self.close(closing, telling: reason)
     }
 
     /// `session` ended: the streams of events of its connections end, each
     /// saying why (plan 96 E6).
     func sessionEnded(_ session: UUID) async {
-        for bridge in connections.values.compactMap(\.bridge) {
+        await eachBridge { bridge in
             if await bridge.session == session { await bridge.sessionEnded() }
         }
     }
 
     /// The person stops stream `stream` of `session` (plan 96 D4): it ends, saying why.
     func endStream(_ stream: JSONRPCID, serving session: UUID, telling reason: String) async {
-        for bridge in connections.values.compactMap(\.bridge) {
+        await eachBridge { bridge in
             if await bridge.session == session { await bridge.endStream(stream, because: reason) }
         }
     }
@@ -67,9 +71,14 @@ final class AgentConnectionRoster {
     /// Each connection looks whether its tool list changed, and tells its
     /// assistant when it did (plan 96 tier 0).
     func toolsMayHaveChanged() async {
+        await eachBridge { await $0.toolsMayHaveChanged() }
+    }
+
+    /// `body` on every bridge at once: one slow client holds up no other.
+    private func eachBridge(_ body: @escaping @Sendable (MCPBridgeService) async -> Void) async {
         let bridges = connections.values.compactMap(\.bridge)
         await withTaskGroup(of: Void.self) { group in
-            for bridge in bridges { group.addTask { await bridge.toolsMayHaveChanged() } }
+            for bridge in bridges { group.addTask { await body(bridge) } }
         }
     }
 
@@ -87,12 +96,16 @@ final class AgentConnectionRoster {
     /// and its relay is told why.
     private static func close(_ closing: [(transport: SocketTransport, bridge: MCPBridgeService?)],
                               telling reason: String?) async {
-        for (transport, bridge) in closing {
-            if let reason {
-                await bridge?.endSubscriptions(because: reason)
-                try? await transport.send(AgentSession.relayClose(reason: reason))
+        await withTaskGroup(of: Void.self) { group in
+            for (transport, bridge) in closing {
+                group.addTask {
+                    if let reason {
+                        await bridge?.endSubscriptions(because: reason)
+                        try? await transport.send(AgentSession.relayClose(reason: reason))
+                    }
+                    await transport.close()
+                }
             }
-            await transport.close()
         }
     }
 }

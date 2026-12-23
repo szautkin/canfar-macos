@@ -107,7 +107,7 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
             }
             announce(transitions.newlySettled(
                 fetched, id: \.id,
-                wasInFlight: { !Self.isTerminalStatus($0) },
+                wasInFlight: { !SessionLife.hasEnded($0) },
                 isSettled: { $0.isCompleted || $0.isFailed }))
 
             // A job already finished when first seen — it ended while the
@@ -245,7 +245,8 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
     /// the latest started first, no more than it holds. A job seen finished
     /// at the last poll was offered then.
     nonisolated static func firstSeenFinished(_ jobs: [HeadlessJob], previous: [String: String]?) -> [JobRecord] {
-        jobs.filter { $0.isTerminal && previous?[$0.id] == nil }
+        // Succeeded or failed: the history has no word for one terminated.
+        jobs.filter { ($0.isCompleted || $0.isFailed) && previous?[$0.id] == nil }
             .sorted { $0.startedTime > $1.startedTime }
             .prefix(JobHistoryStore.maxJobs)
             .map { record(of: $0) }
@@ -257,11 +258,6 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
         JobRecord(id: job.id, name: job.name, image: job.image, origin: .user,
                   outcome: job.isCompleted ? .succeeded : .failed, status: job.status, startedAt: job.startedTime,
                   finishedAt: finished, failureReason: job.isFailed ? job.status : nil, targetImage: nil)
-    }
-
-    private static func isTerminalStatus(_ status: String) -> Bool {
-        let lower = status.lowercased()
-        return lower == "completed" || lower == "succeeded" || lower == "failed" || lower == "error"
     }
 
     private func updateDockBadge() {

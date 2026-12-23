@@ -347,7 +347,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         XCTAssertEqual(call.cmd, "bash")
         XCTAssertTrue(call.args?.contains(ProbeScript.uploadFilename) ?? false,
                       "script path must live in args, not cmd; got args: \(call.args ?? "nil")")
-        XCTAssertEqual(call.env.first(where: { $0.0 == "IMAGE_ID" })?.1, imageID)
+        XCTAssertEqual(call.env.first(where: { $0.key == "IMAGE_ID" })?.value, imageID)
 
         // Probe script was uploaded.
         XCTAssertEqual(v.uploads.count, 1)
@@ -645,7 +645,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         // TARGET image (carried via TARGET_IMAGE env), NOT the
         // inspector container image.
         h.onLaunchSimulate = { [weak v] params in
-            guard let target = params.env.first(where: { $0.0 == "TARGET_IMAGE" })?.1 else { return }
+            guard let target = params.env.first(where: { $0.key == "TARGET_IMAGE" })?.value else { return }
             let safe = ImageManifest.sanitize(imageID: target)
             let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
             v?.fileContents[path] = self.sampleManifestJSON(imageID: target)
@@ -681,7 +681,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         XCTAssertEqual(call.cmd, "bash")
         XCTAssertTrue(call.args?.contains(InspectorScript.uploadFilename) ?? false,
                       "args must point at the inspector script; got \(call.args ?? "nil")")
-        XCTAssertEqual(call.env.first(where: { $0.0 == "TARGET_IMAGE" })?.1, nonHeadlessImage,
+        XCTAssertEqual(call.env.first(where: { $0.key == "TARGET_IMAGE" })?.value, nonHeadlessImage,
                        "target image id must be passed via TARGET_IMAGE env")
         // Sizing rationale lives on the constants; the values are
         // pinned in testInspectorScriptInvariants.
@@ -896,7 +896,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         let v = MockVOSpace()
         h.onLaunchSimulate = { [weak v] params in
             // Inspector path: write at TARGET_IMAGE's path.
-            guard let target = params.env.first(where: { $0.0 == "TARGET_IMAGE" })?.1 else { return }
+            guard let target = params.env.first(where: { $0.key == "TARGET_IMAGE" })?.value else { return }
             let safe = ImageManifest.sanitize(imageID: target)
             let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
             v?.fileContents[path] = self.sampleManifestJSON(imageID: target)

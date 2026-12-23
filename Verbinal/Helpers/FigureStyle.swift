@@ -23,12 +23,6 @@ struct FigureStyle: Equatable {
         var line: Color { self == .dark ? Color(white: 0.30) : Color(white: 0.78) }
     }
 
-    enum FontKind: String, CaseIterable, Identifiable {
-        case sans, mono, serif
-        var id: String { rawValue }
-        var design: Font.Design { self == .mono ? .monospaced : (self == .serif ? .serif : .default) }
-    }
-
     /// The header's and legend's ink.
     enum TextColor: String, CaseIterable, Identifiable {
         case auto, white, black, cyan, amber
@@ -48,7 +42,7 @@ struct FigureStyle: Equatable {
     }
 
     var theme: Theme = .light
-    var font: FontKind = .sans
+    var font: FigureFace = .sans
     var scale: Double = 1.0
     var annotate = true
     var transparent = false
@@ -80,12 +74,21 @@ struct FigureStyle: Equatable {
     static func stored(_ defaults: UserDefaults = .standard, keys: Keys) -> FigureStyle {
         FigureStyle(
             theme: Theme(rawValue: defaults.string(forKey: keys.theme) ?? "") ?? .light,
-            font: FontKind(rawValue: defaults.string(forKey: keys.font) ?? "") ?? .sans,
-            scale: defaults.object(forKey: keys.scale) as? Double ?? 1.0,
+            font: FigureFace(rawValue: defaults.string(forKey: keys.font) ?? "") ?? .sans,
+            scale: scale(defaults.object(forKey: keys.scale) as? Double),
             annotate: defaults.object(forKey: keys.annotate) as? Bool ?? true,
             transparent: defaults.object(forKey: keys.transparent) as? Bool ?? false,
             textColor: TextColor(rawValue: defaults.string(forKey: keys.textColor) ?? "") ?? .auto,
             marks: defaults.object(forKey: keys.marks) as? Bool ?? true)
+    }
+
+    /// The text scales the slider offers.
+    static let scales: ClosedRange<Double> = 0.75...1.5
+
+    /// A kept scale, held to the slider's: the plate's every font is multiplied by it.
+    private static func scale(_ kept: Double?) -> Double {
+        guard let kept, kept.isFinite else { return 1 }
+        return min(max(kept, scales.lowerBound), scales.upperBound)
     }
 
     /// Keeps these choices for the viewer's sheet and its tool.
@@ -111,7 +114,7 @@ struct FigureStyle: Equatable {
     /// The plate's ink.
     var ink: FigureInk {
         FigureInk(main: textColor.main(theme), secondary: textColor.secondary(theme), line: theme.line,
-                  background: transparent ? .clear : theme.background, face: FigureFace(rawValue: font.rawValue) ?? .sans,
+                  background: transparent ? .clear : theme.background, face: font,
                   scale: scale)
     }
 }
@@ -130,9 +133,9 @@ struct FigureStyleControls: View {
                 Text("Cockpit dark").tag(FigureStyle.Theme.dark)
             }.pickerStyle(.segmented)
             Picker("Font", selection: $style.font) {
-                Text("Sans").tag(FigureStyle.FontKind.sans)
-                Text("Mono").tag(FigureStyle.FontKind.mono)
-                Text("Serif").tag(FigureStyle.FontKind.serif)
+                Text("Sans").tag(FigureFace.sans)
+                Text("Mono").tag(FigureFace.mono)
+                Text("Serif").tag(FigureFace.serif)
             }.pickerStyle(.segmented)
             Picker("Text color", selection: $style.textColor) {
                 Text("Auto").tag(FigureStyle.TextColor.auto)
@@ -143,7 +146,7 @@ struct FigureStyleControls: View {
             }.pickerStyle(.segmented)
             HStack {
                 Text("Text scale").font(.callout)
-                Slider(value: $style.scale, in: 0.75...1.5)
+                Slider(value: $style.scale, in: FigureStyle.scales)
                 Text(String(format: "%.2f×", style.scale)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }
             HStack(spacing: 16) {
@@ -192,12 +195,13 @@ struct FigurePreview: View {
             Canvas { context, size in
                 let side: CGFloat = 8
                 context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.93)))
+                var dark = Path()
                 for row in 0..<Int((size.height / side).rounded(.up)) {
                     for column in 0..<Int((size.width / side).rounded(.up)) where (row + column).isMultiple(of: 2) {
-                        context.fill(Path(CGRect(x: CGFloat(column) * side, y: CGFloat(row) * side, width: side, height: side)),
-                                     with: .color(Color(white: 0.78)))
+                        dark.addRect(CGRect(x: CGFloat(column) * side, y: CGFloat(row) * side, width: side, height: side))
                     }
                 }
+                context.fill(dark, with: .color(Color(white: 0.78)))
             }
             .accessibilityHidden(true)
         }

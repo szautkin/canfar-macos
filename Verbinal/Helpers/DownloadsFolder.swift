@@ -26,11 +26,10 @@ enum DownloadsFolder {
     static var url: URL { chosen.withLock { $0 } ?? system }
 
     /// `~/Downloads`, as the person knows it.
-    static var system: URL {
-        ((try? FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true))
-            .resolvingSymlinksInPath()
-    }
+    static let system: URL = ((try? FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask,
+                                                            appropriateFor: nil, create: true))
+        ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true))
+        .resolvingSymlinksInPath()
 
     /// The folder the person chose, opened for the app's run; nil for
     /// `~/Downloads`. Set by `DownloadFolderSetting` alone.
@@ -39,7 +38,7 @@ enum DownloadsFolder {
     /// `<folder>/<stem>-<yyyyMMdd-HHmmss>.<ext>`, for an export; one of that
     /// second there already, with "-2", "-3", … after it.
     static func timestampedURL(stem: String, ext: String, at date: Date = Date()) -> URL {
-        unused(url.appendingPathComponent("\(stem)-\(SharedFormatters.fileNameStamp.string(from: date)).\(ext)"))
+        unused(url.appendingPathComponent(fileName("\(stem)-\(SharedFormatters.fileNameStamp.string(from: date)).\(ext)")))
     }
 
     /// `url`, or — a file or folder of that name there already — the name
@@ -57,14 +56,33 @@ enum DownloadsFolder {
     /// that is not `taken`.
     static func unusedName(_ name: String, taken: (String) -> Bool) -> String {
         guard taken(name) else { return name }
-        let ext = (name as NSString).pathExtension
-        let stem = (name as NSString).deletingPathExtension
+        let (stem, ext) = split(name)
         var n = 2
         while true {
             let candidate = ext.isEmpty ? "\(stem)-\(n)" : "\(stem)-\(n).\(ext)"
             if !taken(candidate) { return candidate }
             n += 1
         }
+    }
+
+    /// `name` as one file's name: a target's or a server's "/" would name a folder.
+    private static func fileName(_ name: String) -> String {
+        let safe = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
+        return ["", ".", ".."].contains(safe) ? "file" : safe
+    }
+
+    /// `name` before its extension, and the extension: a compressed file's is both
+    /// (`fits.gz`), so that what is added goes before them.
+    private static func split(_ name: String) -> (stem: String, ext: String) {
+        var stem = (name as NSString).deletingPathExtension
+        var ext = (name as NSString).pathExtension
+        let inner = (stem as NSString).pathExtension
+        if ["gz", "fz", "bz2", "xz"].contains(ext.lowercased()),
+           ["fits", "fit", "fts", "tar", "vot", "csv", "tsv", "xml"].contains(inner.lowercased()) {
+            stem = (stem as NSString).deletingPathExtension
+            ext = "\(inner).\(ext)"
+        }
+        return (stem, ext)
     }
 
     /// A path kept before, as the person knows it: through the container's
@@ -78,14 +96,22 @@ enum DownloadsFolder {
     /// timestamp — and "-2" after it, when one of that second is there too.
     static func move(_ file: URL, named name: String, into folder: URL? = nil) throws -> URL {
         let dir = folder ?? url
-        var target = dir.appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: target.path) {
-            let base = (name as NSString).deletingPathExtension
-            let ext = (name as NSString).pathExtension
-            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
-            target = unused(dir.appendingPathComponent(ext.isEmpty ? "\(base)-\(stamp)" : "\(base)-\(stamp).\(ext)"))
+        let name = fileName(name)
+        var tries = 0
+        while true {
+            var target = dir.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: target.path) {
+                let (stem, ext) = split(name)
+                let stamp = SharedFormatters.fileNameStamp.string(from: Date())
+                target = unused(dir.appendingPathComponent(ext.isEmpty ? "\(stem)-\(stamp)" : "\(stem)-\(stamp).\(ext)"))
+            }
+            do {
+                try FileManager.default.moveItem(at: file, to: target)
+                return target
+            } catch CocoaError.fileWriteFileExists where tries < 5 {
+                // Another download took the name in between: the next one.
+                tries += 1
+            }
         }
-        try FileManager.default.moveItem(at: file, to: target)
-        return target
     }
 }

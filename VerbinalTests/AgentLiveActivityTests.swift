@@ -79,4 +79,22 @@ final class AgentLiveActivityTests: XCTestCase {
         feed.dismiss()
         XCTAssertNil(feed.banner)
     }
+
+    func testTheChoiceIsKeptWhereItIsTold() throws {
+        let suite = "agent-live-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let feed = AgentLiveActivity(defaults: defaults)
+        XCTAssertTrue(feed.isEnabled, "on until the person says")
+        feed.setEnabled(false)
+        XCTAssertFalse(AgentLiveActivity(defaults: defaults).isEnabled)
+    }
+
+    func testAClockSteppedBackStartsANewBanner() throws {
+        let feed = AgentLiveActivity(enabledOverride: true)
+        let now = Date(timeIntervalSince1970: 1000)
+        feed.record(originLabel: "claude-ai", toolName: "a", at: now)
+        feed.record(originLabel: "claude-ai", toolName: "b", at: now.addingTimeInterval(-600))
+        XCTAssertEqual(feed.banner?.count, 1)
+    }
 }

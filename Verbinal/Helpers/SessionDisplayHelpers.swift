@@ -53,80 +53,58 @@ enum SessionDisplay {
         session.isFailed && session.isExpired(now: now) ? .gray : statusColor(session.status)
     }
 
-    // MARK: - Type Color
+    // MARK: - Session Types
 
-    static func typeColor(_ type: String) -> Color {
+    /// How a session type looks and reads: one entry each, so none is
+    /// given a name and left without the rest.
+    private struct Look {
+        var name: String?
+        var color = Color.secondary
+        var asset: String?
+        var icon = "questionmark.square"
+    }
+
+    private static func look(_ type: String) -> Look {
         switch type.lowercased() {
-        case "notebook": return .blue
-        case "desktop": return .purple
-        case "carta": return .teal
-        case "contributed": return Color(.systemOrange)
-        case "firefly": return .orange
-        default: return .secondary
+        case "notebook":
+            Look(name: String(localized: "Notebook"), color: .blue, asset: "session-notebook", icon: "book.pages")
+        case "desktop":
+            Look(name: String(localized: "Desktop"), color: .purple, asset: "session-desktop", icon: "desktopcomputer")
+        case "carta":
+            Look(name: "CARTA", color: .teal, asset: "session-carta", icon: "map")
+        case "contributed":
+            Look(name: String(localized: "sessionType.contributed", defaultValue: "Contributed"),
+                 color: Color(.systemOrange), asset: "session-contributed", icon: "shared.with.you")
+        case "firefly":
+            Look(name: "Firefly", color: .orange, asset: "session-firefly", icon: "flame")
+        case "headless":
+            // The Batch Jobs card's own symbol.
+            Look(name: String(localized: "Headless"), icon: "gearshape.2")
+        default:
+            Look()
         }
     }
 
-    // MARK: - Type Name
+    static func typeColor(_ type: String) -> Color { look(type).color }
 
     /// A session type as the person reads it — "Calepin" in French, not the
     /// platform's "notebook" (QA 83, 83-H-1); an unknown one as it is.
-    static func typeName(_ type: String) -> String {
-        switch type.lowercased() {
-        case "notebook": String(localized: "Notebook")
-        case "desktop": String(localized: "Desktop")
-        case "carta": "CARTA"
-        case "firefly": "Firefly"
-        case "contributed": String(localized: "sessionType.contributed", defaultValue: "Contributed")
-        case "headless": String(localized: "Headless")
-        default: type
-        }
-    }
+    static func typeName(_ type: String) -> String { look(type).name ?? type }
 
-    // MARK: - Type Image Asset
+    static func typeImageAsset(_ type: String) -> String? { look(type).asset }
 
-    static func typeImageAsset(_ type: String) -> String? {
-        switch type.lowercased() {
-        case "notebook": return "session-notebook"
-        case "desktop": return "session-desktop"
-        case "carta": return "session-carta"
-        case "contributed": return "session-contributed"
-        case "firefly": return "session-firefly"
-        default: return nil
-        }
-    }
-
-    // MARK: - Type System Icon
-
-    static func typeIcon(_ type: String) -> String {
-        switch type.lowercased() {
-        case "notebook": return "book.pages"
-        case "desktop": return "desktopcomputer"
-        case "carta": return "map"
-        case "contributed": return "shared.with.you"
-        case "firefly": return "flame"
-        default: return "questionmark.square"
-        }
-    }
+    static func typeIcon(_ type: String) -> String { look(type).icon }
 
     // MARK: - Time Formatting
 
     static func formatTime(_ isoString: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: isoString) {
-            return displayFormatter.string(from: date)
-        }
-        formatter.formatOptions = [.withInternetDateTime]
-        if let date = formatter.date(from: isoString) {
-            return displayFormatter.string(from: date)
-        }
-        return isoString
+        SharedFormatters.isoDate(isoString).map(displayFormatter.string(from:)) ?? isoString
     }
 
     // MARK: - Short Image Label
 
     static func shortImageLabel(_ image: String) -> String {
-        String(image.split(separator: "/").last ?? Substring(image))
+        ImageParser.shortLabel(image)
     }
 
     // MARK: - Resources
@@ -145,7 +123,7 @@ enum SessionDisplay {
 
     static func resources(of session: Session) -> Resources {
         let flexible = !session.isFixedResources
-        let gpus = Double(session.gpuAllocated.trimmingCharacters(in: .whitespaces)) ?? 0
+        let gpus = Double(session.gpuAllocated.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil } ?? 0
         return Resources(
             cpu: cores(flexible ? session.cpuUsage : session.cpuAllocated),
             ram: gigabytes(flexible ? session.memoryUsage : session.memoryAllocated, digits: flexible ? 2 : 0),
@@ -157,6 +135,8 @@ enum SessionDisplay {
     static func cores(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard let value = Double(trimmed) else { return trimmed.isEmpty ? "—" : trimmed }
+        // "nan" and "inf" read as numbers, and say nothing.
+        guard value.isFinite else { return "—" }
         if value > 0, value < 0.01 { return "<0.01" }
         return value.formatted(.number.precision(.fractionLength(0...2)))
     }

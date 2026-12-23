@@ -26,7 +26,7 @@ enum AppMode: String, CaseIterable, Equatable {
     var requiresAuthentication: Bool {
         switch self {
         case .portal, .storage, .remoteCompute, .remoteAnalysis: return true
-        default: return false
+        case .landing, .search, .research, .fitsViewer, .cubeViewer, .specViewer, .aiGuide, .workflows: return false
         }
     }
 

@@ -24,7 +24,12 @@ import Foundation
 /// `:latest`) is the *caller's* responsibility — the in-app form
 /// uses the registry picker, the MCP path uses pre-validated ids
 /// returned by `list_session_images`. This struct is neutral.
-struct HeadlessLaunchParams: Equatable {
+struct HeadlessLaunchParams: Equatable, Sendable {
+    struct EnvVar: Equatable, Sendable {
+        let key: String
+        let value: String
+    }
+
     var name: String
     var image: String
     var cmd: String?
@@ -33,7 +38,7 @@ struct HeadlessLaunchParams: Equatable {
     var args: String?
     /// Ordered KV pairs. Insertion order is preserved on the wire.
     /// Empty dict = no extra env beyond the auto-injected REPLICA_*.
-    var env: [(String, String)] = []
+    var env: [EnvVar] = []
     var cores: Int?
     var ram: Int?
     var gpus: Int?
@@ -43,6 +48,9 @@ struct HeadlessLaunchParams: Equatable {
     /// success — matches the Python client; the caller decides how
     /// to surface partial state to the user).
     var replicas: Int = 1
+
+    /// Replicas (from 0) an earlier attempt launched: not launched again.
+    var alreadyLaunched: Set<Int> = []
 
     /// Pre-built `x-skaha-registry-auth` header value (base64 of
     /// `username:secret`). When set, `HeadlessService` attaches it
@@ -57,19 +65,6 @@ struct HeadlessLaunchParams: Equatable {
     /// images and matches the historic behaviour for the in-app
     /// session launch path.
     var registryAuthHeader: String?
-
-    static func == (lhs: HeadlessLaunchParams, rhs: HeadlessLaunchParams) -> Bool {
-        lhs.name == rhs.name &&
-        lhs.image == rhs.image &&
-        lhs.cmd == rhs.cmd &&
-        lhs.args == rhs.args &&
-        lhs.env.elementsEqual(rhs.env, by: { $0.0 == $1.0 && $0.1 == $1.1 }) &&
-        lhs.cores == rhs.cores &&
-        lhs.ram == rhs.ram &&
-        lhs.gpus == rhs.gpus &&
-        lhs.replicas == rhs.replicas &&
-        lhs.registryAuthHeader == rhs.registryAuthHeader
-    }
 }
 
 /// Errors specific to the headless-launch flow. Generic networking
@@ -96,4 +91,10 @@ extension HeadlessLaunchError: LocalizedError {
             return String(localized: "Replica \(index + 1) failed: \(message). \(launched.count) replicas already running.")
         }
     }
+}
+
+/// Printing or dumping a launch never shows its registry credential.
+extension HeadlessLaunchParams: CustomStringConvertible, CustomReflectable {
+    var description: String { "HeadlessLaunchParams(name: \(name), image: \(image), replicas: \(replicas))" }
+    var customMirror: Mirror { Mirror(self, children: ["name": name, "image": image]) }
 }

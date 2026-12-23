@@ -41,18 +41,8 @@ struct CoreStats: Codable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        requestedCPUCores = Self.flexibleDouble(from: container, forKey: .requestedCPUCores)
-        cpuCoresAvailable = Self.flexibleDouble(from: container, forKey: .cpuCoresAvailable)
-    }
-
-    private static func flexibleDouble(
-        from container: KeyedDecodingContainer<CodingKeys>,
-        forKey key: CodingKeys
-    ) -> Double {
-        if let v = try? container.decode(Double.self, forKey: key) { return v }
-        if let s = try? container.decode(String.self, forKey: key),
-           let v = Double(s) { return v }
-        return 0
+        requestedCPUCores = container.finiteNumber(forKey: .requestedCPUCores) ?? 0
+        cpuCoresAvailable = container.finiteNumber(forKey: .cpuCoresAvailable) ?? 0
     }
 
     enum CodingKeys: String, CodingKey {
@@ -83,12 +73,13 @@ struct GPUStats: Equatable, Sendable {
 
     /// The GPUs read, or the GPU fields that were there but not read.
     static func read(_ top: KeyedDecodingContainer<StatsKey>) -> (GPUStats?, [String]) {
-        if let inner = try? top.nestedContainer(keyedBy: StatsKey.self, forKey: block),
-           let used = number(inner, requested), let total = number(inner, available),
-           total > 0, used >= 0, used <= total {
-            return (GPUStats(used: used, total: total, perSession: number(inner, most)), [])
-        }
-        return (nil, fieldsNamed(top))
+        guard let inner = try? top.nestedContainer(keyedBy: StatsKey.self, forKey: block),
+              let used = inner.finiteNumber(forKey: requested), let total = inner.finiteNumber(forKey: available)
+        else { return (nil, fieldsNamed(top)) }
+        // The fields were read: numbers that make no sense are no GPU data, not unknown fields.
+        guard total > 0, used >= 0, used <= total else { return (nil, []) }
+        let perSession = inner.finiteNumber(forKey: most).flatMap { $0 > 0 && $0 <= total ? $0 : nil }
+        return (GPUStats(used: used, total: total, perSession: perSession), [])
     }
 
     /// Every field whose name says GPU, with what is inside it; a null
@@ -105,11 +96,14 @@ struct GPUStats: Equatable, Sendable {
         }
         return names.sorted()
     }
+}
 
-    private static func number(_ container: KeyedDecodingContainer<StatsKey>, _ key: StatsKey) -> Double? {
-        if let value = try? container.decode(Double.self, forKey: key) { return value }
-        if let text = try? container.decode(String.self, forKey: key) { return Double(text.trimmingCharacters(in: .whitespaces)) }
-        return nil
+private extension KeyedDecodingContainer {
+    /// A number, or a numeric string; nil for anything else, "nan" and "inf" included.
+    func finiteNumber(forKey key: Key) -> Double? {
+        let number = (try? decode(Double.self, forKey: key))
+            ?? (try? decode(String.self, forKey: key)).flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return number.flatMap { $0.isFinite ? $0 : nil }
     }
 }
 

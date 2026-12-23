@@ -35,6 +35,14 @@ final class FigureStyleTests: XCTestCase {
         XCTAssertEqual(FigureStyle.stored(defaults, keys: .spec), spec)
     }
 
+    func testAKeptScaleIsHeldToTheSlidersRange() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "figure-scale-\(UUID().uuidString)"))
+        for (kept, read) in [(40.0, 1.5), (0.0, 0.75), (.nan, 1.0), (1.2, 1.2)] {
+            defaults.set(kept, forKey: FigureStyle.Keys.fits.scale)
+            XCTAssertEqual(FigureStyle.stored(defaults, keys: .fits).scale, read, "\(kept)")
+        }
+    }
+
     func testAToolsWordsOverTheStoredChoices() {
         var style = FigureStyle()
         style.marks = false

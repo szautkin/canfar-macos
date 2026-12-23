@@ -6,7 +6,6 @@
 
 import Foundation
 import Observation
-import VerbinalKit
 
 /// Live, transient signal of "an agent is using the app right now",
 /// driving the top-of-window agent-activity snackbar. Fed by a push
@@ -28,7 +27,7 @@ final class AgentLiveActivity {
     private(set) var banner: Banner?
 
     /// Whether the snackbar is enabled at all (Settings toggle).
-    var isEnabled: Bool
+    private(set) var isEnabled: Bool
 
     struct Banner: Equatable, Identifiable {
         let id: UUID
@@ -49,32 +48,30 @@ final class AgentLiveActivity {
 
     private var lastCallAt: Date?
     private var hideTask: Task<Void, Never>?
-    /// False for test instances (`enabledOverride:`) so `setEnabled`
-    /// stays in-memory. The tests run inside the Verbinal app as host —
-    /// a persisting test instance was writing `showActivitySnackbar =
-    /// false` into the REAL app preferences on every test run, silently
-    /// killing the user's snackbar.
-    private let persistsToDefaults: Bool
+    /// Where `setEnabled` keeps the choice; nil for test instances
+    /// (`enabledOverride:`), which stay in memory. The tests run inside the
+    /// Verbinal app as host — a persisting test instance was writing
+    /// `showActivitySnackbar = false` into the REAL app preferences on every
+    /// test run, silently killing the user's snackbar.
+    private let defaults: UserDefaults?
 
     private static let enabledKey = "com.codebg.Verbinal.agents.showActivitySnackbar"
 
-    init(enabledOverride: Bool? = nil) {
+    init(enabledOverride: Bool? = nil, defaults: UserDefaults = .standard) {
         if let enabledOverride {
             self.isEnabled = enabledOverride
-            self.persistsToDefaults = false
+            self.defaults = nil
         } else {
             // Default ON — the whole point is visibility of agent action.
-            UserDefaults.standard.register(defaults: [Self.enabledKey: true])
-            self.isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
-            self.persistsToDefaults = true
+            defaults.register(defaults: [Self.enabledKey: true])
+            self.isEnabled = defaults.bool(forKey: Self.enabledKey)
+            self.defaults = defaults
         }
     }
 
     func setEnabled(_ value: Bool) {
         isEnabled = value
-        if persistsToDefaults {
-            UserDefaults.standard.set(value, forKey: Self.enabledKey)
-        }
+        defaults?.set(value, forKey: Self.enabledKey)
         if !value {
             hideTask?.cancel()
             banner = nil
@@ -91,7 +88,8 @@ final class AgentLiveActivity {
         if var current = banner,
            current.originLabel == originLabel,
            let last = lastCallAt,
-           now.timeIntervalSince(last) <= burstWindow {
+           // A clock stepped back is no burst.
+           (0...burstWindow).contains(now.timeIntervalSince(last)) {
             // Same agent, still bursting — coalesce.
             current.count += 1
             current.latestTool = toolName

@@ -37,4 +37,17 @@ final class FileHelperTests: XCTestCase {
 
         try? FileManager.default.removeItem(at: dst)
     }
+
+    func testAMoveThatCannotHappenKeepsWhatIsThere() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+        let dst = tempDir.appendingPathComponent("fh_test_kept_\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: dst) }
+        try "old".write(to: dst, atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(try FileHelper.moveReplacing(from: tempDir.appendingPathComponent(UUID().uuidString), to: dst))
+        XCTAssertEqual(try String(contentsOf: dst, encoding: .utf8), "old")
+
+        try FileHelper.moveReplacing(from: dst, to: dst)
+        XCTAssertEqual(try String(contentsOf: dst, encoding: .utf8), "old", "onto itself: nothing to do")
+    }
 }

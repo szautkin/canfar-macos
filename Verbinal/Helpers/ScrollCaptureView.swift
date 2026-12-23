@@ -10,7 +10,9 @@ import SwiftUI
 
 /// Invisible NSView that captures scroll wheel, click, and drag events —
 /// the input surface of the FITS canvas and the cube slice.
-/// - Scroll: zoom toward cursor
+/// - Scroll: pan, both axes
+/// - ⌘-scroll: zoom toward cursor
+/// - ⌥-scroll: zoom the other axis, where `onOptionScroll` is set
 /// - Shift+scroll: horizontal pan
 /// - Click (no drag): place crosshair
 /// - Drag: pan image
@@ -143,9 +145,10 @@ class ScrollCaptureNSView: NSView {
             return
         }
 
-        // Bare scroll = vertical pan (matches Windows bare scroll)
-        let dy = event.scrollingDeltaY
-        if abs(dy) > 0.1 { onPan?(0, -dy) }
+        // Bare scroll = pan: a trackpad or Magic Mouse scrolls sideways too.
+        let dx = abs(event.scrollingDeltaX) > 0.1 ? event.scrollingDeltaX : 0
+        let dy = abs(event.scrollingDeltaY) > 0.1 ? event.scrollingDeltaY : 0
+        if dx != 0 || dy != 0 { onPan?(dx, -dy) }
     }
 
     override func mouseDown(with event: NSEvent) {

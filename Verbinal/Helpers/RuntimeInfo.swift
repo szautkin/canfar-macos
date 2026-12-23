@@ -34,17 +34,19 @@ enum RuntimeInfo {
         let value: String
     }
 
-    static func facts() -> [Fact] {
-        [
-            Fact(name: "App", value: appVersion()),
-            Fact(name: "OS", value: operatingSystem()),
-            Fact(name: "Machine", value: machine()),
-            Fact(name: "Architecture", value: architecture()),
-            Fact(name: "GPU", value: MTLCreateSystemDefaultDevice()?.name ?? "none found"),
-            Fact(name: "Memory", value: ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory)),
-            Fact(name: "Install", value: install()),
-        ]
-    }
+    static func facts() -> [Fact] { read }
+
+    /// Read once: none of it changes while the app runs, and asking for the
+    /// GPU can wake it.
+    private static let read: [Fact] = [
+        Fact(name: "App", value: appVersion()),
+        Fact(name: "OS", value: operatingSystem()),
+        Fact(name: "Machine", value: machine()),
+        Fact(name: "Architecture", value: architecture()),
+        Fact(name: "GPU", value: MTLCreateSystemDefaultDevice()?.name ?? "none found"),
+        Fact(name: "Memory", value: ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory)),
+        Fact(name: "Install", value: install()),
+    ]
 
     /// The facts as one block, for Copy: a report gets pasted, not retyped.
     static func text(_ facts: [Fact]) -> String {
@@ -66,9 +68,15 @@ enum RuntimeInfo {
         #endif
     }
 
-    /// The model identifier, e.g. "Mac15,3".
+    /// The model identifier, e.g. "Mac15,3" or "iPhone16,2".
     static func machine() -> String {
-        sysctlString("hw.model") ?? "unknown"
+        // On iOS `hw.model` is the board's code name; the model is `hw.machine`.
+        #if os(macOS)
+        let name = "hw.model"
+        #else
+        let name = "hw.machine"
+        #endif
+        return sysctlString(name) ?? "unknown"
     }
 
     /// The process's architecture — and "under Rosetta" when it is x86_64

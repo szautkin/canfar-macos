@@ -64,4 +64,23 @@ final class ImageParserEdgeCaseTests: XCTestCase {
         XCTAssertEqual(parsed.name, "image")
         XCTAssertEqual(parsed.version, "v1.2")
     }
+
+    func testVersionsAreNewestFirstByNumber() {
+        let ids = ["skaha/nb:9.0", "skaha/nb:10.0", "skaha/nb:latest", "skaha/nb:1.9", "skaha/nb:1.10"]
+        let grouped = ImageParser.groupByTypeAndProject(ids.map { RawImage(id: $0, types: ["notebook"]) })
+
+        XCTAssertEqual(grouped["notebook"]?["skaha"]?.map(\.version), ["latest", "10.0", "9.0", "1.10", "1.9"])
+    }
+
+    func testADigestAnEmptyTagAndARegistryWithoutAProject() {
+        let pinned = ImageParser.parse(RawImage(id: "images.canfar.net/skaha/nb:1.2@sha256:abc123", types: []))
+        XCTAssertEqual(pinned.name, "nb")
+        XCTAssertEqual(pinned.version, "1.2")
+        XCTAssertEqual(ImageParser.parse(RawImage(id: "skaha/nb:", types: [])).label, "nb:latest")
+
+        let local = ImageParser.parse(RawImage(id: "localhost:5000/nb", types: []))
+        XCTAssertEqual(local.registry, "localhost:5000")
+        XCTAssertEqual(local.project, "")
+        XCTAssertEqual(local.name, "nb")
+    }
 }

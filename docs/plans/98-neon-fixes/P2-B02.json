@@ -1,0 +1,257 @@
+{
+ "batch": "P2-B02",
+ "findings": [
+  {
+   "id": "NR-P2-025",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/FileHelper.swift",
+   "title": "Non-atomic delete-then-move in FileHelper.moveReplacing risks data loss and self-destruction",
+   "status": "fixed",
+   "note": "The destination is replaced only once the new file is staged beside it; moving a file onto itself does nothing (it used to delete it).",
+   "tests": [
+    "FileHelperTests.testAMoveThatCannotHappenKeepsWhatIsThere"
+   ]
+  },
+  {
+   "id": "NR-P2-026",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/FileOrigins.swift",
+   "title": "FileOrigins clobbers newer-schema file_origins.json on .unsupported read outcome",
+   "status": "already-ok",
+   "note": "DiskPersistence.write refuses after an unsupported or unreadable read (keepsFile, DiskPersistence.swift readStored/write)."
+  },
+  {
+   "id": "NR-P2-027",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ImageParser.swift",
+   "title": "ImageParser.groupByTypeAndProject sorts image names backwards and compares versions lexicographically",
+   "status": "fixed",
+   "note": "Versions compare numerically (localizedStandardCompare), newest first, latest first of all; names keep their previous order.",
+   "tests": [
+    "ImageParserEdgeCaseTests.testVersionsAreNewestFirstByNumber"
+   ]
+  },
+  {
+   "id": "NR-P2-028",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/NotificationService.swift",
+   "title": "NotificationService.requestPermissionIfNeeded lacks test/bundle guard and swallows authorization/delivery errors",
+   "status": "fixed",
+   "note": "No permission request in a test host; errors from the request and from add are logged."
+  },
+  {
+   "id": "NR-P2-029",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ObservationSource.swift",
+   "title": "ObservationSource hardcodes \"This Mac\" on iOS/iPadOS shared figures",
+   "status": "fixed",
+   "note": "iOS says 'This device'; the Mac still says 'This Mac'."
+  },
+  {
+   "id": "NR-P2-030",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/PollCadence.swift",
+   "title": "PollCadence.countdown swallows CancellationError and fires a spurious tick after cancellation",
+   "status": "fixed",
+   "note": "A cancelled sleep ends the countdown with no further ticks.",
+   "tests": [
+    "PollCadenceTests.testACancelledCountdownTellsNothingMore"
+   ]
+  },
+  {
+   "id": "NR-P2-104",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/NetworkPathMonitor.swift",
+   "title": "Unordered per-callback Tasks in NetworkPathMonitor can apply stale NWPath updates out of order and after stop()",
+   "status": "fixed",
+   "note": "Updates delivered on the main queue and applied in order; no per-update Task."
+  },
+  {
+   "id": "NR-P2-141",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Helpers/PlatformHelpers.swift",
+   "title": "PlatformClipboard.copy reads back UIPasteboard.general.string on iOS and lacks @MainActor isolation",
+   "status": "by-design",
+   "note": "The return value is the contract ('a copy is never claimed that did not happen'); reading back what this app just wrote shows no paste prompt."
+  },
+  {
+   "id": "NR-P2-150",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Helpers/FileOrigins.swift",
+   "title": "FileOrigins uses mutable global closure hooks creating temporal coupling and a cycle with ObservationSource",
+   "status": "by-design",
+   "note": "The two closures are set once where the app is composed (ResearchModel.init) and are what tests replace; the type reference inside one module is no cycle; storageIdentity is only ever given a file's path, never an empty one."
+  },
+  {
+   "id": "NR-P2-151",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Helpers/PollCadence.swift",
+   "title": "CadencedPoller.pollLoop snapshots cadence before sleeping, ignoring cadence reductions mid-wait",
+   "status": "fixed",
+   "note": "The countdown reads the cadence each second, so news from elsewhere shortens a wait under way.",
+   "tests": [
+    "PollCadenceTests.testAWaitUnderWayIsShortened"
+   ]
+  },
+  {
+   "id": "NR-P2-170",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ImageParser.swift",
+   "title": "ImageParser.parse mishandles OCI digests (@sha256:), empty tags, and 2-part registry URLs",
+   "status": "fixed",
+   "note": "Digest ignored for the tag, empty tag reads latest, a two-part host/name reads as registry. Empty ids do not come from the platform: left.",
+   "tests": [
+    "ImageParserEdgeCaseTests.testADigestAnEmptyTagAndARegistryWithoutAProject"
+   ]
+  },
+  {
+   "id": "NR-P2-171",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/NetworkPathMonitor.swift",
+   "title": "NetworkPathMonitor fails to detect VPN transitions and collapses .requiresConnection into .unsatisfied",
+   "status": "fixed",
+   "note": "A change of the set of interfaces (VPN) now counts. requiresConnection stays 'unsatisfied': there is no usable path, which is all consumers ask."
+  },
+  {
+   "id": "NR-P2-172",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/NetworkPathMonitor.swift",
+   "title": "NetworkPathMonitor bumps changeCount on initial .unknown baseline resolution at launch",
+   "status": "by-design",
+   "note": "The first report is a change from unknown; ContentView:231 -> networkPathDidChange uses it to resume a sign-in parked before the monitor had reported."
+  },
+  {
+   "id": "NR-P2-173",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ObservationSource.swift",
+   "title": "ObservationSource silently misattributes unresolved caom: files as local and duplicates caom: parsing",
+   "status": "already-ok",
+   "note": "A caom: identity comes only from Research's own store (research hook), and the archive hook reads the same store (ResearchModel:102-107), so it cannot resolve to nil."
+  },
+  {
+   "id": "NR-P2-174",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ObservationSource.swift",
+   "title": "ObservationSource.line and meta emit dangling separators and blank fields for empty strings",
+   "status": "fixed",
+   "note": "Empty parts and a blank program are left out of line and meta."
+  },
+  {
+   "id": "NR-P2-175",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/OpensAtTop.swift",
+   "title": "OpensAtTop steals focus on every viewDidMoveToWindow() and leaves an invisible focusable NSView in the responder chain",
+   "status": "by-design",
+   "note": "The anchor's purpose is to open the form at its top each time it comes into a window; a one-shot would stop that when a tab is shown again."
+  },
+  {
+   "id": "NR-P2-176",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/PlatformHelpers.swift",
+   "title": "PlatformBadge force-unwraps NSApp on macOS, lacks negative-count guard on iOS, and duplicates clear()",
+   "status": "fixed",
+   "note": "clear() is set(0); iOS badge errors are logged. NSApp is always there in an app, and the count is never negative: not guarded."
+  },
+  {
+   "id": "NR-P2-177",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/PollCadence.swift",
+   "title": "PollCadence lacks positive bound on watchCeiling, allowing zero-delay infinite poll loops",
+   "status": "already-ok",
+   "note": "watchCeiling is only ever a positive constant of PollCadence, and seconds never exceed 45."
+  },
+  {
+   "id": "NR-P2-256",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Helpers/FigureStyle.swift",
+   "title": "FigureStyle.FontKind duplicates FigureFace and causes inconsistent serif rendering",
+   "status": "fixed",
+   "note": "FigureStyle.FontKind removed; FigureStyle.font is a FigureFace. FITSExportView's .fontDesign (mark labels) left so figures look the same."
+  },
+  {
+   "id": "NR-P2-257",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Helpers/FileOrigins.swift",
+   "title": "XCTestConfigurationFilePath environment check is duplicated across 5+ files",
+   "status": "partial",
+   "note": "FileOrigins and NotificationService use the kit's AppSupport.isTestHost. ResultDestination:42, AppState:283 and AgentsService.isTestHost are other batches' files: each can use the same property (one line each)."
+  },
+  {
+   "id": "NR-P2-258",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Helpers/NotificationService.swift",
+   "title": "Duplicated shortImageLabel implementations with divergent edge-case behavior",
+   "status": "fixed",
+   "note": "One ImageParser.shortLabel; NotificationService and SessionDisplay delegate (a trailing slash now gives the whole reference in both)."
+  },
+  {
+   "id": "NR-P2-259",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Helpers/NotificationService.swift",
+   "title": "NotificationService duplicates content assembly across 6 methods and ignores unique job/session IDs in request identifiers",
+   "status": "fixed",
+   "note": "One post() helper, an export group constant, ids in the request identifiers."
+  },
+  {
+   "id": "NR-P2-285",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/FigureStyle.swift",
+   "title": "FigurePreview.Checkerboard issues O(W×H) separate Path fills per Canvas draw pass",
+   "status": "fixed",
+   "note": "One path, one fill."
+  },
+  {
+   "id": "NR-P2-286",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/FileOrigins.swift",
+   "title": "FileOrigins performs synchronous disk I/O on @MainActor and grows unboundedly during a session",
+   "status": "by-design",
+   "note": "identity() must answer at once, so the small map is read at init; it is pruned at each launch (documented on init) and DiskPersistence.write already logs its failures. A background writer would add ordering risk."
+  },
+  {
+   "id": "NR-P2-317",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/FigureStyle.swift",
+   "title": "FigureStyle.stored does not validate or clamp persisted scale from UserDefaults",
+   "status": "fixed",
+   "note": "A kept scale is held to 0.75…1.5 (non-finite reads 1).",
+   "tests": [
+    "FigureStyleTests.testAKeptScaleIsHeldToTheSlidersRange"
+   ]
+  },
+  {
+   "id": "NR-P2-337",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/FlowLayout.swift",
+   "title": "FlowLayout ignores SwiftUI Layout cache, re-measuring all subview ideal sizes on every probe and placement pass",
+   "status": "by-design",
+   "note": "LayoutSubview already caches sizeThatFits per proposal and Apple advises a Layout cache only when profiling asks; a second cache risks stale sizes in oracle-held (O4) code."
+  }
+ ]
+}

@@ -50,6 +50,11 @@ final class ResultDestination {
     /// Told where each result went: Research records it (plan 36 5.1).
     var sent: ((_ file: URL, _ storagePath: String) -> Void)?
     private(set) var waiting: [Waiting] = []
+    /// One sending at a time, so a file never goes twice at once.
+    private var busy = false
+    /// The entry on its way, and whether it was kept again meanwhile.
+    private var onItsWay: Waiting?
+    private var keptAgain = false
     private let persistence: DiskPersistence<[Waiting]>?
 
     init(persistence: DiskPersistence<[Waiting]>?) {
@@ -66,6 +71,8 @@ final class ResultDestination {
     func kept(_ file: URL, area: Area) {
         guard keeping else { return }
         let entry = Waiting(path: file.path, folder: "\(Self.folder)/\(area.rawValue)")
+        // Written again while it goes: what went may be the old bytes.
+        if entry == onItsWay { keptAgain = true }
         guard !waiting.contains(entry) else { return }
         waiting.append(entry)
         save()
@@ -75,19 +82,29 @@ final class ResultDestination {
     /// cannot go waits for the next sync, and those after it with it; a file
     /// no longer on the Mac is let go.
     func sendWaiting() async -> Int {
-        guard keeping, let send else { return 0 }
+        guard !busy, keeping, send != nil else { return 0 }
+        busy = true
+        defer { busy = false }
         stuck = nil
         var sent = 0
         for entry in waiting {
+            // Asked each time: the choice or the sign-in may end while one goes.
+            guard keeping, let send, !Task.isCancelled else { break }
             guard FileManager.default.fileExists(atPath: entry.path) else { letGo(entry); continue }
+            onItsWay = entry
+            keptAgain = false
+            defer { onItsWay = nil }
             do {
                 let url = URL(fileURLWithPath: entry.path)
                 let path = try await send(url, entry.folder)
                 letGo(entry)
+                // Last in line again, which also asks for another sync.
+                if keptAgain { waiting.append(entry); save() }
                 self.sent?(url, path)
                 sent += 1
             } catch {
-                stuck = error.localizedDescription
+                // Stopped is not stuck: it waits for the next sync.
+                if Problem(error).kind != .cancelled { stuck = error.localizedDescription }
                 break
             }
         }

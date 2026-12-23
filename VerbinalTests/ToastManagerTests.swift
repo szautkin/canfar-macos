@@ -37,4 +37,14 @@ final class ToastManagerTests: XCTestCase {
         toast.show("Second")
         XCTAssertEqual(toast.message, "Second")
     }
+
+    func testAToastDoesNotKeepItsManagerAlive() {
+        weak var gone: ToastManager?
+        do {
+            let toast = ToastManager()
+            toast.show("Hello", duration: 60)
+            gone = toast
+        }
+        XCTAssertNil(gone)
+    }
 }

@@ -21,15 +21,21 @@ struct PublisherID: Equatable, Sendable {
         let collection: String
         let rest: [String]
         if trimmed.lowercased().hasPrefix("caom:") {
-            let parts = trimmed.dropFirst("caom:".count).split(separator: "/", maxSplits: 2).map(String.init)
+            let parts = trimmed.dropFirst("caom:".count)
+                .split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
             guard parts.count >= 2 else { return nil }
             collection = parts[0]
             rest = Array(parts.dropFirst())
         } else {
             guard trimmed.lowercased().hasPrefix("ivo://"),
                   let query = trimmed.firstIndex(of: "?") else { return nil }
-            collection = trimmed[..<query].split(separator: "/").last.map(String.init) ?? ""
-            rest = trimmed[trimmed.index(after: query)...].split(separator: "/", maxSplits: 1).map(String.init)
+            // The first part is the authority, never the collection.
+            let path = trimmed[..<query].dropFirst("ivo://".count)
+                .split(separator: "/", omittingEmptySubsequences: false)
+            guard let authority = path.first, !authority.isEmpty else { return nil }
+            collection = path.dropFirst().last { !$0.isEmpty }.map(String.init) ?? ""
+            rest = trimmed[trimmed.index(after: query)...]
+                .split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         }
         guard !collection.isEmpty, let observation = rest.first, !observation.isEmpty else { return nil }
         self.collection = collection
@@ -41,9 +47,13 @@ struct PublisherID: Equatable, Sendable {
     /// its product in place of this one's (plan 30 D) — `…HST?of4302010/of4302010-CALIBRATED`
     /// and `of4302010-PRODUCT` give `…HST?of4302010/of4302010-PRODUCT`.
     static func sibling(of text: String, product: String) -> String? {
-        guard let id = PublisherID(text), !product.isEmpty else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if id.productID.isEmpty { return trimmed + "/" + product }
+        let product = product.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let id = PublisherID(text), !product.isEmpty, !product.contains("/") else { return nil }
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if id.productID.isEmpty {
+            while trimmed.hasSuffix("/") { trimmed.removeLast() }
+            return trimmed + "/" + product
+        }
         guard trimmed.hasSuffix("/" + id.productID) else { return nil }
         return String(trimmed.dropLast(id.productID.count)) + product
     }

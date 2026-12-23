@@ -67,6 +67,16 @@
         }
       }
     },
+    "%@ could not be saved" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'enregistrer %@"
+          }
+        }
+      }
+    },
     "%@ holds a value that has no place on %@'s axis." : {
       "localizations" : {
         "fr" : {
@@ -83,6 +93,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ est un fichier de votre stockage, pas un dossier"
+          }
+        }
+      }
+    },
+    "%@ is a folder: drop the files in it instead" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est un dossier : déposez plutôt les fichiers qu’il contient"
           }
         }
       }
@@ -792,6 +812,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ces spectres n'ont aucun intervalle de l'axe en commun : les précédents partagent %@, et %@ couvre %@."
+          }
+        }
+      }
+    },
+    "This version of Verbinal does not have the analysis that made this result, so it cannot be exported." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version de Verbinal ne propose pas l’analyse qui a produit ce résultat ; il ne peut donc pas être exporté."
           }
         }
       }

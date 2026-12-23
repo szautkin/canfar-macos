@@ -63,27 +63,46 @@ final class ResearchRecords {
     init(database: AppDatabase, legacy: DiskPersistence<[DownloadedObservation]>) {
         self.db = database
         self.legacy = legacy
-        self.deviceID = UserDefaults.standard.string(forKey: "verbinal.deviceID") ?? ""
+        self.deviceID = Self.installDeviceID()
         place = movedFlagSet() ? .database : .file
     }
 
-    /// Every record kept, newest first.
-    func all() -> [DownloadedObservation] {
-        place == .database ? fromDatabase() : (legacy.read() ?? [])
+    /// Stable per-install device id (for `lastWriterDeviceID`, used by future sync),
+    /// made by whichever store asks first.
+    static func installDeviceID() -> String {
+        let key = "verbinal.deviceID"
+        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
+        let new = UUID().uuidString
+        UserDefaults.standard.set(new, forKey: key)
+        return new
     }
 
-    /// `record` was kept or changed; `all` is every record now.
-    func saved(_ record: DownloadedObservation, all: [DownloadedObservation]) {
-        guard place == .database else { _ = legacy.write(all); return }
-        write { d in try Self.upsert(record, deviceID: self.deviceID, in: d) }
+    /// Every record kept, newest first; nil when they cannot be read — which
+    /// is not the same as there being none.
+    func all() -> [DownloadedObservation]? {
+        if place == .database { return fromDatabase() }
+        switch legacy.readResult() {
+        case .value(let records): return records
+        case .missing, .corrupt: return []
+        case .unsupported, .unreadable: return nil
+        }
+    }
+
+    /// `record` was kept or changed; `all` is every record now. False when
+    /// it could not be written.
+    @discardableResult
+    func saved(_ record: DownloadedObservation, all: [DownloadedObservation]) -> Bool {
+        guard place == .database else { return writeFile(all) }
+        return write { d in try Self.upsert(record, deviceID: self.deviceID, in: d) }
     }
 
     /// `records` were removed; `all` is every record now. Each stays as a
     /// mark of its removal, as the database's other records do.
-    func removed(_ records: [DownloadedObservation], all: [DownloadedObservation]) {
-        guard place == .database else { _ = legacy.write(all); return }
+    @discardableResult
+    func removed(_ records: [DownloadedObservation], all: [DownloadedObservation]) -> Bool {
+        guard place == .database else { return writeFile(all) }
         let now = Self.iso(Date())
-        write { d in
+        return write { d in
             for record in records {
                 try d.execute(sql: """
                     UPDATE observation SET removedAt = ?, updatedAt = ?, version = version + 1, lastWriterDeviceID = ?
@@ -101,6 +120,8 @@ final class ResearchRecords {
     /// field, or nothing moves.
     func moveIntoDatabase(now: Date = Date()) throws -> Moved {
         guard place == .file else { throw MoveError.alreadyThere(.database) }
+        // Moved into the session-only store, the file would be set aside and the records gone at quit.
+        if let reason = db.openFailure { throw MoveError.failed(reason) }
         let records: [DownloadedObservation]
         switch legacy.readResult() {
         case .value(let read): records = read
@@ -114,7 +135,9 @@ final class ResearchRecords {
 
         var backup: String?
         if let url = legacy.fileURL, FileManager.default.fileExists(atPath: url.path) {
-            let copy = url.deletingPathExtension().appendingPathExtension("backup-\(Self.stamp(now)).json")
+            // A second try within one second is a second backup, not a failure.
+            let copy = DownloadsFolder.unused(url.deletingPathExtension()
+                .appendingPathExtension("backup-\(SharedFormatters.fileNameStamp.string(from: now)).json"))
             do { try FileManager.default.copyItem(at: url, to: copy) } catch {
                 throw MoveError.failed(String(localized: "the backup could not be made: \(error.localizedDescription)"))
             }
@@ -151,7 +174,14 @@ final class ResearchRecords {
     /// database left aside.
     func moveBackToFile() throws -> Moved {
         guard place == .database else { throw MoveError.alreadyThere(.file) }
-        let records = fromDatabase()
+        // Every record read, or nothing moves: a short read would empty the file.
+        let records: [DownloadedObservation]
+        do {
+            records = try db.reader.read { d in try Self.everyRecord(in: d) }
+                .values.sorted { $0.downloadedAt > $1.downloadedAt }
+        } catch {
+            throw MoveError.failed(error.localizedDescription)
+        }
         guard legacy.write(records) else { throw MoveError.failed(String(localized: "the file could not be written")) }
         let back = Dictionary(uniqueKeysWithValues: (legacy.read() ?? []).map { ($0.id, $0) })
         let mismatched = records.filter { back[$0.id] != $0 }.count
@@ -176,7 +206,7 @@ final class ResearchRecords {
         }) ?? false
     }
 
-    private func fromDatabase() -> [DownloadedObservation] {
+    private func fromDatabase() -> [DownloadedObservation]? {
         do {
             let rows = try db.reader.read { d in
                 try Data.fetchAll(d, sql: "SELECT record FROM observation WHERE removedAt IS NULL ORDER BY downloadedAt DESC")
@@ -185,7 +215,7 @@ final class ResearchRecords {
             return rows.compactMap { try? decoder.decode(DownloadedObservation.self, from: $0) }
         } catch {
             Self.logger.error("Reading Research failed: \(error.localizedDescription, privacy: .public)")
-            return []
+            return nil
         }
     }
 
@@ -199,11 +229,19 @@ final class ResearchRecords {
         })
     }
 
-    private func write(_ change: (Database) throws -> Void) {
+    private func writeFile(_ all: [DownloadedObservation]) -> Bool {
+        if legacy.write(all) { return true }
+        Self.logger.error("Keeping Research's file failed")
+        return false
+    }
+
+    private func write(_ change: (Database) throws -> Void) -> Bool {
         do {
             try db.writer.write { d in try change(d) }
+            return true
         } catch {
             Self.logger.error("Keeping Research failed: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
@@ -223,13 +261,5 @@ final class ResearchRecords {
             """, arguments: [record.id.uuidString, record.recordKey, data, iso(record.downloadedAt), now, deviceID])
     }
 
-    private static let isoFormatter = ISO8601DateFormatter()
-    private static func iso(_ date: Date) -> String { isoFormatter.string(from: date) }
-
-    private static func stamp(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter.string(from: date)
-    }
+    private static func iso(_ date: Date) -> String { SharedFormatters.iso8601.string(from: date) }
 }

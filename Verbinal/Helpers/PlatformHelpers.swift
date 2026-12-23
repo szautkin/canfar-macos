@@ -6,6 +6,7 @@
 
 import SwiftUI
 import UserNotifications
+import os
 
 #if os(macOS)
 import AppKit
@@ -75,17 +76,18 @@ enum PlatformBadge {
         #if os(macOS)
         NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
         #else
-        UNUserNotificationCenter.current().setBadgeCount(count)
+        UNUserNotificationCenter.current().setBadgeCount(count) { error in
+            if let error {
+                Logger(subsystem: "com.codebg.Verbinal", category: "Badge")
+                    .error("Badge not set: \(error.localizedDescription, privacy: .public)")
+            }
+        }
         #endif
     }
 
     @MainActor
     static func clear() {
-        #if os(macOS)
-        NSApp.dockTile.badgeLabel = nil
-        #else
-        UNUserNotificationCenter.current().setBadgeCount(0)
-        #endif
+        set(0)
     }
 }
 

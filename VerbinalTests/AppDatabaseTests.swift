@@ -6,6 +6,8 @@
 
 import XCTest
 import GRDB
+import os.log
+import VerbinalKit
 @testable import Verbinal
 
 /// Phase 1-B: the GRDB schema + migrator + external-content FTS5 over notes.
@@ -73,5 +75,26 @@ final class AppDatabaseTests: XCTestCase {
                                            arguments: ["deleteme"])!
             XCTAssertEqual(ftsHits, 0, "synchronize trigger should drop the deleted note from the FTS index")
         }
+    }
+
+    /// The store that stands in for an unopened file says so, and takes no file's notes away.
+    @MainActor
+    func testTheSessionOnlyStoreLeavesTheNotesFileWhereItIs() throws {
+        let fileName = "notes-\(UUID().uuidString).json"
+        let legacy = DiskPersistence<[String: ObservationNote]>(subdirectory: "Verbinal", fileName: fileName,
+                                                               logger: Logger(subsystem: "test", category: "test"))
+        let url = try XCTUnwrap(legacy.fileURL)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertTrue(legacy.write([:]))
+        let database = try AppDatabase.sessionOnly(because: "disk full")
+        XCTAssertEqual(database.openFailure, "disk full")
+
+        _ = ObservationNoteStore(database: database, legacyNotesSource: legacy)
+        let records = ResearchRecords(database: database, legacy: DiskPersistence(
+            subdirectory: "Verbinal", fileName: "records-\(UUID().uuidString).json",
+            logger: Logger(subsystem: "test", category: "test")))
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertThrowsError(try records.moveIntoDatabase())
     }
 }

@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 // `UserNotifications` predates Sendable annotations; the compiler
 // can't prove `UNUserNotificationCenter` is safe to capture in the
 // callback closures here even though it is. `@preconcurrency`
@@ -29,114 +30,90 @@ enum NotificationService {
 
     private static let groupID = "com.codebg.Verbinal.headless"
     private static let sessionGroupID = "com.codebg.Verbinal.sessions"
+    private static let exportGroupID = "com.codebg.Verbinal.export"
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "Notifications")
 
     static func requestPermissionIfNeeded() {
+        guard delivers else { return }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             if settings.authorizationStatus == .notDetermined {
-                center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { _, error in
+                    if let error { logger.error("Notification permission: \(error.localizedDescription, privacy: .public)") }
+                }
             }
         }
     }
 
     static func sendJobCompleted(id: String, sessionName: String, image: String) {
         sent.notify(.jobCompleted(job: id))
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "Batch Job Completed")
-        content.body = String(localized: "\(sessionName) finished successfully")
-        content.subtitle = shortImageLabel(image)
-        content.sound = .default
-        content.threadIdentifier = groupID
-
-        send(id: "completed-\(sessionName)-\(Date().timeIntervalSince1970)", content: content)
+        post("completed-\(id)", title: String(localized: "Batch Job Completed"),
+             body: String(localized: "\(sessionName) finished successfully"),
+             subtitle: shortImageLabel(image), group: groupID)
     }
 
     static func sendJobFailed(id: String, sessionName: String, image: String) {
         sent.notify(.jobFailed(job: id))
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "Batch Job Failed")
-        content.body = String(localized: "\(sessionName) has failed")
-        content.subtitle = shortImageLabel(image)
-        content.sound = .default
-        content.threadIdentifier = groupID
-        content.interruptionLevel = .timeSensitive
-
-        send(id: "failed-\(sessionName)-\(Date().timeIntervalSince1970)", content: content)
+        post("failed-\(id)", title: String(localized: "Batch Job Failed"),
+             body: String(localized: "\(sessionName) has failed"),
+             subtitle: shortImageLabel(image), group: groupID, timeSensitive: true)
     }
 
     /// Many jobs ended at once — one notification for them all: "12 done ·
     /// 3 failed".
     static func sendJobsEnded(completed: Int, failed: Int, summary: String) {
         sent.notify(.jobsEnded(completed: completed, failed: failed))
-        let anyFailed = failed > 0
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "Batch Jobs Ended")
-        content.body = summary
-        content.sound = .default
-        content.threadIdentifier = groupID
-        if anyFailed { content.interruptionLevel = .timeSensitive }
-
-        send(id: "jobs-ended-\(Date().timeIntervalSince1970)", content: content)
+        post("jobs-ended", title: String(localized: "Batch Jobs Ended"), body: summary,
+             group: groupID, timeSensitive: failed > 0)
     }
 
     /// A pending session came up — the notification the person launching
     /// it is usually waiting for.
     static func sendSessionReady(id: String, sessionName: String, image: String) {
         sent.notify(.sessionReady(session: id))
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "Session Ready")
-        content.body = String(localized: "\(sessionName) is running")
-        content.subtitle = shortImageLabel(image)
-        content.sound = .default
-        content.threadIdentifier = sessionGroupID
-
-        send(id: "session-ready-\(sessionName)-\(Date().timeIntervalSince1970)", content: content)
+        post("session-ready-\(id)", title: String(localized: "Session Ready"),
+             body: String(localized: "\(sessionName) is running"),
+             subtitle: shortImageLabel(image), group: sessionGroupID)
     }
 
     static func sendSessionFailed(id: String, sessionName: String, image: String) {
         sent.notify(.sessionFailed(session: id))
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "Session Failed")
-        content.body = String(localized: "\(sessionName) failed to start")
-        content.subtitle = shortImageLabel(image)
-        content.sound = .default
-        content.threadIdentifier = sessionGroupID
-        content.interruptionLevel = .timeSensitive
-
-        send(id: "session-failed-\(sessionName)-\(Date().timeIntervalSince1970)", content: content)
+        post("session-failed-\(id)", title: String(localized: "Session Failed"),
+             body: String(localized: "\(sessionName) failed to start"),
+             subtitle: shortImageLabel(image), group: sessionGroupID, timeSensitive: true)
     }
 
     static func sendExportCompleted(bundleName: String, moduleSummary: String) {
         sent.notify(.exportCompleted(bundle: bundleName))
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "Export Complete")
-        content.body = moduleSummary
-        content.subtitle = bundleName
-        content.sound = .default
-        content.threadIdentifier = "com.codebg.Verbinal.export"
-
-        send(id: "export-\(Date().timeIntervalSince1970)", content: content)
+        post("export", title: String(localized: "Export Complete"), body: moduleSummary,
+             subtitle: bundleName, group: exportGroupID)
     }
 
     // MARK: - Private
 
     /// A test run never shows the person a notification: `sent` hears it all the same.
-    private static let delivers = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+    private static let delivers = !AppSupport.isTestHost
 
-    private static func send(id: String, content: UNNotificationContent) {
+    /// `name` and the time make the request's identifier: a later one never replaces it.
+    private static func post(_ name: String, title: String, body: String, subtitle: String = "",
+                             group: String, timeSensitive: Bool = false) {
         guard delivers else { return }
-        let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.subtitle = subtitle
+        content.sound = .default
+        content.threadIdentifier = group
+        if timeSensitive { content.interruptionLevel = .timeSensitive }
+
+        let request = UNNotificationRequest(identifier: "\(name)-\(Date().timeIntervalSince1970)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error { logger.error("Notification not posted: \(error.localizedDescription, privacy: .public)") }
+        }
     }
 
-    /// Extracts a short label from a container image URL (e.g. "astroml:latest" from "images.canfar.net/skaha/astroml:latest").
-    ///
-    /// Keeps empty subsequences so a trailing-slash input (".../skaha/") yields an empty
-    /// last segment, which falls back to the original string rather than silently
-    /// surfacing the parent path segment.
+    /// The image as a notification's subtitle names it.
     static func shortImageLabel(_ image: String) -> String {
-        let parts = image.split(separator: "/", omittingEmptySubsequences: false)
-        guard let last = parts.last, !last.isEmpty else { return image }
-        return String(last)
+        ImageParser.shortLabel(image)
     }
 }

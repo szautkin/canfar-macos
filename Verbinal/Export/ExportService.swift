@@ -24,11 +24,13 @@ import AppKit
 final class ExportService {
     /// Where a bundle written is told, for assistants (plan 96 tier 4).
     private let happenings: Observers<AppHappening>
+    private let changes: ChangeLog
 
-    init(happenings: Observers<AppHappening> = AppHappenings.shared) {
+    init(happenings: Observers<AppHappening> = AppHappenings.shared, changes: ChangeLog = .shared) {
         self.happenings = happenings
+        self.changes = changes
     }
-    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "ExportService")
+    private nonisolated static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "ExportService")
 
     /// An export: under way, written (its bundle), or why not (plan 38).
     private(set) var export: Phase<URL> = .idle
@@ -48,68 +50,28 @@ final class ExportService {
         let started = Date()
         let what = "\(modules.map(\.displayName).joined(separator: ", ")) to \(bundleURL.lastPathComponent)"
 
+        // True once this call has made the bundle: only then is it this call's to remove.
+        var made = false
         do {
-            try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: false)
+            made = true
 
             var manifestModules: [ExportManifest.Module] = []
             var copyFailures: [String] = []
 
             for module in modules {
                 let output = try await module.export(options: options)
-                let moduleDir = bundleURL.appendingPathComponent(module.moduleID, isDirectory: true)
-                try FileManager.default.createDirectory(at: moduleDir, withIntermediateDirectories: true)
-
-                var files: [String] = []
-
-                // Sort by filename for deterministic, reproducible output. A name with
-                // folders in it is written into them (`items/…`, plan 85 D6).
-                for (filename, data) in output.jsonFiles.sorted(by: { $0.key < $1.key }) {
-                    let fileURL = moduleDir.appendingPathComponent(filename)
-                    try Self.makeFolder(of: fileURL)
-                    try data.write(to: fileURL, options: .atomic)
-                    files.append(Self.listed(filename, in: module.moduleID))
-                }
-
-                for (filename, text) in output.markdownFiles.sorted(by: { $0.key < $1.key }) {
-                    let fileURL = moduleDir.appendingPathComponent(filename)
-                    try Self.makeFolder(of: fileURL)
-                    try text.write(to: fileURL, atomically: true, encoding: .utf8)
-                    files.append(Self.listed(filename, in: module.moduleID))
-                }
-
-                for (path, folder) in output.folders.sorted(by: { $0.key < $1.key }) {
-                    let destination = moduleDir.appendingPathComponent(path, isDirectory: true)
-                    try Self.makeFolder(of: destination)
-                    try FileManager.default.copyItem(at: folder, to: destination)
-                    files.append(Self.listed(path + "/", in: module.moduleID))
-                }
-
-                if options.includeFileCopies && !output.attachedFiles.isEmpty {
-                    let filesDir = moduleDir.appendingPathComponent("files", isDirectory: true)
-                    try FileManager.default.createDirectory(at: filesDir, withIntermediateDirectories: true)
-                    var copied = 0
-                    for src in output.attachedFiles {
-                        let dest = filesDir.appendingPathComponent(src.lastPathComponent)
-                        do {
-                            try FileManager.default.copyItem(at: src, to: dest)
-                            copied += 1
-                        } catch {
-                            copyFailures.append(src.lastPathComponent)
-                            Self.logger.error("export: failed to copy \(src.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                        }
-                    }
-                    // Only claim a files/ directory in the manifest if something
-                    // actually landed there.
-                    if copied > 0 {
-                        files.append("\(module.moduleID)/files/")
-                    }
-                }
+                // Off the main actor: copies of downloaded files and project folders take as long as they are large.
+                let written = try await Self.write(output, moduleID: module.moduleID,
+                                                   includeFileCopies: options.includeFileCopies, into: bundleURL)
+                copyFailures += written.copyFailures
 
                 manifestModules.append(
                     ExportManifest.Module(
                         id: module.moduleID,
                         displayName: module.displayName,
-                        files: Array(Set(files)).sorted(),
+                        files: written.files,
                         itemCounts: output.itemCounts,
                         note: output.note
                     )
@@ -124,8 +86,8 @@ final class ExportService {
                 let suffix = copyFailures.count > 5 ? ", …" : ""
                 let message = "Export incomplete: \(copyFailures.count) attached file\(copyFailures.count == 1 ? "" : "s") could not be copied (\(names)\(suffix)). Re-export, or disable file copies."
                 export.finish(attempt, with: .failure(Problem(.other, message)))
-                try? FileManager.default.removeItem(at: bundleURL)
-                ChangeLog.shared.failed("export_research_bundle", what, because: message, since: started)
+                await Self.discard(bundleURL)
+                changes.failed("export_research_bundle", what, because: message, since: started)
                 return nil
             }
 
@@ -144,10 +106,7 @@ final class ExportService {
                     readMeFirst: "README.md"
                 )
             )
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let manifestData = try encoder.encode(manifest)
+            let manifestData = try ExportEncoding.jsonEncoder().encode(manifest)
             try manifestData.write(
                 to: bundleURL.appendingPathComponent("manifest.json"),
                 options: .atomic
@@ -163,15 +122,15 @@ final class ExportService {
 
             export.finish(attempt, with: .success(bundleURL))
             Self.logger.log("Export completed: \(bundleURL.path, privacy: .public)")
-            ChangeLog.shared.done("export_research_bundle", what, since: started)
+            changes.done("export_research_bundle", what, since: started)
             happenings.notify(.exportFinished(bundle: bundleURL.lastPathComponent, modules: modules.count))
             return bundleURL
 
         } catch {
             export.finish(attempt, with: .failure(error))
             Self.logger.error("Export failed: \(error.localizedDescription, privacy: .public)")
-            ChangeLog.shared.failed("export_research_bundle", what, because: error.localizedDescription, since: started)
-            try? FileManager.default.removeItem(at: bundleURL)
+            changes.failed("export_research_bundle", what, because: error.localizedDescription, since: started)
+            if made { await Self.discard(bundleURL) }
             return nil
         }
     }
@@ -186,16 +145,26 @@ final class ExportService {
         vospace: VOSpaceBrowserService,
         username: String
     ) async throws -> String {
-        let zipURL = try Self.zipFolder(at: bundleURL)
-        defer { try? FileManager.default.removeItem(at: zipURL) }
+        let zipURL = try await Self.zipped(bundleURL)
+        defer { try? FileManager.default.removeItem(at: zipURL.deletingLastPathComponent()) }
         let remotePath = try await ResultUpload(vospace: vospace, username: username).upload(zipURL)
         Self.logger.log("Uploaded bundle to VOSpace: \(remotePath, privacy: .public)")
         return remotePath
     }
 
-    /// Zip a folder into a temporary file using NSFileCoordinator's built-in upload format.
+    private nonisolated static func zipped(_ url: URL) async throws -> URL {
+        try zipFolder(at: url)
+    }
+
+    /// Zip a folder into a temporary file, in a folder of its own, using NSFileCoordinator's built-in upload format.
     /// This avoids shelling out to /usr/bin/zip and works under the app sandbox.
-    static func zipFolder(at url: URL) throws -> URL {
+    nonisolated static func zipFolder(at url: URL) throws -> URL {
+        // Two uploads of bundles of one name must not share a file.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zip-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var zipped = false
+        defer { if !zipped { try? FileManager.default.removeItem(at: folder) } }
+
         let coordinator = NSFileCoordinator()
         var coordinatorError: NSError?
         var resultURL: URL?
@@ -206,9 +175,7 @@ final class ExportService {
             options: [.forUploading],
             error: &coordinatorError
         ) { tempZipURL in
-            let dest = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(url.lastPathComponent).zip")
-            try? FileManager.default.removeItem(at: dest)
+            let dest = folder.appendingPathComponent("\(url.lastPathComponent).zip")
             do {
                 try FileManager.default.copyItem(at: tempZipURL, to: dest)
                 resultURL = dest
@@ -226,28 +193,115 @@ final class ExportService {
                 userInfo: [NSLocalizedDescriptionKey: "Failed to create zip archive"]
             )
         }
+        zipped = true
         return resultURL
     }
     #endif
 
     // MARK: - Helpers
 
-    private static func makeFolder(of url: URL) throws {
+    /// One module's files, written into its folder of the bundle: what the manifest
+    /// lists, and the names of the attached files that could not be copied.
+    private nonisolated static func write(
+        _ output: ExportModuleOutput, moduleID: String, includeFileCopies: Bool, into bundleURL: URL
+    ) async throws -> (files: [String], copyFailures: [String]) {
+        let moduleDir = try inside(moduleID, of: bundleURL)
+        try FileManager.default.createDirectory(at: moduleDir, withIntermediateDirectories: true)
+
+        var files: [String] = []
+        var copyFailures: [String] = []
+
+        // Sort by filename for deterministic, reproducible output. A name with
+        // folders in it is written into them (`items/…`, plan 85 D6).
+        for (filename, data) in output.jsonFiles.sorted(by: { $0.key < $1.key }) {
+            let fileURL = try inside(filename, of: moduleDir)
+            try makeFolder(of: fileURL)
+            try data.write(to: fileURL, options: .atomic)
+            files.append(listed(filename, in: moduleID))
+        }
+
+        for (filename, text) in output.markdownFiles.sorted(by: { $0.key < $1.key }) {
+            let fileURL = try inside(filename, of: moduleDir)
+            try makeFolder(of: fileURL)
+            try text.write(to: fileURL, atomically: true, encoding: .utf8)
+            files.append(listed(filename, in: moduleID))
+        }
+
+        for (path, folder) in output.folders.sorted(by: { $0.key < $1.key }) {
+            let destination = try inside(path, of: moduleDir)
+            try makeFolder(of: destination)
+            try FileManager.default.copyItem(at: folder, to: destination)
+            files.append(listed(path + "/", in: moduleID))
+        }
+
+        if includeFileCopies && !output.attachedFiles.isEmpty {
+            let filesDir = moduleDir.appendingPathComponent("files", isDirectory: true)
+            try FileManager.default.createDirectory(at: filesDir, withIntermediateDirectories: true)
+            var copied = Set<String>()
+            for src in output.attachedFiles where !copied.contains(src.standardizedFileURL.path) {
+                // Two observations' files can share a name: the second is numbered.
+                let dest = DownloadsFolder.unused(filesDir.appendingPathComponent(src.lastPathComponent))
+                // A file outside Verbinal's folders opens only through its bookmark's scope.
+                let scoped = src.startAccessingSecurityScopedResource()
+                defer { if scoped { src.stopAccessingSecurityScopedResource() } }
+                do {
+                    try FileManager.default.copyItem(at: src, to: dest)
+                    copied.insert(src.standardizedFileURL.path)
+                } catch {
+                    copyFailures.append(src.lastPathComponent)
+                    logger.error("export: failed to copy \(src.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            // Only claim a files/ directory in the manifest if something
+            // actually landed there.
+            if !copied.isEmpty {
+                files.append("\(moduleID)/files/")
+            }
+        }
+
+        return (Array(Set(files)).sorted(), copyFailures)
+    }
+
+    private nonisolated static func discard(_ bundleURL: URL) async {
+        try? FileManager.default.removeItem(at: bundleURL)
+    }
+
+    /// `path` under `folder`. Names come from stored and synced items: one that
+    /// would leave the folder is refused.
+    private nonisolated static func inside(_ path: String, of folder: URL) throws -> URL {
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else {
+            throw CocoaError(.fileWriteInvalidFileName, userInfo: [NSFilePathErrorKey: path])
+        }
+        return folder.appendingPathComponent(path)
+    }
+
+    private nonisolated static func makeFolder(of url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     }
 
     /// `path` as the manifest lists it: a file, or the first folder it is in
     /// — a collection's items are its `items/`, not each of hundreds.
-    static func listed(_ path: String, in module: String) -> String {
+    nonisolated static func listed(_ path: String, in module: String) -> String {
         guard let slash = path.firstIndex(of: "/") else { return "\(module)/\(path)" }
         return "\(module)/\(path[...slash])"
     }
 
-    static func bundleName(at date: Date = Date()) -> String {
+    private static let bundleStamp: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd_HHmmss"
         f.locale = Locale(identifier: "en_US_POSIX")
-        return "Verbinal-Export-\(f.string(from: date))"
+        return f
+    }()
+
+    private static let readmeDate: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .long
+        f.timeStyle = .medium
+        return f
+    }()
+
+    static func bundleName(at date: Date = Date()) -> String {
+        "Verbinal-Export-\(bundleStamp.string(from: date))"
     }
 
     private static func appVersion() -> String {
@@ -257,10 +311,7 @@ final class ExportService {
     }
 
     private static func renderReadme(manifest: ExportManifest) -> String {
-        let dateF = DateFormatter()
-        dateF.dateStyle = .long
-        dateF.timeStyle = .medium
-        let dateStr = dateF.string(from: manifest.exportedAt)
+        let dateStr = readmeDate.string(from: manifest.exportedAt)
 
         var md = "# Verbinal Export — \(dateStr)\n\n"
         md += "This bundle was exported from Verbinal v\(manifest.appVersion) on `\(manifest.hostName)`.\n"
@@ -278,15 +329,14 @@ final class ExportService {
         md += "\n"
 
         md += "## For Claude / LLM ingestion\n\n"
+        var steps = ["Start with `manifest.json` to understand the bundle shape."]
         if let primary = manifest.claudeHints.primaryContext {
-            md += "1. Start with `manifest.json` to understand the bundle shape.\n"
-            md += "2. Read `\(primary)` for human-readable per-item content.\n"
-            if let schema = manifest.claudeHints.metadataSchema {
-                md += "3. Cross-reference with `\(schema)` for full metadata.\n\n"
-            } else {
-                md += "\n"
-            }
+            steps.append("Read `\(primary)` for human-readable per-item content.")
         }
+        if let schema = manifest.claudeHints.metadataSchema {
+            steps.append("Cross-reference with `\(schema)` for full metadata.")
+        }
+        md += steps.enumerated().map { "\($0.offset + 1). \($0.element)\n" }.joined() + "\n"
 
         md += "### Suggested prompts\n\n"
         md += "- *\"Summarize the data in this export, grouped by module.\"*\n"

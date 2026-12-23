@@ -29,14 +29,24 @@ final class DownloadFolderSetting {
     /// The chosen folder's name when it cannot be opened now — a drive not
     /// mounted, a folder moved — and downloads go to `~/Downloads` instead.
     private(set) var unavailable: String?
+    /// The folder just chosen that could not be kept: downloads go where they did.
+    private(set) var notKept: String?
 
     private let defaults: UserDefaults
+    /// Where the choice is told: `DownloadsFolder`, except in an instance kept apart from it.
+    private let publish: (URL?) -> Void
     /// The chosen folder whose access is held, to give back on a change.
-    private var opened: URL?
+    @ObservationIgnored private var opened: URL?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard,
+         publish: @escaping (URL?) -> Void = { url in DownloadsFolder.chosen.withLock { $0 = url } }) {
         self.defaults = defaults
+        self.publish = publish
         resolve()
+    }
+
+    deinit {
+        opened?.stopAccessingSecurityScopedResource()
     }
 
     /// The folder as the person reads it: `~/Downloads`, `~/Data/CFHT`.
@@ -47,25 +57,28 @@ final class DownloadFolderSetting {
         let home = NSHomeDirectory()
         #endif
         let path = folder.path
-        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        return path == home || path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
+    #if os(macOS)
     /// Downloads go to `url` from now on.
     func choose(_ url: URL) {
-        let isSystem = url.standardizedFileURL.resolvingSymlinksInPath() == DownloadsFolder.system.standardizedFileURL
-        if isSystem {
+        // By path: two URLs of one folder can differ by a trailing slash.
+        if url.standardizedFileURL.resolvingSymlinksInPath().path == DownloadsFolder.system.path {
             useDownloads()
             return
         }
-        #if os(macOS)
-        guard let bookmark = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else {
-            Self.logger.error("download folder not kept: no bookmark")
+        do {
+            let bookmark = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+            defaults.set(bookmark, forKey: Self.key)
+        } catch {
+            Self.logger.error("download folder not kept: \(error.localizedDescription, privacy: .public)")
+            notKept = url.lastPathComponent
             return
         }
-        defaults.set(bookmark, forKey: Self.key)
-        #endif
         resolve()
     }
+    #endif
 
     /// Back to `~/Downloads`.
     func useDownloads() {
@@ -98,18 +111,29 @@ final class DownloadFolderSetting {
         opened?.stopAccessingSecurityScopedResource()
         opened = nil
         unavailable = nil
+        notKept = nil
         var chosen: URL?
         #if os(macOS)
         if let data = defaults.data(forKey: Self.key) {
             var stale = false
-            if let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale),
-               url.startAccessingSecurityScopedResource() {
+            var resolved: URL?
+            do {
+                resolved = try URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale)
+            } catch {
+                Self.logger.error("download folder bookmark not resolved: \(error.localizedDescription, privacy: .public)")
+            }
+            if let url = resolved, url.startAccessingSecurityScopedResource() {
                 var isDir: ObjCBool = false
                 if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
                     opened = url
                     chosen = url
-                    if stale, let fresh = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
-                        defaults.set(fresh, forKey: Self.key)
+                    if stale {
+                        do {
+                            defaults.set(try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil),
+                                         forKey: Self.key)
+                        } catch {
+                            Self.logger.error("download folder bookmark not renewed: \(error.localizedDescription, privacy: .public)")
+                        }
                     }
                 } else {
                     url.stopAccessingSecurityScopedResource()
@@ -120,7 +144,7 @@ final class DownloadFolderSetting {
             }
         }
         #endif
-        DownloadsFolder.chosen.withLock { [chosen] in $0 = chosen }
+        publish(chosen)
         folder = chosen ?? DownloadsFolder.system
         isDownloads = chosen == nil
     }

@@ -38,17 +38,17 @@ struct HeadlessJob: Identifiable, Equatable {
     var cpuAllocated: String
     var gpuAllocated: String
 
-    private var statusLower: String { status.lowercased() }
+    private var statusLower: String { SessionLife.normalized(status) }
     var isPending: Bool { statusLower == "pending" }
     var isRunning: Bool { statusLower == "running" }
     var isFailed: Bool { statusLower == "failed" || statusLower == "error" }
     var isCompleted: Bool { statusLower == "completed" || statusLower == "succeeded" }
-    var isTerminal: Bool { isCompleted || isFailed }
+    /// Ended, as a session is (`SessionLife`): a terminated job too.
+    var isTerminal: Bool { SessionLife.hasEnded(status) }
 
     /// Short image label (e.g. "terminal:1.1.2" from full registry path).
     var imageLabel: String {
-        let parts = image.split(separator: "/")
-        return String(parts.last ?? Substring(image))
+        image.isEmpty ? "" : ImageParser.parse(RawImage(id: image, types: [])).label
     }
 
     init(from raw: SkahaHeadlessResponse) {

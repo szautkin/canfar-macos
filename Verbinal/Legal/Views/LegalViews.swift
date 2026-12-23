@@ -94,6 +94,7 @@ struct LegalAgreementGate: View {
                     Image(systemName: "checkmark.shield")
                         .font(.largeTitle)
                         .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
                     Text(doc.acceptHeadline)
                         .font(.title3.bold())
                     Text(doc.acceptSubhead)
@@ -111,26 +112,15 @@ struct LegalAgreementGate: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle(isOn: $agreed) {
-                        Text(doc.agreeToggle)
-                            .font(.callout)
-                    }
+                    agreeToggle(doc, font: .callout)
                     HStack {
                         Button(doc.quitButton) {
                             NSApplication.shared.terminate(nil)
                         }
                         .keyboardShortcut("q", modifiers: .command)
                         Spacer()
-                        Button(doc.agreeButton) {
-                            // Flip the acceptance flag inside the RM-aware
-                            // screen animation so the gate's `.transition(.appFade)`
-                            // (declared in ContentView) plays on EXIT only. The
-                            // appearance stays instant — it's the launch render.
-                            withAppAnimation(AppMotion.screen, reduceMotion: reduceMotion) {
-                                service.accept()
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
+                        Button(doc.agreeButton, action: accept)
+                            .buttonStyle(.borderedProminent)
                         .disabled(!agreed)
                         .keyboardShortcut(.defaultAction)
                     }
@@ -143,6 +133,27 @@ struct LegalAgreementGate: View {
         #else
         iOSGate(doc)
         #endif
+    }
+
+    private func agreeToggle(_ doc: LegalText.Document, font: Font) -> some View {
+        Toggle(isOn: $agreed) {
+            Text(doc.agreeToggle)
+                .font(font)
+                #if !os(macOS)
+                // Wrap fully, at AX sizes too. Not on the Mac, where it would
+                // make the window's least height the text's at its narrowest.
+                .fixedSize(horizontal: false, vertical: true)
+                #endif
+        }
+    }
+
+    /// Flips the acceptance inside the Reduce-Motion-aware screen animation, so the
+    /// gate's `.transition(.appFade)` (in ContentView) plays on EXIT only: the
+    /// appearance stays instant, being the launch render.
+    private func accept() {
+        withAppAnimation(AppMotion.screen, reduceMotion: reduceMotion) {
+            service.accept()
+        }
     }
 
     #if !os(macOS)
@@ -198,21 +209,10 @@ struct LegalAgreementGate: View {
     @ViewBuilder
     private func footerBar(_ doc: LegalText.Document) -> some View {
         VStack(spacing: 14) {
-            Toggle(isOn: $agreed) {
-                Text(doc.agreeToggle)
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)   // wrap fully at AX sizes
-            }
-            .toggleStyle(.switch)
+            agreeToggle(doc, font: .footnote)
+                .toggleStyle(.switch)
 
-            Button {
-                // Flip inside the RM-aware screen animation so the gate fades
-                // out on EXIT (the `.transition(.appFade)` lives in ContentView);
-                // appearance stays instant since it's the launch render.
-                withAppAnimation(AppMotion.screen, reduceMotion: reduceMotion) {
-                    service.accept()
-                }
-            } label: {
+            Button(action: accept) {
                 Text(doc.agreeButton)
                     .frame(maxWidth: .infinity)                     // full-width CTA
             }
@@ -247,12 +247,8 @@ struct LegalDocumentSheet: View {
                 Text(doc.title)
                     .font(.headline)
                 Spacer()
-                Button {
-                    PlatformClipboard.copy(doc.plainText)
-                } label: {
-                    Label(doc.copyButton, systemImage: "doc.on.doc")
-                }
-                .controlSize(.small)
+                copyButton(doc)
+                    .controlSize(.small)
                 Button(doc.doneButton) { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
@@ -268,11 +264,7 @@ struct LegalDocumentSheet: View {
                 .navigationBarTitleDisplayMode(.inline)   // long bilingual title → inline, no truncation
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            PlatformClipboard.copy(doc.plainText)
-                        } label: {
-                            Label(doc.copyButton, systemImage: "doc.on.doc")
-                        }
+                        copyButton(doc)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(doc.doneButton) { dismiss() }
@@ -282,5 +274,13 @@ struct LegalDocumentSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         #endif
+    }
+
+    private func copyButton(_ doc: LegalText.Document) -> some View {
+        Button {
+            PlatformClipboard.copy(doc.plainText)
+        } label: {
+            Label(doc.copyButton, systemImage: "doc.on.doc")
+        }
     }
 }

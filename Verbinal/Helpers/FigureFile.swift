@@ -21,8 +21,10 @@ enum FigureFile {
     static func png<V: View>(_ view: V, scale: CGFloat) -> Data? {
         let renderer = ImageRenderer(content: view)
         renderer.scale = scale
-        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+        guard let image = renderer.cgImage else { return nil }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        // The size in points: the file says 72 dots an inch × `scale`, so it is placed at the plate's size.
+        bitmap.size = NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         return bitmap.representation(using: .png, properties: [:])
     }
 
@@ -30,12 +32,12 @@ enum FigureFile {
     /// recorded as a change, whoever exports it (plan 23 C).
     @MainActor
     static func write<V: View>(_ view: V, as format: Format, scale: CGFloat, to url: URL,
-                               changes: ChangeLog = .shared) throws {
+                               changes: ChangeLog = .shared, destination: ResultDestination? = nil) throws {
         let what = "a figure to \(url.lastPathComponent)"
         do {
-            try render(view, as: format, scale: scale, to: url)
+            try data(view, as: format, scale: scale).write(to: url, options: .atomic)
             changes.done("export_figure", what)
-            ResultDestination.shared.kept(url, area: .figures)
+            (destination ?? .shared).kept(url, area: .figures)
         } catch {
             changes.failed("export_figure", what, because: error.localizedDescription)
             throw error
@@ -46,23 +48,18 @@ enum FigureFile {
     /// for a figure kept somewhere other than a file on this Mac.
     @MainActor
     static func data<V: View>(_ view: V, as format: Format, scale: CGFloat) throws -> Data {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("figure-\(UUID().uuidString).\(format.rawValue)")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try render(view, as: format, scale: scale, to: url)
-        return try Data(contentsOf: url)
-    }
-
-    @MainActor
-    private static func render<V: View>(_ view: V, as format: Format, scale: CGFloat, to url: URL) throws {
         switch format {
         case .png:
             guard let data = png(view, scale: scale) else { throw CocoaError(.fileWriteUnknown) }
-            try data.write(to: url, options: .atomic)
+            return data
         case .pdf:
+            let pdf = NSMutableData()
             var written = false
-            ImageRenderer(content: view).render { size, draw in
+            // `scale` sets the sharpness of whatever cannot be drawn as PDF shapes and text.
+            ImageRenderer(content: view).render(rasterizationScale: scale) { size, draw in
                 var box = CGRect(origin: .zero, size: size)
-                guard let consumer = CGDataConsumer(url: url as CFURL),
+                guard size.width > 0, size.height > 0,
+                      let consumer = CGDataConsumer(data: pdf),
                       let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return }
                 context.beginPDFPage(nil)
                 draw(context)
@@ -70,7 +67,8 @@ enum FigureFile {
                 context.closePDF()
                 written = true
             }
-            guard written else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path]) }
+            guard written else { throw CocoaError(.fileWriteUnknown) }
+            return pdf as Data
         }
     }
 

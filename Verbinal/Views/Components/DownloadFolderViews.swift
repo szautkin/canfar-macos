@@ -23,6 +23,10 @@ struct DownloadFolderLine: View {
                 Text("(\(missing) is not available)")
                     .foregroundStyle(.orange)
             }
+            if let refused = setting.notKept {
+                Text("\(refused) could not be kept as the download folder.")
+                    .foregroundStyle(.orange)
+            }
             Spacer()
             #if os(macOS)
             Button("Change…") { setting.chooseWithPanel() }
@@ -54,6 +58,11 @@ struct DownloadFolderSection: View {
             if let missing = setting.unavailable {
                 Label("\(missing) is not available: downloads go to Downloads until it is back.",
                       systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            if let refused = setting.notKept {
+                Label("\(refused) could not be kept as the download folder.", systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }

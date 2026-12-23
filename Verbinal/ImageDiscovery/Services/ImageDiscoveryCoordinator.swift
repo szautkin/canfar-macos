@@ -881,7 +881,7 @@ actor ImageDiscoveryCoordinator {
             image: inspectorImage,           // known-good headless host
             cmd: "bash",
             args: scriptPath,
-            env: [("TARGET_IMAGE", targetImageID)],
+            env: [.init(key: "TARGET_IMAGE", value: targetImageID)],
             cores: Self.inspectorProbeCores,
             ram: Self.inspectorProbeRamGB,
             gpus: 0,
@@ -918,7 +918,7 @@ actor ImageDiscoveryCoordinator {
             image: imageID,
             cmd: "bash",
             args: scriptPath,
-            env: [("IMAGE_ID", imageID)],
+            env: [.init(key: "IMAGE_ID", value: imageID)],
             cores: Self.inTargetProbeCores,
             ram: Self.inTargetProbeRamGB,
             gpus: 0,

@@ -11,23 +11,24 @@ import Observation
 @Observable
 @MainActor
 final class ToastManager {
-    var message: String?
-    var isError = false
+    private(set) var message: String?
+    private(set) var isError = false
     private var dismissTask: Task<Void, Never>?
 
     func show(_ msg: String, isError: Bool = false, duration: TimeInterval = 4) {
         dismissTask?.cancel()
         self.message = msg
         self.isError = isError
-        dismissTask = Task {
+        dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
-            self.message = nil
+            self?.message = nil
         }
     }
 
     func dismiss() {
         dismissTask?.cancel()
+        dismissTask = nil
         message = nil
     }
 }
@@ -38,29 +39,32 @@ struct ToastOverlay: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
-            if let message = toast.message {
-                HStack(spacing: 8) {
-                    Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(toast.isError ? .red : .green)
-                    Text(message)
-                        .font(.caption)
-                    Spacer()
-                    Button { toast.dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption2)
+            // Animated from outside the branch, so it slides in and out.
+            ZStack {
+                if let message = toast.message {
+                    HStack(spacing: 8) {
+                        Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(toast.isError ? .red : .green)
+                        Text(message)
+                            .font(.caption)
+                        Spacer()
+                        Button { toast.dismiss() } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption2)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss notification")
+                        .help("Dismiss")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss notification")
-                    .help("Dismiss")
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .appAnimation(AppMotion.toast, value: message)
             }
+            .appAnimation(AppMotion.toast, value: toast.message)
         }
     }
 }
@@ -68,19 +72,5 @@ struct ToastOverlay: ViewModifier {
 extension View {
     func toast(_ manager: ToastManager) -> some View {
         modifier(ToastOverlay(toast: manager))
-    }
-}
-
-// MARK: - Environment Key
-
-private struct FITSToastKey: EnvironmentKey {
-    static let defaultValue: ToastManager? = nil
-}
-
-extension EnvironmentValues {
-    /// Optional ToastManager for FITS viewer components. Injected at FITSViewerRootView.
-    var fitsToast: ToastManager? {
-        get { self[FITSToastKey.self] }
-        set { self[FITSToastKey.self] = newValue }
     }
 }

@@ -56,7 +56,9 @@ struct Problem: Error, Equatable, Sendable {
                 self.init(.signInRequired, String(localized: "Sign in to CADC to see this."), retry: false)
             case .httpError(404, _):
                 self.init(.notFound, String(localized: "Not found."), retry: false)
-            case .httpError(let code, _) where code == 401 || code == 403:
+            case .httpError(401, _):
+                self.init(.signInRequired, String(localized: "Sign in to CADC to see this."), retry: false)
+            case .httpError(403, _):
                 self.init(.refused, String(localized: "CADC refused it: you may not have access."), retry: false)
             default:
                 self.init(.other, network.localizedDescription)
@@ -75,16 +77,18 @@ struct Problem: Error, Equatable, Sendable {
             // Opening it again reads the same bytes (QA 76 V2).
             switch gzip {
             case .damaged(let name):
-                self.init(.refused, String(localized: "\(name) is gzip-compressed, but its data is damaged or cut short: download it again"),
+                self.init(.other, String(localized: "\(name) is gzip-compressed, but its data is damaged or cut short: download it again"),
                           retry: false)
             case .tooLarge(let name):
-                self.init(.refused, String(localized: "\(name) is more than 4 GB uncompressed, more than Verbinal opens"), retry: false)
+                self.init(.other, String(localized: "\(name) is more than 4 GB uncompressed, more than Verbinal opens"), retry: false)
             }
         // Opening it again reads the same bytes (QA 79 F-B5b): no Try Again.
         case FITSError.notFITS(let name?):
-            self.init(.refused, String(localized: "\(name) is not a FITS file: it does not begin with SIMPLE, as every FITS file does"), retry: false)
+            self.init(.other, String(localized: "\(name) is not a FITS file: it does not begin with SIMPLE, as every FITS file does"), retry: false)
         case FITSError.cutShort(let name?):
-            self.init(.refused, String(localized: "\(name) is cut short: it ends before its first FITS header does"), retry: false)
+            self.init(.other, String(localized: "\(name) is cut short: it ends before its first FITS header does"), retry: false)
+        case let fits as FITSError:
+            self.init(.other, fits.localizedDescription, retry: false)
         default:
             self.init(.other, error.localizedDescription)
         }
@@ -166,7 +170,9 @@ enum Phase<Value> {
         switch self {
         case .idle, .working(_, nil): .loading
         case .failed(_, nil): .error
-        case .ready(let value), .working(_, let value?), .failed(_, let value?): isEmpty(value) ? .empty : .content
+        case .ready(let value), .working(_, let value?): isEmpty(value) ? .empty : .content
+        // Nothing kept to show beside it: the problem, not "nothing here".
+        case .failed(_, let value?): isEmpty(value) ? .error : .content
         }
     }
 

@@ -70,6 +70,61 @@ final class ResultDestinationTests: XCTestCase {
         XCTAssertTrue(destination.waiting.isEmpty, "the one no longer on the Mac is let go")
     }
 
+    private func waitingOne(_ names: [String]) -> (ResultDestination, [URL]) {
+        let destination = ResultDestination(persistence: nil)
+        destination.keeping = true
+        let files = names.map(result)
+        for file in files { destination.kept(file, area: .figures) }
+        return (destination, files)
+    }
+
+    func testAResultWrittenAgainWhileItGoesGoesAgain() async {
+        let (destination, files) = waitingOne(["fig.png"])
+        let sent = Sent()
+        destination.send = { file, folder in
+            if sent.all.isEmpty { await destination.kept(file, area: .figures) }
+            return try sent.add(file, folder)
+        }
+        let first = await destination.sendWaiting()
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(destination.waiting.map(\.path), files.map(\.path), "the new bytes still wait")
+        let second = await destination.sendWaiting()
+        XCTAssertEqual(second, 1)
+        XCTAssertTrue(destination.waiting.isEmpty)
+    }
+
+    func testEndingTheChoiceWhileOneGoesStopsTheRest() async {
+        let (destination, _) = waitingOne(["a.png", "b.png"])
+        let sent = Sent()
+        destination.send = { file, folder in
+            await MainActor.run { destination.keeping = false }
+            return try sent.add(file, folder)
+        }
+        _ = await destination.sendWaiting()
+        XCTAssertEqual(sent.all.count, 1)
+        XCTAssertEqual(destination.waiting.count, 1)
+    }
+
+    func testTwoSendingsAtOnceSendEachFileOnce() async {
+        let (destination, _) = waitingOne(["a.png"])
+        let sent = Sent()
+        destination.send = { file, folder in
+            let second = await destination.sendWaiting()
+            XCTAssertEqual(second, 0, "one sending at a time")
+            return try sent.add(file, folder)
+        }
+        _ = await destination.sendWaiting()
+        XCTAssertEqual(sent.all.count, 1)
+    }
+
+    func testASendingThatWasStoppedIsNotStuck() async {
+        let (destination, _) = waitingOne(["a.png"])
+        destination.send = { _, _ in throw URLError(.cancelled) }
+        _ = await destination.sendWaiting()
+        XCTAssertNil(destination.stuck)
+        XCTAssertEqual(destination.waiting.count, 1, "it still waits")
+    }
+
     func testTheSyncSendsThemWhenTheManifestDeclaresResults() async throws {
         let remote = StorageSyncTests.FakeVOSpace()
         await remote.put(StorageManifest.path, Data(#"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { "results": { "folder": "Verbinal-Results", "format": 1, "since": "2026-10-09T12:00:00Z" } } }"#.utf8))

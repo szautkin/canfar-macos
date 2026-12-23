@@ -17,3 +17,9 @@ struct SessionLaunchParams {
     var registryUsername: String?
     var registrySecret: String?
 }
+
+/// Printing or dumping a launch never shows its registry credential.
+extension SessionLaunchParams: CustomStringConvertible, CustomReflectable {
+    var description: String { "SessionLaunchParams(type: \(type), name: \(name), image: \(image))" }
+    var customMirror: Mirror { Mirror(self, children: ["type": type, "name": name, "image": image]) }
+}

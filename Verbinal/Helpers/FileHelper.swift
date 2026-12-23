@@ -26,11 +26,27 @@ enum FileHelper {
         (Gzip.inner(name) as NSString).pathExtension.lowercased()
     }
 
-    /// Move a file from source to destination, replacing if exists.
+    /// Move a file from source to destination, replacing if exists. What is at the
+    /// destination is only let go once the new file is there to take its place.
     static func moveReplacing(from source: URL, to destination: URL) throws {
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
+        let files = FileManager.default
+        guard files.fileExists(atPath: destination.path) else {
+            try files.moveItem(at: source, to: destination)
+            return
         }
-        try FileManager.default.moveItem(at: source, to: destination)
+        guard FileIdentity.key(source) != FileIdentity.key(destination) else { return }
+        // Staged on the destination's volume, where the swap is one step.
+        let staging = try files.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                    appropriateFor: destination, create: true)
+        defer { try? files.removeItem(at: staging) }
+        let staged = staging.appendingPathComponent(destination.lastPathComponent)
+        try files.moveItem(at: source, to: staged)
+        do {
+            _ = try files.replaceItemAt(destination, withItemAt: staged)
+        } catch {
+            // Back where it was: the staging folder goes with this call.
+            try? files.moveItem(at: staged, to: source)
+            throw error
+        }
     }
 }

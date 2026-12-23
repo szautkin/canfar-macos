@@ -194,7 +194,7 @@ struct MCPSetupWizard: View {
                 MCPServerStatusRow(
                     isRunning: agents.isRunning,
                     socketPath: agents.socketPath,
-                    lastError: agents.serverProblem?.message
+                    problem: agents.serverProblem?.message
                 )
             }
         }

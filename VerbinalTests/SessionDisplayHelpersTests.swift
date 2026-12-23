@@ -177,4 +177,16 @@ final class SessionDisplayHelpersTests: XCTestCase {
     func testShortImageLabelNoSlashReturnsWhole() {
         XCTAssertEqual(SessionDisplay.shortImageLabel("bare-image"), "bare-image")
     }
+
+    // MARK: - Headless, and numbers that are none
+
+    func testHeadlessHasItsOwnSymbol() {
+        XCTAssertEqual(SessionDisplay.typeIcon("headless"), "gearshape.2")
+        XCTAssertNil(SessionDisplay.typeImageAsset("headless"))
+    }
+
+    func testCoresSayNothingForWhatIsNoNumber() {
+        XCTAssertEqual(SessionDisplay.cores("nan"), "—")
+        XCTAssertEqual(SessionDisplay.cores("inf"), "—")
+    }
 }

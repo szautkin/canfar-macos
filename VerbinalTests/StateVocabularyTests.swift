@@ -71,6 +71,21 @@ final class StateVocabularyTests: XCTestCase {
         XCTAssertEqual(Problem(Problem(.refused, "no")), Problem(.refused, "no"))
     }
 
+    func testAFailedRefreshOfAnEmptyListSaysSo() {
+        let phase = Phase<[Int]>.failed(Problem(.offline, "x"), last: [])
+        XCTAssertEqual(phase.dataState(isEmpty: \.isEmpty), .error)
+    }
+
+    func testAFileThatCannotBeReadOffersNoSecondTry() {
+        for error in [FITSError.notFITS(name: nil), .cutShort(name: nil), .noImageHDU, .invalidFile("x"),
+                      .unsupportedBitpix(7), .gzipCompressed(name: nil)] {
+            let problem = Problem(error)
+            XCTAssertFalse(problem.retry, "\(error)")
+            XCTAssertEqual(problem.kind, .other, "no padlock: nobody refused it")
+        }
+        XCTAssertEqual(Problem(NetworkError.httpError(401, "")).kind, .signInRequired)
+    }
+
     // MARK: - PhaseOwner
 
     final class Loader: PhaseOwner {
@@ -133,6 +148,17 @@ final class StateVocabularyTests: XCTestCase {
         XCTAssertEqual(opened, .open)
         let still = await door.until({ $0 == .locked }, timeout: .milliseconds(50))
         XCTAssertEqual(still, .open, "after the wait, the state as it is")
+    }
+
+    func testACancelledWaitEndsAtOnce() async {
+        let door = Machine<Door>(.closed)
+        let waiting = Task { await door.until({ $0 == .open }, timeout: .seconds(60)) }
+        await Task.yield()
+        let started = ContinuousClock.now
+        waiting.cancel()
+        let state = await waiting.value
+        XCTAssertEqual(state, .closed)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(10))
     }
 
     // MARK: - A viewer tab's document (P1b)

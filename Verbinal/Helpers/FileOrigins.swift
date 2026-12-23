@@ -16,8 +16,7 @@ import VerbinalKit
 @MainActor
 final class FileOrigins {
     /// A test host keeps its own, in memory.
-    static let shared = FileOrigins(persistence: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
-                                    ? productionPersistence : nil)
+    static let shared = FileOrigins(persistence: AppSupport.isTestHost ? nil : productionPersistence)
 
     /// Research's own answer for a file of one of its records; set by Research.
     var research: (URL) -> String? = { _ in nil }
@@ -61,6 +60,13 @@ final class FileOrigins {
     /// is not storage's.
     nonisolated static func storagePath(_ identity: String) -> String? {
         identity.hasPrefix("vos:") ? String(identity.dropFirst(4)) : nil
+    }
+
+    /// The Research record and file name a `caom:` identity names.
+    nonisolated static func researchRecord(_ identity: String) -> (recordKey: String, fileName: String)? {
+        guard identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") else { return nil }
+        let key = identity[..<slash].dropFirst("caom:".count)
+        return key.isEmpty ? nil : (String(key), String(identity[identity.index(after: slash)...]))
     }
 
     /// The identity of the file at `url`.

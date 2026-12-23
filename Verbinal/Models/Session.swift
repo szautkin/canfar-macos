@@ -17,9 +17,10 @@ struct SkahaSessionResponse: Codable {
     let type: String
     let status: String
     let name: String
-    let startTime: String
-    let expiryTime: String
-    let connectURL: String
+    // CANFAR leaves these out while a session is pending.
+    let startTime: String?
+    let expiryTime: String?
+    let connectURL: String?
     let requestedRAM: String?
     let requestedCPUCores: String?
     let requestedGPUCores: String?
@@ -50,7 +51,7 @@ struct Session: Identifiable, Equatable {
     var coresGiven: String { cpuAllocated.isEmpty && !isFixedResources ? "flexible" : cpuAllocated }
     var ramGiven: String { memoryAllocated.isEmpty && !isFixedResources ? "flexible" : memoryAllocated }
 
-    private var statusLower: String { status.lowercased() }
+    private var statusLower: String { SessionLife.normalized(status) }
     var isPending: Bool { statusLower == "pending" || statusLower == "terminating" }
     var isRunning: Bool { statusLower == "running" }
     var isFailed: Bool { statusLower == "failed" || statusLower == "error" }
@@ -65,9 +66,9 @@ struct Session: Identifiable, Equatable {
         self.sessionName = raw.name
         self.status = raw.status
         self.containerImage = raw.image
-        self.startedTime = raw.startTime
-        self.expiresTime = raw.expiryTime
-        self.connectUrl = raw.connectURL
+        self.startedTime = raw.startTime ?? ""
+        self.expiresTime = raw.expiryTime ?? ""
+        self.connectUrl = raw.connectURL ?? ""
         self.memoryAllocated = raw.requestedRAM ?? ""
         self.memoryUsage = raw.ramInUse ?? ""
         self.cpuAllocated = raw.requestedCPUCores ?? ""
@@ -86,18 +87,17 @@ enum SessionLife {
     /// Ended: failed, completed, succeeded or terminated. Pending, Running and
     /// Terminating are not: they hold, or are letting go of, work.
     static func hasEnded(_ status: String) -> Bool {
-        ["failed", "error", "completed", "succeeded", "terminated"].contains(status.trimmingCharacters(in: .whitespaces).lowercased())
+        ["failed", "error", "completed", "succeeded", "terminated"].contains(normalized(status))
+    }
+
+    /// A status as it is compared: CANFAR's word, however it is cased or padded.
+    static func normalized(_ status: String) -> String {
+        status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     /// Its expiry time, as CANFAR writes it (ISO 8601, with or without a fraction).
     static func expiry(_ text: String) -> Date? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
-        let plain = ISO8601DateFormatter()
-        if let date = plain.date(from: trimmed) { return date }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: trimmed)
+        SharedFormatters.isoDate(text.trimmingCharacters(in: .whitespaces))
     }
 
     static func isExpired(_ expiresTime: String, now: Date = Date()) -> Bool {
@@ -111,7 +111,7 @@ enum SessionLife {
         if isExpired(expiresTime, now: now) {
             return "Expired at \(expiresTime): CANFAR ends a session at its expiry, and lists it as \(status) until it is deleted. \(clears)."
         }
-        if ["failed", "error"].contains(status.lowercased()) {
+        if ["failed", "error"].contains(normalized(status)) {
             return "It failed: get_session_events says why. \(clears)."
         }
         return "It has ended. \(clears)."
@@ -126,7 +126,8 @@ enum SessionNameRule {
 
     /// Why CANFAR cannot take `name`, in English for an assistant; nil when it can.
     static func problem(_ name: String) -> String? {
-        name.count > maxLength
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "A session's name cannot be blank." }
+        return name.count > maxLength
             ? "A session's name is at most \(maxLength) characters; this one has \(name.count). CANFAR fails to start a session with a longer one."
             : nil
     }

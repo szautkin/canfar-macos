@@ -51,6 +51,11 @@ struct ObservationSource: Equatable, Sendable {
         return ObservationSource(origin: .mac(fileName: url.lastPathComponent), program: program)
     }
 
+    /// The program, when the headers name one: a blank header names none.
+    private var namedProgram: String? {
+        program.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    }
+
     /// One line, as a figure's plate says it: "CADC · HST · ofhjnq010 ·
     /// ivo://cadc.nrc.ca/HST?ofhjnq010/ofhjnq010_x1d · program 17204".
     var line: String {
@@ -63,10 +68,14 @@ struct ObservationSource: Equatable, Sendable {
         case .storage(let path):
             parts = [String(localized: "CANFAR storage"), path]
         case .mac(let name):
+            #if os(macOS)
             parts = [String(localized: "This Mac"), name]
+            #else
+            parts = [String(localized: "This device"), name]
+            #endif
         }
-        if let program { parts.append(String(localized: "program \(program)")) }
-        return parts.joined(separator: " · ")
+        if let program = namedProgram { parts.append(String(localized: "program \(program)")) }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// As a table's header says it (Spec Viewer's ECSV).
@@ -82,7 +91,7 @@ struct ObservationSource: Equatable, Sendable {
         case .mac:
             meta = []
         }
-        if let program { meta.append(("program", program)) }
-        return meta
+        if let program = namedProgram { meta.append(("program", program)) }
+        return meta.filter { !$0.1.isEmpty }
     }
 }

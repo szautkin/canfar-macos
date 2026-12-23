@@ -297,7 +297,7 @@ private struct AgentsSettingsTab: View {
         MCPServerStatusRow(
             isRunning: appState.agentsService.isRunning,
             socketPath: appState.agentsService.socketPath,
-            lastError: appState.agentsService.serverProblem?.message
+            problem: appState.agentsService.serverProblem?.message
         )
     }
 

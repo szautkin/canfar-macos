@@ -18,8 +18,8 @@ import os.log
 /// requests get cut.
 ///
 /// Lifecycle: a single instance lives on `AppState`. `start()` is called
-/// once at launch; `stop()` runs in `deinit`. The monitor itself is on a
-/// background dispatch queue per Apple's pattern.
+/// once at launch; `stop()` runs in `deinit`. Its updates are delivered on
+/// the main queue, so they are applied in the order the system sends them.
 @Observable
 @MainActor
 final class NetworkPathMonitor {
@@ -30,7 +30,7 @@ final class NetworkPathMonitor {
         case unsatisfied
     }
 
-    enum Interface: Sendable, Equatable {
+    enum Interface: String, Sendable, CaseIterable {
         case wifi
         case wired
         case cellular
@@ -51,7 +51,8 @@ final class NetworkPathMonitor {
 
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "NetworkPath")
     private let monitor: NWPathMonitor
-    private let queue = DispatchQueue(label: "com.codebg.Verbinal.NetworkPathMonitor")
+    /// The interfaces there now, by name: a VPN comes and goes under an unchanged Wi-Fi.
+    private var interfaceNames: [String] = []
     private var started = false
 
     init() {
@@ -68,13 +69,9 @@ final class NetworkPathMonitor {
         guard !started else { return }
         started = true
         monitor.pathUpdateHandler = { [weak self] path in
-            guard let self else { return }
-            // Hop to MainActor — the published state is read by SwiftUI views.
-            Task { @MainActor in
-                self.apply(path: path)
-            }
+            MainActor.assumeIsolated { self?.apply(path: path) }
         }
-        monitor.start(queue: queue)
+        monitor.start(queue: .main)
     }
 
     /// Stop observing. Subsequent `start()` calls are no-ops; create a new
@@ -88,7 +85,9 @@ final class NetworkPathMonitor {
         let newInterface = Self.classify(path: path)
 
         let connectivityChanged = newConnectivity != connectivity
-        let interfaceChanged = newInterface != interface
+        let newNames = path.availableInterfaces.map(\.name).sorted()
+        let interfaceChanged = newInterface != interface || newNames != interfaceNames
+        interfaceNames = newNames
 
         connectivity = newConnectivity
         interface = newInterface

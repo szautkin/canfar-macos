@@ -33,6 +33,7 @@ final class Machine<M: StateMachine> {
     private struct Waiter {
         let wanted: (M.State) -> Bool
         let resume: (M.State) -> Void
+        var timer: Task<Void, Never>?
     }
 
     private static var logger: Logger { Logger(subsystem: "com.codebg.Verbinal", category: "StateMachine") }
@@ -51,24 +52,34 @@ final class Machine<M: StateMachine> {
         }
         if next != state { state = next }
         for (id, waiter) in waiters where waiter.wanted(state) {
-            waiters[id] = nil
-            waiter.resume(state)
+            release(id)
         }
         return true
     }
 
     /// The state once it is one `wanted` says, or as it is after `timeout`
-    /// — what an assistant's tool waits on, instead of polling.
+    /// or when the caller is cancelled — what an assistant's tool waits on,
+    /// instead of polling.
     func until(_ wanted: @escaping (M.State) -> Bool, timeout: Duration) async -> M.State {
         if wanted(state) { return state }
         let id = UUID()
-        return await withCheckedContinuation { continuation in
-            waiters[id] = Waiter(wanted: wanted, resume: { continuation.resume(returning: $0) })
-            Task { [weak self] in
-                try? await Task.sleep(for: timeout)
-                guard let self, let waiter = self.waiters.removeValue(forKey: id) else { return }
-                waiter.resume(self.state)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                waiters[id] = Waiter(wanted: wanted, resume: { continuation.resume(returning: $0) })
+                waiters[id]?.timer = Task { [weak self] in
+                    try? await Task.sleep(for: timeout)
+                    self?.release(id)
+                }
             }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.release(id) }
         }
+    }
+
+    /// Ends one wait with the state as it is; nothing when it has ended.
+    private func release(_ id: UUID) {
+        guard let waiter = waiters.removeValue(forKey: id) else { return }
+        waiter.timer?.cancel()
+        waiter.resume(state)
     }
 }

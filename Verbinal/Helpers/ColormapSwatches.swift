@@ -11,14 +11,21 @@ import VerbinalKit
 /// the FITS and Cube control panels (swatch grids, colorbars, export
 /// legends) so their previews can't drift from the real render.
 func colormapPreviewStops(_ cm: FITSRenderParams.ColormapType) -> [Color] {
-    let lut = FITSRenderEngine.colormapRGBA(cm)
-    return stride(from: 0, to: 256, by: 16).map { i in
-        Color(.sRGB,
-              red: Double(lut[i * 4]) / 255,
-              green: Double(lut[i * 4 + 1]) / 255,
-              blue: Double(lut[i * 4 + 2]) / 255)
-    }
+    colormapStops[cm] ?? []
 }
+
+/// Sixteen even steps of each table, both its ends among them (0, 17, … 255).
+private let colormapStops: [FITSRenderParams.ColormapType: [Color]] = Dictionary(
+    uniqueKeysWithValues: FITSRenderParams.ColormapType.allCases.map { cm in
+        let lut = FITSRenderEngine.colormapRGBA(cm)
+        return (cm, (0..<16).map { step in
+            let i = step * 255 / 15
+            return Color(.sRGB,
+                         red: Double(lut[i * 4]) / 255,
+                         green: Double(lut[i * 4 + 1]) / 255,
+                         blue: Double(lut[i * 4 + 2]) / 255)
+        })
+    })
 
 /// The one colormap chooser for both viewers: a grid of gradient swatches
 /// (what a colormap looks like IS the choice — a text menu made users
@@ -32,23 +39,26 @@ struct ColormapSwatchGrid: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 4)], spacing: 4) {
             ForEach(FITSRenderParams.ColormapType.allCases) { cm in
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(LinearGradient(colors: colormapPreviewStops(cm),
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(height: 18)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 3)
-                            .strokeBorder(
-                                selection == cm ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary),
-                                lineWidth: selection == cm ? 2 : 1)
-                    )
-                    .help(cm.rawValue.capitalized)
-                    .accessibilityLabel(Text(verbatim: cm.rawValue.capitalized))
-                    .accessibilityAddTraits(selection == cm ? [.isButton, .isSelected] : .isButton)
-                    .onTapGesture {
-                        selection = cm
-                        onChange?()
-                    }
+                Button {
+                    guard selection != cm else { return }
+                    selection = cm
+                    onChange?()
+                } label: {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(LinearGradient(colors: colormapPreviewStops(cm),
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 18)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3)
+                                .strokeBorder(
+                                    selection == cm ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary),
+                                    lineWidth: selection == cm ? 2 : 1)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(cm.rawValue.capitalized)
+                .accessibilityLabel(Text(verbatim: cm.rawValue.capitalized))
+                .accessibilityAddTraits(selection == cm ? .isSelected : [])
             }
         }
     }

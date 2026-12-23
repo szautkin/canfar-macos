@@ -15,32 +15,38 @@ import Foundation
 /// during scrolls. This namespace hosts the canonical instances so call
 /// sites just reference `SharedFormatters.iso.date(from: …)` etc.
 ///
-/// All formatters here are `@unchecked Sendable` — Foundation's formatters
-/// are documented thread-safe for the read-only API surface we use; we never
-/// reach into them after construction.
+/// None is reached into after construction. `DateFormatter` is documented
+/// thread-safe; the others are not, so each is used through `OneAtATime`.
 enum SharedFormatters {
 
     // MARK: - Dates
 
-    // Apple's `ISO8601DateFormatter` and `ByteCountFormatter` are
-    // documented thread-safe after configuration; the strict-
-    // concurrency check can't infer that, so we mark the immutable
-    // statics `nonisolated(unsafe)`. Read-only after the
-    // once-initialiser runs.
+    /// A formatter Apple promises no thread safety for, shared across actors
+    /// by taking one call at a time.
+    final class OneAtATime<Wrapped: Formatter>: @unchecked Sendable {
+        private let lock = NSLock()
+        private let formatter: Wrapped
+
+        init(_ formatter: Wrapped) { self.formatter = formatter }
+
+        func use<T>(_ body: (Wrapped) -> T) -> T {
+            lock.withLock { body(formatter) }
+        }
+    }
 
     /// ISO-8601 with internet date-time + fractional seconds, e.g.
     /// `2024-03-15T10:30:45.123Z`. Use for parsing CADC/CAOM2 timestamps.
-    nonisolated(unsafe) static let iso8601Fractional: ISO8601DateFormatter = {
+    static let iso8601Fractional: OneAtATime<ISO8601DateFormatter> = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
+        return OneAtATime(f)
     }()
 
     /// ISO-8601 with internet date-time, no fractional seconds.
-    nonisolated(unsafe) static let iso8601: ISO8601DateFormatter = {
+    static let iso8601: OneAtATime<ISO8601DateFormatter> = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
-        return f
+        return OneAtATime(f)
     }()
 
     /// An ISO-8601 time with or without fractional seconds — as the
@@ -123,15 +129,24 @@ enum SharedFormatters {
 
     /// File-size byte-count formatter — used everywhere a cell shows a
     /// human-readable size (downloads, artifacts, VOSpace nodes).
-    nonisolated(unsafe) static let fileBytes: ByteCountFormatter = {
+    static let fileBytes: OneAtATime<ByteCountFormatter> = {
         let f = ByteCountFormatter()
         f.countStyle = .file
         f.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        return f
+        return OneAtATime(f)
     }()
 
     /// Convenience for `fileBytes.string(fromByteCount:)`.
     static func bytes(_ count: Int64) -> String {
         fileBytes.string(fromByteCount: count)
     }
+}
+
+extension SharedFormatters.OneAtATime where Wrapped == ISO8601DateFormatter {
+    func date(from text: String) -> Date? { use { $0.date(from: text) } }
+    func string(from date: Date) -> String { use { $0.string(from: date) } }
+}
+
+extension SharedFormatters.OneAtATime where Wrapped == ByteCountFormatter {
+    func string(fromByteCount count: Int64) -> String { use { $0.string(fromByteCount: count) } }
 }

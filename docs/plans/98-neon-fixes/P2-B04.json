@@ -1,0 +1,300 @@
+{
+ "batch": "P2-B04",
+ "findings": [
+  {
+   "id": "NR-P2-035",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Models/PlatformLoad.swift",
+   "title": "Non-finite `Double` strings (`inf`/`nan`) pass `GPUStats`/`CoreStats` decoding and `perSession` is unvalidated",
+   "status": "fixed",
+   "note": "Only finite numbers are read; maxGPU outside 1…total is dropped.",
+   "tests": [
+    "ModelWireEdgeTests.testStatsNumbersThatAreNoneAreNotRead"
+   ]
+  },
+  {
+   "id": "NR-P2-036",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Models/PlatformMemory.swift",
+   "title": "`PlatformMemory.gigabytes` strips `\"ib \"` characters, misparsing byte units like `\"512B\"` as gigabytes",
+   "status": "fixed",
+   "note": "Units are matched whole: b and k are converted, 8i and 8bb are unreadable.",
+   "tests": [
+    "ModelWireEdgeTests.testMemoryUnitsAreReadAsWritten"
+   ]
+  },
+  {
+   "id": "NR-P2-037",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Models/PublisherID.swift",
+   "title": "`PublisherID.init?` accepts missing collections (using host or `\"ivo:\"` as collection) and empty segments",
+   "status": "fixed",
+   "note": "The authority is never the collection; an empty observation between slashes is refused, ivo and caom. /mirror handling is unchanged and PublisherID not moved (NR-P1-356).",
+   "tests": [
+    "ModelWireEdgeTests.testAPublisherIDNeedsACollectionAndAnObservation"
+   ]
+  },
+  {
+   "id": "NR-P2-038",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Models/Session.swift",
+   "title": "Non-optional `startTime`/`expiryTime`/`connectURL` in `SkahaSessionResponse` silently drops pending sessions",
+   "status": "fixed",
+   "note": "startTime, expiryTime and connectURL are optional. The two wire types are left apart: merging them changes memberwise initializers used by tests, for no behaviour.",
+   "tests": [
+    "ModelWireEdgeTests.testAPendingSessionWithNoTimesOrAddressIsStillListed"
+   ]
+  },
+  {
+   "id": "NR-P2-039",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Models/SessionContext.swift",
+   "title": "`GPUOffer.init(counts:)` bypasses sorting/positivity invariants and can fatal-crash `GPUOffer.described`",
+   "status": "already-ok",
+   "note": "No caller builds GPUOffer(counts:) unsorted: production uses init(options:) (SessionContext.swift, ResourceSelectorView.swift) and .none; the tests pass sorted ranges."
+  },
+  {
+   "id": "NR-P2-040",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/AgentLiveActivity.swift",
+   "title": "Writable `AgentLiveActivity.isEnabled` setter bypasses `setEnabled(_:)` persistence and banner dismissal",
+   "status": "fixed",
+   "note": "isEnabled is private(set).",
+   "tests": [
+    "AgentLiveActivityTests"
+   ]
+  },
+  {
+   "id": "NR-P2-108",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentConnectionRoster.swift",
+   "title": "`AgentConnectionRoster.closeAll` uses a fire-and-forget `Task` that races shutdown and never stops `toolsWatch`",
+   "status": "already-ok",
+   "note": "At quit the reason is nil and process exit closes the sockets, which is what a relay waits on; with a reason the app keeps running. toolsWatch is armed once (AgentsService.toolInputs didSet) and must outlive a server restart; with no connections it does nothing."
+  },
+  {
+   "id": "NR-P2-109",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentConnectionRoster.swift",
+   "title": "`AgentConnectionRoster.close(serving:)` leaves closed connections in roster and `attach` silently drops evicted tokens",
+   "status": "fixed",
+   "note": "close(serving:) takes its connections off the roster before closing them. A bridge attached after closeAll is harmless: that closeAll closes its transport, so serve ends.",
+   "tests": [
+    "AgentConnectionRosterEventsTests"
+   ]
+  },
+  {
+   "id": "NR-P2-110",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentConnectionRoster.swift",
+   "title": "`AgentConnectionRoster` closes and notifies connections serially, allowing one stalled socket to block all others",
+   "status": "fixed",
+   "note": "Closing, session end and stream stop go to all bridges at once.",
+   "tests": [
+    "AgentConnectionRosterEventsTests"
+   ]
+  },
+  {
+   "id": "NR-P2-135",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Models/Session.swift",
+   "title": "`SessionLife.expiry` allocates up to two `ISO8601DateFormatter` instances per call and duplicates `SharedFormatters.isoDate`",
+   "status": "fixed",
+   "note": "expiry uses SharedFormatters.isoDate.",
+   "tests": [
+    "EndedSessionTests"
+   ]
+  },
+  {
+   "id": "NR-P2-154",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Services/AgentLiveActivity.swift",
+   "title": "Hardcoded `UserDefaults.standard` forces test bypass in `AgentLiveActivity`, leaving persistence untestable",
+   "status": "fixed",
+   "note": "UserDefaults is injected.",
+   "tests": [
+    "AgentLiveActivityTests.testTheChoiceIsKeptWhereItIsTold"
+   ]
+  },
+  {
+   "id": "NR-P2-183",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Models/PlatformLoad.swift",
+   "title": "`GPUStats.read` misreports known zero-capacity or overcommitted GPU blocks as unreadable schema fields",
+   "status": "fixed",
+   "note": "Known gpu fields with zero or over-committed values give no GPU data and name no unread fields.",
+   "tests": [
+    "ModelWireEdgeTests.testKnownGPUFieldsWithNoSenseAreNotCalledUnknown"
+   ]
+  },
+  {
+   "id": "NR-P2-184",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Models/PublisherID.swift",
+   "title": "`PublisherID.sibling(of:product:)` emits double-slash URIs on trailing-slash input",
+   "status": "fixed",
+   "note": "sibling trims the product, refuses one with a slash, and drops a trailing slash before appending.",
+   "tests": [
+    "ModelWireEdgeTests.testASiblingOfAnIDWithATrailingSlashHasOneSlash"
+   ]
+  },
+  {
+   "id": "NR-P2-185",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Models/Session.swift",
+   "title": "`SessionNameRule` only checks grapheme count `> 63`, missing UTF-8 length and Kubernetes label character validation",
+   "status": "partial",
+   "note": "A blank name is refused (assistant and form). No character or byte rule added: what CANFAR accepts or rewrites is in no fixture or test, and guessing could refuse names that launch.",
+   "tests": [
+    "ModelWireEdgeTests.testAPaddedStatusReadsOneWay"
+   ]
+  },
+  {
+   "id": "NR-P2-186",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Models/Session.swift",
+   "title": "`SessionLife.note` and `Session.statusLower` omit whitespace trimming used by `SessionLife.hasEnded`",
+   "status": "fixed",
+   "note": "SessionLife.normalized is used by hasEnded, note and Session's and HeadlessJob's status checks.",
+   "tests": [
+    "ModelWireEdgeTests.testAPaddedStatusReadsOneWay"
+   ]
+  },
+  {
+   "id": "NR-P2-187",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Services/AgentActivityStore.swift",
+   "title": "`AgentActivityStore` ignores `.unsupported` schema version on load, allowing subsequent writes to clobber newer data",
+   "status": "already-ok",
+   "note": "DiskPersistence.write refuses after a read found a newer schema (keepsFile, DiskPersistence.swift), so nothing is clobbered; the cap is a constant 200 and every write is trimmed to it."
+  },
+  {
+   "id": "NR-P2-262",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Models/HeadlessJob.swift",
+   "title": "Headless job status classification duplicates and diverges from `SessionLife`",
+   "status": "fixed",
+   "note": "HeadlessJob normalizes its status and isTerminal is SessionLife.hasEnded (terminated included); the monitor's own copy is gone. Terminating stays out of isPending on purpose: it would tell an assistant a job being removed is pending. The job history still records only succeeded or failed.",
+   "tests": [
+    "ModelWireEdgeTests.testAPaddedStatusReadsOneWay"
+   ]
+  },
+  {
+   "id": "NR-P2-263",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Models/PlatformLoad.swift",
+   "title": "Duplicated and inconsistent number-or-string JSON decoders in `PlatformLoad.swift`",
+   "status": "fixed",
+   "note": "One finiteNumber(forKey:) for CPU and GPU, trimming whitespace and newlines.",
+   "tests": [
+    "ModelWireEdgeTests.testStatsNumbersThatAreNoneAreNotRead"
+   ]
+  },
+  {
+   "id": "NR-P2-287",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Services/AgentActivityStore.swift",
+   "title": "`AgentActivityStore` performs synchronous pretty-printed atomic disk I/O on `@MainActor`",
+   "status": "by-design",
+   "note": "AgentActivityStore.append's comment records synchronous persistence; 200 small entries, and a background or debounced write would risk order and loss at quit."
+  },
+  {
+   "id": "NR-P2-308",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "Verbinal/Models/AppMode.swift",
+   "title": "Non-exhaustive default in `AppMode.requiresAuthentication` fails open for new modes",
+   "status": "fixed",
+   "note": "requiresAuthentication lists every open mode, no default.",
+   "tests": [
+    "AppNavigationTests"
+   ]
+  },
+  {
+   "id": "NR-P2-309",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "Verbinal/Models/SessionLaunchParams.swift",
+   "title": "Unredacted registry secrets and duplicated auth representation across `SessionLaunchParams` and `HeadlessLaunchParams`",
+   "status": "fixed",
+   "note": "Both launch structs print and mirror without the registry credential. Nothing logged them before. The two credential shapes are kept (no new type).",
+   "tests": [
+    "ModelWireEdgeTests.testARegistrySecretIsNeverPrinted"
+   ]
+  },
+  {
+   "id": "NR-P2-312",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Models/HeadlessLaunchParams.swift",
+   "title": "Tuple array `env` forces brittle manual 10-field `==` on `HeadlessLaunchParams`",
+   "status": "fixed",
+   "note": "env is [EnvVar], so Equatable is synthesized; three test files follow the type with the same assertions.",
+   "tests": [
+    "HeadlessServiceTests",
+    "ImageDiscoveryCoordinatorTests"
+   ]
+  },
+  {
+   "id": "NR-P2-319",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Models/ContainerImage.swift",
+   "title": "`ParsedImage` equality ignores `types` and mutable fields",
+   "status": "by-design",
+   "note": "Identity by id is what keeps a picker selection made from an id alone (types empty) matching the catalogue's entry; the reason is now written on ParsedImage."
+  },
+  {
+   "id": "NR-P2-320",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Services/AgentLiveActivity.swift",
+   "title": "`AgentLiveActivity.record` coalesces negative time deltas on backward clock jumps",
+   "status": "fixed",
+   "note": "A negative interval starts a new banner.",
+   "tests": [
+    "AgentLiveActivityTests.testAClockSteppedBackStartsANewBanner"
+   ]
+  },
+  {
+   "id": "NR-P2-332",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Models/HeadlessJob.swift",
+   "title": "`HeadlessJob.imageLabel` duplicates image-reference parsing from `ImageParser`",
+   "status": "fixed",
+   "note": "imageLabel is ImageParser's label (empty for no image).",
+   "tests": [
+    "ModelWireEdgeTests.testAPaddedStatusReadsOneWay"
+   ]
+  },
+  {
+   "id": "NR-P2-342",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Services/AgentLiveActivity.swift",
+   "title": "Unused `import VerbinalKit` in `AgentLiveActivity.swift`",
+   "status": "fixed",
+   "note": "The unused import is gone."
+  }
+ ]
+}

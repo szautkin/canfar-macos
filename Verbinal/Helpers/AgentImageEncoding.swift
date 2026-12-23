@@ -25,14 +25,20 @@ enum AgentImageEncoding {
 
     static func encode(_ image: CGImage, maxBytes: Int = defaultMaxBytes) -> Encoded? {
         var current = image
+        var tryPNG = true
         while true {
-            if let png = data(current, type: .png, quality: nil), png.count <= maxBytes {
-                return Encoded(data: png, mimeType: "image/png", width: current.width, height: current.height)
+            if tryPNG, let png = data(current, type: .png, quality: nil) {
+                if png.count <= maxBytes {
+                    return Encoded(data: png, mimeType: "image/png", width: current.width, height: current.height)
+                }
+                // So far over that no smaller copy would fit as PNG before one does as JPEG.
+                tryPNG = png.count <= maxBytes * 4
             }
             if let jpeg = data(current, type: .jpeg, quality: 0.85), jpeg.count <= maxBytes {
                 return Encoded(data: jpeg, mimeType: "image/jpeg", width: current.width, height: current.height)
             }
-            guard min(current.width, current.height) > 128, let smaller = scaled(current, by: 0.75) else { return nil }
+            // By the longer side: a wide, flat plot is shrunk too.
+            guard max(current.width, current.height) > 128, let smaller = scaled(current, by: 0.75) else { return nil }
             current = smaller
         }
     }

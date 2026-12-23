@@ -15,14 +15,16 @@ enum PlatformMemory {
     /// GiB — 8 asked comes back 8.59, 9 as 9.66 — so it is turned back
     /// into the figure asked for (handout 31: a card said 10 GB for 9).
     static func gigabytes(_ allocated: String) -> Double? {
-        let text = allocated.trimmingCharacters(in: .whitespaces).lowercased()
+        let text = allocated.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let digits = text.prefix { $0.isNumber || $0 == "." }
         guard let value = Double(digits) else { return nil }
-        switch text.dropFirst(digits.count).trimmingCharacters(in: CharacterSet(charactersIn: "ib ")) {
+        switch text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces) {
         case "": return value / 1.073_741_824
-        case "g": return value
-        case "m": return value / 1024
-        case "t": return value * 1024
+        case "b": return value / 1_073_741_824
+        case "k", "kb", "ki", "kib": return value / 1_048_576
+        case "m", "mb", "mi", "mib": return value / 1024
+        case "g", "gb", "gi", "gib": return value
+        case "t", "tb", "ti", "tib": return value * 1024
         default: return nil
         }
     }

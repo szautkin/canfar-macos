@@ -5,6 +5,12 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import SwiftUI
+import os
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 extension Image {
     /// The agent robot glyph — a custom SF Symbol drawn to match the
@@ -18,18 +24,24 @@ extension Image {
     /// parameters (LandingTile, FeatureRow, pillar) accept the custom
     /// `robot` glyph without changing their signatures.
     init(symbol name: String) {
+        if Self.isSystemSymbol(name) {
+            self.init(systemName: name)
+        } else {
+            self.init(name)
+        }
+    }
+
+    /// Which names are the system's: asked once each, not at every redraw.
+    private static let systemSymbols = OSAllocatedUnfairLock(initialState: [String: Bool]())
+
+    private static func isSystemSymbol(_ name: String) -> Bool {
+        if let known = systemSymbols.withLock({ $0[name] }) { return known }
         #if os(macOS)
-        if NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
-            self.init(systemName: name)
-        } else {
-            self.init(name)
-        }
+        let found = NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
         #else
-        if UIImage(systemName: name) != nil {
-            self.init(systemName: name)
-        } else {
-            self.init(name)
-        }
+        let found = UIImage(systemName: name) != nil
         #endif
+        systemSymbols.withLock { $0[name] = found }
+        return found
     }
 }

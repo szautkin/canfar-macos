@@ -11,6 +11,8 @@ struct RawImage: Codable {
     let types: [String]
 }
 
+/// One image is one id: `types` comes from whoever listed it, and a picker's
+/// choice made from an id alone must still match the catalogue's entry.
 struct ParsedImage: Identifiable, Hashable {
     let id: String
     var registry: String

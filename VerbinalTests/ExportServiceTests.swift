@@ -432,4 +432,63 @@ final class ExportServiceTests: XCTestCase {
             "the attached file should be copied into the bundle"
         )
     }
+
+    func testAttachedFilesOfOneNameAreAllCopied() async throws {
+        let first = makeTempDir().appendingPathComponent("cube.fits")
+        let second = makeTempDir().appendingPathComponent("cube.fits")
+        try Data("1".utf8).write(to: first)
+        try Data("2".utf8).write(to: second)
+        var out = ExportModuleOutput()
+        out.attachedFiles = [first, second, first]
+        var options = ExportOptions()
+        options.includeFileCopies = true
+
+        let service = ExportService()
+        let bundle = await service.exportAll(to: makeTempDir(), modules: [StubModule(output: out)], options: options)
+
+        let files = try XCTUnwrap(bundle, service.export.problem?.message ?? "").appendingPathComponent("stub/files")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.path).sorted(), ["cube-2.fits", "cube.fits"])
+        XCTAssertEqual(try Data(contentsOf: files.appendingPathComponent("cube-2.fits")), Data("2".utf8))
+    }
+
+    func testAFileNameThatWouldLeaveItsFolderFailsTheExport() async throws {
+        var out = ExportModuleOutput()
+        out.jsonFiles = ["items/../../../escaped.json": Data("{}".utf8)]
+        let destination = makeTempDir()
+
+        let service = ExportService()
+        let bundle = await service.exportAll(to: destination, modules: [StubModule(output: out)])
+
+        XCTAssertNil(bundle)
+        XCTAssertNotNil(service.export.problem)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
+    }
+
+    /// A note outlives its observation, cutouts share one, every kept file
+    /// is copied, and no bookmark leaves this Mac.
+    func testResearchExportKeepsEveryNoteAndFile() async throws {
+        let obsStore = makeObservationStore()
+        let noteStore = makeNoteStore()
+        let extra = makeTempDir().appendingPathComponent("extra.fits")
+        try Data("x".utf8).write(to: extra)
+        var record = sampleObservation()
+        record.files = [KeptFile(name: "extra.fits", localPath: extra.path, bookmarkData: Data("b".utf8), downloadedAt: Date())]
+        obsStore.save(record)
+        var cutout = sampleObservation()
+        cutout.id = UUID()
+        cutout.cutout = CutoutSpec(artifactID: "cadc:CFHT/2468000p.fits", cutBy: .soda)
+        obsStore.save(cutout)
+        noteStore.save(ObservationNote(publisherID: record.publisherID, text: "shared"))
+        noteStore.save(ObservationNote(publisherID: "ivo://cadc.nrc.ca/CFHT?gone", text: "orphaned"))
+
+        let exporter = ResearchExporter(observationStore: obsStore, noteStore: noteStore)
+        let output = try await exporter.export(options: ExportOptions(includeFileCopies: true))
+
+        let markdown = output.markdownFiles["notes.md"] ?? ""
+        XCTAssertEqual(markdown.components(separatedBy: "shared").count, 2, "once")
+        XCTAssertTrue(markdown.contains("orphaned"))
+        XCTAssertEqual(output.attachedFiles.map(\.lastPathComponent), ["extra.fits"])
+        let json = String(decoding: try XCTUnwrap(output.jsonFiles["observations.json"]), as: UTF8.self)
+        XCTAssertFalse(json.contains("bookmarkData"))
+    }
 }

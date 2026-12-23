@@ -65,4 +65,27 @@ final class DownloadsFolderTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("results.csv"), encoding: .utf8), "theirs")
         XCTAssertEqual(try String(contentsOf: landed, encoding: .utf8), "new")
     }
+
+    /// A number goes before both extensions of a compressed file.
+    func testACompressedFileKeepsItsExtensions() {
+        XCTAssertEqual(DownloadsFolder.unusedName("m31.fits.gz") { $0 == "m31.fits.gz" }, "m31-2.fits.gz")
+        XCTAssertEqual(DownloadsFolder.unusedName("cube.fits.fz") { $0 == "cube.fits.fz" }, "cube-2.fits.fz")
+        XCTAssertEqual(DownloadsFolder.unusedName("run.v2.gz") { $0 == "run.v2.gz" }, "run.v2-2.gz")
+    }
+
+    /// A "/" in a name (a target's) is part of the file's name, never a folder.
+    func testASlashInANameStaysInTheFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let incoming = folder.appendingPathComponent("incoming")
+        try Data("x".utf8).write(to: incoming)
+
+        let landed = try DownloadsFolder.move(incoming, named: "../C/2023 A3.csv", into: folder)
+
+        XCTAssertEqual(landed.lastPathComponent, ".._C_2023 A3.csv")
+        XCTAssertEqual(landed.deletingLastPathComponent().resolvingSymlinksInPath(), folder.resolvingSymlinksInPath())
+        XCTAssertEqual(DownloadsFolder.timestampedURL(stem: "C/2023", ext: "pdf").deletingLastPathComponent(),
+                       DownloadsFolder.url)
+    }
 }

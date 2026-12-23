@@ -46,7 +46,7 @@ final class ObservationNoteStore {
          changes: ChangeLog = .shared) {
         self.db = database
         self.changes = changes
-        self.deviceID = Self.installDeviceID()
+        self.deviceID = ResearchRecords.installDeviceID()
         if let legacyNotesSource {
             migrateLegacyJSONIfNeeded(from: legacyNotesSource)
         }
@@ -68,8 +68,8 @@ final class ObservationNoteStore {
                 return (n.publisherID, n)
             })
         } catch {
+            // What was read stays: not read now is not deleted.
             Self.logger.error("Reload failed: \(error.localizedDescription, privacy: .public)")
-            notes = [:]
         }
     }
 
@@ -94,13 +94,16 @@ final class ObservationNoteStore {
     // MARK: - Write
 
     /// Save a note. Empty notes are removed entirely (no blank rows).
-    func save(_ note: ObservationNote) {
-        if note.isEmpty {
+    /// - Parameter date: when it was changed, for one that changed elsewhere; else now.
+    func save(_ note: ObservationNote, changedAt date: Date? = nil) {
+        var updated = note
+        // The column holds tags joined at commas, so they are kept split at them.
+        updated.tags = ObservationNote.cleaned(note.tags)
+        if updated.isEmpty {
             remove(publisherID: note.publisherID)
             return
         }
-        var updated = note
-        updated.modifiedAt = Date()
+        updated.modifiedAt = date ?? Date()
         do {
             try db.writer.write { [deviceID] d in try Self.upsert(updated, deviceID: deviceID, in: d) }
             notes[updated.publisherID] = updated
@@ -116,24 +119,28 @@ final class ObservationNoteStore {
     func move(from old: String, to new: String) {
         guard var note = notes[old], notes[new] == nil, old != new else { return }
         note.publisherID = new
-        save(note)
-        remove(publisherID: old)
+        do {
+            // Together or not at all: the old one is emptied only once the new one is kept.
+            try db.writer.write { [deviceID] d in
+                try Self.upsert(note, deviceID: deviceID, in: d)
+                try Self.bury(old, deviceID: deviceID, in: d)
+            }
+            notes[new] = note
+            notes[old] = nil
+            changes.done("update_observation_note", "the note on \(new)")
+            changes.done("delete_observation_note", "the note on \(old)")
+        } catch {
+            Self.logger.error("Move failed: \(error.localizedDescription, privacy: .public)")
+            changes.failed("update_observation_note", "the note on \(new)", because: error.localizedDescription)
+        }
     }
 
     /// Soft-delete the note (tombstone) so the deletion can sync later; drops it
     /// from the live mirror and the FTS index.
     func remove(publisherID: String) {
         guard notes[publisherID] != nil else { return }
-        let now = Self.iso(Date())
         do {
-            try db.writer.write { [deviceID] d in
-                try d.execute(sql: """
-                    UPDATE note
-                    SET deletedAt = ?, updatedAt = ?, version = version + 1, lastWriterDeviceID = ?,
-                        text = '', tags = ''
-                    WHERE publisherID = ? AND deletedAt IS NULL
-                    """, arguments: [now, now, deviceID, publisherID])
-            }
+            try db.writer.write { [deviceID] d in try Self.bury(publisherID, deviceID: deviceID, in: d) }
             notes[publisherID] = nil
             changes.done("delete_observation_note", "the note on \(publisherID)")
         } catch {
@@ -154,6 +161,17 @@ final class ObservationNoteStore {
             modifiedAt: parseISO(row["modifiedAt"]) ?? Date(),
             agentAttribution: decodeAttribution(row["agentAttribution"])
         )
+    }
+
+    /// Leaves the note's tombstone.
+    private static func bury(_ publisherID: String, deviceID: String, in db: Database) throws {
+        let now = iso(Date())
+        try db.execute(sql: """
+            UPDATE note
+            SET deletedAt = ?, updatedAt = ?, version = version + 1, lastWriterDeviceID = ?,
+                text = '', tags = ''
+            WHERE publisherID = ? AND deletedAt IS NULL
+            """, arguments: [now, now, deviceID, publisherID])
     }
 
     private static func upsert(_ n: ObservationNote, deviceID: String, in db: Database) throws {
@@ -182,23 +200,24 @@ final class ObservationNoteStore {
 
     // MARK: - Helpers
 
-    private static let isoFormatter = ISO8601DateFormatter()   // [.withInternetDateTime], no fractional
-
-    private static func iso(_ date: Date) -> String { isoFormatter.string(from: date) }
-    private static func parseISO(_ s: String?) -> Date? { s.flatMap { isoFormatter.date(from: $0) } }
+    private static func iso(_ date: Date) -> String { SharedFormatters.iso8601.string(from: date) }
+    private static func parseISO(_ s: String?) -> Date? { s.flatMap { SharedFormatters.iso8601.date(from: $0) } }
 
     private static func joinTags(_ tags: [String]) -> String { tags.joined(separator: ", ") }
     private static func parseTags(_ s: String?) -> [String] {
         (s ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    private static let encoder = JSONEncoder()
+    private static let decoder = JSONDecoder()
+
     private static func encodeAttribution(_ a: AgentAttribution?) -> String? {
-        guard let a, let data = try? JSONEncoder().encode(a) else { return nil }
+        guard let a, let data = try? encoder.encode(a) else { return nil }
         return String(data: data, encoding: .utf8)
     }
     private static func decodeAttribution(_ s: String?) -> AgentAttribution? {
         guard let s, let data = s.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(AgentAttribution.self, from: data)
+        return try? decoder.decode(AgentAttribution.self, from: data)
     }
 
     /// Turn free user text into a safe FTS5 prefix query: each whitespace-split
@@ -212,15 +231,6 @@ final class ObservationNoteStore {
                 return "\"\(escaped)\"*"
             }
             .joined(separator: " ")
-    }
-
-    /// Stable per-install device id (for `lastWriterDeviceID`, used by future sync).
-    private static func installDeviceID() -> String {
-        let key = "verbinal.deviceID"
-        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
-        let new = UUID().uuidString
-        UserDefaults.standard.set(new, forKey: key)
-        return new
     }
 
     // MARK: - One-shot JSON → DB migration (Phase 1-D)
@@ -261,7 +271,7 @@ final class ObservationNoteStore {
                 let imported = legacyNotes.values.filter { !$0.isEmpty }.count
                 Self.logger.info("Migrated \(imported) notes JSON→DB")
                 // Move the JSON aside as a backup (never delete this iteration).
-                if let url = legacy.fileURL, FileManager.default.fileExists(atPath: url.path) {
+                if db.openFailure == nil, let url = legacy.fileURL, FileManager.default.fileExists(atPath: url.path) {
                     let backup = url.appendingPathExtension("migrated")
                     try? FileManager.default.removeItem(at: backup)
                     try? FileManager.default.moveItem(at: url, to: backup)

@@ -68,7 +68,7 @@ final class HeadlessServiceTests: XCTestCase {
             image: "images.canfar.net/skaha/terminal:1.1.2",
             cmd: "echo hello",
             args: "--verbose",
-            env: [("FOO", "bar")],
+            env: [.init(key: "FOO", value: "bar")],
             cores: 2,
             ram: 8,
             gpus: 0,

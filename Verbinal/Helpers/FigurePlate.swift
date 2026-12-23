@@ -15,12 +15,15 @@ import SwiftUI
 /// The face a figure's words are set in. Serif is STIX Two, the journals'
 /// face, where the Mac has it: the system serif has no superscript minus,
 /// and "erg s⁻¹" printed with gaps (2026-11-04).
-enum FigureFace: String {
+enum FigureFace: String, CaseIterable, Identifiable {
     case sans, mono, serif
+
+    var id: String { rawValue }
+    var design: Font.Design { self == .mono ? .monospaced : (self == .serif ? .serif : .default) }
 
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         switch self {
-        case .serif where Self.hasSTIX(size):
+        case .serif where Self.hasSTIX:
             return .custom("STIX Two Text", fixedSize: size).weight(weight)
         case .serif: return .system(size: size, weight: weight, design: .serif)
         case .mono: return .system(size: size, weight: weight, design: .monospaced)
@@ -28,13 +31,14 @@ enum FigureFace: String {
         }
     }
 
-    private static func hasSTIX(_ size: CGFloat) -> Bool {
+    /// Whether the face is installed does not depend on the size: asked once.
+    private static let hasSTIX: Bool = {
         #if os(macOS)
-        NSFont(name: "STIX Two Text", size: size) != nil
+        NSFont(name: "STIX Two Text", size: 12) != nil
         #else
-        UIFont(name: "STIX Two Text", size: size) != nil
+        UIFont(name: "STIX Two Text", size: 12) != nil
         #endif
-    }
+    }()
 }
 
 /// How a plate's words are drawn: the ink of a viewer's export style.

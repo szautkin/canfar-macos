@@ -25,7 +25,6 @@ struct ExportDialogView: View {
         var count: (@MainActor () async -> String)?
     }
 
-    let availableModules: [ModuleSelection]
     let exportService: ExportService
     let onVOSpaceUpload: ((URL) async throws -> String)?
     let canUploadToVOSpace: Bool
@@ -53,7 +52,6 @@ struct ExportDialogView: View {
         canUploadToVOSpace: Bool = false,
         onComplete: ((URL) -> Void)? = nil
     ) {
-        self.availableModules = availableModules
         self.exportService = exportService
         self.onVOSpaceUpload = onVOSpaceUpload
         self.canUploadToVOSpace = canUploadToVOSpace
@@ -134,7 +132,7 @@ struct ExportDialogView: View {
                         }
                     }
                     .toggleStyle(.checkbox)
-                    .disabled(isExporting)
+                    .disabled(isExporting || completedBundleURL != nil)
                 }
             }
         } label: {
@@ -156,7 +154,7 @@ struct ExportDialogView: View {
                     }
                 }
                 .toggleStyle(.checkbox)
-                .disabled(isExporting)
+                .disabled(isExporting || completedBundleURL != nil)
             }
         } label: {
             Text("Options")
@@ -296,14 +294,7 @@ struct ExportDialogView: View {
         panel.message = String(localized: "A timestamped folder will be created inside the selected directory.")
         panel.prompt = String(localized: "Export Here")
 
-        let fm = FileManager.default
-        if let iCloud = fm.url(forUbiquityContainerIdentifier: nil)?
-            .appendingPathComponent("Documents/Verbinal"),
-           fm.fileExists(atPath: iCloud.path) {
-            panel.directoryURL = iCloud
-        } else {
-            panel.directoryURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first
-        }
+        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
 
         return await UIPresentations.shared.runModal(panel, "Choose Export Destination") == .OK ? panel.url : nil
     }

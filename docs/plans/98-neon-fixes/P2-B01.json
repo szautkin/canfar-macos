@@ -1,0 +1,326 @@
+{
+ "batch": "P2-B01",
+ "findings": [
+  {
+   "id": "NR-P2-011",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Export/ExportService.swift",
+   "title": "Synchronous heavy disk I/O, FITS file copies, and ZIP compression on @MainActor",
+   "status": "fixed",
+   "note": "Writing, copying, cleanup and zipping run in nonisolated async helpers; only the modules' export() and state stay on the main actor."
+  },
+  {
+   "id": "NR-P2-017",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Database/AppDatabase.swift",
+   "title": "Silent in-memory database fallback with no degraded-mode surface and force-try",
+   "status": "fixed",
+   "note": "Fallback was silent. AppDatabase.openFailure says why; Research shows a banner; the notes import no longer sets the legacy JSON aside, and Research's move refuses, on the session-only store (both would have lost data).",
+   "tests": [
+    "AppDatabaseTests.testTheSessionOnlyStoreLeavesTheNotesFileWhereItIs"
+   ]
+  },
+  {
+   "id": "NR-P2-018",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Export/ExportService.swift",
+   "title": "Attached file basename collisions abort and delete the entire export bundle",
+   "status": "fixed",
+   "note": "Attached files of one name are numbered; the same source listed twice is copied once.",
+   "tests": [
+    "ExportServiceTests.testAttachedFilesOfOneNameAreAllCopied"
+   ]
+  },
+  {
+   "id": "NR-P2-019",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/AgentImageEncoding.swift",
+   "title": "Narrow-image failure, unguarded maxSide, sRGB force-unwrap, and alpha-to-black JPEG fallback",
+   "status": "partial",
+   "note": "Downscaling is gated on the longer side. Left as is: maxSide is clamped to 256…2048 by ViewerImageArgs.side, the sRGB space is never nil, and transparency was not changed: the spectrum picture forces an opaque page, the FITS and cube canvases draw a background (not re-checked pixel by pixel)."
+  },
+  {
+   "id": "NR-P2-020",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ColormapSwatches.swift",
+   "title": "Off-by-one stride in colormapPreviewStops omits LUT peak index 255",
+   "status": "fixed",
+   "note": "Stops are 16 even steps including index 255. The exported colour bar now ends at the table's true top.",
+   "tests": [
+    "FigureFileTests.testTheColourBarReachesTheTopOfTheTable"
+   ]
+  },
+  {
+   "id": "NR-P2-021",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/DownloadFolderSetting.swift",
+   "title": "Silent bookmark error swallowing, trailing-slash URL comparison bug, and home-path display edge case",
+   "status": "fixed",
+   "note": "Compared by path; bookmark errors logged; a folder that cannot be kept is said in Settings and under the download line; home itself reads '~'."
+  },
+  {
+   "id": "NR-P2-022",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/DownloadsFolder.swift",
+   "title": "Compound astronomy extensions (.fits.gz / .fits.fz) mangled by pathExtension splitting",
+   "status": "fixed",
+   "note": "A number or stamp goes before .fits.gz and the like.",
+   "tests": [
+    "DownloadsFolderTests.testACompressedFileKeepsItsExtensions"
+   ]
+  },
+  {
+   "id": "NR-P2-023",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/FITSDisplayGrid.swift",
+   "title": "Boundary off-by-one between clamped(display:) and index(ofDisplay:), plus NaN/Inf fatal trap",
+   "status": "already-ok",
+   "note": "index(ofDisplay:) is reached only after contains() (CubeSliceFrame:56) or with a bounds-checked result (FITSViewerModel.sample); clamped() is the continuous [0,w] that mark edges need (CubeMarks, FITSMarkProjection feed it to pixel(), not index()). Display points come from a viewport with zoom >= zoomMin, so finite."
+  },
+  {
+   "id": "NR-P2-024",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/FigureFile.swift",
+   "title": "Non-atomic PDF export ignores scale for rasterized subviews and skips size validation",
+   "status": "fixed",
+   "note": "PDF is drawn into memory and written atomically, with rasterizationScale set; an empty size fails.",
+   "tests": [
+    "FigureFileTests.testAPDFIsOnePageOfThePlatesSize"
+   ]
+  },
+  {
+   "id": "NR-P2-100",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Export/ExportDialogView.swift",
+   "title": "Blocking iCloud url(forUbiquityContainerIdentifier:) called on @MainActor",
+   "status": "fixed",
+   "note": "The app has no iCloud entitlement, so the ubiquity lookup always returned nil; removed, the panel opens in Documents as before."
+  },
+  {
+   "id": "NR-P2-101",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Export/ExportableModule.swift",
+   "title": "Unsound nonisolated(unsafe) ISO8601DateFormatter duplicating SharedFormatters.iso8601",
+   "status": "fixed",
+   "note": "ExportEncoding.iso8601 is now SharedFormatters.iso8601 (one instance, no second nonisolated(unsafe))."
+  },
+  {
+   "id": "NR-P2-102",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/DownloadFolderSetting.swift",
+   "title": "Security-scoped resource grant leaks on deinit",
+   "status": "fixed",
+   "note": "deinit releases the security-scoped access."
+  },
+  {
+   "id": "NR-P2-103",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/DownloadsFolder.swift",
+   "title": "TOCTOU race in move(_:named:into:) and unused(_:) fails under concurrent downloads",
+   "status": "fixed",
+   "note": "move() retries (bounded) when the name is taken in between; moveItem never overwrote. unusedName ends because a folder is finite."
+  },
+  {
+   "id": "NR-P2-139",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Export/ExportService.swift",
+   "title": "Unsanitized moduleID, filename, and folder path allow path traversal outside bundleURL",
+   "status": "fixed",
+   "note": "A module id or file path that is absolute or has '..' fails the export.",
+   "tests": [
+    "ExportServiceTests.testAFileNameThatWouldLeaveItsFolderFailsTheExport"
+   ]
+  },
+  {
+   "id": "NR-P2-140",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Helpers/DownloadsFolder.swift",
+   "title": "Unsanitized stem and name parameters allow path traversal and subdirectory injection",
+   "status": "fixed",
+   "note": "'/' and NUL in a name or stem become '_'; '.', '..' and empty become 'file'.",
+   "tests": [
+    "DownloadsFolderTests.testASlashInANameStaysInTheFolder"
+   ]
+  },
+  {
+   "id": "NR-P2-146",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Export/ExportService.swift",
+   "title": "Hardcoded \"export_research_bundle\" action and ChangeLog.shared singleton coupling",
+   "status": "partial",
+   "note": "ChangeLog is injected. The action name stays export_research_bundle: it is the tool's name, which the session log records for this export."
+  },
+  {
+   "id": "NR-P2-147",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Helpers/ColormapSwatches.swift",
+   "title": "Tap gesture on RoundedRectangle instead of Button breaks keyboard accessibility",
+   "status": "fixed",
+   "note": "Each swatch is a plain-style Button with the selected trait."
+  },
+  {
+   "id": "NR-P2-148",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Helpers/DownloadFolderSetting.swift",
+   "title": "Global DownloadsFolder.chosen mutated by isolated instances and silent iOS no-op in choose(_:)",
+   "status": "fixed",
+   "note": "The publication to DownloadsFolder is injectable; choose(_:) is macOS only."
+  },
+  {
+   "id": "NR-P2-149",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Helpers/FigureFile.swift",
+   "title": "FigureFile.write injects ChangeLog but hardcodes ResultDestination.shared singleton",
+   "status": "fixed",
+   "note": "ResultDestination is injectable, as ChangeLog is."
+  },
+  {
+   "id": "NR-P2-168",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Export/ExportService.swift",
+   "title": "README drops LLM ingestion steps when markdown files live in subdirectories or are absent",
+   "status": "fixed",
+   "note": "README always says step 1 (manifest.json) and numbers the others as present. A leading '/' is now refused before listed() sees it."
+  },
+  {
+   "id": "NR-P2-169",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/AppMotion.swift",
+   "title": "Misplaced .transition(.appFade) on outer ZStack instead of conditional branches",
+   "status": "already-ok",
+   "note": "A view inserted or removed in an animated change fades by default (.opacity), so the branches already cross-fade."
+  },
+  {
+   "id": "NR-P2-244",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Export/ExportDialogView.swift",
+   "title": "Untracked unstructured Tasks and sequential uncancelled count loading",
+   "status": "already-ok",
+   "note": "Cancel/Done are disabled while exporting or uploading (ExportDialogView footer), and readCounts runs in .task, which SwiftUI cancels. Cancelling a half-written export on dismissal would be wrong."
+  },
+  {
+   "id": "NR-P2-245",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Export/ExportService.swift",
+   "title": "TOCTOU race on bundleURL creation and temp ZIP path collision in zipFolder",
+   "status": "fixed",
+   "note": "The bundle is created without intermediates and removed only if this call made it; each zip goes into a folder of its own."
+  },
+  {
+   "id": "NR-P2-246",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/CopyErrorButton.swift",
+   "title": "Overlapping unstructured sleep Tasks race on rapid clicks and are not cancelled on disappear",
+   "status": "fixed",
+   "note": "The reset is a .task(id:) restarted by each copy and cancelled with the view."
+  },
+  {
+   "id": "NR-P2-255",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Export/ExportService.swift",
+   "title": "Duplicates ExportEncoding.jsonEncoder() and allocates per-call DateFormatters",
+   "status": "fixed",
+   "note": "Uses ExportEncoding.jsonEncoder(); the two date formatters are static. Formats unchanged."
+  },
+  {
+   "id": "NR-P2-280",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/AgentImageEncoding.swift",
+   "title": "Redundant full PNG encoding on every downscale iteration",
+   "status": "fixed",
+   "note": "PNG is no longer tried on smaller copies once it was over 4× the budget."
+  },
+  {
+   "id": "NR-P2-281",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/ColormapSwatches.swift",
+   "title": "Uncached per-render LUT allocations and redundant onChange re-renders on re-selection",
+   "status": "fixed",
+   "note": "Stops computed once per colormap; tapping the selected swatch does nothing."
+  },
+  {
+   "id": "NR-P2-282",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/DownloadsFolder.swift",
+   "title": "Per-call ISO8601DateFormatter allocation, inconsistent stamp format, and uncached system URL syscalls",
+   "status": "fixed",
+   "note": "The system Downloads URL is resolved once; move() uses the same stamp as other exports (yyyyMMdd-HHmmss)."
+  },
+  {
+   "id": "NR-P2-283",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/FigureFile.swift",
+   "title": "Uncompressed TIFF round-trip in png() and temp-file disk bounce in data()",
+   "status": "fixed",
+   "note": "PNG from renderer.cgImage (size in points kept, so the DPI is unchanged); data() renders in memory and render goes through it.",
+   "tests": [
+    "FigureFileTests.testAPNGKeepsThePlatesSize"
+   ]
+  },
+  {
+   "id": "NR-P2-284",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/FigurePlate.swift",
+   "title": "FigureFace.hasSTIX allocates a new NSFont/UIFont for every Text view in FigurePlate",
+   "status": "fixed",
+   "note": "STIX availability asked once."
+  },
+  {
+   "id": "NR-P2-316",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/FigurePlate.swift",
+   "title": "Localization whitespace defect in FigureAttribution.text when bundle version is empty",
+   "status": "already-ok",
+   "note": "Both English and French put %@ last ('Exporté depuis Verbinal %@'), so trimming the end suffices; the bundle always has a version."
+  },
+  {
+   "id": "NR-P2-336",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/AgentSymbol.swift",
+   "title": "Per-render NSImage/UIImage allocation in Image(symbol:) and implicit platform import",
+   "status": "fixed",
+   "note": "System-symbol probe asked once per name (locked cache); AppKit/UIKit imported explicitly."
+  },
+  {
+   "id": "NR-P2-340",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Export/ExportDialogView.swift",
+   "title": "Unused stored property availableModules and inconsistent post-completion toggle state",
+   "status": "fixed",
+   "note": "Stored availableModules removed; toggles are disabled once the bundle is written."
+  }
+ ]
+}

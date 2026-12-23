@@ -379,7 +379,7 @@ struct LaunchHeadlessJobApplier: ProposalApplier, ResultReportingApplier {
             image: payload.image,
             cmd: payload.cmd,
             args: payload.args,
-            env: payload.env.map { ($0.key, $0.value) },
+            env: payload.env.map { .init(key: $0.key, value: $0.value) },
             cores: payload.cores,
             ram: payload.ram,
             gpus: payload.gpus,

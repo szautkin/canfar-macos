@@ -1,0 +1,251 @@
+{
+ "batch": "P2-B03",
+ "findings": [
+  {
+   "id": "NR-P2-012",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/State/StateMachine.swift",
+   "title": "Machine.until leaks CheckedContinuation and deadlocks callers when Machine deallocates",
+   "status": "already-ok",
+   "note": "until is an async method of Machine: self is held by the caller for the whole call, so the Machine cannot be released while a continuation waits."
+  },
+  {
+   "id": "NR-P2-031",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ScrollCaptureView.swift",
+   "title": "ScrollCaptureNSView drops horizontal trackpad scrolling on bare scroll events",
+   "status": "fixed",
+   "note": "A bare scroll forwards both axes to onPan.",
+   "tests": [
+    "ScrollCaptureTests.testASidewaysScrollPans"
+   ]
+  },
+  {
+   "id": "NR-P2-032",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/SharedFormatters.swift",
+   "title": "monthDayShortTime drops AM/PM and misformats 24-hour times on 12-hour locales",
+   "status": "already-ok",
+   "note": "A literal HH stays 24-hour: en_US gives 19:18 (SharedFormattersTests.testMonthDayShortTimeIsInTheAppsLanguage, and a local script with hours=h12 and the force-12-hour override). The clockTime comment is about the locale's own pattern, not a literal one. The Mac app restarts on a language change."
+  },
+  {
+   "id": "NR-P2-033",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/State/Phase.swift",
+   "title": "Phase.dataState hides refresh errors completely when prior cached value is empty",
+   "status": "fixed",
+   "note": "A failed refresh with an empty last value shows the problem, not the empty state.",
+   "tests": [
+    "StateVocabularyTests.testAFailedRefreshOfAnEmptyListSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P2-034",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ToastManager.swift",
+   "title": "ToastOverlay places .appAnimation inside conditional branch, breaking toast transitions",
+   "status": "fixed",
+   "note": "The animation is on a container outside the if, keyed on the optional message. Not tested: an animation."
+  },
+  {
+   "id": "NR-P2-105",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/ResultDestination.swift",
+   "title": "ResultDestination.sendWaiting() is vulnerable to re-entrancy, stale sign-out closures, and lost re-uploads",
+   "status": "fixed",
+   "note": "sendWaiting now runs one at a time, asks keeping/send/cancellation before each file, and a file kept again while it is on its way goes to the back of the queue instead of being let go.",
+   "tests": [
+    "ResultDestinationTests.testAResultWrittenAgainWhileItGoesGoesAgain",
+    "ResultDestinationTests.testEndingTheChoiceWhileOneGoesStopsTheRest",
+    "ResultDestinationTests.testTwoSendingsAtOnceSendEachFileOnce"
+   ]
+  },
+  {
+   "id": "NR-P2-106",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/SharedFormatters.swift",
+   "title": "Unsound nonisolated(unsafe) sharing of non-thread-safe ISO8601DateFormatter and ByteCountFormatter",
+   "status": "fixed",
+   "note": "Apple promises no thread safety for ISO8601DateFormatter or ByteCountFormatter: the three statics are now used through OneAtATime (a lock), with the same date(from:)/string(from:) calls.",
+   "tests": [
+    "SharedFormattersTests"
+   ]
+  },
+  {
+   "id": "NR-P2-107",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/State/StateMachine.swift",
+   "title": "Machine.until leaks timeout tasks on early fulfillment and ignores task cancellation",
+   "status": "fixed",
+   "note": "The timer is kept with the waiter and cancelled when the wait ends; a cancelled caller is released at once.",
+   "tests": [
+    "StateVocabularyTests.testACancelledWaitEndsAtOnce",
+    "StateVocabularyTests.testAToolWaitsForAStateInsteadOfPolling"
+   ]
+  },
+  {
+   "id": "NR-P2-134",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/SessionDisplayHelpers.swift",
+   "title": "SessionDisplay.formatTime allocates ISO8601DateFormatter per call and duplicates SharedFormatters.isoDate",
+   "status": "fixed",
+   "note": "formatTime uses SharedFormatters.isoDate.",
+   "tests": [
+    "SessionDisplayHelpersTests"
+   ]
+  },
+  {
+   "id": "NR-P2-152",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Helpers/ResultDestination.swift",
+   "title": "ResultDestination.shared embeds XCTest environment sniffing and mutable singleton callbacks",
+   "status": "by-design",
+   "note": "The test-host check is the recorded seam (ResultDestination.swift: 'A test host keeps its own, in memory'); send and sent each have one owner (StorageSyncModel, ResearchModel), and tests build their own instance with persistence nil."
+  },
+  {
+   "id": "NR-P2-153",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Legal/Views/UnderTheGate.swift",
+   "title": "UnderTheGate structural-identity branch mounts app before Terms acceptance then tears down and rebuilds root hierarchy",
+   "status": "by-design",
+   "note": "UnderTheGate's comment records it: applied only while gated, so the screens beneath are made anew once on accept (accessibilityHidden(false) changes how SwiftUI exposes the content)."
+  },
+  {
+   "id": "NR-P2-178",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ResultDestination.swift",
+   "title": "ResultDestination.sendWaiting() records task cancellation as a user-facing stuck error",
+   "status": "fixed",
+   "note": "A cancelled upload (Problem(error).kind == .cancelled, covering CancellationError and URLError.cancelled) no longer sets stuck.",
+   "tests": [
+    "ResultDestinationTests.testASendingThatWasStoppedIsNotStuck"
+   ]
+  },
+  {
+   "id": "NR-P2-179",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/RuntimeInfo.swift",
+   "title": "sysctlString(_:) calls String(cString:) without guaranteeing NUL termination",
+   "status": "already-ok",
+   "note": "Only hw.* strings are read; sysctl returns them NUL-terminated with the NUL counted in size, and a value that grew between the calls fails with ENOMEM and returns nil."
+  },
+  {
+   "id": "NR-P2-180",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/RuntimeInfo.swift",
+   "title": "RuntimeInfo.machine() queries hw.model instead of hw.machine on iOS",
+   "status": "fixed",
+   "note": "iOS reads hw.machine (the model), macOS hw.model. AboutSheet is shown on iOS too (iOSMenuSheet)."
+  },
+  {
+   "id": "NR-P2-181",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/ScrollCaptureView.swift",
+   "title": "ScrollCaptureNSView can get stuck with stale drag state when interrupted or updated mid-drag",
+   "status": "already-ok",
+   "note": "No caller ever passes area nil (FITSImageView, CubeSliceView, SpectrumPlotView), so apply() only swaps closures; AppKit delivers mouseUp to the view that took mouseDown, a removed view is discarded with its state, and areaMoved is reassigned at every areaStart."
+  },
+  {
+   "id": "NR-P2-182",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/State/Phase.swift",
+   "title": "Problem.init misclassifies unnamed/other FITSErrors, HTTP 401, and corrupt local files",
+   "status": "fixed",
+   "note": "Every FITSError has retry false; FITS and gzip problems are kind .other (triangle, no padlock); HTTP 401 asks to sign in.",
+   "tests": [
+    "StateVocabularyTests.testAFileThatCannotBeReadOffersNoSecondTry"
+   ]
+  },
+  {
+   "id": "NR-P2-247",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Helpers/ToastManager.swift",
+   "title": "ToastManager retains self in unstructured sleep task, lacks deinit cancellation, and exposes mutable state",
+   "status": "fixed",
+   "note": "The dismiss task holds the manager weakly (so no deinit is needed), dismiss drops it, message and isError are private(set).",
+   "tests": [
+    "ToastManagerTests.testAToastDoesNotKeepItsManagerAlive"
+   ]
+  },
+  {
+   "id": "NR-P2-260",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Helpers/SessionDisplayHelpers.swift",
+   "title": "Duplicated session-type string switches have drifted, leaving \"headless\" unhandled in color/icon/asset helpers",
+   "status": "fixed",
+   "note": "One Look entry per session type; headless now has the Batch Jobs symbol (gearshape.2), its colour stays secondary.",
+   "tests": [
+    "SessionDisplayHelpersTests.testHeadlessHasItsOwnSymbol"
+   ]
+  },
+  {
+   "id": "NR-P2-261",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Legal/Views/LegalViews.swift",
+   "title": "Duplicated macOS/iOS LegalAgreementGate branches have drifted in layout wrapping and accessibility",
+   "status": "fixed",
+   "note": "One agreeToggle, accept and copyButton for both platforms; the Mac toggle now wraps and its shield is hidden from VoiceOver.",
+   "tests": [
+    "LegalAgreementGateTests"
+   ]
+  },
+  {
+   "id": "NR-P2-311",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Helpers/ToastManager.swift",
+   "title": "Generic Helpers/ToastManager.swift embeds FITSViewer-specific fitsToast EnvironmentKey",
+   "status": "fixed",
+   "note": "fitsToast's key moved to FITSViewerRootView.swift, where it is injected."
+  },
+  {
+   "id": "NR-P2-318",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Helpers/SessionDisplayHelpers.swift",
+   "title": "SessionDisplay.cores and GPU parsing accept NaN/Infinity strings without isFinite check",
+   "status": "fixed",
+   "note": "cores shows a dash for nan/inf; a non-finite GPU count shows no GPU.",
+   "tests": [
+    "SessionDisplayHelpersTests.testCoresSayNothingForWhatIsNoNumber"
+   ]
+  },
+  {
+   "id": "NR-P2-338",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Helpers/RuntimeInfo.swift",
+   "title": "RuntimeInfo.facts() repeatedly calls MTLCreateSystemDefaultDevice() and reallocates ByteCountFormatter for process-constant data",
+   "status": "fixed",
+   "note": "facts() is read once and kept."
+  },
+  {
+   "id": "NR-P2-341",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Helpers/ScrollCaptureView.swift",
+   "title": "ScrollCaptureView doc comment contradicts actual scrollWheel zoom/pan behavior",
+   "status": "fixed",
+   "note": "The doc comment now lists pan, command-zoom, option-zoom and shift-pan."
+  }
+ ]
+}
