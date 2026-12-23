@@ -17,6 +17,11 @@ and 23.
   three race orders follow a new storage call, and `scripts/oracle-gaps` owns the files that were split off.
   Where a finding asked for another law or model to change, it is open below, for the person.
 
+- **Checked by a second reader.** On 2026-12-23 an audit that changed nothing compared every outcome with the code
+  (`docs/plans/98-neon-review/phase-10-fixes-verification-report.md`). It found none missing and none claimed that
+  is not there. Four findings closed as already right or as decided could still fail a later caller; they are fixed
+  since (NR-P1-007, NR-P1-031, NR-P2-002, NR-P2-006).
+
 ## Tests that were wrong
 
 | Test | What was wrong |
@@ -140,15 +145,15 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
 
 | Tests | Passed | Skipped | Failed |
 |---|---:|---:|---:|
-| Kit (three targets) | 1,043 | 1 | 0 |
-| Mac app | 3,536 | 1 | 0 |
+| Kit (three targets) | 1,046 | 1 | 0 |
+| Mac app | 3,537 | 1 | 0 |
 | iPhone and iPad | 79 | 0 | 0 |
 | Recipes, Python | 64 | 156 | 0 |
 
-- In the Mac app's complete run two tests failed, and pass since: a list's row expected in sight that was not, and
-  the build's commit, which the copy it was built in did not have. Each was run again by itself.
+- In the Mac app's complete run one test failed: the build's commit, which the copy it was built in did not have.
+  With it there, the test passes.
 - `testS3NoFalseConflict` passes since D29 (a), with all seven laws of the sync.
-- The Release build works for Apple silicon and Intel, with Xcode 27.3. CI builds with 16.4: it has not run on this
+- The Release build worked for Apple silicon and Intel, with Xcode 27.3, before the audit's four fixes. CI builds with 16.4: it has not run on this
   branch, which is not pushed.
 - Two errors older than this plan were fixed on the way, Copy to Storage and Claude Desktop's configuration, and
   one in the order of what an assistant reads (above), each with a test that failed before.
@@ -159,7 +164,8 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
   before a release (package 1.7.0). The changed probe and inspector scripts have not run on CANFAR.
 - **A signed build**: one sign-in and sign-out (the Keychain), saving Search results over a file, Verbinal Pi in its
   sandbox, "Open With" in Finder.
-- **`scripts/oracle-gaps`**: its lists changed and list right; no full gap run was made.
+- **`scripts/oracle-gaps`**: four of its thirteen lists (o2, o6e, o6w, o7) pointed at code this work had moved, and
+  could not start. They are right since the audit. No full gap run was made.
 - **To look at**: the volume at rest (one jitter pattern, NR-P5-108), the export sheet, the Workflows editor,
   Settings ▸ Storage, renaming in Search's side panel, the Spec overview, the setup wizard, iPhone plot gestures.
 
@@ -167,19 +173,19 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
 
 | Part of the review | Fixed | Partly fixed | Already right | Kept as decided | Open | All |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 1: shared kit | 395 | 21 | 16 | 14 | 3 | 449 |
-| Phase 2: app shell and services | 295 | 13 | 30 | 23 | 0 | 361 |
+| Phase 1: shared kit | 397 | 21 | 14 | 14 | 3 | 449 |
+| Phase 2: app shell and services | 297 | 13 | 29 | 22 | 0 | 361 |
 | Phase 3: MCP, sessions, events | 222 | 14 | 8 | 2 | 1 | 247 |
 | Phase 4: Search, Research, Storage | 358 | 46 | 19 | 9 | 0 | 432 |
 | Phase 5: viewers and marks | 215 | 19 | 22 | 2 | 2 | 260 |
 | Phase 6: Remote Analysis, Remote Compute, images | 318 | 15 | 7 | 7 | 0 | 347 |
 | Phase 7: iPhone and iPad, add-on, scripts, CI | 192 | 16 | 6 | 9 | 2 | 225 |
 | Phase 8: tests | 542 | 34 | 11 | 8 | 2 | 597 |
-| **All** | **2537** | **178** | **119** | **74** | **10** | **2918** |
+| **All** | **2541** | **178** | **116** | **73** | **10** | **2918** |
 
 | Severity | Fixed | Partly fixed | Already right | Kept as decided | Open | All |
 |---|---:|---:|---:|---:|---:|---:|
-| S1 | 128 | 3 | 12 | 1 | 3 | 147 |
+| S1 | 132 | 3 | 9 | 0 | 3 | 147 |
 | S2 | 1060 | 53 | 48 | 13 | 2 | 1176 |
 | S3 | 1035 | 102 | 48 | 48 | 5 | 1238 |
 | S4 | 314 | 20 | 11 | 12 | 0 | 357 |
@@ -382,11 +388,10 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
 | NR-P8-572 | S4 | `CodeQualityGuardrailTests.swift` | A last line without a newline is now counted. CoreGlyphs stays a failure rather than an XCTSkip: a skip would silently drop the release check. |
 | NR-P8-580 | S4 | `FileBrowserModelTests.swift` | Size compared with the app formatter and into/up covered. The two clean-load tests are kept (no test deleted). |
 
-## Kept as decided (74)
+## Kept as decided (73)
 
 | Finding | Severity | File | Outcome |
 |---|---|---|---|
-| NR-P2-002 | S1 | `RecentLaunchStore.swift` | keep() applies the record the sync chose as it is: the merge decides by revision, never by launch time (law S5), so an older launchedAt for the same id must overwrite. The 'return without writing' path needs one id under two names, which cannot happen (a launch's name never changes). |
 | NR-P1-060 | S2 | `ApplierTimeout.swift` | The task group waits for work that ignores cancellation, and must: a non-joining deadline would report an apply failed while it still runs, and a retry would apply it twice (O2 G3). The call itself is bounded by the router's hard deadline. Said in the doc comment. The UInt64/Int trap is unreachable: every caller passes a positive constant. |
 | NR-P1-097 | S2 | `FITSContent.swift` | FITSContent.of(source:) documents "Nothing when its headers cannot be read" (FITSContent.swift) and PlaneSpectra.find "nil when it cannot be read"; a throwing variant would need its callers to surface errors. |
 | NR-P1-149 | S2 | `AnalysisParameter.swift` | The server takes null whatever the schema says, and the description says null leaves it out. A list of types would be the only one in the tool list, and some MCP clients refuse it, and with it every tool. |
@@ -461,13 +466,10 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
 | NR-P8-522 | S4 | `FlowLayoutOracleTests.swift` | The +e makes the requirement stricter than the code and the law passes; dropping it would loosen an oracle. |
 | NR-P8-561 | S4 | `CubeAccuracyTests.swift` | Real but harmless overlap; kept, since tests are not deleted to be tidy (it also holds the grayscale ends ColormapTests does not). |
 
-## Already right (119)
+## Already right (116)
 
 | Finding | Severity | File | Outcome |
 |---|---|---|---|
-| NR-P1-007 | S1 | `HardDeadline.swift` | Unreachable: every caller passes a positive constant (answer wait 45, ceilings 150/660, inline 40, closing 2, registry 5, viewer and CAOM2 waits) or .infinity, which sets no deadline. |
-| NR-P1-031 | S1 | `EventSubscriptions.swift` | MCPBridgeService.routeFrame handles events/* inline (only tools/call gets its own task), so no second stream, cancel or close() can arrive while one is being checked. A session ending meanwhile is NR-P1-239. |
-| NR-P2-006 | S1 | `AppState.swift` | A search without kSecAttrAccessGroup covers all the app's groups; registry services pass their own service ids. |
 | NR-P2-012 | S1 | `StateMachine.swift` | until is an async method of Machine: self is held by the caller for the whole call, so the Machine cannot be released while a continuation waits. |
 | NR-P3-004 | S1 | `SessionLogStore.swift` | JSONEncoder, JSONDecoder and DateFormatter are thread-safe and Sendable in the SDK (the static lets compile without nonisolated(unsafe)); none is mutated after set-up. |
 | NR-P4-009 | S1 | `SearchResultsControlTools.swift` | The wiring already takes max(0,page), compares before multiplying and clamps maxRows (AppState+SearchResultsTools, tableRows); the router also refuses out-of-range integers. |

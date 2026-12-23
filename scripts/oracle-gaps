@@ -169,7 +169,7 @@ ORACLES = {
             'Verbinal/MCP/AppState+AssistantMade.swift': [(r'/// The folder an upload to', r'/// The most nodes a folder')],
             # A free name kept as given: DownloadsFolderTests'. O2 holds that no file is written over.
             'Verbinal/Helpers/DownloadsFolder.swift': [(r'if FileManager\.default\.fileExists\(atPath: target\.path\)',
-                                                        r'let base = \(name as NSString\)')],
+                                                        r'let \(stem, ext\) = split\(name\)')],
             # The time a save is stamped with and the log's words for it: SavedQueryStoreTests'.
             'Verbinal/Search/Services/SavedQueryStore.swift': [(r'updated\.savedAt = Date\(\)', r'queries\.removeAll \{')],
         },
@@ -263,6 +263,8 @@ ORACLES = {
             ]),
         ],
         'except': {
+            # Equivalent: the keys' order tells nothing, as long as it is one order; no two keys are the same.
+            'shared/VerbinalKit/Sources/MCPCore/ListSubscriptions.swift': [(r'fields\.sorted \{', r'.')],
             # A listen in a version Verbinal does not speak is refused, as every request: plan 25 V's,
             # ResilientBridgeTests.testWhileClosedAModernClientIsAnsweredInItsOwnShape.
             'shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift': [
@@ -303,7 +305,7 @@ ORACLES = {
             'shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift',
             'shared/VerbinalKit/Sources/MCPCore/EventsWire.swift',
             ('shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService.swift', [
-                (r'self\.events = services\.eventStream', r'^    \}'),
+                (r'self\.events = services\.events\.map', r'^    \}'),
                 (r'await events\?\.serve\(transport\)', r'logger\.info\("connection opened"\)'),
                 (r'await events\?\.close\(\)', r'let stopping'),
                 (r'if let events, await events\.cancel', r'cancel\(id\)'),
@@ -328,7 +330,7 @@ ORACLES = {
             ],
         },
         'reports': [],
-        'tests': ['EventsWireOracleTests', 'EventsWireTests'],
+        'tests': ['EventsWireOracleTests', 'EventsWireTests', 'EventSubscriptionsTests'],
     },
     'o6b': {
         'law': 'Plan 96 O6: E1, E3, E6 (tier 3: streams of events through the bridge, across Verbinal\'s restarts)',
@@ -392,9 +394,9 @@ ORACLES = {
                                                                   (r'feed\.called\(call, tool\)', r'.')]),
             # Each proposal's events carry its session (the rest of the store is plan 30's).
             ('shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalStore.swift', [
-                (r'await eventLog\.append\(\.proposalArrived', r'return proposal'),
-                (r'await eventLog\.append\(\.proposalFailed', r'^\s*\}'),
-                (r'await eventLog\.append\(event, session', r'^\s*\}'),
+                (r'eventLog\?\.append\(\.proposalArrived', r'return proposal'),
+                (r'eventLog\?\.append\(\.proposalFailed', r'.'),
+                (r'eventLog\.append\(event, session', r'^\s*\}'),
             ]),
             ('shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventCatalogue.swift', [
                 (r'public var inputSchema', r'/// Whether `occurrence`, of this type'),
@@ -464,7 +466,7 @@ ORACLES = {
             ('Verbinal/StorageSync/Services/StorageRemote.swift', [(r'^final class SyncLine', r'^/// VOSpace asked again')]),
             ('Verbinal/StorageSync/Services/StorageSyncModel.swift', [
                 (r'didSet \{ sync\?\.line\.show', r'.'),
-                (r'let task = StorageSync\.attributed\(reason\)', r'Task \{ \[weak self\] in self\?\.update'),
+                (r'let task = StorageSync\.attributed\(reason\)', r'Task \{ \[weak self\] in await self\?\.refresh'),
                 (r'self\.woke\(id\)', r'.'), (r'private func woke', r'^    \}'),
                 (r'retryNow\(asked: true\)', r'.'), (r'run\(asked \? \.asked : \.retry\)', r'.')]),
             ('Verbinal/Helpers/PollCadence.swift', [(r'func startPollLoop', r'^    \}')]),
