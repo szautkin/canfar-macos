@@ -90,8 +90,10 @@ final class RequestLedgerTests: XCTestCase {
     }
 
     func testAHostIsNamedWhenRegisteredAndByItselfOtherwise() {
-        RequestService.register(host: "Mirror.Example", id: "vizier-example", name: "the VizieR mirror mirror.example")
-        XCTAssertEqual(RequestService.of(URL(string: "https://mirror.example/TAPVizieR/tap/sync")).id, "vizier-example")
+        // A host of this test's own: a name registered stays for the run.
+        let host = "Mirror-\(UUID().uuidString).Example"
+        RequestService.register(host: host, id: "vizier-example", name: "the VizieR mirror")
+        XCTAssertEqual(RequestService.of(URL(string: "https://\(host.lowercased())/TAPVizieR/tap/sync")).id, "vizier-example")
         XCTAssertEqual(RequestService.of(URL(string: "https://images.canfar.net/api/v2.0/projects")).id, "harbor")
         let unknown = RequestService.of(URL(string: "https://elsewhere.example/a/b"))
         XCTAssertEqual(unknown.id, "elsewhere.example")
@@ -135,10 +137,9 @@ final class RequestLedgerTests: XCTestCase {
         XCTAssertEqual(ledger.recent().last?.outcome, .ok)
         XCTAssertEqual(ledger.recent().last?.code, "HTTP 401", "the status is kept")
         XCTAssertEqual(RequestOutcome(anonymousStatus: 503), .busy, "only sign-in is expected")
-        XCTAssertEqual(ledger.recent().last?.code, "HTTP 401")
     }
 
-    func testACancelledRequestIsRecordedAsCancelled() async {
+    func testACancelledRequestIsRecordedAsCancelled() async throws {
         let ledger = RequestLedger()
         let sent = Task {
             try await ledger.send(self.request("https://ws-uv.canfar.net/skaha/v1/session")) { _ -> (Data, URLResponse) in
@@ -146,8 +147,7 @@ final class RequestLedgerTests: XCTestCase {
                 throw URLError(.timedOut)
             }
         }
-        try? await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(ledger.waiting().count, 1, "waiting while in flight")
+        try await eventually("waiting while in flight") { ledger.waiting().count == 1 }
         sent.cancel()
         _ = await sent.result
         XCTAssertEqual(ledger.recent().last?.outcome, .cancelled)
@@ -178,8 +178,10 @@ final class RequestLedgerTests: XCTestCase {
 
     func testOnlyTheLastFewHundredAreKept() async throws {
         let ledger = RequestLedger(keep: 3)
-        for _ in 0..<5 { _ = try await ledger.send(request("https://ws-uv.canfar.net/skaha/v1/session"), answer(200)) }
-        XCTAssertEqual(ledger.recent().count, 3)
+        for status in 200..<205 {
+            _ = try await ledger.send(request("https://ws-uv.canfar.net/skaha/v1/session"), answer(status))
+        }
+        XCTAssertEqual(ledger.recent().map(\.status), [202, 203, 204], "the oldest go")
     }
 
     // MARK: - Traces
@@ -207,16 +209,18 @@ final class RequestLedgerTests: XCTestCase {
     func testATraceSeesARequestWhileItWaits() async throws {
         let ledger = RequestLedger()
         let trace = RequestTrace()
+        let answer = Latch()
         let sent = Task {
             try await trace.run {
                 try await ledger.send(self.request("https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/argus/sync")) { request in
-                    try await Task.sleep(for: .milliseconds(200))
+                    await answer.wait()
                     return (Data(), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
                 }
             }
         }
-        try await Task.sleep(for: .milliseconds(50))
+        try await eventually("the trace sees it waiting") { !trace.waiting.isEmpty }
         XCTAssertEqual(trace.waiting.map(\.service.id), ["cadc-tap"])
+        await answer.release()
         _ = try await sent.value
         XCTAssertTrue(trace.waiting.isEmpty)
         XCTAssertEqual(trace.records.first?.outcome, .ok)

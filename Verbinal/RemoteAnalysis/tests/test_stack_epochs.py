@@ -10,20 +10,14 @@ Verbinal, and are skipped elsewhere."""
 
 import math
 import os
-import shutil
-import tempfile
 import types
 import unittest
 
-import support  # noqa: F401
+import support
 
-try:
+HAVE_SCIENCE = support.have("numpy", "astropy", "scipy")
+if HAVE_SCIENCE:
     import numpy
-    import astropy  # noqa: F401
-    import scipy  # noqa: F401
-    HAVE_SCIENCE = True
-except ImportError:
-    HAVE_SCIENCE = False
 
 from verbinal_analysis import envelope
 
@@ -39,16 +33,8 @@ def line(x, centre=6563.0):
 
 
 def table_text(x, flux, sigma, x_unit="Angstrom", flux_unit="erg s-1 cm-2 Angstrom-1", meta=None):
-    lines = ["# %ECSV 1.0", "# ---", "# datatype:",
-             f"# - {{name: wavelength, unit: {x_unit}, datatype: float64}}",
-             f"# - {{name: flux, unit: {flux_unit}, datatype: float64}}",
-             f"# - {{name: uncertainty, unit: {flux_unit}, datatype: float64}}"]
-    # What the app says of the source, as it writes it (``Observation.described``).
-    if meta:
-        lines += ["# meta:"] + [f"#   {key}: {value}" for key, value in meta.items()]
-    lines += ["# schema: astropy-2.0", "wavelength flux uncertainty"]
-    lines += [f"{float(a)!r} {float(b)!r} {float(c)!r}" for a, b, c in zip(x, flux, sigma)]
-    return "\n".join(lines) + "\n"
+    columns = [("wavelength", x_unit), ("flux", flux_unit), ("uncertainty", flux_unit)]
+    return support.ecsv(columns, [x, flux, sigma], meta)
 
 
 @unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
@@ -118,127 +104,110 @@ class StackEpochsTests(unittest.TestCase):
         self.assertEqual(raised.exception.input, "sources")
 
     def test_spectra_in_other_units_are_put_in_the_firsts(self):
-        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            x = self.grids[2]
-            flam = 1e-15 * line(x)
-            # The same spectrum in nm and in Jy (F_ν = F_λ λ² / c).
-            fnu_jy = flam * x ** 2 / 2.99792458e18 / 1e-23
-            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write(table_text(x, flam, numpy.full_like(x, 1e-17)))
-            with open(os.path.join(workdir, "runs", "r1", "inputs", "1.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write(table_text(x / 10.0, fnu_jy, fnu_jy * 0.01, x_unit="nm", flux_unit="Jy"))
-            request = {"inputs": [{"table": "runs/r1/inputs/0.ecsv"}, {"table": "runs/r1/inputs/1.ecsv"}]}
-            sources = [inputs.spectrum(request, workdir, i) for i in range(2)]
-            xs, ys, sigmas = recipe.same_units(sources)
-            numpy.testing.assert_allclose(xs[1], xs[0], rtol=1e-12)
-            numpy.testing.assert_allclose(ys[1], ys[0], rtol=1e-6)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        workdir = support.scratch(self, "verbinal-stack-")
+        x = self.grids[2]
+        flam = 1e-15 * line(x)
+        # The same spectrum in nm and in Jy (F_ν = F_λ λ² / c).
+        fnu_jy = flam * x ** 2 / 2.99792458e18 / 1e-23
+        support.write_input(workdir, "r1", table_text(x, flam, numpy.full_like(x, 1e-17)))
+        support.write_input(workdir, "r1", table_text(x / 10.0, fnu_jy, fnu_jy * 0.01, x_unit="nm", flux_unit="Jy"), index=1)
+        request = {"inputs": [{"table": "runs/r1/inputs/0.ecsv"}, {"table": "runs/r1/inputs/1.ecsv"}]}
+        sources = [inputs.spectrum(request, workdir, i) for i in range(2)]
+        xs, ys, sigmas = recipe.same_units(sources)
+        numpy.testing.assert_allclose(xs[1], xs[0], rtol=1e-12)
+        numpy.testing.assert_allclose(ys[1], ys[0], rtol=1e-6)
+        # The second's σ was 1 % of its flux in Jy: 1 % of the first's flux once converted.
+        numpy.testing.assert_allclose(sigmas[1], ys[0] * 0.01, rtol=1e-6)
 
     def test_a_stack_carries_what_its_epochs_share(self):
         """Plan 66 piece 0: the stack opens as its epochs did — the object,
         the instrument, the medium and the frame they share — but never one
         epoch's own date or velocity; in vacuum when both media were there."""
-        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            epochs = [{"object": "Betelgeuse", "instrument": "ESPaDOnS", "medium": "air", "frame": "heliocentric",
-                       "frame_velocity": velocity, "date_obs": date}
-                      for velocity, date in ((-24324.0, "2012-02-14"), (28714.0, "2012-09-26"))]
-            for index, (x, meta) in enumerate(zip(self.grids[:2], epochs)):
-                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
-                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=meta))
-            request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
-                       "parameters": {}}
-            from astropy.table import Table
-            table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
-            self.assertEqual(table.meta["object"], "Betelgeuse")
-            self.assertEqual(table.meta["instrument"], "ESPaDOnS")
-            self.assertEqual(table.meta["medium"], "air")
-            self.assertEqual(table.meta["frame"], "heliocentric", "both already in it: not corrected again")
-            self.assertNotIn("frame_velocity", table.meta, "each epoch's own")
-            self.assertNotIn("date_obs", table.meta, "each epoch's own")
+        workdir = support.scratch(self, "verbinal-stack-")
+        epochs = [{"object": "Betelgeuse", "instrument": "ESPaDOnS", "medium": "air", "frame": "heliocentric",
+                   "frame_velocity": velocity, "date_obs": date}
+                  for velocity, date in ((-24324.0, "2012-02-14"), (28714.0, "2012-09-26"))]
+        for index, (x, meta) in enumerate(zip(self.grids[:2], epochs)):
+            support.write_input(workdir, "r1", table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=meta), index=index)
+        request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
+                   "parameters": {}}
+        from astropy.table import Table
+        table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+        self.assertEqual(table.meta["object"], "Betelgeuse")
+        self.assertEqual(table.meta["instrument"], "ESPaDOnS")
+        self.assertEqual(table.meta["medium"], "air")
+        self.assertEqual(table.meta["frame"], "heliocentric", "both already in it: not corrected again")
+        self.assertNotIn("frame_velocity", table.meta, "each epoch's own")
+        self.assertNotIn("date_obs", table.meta, "each epoch's own")
 
-            epochs[1]["medium"] = "vacuum"
-            with open(os.path.join(workdir, "runs", "r1", "inputs", "1.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write(table_text(self.grids[1], 1e-15 * line(self.grids[1]), numpy.full_like(self.grids[1], 1e-17),
-                                        meta=epochs[1]))
-            mixed = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
-            self.assertEqual(mixed.meta["medium"], "vacuum", "air put in vacuum")
+        epochs[1]["medium"] = "vacuum"
+        x = self.grids[1]
+        support.write_input(workdir, "r1", table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=epochs[1]), index=1)
+        mixed = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+        self.assertEqual(mixed.meta["medium"], "vacuum", "air put in vacuum")
 
-            # Epochs in no frame yet, with their time, place and observatory: the stack put them in the
-            # barycentric one, and says so — their tables did not.
-            for index, (x, mjd) in enumerate(zip(self.grids[:2], (55971.2, 56196.6))):
-                timed = {"object": "Betelgeuse", "medium": "air", "mjd": mjd, "ra": 88.7929, "dec": 7.4071,
-                         "latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0}
-                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
-                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=timed))
-            corrected = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
-            self.assertEqual(corrected.meta["frame"], "barycentric", "the frame it put them in")
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        # Epochs in no frame yet, with their time, place and observatory: the stack put them in the
+        # barycentric one, and says so — their tables did not.
+        for index, (x, mjd) in enumerate(zip(self.grids[:2], (55971.2, 56196.6))):
+            timed = {"object": "Betelgeuse", "medium": "air", "mjd": mjd, "ra": 88.7929, "dec": 7.4071,
+                     "latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0}
+            support.write_input(workdir, "r1", table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=timed), index=index)
+        corrected = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+        self.assertEqual(corrected.meta["frame"], "barycentric", "the frame it put them in")
 
     def test_a_stack_in_a_frame_carries_no_time_or_site_to_correct_it_again(self):
         """Plan 68 T6: epochs of one exposure share their time and site; put in
         a frame, their stack is in it, and carries nothing that would invite a
         second correction. Stacked as they are, it carries what they share."""
-        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            shared = {"object": "Betelgeuse", "medium": "air", "mjd": 55971.2, "exposure": 1.2, "ra": 88.7929, "dec": 7.4071,
-                      "latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0}
-            for index, x in enumerate(self.grids[:2]):
-                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
-                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=shared))
-            request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
-                       "parameters": {}}
-            from astropy.table import Table
-            corrected = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
-            self.assertEqual(corrected.meta["frame"], "barycentric")
-            for key in ("mjd", "exposure", "latitude", "longitude", "elevation"):
-                self.assertNotIn(key, corrected.meta, key)
-            self.assertEqual(corrected.meta["object"], "Betelgeuse", "what they are, still")
+        workdir = support.scratch(self, "verbinal-stack-")
+        shared = {"object": "Betelgeuse", "medium": "air", "mjd": 55971.2, "exposure": 1.2, "ra": 88.7929, "dec": 7.4071,
+                  "latitude": 19.8253, "longitude": -155.4689, "elevation": 4204.0}
+        for index, x in enumerate(self.grids[:2]):
+            support.write_input(workdir, "r1", table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17), meta=shared), index=index)
+        request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
+                   "parameters": {}}
+        from astropy.table import Table
+        corrected = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+        self.assertEqual(corrected.meta["frame"], "barycentric")
+        for key in ("mjd", "exposure", "latitude", "longitude", "elevation"):
+            self.assertNotIn(key, corrected.meta, key)
+        self.assertEqual(corrected.meta["object"], "Betelgeuse", "what they are, still")
 
-            request["parameters"] = {"frames": "asTheyAre"}
-            as_they_are = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
-            self.assertNotIn("frame", as_they_are.meta)
-            for key in ("mjd", "exposure", "latitude", "longitude", "elevation"):
-                self.assertEqual(as_they_are.meta[key], shared[key], key)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        request["parameters"] = {"frames": "asTheyAre"}
+        as_they_are = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+        self.assertNotIn("frame", as_they_are.meta)
+        for key in ("mjd", "exposure", "latitude", "longitude", "elevation"):
+            self.assertEqual(as_they_are.meta[key], shared[key], key)
 
     def test_a_run_reads_the_apps_tables_and_keeps_the_stack(self):
-        workdir = tempfile.mkdtemp(prefix="verbinal-stack-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            for index, x in enumerate(self.grids[:2]):
-                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
-                    handle.write(table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17)))
-            request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
-                       "parameters": {"combine": "mean", "grid": "coarsest", "scale": True}}
-            result = recipe.run(request, workdir)
-            self.assertEqual(set(result.values), {"epochs", "lower", "upper", "snr"})
-            self.assertEqual(result.values["epochs"]["value"], 2)
-            self.assertEqual(result.values["lower"]["unit"], "Angstrom")
-            self.assertEqual(set(result.series), {"stack"})
-            product = result.products["table"]
-            self.assertEqual(product, "products/r1_stack.ecsv")
-            from astropy.table import Table
-            table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
-            for column in ("wavelength", "flux", "uncertainty", "epochs", "epoch_1", "epoch_2"):
-                self.assertIn(column, table.colnames)
-            self.assertEqual(list(table.meta["sources"]), ["e0.fits", "e1.fits"])
+        workdir = support.scratch(self, "verbinal-stack-")
+        for index, x in enumerate(self.grids[:2]):
+            support.write_input(workdir, "r1", table_text(x, 1e-15 * line(x), numpy.full_like(x, 1e-17)), index=index)
+        request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits"} for i in range(2)],
+                   "parameters": {"combine": "mean", "grid": "coarsest", "scale": True}}
+        result = recipe.run(request, workdir)
+        self.assertEqual(set(result.values), {"epochs", "lower", "upper", "snr"})
+        self.assertEqual(result.values["epochs"]["value"], 2)
+        self.assertEqual(result.values["lower"]["unit"], "Angstrom")
+        self.assertEqual(set(result.series), {"stack"})
+        product = result.products["table"]
+        self.assertEqual(product, "products/r1_stack.ecsv")
+        from astropy.table import Table
+        table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
+        for column in ("wavelength", "flux", "uncertainty", "epochs", "epoch_1", "epoch_2"):
+            self.assertIn(column, table.colnames)
+        self.assertEqual(list(table.meta["sources"]), ["e0.fits", "e1.fits"])
 
-            # Its code as Python: the same tables, same_units, the function — the run's numbers.
-            sources = [inputs.spectrum(request, workdir, i) for i in range(2)]
-            xs, ys, sigmas = recipe.same_units(sources)
-            found = recipe.stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, seed="r1")
-            for name, (value, sigma, unit) in recipe.measured(found, sources[0]).items():
-                self.assertEqual(value, result.values[name]["value"], name)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        # Its code as Python: the same tables, same_units, the function — the run's numbers.
+        sources = [inputs.spectrum(request, workdir, i) for i in range(2)]
+        xs, ys, sigmas = recipe.same_units(sources)
+        found = recipe.stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, seed="r1")
+        again = recipe.measured(found, sources[0])
+        self.assertEqual(set(again), set(result.values))
+        for name, (value, sigma, unit) in again.items():
+            self.assertEqual(value, result.values[name]["value"], name)
+            self.assertEqual(sigma, result.values[name].get("sigma"), name)
+            self.assertEqual(unit, result.values[name].get("unit"), name)
 
     def test_its_known_answer_is_registered_and_right(self):
         from verbinal_analysis import known_answers

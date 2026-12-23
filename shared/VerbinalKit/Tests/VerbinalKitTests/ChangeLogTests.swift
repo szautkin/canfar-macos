@@ -53,20 +53,33 @@ final class ChangeLogTests: XCTestCase {
         do {
             try await heard.log.run("launch_session", "notebook session x") { throw Refused() }
             XCTFail("the error goes on")
-        } catch {}
+        } catch {
+            XCTAssertTrue(error is Refused, "the change's own error: \(error)")
+        }
         XCTAssertEqual(heard.changes.first?.outcome, .failed)
         XCTAssertEqual(heard.changes.first?.failure, "the platform refused")
     }
 
     func testAnApplyFailureSaysItsOwnMessage() async {
         let heard = Heard()
-        _ = try? await heard.log.run("renew_session", "session x") { throw ProposalApplyError.backendError("no such session x") }
+        do {
+            try await heard.log.run("renew_session", "session x") { throw ProposalApplyError.backendError("no such session x") }
+            XCTFail("the error goes on")
+        } catch {
+            XCTAssertEqual((error as? ProposalApplyError)?.message, "no such session x", "\(error)")
+        }
+        XCTAssertEqual(heard.changes.first?.outcome, .failed)
         XCTAssertEqual(heard.changes.first?.failure, "no such session x")
     }
 
     func testAStoppedChangeIsCancelledNotFailed() async {
         let heard = Heard()
-        _ = try? await heard.log.run("download_observation", "observation x") { throw CancellationError() }
+        do {
+            try await heard.log.run("download_observation", "observation x") { throw CancellationError() }
+            XCTFail("the cancellation goes on")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
         XCTAssertEqual(heard.changes.first?.outcome, .cancelled)
         XCTAssertNil(heard.changes.first?.failure)
     }
@@ -109,11 +122,17 @@ final class ChangeLogTests: XCTestCase {
         XCTAssertNil(ChangeVerb.of(kind: "frobnicate_widget"))
     }
 
+    private func assertSaid(_ summary: String, kind: String, _ verb: String, _ object: String, _ message: String = "",
+                            file: StaticString = #filePath, line: UInt = #line) {
+        let said = ChangeVerb.said(summary, kind: kind)
+        XCTAssertEqual(said.verb, verb, message, file: file, line: line)
+        XCTAssertEqual(said.object, object, message, file: file, line: line)
+    }
+
     func testASummaryBecomesTheObjectOfItsVerb() {
-        XCTAssertTrue(ChangeVerb.said("Delete session q9p87ajc", kind: "delete_session") == ("deleted", "session q9p87ajc"))
-        XCTAssertTrue(ChangeVerb.said("Download 5 observations from JWST", kind: "download_observations_bulk")
-                      == ("downloaded", "5 observations from JWST"))
-        XCTAssertTrue(ChangeVerb.said("M31 to Research", kind: "save_observation_to_research") == ("saved", "M31 to Research"),
+        assertSaid("Delete session q9p87ajc", kind: "delete_session", "deleted", "session q9p87ajc")
+        assertSaid("Download 5 observations from JWST", kind: "download_observations_bulk", "downloaded", "5 observations from JWST")
+        assertSaid("M31 to Research", kind: "save_observation_to_research", "saved", "M31 to Research",
                       "kept whole, with its kind's verb, when it starts with none")
     }
 

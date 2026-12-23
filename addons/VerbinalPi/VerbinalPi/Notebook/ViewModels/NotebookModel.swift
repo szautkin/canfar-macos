@@ -56,7 +56,7 @@ final class NotebookModel: Identifiable {
 
     @ObservationIgnored private var file = NotebookFile()
     @ObservationIgnored private var fileAccess: ScopedAccess?
-    @ObservationIgnored private var dependencyScan: Task<Void, Never>?
+    @ObservationIgnored private(set) var dependencyScan: Task<Void, Never>?
     @ObservationIgnored private var statusClear: Task<Void, Never>?
 
     func startAutoSave() {
@@ -358,10 +358,14 @@ final class NotebookModel: Identifiable {
     // MARK: - Dependencies
 
     func checkDependencies() {
+        checkDependencies(pythonPath: PythonDiscoveryService.shared.pythonPath)
+    }
+
+    func checkDependencies(pythonPath: String?) {
         dependencyScan?.cancel()
         // Until discovery has found a Python there is nothing to ask; the root
         // view checks again when it does.
-        guard let pythonPath = PythonDiscoveryService.shared.pythonPath,
+        guard let pythonPath,
               PythonDiscoveryService.canInstallPackages(with: pythonPath) else { return }
         let sources = cells.filter { $0.cellType == .code }.map(\.source)
         // Isolation strategy: the package scan launches a `pip list` subprocess

@@ -15,13 +15,21 @@ final class EventsWireTests: XCTestCase {
 
     private static let catalogue = EventsStreamOracleTests.StreamWorld.catalogue
 
+    /// A connection of this test, closed and waited for when it ends.
+    private func connect(events: Bool, tools: [any AITool] = [], catalogue: EventCatalogue = EventsWireTests.catalogue,
+                         recorder: (any AgentSessionRecorder)? = nil) async throws -> Connection {
+        let connection = try await Connection(events: events, tools: tools, catalogue: catalogue, recorder: recorder)
+        addTeardownBlock { await connection.close() }
+        return connection
+    }
+
     func testDiscoveryOffersEventsOnlyWithACatalogue() async throws {
-        let offering = try await Connection(events: true)
+        let offering = try await connect(events: true)
         let capabilities = try await offering.request("server/discover")["capabilities"] as? [String: Any]
         let extensions = capabilities?["extensions"] as? [String: Any]
         XCTAssertEqual((extensions?[EventsWire.extensionID] as? [String: Any])?.count, 0, "offered, with no list-change notices")
 
-        let plain = try await Connection(events: false)
+        let plain = try await connect(events: false)
         let none = try await plain.request("server/discover")["capabilities"] as? [String: Any]
         XCTAssertNil(none?["extensions"], "nothing offered without events")
         let refused = try await plain.answer("events/list")
@@ -29,7 +37,7 @@ final class EventsWireTests: XCTestCase {
     }
 
     func testTheListGivesEveryEventWithItsDeliveryAndSchemas() async throws {
-        let connection = try await Connection(events: true)
+        let connection = try await connect(events: true)
         let result = try await connection.request("events/list")
         XCTAssertEqual(result["resultType"] as? String, "complete")
         XCTAssertNil(result["nextCursor"], "one page")
@@ -46,7 +54,7 @@ final class EventsWireTests: XCTestCase {
     /// What only the bridge tells (plan 96 tier 3) is listed pushed only: a poll is refused, saying where it is
     /// told; a stream of it opens, and hears nothing from Verbinal itself.
     func testTheBridgesOwnEventsArePushedOnly() async throws {
-        let connection = try await Connection(events: true, catalogue: EventCatalogue(Self.catalogue.types + EventCatalogue.bridge))
+        let connection = try await connect(events: true, catalogue: EventCatalogue(Self.catalogue.types + EventCatalogue.bridge))
         let answer = try await connection.request("events/list")
         let listed = try XCTUnwrap(answer["events"] as? [[String: Any]])
         for name in [EventsWire.closedEvent, EventsWire.backEvent] {
@@ -88,7 +96,7 @@ final class EventsWireTests: XCTestCase {
     }
 
     func testARequestThatCannotBeServedIsRefusedSayingWhy() async throws {
-        let connection = try await Connection(events: true)
+        let connection = try await connect(events: true)
         let unknown = try await connection.answer("events/poll", ["name": "c.one"])
         let error = unknown["error"] as? [String: Any]
         XCTAssertEqual(error?["code"] as? Int, EventsWire.Code.notFound)
@@ -134,21 +142,23 @@ final class EventsWireTests: XCTestCase {
     /// One stream to an id: a request reusing the id of a stream still open is refused, and the stream
     /// open goes on alone.
     func testAStreamsIdIsItsOwn() async throws {
-        let connection = try await Connection(events: true)
+        let connection = try await connect(events: true)
         _ = try await connection.open("s", "b.one")
         let again = try await connection.answer(EventsWire.stream, ["name": "b.one"], id: "s")
         XCTAssertEqual((again["error"] as? [String: Any])?["code"] as? Int, JSONRPCErrorCode.invalidRequest, "\(again)")
         _ = await connection.stream.append("b.one", ["k": .string("x")], session: nil)
         let told = try await connection.inbox.take { $0["method"] as? String == EventsWire.event }
         XCTAssertEqual(Connection.subscription(told), "s")
-        try await Task.sleep(for: .milliseconds(100))
+        // One reader is back waiting for the next event: a second stream of this id would be another.
+        try await connection.waiting(1, "one stream of this id")
+        _ = try await connection.request("ping")
         XCTAssertEqual(connection.inbox.peek().filter { $0["method"] as? String == EventsWire.event }.count, 1, "told once")
         XCTAssertEqual(connection.inbox.peek().filter { $0["method"] as? String == EventsWire.active }.count, 1)
     }
 
     /// A heartbeat says a stream was quiet for its interval: none comes before.
     func testNoHeartbeatBeforeItsInterval() async throws {
-        let connection = try await Connection(events: true)
+        let connection = try await connect(events: true)
         _ = try await connection.open("now", "b.one")
         _ = try await connection.open("then", "b.one", cursor: "0000abcd.0")
         try await Task.sleep(for: .milliseconds(300))
@@ -158,7 +168,7 @@ final class EventsWireTests: XCTestCase {
 
     /// A stream that ends leaves nothing waiting: cancelled, ended by the person, or its connection gone.
     func testAStreamThatEndsStopsListening() async throws {
-        let connection = try await Connection(events: true)
+        let connection = try await connect(events: true)
         _ = try await connection.open("a", "b.one")
         _ = try await connection.open("b", "b.one")
         _ = try await connection.open("c", "b.one")
@@ -170,7 +180,7 @@ final class EventsWireTests: XCTestCase {
         await connection.service.endSubscriptions(because: "Closed for the test.")
         try await connection.waiting(0, "an ended stream stops waiting at once")
 
-        let other = try await Connection(events: true)
+        let other = try await connect(events: true)
         _ = try await other.open("d", "b.one")
         try await other.waiting(1)
         await other.client.close()
@@ -181,9 +191,11 @@ final class EventsWireTests: XCTestCase {
     /// (D4): it ends saying why, and the others go on.
     func testThePersonSeesEachStreamAndCanStopIt() async throws {
         let heard = Listening()
-        let connection = try await Connection(events: true, recorder: heard)
+        let connection = try await connect(events: true, recorder: heard)
         _ = try await connection.open("a", "b.one")
         _ = try await connection.open("b", "a.two")
+        // The recorder is told beside the stream's confirmation, not before it.
+        try await heard.wait(forStreams: 2)
         let both = await heard.lists.last
         XCTAssertEqual(both?.streams.map(\.id), [.string("a"), .string("b")], "the oldest first")
         XCTAssertEqual(both?.streams.map(\.name), ["b.one", "a.two"])
@@ -194,6 +206,7 @@ final class EventsWireTests: XCTestCase {
         let error = (ended["params"] as? [String: Any])?["error"] as? [String: Any]
         XCTAssertEqual((error?["data"] as? [String: Any])?["reason"] as? String, "Stopped for the test.")
         _ = try await connection.inbox.take { ($0["id"] as? String) == "a" }
+        try await heard.wait(forStreams: 1)
         let left = await heard.lists.last
         XCTAssertEqual(left?.streams.map(\.id), [.string("b")])
         _ = await connection.stream.append("a.two", ["k": .string("x")], session: nil)
@@ -201,7 +214,7 @@ final class EventsWireTests: XCTestCase {
         XCTAssertEqual(Connection.subscription(told), "b", "the other goes on")
 
         try await connection.notify("notifications/cancelled", ["requestId": "b"])
-        for _ in 0..<200 where await heard.lists.last?.streams.isEmpty == false { try await Task.sleep(for: .milliseconds(10)) }
+        try await heard.wait(forStreams: 0)
         let lists = await heard.lists
         XCTAssertEqual(lists.last?.streams, [], "cancelled: none left")
         let orders = lists.map(\.order)
@@ -218,6 +231,10 @@ final class EventsWireTests: XCTestCase {
         func callBegan(_ session: UUID, call: UUID, tool: String) async {}
         func callEnded(_ session: UUID, call: UUID, tool: String, traced: AIToolRouter.Traced) async -> Int? { nil }
         func closed(_ session: UUID) async {}
+        /// Waits, at most 5 s, until the last list told has `count` streams; the caller checks it.
+        func wait(forStreams count: Int) async throws {
+            for _ in 0..<1_000 where lists.last?.streams.count != count { try await Task.sleep(for: .milliseconds(5)) }
+        }
         func listening(_ session: UUID, to streams: OpenStreams) async {
             lists.append(streams)
             sessions.append(session)
@@ -226,14 +243,16 @@ final class EventsWireTests: XCTestCase {
 
     /// With events offered, a cancel that is not a stream's still cancels its call.
     func testACancelledCallStopsBesideTheStreams() async throws {
-        let cancelled = MCPEraTests.Flag()
-        let connection = try await Connection(events: true, tools: [Slow(cancelled: cancelled)])
+        let cancelled = Locked(false)
+        let started = Locked(false)
+        let connection = try await connect(events: true, tools: [SlowTool(started: started, cancelled: cancelled)])
         _ = try await connection.open("s", "b.one")
         try await connection.notify("tools/call", ["name": "slow", "arguments": [:]], id: "call")
-        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<500 where !started.value { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(started.value, "the call runs before it is cancelled")
         try await connection.notify("notifications/cancelled", ["requestId": "call"])
-        for _ in 0..<100 where !cancelled.isSet { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(cancelled.isSet, "the call was cancelled")
+        for _ in 0..<100 where !cancelled.value { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(cancelled.value, "the call was cancelled")
         try await connection.waiting(1, "the stream goes on")
     }
 
@@ -259,19 +278,6 @@ final class EventsWireTests: XCTestCase {
         XCTAssertEqual(named(complete, "result") as? String, "s")
     }
 
-    /// Waits until cancelled; says so.
-    private struct Slow: AITool {
-        static let verbClass: VerbClass = .read
-        static let agentSafe = true
-        let cancelled: MCPEraTests.Flag
-        let definition = AIToolDefinition.withStaticSchema(
-            name: "slow", description: "Waits.", schema: #"{"type":"object","properties":{}}"#)
-        func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-            do { try await Task.sleep(for: .seconds(30)) } catch { cancelled.set() }
-            return .data(Data("{}".utf8))
-        }
-    }
-
     private static func value(_ any: Any?) throws -> JSONValue {
         let data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(any))
         return try JSONDecoder().decode(JSONValue.self, from: data)
@@ -280,7 +286,7 @@ final class EventsWireTests: XCTestCase {
     /// A client on 2026-07-28 at the app's own service.
     private final class Connection: @unchecked Sendable {
         let client: InMemoryTransport
-        let inbox: WireWorld.Inbox
+        let inbox: TestInbox
         let stream = AgentEventStream(capacity: 8, launch: "0000abcd")
         let service: MCPBridgeService
         let serving: Task<Void, Never>
@@ -290,7 +296,7 @@ final class EventsWireTests: XCTestCase {
              recorder: (any AgentSessionRecorder)? = nil) async throws {
             let (clientEnd, appEnd) = InMemoryTransport.pair()
             client = clientEnd
-            inbox = WireWorld.Inbox(clientEnd)
+            inbox = TestInbox(clientEnd)
             let service = MCPBridgeService(
                 router: AIToolRouter(tools: tools, auditSink: CapturingAuditSink()),
                 identity: .init(name: "Verbinal", version: "1.4.4"),
@@ -313,8 +319,7 @@ final class EventsWireTests: XCTestCase {
         /// Sends a request, as `id`, or a notification, without waiting for anything.
         func notify(_ method: String, _ params: [String: Any], id: String? = nil) async throws {
             var params = params
-            params["_meta"] = ["io.modelcontextprotocol/protocolVersion": "2026-07-28",
-                               "io.modelcontextprotocol/clientInfo": ["name": "test", "version": "1"]]
+            params["_meta"] = modernMeta(client: "test")
             var frame: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]
             if let id { frame["id"] = id }
             try await client.send(try JSONSerialization.data(withJSONObject: frame))
@@ -327,9 +332,11 @@ final class EventsWireTests: XCTestCase {
             XCTAssertEqual(now, count, message, file: file, line: line)
         }
 
-        deinit {
-            let client = client, serving = serving
-            Task { await client.close(); serving.cancel() }
+        func close() async {
+            await client.close()
+            serving.cancel()
+            await serving.value
+            await inbox.stop()
         }
 
         func answer(_ method: String, _ params: [String: Any] = [:], id: String? = nil) async throws -> [String: Any] {

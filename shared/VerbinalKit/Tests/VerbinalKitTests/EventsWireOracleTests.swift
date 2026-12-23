@@ -305,7 +305,7 @@ final class EventsWireOracleTests: XCTestCase {
                          describe: \.description) { history, context in
             let heard = try await WireWorld.run(history)
             Self.reached(heard, context)
-            try Self.checkE1(heard, context)
+            try Self.checkE1(heard)
         }
     }
 
@@ -314,7 +314,7 @@ final class EventsWireOracleTests: XCTestCase {
                          describe: \.description) { history, context in
             let heard = try await WireWorld.run(history)
             Self.reached(heard, context)
-            try Self.checkE2(heard, context)
+            try Self.checkE2(heard)
         }
     }
 
@@ -323,7 +323,7 @@ final class EventsWireOracleTests: XCTestCase {
                          describe: \.description) { history, context in
             let heard = try await WireWorld.run(history)
             Self.reached(heard, context)
-            try Self.checkE6(heard, context)
+            try Self.checkE6(heard)
         }
     }
 
@@ -367,7 +367,7 @@ final class EventsWireOracleTests: XCTestCase {
         }
     }
 
-    static func checkE1(_ heard: Transcript, _ context: OracleContext? = nil) throws {
+    static func checkE1(_ heard: Transcript) throws {
         for frame in heard.frames {
             if frame.method?.hasPrefix("notifications/events/") == true, frame.subscription == nil {
                 try Oracle.require(false, "Every notice of a stream names it", observed: "\(frame.method!) naming none")
@@ -414,7 +414,7 @@ final class EventsWireOracleTests: XCTestCase {
         }
     }
 
-    static func checkE2(_ heard: Transcript, _ context: OracleContext? = nil) throws {
+    static func checkE2(_ heard: Transcript) throws {
         for poll in heard.polls {
             let answer = heard.frames.first { $0.answers == poll.key }
             switch poll.owed {
@@ -477,7 +477,7 @@ final class EventsWireOracleTests: XCTestCase {
         }
     }
 
-    static func checkE6(_ heard: Transcript, _ context: OracleContext? = nil) throws {
+    static func checkE6(_ heard: Transcript) throws {
         let all = heard.polls.map { ($0.key, $0.allowed, $0.owed.refusalCode) }
             + heard.streams.map { ($0.key, $0.value.allowedAtOpen, $0.value.owed.refusalCode) }
         for (key, allowed, _) in all {
@@ -562,6 +562,12 @@ final class EventsWireOracleTests: XCTestCase {
         var afterCancel = heard
         afterCancel.frames.append(Transcript.Frame(step: history.steps.count + 5, object: heard.frames[event].object))
         XCTAssertThrowsError(try Self.checkE1(afterCancel), "a notice after the cancel")
+
+        var afterHangUp = heard
+        afterHangUp.streams[key]?.cancelledAt = nil
+        afterHangUp.hungUpAt = history.steps.count + 4
+        afterHangUp.frames.append(Transcript.Frame(step: history.steps.count + 5, object: heard.frames[event].object))
+        XCTAssertNotNil(Oracle.rejection { try Self.checkE1(afterHangUp) }, "a notice after the client hung up")
 
         var unnamed = heard
         var object = heard.frames[event].object

@@ -139,7 +139,11 @@ final class CutoutTests: XCTestCase {
 
     /// An answer that cannot be used says why, rather than looking like no cutouts.
     func testADescriptorPassedOverSaysWhy() {
-        func why(_ xml: String) -> [String] { SodaDescriptorParser.parse(Data(xml.utf8)).passedOver }
+        func why(_ xml: String) -> [String] {
+            let parse = SodaDescriptorParser.parse(Data(xml.utf8))
+            XCTAssertTrue(parse.descriptors.isEmpty, "a descriptor passed over is not used: \(parse.descriptors)")
+            return parse.passedOver
+        }
         let http = Self.dataLink.replacingOccurrences(of: "https://ws-cadc.canfar.net/caom2ops/sync", with: "http://x/sync")
         XCTAssertTrue(why(http).first?.contains("not https") ?? false)
         let byRef = Self.dataLink.replacingOccurrences(of: #"value="cadc:CFHTSG/MegaPipe.080.156.G.fits""#, with: #"ref="dl_id" value="""#)
@@ -180,7 +184,9 @@ final class CutoutTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("https://ws-cadc.canfar.net/caom2ops/sync?ID=cadc%3ACFHTSG%2FMegaPipe.080.156.G.fits"), text)
         XCTAssertTrue(text.contains("&CIRCLE=10.68%2041.27%200.05"), text)
         XCTAssertTrue(text.contains("&BAND=4.5e-07%20%2BInf"), text)
-        XCTAssertThrowsError(try SodaRequest.url(file, CutoutSpec(artifactID: file.artifactID)))
+        XCTAssertThrowsError(try SodaRequest.url(file, CutoutSpec(artifactID: file.artifactID))) { error in
+            XCTAssertEqual(error as? SodaRequest.Failure, .refused(.nothingToCut))
+        }
     }
 
     func testTheSizeIsEstimatedFromTheShareCut() throws {

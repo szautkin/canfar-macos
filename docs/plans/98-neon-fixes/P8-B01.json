@@ -1,0 +1,212 @@
+{
+ "batch": "P8-B01",
+ "findings": [
+  {
+   "id": "NR-P8-015",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/tests/test_baseline.py",
+   "title": "One-sided bias assertion allows arbitrarily large negative bias and stray print() pollutes output",
+   "status": "fixed",
+   "note": "abs(bias) and the print removed; a bias of -1e-2 now fails. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-016",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/tests/test_envelope.py",
+   "title": "RemedyTests defined after unittest.main() and silently skipped on direct execution",
+   "status": "fixed",
+   "note": "the main guard moved below RemedyTests; running the file directly now runs them."
+  },
+  {
+   "id": "NR-P8-017",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/tests/test_radial_velocity.py",
+   "title": "Misindented loop assertion and missing sigma-source assertion in test_radial_velocity.py",
+   "status": "fixed",
+   "note": "the peak assert is inside the loop; sigma == sigma_errors asserted; parity checks key set, sigma and unit. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-018",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalIOSTests/FilesRulesTests.swift",
+   "title": "Random-UUID UserDefaults suite is never cleaned up, leaking preference plists every run",
+   "status": "fixed",
+   "note": "the suite's persistent domain is removed on the way out. iOS tests not compiled or run."
+  },
+  {
+   "id": "NR-P8-136",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_fit_line_profile.py",
+   "title": "Blanket warnings.simplefilter(\"ignore\") masks runtime and numerical warnings across four fit tests",
+   "status": "fixed",
+   "note": "only the unreadable-unit test ignores warnings, and only UnitsWarning. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-137",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_known_answers.py",
+   "title": "Known-answer runner test passes vacuously when skipped and does not verify every recipe registers a case",
+   "status": "fixed",
+   "note": "packages come from environment.requirements(); every recipe module must have registered a case; after the cases that can run, the test skips saying what is missing (here: shows as skipped, having asserted first), else passed == len(CASES); the CASES test imports the recipes itself.",
+   "tests": [
+    "test_known_answers.KnownAnswerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-138",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_stack_epochs.py",
+   "title": "Unit-conversion test unpacks converted sigmas but never asserts them",
+   "status": "fixed",
+   "note": "sigmas[1] asserted (1% of the converted flux); parity checks key set, sigma and unit. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-139",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_template_redshift.py",
+   "title": "Absorption-vs-emission rejection test passes due to out-of-range redshift rather than anti-correlation",
+   "status": "fixed",
+   "note": "the old refusal kept (now naming 'sources'); added a search where the lines overlap upside down, whose score at z=0.1 must be 0: code scoring a negative amplitude would give 1 there. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-140",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_template_redshift.py",
+   "title": "Weak assertions, missed self-template check, and tautological module assertion in test_template_redshift.py",
+   "status": "fixed",
+   "note": "air test has a vacuum-read control (the two must differ by 3.05e-4, so dropping the conversion fails); each template must find itself by id; product tables are read back; the unused inputs import and its assert removed; InvalidInput asserts name the input. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-235",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/tests/test_inputs.py",
+   "title": "HOME env var leaks deleted temp path when originally unset",
+   "status": "fixed",
+   "note": "patch.dict restores HOME, absent or not. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-301",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/tests/support.py",
+   "title": "Widespread duplication of ECSV table builders, temp workdir harnesses, and science-package probes",
+   "status": "fixed",
+   "note": "support.py now has have(), scratch(), ecsv() and write_input(); the five recipe files and the other HAVE_SCIENCE probes use them, FOLDER uses support.PACKAGE. The shared writer gives byte-identical tables to the old per-file ones (checked). Left: test_radial_velocity's own C (an independent constant: frames.C_KMS would let a wrong value pass) and the per-file gaussian()/line() helpers, which are different functions."
+  },
+  {
+   "id": "NR-P8-336",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/tests/test_radial_velocity.py",
+   "title": "Heavy 24,400-CCF Monte Carlo calibration runs unconditionally inside default unit tests",
+   "status": "by-design",
+   "note": "these five are plan 59 1.4's calibration and already run only where the science is (compute image); 80 trials is what the 20% tolerance rests on. An opt-in switch would skip them."
+  },
+  {
+   "id": "NR-P8-358",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_environment.py",
+   "title": "Unlimited memory.max and present CADC certificate paths are untested in test_environment.py",
+   "status": "fixed",
+   "note": "memoryBytes must be the machine's when memory.max is max (keeping the old limit or None now fails); a present cadcproxy.pem must say proxyCertificate true.",
+   "tests": [
+    "test_environment.SessionTests"
+   ]
+  },
+  {
+   "id": "NR-P8-359",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_fit_line_profile.py",
+   "title": "Weak and one-sided assertions in profile flux and sigma tests",
+   "status": "fixed",
+   "note": "absorption flux checked exactly; centre_sigma in (0, 0.5). NOT the suggested widened<=27: a pure-Python simulation of this blend shows the widened sigma covers 100% (errors' own 67%), so that bound would fail. Over-inflation is bounded by asserting sigma_scale == sqrt(chi2r) and centre_sigma == own x scale per trial. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-360",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_line_moments.py",
+   "title": "Missing recipe.run() end-to-end contract tests and weak bounds in test_line_moments.py",
+   "status": "fixed",
+   "note": "an end-to-end run() test (table in, values, units, series, Show Code parity); clipped m2 > 0.0008; refusal names 'band'. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-361",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_normalize_continuum.py",
+   "title": "Missing scatter-sigma assertions and incomplete Show-Code parity check in test_normalize_continuum.py",
+   "status": "fixed",
+   "note": "rms about 0.005 (noise 0.01 on a continuum of about 2; the finding's 0.01 was wrong) and snr about 200; parity checks key set, sigma and unit. Needs numpy/scipy/astropy, not on this Mac: not run."
+  },
+  {
+   "id": "NR-P8-362",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "Verbinal/RemoteAnalysis/tests/test_runner.py",
+   "title": "Unisolated real HOME path and discarded runner.main exit codes in test_runner.py",
+   "status": "fixed",
+   "note": "every runner answer asserts its exit code; the home-path test uses a temporary HOME.",
+   "tests": [
+    "test_runner.RunnerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-363",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalIOSTests/ComputeRunItemsTests.swift",
+   "title": "Weak date inequality check and missing failure-path coverage in ComputeRunItemsTests",
+   "status": "fixed",
+   "note": "finished_at asserted exactly; added a failed run with plain stdout/stderr and a run with no request or result. iOS tests not compiled or run (lead's)."
+  },
+  {
+   "id": "NR-P8-364",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalIOSTests/DeviceFilesTests.swift",
+   "title": "Optional XCTAssertNotEqual passes even if FileOrigin or opened timestamp becomes nil",
+   "status": "fixed",
+   "note": "opened is unwrapped and must be later than 1970+1s, so nil fails. iOS tests not compiled or run."
+  },
+  {
+   "id": "NR-P8-365",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalIOSTests/ExpiryReminderTests.swift",
+   "title": "Timestamp parser test omits UTC value/non-zero fractions and remaining-time checks are weak/locale-fragile",
+   "status": "fixed",
+   "note": "exact epoch and a .500 fraction; durations must hold exactly the numbers 1 and 2,10, whatever the locale. iOS tests not compiled or run."
+  },
+  {
+   "id": "NR-P8-366",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalIOSTests/FITSVerifyTests.swift",
+   "title": "FITSVerifyTests only covers single-HDU files and data-byte corruption",
+   "status": "fixed",
+   "note": "added a changed header byte and a two-HDU file (primary without checksums, extension with), offsets and integrity each. No headerStarts exists any more; headerOffset is what is checked. iOS tests not compiled or run."
+  },
+  {
+   "id": "NR-P8-552",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/tests/support.py",
+   "title": "Unused sha256 helper and hashlib import in support.py",
+   "status": "fixed",
+   "note": "sha256 and import hashlib removed; nothing referenced them."
+  }
+ ]
+}

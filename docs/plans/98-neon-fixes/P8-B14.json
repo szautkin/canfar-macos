@@ -1,0 +1,395 @@
+{
+ "batch": "P8-B14",
+ "findings": [
+  {
+   "id": "NR-P8-036",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/SessionServiceTests.swift",
+   "title": "capturedFormData silently drops empty-value form fields, masking regressions",
+   "status": "fixed",
+   "note": "The form is split with omittingEmptySubsequences: false, so a field sent empty (gpus=) is now seen by the XCTAssertNil checks.",
+   "tests": [
+    "SessionServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-037",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/SharedFormattersTests.swift",
+   "title": "Hardcoded March 15 date fails in extreme UTC-11/-12 and UTC+14 timezones",
+   "status": "fixed",
+   "note": "The instant is made from 10:30 on 15 March in the formatter's time zone, so the date is the same everywhere.",
+   "tests": [
+    "SharedFormattersTests"
+   ]
+  },
+  {
+   "id": "NR-P8-038",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/SpecExportTests.swift",
+   "title": "Hardcoded English legend keys break under non-English locales",
+   "status": "fixed",
+   "note": "Legend keys and values are localised and numbers formatted as SpecFigure makes them.",
+   "tests": [
+    "SpecExportTests"
+   ]
+  },
+  {
+   "id": "NR-P8-039",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/SpecProjectMembershipTests.swift",
+   "title": "Two tests permanently leak real project folders into MacProjectPlace.standard.root",
+   "status": "fixed",
+   "note": "Both projects are removed in their defers.",
+   "tests": [
+    "SpecProjectMembershipTests"
+   ]
+  },
+  {
+   "id": "NR-P8-040",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/SpecProjectOnScreenTests.swift",
+   "title": "Operator precedence bug in textFields(in:) NSView walker",
+   "status": "fixed",
+   "note": "One generic walker with the ?? parenthesised, the root included.",
+   "tests": [
+    "SpecProjectOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-099",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SessionServiceTests.swift",
+   "title": "Missing tearDown leaves global MockURLProtocol.requestHandler set",
+   "status": "fixed",
+   "note": "tearDown clears MockURLProtocol.requestHandler.",
+   "tests": [
+    "SessionServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-100",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SpecProjectDeleteTests.swift",
+   "title": "Timing race with unstructured Task + 300ms sleep, multi-second waits, and empty catch blocks",
+   "status": "fixed",
+   "note": "A gate on FakeStorage's writes replaces the slow-write sleeps; the session's saveDelay is 50 ms in these tests; both catches assert an offline Problem.",
+   "tests": [
+    "SpecProjectDeleteTests"
+   ]
+  },
+  {
+   "id": "NR-P8-101",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SpecProjectOnScreenTests.swift",
+   "title": "11 Task.sleep sites, silent-timeout wait(), and accent-color-fragile pixel focus test",
+   "status": "fixed",
+   "note": "wait() fails when its condition never comes; the settles are waits on conditions (the notes moved down by the Rename row, typedNotes, alike AX reads, the ring's colour, 0.3 margin unchanged). The two sleeps left are absence checks (ten times a 50 ms save wait) and the existing bounded polls. The AX-read wait of the bar's note was skipped (screen locked).",
+   "tests": [
+    "SpecProjectOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-191",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SettingsReadTests.swift",
+   "title": "testTheAssistantPromptIsReadWhole only checks the first 40 characters",
+   "status": "fixed",
+   "note": "The prompt is compared whole, whitespace normalised: a prompt cut short on screen now fails. Built, but not run: the screen was locked and the test skipped."
+  },
+  {
+   "id": "NR-P8-192",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecEntryPointsTests.swift",
+   "title": "Uncleaned image artifact written to fixed shared `spec-look` temp folder",
+   "status": "fixed",
+   "note": "The leftover write of get-spec-image into the temporary folder is removed.",
+   "tests": [
+    "SpecEntryPointsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-193",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecMarksTests.swift",
+   "title": "Persisted MarkStore cleanup is outside defer and leaks marks on test failure",
+   "status": "fixed",
+   "note": "Marks are removed in a defer. They were in the test run's own folder, not the person's.",
+   "tests": [
+    "SpecMarksTests"
+   ]
+  },
+  {
+   "id": "NR-P8-194",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecProjectDeleteTests.swift",
+   "title": "Orphaned test-activity-*.json files leaked into Application Support on every run",
+   "status": "fixed",
+   "note": "closeProject added to the defer. The activity file was already in the test run's temporary Application Support.",
+   "tests": [
+    "SpecProjectDeleteTests"
+   ]
+  },
+  {
+   "id": "NR-P8-250",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/SpecLineListTests.swift",
+   "title": "Locale-mismatched legend assertions and unchecked plot-polling loop",
+   "status": "fixed",
+   "note": "Waits for the plot, compares localizedTitle and the redshift formatted as the figure formats it.",
+   "tests": [
+    "SpecLineListTests"
+   ]
+  },
+  {
+   "id": "NR-P8-287",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/SessionLogTests.swift",
+   "title": "Reliance on 50ms Task.sleep for ARC deallocation and file-lock release",
+   "status": "fixed",
+   "note": "The two 50 ms sleeps are a bounded wait for the abandoned log to be closed (eventually, Helpers/Waiting.swift).",
+   "tests": [
+    "SessionLogTests"
+   ]
+  },
+  {
+   "id": "NR-P8-288",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/SidecarKeeperTests.swift",
+   "title": "keeper.stopped() not in defer leaks NotificationCenter observer and 1h Task on failure",
+   "status": "fixed",
+   "note": "defer { keeper.stopped() } in each test. SidecarKeeper itself unchanged: its closures hold it weakly and the app keeps one for life.",
+   "tests": [
+    "SidecarKeeperTests"
+   ]
+  },
+  {
+   "id": "NR-P8-316",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SessionServiceTests.swift",
+   "title": "Redundant stream reader, duplicated mock setup, and missing return/error assertions",
+   "status": "fixed",
+   "note": "readBodyStream removed; one launch helper asserts the session id; added a refused launch (400, 500 throw NetworkError) and a plain-text id. Malformed JSON is returned as text by the service, so no such error test.",
+   "tests": [
+    "SessionServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-317",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SourceKeyToolsTests.swift",
+   "title": "Agent tool `call` helper duplicated across 6 test files and bypasses router",
+   "status": "fixed",
+   "note": "One helper, Helpers/DirectTools.swift, replaces the copies (it runs the tool directly, as they did; RoutedCall would have changed what is tested).",
+   "tests": [
+    "SourceKeyToolsTests",
+    "SpecEntryPointsTests",
+    "SpecLineListTests",
+    "SpecMarkFindingTests",
+    "SpecMarksTests",
+    "SpecProjectMembershipTests"
+   ]
+  },
+  {
+   "id": "NR-P8-318",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SpecExportTests.swift",
+   "title": "Duplicated SpecViewerModel fixture and Task.sleep plot-polling loops",
+   "status": "fixed",
+   "note": "The plot waits of Export, FigureInk, LineList and EntryPoints are one SpecViewerModel.waitForPlot; each test keeps its own spectrum.",
+   "tests": [
+    "SpecExportTests",
+    "SpecFigureInkTests"
+   ]
+  },
+  {
+   "id": "NR-P8-319",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SpecProjectMembershipTests.swift",
+   "title": "Duplicated project/tool fixtures and 50ms debounce-polling loops",
+   "status": "partial",
+   "note": "Tool calls, the three-point file and the save polls are shared/bounded. The DownloadedObservation records stay where each test reads them: they differ in what they keep.",
+   "tests": [
+    "SpecProjectMembershipTests"
+   ]
+  },
+  {
+   "id": "NR-P8-320",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SpecProjectOnScreenTests.swift",
+   "title": "6x duplicated CSV fixture, duplicated NSWindow hosting, and 14 force-unwraps",
+   "status": "fixed",
+   "note": "The three-point file is SpecFixtures, the windows are TestWindow (resizable, [.minSize], content dropped on close), contentView and scroll view unwrapped.",
+   "tests": [
+    "SpecProjectOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-348",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/SourceKeyToolsTests.swift",
+   "title": "Full agent tool catalog rebuilt ~95 times in a single test loop",
+   "status": "fixed",
+   "note": "The tool table is built once a test (DirectTools) and the force unwrap is XCTUnwrap.",
+   "tests": [
+    "SourceKeyToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-450",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SessionLogManagingTests.swift",
+   "title": "Export applier test mutates live user agent_activity.json on disk",
+   "status": "already-ok",
+   "note": "A test run has its own Application Support (AppSupport.swift: directory is a per-run temporary folder), and DiskPersistence writes there: the person's agent_activity.json is never touched."
+  },
+  {
+   "id": "NR-P8-451",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SettingsReadTests.swift",
+   "title": "Fixed 30ms UI sleeps, weak non-empty assertions, and synthetic view replica",
+   "status": "partial",
+   "note": "The 30 ms sleep is a bounded wait until each section shows its own stable ids, alike in every round and unlike the others, so a section that never renders fails. The banner test keeps its inline copy: the production banners need a failing registry and compute run to show, and the test is about the shape that crashed accessibility. Built, but not run: the screen was locked and the test skipped."
+  },
+  {
+   "id": "NR-P8-452",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SexagesimalGuardTests.swift",
+   "title": "Static source guard passes silently if source roots are missing or yield zero files",
+   "status": "fixed",
+   "note": "Each root must exist, files must be scanned and Sexagesimal.swift found: a moved folder no longer passes empty.",
+   "tests": [
+    "SexagesimalGuardTests"
+   ]
+  },
+  {
+   "id": "NR-P8-453",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SidecarKeeperTests.swift",
+   "title": "Swallowed error in sidecar() helper can cause false-positive nil assertion",
+   "status": "fixed",
+   "note": "sidecar() returns nil only for sidecarMissing and throws otherwise.",
+   "tests": [
+    "SidecarKeeperTests"
+   ]
+  },
+  {
+   "id": "NR-P8-454",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecEntryPointsTests.swift",
+   "title": "Swallowed error, weak negative substring assertion, and unchecked plot-wait loop",
+   "status": "fixed",
+   "note": "The sandbox refusal and the backendError of a file with no spectrum are asserted; the plot wait fails when the plot never comes.",
+   "tests": [
+    "SpecEntryPointsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-455",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecEntryPointsTests.swift",
+   "title": "Localization pluralization test hardcodes English expected output",
+   "status": "fixed",
+   "note": "The plural is looked up in the English bundle and locale.",
+   "tests": [
+    "SpecEntryPointsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-456",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecExportTests.swift",
+   "title": "Headless export writes to real ~/Downloads and skips PDF content validation",
+   "status": "fixed",
+   "note": "The export goes to a temporary folder (DownloadsFolder.chosen, put back), and the PDF must begin %PDF.",
+   "tests": [
+    "SpecExportTests"
+   ]
+  },
+  {
+   "id": "NR-P8-457",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecFigureInkTests.swift",
+   "title": "Leader-crossing loop can pass vacuously if leader() returns nil for all marks",
+   "status": "fixed",
+   "note": "At least one leader must have been looked at.",
+   "tests": [
+    "SpecFigureInkTests"
+   ]
+  },
+  {
+   "id": "NR-P8-458",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecFigureInkTests.swift",
+   "title": "Pixel-ink test uses display-dependent CGColorSpaceCreateDeviceRGB instead of sRGB",
+   "status": "fixed",
+   "note": "The figure is read back in sRGB; thresholds unchanged.",
+   "tests": [
+    "SpecFigureInkTests"
+   ]
+  },
+  {
+   "id": "NR-P8-557",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "VerbinalTests/SessionLogManagingTests.swift",
+   "title": "Unused property `heard` and discarded binding `closed`",
+   "status": "fixed",
+   "note": "The unused `heard` and the `closed` binding are gone."
+  },
+  {
+   "id": "NR-P8-589",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/SharedFormattersTests.swift",
+   "title": "Weak non-empty date assertion and tautological byte-wrapper check",
+   "status": "fixed",
+   "note": "The non-empty check asserts the date and time styles; the wrapper-mirrors-itself test is removed (testBytes* still hold the units).",
+   "tests": [
+    "SharedFormattersTests"
+   ]
+  },
+  {
+   "id": "NR-P8-590",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecMarkFindingTests.swift",
+   "title": "Force-unwraps in mark fixtures and reliance on live persisted MarkStore",
+   "status": "fixed",
+   "note": "XCTUnwrap for the marks; the shared helper. The AppState mark store is in the test run's own folder, and the tools must use that one.",
+   "tests": [
+    "SpecMarkFindingTests"
+   ]
+  }
+ ]
+}

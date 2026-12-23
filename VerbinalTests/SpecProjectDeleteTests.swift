@@ -31,9 +31,7 @@ final class SpecProjectDeleteTests: XCTestCase {
     }
 
     private func spectrumFile(_ name: String) throws -> URL {
-        let url = folder.appendingPathComponent(name)
-        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
-        return url
+        return try SpecFixtures.writeThreePoints(name, in: folder)
     }
 
     /// A run the project keeps — one that failed, so it needs no result —
@@ -98,7 +96,9 @@ final class SpecProjectDeleteTests: XCTestCase {
         do {
             try await session.deleteProject(stored)
             XCTFail("storage cannot be reached: nothing is deleted, nothing waits")
-        } catch {}
+        } catch {
+            XCTAssertEqual(Problem(error).kind, .offline, Problem(error).message)
+        }
         let still = await remote.file(StorageProjectPlace.path("Both_places"))
         XCTAssertNotNil(still)
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mac/Both_places").path))
@@ -126,7 +126,7 @@ final class SpecProjectDeleteTests: XCTestCase {
         await remote.remove(prefix: "Verbinal-Analysis/Elsewhere")
 
         model.display.redshift = 0.1
-        for _ in 0..<60 { if case .failed = store.status { break }; try await Task.sleep(for: .milliseconds(50)) }
+        try await eventually("the save says it failed") { if case .failed = store.status { true } else { false } }
         let back = await remote.file(StorageProjectPlace.path("Elsewhere"))
         XCTAssertNil(back, "never written back")
         guard case .failed(let why) = store.status else { return XCTFail("not said: \(store.status)") }
@@ -134,6 +134,9 @@ final class SpecProjectDeleteTests: XCTestCase {
     }
 
     // MARK: - Starting another project (QA 81)
+
+    /// How long edits settle before a save, here: short, so that it is soon over.
+    private static let saveDelay: Duration = .milliseconds(50)
 
     private func sources(of name: String, in remote: FakeStorage) async throws -> [String] {
         let stored = await remote.file(StorageProjectPlace.path(name))
@@ -153,14 +156,20 @@ final class SpecProjectDeleteTests: XCTestCase {
         let session = RemoteAnalysisModel(workspace: model, projects: store).session
         _ = await model.open(try spectrumFile("a.csv"))
         _ = await model.open(try spectrumFile("b.csv"))
+        session.saveDelay = Self.saveDelay
         try await session.createProject(named: "Kept", in: .storage, adding: true)
         let before = try await sources(of: "Kept", in: remote)
         XCTAssertEqual(before.sorted(), ["a.csv", "b.csv"])
 
-        await remote.setWriteDelay(.milliseconds(1500))
-        try await session.createProject(named: "Fresh", in: .storage, adding: false)
-        await remote.setWriteDelay(.zero)
-        try await Task.sleep(for: SpecProjectSession.projectSaveDelay * 3)
+        // Making the new one is held in storage for longer than a save waits.
+        await remote.holdWrites()
+        let making = Task { try await session.createProject(named: "Fresh", in: .storage, adding: false) }
+        try await eventually("the new project's write is under way") { await remote.writesHeld > 0 }
+        try await Task.sleep(for: Self.saveDelay * 4)
+        await remote.releaseWrites()
+        try await making.value
+        // Nothing to wait for: a save that should not be made has had ten times its wait.
+        try await Task.sleep(for: Self.saveDelay * 10)
         let after = try await sources(of: "Kept", in: remote)
         XCTAssertEqual(after.sorted(), before.sorted(), "the project that was open keeps its sources")
         XCTAssertEqual(store.open?.entry.name, "Fresh")
@@ -177,20 +186,24 @@ final class SpecProjectDeleteTests: XCTestCase {
         let model = SpecViewerModel(identity: { FileIdentity.key($0) })
         let session = RemoteAnalysisModel(workspace: model, projects: store).session
         _ = await model.open(try spectrumFile("a.csv"))
+        session.saveDelay = Self.saveDelay
         try await session.createProject(named: "Kept", in: .storage, adding: true)
         let before = try await sources(of: "Kept", in: remote)
 
-        await remote.setWriteDelay(.milliseconds(1200))
+        // Storage goes down while the new one's write is on its way.
+        await remote.holdWrites()
         let failing = Task { try await session.createProject(named: "Never", in: .storage, adding: false) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually("the new project's write is under way") { await remote.writesHeld > 0 }
         await remote.setDown(true)
+        await remote.releaseWrites()
         do {
             try await failing.value
             XCTFail("storage was down")
-        } catch {}
+        } catch {
+            XCTAssertEqual(Problem(error).kind, .offline, Problem(error).message)
+        }
         await remote.setDown(false)
-        await remote.setWriteDelay(.zero)
-        try await Task.sleep(for: SpecProjectSession.projectSaveDelay * 3)
+        try await Task.sleep(for: Self.saveDelay * 10)
         let after = try await sources(of: "Kept", in: remote)
         XCTAssertEqual(after, before, "never saved as the empty screen")
         XCTAssertNil(store.open, "what was open is closed, as asked")
@@ -268,7 +281,10 @@ final class SpecProjectDeleteTests: XCTestCase {
         let name = "Del_\(UUID().uuidString.prefix(6))"
         _ = await state.analysisWorkspace.open(try spectrumFile("a.csv"))
         try await state.projectSession.createProject(named: name, in: .mac, adding: true)
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        defer {
+            state.projectSession.closeProject()
+            try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name))
+        }
         let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "delete_project" } as? DeleteProjectTool)
         XCTAssertEqual(DeleteProjectTool.verbClass, .destructive)
 

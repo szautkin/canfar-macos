@@ -21,16 +21,23 @@ final class SexagesimalGuardTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let roots = ["Verbinal", "shared/VerbinalKit/Sources"].map { repo.appendingPathComponent($0) }
         var offenders: [String] = []
+        var scanned = 0
+        var foundTheOne = false
         for root in roots {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: root.path), "nothing to guard at \(root.path)")
             let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
             while let url = files?.nextObject() as? URL {
+                if url.lastPathComponent == "Sexagesimal.swift" { foundTheOne = true }
                 guard url.pathExtension == "swift", url.lastPathComponent != "Sexagesimal.swift" else { continue }
+                scanned += 1
                 let text = try String(contentsOf: url, encoding: .utf8)
                 if handRolled.contains(where: text.contains) {
                     offenders.append(url.path.replacingOccurrences(of: repo.path + "/", with: ""))
                 }
             }
         }
+        XCTAssertGreaterThan(scanned, 0, "no source read")
+        XCTAssertTrue(foundTheOne, "Sexagesimal.swift moved: the guard excepts it by name")
         XCTAssertTrue(offenders.isEmpty, "format sexagesimal with Sexagesimal.formatHMS/formatDMS: \(offenders)")
     }
 }

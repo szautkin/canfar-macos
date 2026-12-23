@@ -13,8 +13,6 @@ import VerbinalKit
 /// with the same tools as the image marks.
 @MainActor
 final class SpecMarksTests: XCTestCase {
-    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
-                                        budget: ProposalBudget(limit: 9))
     private var folder: URL!
 
     override func setUpWithError() throws {
@@ -38,15 +36,6 @@ final class SpecMarksTests: XCTestCase {
         XCTAssertFalse(Mark.Anchor(space: .spectral, x: -1, y: 0).isValid, "no place on a spectrum")
     }
 
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
-
     func testAnAssistantMarksListsRenamesAndRemoves() async throws {
         var text = "wavelength [Angstrom],flux (Jy)\n"
         for i in 0...1000 { text += "\(5000 + i),1\n" }
@@ -54,17 +43,20 @@ final class SpecMarksTests: XCTestCase {
         try Data(text.utf8).write(to: url)
         let state = AppState()
         _ = await state.specViewer.open(url)
+        // Every mark goes with the test, however it ends.
+        let marked = MarkStore.Target(file: url, hdu: nil)
+        defer { for mark in state.marks.marks(on: marked) { try? state.marks.remove(mark.id, from: marked) } }
 
-        let line = try await call(state, "annotate_spectrum", #"{"x":5500,"text":"a line"}"#)
+        let line = try await state.callDirectly("annotate_spectrum", #"{"x":5500,"text":"a line"}"#)
         XCTAssertTrue(line.ok, line.text)
-        let band = try await call(state, "annotate_spectrum", #"{"kind":"band","x":560,"to":540,"unit":"nm"}"#)
+        let band = try await state.callDirectly("annotate_spectrum", #"{"kind":"band","x":560,"to":540,"unit":"nm"}"#)
         XCTAssertTrue(band.ok, band.text)
         XCTAssertEqual((band.body["mark"] as? [String: Any])?["at"] as? [Double], [5400, 5600], "in the unit shown")
-        let noTo = try await call(state, "annotate_spectrum", #"{"kind":"band","x":5400}"#)
+        let noTo = try await state.callDirectly("annotate_spectrum", #"{"kind":"band","x":5400}"#)
         XCTAssertFalse(noTo.ok)
 
         state.specViewer.setSpectralUnit(.nanometres)
-        let listed = try await call(state, "list_spectrum_annotations", "{}")
+        let listed = try await state.callDirectly("list_spectrum_annotations", "{}")
         let marks = try XCTUnwrap(listed.body["marks"] as? [[String: Any]])
         XCTAssertEqual(marks.count, 2)
         XCTAssertEqual(marks[0]["at"] as? [Double], [540, 560], "in order along the axis: the band starts first")
@@ -72,21 +64,20 @@ final class SpecMarksTests: XCTestCase {
         XCTAssertEqual(marks[0]["author"] as? String, "agent")
 
         let id = try XCTUnwrap(marks[0]["id"] as? String)
-        let renamed = try await call(state, "update_annotation", #"{"id":"\#(id)","text":"Hβ?","viewer":"spec"}"#)
+        let renamed = try await state.callDirectly("update_annotation", #"{"id":"\#(id)","text":"Hβ?","viewer":"spec"}"#)
         XCTAssertTrue(renamed.ok, renamed.text)
-        let moved = try await call(state, "update_annotation", #"{"id":"\#(id)","x":5,"y":1,"viewer":"spec"}"#)
+        let moved = try await state.callDirectly("update_annotation", #"{"id":"\#(id)","x":5,"y":1,"viewer":"spec"}"#)
         XCTAssertFalse(moved.ok)
         XCTAssertTrue(moved.text.contains("annotate_spectrum"), moved.text)
-        let removed = try await call(state, "remove_annotation", #"{"id":"\#(id)","viewer":"spec"}"#)
+        let removed = try await state.callDirectly("remove_annotation", #"{"id":"\#(id)","viewer":"spec"}"#)
         XCTAssertTrue(removed.ok, removed.text)
         let target = try XCTUnwrap(state.specViewer.markTarget)
         XCTAssertEqual(state.marks.marks(on: target).count, 1)
-        try? state.marks.remove(state.marks.marks(on: target)[0].id, from: target)
     }
 
     func testAnImageTakesNoBandOrLine() async throws {
         let state = AppState()
-        let refused = try await call(state, "annotate_fits", #"{"kind":"band","x":1,"y":1,"radius":2}"#)
+        let refused = try await state.callDirectly("annotate_fits", #"{"kind":"band","x":1,"y":1,"radius":2}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertTrue(refused.text.contains("annotate_spectrum"), refused.text)
     }

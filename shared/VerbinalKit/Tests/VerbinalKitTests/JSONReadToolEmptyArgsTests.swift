@@ -10,7 +10,7 @@ import XCTest
 final class JSONReadToolEmptyArgsTests: XCTestCase {
 
     private struct NoArgsTool: JSONReadTool {
-        struct Out: Encodable & Sendable { let ok: Bool }
+        struct Out: Codable & Sendable, Equatable { let ok: Bool }
         let definition = AIToolDefinition.withStaticSchema(
             name: "noargs", description: "no-arg tool",
             schema: #"{"type":"object","properties":{}}"#
@@ -34,31 +34,34 @@ final class JSONReadToolEmptyArgsTests: XCTestCase {
                       budget: ProposalBudget(limit: 8))
     }
 
-    private func assertData(_ result: ToolResult, file: StaticString = #filePath, line: UInt = #line) {
-        guard case .data = result else { return XCTFail("expected .data, got \(result)", file: file, line: line) }
-    }
-    private func assertFailed(_ result: ToolResult, file: StaticString = #filePath, line: UInt = #line) {
-        guard case .failed = result else { return XCTFail("expected .failed, got \(result)", file: file, line: line) }
+    private func decoded<T: Decodable>(_ result: ToolResult, as type: T.Type,
+                                       file: StaticString = #filePath, line: UInt = #line) throws -> T {
+        guard case .data(let bytes) = result else {
+            XCTFail("expected .data, got \(result)", file: file, line: line)
+            throw CancellationError()
+        }
+        return try JSONDecoder().decode(type, from: bytes)
     }
 
-    func testEmptyArgsToolAcceptsEmptyNullAndBraces() async {
+    func testEmptyArgsToolAcceptsEmptyNullAndBraces() async throws {
         let tool = NoArgsTool()
-        assertData(await tool.invoke(arguments: Data(), context: ctx()))
-        assertData(await tool.invoke(arguments: Data("null".utf8), context: ctx()))
-        assertData(await tool.invoke(arguments: Data("{}".utf8), context: ctx()))
+        for arguments in ["", "null", "{}"] {
+            let result = await tool.invoke(arguments: Data(arguments.utf8), context: ctx())
+            let out = try decoded(result, as: NoArgsTool.Out.self)
+            XCTAssertEqual(out, NoArgsTool.Out(ok: true), arguments)
+        }
     }
 
-    func testTypedToolDecodesRealArgs() async {
+    func testTypedToolDecodesRealArgs() async throws {
         let result = await TypedTool().invoke(arguments: Data(#"{"x":5}"#.utf8), context: ctx())
-        guard case .data(let bytes) = result else { return XCTFail("expected .data, got \(result)") }
-        let out = try? JSONDecoder().decode(TypedTool.Out.self, from: bytes)
-        XCTAssertEqual(out?.x, 5)
+        XCTAssertEqual(try decoded(result, as: TypedTool.Out.self).x, 5)
     }
 
     func testTypedToolDoesNotTakeEmptyArgsShortcut() async {
         // Args != EmptyArgs, so empty input must NOT synthesise EmptyArgs;
         // it should fail to decode the required `x`.
-        assertFailed(await TypedTool().invoke(arguments: Data(), context: ctx()))
+        let result = await TypedTool().invoke(arguments: Data(), context: ctx())
+        XCTAssertEqual(result.failure, .invalidArgument("`x` is required"))
     }
 
     func testAbsentArgumentsAreRecognisedByTheirEnds() {
@@ -90,5 +93,12 @@ final class JSONReadToolEmptyArgsTests: XCTestCase {
         XCTAssertEqual(message, "cancelled before it finished")
         let waiting = await store.list(origin: nil)
         XCTAssertTrue(waiting.isEmpty)
+    }
+}
+
+private extension ToolResult {
+    var failure: ToolFailureReason? {
+        if case .failed(let reason) = self { return reason }
+        return nil
     }
 }

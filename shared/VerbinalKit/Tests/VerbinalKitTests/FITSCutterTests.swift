@@ -14,15 +14,7 @@ final class FITSCutterTests: XCTestCase {
     // MARK: - Synthetic files
 
     private func card(_ key: String, _ value: String) -> String {
-        FITSCutter.card(key, value)
-    }
-
-    /// A header block: cards, END, space padding.
-    private func header(_ cards: [String]) -> Data {
-        var bytes = Data((cards + ["END".padding(toLength: 80, withPad: " ", startingAt: 0)]).joined().utf8)
-        let r = bytes.count % 2880
-        if r != 0 { bytes.append(Data(repeating: 0x20, count: 2880 - r)) }
-        return bytes
+        FITSBytes.card(key, value)
     }
 
     /// A 16-bit image, value y*100 + x (scaled by BZERO 1000), with a TAN WCS
@@ -38,16 +30,8 @@ final class FITSCutterTests: XCTestCase {
             + (pcAndCdelt
                ? [card("PC1_1", "1.0"), card("PC2_2", "1.0"), card("CDELT1", "-0.000277777778"), card("CDELT2", "0.000277777778")]
                : [card("CD1_1", "-0.000277777778"), card("CD2_2", "0.000277777778")])
-        var data = Data()
-        for y in 0..<height {
-            for x in 0..<width {
-                let stored = Int16(y * 100 + x - 1000)
-                withUnsafeBytes(of: stored.bigEndian) { data.append(contentsOf: $0) }
-            }
-        }
-        let r = data.count % 2880
-        if r != 0 { data.append(Data(repeating: 0, count: 2880 - r)) }
-        return header(cards) + data
+        let stored = (0..<height).flatMap { y in (0..<width).map { x in Int16(y * 100 + x - 1000) } }
+        return FITSBytes.hdu(cards, data: FITSBytes.int16(stored))
     }
 
     private func single() -> Data {
@@ -56,7 +40,7 @@ final class FITSCutterTests: XCTestCase {
     }
 
     private func mef() -> Data {
-        header([card("SIMPLE", "T"), card("BITPIX", "8"), card("NAXIS", "0"), card("EXTEND", "T"), card("OBJECT", "'Mosaic'")])
+        FITSBytes.hdu([card("SIMPLE", "T"), card("BITPIX", "8"), card("NAXIS", "0"), card("EXTEND", "T"), card("OBJECT", "'Mosaic'")])
             + image(width: 40, height: 30, ra: 150, dec: 2, crpix: (20.5, 15.5), first: [card("XTENSION", "'IMAGE   '")],
                     extra: [card("EXTNAME", "'SCI'"), card("EXTVER", "1")])
             + image(width: 40, height: 30, ra: 150.1, dec: 2, crpix: (20.5, 15.5), first: [card("XTENSION", "'IMAGE   '")],
@@ -125,8 +109,8 @@ final class FITSCutterTests: XCTestCase {
         XCTAssertEqual(pixels[box.width + 1], Float((box.y0 + 1) * 100 + box.x0 + 1))
 
         // The same sky on the same pixel, shifted by the box's corner.
-        let whole = try XCTUnwrap(file.hdus[0].wcs).worldToPixel(ra: 150.0003, dec: 2.0002)!
-        let part = try XCTUnwrap(hdu.wcs).worldToPixel(ra: 150.0003, dec: 2.0002)!
+        let whole = try XCTUnwrap(XCTUnwrap(file.hdus[0].wcs).worldToPixel(ra: 150.0003, dec: 2.0002))
+        let part = try XCTUnwrap(XCTUnwrap(hdu.wcs).worldToPixel(ra: 150.0003, dec: 2.0002))
         XCTAssertEqual(part.x, whole.x - Double(box.x0), accuracy: 1e-9)
         XCTAssertEqual(part.y, whole.y - Double(box.y0), accuracy: 1e-9)
         XCTAssertTrue(String(decoding: cut, as: UTF8.self).contains("HISTORY Verbinal cutout of test.fits [\(box.x0 + 1):\(box.x1),\(box.y0 + 1):\(box.y1)]"))
@@ -178,17 +162,13 @@ final class FITSCutterTests: XCTestCase {
                      card("CRVAL2", "2.0"), card("CRPIX1", "5.5"), card("CRPIX2", "4.5"), card("CD1_1", "-0.000277777778"),
                      card("CD2_2", "0.000277777778"), card("CTYPE3", "'WAVE'"), card("CUNIT3", "'m'"), card("CRVAL3", "5.0E-07"),
                      card("CRPIX3", "1.0"), card("CDELT3", "1.0E-08")]
-        var data = Data()
+        var values: [Float] = []
         for z in 0..<6 {
             for y in 0..<8 {
-                for x in 0..<10 {
-                    withUnsafeBytes(of: Float(z * 1000 + y * 100 + x).bitPattern.bigEndian) { data.append(contentsOf: $0) }
-                }
+                for x in 0..<10 { values.append(Float(z * 1000 + y * 100 + x)) }
             }
         }
-        let r = data.count % 2880
-        if r != 0 { data.append(Data(repeating: 0, count: 2880 - r)) }
-        return header(cards) + data
+        return FITSBytes.hdu(cards, data: FITSBytes.float32(values))
     }
 
     func testACubeIsCutToTheChannelsOfABand() throws {
@@ -240,9 +220,6 @@ final class FITSCutterTests: XCTestCase {
             withUnsafeBytes(of: Int32(heap.count).bigEndian) { table.append(contentsOf: $0) }
             heap.append(tile)
         }
-        var body = table + heap
-        let r = body.count % 2880
-        if r != 0 { body.append(Data(repeating: 0, count: 2880 - r)) }
         let cards = [card("XTENSION", "'BINTABLE'"), card("BITPIX", "8"), card("NAXIS", "2"), card("NAXIS1", "8"),
                      card("NAXIS2", "\(height)"), card("PCOUNT", "\(heap.count)"), card("GCOUNT", "1"), card("TFIELDS", "1"),
                      card("TTYPE1", "'COMPRESSED_DATA'"), card("TFORM1", "'1PB(64)'"), card("ZIMAGE", "T"),
@@ -252,7 +229,8 @@ final class FITSCutterTests: XCTestCase {
                      card("ZD", "12.5"), card("BZERO", "1000.0"),
                      card("CTYPE1", "'RA---TAN'"), card("CTYPE2", "'DEC--TAN'"), card("CRVAL1", "150.0"), card("CRVAL2", "2.0"),
                      card("CRPIX1", "10.5"), card("CRPIX2", "6.5"), card("CD1_1", "-0.000277777778"), card("CD2_2", "0.000277777778")]
-        return header([card("SIMPLE", "T"), card("BITPIX", "8"), card("NAXIS", "0"), card("EXTEND", "T")]) + header(cards) + body
+        return FITSBytes.hdu([card("SIMPLE", "T"), card("BITPIX", "8"), card("NAXIS", "0"), card("EXTEND", "T")])
+            + FITSBytes.hdu(cards, data: table + heap)
     }
 
     /// A cut of an fpack image decodes only the tiles it touches and is written plain.
@@ -281,8 +259,8 @@ final class FITSCutterTests: XCTestCase {
         let box2 = parts[0].box
         let pixels = try FITSParser.extractPixels(from: cut, hdu: image)
         XCTAssertEqual(pixels[0], Float(box2.y0 * 100 + box2.x0 - 500 + 1000), "BZERO applied to the stored value")
-        let before = try XCTUnwrap(hdu.wcs).worldToPixel(ra: 150.0002, dec: 2.0001)!
-        let after = try XCTUnwrap(image.wcs).worldToPixel(ra: 150.0002, dec: 2.0001)!
+        let before = try XCTUnwrap(XCTUnwrap(hdu.wcs).worldToPixel(ra: 150.0002, dec: 2.0001))
+        let after = try XCTUnwrap(XCTUnwrap(image.wcs).worldToPixel(ra: 150.0002, dec: 2.0001))
         XCTAssertEqual(after.x, before.x - Double(box2.x0), accuracy: 1e-9)
     }
 

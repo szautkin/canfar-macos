@@ -37,6 +37,7 @@ final class AnalysisResultTableTests: XCTestCase {
     func testCopyValuesIsTabSeparatedWithAHeader() throws {
         let text = AnalysisResultTable.values(try run("r1", finished: 0), fit, format: .tsv)
         let lines = text.split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 6, "the header and a row each of the five values")
         XCTAssertEqual(lines.first, "name\tvalue\tsigma\tunit")
         XCTAssertEqual(lines[1], "centre_1\t6563.0\t0.03\tAngstrom")
         XCTAssertEqual(lines.last, "chi2r\t1.04\t\t", "no σ, no unit: empty cells")
@@ -84,6 +85,9 @@ final class AnalysisResultTableTests: XCTestCase {
         XCTAssertTrue(lines[1].hasPrefix("r1,1970-01-01T00:01:40Z,HD 1_x1d.fits,6550.0,6575.0,Angstrom,2,gaussian,linear,6563.0;6565.0,200,"))
         XCTAssertTrue(lines[2].hasPrefix("r2,"))
         XCTAssertTrue(lines[2].contains(",,,,"), "r2 has no second component: its cells are empty")
+        // No cell of these holds a comma, so each row splits into the header's columns.
+        let columns = lines.filter { !$0.isEmpty }.map { $0.split(separator: ",", omittingEmptySubsequences: false).count }
+        XCTAssertEqual(columns, Array(repeating: columns[0], count: 3))
     }
 
     func testACellThatWouldBreakItsRowIsQuotedOrKeptOnOneLine() {

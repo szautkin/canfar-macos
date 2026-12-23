@@ -89,10 +89,12 @@ final class VizierASUTests: XCTestCase {
         let table = try VizierASU.table(Self.chosen, cone: vega())
         XCTAssertEqual(table.headers, ["HR", "Name", "sep_arcsec"], "the columns asked for, and the separation")
         XCTAssertEqual(table.rows.count, 1)
+        XCTAssertEqual(table.rows.first?.count, 3)
         XCTAssertEqual(table.rows[0][0], "7001")
         XCTAssertEqual(table.rows[0][1], "3Alp Lyr")
         let sep = try XCTUnwrap(Double(table.rows[0][2]))
-        XCTAssertEqual(sep, VizierASU.separationArcsec(279.234583, 38.783611, 279.2347, 38.7837), accuracy: 0.01)
+        // 0.000117° of RA at cos 38.78° and 0.000089° of Dec: 0.327″ and 0.320″.
+        XCTAssertEqual(sep, 0.459, accuracy: 0.01)
         XCTAssertLessThan(sep, 1, "Vega, at the centre")
     }
 
@@ -110,7 +112,7 @@ final class VizierASUTests: XCTestCase {
         XCTAssertEqual(table.headers.first, "HR")
         XCTAssertEqual(table.headers.last, "sep_arcsec")
         XCTAssertTrue(table.headers.contains("SpType"))
-        XCTAssertEqual(table.rows.first?[table.headers.firstIndex(of: "SpType")!], "A0Va")
+        XCTAssertEqual(table.rows.first?[try XCTUnwrap(table.headers.firstIndex(of: "SpType"))], "A0Va")
     }
 
     func testAColumnThatSaysErrorIsNoError() throws {
@@ -154,8 +156,47 @@ final class VizierASUTests: XCTestCase {
 
         """
         var cone = vega()
+        let within = try VizierASU.table(Self.preamble + Self.header + rows, cone: cone)
+        XCTAssertEqual(within.rows.map { $0[1] }, ["Near", "Far"], "nearest first, within the cone")
         cone.maxRec = 1
         let table = try VizierASU.table(Self.preamble + Self.header + rows, cone: cone)
-        XCTAssertEqual(table.rows.map { $0[1] }, ["Near"], "nearest first, within the cone, up to maxRec")
+        XCTAssertEqual(table.rows.map { $0[1] }, ["Near"], "up to maxRec")
+    }
+
+    /// Positions in decimal degrees, as `-oc.form=d` asks; VizieR's own `_` columns are not the catalogue's,
+    /// and a line with too few values is no row.
+    func testDecimalDegreesPrivateColumnsAndShortLines() throws {
+        let rows = """
+        _r\tName\tRAJ2000\tDEJ2000
+         \t \tdeg\tdeg
+        ----\t----------\t----------\t---------
+        0.46\tNear\t279.234583\t38.783611
+        0.50\tCut
+
+        """
+        let table = try VizierASU.table(Self.preamble + Self.header + rows, cone: vega(columns: nil))
+        XCTAssertEqual(table.headers, ["Name", "RAJ2000", "DEJ2000", "sep_arcsec"])
+        XCTAssertEqual(table.rows.map { $0.first }, ["Near"])
+        XCTAssertEqual(try XCTUnwrap(table.rows.first?.last.flatMap(Double.init)), 0.459, accuracy: 0.01)
+    }
+
+    func testAPositionColumnAskedForIsAskedOnce() throws {
+        let url = try XCTUnwrap(VizierASU.url(base: "https://x.org/viz-bin", cone: vega(columns: ["RAJ2000", "Name"])))
+        let out = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "-out" }?.value
+        XCTAssertEqual(out, "RAJ2000,Name,DEJ2000")
+    }
+
+    /// A refusal is the query's, not the mirror's: no other mirror is asked.
+    func testAQueryVizierRefusesIsSaidSo() {
+        let error = Self.preamble.replacingOccurrences(of: "#Constraint -oc.form=d\n", with: "") + "#INFO\tError=Too many columns\t\n"
+        XCTAssertThrowsError(try VizierASU.table(error, cone: vega())) {
+            XCTAssertEqual($0 as? VizierASU.Refusal, .refused("Too many columns"))
+        }
+        var cone = vega()
+        cone.raColumn = "RA_ICRS"
+        XCTAssertThrowsError(try VizierASU.table(Self.chosen, cone: cone), "no such position column") {
+            guard case .refused(let why) = $0 as? VizierASU.Refusal else { return XCTFail("\($0)") }
+            XCTAssertTrue(why.contains("RA_ICRS"), why)
+        }
     }
 }

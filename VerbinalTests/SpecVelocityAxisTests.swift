@@ -40,13 +40,12 @@ final class SpecVelocityAxisTests: XCTestCase {
             model.add(spectrum, id: "s\(index)", name: "s\(index)", from: URL(fileURLWithPath: "/tmp/s\(index).fits"))
         }
         model.selectedID = model.sources.first?.id
-        for _ in 0..<200 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertNotNil(model.plot, "the plot is prepared")
+        try await model.waitForPlot()
         return model
     }
 
     private func ready(_ model: SpecViewerModel, in unit: SpectralUnit) async throws {
-        for _ in 0..<200 where model.plot?.spectrum.spectralUnit != unit { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the plot is made in the unit") { model.plot?.spectrum.spectralUnit == unit }
         XCTAssertEqual(model.plot?.spectrum.spectralUnit, unit, "the plot is made again in the unit")
     }
 
@@ -94,6 +93,15 @@ final class SpecVelocityAxisTests: XCTestCase {
 
     private func peakVelocity(_ unit: SpectralUnit) -> Double { SpectralUnit.convert(230.535, from: .gigahertz, to: unit) ?? .nan }
 
+    /// Why a call was refused as an argument; empty, and failed, when it was not.
+    private func refusal(_ result: ToolResult, file: StaticString = #filePath, line: UInt = #line) -> String {
+        guard case .failed(.invalidArgument(let why)) = result else {
+            XCTFail("not refused as an argument: \(result)", file: file, line: line)
+            return ""
+        }
+        return why
+    }
+
     // MARK: - The form in the unit shown (plan 68 D2, T7)
 
     /// An app with the CO 2–1 spectrum selected on its first velocity axis (radio, LSRK).
@@ -103,7 +111,7 @@ final class SpecVelocityAxisTests: XCTestCase {
         let viewer = state.analysisWorkspace
         _ = viewer.add(try co21(), id: "co", name: "co.fits", from: URL(fileURLWithPath: "/tmp/co21-\(UUID().uuidString).fits"))
         viewer.selectedID = viewer.sources.last?.id
-        for _ in 0..<200 where viewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await viewer.waitForPlot()
         let lsrk = try XCTUnwrap(viewer.velocityChoices.first)
         viewer.setSpectralUnit(lsrk)
         return (state, lsrk)
@@ -334,7 +342,7 @@ final class SpecVelocityAxisTests: XCTestCase {
         model.add(air, id: "b", name: "b", from: URL(fileURLWithPath: "/tmp/b.fits"))
         model.add(try co21(), id: "c", name: "c", from: URL(fileURLWithPath: "/tmp/c.fits"))
         model.selectedID = model.sources[0].id
-        for _ in 0..<200 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await model.waitForPlot()
         XCTAssertTrue(model.velocityChoices.isEmpty, "no rest in the file, and air")
 
         let mark = try XCTUnwrap(state.specMarks.markLine(at: 656.28, text: "Hα"))
@@ -355,7 +363,7 @@ final class SpecVelocityAxisTests: XCTestCase {
         guard case .data = set else { return XCTFail("\(set)") }
         XCTAssertEqual(model.display.spectralUnit?.velocity?.line, "Hα", "an assistant names the line as the person reads it")
         let none = await tool.invoke(arguments: Data(#"{"velocityFrom":"Hβ"}"#.utf8), context: context)
-        if case .data = none { XCTFail("no such line mark") }
+        XCTAssertTrue(refusal(none).contains("No line mark “Hβ”"), refusal(none))
 
         // Seen live (2026-11-13): with a range in the same call, the range was taken in nm,
         // before the axis became a velocity, and ±150 km/s showed as −130 803…6 239 km/s.
@@ -363,10 +371,11 @@ final class SpecVelocityAxisTests: XCTestCase {
         let ranged = await tool.invoke(arguments: Data(#"{"velocityFrom":"Hα","range":[-150,150]}"#.utf8), context: context)
         guard case .data = ranged else { return XCTFail("\(ranged)") }
         XCTAssertEqual(model.display.spectralUnit?.velocity?.line, "Hα")
-        XCTAssertEqual(model.display.xRange?.lowerBound ?? 0, -150, accuracy: 1e-6, "the range is on the axis the call asked for")
-        XCTAssertEqual(model.display.xRange?.upperBound ?? 0, 150, accuracy: 1e-6)
+        let shown = try XCTUnwrap(model.display.xRange)
+        XCTAssertEqual(shown.lowerBound, -150, accuracy: 1e-6, "the range is on the axis the call asked for")
+        XCTAssertEqual(shown.upperBound, 150, accuracy: 1e-6)
         let both = await tool.invoke(arguments: Data(#"{"velocityFrom":"Hα","spectralUnit":"nm"}"#.utf8), context: context)
-        if case .data = both { XCTFail("two axes asked for at once") }
+        XCTAssertTrue(refusal(both).contains("velocityFrom"), refusal(both))
     }
 
     /// An assistant chooses the axis by its words, and reads which it is.
@@ -382,6 +391,6 @@ final class SpecVelocityAxisTests: XCTestCase {
         XCTAssertEqual(state.specViewer.display.spectralUnit?.velocity?.frame, "barycentric", text)
         XCTAssertTrue(text.contains("\"velocityAxis\""), "the view says which velocity: \(text)")
         let refused = await tool.invoke(arguments: Data(#"{"spectralUnit":"km/s radio LSRD"}"#.utf8), context: context)
-        if case .data = refused { XCTFail("a frame not offered is refused") }
+        XCTAssertTrue(refusal(refused).contains("LSRD"), refusal(refused))
     }
 }

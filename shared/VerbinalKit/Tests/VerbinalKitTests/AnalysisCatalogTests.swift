@@ -38,15 +38,19 @@ final class AnalysisCatalogTests: XCTestCase {
                     XCTAssertEqual(property["maximum"], .int(range.upperBound))
                     XCTAssertEqual(property["default"], value.map { .int($0) })
                 case .choice(let options, let value):
+                    XCTAssertEqual(property["type"], .string("string"))
                     XCTAssertEqual(property["enum"], .array(options.map { .string($0.id) }))
                     XCTAssertEqual(property["default"], .string(value))
                 case .number(_, let range, let value):
                     XCTAssertEqual(property["type"], .string("number"))
                     XCTAssertEqual(property["minimum"], range.map { .double($0.lowerBound) })
+                    XCTAssertEqual(property["maximum"], range.map { .double($0.upperBound) })
                     XCTAssertEqual(property["default"], value.map { .double($0) })
                 case .flag(let value):
+                    XCTAssertEqual(property["type"], .string("boolean"))
                     XCTAssertEqual(property["default"], .bool(value))
                 case .numbers(_, let max), .ranges(_, let max):
+                    XCTAssertEqual(property["type"], .string("array"))
                     XCTAssertEqual(property["maxItems"], .int(max))
                 }
             }
@@ -100,8 +104,8 @@ final class AnalysisCatalogTests: XCTestCase {
 
     // MARK: - Parameters
 
-    func testAParameterTakesItsValueTheWayItSaysAndFillsItsDefault() {
-        let components = fit.parameter("components")!
+    func testAParameterTakesItsValueTheWayItSaysAndFillsItsDefault() throws {
+        let components = try XCTUnwrap(fit.parameter("components"))
         XCTAssertEqual(components.checked(.double(2)), .success(.int(2)))
         XCTAssertEqual(components.checked(nil), .success(.int(1)))
         XCTAssertEqual(components.checked(.null), .success(.int(1)))
@@ -109,11 +113,11 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertEqual(components.checked(.int(4)), .failure(.outOfRange(lower: 1, upper: 3)))
         XCTAssertEqual(components.checked(.int(4)).problem?.english, "must be from 1 to 3")
 
-        let profile = fit.parameter("profile")!
+        let profile = try XCTUnwrap(fit.parameter("profile"))
         XCTAssertEqual(profile.checked(.string("voigt")), .success(.string("voigt")))
         XCTAssertEqual(profile.checked(.string("lorentz")), .failure(.notAnOption(["gaussian", "voigt"])))
 
-        let centres = fit.parameter("centres")!
+        let centres = try XCTUnwrap(fit.parameter("centres"))
         XCTAssertEqual(centres.checked(nil), .success(.array([])))
         XCTAssertEqual(centres.checked(.array([.int(6563)])), .success(.array([.double(6563)])))
         XCTAssertEqual(centres.checked(.array([.int(1), .int(2), .int(3), .int(4)])), .failure(.tooMany(max: 3)))
@@ -146,7 +150,7 @@ final class AnalysisCatalogTests: XCTestCase {
 
         // Plan 66 P1: an optional number, moments' rms, is neither required nor defaulted:
         // given nothing, nothing — as found by the first moments test, which was refused without it.
-        let rms = SpectrumAnalyses.lineMoments.parameter("rms")!
+        let rms = try XCTUnwrap(SpectrumAnalyses.lineMoments.parameter("rms"))
         XCTAssertFalse(rms.isRequired)
         XCTAssertEqual(rms.checked(nil), .success(.null))
         XCTAssertEqual(rms.checked(.double(0.05)), .success(.double(0.05)))
@@ -154,7 +158,7 @@ final class AnalysisCatalogTests: XCTestCase {
             .call(for: AnalysisRequest(analysis: "spec_line_moments", inputs: [.init(identity: "vos:co.ecsv", name: "co.ecsv")],
                                        band: .init(lower: 230.531, upper: 230.555, unit: "GHz"))))
         // Plan 68 T5: an assistant is told where the rms and the baseline's channels come from.
-        let channels = SpectrumAnalyses.lineMoments.parameter("baselineChannels")!
+        let channels = try XCTUnwrap(SpectrumAnalyses.lineMoments.parameter("baselineChannels"))
         XCTAssertFalse(channels.isRequired)
         XCTAssertEqual(channels.checked(nil), .success(.null))
         XCTAssertEqual(channels.checked(.double(6137)), .success(.int(6137)), "a whole number, as a tool may send it")
@@ -244,7 +248,8 @@ final class AnalysisCatalogTests: XCTestCase {
         }
         for descriptor in AnalysisCatalog.standard.analyses(.canfar) {
             let file = recipes.appendingPathComponent("\(descriptor.id).py")
-            let text = try XCTUnwrap(try? String(contentsOf: file, encoding: .utf8), "no recipe for \(descriptor.id)")
+            // Its own error says why it could not be read, and names the file.
+            let text = try String(contentsOf: file, encoding: .utf8)
             XCTAssertTrue(text.contains(#"ANALYSIS = "\#(descriptor.id)""#), descriptor.id)
             XCTAssertTrue(text.contains(#"VERSION = "\#(descriptor.version)""#), "\(descriptor.id): the recipe's VERSION is the descriptor's")
             let needs = descriptor.engine.needs.map { "\"\($0)\"" }.joined(separator: ", ")

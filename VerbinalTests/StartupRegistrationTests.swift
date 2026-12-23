@@ -66,9 +66,9 @@ final class StartupRegistrationTests: XCTestCase {
     func testStartupRegistersTheSessionLogsAppliers() async throws {
         let state = AppState()
         var kinds: [String] = []
-        for _ in 0..<100 where !kinds.contains("delete_session_logs") {
+        try await eventually("the session logs' appliers are registered") {
             kinds = await state.agentsService.applierRegistry.registeredKinds()
-            try await Task.sleep(for: .milliseconds(10))
+            return kinds.contains("delete_session_logs")
         }
         XCTAssertTrue(kinds.contains("export_session_log"))
         XCTAssertTrue(kinds.contains("delete_session_logs"))

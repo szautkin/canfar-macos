@@ -35,12 +35,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     }
 
     private func host(_ view: some View) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1162, height: 878), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: view)
-        window.makeKeyAndOrderFront(nil)
-        return window
+        TestWindow.show(view, CGSize(width: 1162, height: 878))
     }
 
     private func project(_ state: AppState, adding: Bool) async throws -> String {
@@ -50,14 +45,37 @@ final class SpecProjectOnScreenTests: XCTestCase {
         return name
     }
 
-    /// Waits up to `seconds` for `done`.
-    private func wait(_ seconds: Double = 3, until done: () -> Bool) async throws {
-        for _ in 0..<Int(seconds * 20) where !done() { try await Task.sleep(for: .milliseconds(50)) }
+    /// Waits up to `seconds` for `done`, and fails when it never is.
+    private func wait(_ seconds: Double = 5, file: StaticString = #filePath, line: UInt = #line,
+                      until done: () -> Bool) async throws {
+        try await eventually("the window shows what was asked", timeout: .seconds(seconds), file: file, line: line) { done() }
     }
 
-    /// The text fields in `view`, deepest last.
-    private func textFields(in view: NSView) -> [NSTextField] {
-        view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? [] + textFields(in: $0) }
+    /// The window's views are up.
+    private func waitUntilShown(_ window: NSWindow) async throws {
+        try await wait { window.contentView?.subviews.isEmpty == false }
+    }
+
+    /// The views of a kind in `view`, itself included, deepest last.
+    private func views<T: NSView>(of type: T.Type, in view: NSView) -> [T] {
+        ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(of: type, in: $0) }
+    }
+
+    /// Where the notes' top is in the window.
+    private func notesTop(in window: NSWindow) -> CGFloat? {
+        textViews(in: window).first { !$0.isFieldEditor }.map { $0.convert($0.bounds, to: nil).maxY }
+    }
+
+    private func textFields(in window: NSWindow) -> [NSTextField] {
+        window.contentView.map { views(of: NSTextField.self, in: $0) } ?? []
+    }
+
+    private func textViews(in window: NSWindow) -> [NSTextView] {
+        window.contentView.map { views(of: NSTextView.self, in: $0) } ?? []
+    }
+
+    private func buttons(in window: NSWindow) -> [NSButton] {
+        window.contentView.map { views(of: NSButton.self, in: $0) } ?? []
     }
 
     /// Changed by plan 69 (the person, 2026-11-17). Before, Research's Open
@@ -73,8 +91,8 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .research
         let window = appWindow(state)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(600))
+        defer { TestWindow.close(window) }
+        try await waitUntilShown(window)
 
         await state.open(spectrum, in: .spec).value
         try await wait { !state.specViewer.sources.isEmpty }
@@ -93,14 +111,16 @@ final class SpecProjectOnScreenTests: XCTestCase {
         state.currentMode = .remoteAnalysis
         XCTAssertEqual(state.remoteAnalysis.detailPane, .project)
         let window = window(state)
-        defer { window.close() }
-        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
-        let field = try XCTUnwrap(textFields(in: window.contentView!).first { $0.stringValue == name }, "no title field")
+        defer { TestWindow.close(window) }
+        try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
+        let field = try XCTUnwrap(textFields(in: window).first { $0.stringValue == name }, "no title field")
         XCTAssertTrue(window.makeFirstResponder(field))
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
         editor.selectAll(nil)
+        let before = try XCTUnwrap(notesTop(in: window))
         editor.insertText("Renamed \(name)", replacementRange: editor.selectedRange())
-        try await Task.sleep(for: .milliseconds(200))
+        // The pane has the title once it offers to rename, which moves the notes down.
+        try await wait { self.notesTop(in: window) != before }
         editor.insertNewline(nil)
         try await wait { state.projectSession.projects.open?.project.title != name }
         XCTAssertEqual(state.projectSession.projects.open?.project.title, "Renamed \(name)")
@@ -118,14 +138,15 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
-        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
-        let field = try XCTUnwrap(textFields(in: window.contentView!).first { $0.stringValue == name }, "no title field")
+        defer { TestWindow.close(window) }
+        try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
+        let field = try XCTUnwrap(textFields(in: window).first { $0.stringValue == name }, "no title field")
         XCTAssertTrue(window.makeFirstResponder(field))
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
         editor.selectAll(nil)
+        let before = try XCTUnwrap(notesTop(in: window))
         editor.insertText("Left \(name)", replacementRange: editor.selectedRange())
-        try await Task.sleep(for: .milliseconds(200))
+        try await wait { self.notesTop(in: window) != before }
         state.remoteAnalysis.detailPane = .spectrum
         try await wait { state.projectSession.projects.open?.project.title != name }
         XCTAssertEqual(state.projectSession.projects.open?.project.title, "Left \(name)")
@@ -141,12 +162,11 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
+        defer { TestWindow.close(window) }
         var first: NSRect?
         for holding in ["nothing", "a spectrum"] {
             if holding == "a spectrum" {
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("tabs-\(UUID().uuidString).csv")
-                try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+                let url = try SpecFixtures.writeThreePoints("tabs-\(UUID().uuidString).csv", in: FileManager.default.temporaryDirectory)
                 defer { try? FileManager.default.removeItem(at: url) }
                 _ = await state.analysisWorkspace.open(url)
             }
@@ -157,7 +177,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
                 var last: NSRect?
                 for _ in 0..<40 {
                     try await Task.sleep(for: .milliseconds(100))
-                    let tabs = try XCTUnwrap(segmentedControls(in: window.contentView!).first { $0.segmentCount == 3 && $0.label(forSegment: 0) == "Source" },
+                    let tabs = try XCTUnwrap(views(of: NSSegmentedControl.self, in: try XCTUnwrap(window.contentView)).first { $0.segmentCount == 3 && $0.label(forSegment: 0) == "Source" },
                                              "no side pane tabs")
                     let now = tabs.convert(tabs.bounds, to: nil)
                     if now == last { frame = now; break }
@@ -180,18 +200,14 @@ final class SpecProjectOnScreenTests: XCTestCase {
             let state = AppState()
             let name = "Sheet_\(UUID().uuidString.prefix(6))"
             names.append(name)
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).csv")
-            try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+            let file = try SpecFixtures.writeThreePoints("\(name).csv", in: FileManager.default.temporaryDirectory)
             defer { try? FileManager.default.removeItem(at: file) }
             _ = await state.analysisWorkspace.open(file)
             defer { state.projectSession.closeProject() }
             var done = false
-            let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 480, height: 420), styleMask: [.titled],
-                                  backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SpecNewProjectSheet(session: state.projectSession) { done = true }.environment(state))
-            window.orderFrontRegardless()
-            defer { window.close() }
+            let window = TestWindow.show(SpecNewProjectSheet(session: state.projectSession) { done = true }.environment(state),
+                                         CGSize(width: 480, height: 420))
+            defer { TestWindow.close(window) }
             let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
             try await press("analysis.newProject.create", in: source)
             try await wait { window.attachedSheet != nil }
@@ -211,8 +227,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     /// Remove from Project, then Edit ▸ Undo: the same entry back.
     func testRemoveFromProjectIsUndone() async throws {
         let state = AppState()
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("undo-\(UUID().uuidString).csv")
-        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        let file = try SpecFixtures.writeThreePoints("undo-\(UUID().uuidString).csv", in: FileManager.default.temporaryDirectory)
         defer { try? FileManager.default.removeItem(at: file) }
         let model = state.analysisWorkspace
         let source = await model.open(file)
@@ -236,12 +251,13 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
-        try await wait { self.textViews(in: window.contentView!).contains { !$0.isFieldEditor } }
-        let notes = try XCTUnwrap(textViews(in: window.contentView!).first { !$0.isFieldEditor }, "no notes")
+        defer { TestWindow.close(window) }
+        try await wait { self.textViews(in: window).contains { !$0.isFieldEditor } }
+        let notes = try XCTUnwrap(textViews(in: window).first { !$0.isFieldEditor }, "no notes")
         XCTAssertTrue(window.makeFirstResponder(notes))
         notes.insertText("Observed in 2024.", replacementRange: notes.selectedRange())
-        try await Task.sleep(for: .milliseconds(100))
+        // The pane has them, the save's pause not yet over.
+        try await wait { state.projectSession.typedNotes != nil || state.projectSession.projects.open?.project.notes != "" }
         state.remoteAnalysis.detailPane = .analyses
         try await wait { state.projectSession.projects.open?.project.notes != "" }
         XCTAssertEqual(state.projectSession.projects.open?.project.notes, "Observed in 2024.")
@@ -252,8 +268,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     func testTheBarsWayBackDoesWhatItSays() async throws {
         try await AXReadable.require()
         let state = AppState()
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("bar-\(UUID().uuidString).csv")
-        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        let file = try SpecFixtures.writeThreePoints("bar-\(UUID().uuidString).csv", in: FileManager.default.temporaryDirectory)
         defer { try? FileManager.default.removeItem(at: file) }
         let model = state.analysisWorkspace
         _ = try await project(state, adding: false)
@@ -263,7 +278,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         state.projectSession.assistantNote = .init(what: .added(added.id), name: file.lastPathComponent)
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
+        defer { TestWindow.close(window) }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         try await press("analysis.added.remove", in: source)
         try await wait { model.isEmpty }
@@ -286,19 +301,22 @@ final class SpecProjectOnScreenTests: XCTestCase {
     /// 2-1" as if typed, and leaving it renamed the project back).
     func testTheProjectTabFollowsAChangeMadeElsewhereAndNeverWritesItBack() async throws {
         let state = AppState()
+        state.projectSession.saveDelay = .milliseconds(50)
         let name = try await project(state, adding: false)
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
-        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        defer { TestWindow.close(window) }
+        try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         try await state.projectSession.retitleProject("\(name) elsewhere")
         await state.projectSession.setProjectNotes("Said elsewhere.")
-        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == "\(name) elsewhere" } }
-        XCTAssertTrue(textFields(in: window.contentView!).contains { $0.stringValue == "\(name) elsewhere" }, "the title shown follows")
-        XCTAssertTrue(textViews(in: window.contentView!).contains { !$0.isFieldEditor && $0.string == "Said elsewhere." }, "the notes shown follow")
+        try await wait { self.textFields(in: window).contains { $0.stringValue == "\(name) elsewhere" } }
+        XCTAssertTrue(textFields(in: window).contains { $0.stringValue == "\(name) elsewhere" }, "the title shown follows")
+        XCTAssertTrue(textViews(in: window).contains { !$0.isFieldEditor && $0.string == "Said elsewhere." }, "the notes shown follow")
         state.remoteAnalysis.detailPane = .spectrum
-        try await Task.sleep(for: .milliseconds(1200))
+        try await wait { !self.textViews(in: window).contains { !$0.isFieldEditor } }
+        // Nothing to wait for: what leaving would write has had ten times a save's wait.
+        try await Task.sleep(for: state.projectSession.saveDelay * 10)
         XCTAssertEqual(state.projectSession.projects.open?.project.title, "\(name) elsewhere", "leaving the tab wrote the old title back")
         XCTAssertEqual(state.projectSession.projects.open?.project.notes, "Said elsewhere.", "leaving the tab wrote the old notes back")
     }
@@ -312,11 +330,12 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
-        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        defer { TestWindow.close(window) }
+        try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         let content = try XCTUnwrap(window.contentView)
-        let notes = try XCTUnwrap(textViews(in: content).first { !$0.isFieldEditor }, "no notes")
-        let box = try XCTUnwrap(notes.enclosingScrollView).convert(notes.enclosingScrollView!.bounds, to: content)
+        let notes = try XCTUnwrap(textViews(in: window).first { !$0.isFieldEditor }, "no notes")
+        let scroll = try XCTUnwrap(notes.enclosingScrollView)
+        let box = scroll.convert(scroll.bounds, to: content)
         // On the border, left of the editor's own frame (the editor sits 5 points inside it).
         let spot = NSPoint(x: box.minX - 4, y: box.midY)
         func border() -> NSColor? {
@@ -328,12 +347,13 @@ final class SpecProjectOnScreenTests: XCTestCase {
         }
         let unfocused = try XCTUnwrap(border())
         XCTAssertTrue(window.makeFirstResponder(notes))
-        try await Task.sleep(for: .milliseconds(500))
-        let focused = try XCTUnwrap(border())
         let ring = try XCTUnwrap(NSColor.keyboardFocusIndicatorColor.usingColorSpace(.sRGB))
         func distance(_ a: NSColor, _ b: NSColor) -> CGFloat {
             abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent)
         }
+        // The border fades in.
+        try await wait { border().map { distance($0, ring) < distance(unfocused, ring) - 0.3 } == true }
+        let focused = try XCTUnwrap(border())
         XCTAssertLessThan(distance(focused, ring), distance(unfocused, ring) - 0.3,
                           "focused, the border is not the focus ring's colour: \(focused) against \(unfocused)")
     }
@@ -350,11 +370,19 @@ final class SpecProjectOnScreenTests: XCTestCase {
         state.projectSession.assistantNote = .init(what: .added(UUID()), name: long)
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
+        defer { TestWindow.close(window) }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(900))
-        let elements = source.snapshot().elements
+        // Read until it is laid out: two reads alike, the note and its buttons among them.
+        var elements: [UIElement] = []
+        var last: [NSRect] = []
+        try await eventually("the bar's note is laid out") {
+            elements = source.snapshot().elements
+            let note = elements.filter { $0.id.hasPrefix("analysis.added.") || $0.name?.hasPrefix("An assistant added") == true }
+            let settled = note.count >= 3 && note.map(\.frame) == last
+            last = note.map(\.frame)
+            return settled
+        }
         let sentence = try XCTUnwrap(elements.first { $0.name?.hasPrefix("An assistant added") == true }, "no sentence")
         let remove = try XCTUnwrap(elements.first { $0.id == "analysis.added.remove" })
         let ok = try XCTUnwrap(elements.first { $0.id == "analysis.added.ok" })
@@ -368,17 +396,16 @@ final class SpecProjectOnScreenTests: XCTestCase {
     /// refers to (plan 67 D2).
     func testDeleteProjectAsksSayingWhatGoesAndDeletesIt() async throws {
         let state = AppState()
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("del-\(UUID().uuidString).csv")
-        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        let file = try SpecFixtures.writeThreePoints("del-\(UUID().uuidString).csv", in: FileManager.default.temporaryDirectory)
         defer { try? FileManager.default.removeItem(at: file) }
         _ = await state.analysisWorkspace.open(file)
         let name = try await project(state, adding: true)
         state.remoteAnalysis.detailPane = .project
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close(); state.projectSession.closeProject() }
+        defer { TestWindow.close(window); state.projectSession.closeProject() }
         // What the Project tab's Delete Project… and the project menu's call (its button's hint: SpecTargetSizeTests).
-        try await wait { self.textFields(in: window.contentView!).contains { $0.stringValue == name } }
+        try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         try await state.projectSession.askToDeleteProject()
         try await wait { window.attachedSheet != nil }
         let question = try XCTUnwrap(window.attachedSheet, "Delete Project… did not ask")
@@ -399,8 +426,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     /// it and which other projects refer to it, and Move to Trash does so.
     func testDeletingAFileAsksSayingWhoDeletesIt() async throws {
         let state = AppState()
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("trash-\(UUID().uuidString).csv")
-        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: file)
+        let file = try SpecFixtures.writeThreePoints("trash-\(UUID().uuidString).csv", in: FileManager.default.temporaryDirectory)
         defer { try? FileManager.default.removeItem(at: file) }
         let model = state.analysisWorkspace
         var trashed: [URL] = []
@@ -411,8 +437,8 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(400))
+        defer { TestWindow.close(window) }
+        try await waitUntilShown(window)
         await state.projectSession.askToDeleteFile(id)
         try await wait { window.attachedSheet != nil }
         let question = try XCTUnwrap(window.attachedSheet, "Delete… did not ask")
@@ -437,19 +463,6 @@ final class SpecProjectOnScreenTests: XCTestCase {
         let element = try XCTUnwrap(found, "\(id) is not on screen")
         let target = try XCTUnwrap(source.element(element.handle))
         XCTAssertEqual(AXUIElementPerformAction(target, kAXPressAction as CFString), .success, id)
-    }
-
-    private func textViews(in view: NSView) -> [NSTextView] {
-        ((view as? NSTextView).map { [$0] } ?? []) + view.subviews.flatMap { textViews(in: $0) }
-    }
-
-    private func segmentedControls(in view: NSView) -> [NSSegmentedControl] {
-        ((view as? NSSegmentedControl).map { [$0] } ?? []) + view.subviews.flatMap { segmentedControls(in: $0) }
-    }
-
-    private func buttons(in window: NSWindow) -> [NSButton] {
-        func walk(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(walk) }
-        return window.contentView.map(walk) ?? []
     }
 
     /// Every string a window's views show, alerts' included.

@@ -4,7 +4,7 @@ import XCTest
 @testable import VerbinalKit
 
 final class VerbinalKitSmokeTests: XCTestCase {
-    func testPackageVersionIsNotEmpty() {
-        XCTAssertFalse(VerbinalKit.version.isEmpty)
+    func testPackageVersionIsAVersionNumber() {
+        XCTAssertNotNil(VerbinalKit.version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression), VerbinalKit.version)
     }
 }

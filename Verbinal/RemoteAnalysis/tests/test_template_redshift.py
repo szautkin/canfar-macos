@@ -10,28 +10,20 @@ image, through Verbinal, and is skipped elsewhere."""
 
 import json
 import os
-import shutil
-import tempfile
 import unittest
 
-import support  # noqa: F401
+import support
 
-try:
+HAVE_SCIENCE = support.have("numpy", "astropy", "scipy")
+if HAVE_SCIENCE:
     import numpy
-    import astropy  # noqa: F401
-    import scipy  # noqa: F401
-    HAVE_SCIENCE = True
-except ImportError:
-    HAVE_SCIENCE = False
 
 from verbinal_analysis import envelope
 
 if HAVE_SCIENCE:
-    from verbinal_analysis import inputs
     from verbinal_analysis.recipes import spec_template_redshift as recipe
 
-FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                      "Resources", "verbinal_analysis", "templates")
+FOLDER = os.path.join(support.PACKAGE, "templates")
 RNG_SEED = 7
 
 
@@ -109,15 +101,22 @@ class RedshiftTests(unittest.TestCase):
         x = axis(3800.0, 9000.0)
         def absorption(values):
             return 2.0 - (emission(values) - 1.0) * 0.2
-        with self.assertRaises(envelope.InvalidInput):
+        with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.template_redshift(x, emission(x, 0.1), None, telluric=False, zmax=0.0001,
                                      among=[template(absorption, kind="star")])
+        self.assertEqual(raised.exception.input, "sources")
+        # Searched where the lines do lie over each other, upside down: that redshift explains nothing.
+        found = recipe.template_redshift(x, emission(x, 0.1), None, telluric=False, zmax=0.3,
+                                         among=[template(absorption)])
+        at = int(numpy.argmin(numpy.abs(numpy.asarray(found["score_z"]) - 0.1)))
+        self.assertEqual(found["score"][at], 0.0)
 
     def test_stars_are_only_tried_near_rest(self):
         x = axis(3800.0, 9000.0)
         stellar = template(emission, kind="star", name="star")
-        with self.assertRaises(envelope.InvalidInput):
+        with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.template_redshift(x, emission(x, 0.3), None, telluric=False, among=[stellar])
+        self.assertEqual(raised.exception.input, "sources")
         found = recipe.template_redshift(x, emission(x, 0.001), None, telluric=False, among=[stellar])
         self.assertAlmostEqual(found["z"], 0.001, delta=4e-4)
 
@@ -142,15 +141,18 @@ class RedshiftTests(unittest.TestCase):
 
     def test_too_little_shared_is_refused(self):
         x = axis(20000.0, 21000.0)
-        with self.assertRaises(envelope.InvalidInput):
+        with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.template_redshift(x, emission(x), None, telluric=False, zmax=0.01, among=[template(emission)])
+        self.assertEqual(raised.exception.input, "sources")
 
     def test_a_kind_and_a_range_are_checked(self):
         x = axis(3800.0, 9000.0)
-        with self.assertRaises(envelope.InvalidInput):
+        with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.template_redshift(x, emission(x), None, templates="planet")
-        with self.assertRaises(envelope.InvalidInput):
+        self.assertEqual(raised.exception.input, "templates")
+        with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.template_redshift(x, emission(x), None, zmax=0)
+        self.assertEqual(raised.exception.input, "zmax")
 
     def test_strong_lines_are_kept(self):
         x = axis(3800.0, 9000.0)
@@ -163,6 +165,9 @@ class RedshiftTests(unittest.TestCase):
         air = x / (recipe.air_to_vacuum(x) / x)
         found = recipe.template_redshift(air, vacuum, None, telluric=False, medium="air", among=[template(emission)])
         self.assertAlmostEqual(found["z"], 0.1, delta=3e-4)
+        # Read as vacuum, the same axis gives a z short by (1 + z) × the air's 2.8e-4.
+        unconverted = recipe.template_redshift(air, vacuum, None, telluric=False, among=[template(emission)])
+        self.assertAlmostEqual(found["z"] - unconverted["z"], 3.05e-4, delta=1.2e-4)
 
     def test_the_whole_library_reads(self):
         for entry in recipe.library():
@@ -176,10 +181,10 @@ class RedshiftTests(unittest.TestCase):
             x = entry["wavelength"] * (1 + z)
             found = recipe.template_redshift(x, entry["flux"], None, telluric=False, templates=entry["class"])
             self.assertAlmostEqual(found["z"], z, delta=6e-4, msg=entry["id"])
+            self.assertEqual(found["template"], entry["id"])
 
     def test_a_run_answers_and_keeps_its_products(self):
-        folder = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, folder)
+        folder = support.scratch(self, "verbinal-redshift-")
         import astropy.units as u
         from astropy.table import Table
         x = axis(3800.0, 9000.0)
@@ -193,10 +198,15 @@ class RedshiftTests(unittest.TestCase):
         result = recipe.run(request, folder)
         self.assertLess(abs(result.values["z"]["value"] - 0.1), 0.01)
         self.assertTrue(result.texts["template"])
-        for product in ("candidates", "comparison"):
-            self.assertTrue(os.path.isfile(os.path.join(folder, result.products[product])), product)
+        candidates = Table.read(os.path.join(folder, result.products["candidates"]), format="ascii.ecsv")
+        self.assertEqual(candidates.colnames, ["z", "template", "kind", "score", "peak"])
+        self.assertAlmostEqual(candidates["z"][0], 0.1, delta=0.01)
+        self.assertEqual(set(candidates["kind"]), {"galaxy"})
+        comparison = Table.read(os.path.join(folder, result.products["comparison"]), format="ascii.ecsv")
+        self.assertEqual(comparison.colnames, ["rest_wavelength", "spectrum", "template"])
+        self.assertEqual(comparison["rest_wavelength"].unit, u.AA)
+        self.assertGreater(len(comparison), 500)
         self.assertEqual({"score", "spectrum", "match"}, set(result.series))
-        self.assertIsNotNone(inputs)
 
 
 if __name__ == "__main__":

@@ -158,11 +158,10 @@ final class AIToolRouterTests: XCTestCase {
         // Windows RouterTests parity: the "agent is working" pulse fires
         // at dispatch START for external callers — including calls that
         // ultimately fail (unknown tool here).
-        let started = CapturingAuditSink() // reuse as a thread-safe flag store
         let box = DispatchStartBox()
         let router = AIToolRouter(
             tools: [EchoReadTool()],
-            auditSink: started,
+            auditSink: CapturingAuditSink(),
             onDispatchStart: { tool, label in box.append(tool: tool, label: label) }
         )
         _ = await router.dispatch(name: "nope", rawArguments: Data("{}".utf8), context: ctx())
@@ -388,7 +387,7 @@ final class AIToolRouterTests: XCTestCase {
     /// a crashed job. A refusal is an invalidArgument that names the
     /// argument and says why, as a refusal checked before sending is; its
     /// proposal is withdrawn, as a failure's is.
-    func testAnAutoApplyRefusalAnswersInvalidArgumentNamingTheArgument() async {
+    func testAnAutoApplyRefusalAnswersInvalidArgumentNamingTheArgument() async throws {
         actor Seen { var id: UUID?; func see(_ id: UUID) { self.id = id } }
         let seen = Seen()
         let store = InMemoryProposalStore()
@@ -406,15 +405,14 @@ final class AIToolRouterTests: XCTestCase {
             return XCTFail("a refusal is an invalidArgument, not a crash: got \(result)")
         }
         XCTAssertTrue(message.hasPrefix("exclude: None of the windows holds any of the spectrum's channels."), message)
-        let id = await seen.id
-        XCTAssertTrue(message.contains("proposal \(id?.uuidString ?? "-")"), message)
-        if let id {
-            let state = await store.state(id)
-            XCTAssertEqual(state, .withdrawn, "nothing waits in Pending")
-        }
+        let seenID = await seen.id
+        let id = try XCTUnwrap(seenID, "the apply was reached")
+        XCTAssertTrue(message.contains("proposal \(id.uuidString)"), message)
+        let state = await store.state(id)
+        XCTAssertEqual(state, .withdrawn, "nothing waits in Pending")
     }
 
-    func testAutoApplyHookFailureWithdrawsProposal() async {
+    func testAutoApplyHookFailureWithdrawsProposal() async throws {
         let store = InMemoryProposalStore()
         let counter = ApplyCallCounter()
         await counter.setShouldThrow(true)
@@ -440,12 +438,11 @@ final class AIToolRouterTests: XCTestCase {
         }
         // It names the proposal, so withdraw_proposal can say where it
         // stands: withdrawn (QA 2026-10-15, Q11).
-        let id = await counter.lastID
-        XCTAssertTrue(message.contains("(proposal \(id?.uuidString ?? "-")):"), message)
-        if let id {
-            let state = await store.state(id)
-            XCTAssertEqual(state, .withdrawn)
-        }
+        let lastID = await counter.lastID
+        let id = try XCTUnwrap(lastID, "the apply was reached")
+        XCTAssertTrue(message.contains("(proposal \(id.uuidString)):"), message)
+        let state = await store.state(id)
+        XCTAssertEqual(state, .withdrawn)
         // A deterministically failing auto-apply must withdraw the
         // optimistic proposal (mirroring the budget-cap path) so it
         // can't linger in the queue only to fail again.
@@ -543,6 +540,16 @@ final class InMemoryProposalStoreTests: XCTestCase {
         )
     }
 
+    /// A proposal journal on disk, removed with its folder when the test ends.
+    private func makeJournal() -> DiskPersistence<ProposalJournal> {
+        let name = "VerbinalProposalJournalTests-\(UUID().uuidString)"
+        let folder = AppSupport.directory.appendingPathComponent(name, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return DiskPersistence<ProposalJournal>(
+            subdirectory: name, fileName: "journal.json",
+            logger: Logger(subsystem: "com.codebg.Verbinal.tests", category: "ProposalJournal"))
+    }
+
     func testEnqueueAndList() async {
         let store = InMemoryProposalStore()
         let p = await store.enqueue(makeProposal())
@@ -614,9 +621,7 @@ final class InMemoryProposalStoreTests: XCTestCase {
     /// Plan 17 A4 (QA N7): a failed apply keeps its reason — across a
     /// restart — until the next attempt or the proposal's resolution.
     func testAFailedApplyKeepsItsReason() async {
-        let persistence = DiskPersistence<ProposalJournal>(
-            subdirectory: "VerbinalProposalJournalTests-\(UUID().uuidString)", fileName: "journal.json",
-            logger: Logger(subsystem: "com.codebg.Verbinal.tests", category: "ProposalJournal"))
+        let persistence = makeJournal()
         let store = InMemoryProposalStore(journal: persistence)
         let p = await store.enqueue(makeProposal())
         _ = await store.markApplyFailed(p.id, reason: "HTTP 403: quota exceeded")
@@ -638,9 +643,7 @@ final class InMemoryProposalStoreTests: XCTestCase {
     /// Plan 19 S4 (QA N7): an apply running says since when; one the app
     /// quit during comes back failed, saying so, not plain pending.
     func testAnApplyCutShortByAQuitFailsAndSaysWhy() async {
-        let persistence = DiskPersistence<ProposalJournal>(
-            subdirectory: "VerbinalProposalJournalTests-\(UUID().uuidString)", fileName: "journal.json",
-            logger: Logger(subsystem: "com.codebg.Verbinal.tests", category: "ProposalJournal"))
+        let persistence = makeJournal()
         let start = Date(timeIntervalSince1970: 1_000_000)
         let store = InMemoryProposalStore(journal: persistence, now: { start })
         let p = await store.enqueue(makeProposal())
@@ -669,13 +672,12 @@ final class InMemoryProposalStoreTests: XCTestCase {
     /// though the item stays in Pending" — it does not: a pending proposal's
     /// state is read from the queue, not a tombstone, until it expires.
     func testAFailedProposalStillPendingIsNotForgottenAfterFiveMinutes() async {
-        final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 2_000_000) }
-        let clock = Clock()
-        let store = InMemoryProposalStore(now: { clock.now })
+        let clock = Locked(Date(timeIntervalSince1970: 2_000_000))
+        let store = InMemoryProposalStore(now: { clock.value })
         let p = await store.enqueue(makeProposal())
         _ = await store.beginApply(p.id)
         _ = await store.markApplyFailed(p.id, reason: "no such session x")
-        clock.now = clock.now.addingTimeInterval(30 * 60)
+        clock.value = clock.value.addingTimeInterval(30 * 60)
         let state = await store.state(p.id)
         XCTAssertEqual(state, .failed)
         let reason = await store.failureReason(p.id)
@@ -700,12 +702,7 @@ final class InMemoryProposalStoreTests: XCTestCase {
     }
 
     func testJournalRehydratesPendingUnderOriginalIDs() async {
-        let logger = Logger(subsystem: "com.codebg.Verbinal.tests", category: "ProposalJournal")
-        let persistence = DiskPersistence<ProposalJournal>(
-            subdirectory: "VerbinalProposalJournalTests-\(UUID().uuidString)",
-            fileName: "journal.json",
-            logger: logger
-        )
+        let persistence = makeJournal()
         let originalID = UUID()
         let first = InMemoryProposalStore(journal: persistence)
         _ = await first.enqueue(PendingProposal(
@@ -726,12 +723,7 @@ final class InMemoryProposalStoreTests: XCTestCase {
     }
 
     func testJournalTombstoneSurvivesRelaunch() async {
-        let logger = Logger(subsystem: "com.codebg.Verbinal.tests", category: "ProposalJournal")
-        let persistence = DiskPersistence<ProposalJournal>(
-            subdirectory: "VerbinalProposalJournalTests-\(UUID().uuidString)",
-            fileName: "journal.json",
-            logger: logger
-        )
+        let persistence = makeJournal()
         let first = InMemoryProposalStore(journal: persistence)
         let p = await first.enqueue(makeProposal())
         _ = await first.markApplied(p.id, by: .person)
@@ -749,6 +741,25 @@ final class InMemoryProposalStoreTests: XCTestCase {
 
 final class MCPBridgeServiceTests: XCTestCase {
 
+    /// Serves `bridge` to a client while `body` runs, then closes both ends and waits for the service,
+    /// whether or not `body` threw.
+    private func serving(_ bridge: MCPBridgeService, _ body: (InMemoryTransport) async throws -> Void) async throws {
+        let (clientSide, serverSide) = InMemoryTransport.pair()
+        let serveTask = Task { await bridge.serve(on: serverSide) }
+        func close() async {
+            await serverSide.close()
+            await clientSide.close()
+            _ = await serveTask.value
+        }
+        do {
+            try await body(clientSide)
+        } catch {
+            await close()
+            throw error
+        }
+        await close()
+    }
+
     func testInitializeThenToolsListRoundTrip() async throws {
         let router = AIToolRouter(tools: [EchoReadTool()], auditSink: CapturingAuditSink())
         let identity = MCPBridgeService.ServerIdentity(
@@ -762,52 +773,46 @@ final class MCPBridgeServiceTests: XCTestCase {
             approval: .allowAll
         )
 
-        let (clientSide, serverSide) = InMemoryTransport.pair()
+        try await serving(bridge) { clientSide in
 
-        // Spin the server side.
-        let serveTask = Task { await bridge.serve(on: serverSide) }
+            // initialize
+            let initParams = InitializeParams(
+                protocolVersion: "2024-11-05",
+                clientInfo: ClientInfo(name: "test", version: "1.0")
+            )
+            try await clientSide.send(makeRPC(method: "initialize", id: .int(1), params: initParams))
+            let initResp = try await readResponse(from: clientSide)
+            XCTAssertEqual(initResp.id, .int(1))
+            XCTAssertNotNil(initResp.result)
+            XCTAssertNil(initResp.error)
 
-        // initialize
-        let initParams = InitializeParams(
-            protocolVersion: "2024-11-05",
-            clientInfo: ClientInfo(name: "test", version: "1.0")
-        )
-        try await clientSide.send(makeRPC(method: "initialize", id: .int(1), params: initParams))
-        let initResp = try await readResponse(from: clientSide)
-        XCTAssertEqual(initResp.id, .int(1))
-        XCTAssertNotNil(initResp.result)
-        XCTAssertNil(initResp.error)
+            // tools/list
+            try await clientSide.send(makeRPC(method: "tools/list", id: .int(2), params: EmptyArgs()))
+            let listResp = try await readResponse(from: clientSide)
+            let listBytes = try XCTUnwrap(listResp.result)
+            let parsed = try JSONDecoder().decode(ListToolsResult.self, from: listBytes)
+            XCTAssertEqual(parsed.tools.map(\.name), ["echo"])
 
-        // tools/list
-        try await clientSide.send(makeRPC(method: "tools/list", id: .int(2), params: EmptyArgs()))
-        let listResp = try await readResponse(from: clientSide)
-        let listBytes = try XCTUnwrap(listResp.result)
-        let parsed = try JSONDecoder().decode(ListToolsResult.self, from: listBytes)
-        XCTAssertEqual(parsed.tools.map(\.name), ["echo"])
+            // tools/call
+            try await clientSide.send(makeRPC(method: "tools/call", id: .int(3),
+                                              params: CallToolParams(name: "echo",
+                                                                     arguments: .object(["k": .string("v")]))))
+            let callResp = try await readResponse(from: clientSide)
+            let callBytes = try XCTUnwrap(callResp.result)
+            let callResult = try JSONDecoder().decode(CallToolResult.self, from: callBytes)
+            XCTAssertEqual(callResult.content.count, 1)
+            if case .text(let body) = callResult.content[0] {
+                // Echoes the JSON arguments back.
+                XCTAssertTrue(body.contains("\"k\":\"v\""), "got \(body)")
+            } else {
+                XCTFail("expected text content")
+            }
 
-        // tools/call
-        try await clientSide.send(makeRPC(method: "tools/call", id: .int(3),
-                                          params: CallToolParams(name: "echo",
-                                                                 arguments: .object(["k": .string("v")]))))
-        let callResp = try await readResponse(from: clientSide)
-        let callBytes = try XCTUnwrap(callResp.result)
-        let callResult = try JSONDecoder().decode(CallToolResult.self, from: callBytes)
-        XCTAssertEqual(callResult.content.count, 1)
-        if case .text(let body) = callResult.content[0] {
-            // Echoes the JSON arguments back.
-            XCTAssertTrue(body.contains("\"k\":\"v\""), "got \(body)")
-        } else {
-            XCTFail("expected text content")
+            // method not found
+            try await clientSide.send(makeRPC(method: "no/such", id: .int(4), params: EmptyArgs()))
+            let notFound = try await readResponse(from: clientSide)
+            XCTAssertEqual(notFound.error?.code, JSONRPCErrorCode.methodNotFound)
         }
-
-        // method not found
-        try await clientSide.send(makeRPC(method: "no/such", id: .int(4), params: EmptyArgs()))
-        let notFound = try await readResponse(from: clientSide)
-        XCTAssertEqual(notFound.error?.code, JSONRPCErrorCode.methodNotFound)
-
-        await serverSide.close()
-        await clientSide.close()
-        _ = await serveTask.value
     }
 
     /// Plan 23 L2: the recorder hears the session open at `initialize`,
@@ -829,18 +834,15 @@ final class MCPBridgeServiceTests: XCTestCase {
         let bridge = MCPBridgeService(
             router: router, identity: MCPBridgeService.ServerIdentity(name: "X", version: "1"),
             services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8), recorder: heard))
-        let (clientSide, serverSide) = InMemoryTransport.pair()
-        let serveTask = Task { await bridge.serve(on: serverSide) }
-        try await clientSide.send(makeRPC(method: "initialize", id: .int(1),
-                                          params: InitializeParams(protocolVersion: "2024-11-05",
-                                                                   clientInfo: ClientInfo(name: "test", version: "1.0"))))
-        _ = try await readResponse(from: clientSide)
-        try await clientSide.send(makeRPC(method: "tools/call", id: .int(2),
-                                          params: CallToolParams(name: "echo", arguments: .object(["k": .string("v")]))))
-        _ = try await readResponse(from: clientSide)
-        await serverSide.close()
-        await clientSide.close()
-        _ = await serveTask.value
+        try await serving(bridge) { clientSide in
+            try await clientSide.send(makeRPC(method: "initialize", id: .int(1),
+                                              params: InitializeParams(protocolVersion: "2024-11-05",
+                                                                       clientInfo: ClientInfo(name: "test", version: "1.0"))))
+            _ = try await readResponse(from: clientSide)
+            try await clientSide.send(makeRPC(method: "tools/call", id: .int(2),
+                                              params: CallToolParams(name: "echo", arguments: .object(["k": .string("v")]))))
+            _ = try await readResponse(from: clientSide)
+        }
         let events = await heard.events
         XCTAssertEqual(events, ["opened test/1.0", "began echo", "ended echo ok", "closed"])
         let session = await heard.session
@@ -870,47 +872,47 @@ final class MCPBridgeServiceTests: XCTestCase {
         let router = AIToolRouter(tools: [AskingTool(), EchoReadTool()], auditSink: CapturingAuditSink())
         let bridge = MCPBridgeService(router: router, identity: MCPBridgeService.ServerIdentity(name: "X", version: "1"),
                                       services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)))
-        let (clientSide, serverSide) = InMemoryTransport.pair()
-        let serveTask = Task { await bridge.serve(on: serverSide) }
-        try await clientSide.send(makeRPC(method: "initialize", id: .int(1),
-                                          params: InitializeParams(protocolVersion: "2024-11-05",
-                                                                   clientInfo: ClientInfo(name: "test", version: "1.0"))))
-        _ = try await readResponse(from: clientSide)
-        func call(_ id: Int, _ name: String, _ args: JSONValue) async throws -> CallToolResult {
-            try await clientSide.send(makeRPC(method: "tools/call", id: .int(id), params: CallToolParams(name: name, arguments: args)))
-            let response = try await readResponse(from: clientSide)
-            return try JSONDecoder().decode(CallToolResult.self, from: try XCTUnwrap(response.result))
+        try await serving(bridge) { clientSide in
+            try await clientSide.send(makeRPC(method: "initialize", id: .int(1),
+                                              params: InitializeParams(protocolVersion: "2024-11-05",
+                                                                       clientInfo: ClientInfo(name: "test", version: "1.0"))))
+            _ = try await readResponse(from: clientSide)
+            func call(_ id: Int, _ name: String, _ args: JSONValue) async throws -> CallToolResult {
+                try await clientSide.send(makeRPC(method: "tools/call", id: .int(id), params: CallToolParams(name: name, arguments: args)))
+                let response = try await readResponse(from: clientSide)
+                return try JSONDecoder().decode(CallToolResult.self, from: try XCTUnwrap(response.result))
+            }
+            func texts(_ result: CallToolResult) -> [String] {
+                result.content.compactMap { if case .text(let text) = $0 { return text } else { return nil } }
+            }
+
+            let answered = texts(try await call(2, "ask_archive", .object(["status": .int(200)])))
+            XCTAssertEqual(answered.count, 2)
+            guard answered.count == 2 else { return }
+            XCTAssertEqual(answered[0], #"{"answered":true}"#, "the reply's own block, as it was")
+            XCTAssertTrue(answered[1].hasPrefix(#"{"timing":"#), answered[1])
+            XCTAssertTrue(answered[1].contains(#""service":"cadc-tap""#), answered[1])
+            XCTAssertTrue(answered[1].contains("the CADC archive search answered in"), answered[1])
+
+            let failed = try await call(3, "ask_archive", .object(["status": .int(503)]))
+            XCTAssertEqual(failed.isError, true)
+            let failedTexts = texts(failed)
+            XCTAssertEqual(failedTexts.count, 2)
+            guard failedTexts.count == 2 else { return }
+            XCTAssertTrue(failedTexts[1].contains("is busy and asked to be asked later"), failedTexts[1])
+            XCTAssertTrue(failedTexts[1].contains(#""retry":"later""#), failedTexts[1])
+
+            // A 404 the tool handled: an answer, with no advice to ask again (handout 31).
+            let handled = texts(try await call(5, "ask_archive", .object(["status": .int(404)])))
+            XCTAssertEqual(handled.count, 2)
+            guard handled.count == 2 else { return }
+            XCTAssertTrue(handled[1].contains("It answered in"), handled[1])
+            XCTAssertTrue(handled[1].contains("has no such thing (HTTP 404)"), handled[1])
+            XCTAssertFalse(handled[1].contains(#""retry""#), handled[1])
+
+            let quick = texts(try await call(4, "echo", .object(["k": .string("v")])))
+            XCTAssertEqual(quick.count, 1, "a quick local answer is left as it is")
         }
-        func texts(_ result: CallToolResult) -> [String] {
-            result.content.compactMap { if case .text(let text) = $0 { return text } else { return nil } }
-        }
-
-        let answered = texts(try await call(2, "ask_archive", .object(["status": .int(200)])))
-        XCTAssertEqual(answered.count, 2)
-        XCTAssertEqual(answered[0], #"{"answered":true}"#, "the reply's own block, as it was")
-        XCTAssertTrue(answered[1].hasPrefix(#"{"timing":"#), answered[1])
-        XCTAssertTrue(answered[1].contains(#""service":"cadc-tap""#), answered[1])
-        XCTAssertTrue(answered[1].contains("the CADC archive search answered in"), answered[1])
-
-        let failed = try await call(3, "ask_archive", .object(["status": .int(503)]))
-        XCTAssertEqual(failed.isError, true)
-        let failedTexts = texts(failed)
-        XCTAssertEqual(failedTexts.count, 2)
-        XCTAssertTrue(failedTexts[1].contains("is busy and asked to be asked later"), failedTexts[1])
-        XCTAssertTrue(failedTexts[1].contains(#""retry":"later""#), failedTexts[1])
-
-        // A 404 the tool handled: an answer, with no advice to ask again (handout 31).
-        let handled = texts(try await call(5, "ask_archive", .object(["status": .int(404)])))
-        XCTAssertTrue(handled[1].contains("It answered in"), handled[1])
-        XCTAssertTrue(handled[1].contains("has no such thing (HTTP 404)"), handled[1])
-        XCTAssertFalse(handled[1].contains(#""retry""#), handled[1])
-
-        let quick = texts(try await call(4, "echo", .object(["k": .string("v")])))
-        XCTAssertEqual(quick.count, 1, "a quick local answer is left as it is")
-
-        await serverSide.close()
-        await clientSide.close()
-        _ = await serveTask.value
     }
 
     func testCallBeforeInitializeFails() async throws {
@@ -921,14 +923,11 @@ final class MCPBridgeServiceTests: XCTestCase {
             services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8))
         )
 
-        let (clientSide, serverSide) = InMemoryTransport.pair()
-        let serveTask = Task { await bridge.serve(on: serverSide) }
-        try await clientSide.send(makeRPC(method: "tools/list", id: .int(1), params: EmptyArgs()))
-        let resp = try await readResponse(from: clientSide)
-        XCTAssertEqual(resp.error?.code, JSONRPCErrorCode.serverNotInitialized)
-        await serverSide.close()
-        await clientSide.close()
-        _ = await serveTask.value
+        try await serving(bridge) { clientSide in
+            try await clientSide.send(makeRPC(method: "tools/list", id: .int(1), params: EmptyArgs()))
+            let resp = try await readResponse(from: clientSide)
+            XCTAssertEqual(resp.error?.code, JSONRPCErrorCode.serverNotInitialized)
+        }
     }
 
     func testAIGuideResolverOverridesDescriptionsAndAddsGuideTools() async throws {
@@ -957,52 +956,50 @@ final class MCPBridgeServiceTests: XCTestCase {
             aiGuide: resolver
         )
 
-        let (clientSide, serverSide) = InMemoryTransport.pair()
-        let serveTask = Task { await bridge.serve(on: serverSide) }
+        try await serving(bridge) { clientSide in
 
-        let initParams = InitializeParams(protocolVersion: "2024-11-05",
-                                          clientInfo: ClientInfo(name: "test", version: "1.0"))
-        try await clientSide.send(makeRPC(method: "initialize", id: .int(1), params: initParams))
-        _ = try await readResponse(from: clientSide)
+            let initParams = InitializeParams(protocolVersion: "2024-11-05",
+                                              clientInfo: ClientInfo(name: "test", version: "1.0"))
+            try await clientSide.send(makeRPC(method: "initialize", id: .int(1), params: initParams))
+            _ = try await readResponse(from: clientSide)
 
-        // tools/list — override replaces the built-in description; guide appended.
-        try await clientSide.send(makeRPC(method: "tools/list", id: .int(2), params: EmptyArgs()))
-        let listResp = try await readResponse(from: clientSide)
-        let parsed = try JSONDecoder().decode(ListToolsResult.self, from: try XCTUnwrap(listResp.result))
-        XCTAssertEqual(parsed.tools.map(\.name), ["echo", "batch_strategy"])
-        let echo = try XCTUnwrap(parsed.tools.first { $0.name == "echo" })
-        XCTAssertEqual(echo.description, "Re-tuned echo description.",
-                       "override must replace the built-in description in tools/list")
-        let guide = try XCTUnwrap(parsed.tools.first { $0.name == "batch_strategy" })
-        XCTAssertEqual(guide.description, "How this user prefers bulk downloads.")
+            // tools/list — override replaces the built-in description; guide appended.
+            try await clientSide.send(makeRPC(method: "tools/list", id: .int(2), params: EmptyArgs()))
+            let listResp = try await readResponse(from: clientSide)
+            let parsed = try JSONDecoder().decode(ListToolsResult.self, from: try XCTUnwrap(listResp.result))
+            XCTAssertEqual(parsed.tools.map(\.name), ["echo", "batch_strategy"])
+            let echo = try XCTUnwrap(parsed.tools.first { $0.name == "echo" })
+            XCTAssertEqual(echo.description, "Re-tuned echo description.",
+                           "override must replace the built-in description in tools/list")
+            let guide = try XCTUnwrap(parsed.tools.first { $0.name == "batch_strategy" })
+            XCTAssertEqual(guide.description, "How this user prefers bulk downloads.")
 
-        // tools/call on the guide tool — returns the stored body, no router dispatch.
-        try await clientSide.send(makeRPC(method: "tools/call", id: .int(3),
-                                          params: CallToolParams(name: "batch_strategy", arguments: nil)))
-        let callResp = try await readResponse(from: clientSide)
-        let callResult = try JSONDecoder().decode(CallToolResult.self, from: try XCTUnwrap(callResp.result))
-        XCTAssertEqual(callResult.isError, false)
-        XCTAssertEqual(callResult.content.count, 1)
-        if case .text(let body) = callResult.content[0] {
-            XCTAssertEqual(body, "Step 1: stage. Step 2: pull.")
-        } else {
-            XCTFail("expected text content for guide call")
+            // tools/call on the guide tool — returns the stored body, no router dispatch.
+            try await clientSide.send(makeRPC(method: "tools/call", id: .int(3),
+                                              params: CallToolParams(name: "batch_strategy", arguments: nil)))
+            let callResp = try await readResponse(from: clientSide)
+            let callResult = try JSONDecoder().decode(CallToolResult.self, from: try XCTUnwrap(callResp.result))
+            XCTAssertEqual(callResult.isError, false)
+            XCTAssertEqual(callResult.content.count, 1)
+            if case .text(let body) = callResult.content[0] {
+                XCTAssertEqual(body, "Step 1: stage. Step 2: pull.")
+            } else {
+                XCTFail("expected text content for guide call")
+            }
+
+            // tools/call on a real tool still dispatches to the router.
+            try await clientSide.send(makeRPC(method: "tools/call", id: .int(4),
+                                              params: CallToolParams(name: "echo", arguments: .object(["k": .string("v")]))))
+            let echoResp = try await readResponse(from: clientSide)
+            let echoResult = try JSONDecoder().decode(CallToolResult.self, from: try XCTUnwrap(echoResp.result))
+            XCTAssertEqual(echoResult.content.count, 1)
+            guard echoResult.content.count == 1 else { return }
+            if case .text(let echoBody) = echoResult.content[0] {
+                XCTAssertTrue(echoBody.contains("\"k\":\"v\""), "got \(echoBody)")
+            } else {
+                XCTFail("expected echoed args")
+            }
         }
-
-        // tools/call on a real tool still dispatches to the router.
-        try await clientSide.send(makeRPC(method: "tools/call", id: .int(4),
-                                          params: CallToolParams(name: "echo", arguments: .object(["k": .string("v")]))))
-        let echoResp = try await readResponse(from: clientSide)
-        let echoResult = try JSONDecoder().decode(CallToolResult.self, from: try XCTUnwrap(echoResp.result))
-        if case .text(let echoBody) = echoResult.content[0] {
-            XCTAssertTrue(echoBody.contains("\"k\":\"v\""), "got \(echoBody)")
-        } else {
-            XCTFail("expected echoed args")
-        }
-
-        await serverSide.close()
-        await clientSide.close()
-        _ = await serveTask.value
     }
 
     /// Every proposing tool's description ends with the app's own apply
@@ -1019,23 +1016,19 @@ final class MCPBridgeServiceTests: XCTestCase {
             router: router, identity: .init(name: "Verbinal", version: "1.0.0"),
             services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)),
             approval: .allowAll, aiGuide: resolver)
-        let (clientSide, serverSide) = InMemoryTransport.pair()
-        let serveTask = Task { await bridge.serve(on: serverSide) }
-        try await clientSide.send(makeRPC(method: "initialize", id: .int(1), params: InitializeParams(
-            protocolVersion: "2025-06-18", clientInfo: ClientInfo(name: "test", version: "1.0"))))
-        _ = try await readResponse(from: clientSide)
+        try await serving(bridge) { clientSide in
+            try await clientSide.send(makeRPC(method: "initialize", id: .int(1), params: InitializeParams(
+                protocolVersion: "2025-06-18", clientInfo: ClientInfo(name: "test", version: "1.0"))))
+            _ = try await readResponse(from: clientSide)
 
-        try await clientSide.send(makeRPC(method: "tools/list", id: .int(2), params: EmptyArgs()))
-        let response = try await readResponse(from: clientSide)
-        let list = try JSONDecoder().decode(ListToolsResult.self, from: try XCTUnwrap(response.result))
-        let write = try XCTUnwrap(list.tools.first { $0.name == "write_sentinel" })
-        let rule = try XCTUnwrap(AutoApplyPolicy.toolSentence(for: .semanticWrite))
-        XCTAssertEqual(write.description, "User wording. " + rule)
-        XCTAssertEqual(list.tools.first { $0.name == "echo" }?.description, "Returns its arguments verbatim")
-
-        await serverSide.close()
-        await clientSide.close()
-        _ = await serveTask.value
+            try await clientSide.send(makeRPC(method: "tools/list", id: .int(2), params: EmptyArgs()))
+            let response = try await readResponse(from: clientSide)
+            let list = try JSONDecoder().decode(ListToolsResult.self, from: try XCTUnwrap(response.result))
+            let write = try XCTUnwrap(list.tools.first { $0.name == "write_sentinel" })
+            let rule = try XCTUnwrap(AutoApplyPolicy.toolSentence(for: .semanticWrite))
+            XCTAssertEqual(write.description, "User wording. " + rule)
+            XCTAssertEqual(list.tools.first { $0.name == "echo" }?.description, "Returns its arguments verbatim")
+        }
     }
 
     func testDestructiveChangesNeverApplyWithoutTheUser() {

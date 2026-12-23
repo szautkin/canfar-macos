@@ -15,6 +15,7 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 
 import support
 import verbinal_analysis
@@ -76,33 +77,39 @@ class RunnerTests(unittest.TestCase):
         def refuse(request, workdir):
             raise envelope.InvalidInput("band", "The band holds 3 points; a fit needs 8.")
         fake_recipe(refuse)
-        _, answer, _ = self.answer(self.request())
+        code, answer, _ = self.answer(self.request())
+        self.assertEqual(code, 0)
         self.assertEqual((answer["status"], answer["problem"]["input"], answer["problem"]["text"]),
                          ("invalidInput", "band", "The band holds 3 points; a fit needs 8."))
 
         def crash(request, workdir):
             raise ValueError("operands could not be broadcast\nmore detail")
         fake_recipe(crash)
-        _, answer, err = self.answer(self.request())
+        code, answer, err = self.answer(self.request())
+        self.assertEqual(code, 0)
         self.assertEqual(answer["status"], "failed")
         self.assertEqual(answer["problem"], {"code": "recipeFailed",
                                              "text": "The analysis stopped: ValueError: operands could not be broadcast."})
         self.assertIn("Traceback", err, "the traceback is the log behind Details")
 
     def test_an_unknown_analysis_or_another_version_is_never_run(self):
-        _, answer, _ = self.answer(self.request(analysis="spec_not_here"))
+        code, answer, _ = self.answer(self.request(analysis="spec_not_here"))
+        self.assertEqual(code, 0)
         self.assertEqual(answer["problem"]["code"], "unknownAnalysis")
-        _, answer, _ = self.answer(self.request(analysis="../../etc"))
+        code, answer, _ = self.answer(self.request(analysis="../../etc"))
+        self.assertEqual(code, 0)
         self.assertEqual(answer["problem"]["code"], "unknownAnalysis")
         fake_recipe(lambda request, workdir: envelope.Result(), version="1.1.0")
-        _, answer, _ = self.answer(self.request())
+        code, answer, _ = self.answer(self.request())
+        self.assertEqual(code, 0)
         self.assertEqual(answer["problem"]["code"], "versionMismatch")
 
     def test_a_changed_package_answers_package_changed_and_runs_nothing(self):
         ran = []
         fake_recipe(lambda request, workdir: ran.append(1) or envelope.Result())
         support.write(os.path.join(self.root, "numpy.py"), "")
-        _, answer, _ = self.answer(self.request())
+        code, answer, _ = self.answer(self.request())
+        self.assertEqual(code, 0)
         self.assertEqual(answer["status"], "packageChanged")
         self.assertIn("numpy.py is not Verbinal's", answer["problem"]["text"])
         self.assertEqual(ran, [])
@@ -111,11 +118,13 @@ class RunnerTests(unittest.TestCase):
         folder = os.path.join(self.runs, "packages", "image-hash")
         os.makedirs(folder)
         fake_recipe(lambda request, workdir: envelope.Result().value("first", float(sys.path[0] == folder)))
-        _, answer, _ = self.answer(self.request(packagesFolder=folder))
+        code, answer, _ = self.answer(self.request(packagesFolder=folder))
+        self.assertEqual(code, 0)
         self.assertEqual(answer["values"]["first"]["value"], 1.0)
 
     def test_the_check_is_the_environment_and_the_known_answers_in_one_answer(self):
-        _, answer, _ = self.answer({"command": "check", "workdir": os.path.join(self.runs, "project")})
+        code, answer, _ = self.answer({"command": "check", "workdir": os.path.join(self.runs, "project")})
+        self.assertEqual(code, 0)
         self.assertEqual(answer["check"], "environment")
         self.assertEqual(answer["package"], verbinal_analysis.__version__)
         self.assertTrue(answer["environment"]["package"]["intact"])
@@ -128,16 +137,19 @@ class RunnerTests(unittest.TestCase):
 
     def test_the_answer_is_also_kept_whole_where_the_request_says(self):
         fake_recipe(lambda request, workdir: envelope.Result().value("flux", 2.5, 0.1, "Jy"))
-        _, answer, _ = self.answer(self.request(result="runs/r1/result.json"))
+        code, answer, _ = self.answer(self.request(result="runs/r1/result.json"))
+        self.assertEqual(code, 0)
         with open(os.path.join(self.runs, "runs", "r1", "result.json"), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), answer)
         self.assertEqual(os.listdir(os.path.join(self.runs, "runs", "r1")), ["result.json"], "no partial left")
 
     def test_paths_from_the_home_are_the_persons(self):
-        home = os.path.expanduser("~")
+        home = support.scratch(self, "verbinal-home-")
         seen = []
         fake_recipe(lambda request, workdir: seen.append(workdir) or envelope.Result())
-        self.answer(self.request(workdir="~/Verbinal-Analysis/HD 12345"))
+        with unittest.mock.patch.dict(os.environ, {"HOME": home}):
+            code, _, _ = self.answer(self.request(workdir="~/Verbinal-Analysis/HD 12345"))
+        self.assertEqual(code, 0)
         self.assertEqual(seen, [os.path.join(home, "Verbinal-Analysis/HD 12345")])
 
     def test_a_run_asked_to_check_keeps_the_report_beside_it_and_refuses_what_it_lacks(self):
@@ -149,7 +161,8 @@ class RunnerTests(unittest.TestCase):
         environment.requirements = lambda path=None: {"format": 1, "python": "3.0",
                                                       "packages": [{"name": "vafake_not_installed", "minimum": "1"}]}
         try:
-            _, answer, _ = self.answer(self.request(check=True, result="runs/r2/result.json"))
+            code, answer, _ = self.answer(self.request(check=True, result="runs/r2/result.json"))
+            self.assertEqual(code, 0)
         finally:
             environment.requirements = original
         self.assertEqual(answer["status"], "failed")
@@ -162,7 +175,8 @@ class RunnerTests(unittest.TestCase):
 
     def test_a_run_asked_to_check_with_everything_there_runs(self):
         fake_recipe(lambda request, workdir: envelope.Result().value("flux", 1.0, 0.1, "Jy"))
-        _, answer, _ = self.answer(self.request(check=True, result="runs/r3/result.json"))
+        code, answer, _ = self.answer(self.request(check=True, result="runs/r3/result.json"))
+        self.assertEqual(code, 0)
         self.assertEqual(answer["status"], "ok", "it needs nothing the session lacks")
         self.assertTrue(os.path.exists(os.path.join(self.runs, "runs", "r3", "check.json")))
 

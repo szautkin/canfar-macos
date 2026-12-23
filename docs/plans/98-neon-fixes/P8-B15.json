@@ -1,0 +1,350 @@
+{
+ "batch": "P8-B15",
+ "findings": [
+  {
+   "id": "NR-P8-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/SpecProjectTests.swift",
+   "title": "Tests leak persistent projects and AgentActivityStore JSON files into real user directories",
+   "status": "fixed",
+   "note": "Both projects are removed in a defer. The activity files were already in the test run's own temporary Application Support (AppSupport.swift), not the person's.",
+   "tests": [
+    "SpecProjectTests"
+   ]
+  },
+  {
+   "id": "NR-P8-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/StorageFreshReadTests.swift",
+   "title": "Discarded downloadFile result leaks verbinal-download-* temp folders and try? swallows errors",
+   "status": "fixed",
+   "note": "The downloaded file is discarded, every call uses try and the answer is a node.",
+   "tests": [
+    "StorageFreshReadTests"
+   ]
+  },
+  {
+   "id": "NR-P8-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/StorageServiceTests.swift",
+   "title": "Missing tearDown leaks global MockURLProtocol.requestHandler and retains test instance",
+   "status": "fixed",
+   "note": "tearDown clears the handler.",
+   "tests": [
+    "StorageServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/StorageSyncTests.swift",
+   "title": "try? XCTUnwrap swallows unwrap failure and allows nil == nil pass on taskID",
+   "status": "fixed",
+   "note": "throws and try XCTUnwrap.",
+   "tests": [
+    "StorageSyncTests"
+   ]
+  },
+  {
+   "id": "NR-P8-102",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SpecTargetSizeTests.swift",
+   "title": "Fixed 900 ms sleeps (8.1 s total) and non-deferred NSWindow cleanup in SpecTargetSizeTests",
+   "status": "fixed",
+   "note": "The 900 ms sleep is a wait for two alike reads holding controls of the screen; the window closes in a defer (TestWindow); the project closes before its folder goes. Built, but not run: the screen was locked and the test skipped."
+  },
+  {
+   "id": "NR-P8-103",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/StateVocabularyTests.swift",
+   "title": "Race-dependent 20 ms Task.sleep in testOfTwoLoadsUnderWayTheNewestWins",
+   "status": "fixed",
+   "note": "The slow load says it has begun; no 20 ms sleep.",
+   "tests": [
+    "StateVocabularyTests"
+   ]
+  },
+  {
+   "id": "NR-P8-104",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/StorageBrowserModelTests.swift",
+   "title": "Unsynchronized cross-thread captures in MockURLProtocol handlers and missing semaphore defer",
+   "status": "fixed",
+   "note": "The handler's counts and URL are Locked, the held answer is signalled in a defer, the opening wait is eventually.",
+   "tests": [
+    "StorageBrowserNavigationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-105",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/StorageNameTests.swift",
+   "title": "Unsynchronized mutable state captured in MockURLProtocol.requestHandler closures",
+   "status": "fixed",
+   "note": "asked and body are Locked.",
+   "tests": [
+    "StorageNameTests"
+   ]
+  },
+  {
+   "id": "NR-P8-106",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/StorageSettingsOnScreenTests.swift",
+   "title": "Fixed 700 ms Task.sleep before AX snapshots in StorageSettingsOnScreenTests",
+   "status": "fixed",
+   "note": "The 700 ms sleep is a bounded wait for the tab's button. Built, but not run: the screen was locked and the test skipped."
+  },
+  {
+   "id": "NR-P8-107",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/StorageSyncTests.swift",
+   "title": "Unsynchronized mutable Holder declared @unchecked Sendable",
+   "status": "fixed",
+   "note": "Holder is Locked<StorageSync?>.",
+   "tests": [
+    "StorageSyncTests"
+   ]
+  },
+  {
+   "id": "NR-P8-195",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecProjectTests.swift",
+   "title": "Tautological disjunction neutralizes storageUnavailable message assertion",
+   "status": "fixed",
+   "note": "The tautology is XCTUnwrap and the exact sentence for an account with no storage.",
+   "tests": [
+    "SpecProjectTests"
+   ]
+  },
+  {
+   "id": "NR-P8-196",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecTargetSizeTests.swift",
+   "title": "AX hit-target tests pass vacuously when zero matching controls are captured",
+   "status": "fixed",
+   "note": "Each read waits for enabled controls under its prefix, and fails when there are none: an empty screen no longer passes. Built, but not run: the screen was locked and the test skipped."
+  },
+  {
+   "id": "NR-P8-197",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/StorageBrowserModelTests.swift",
+   "title": "testVospaceURIWithPath never sets currentPath and asserts only username presence",
+   "status": "fixed",
+   "note": "Moved to the navigation tests: goes into sub and asserts the whole URI.",
+   "tests": [
+    "StorageBrowserNavigationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-251",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/SpecRunProductTests.swift",
+   "title": "Uncleaned verbinal-project-* temp copies and polling helper throwing CancellationError on timeout",
+   "status": "fixed",
+   "note": "The test removes the verbinal-project- folders of the copies it makes; opening waits with eventually and fails saying what never opened.",
+   "tests": [
+    "SpecRunProductTests"
+   ]
+  },
+  {
+   "id": "NR-P8-252",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/SpecViewerToolsTests.swift",
+   "title": "Unremoved mutation of global FileOrigins.shared singleton in SpecViewerToolsTests",
+   "status": "partial",
+   "note": "The unnamed refusal now asserts it names the source. The FileOrigins entry stays: in a test host shared is in memory only and the key is a path under the test's own UUID folder; a removal API for tests only is not worth adding.",
+   "tests": [
+    "SpecViewerToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-253",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/StorageSettingsOnScreenTests.swift",
+   "title": "Missing TaskRegistry.shared cleanup in second test and duplicated AX window harness",
+   "status": "fixed",
+   "note": "One window-and-wait helper pair; both tests clear the task registry; windows are TestWindow. Built, but not run: the screen was locked and the test skipped."
+  },
+  {
+   "id": "NR-P8-289",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/SpecProjectTests.swift",
+   "title": "Polling loops and fixed 100 ms negative-assertion sleep in SpecProjectTests",
+   "status": "fixed",
+   "note": "The two polls are bounded eventually waits. The 100 ms after sign-out stays: it checks that nothing happens, so there is no condition to wait for.",
+   "tests": [
+    "SpecProjectTests"
+   ]
+  },
+  {
+   "id": "NR-P8-290",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/StartupRegistrationTests.swift",
+   "title": "Task.sleep polling loop for startup applier registration sleeps even after condition is met",
+   "status": "fixed",
+   "note": "eventually, which looks before it sleeps and fails when the appliers never register.",
+   "tests": [
+    "StartupRegistrationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-321",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SpecProjectTests.swift",
+   "title": "Duplicated tool-call helpers across 5 suites bypass shared RoutedCall/AIToolRouter",
+   "status": "fixed",
+   "note": "The copies are Helpers/DirectTools.swift (direct invoke, as before).",
+   "tests": [
+    "SpecProjectTests",
+    "SpecRunProductTests",
+    "SpecSmoothingTests",
+    "SpecViewerToolsTests",
+    "StateReachabilityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-322",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SpecSmoothingTests.swift",
+   "title": "Duplicated Task.sleep plot-polling loops (some masking timeouts) and spike CSV fixture",
+   "status": "fixed",
+   "note": "One waitForPlot and one spike spectrum (SpecFixtures.swift); unit and smoothing waits are eventually and fail when they never come.",
+   "tests": [
+    "SpecSmoothingTests",
+    "SpecViewerPlotTests",
+    "SpecVelocityAxisTests"
+   ]
+  },
+  {
+   "id": "NR-P8-353",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "VerbinalTests/StorageNameTests.swift",
+   "title": "Redundant httpBodyStream reader duplicates MockURLProtocol.readStream",
+   "status": "fixed",
+   "note": "The stream branch is gone.",
+   "tests": [
+    "StorageNameTests"
+   ]
+  },
+  {
+   "id": "NR-P8-459",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecProjectTests.swift",
+   "title": "Empty catch {} blocks accept any error on expected-failure assertions",
+   "status": "fixed",
+   "note": "Each catch asserts the refusal's message.",
+   "tests": [
+    "SpecProjectTests"
+   ]
+  },
+  {
+   "id": "NR-P8-460",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SpecVelocityAxisTests.swift",
+   "title": "Weak failure assertions accept any non-.data result and ?? 0 masks nil ranges",
+   "status": "fixed",
+   "note": "The three refusals assert .invalidArgument and its words; ranges are XCTUnwrap.",
+   "tests": [
+    "SpecVelocityAxisTests",
+    "SpecViewerPlotTests"
+   ]
+  },
+  {
+   "id": "NR-P8-461",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/StateReachabilityTests.swift",
+   "title": "Cube state-reachability test skips opening and open states despite contract docstring",
+   "status": "fixed",
+   "note": "The cube's opening and open states are asserted too.",
+   "tests": [
+    "StateReachabilityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-462",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/StorageBrowserModelTests.swift",
+   "title": "Loose || assertion in testFormattedSize and 8x duplicated model setup in StorageBrowserSortTests",
+   "status": "fixed",
+   "note": "The size is compared in megabytes with ByteCountFormatter; the sort tests share makeModel (on the mock session).",
+   "tests": [
+    "VOSpaceNodeTests",
+    "StorageBrowserSortTests"
+   ]
+  },
+  {
+   "id": "NR-P8-463",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/StorageServiceTests.swift",
+   "title": "StorageServiceTests has zero failure-path or request-contract coverage",
+   "status": "fixed",
+   "note": "Added: URL and Accept header, 403 and 500, bytes that are no text, a value that is no number.",
+   "tests": [
+    "StorageServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-464",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/StorageSyncTests.swift",
+   "title": "Empty catch {} on 403 retry check and force casts as! in JSON round-trip test",
+   "status": "fixed",
+   "note": "The catch asserts httpError 403; the casts are XCTUnwrap.",
+   "tests": [
+    "StorageSyncTests"
+   ]
+  },
+  {
+   "id": "NR-P8-538",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/StorageSyncTests.swift",
+   "title": "Three identical NSLock-guarded append-only array boxes across StorageSyncTests and StorageFreshReadTests",
+   "status": "fixed",
+   "note": "Imports, Events and Policies are the existing Helpers/Locked.",
+   "tests": [
+    "StorageSyncTests",
+    "StorageFreshReadTests"
+   ]
+  },
+  {
+   "id": "NR-P8-558",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "VerbinalTests/StorageFreshReadTests.swift",
+   "title": "Unused dead helper method Lagging.setLagging(_:)",
+   "status": "fixed",
+   "note": "setLagging and lagging removed.",
+   "tests": [
+    "StorageFreshReadTests"
+   ]
+  }
+ ]
+}

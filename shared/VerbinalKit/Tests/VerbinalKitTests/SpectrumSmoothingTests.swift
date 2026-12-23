@@ -61,8 +61,9 @@ final class SpectrumSmoothingTests: XCTestCase {
             (.hanning, (3.0 / 8).squareRoot()),
             (.gaussian(fwhm: 10), 1 / gaussianSumOfSquares.squareRoot()),
         ]
+        let noisy = try spectrum(draws, sigma: Array(repeating: 1, count: draws.count))
         for (smoothing, expected) in cases {
-            let smoothed = try spectrum(draws, sigma: Array(repeating: 1, count: draws.count)).smoothed(smoothing).segments[0]
+            let smoothed = noisy.smoothed(smoothing).segments[0]
             XCTAssertEqual(smoothed.uncertainty?[20000] ?? 0, expected, accuracy: expected * 0.005, "\(smoothing): said")
             XCTAssertEqual(scatter(smoothed.flux[100..<39900]), expected, accuracy: expected * 0.03, "\(smoothing): measured")
         }

@@ -12,16 +12,10 @@ import VerbinalKit
 /// viewer's document state reaches its tool's `state`, in every state.
 @MainActor
 final class StateReachabilityTests: XCTestCase {
-    private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
-    }
-
     private func answer(_ state: AppState, _ tool: String) async throws -> [String: Any] {
-        let found = try XCTUnwrap(state.makeAgentTools().first { $0.name == tool })
-        guard case .data(let data) = await found.invoke(arguments: Data("{}".utf8), context: ctx()) else {
-            XCTFail("\(tool) gave no answer"); return [:]
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let reply = try await state.callDirectly(tool, "{}")
+        XCTAssertTrue(reply.ok, "\(tool) gave no answer: \(reply.text)")
+        return reply.body
     }
 
     func testTheFITSTabsDocumentStateIsWhatTheToolSays() async throws {
@@ -51,9 +45,17 @@ final class StateReachabilityTests: XCTestCase {
         var json = try await answer(state, "get_cube_view")
         XCTAssertEqual(json["state"] as? String, "empty")
         state.cubeViewer.document.send(.begin)
+        json = try await answer(state, "get_cube_view")
+        XCTAssertEqual(json["state"] as? String, "opening")
         state.cubeViewer.document.send(.failed(Problem(.other, "not a cube")))
         json = try await answer(state, "get_cube_view")
         XCTAssertEqual(json["state"] as? String, "failed")
         XCTAssertEqual(json["problem"] as? String, "not a cube")
+
+        let cube = try FITSTestFixtures.writeCube()
+        defer { try? FileManager.default.removeItem(at: cube) }
+        await state.cubeViewer.open(url: cube)
+        json = try await answer(state, "get_cube_view")
+        XCTAssertEqual(json["state"] as? String, "open")
     }
 }

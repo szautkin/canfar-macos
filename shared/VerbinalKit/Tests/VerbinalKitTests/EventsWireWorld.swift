@@ -229,7 +229,8 @@ final class WireWorld: @unchecked Sendable {
     let gate: Gate
     let service: MCPBridgeService
     let client: InMemoryTransport
-    let inbox: Inbox
+    let inbox: TestInbox
+    private let tap: Tap
     var model: WireModel
     var heard = Transcript()
     var step = 0
@@ -251,7 +252,9 @@ final class WireWorld: @unchecked Sendable {
         model = WireModel(capacity: history.capacity)
         let (clientEnd, appEnd) = InMemoryTransport.pair()
         client = clientEnd
-        inbox = Inbox(clientEnd)
+        inbox = TestInbox(clientEnd)
+        let tap = Tap(appEnd)
+        self.tap = tap
         service = MCPBridgeService(
             router: AIToolRouter(tools: [], auditSink: CapturingAuditSink()),
             identity: .init(name: "Verbinal", version: "1.4.4"),
@@ -259,13 +262,25 @@ final class WireWorld: @unchecked Sendable {
                              events: .init(stream: stream, catalogue: EventsStreamOracleTests.StreamWorld.catalogue, timing: Self.timing),
                              gate: gate))
         let service = service
-        serving = Task { await service.serve(on: appEnd) }
+        serving = Task { await service.serve(on: tap) }
     }
 
     /// Runs `history` and gives back what the client heard, with what each poll and stream is owed.
     static func run(_ history: EventsWireOracleTests.History) async throws -> Transcript {
         let world = WireWorld(history)
-        defer { world.discard() }
+        do {
+            try await world.play(history)
+        } catch {
+            await world.discard()
+            throw error
+        }
+        await world.discard()
+        try world.inbox.requireSound()
+        return world.heard
+    }
+
+    private func play(_ history: EventsWireOracleTests.History) async throws {
+        let world = self
         try await world.discover()
         for step in history.steps {
             world.step += 1
@@ -282,7 +297,6 @@ final class WireWorld: @unchecked Sendable {
         }
         world.step += 1
         try await world.end(history.ending)
-        return world.heard
     }
 
     // MARK: Steps
@@ -379,6 +393,8 @@ final class WireWorld: @unchecked Sendable {
     }
 
     private func quiet() async throws {
+        // Read before the streams owed an end are marked so: those are waited out too.
+        let beat = longestHeartbeat()
         for stream in open {
             switch heard.streams[stream.key]?.ends {
             case .open?: heard.streams[stream.key]?.quietSteps.append(step)
@@ -386,14 +402,17 @@ final class WireWorld: @unchecked Sendable {
             default: break
             }
         }
-        try await Task.sleep(for: .milliseconds(longestHeartbeat() * 2 + 20))
+        try await Task.sleep(for: .milliseconds(beat * 2 + 20))
         try await settle()
     }
 
-    /// The longest heartbeat granted to a stream still open, in milliseconds; none open, a few.
+    /// The longest heartbeat of a stream that may still send, in milliseconds: open, or ended unsaid and not yet
+    /// found so. None, 0.
     private func longestHeartbeat() -> Int {
-        open.compactMap { heard.streams[$0.key] }.filter { $0.ends == .open || $0.endDue == false }
-            .map(\.owed.heartbeatMs).max() ?? 0
+        open.compactMap { heard.streams[$0.key] }.filter {
+            if case .bySession(_, false) = $0.ends { return !$0.endDue }
+            return $0.ends == .open
+        }.map(\.owed.heartbeatMs).max() ?? 0
     }
 
     private func sessionEnds(said: Bool) async throws {
@@ -422,10 +441,11 @@ final class WireWorld: @unchecked Sendable {
     private func end(_ ending: EventsWireOracleTests.Ending) async throws {
         if ending != .connectionCloses, endedUnsaid {
             // An end unsaid is found by a heartbeat at the latest.
+            let beat = longestHeartbeat()
             for stream in open {
                 if case .bySession(_, false)? = heard.streams[stream.key]?.ends { heard.streams[stream.key]?.endDue = true }
             }
-            try await Task.sleep(for: .milliseconds(longestHeartbeat() * 2 + 20))
+            try await Task.sleep(for: .milliseconds(beat * 2 + 20))
             try await settle()
         }
         switch ending {
@@ -440,6 +460,7 @@ final class WireWorld: @unchecked Sendable {
             await service.endSubscriptions(because: Self.closing)
             try await settle()
         case .connectionCloses:
+            let beat = longestHeartbeat()
             for stream in open {
                 switch heard.streams[stream.key]?.ends {
                 case .open?: heard.streams[stream.key]?.ends = .notHeard
@@ -448,9 +469,16 @@ final class WireWorld: @unchecked Sendable {
                 default: break
                 }
             }
+            collect()
             heard.hungUpAt = step
             await client.close()
-            try await Task.sleep(for: .milliseconds(longestHeartbeat() * 2 + 20))
+            // Once the service has seen the connection gone, whatever it still tries to send is kept, though the
+            // closed link could carry none of it to the client.
+            await serving?.value
+            tap.watch()
+            try await Task.sleep(for: .milliseconds(beat * 2 + 20))
+            step += 1
+            for object in tap.sentSinceWatched() { heard.frames.append(Transcript.Frame(step: step, object: object)) }
             collect()
         }
         heard.gateUsed = await gate.used
@@ -490,11 +518,7 @@ final class WireWorld: @unchecked Sendable {
         }
     }
 
-    private var meta: [String: Any] {
-        ["io.modelcontextprotocol/protocolVersion": "2026-07-28",
-         "io.modelcontextprotocol/clientInfo": ["name": "oracle", "version": "1"],
-         "io.modelcontextprotocol/clientCapabilities": ["extensions": [EventsWire.extensionID: [String: Any]()]]]
-    }
+    private var meta: [String: Any] { modernMeta(client: "oracle", capabilities: eventsCapability) }
 
     private func send(_ frame: [String: Any]) async throws {
         try await client.send(try JSONSerialization.data(withJSONObject: frame))
@@ -526,9 +550,10 @@ final class WireWorld: @unchecked Sendable {
         let frames = inbox.peek()
         for stream in open {
             guard let state = heard.streams[stream.key] else { continue }
-            let mine = heard.frames.filter { $0.subscription == stream.key }.map(\.object)
-                + frames.filter { ($0["params"] as? [String: Any]).flatMap {
-                    ($0["_meta"] as? [String: Any])?[ListSubscriptions.idKey] }.flatMap(Transcript.key) == stream.key }
+            // This step's, not yet kept.
+            let new = frames.filter { ($0["params"] as? [String: Any]).flatMap {
+                ($0["_meta"] as? [String: Any])?[ListSubscriptions.idKey] }.flatMap(Transcript.key) == stream.key }
+            let mine = heard.frames.filter { $0.subscription == stream.key }.map(\.object) + new
             func count(_ method: String) -> Int { mine.filter { $0["method"] as? String == method }.count }
             if mine.isEmpty { return false }
             if state.ends == .notHeard { continue }
@@ -538,7 +563,8 @@ final class WireWorld: @unchecked Sendable {
                 $0["method"] as? String == EventsWire.active && ($0["params"] as? [String: Any])?["truncated"] as? Bool == true
             }.count
             if gaps < state.liveSkips { return false }
-            if state.ends == .open, state.quietSteps.last == step, count(EventsWire.heartbeat) == 0 { return false }
+            if state.ends == .open, state.quietSteps.last == step,
+               !new.contains(where: { $0["method"] as? String == EventsWire.heartbeat }) { return false }
         }
         return true
     }
@@ -558,49 +584,36 @@ final class WireWorld: @unchecked Sendable {
         return nil
     }
 
-    enum WorldError: Error { case noAnswer, notOffered }
+    enum WorldError: Error { case notOffered }
 
-    private func discard() {
-        let client = client, serving = serving
-        Task {
-            await client.close()
-            serving?.cancel()
-        }
+    private func discard() async {
+        await client.close()
+        serving?.cancel()
+        await serving?.value
+        await inbox.stop()
     }
 
-    // MARK: Plumbing
-
-    /// Everything the client received, in order.
-    final class Inbox: @unchecked Sendable {
+    /// The service's end of the link: what it sends once watched is kept, delivered or not.
+    private final class Tap: MCPTransport, @unchecked Sendable {
+        private let inner: InMemoryTransport
         private let lock = NSLock()
-        private var frames: [[String: Any]] = []
+        private var watching = false
+        private var sent: [[String: Any]] = []
 
-        init(_ transport: InMemoryTransport) {
-            _ = Task {
-                for try await frame in transport.incoming {
-                    if let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] {
-                        self.lock.withLock { self.frames.append(object) }
-                    }
-                }
-            }
-        }
+        init(_ inner: InMemoryTransport) { self.inner = inner }
 
-        /// Waits up to 5 s for an answer that matches; it stays in the inbox, in its place.
-        func take(_ matches: @escaping ([String: Any]) -> Bool) async throws -> [String: Any] {
-            for _ in 0..<1000 {
-                if let hit = lock.withLock({ frames.first(where: matches) }) { return hit }
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            throw WorldError.noAnswer
-        }
+        var incoming: AsyncThrowingStream<Data, Error> { inner.incoming }
 
-        func peek() -> [[String: Any]] { lock.withLock { frames } }
-
-        func drain() -> [[String: Any]] {
+        func send(_ payload: Data) async throws {
             lock.withLock {
-                defer { frames.removeAll() }
-                return frames
+                guard watching else { return }
+                sent.append((try? JSONSerialization.jsonObject(with: payload)) as? [String: Any] ?? [:])
             }
+            try await inner.send(payload)
         }
+
+        func close() async { await inner.close() }
+        func watch() { lock.withLock { watching = true } }
+        func sentSinceWatched() -> [[String: Any]] { lock.withLock { sent } }
     }
 }

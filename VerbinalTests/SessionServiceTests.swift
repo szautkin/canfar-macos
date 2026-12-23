@@ -14,12 +14,17 @@ final class SessionServiceTests: XCTestCase {
         SessionService(network: NetworkClient(session: MockURLProtocol.mockSession()))
     }
 
-    private func capturedFormData(from request: URLRequest) -> [String: String] {
-        guard let body = request.httpBody ?? readBodyStream(request),
-              let str = String(data: body, encoding: .utf8) else { return [:] }
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
+    }
+
+    /// The form a request carries; an empty value is kept, so that a field sent empty is seen.
+    private nonisolated static func formData(of request: URLRequest) -> [String: String] {
+        guard let body = request.httpBody, let str = String(data: body, encoding: .utf8) else { return [:] }
         var result: [String: String] = [:]
         for pair in str.split(separator: "&") {
-            let kv = pair.split(separator: "=", maxSplits: 1)
+            let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             if kv.count == 2 {
                 let key = String(kv[0]).removingPercentEncoding ?? String(kv[0])
                 let val = String(kv[1]).removingPercentEncoding ?? String(kv[1])
@@ -29,77 +34,74 @@ final class SessionServiceTests: XCTestCase {
         return result
     }
 
-    private func readBodyStream(_ request: URLRequest) -> Data? {
-        guard let stream = request.httpBodyStream else { return nil }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: 4096)
-        defer { buf.deallocate() }
-        while stream.hasBytesAvailable {
-            let read = stream.read(buf, maxLength: 4096)
-            guard read > 0 else { break }
-            data.append(buf, count: read)
+    /// Answers every request with `body`, and keeps the form of the last one.
+    private func answer(_ status: Int = 200, _ body: String = #"["sess-1"]"#) -> Locked<[String: String]> {
+        let form = Locked([String: String]())
+        MockURLProtocol.requestHandler = { request in
+            form.set(Self.formData(of: request))
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+            return (response, Data(body.utf8))
         }
-        return data
+        return form
+    }
+
+    /// The form `params` are launched with; the session made is the one answered.
+    private func launch(_ params: SessionLaunchParams) async throws -> [String: String] {
+        let form = answer()
+        let id = try await makeService().launchSession(params)
+        XCTAssertEqual(id, "sess-1")
+        return form.value
     }
 
     // MARK: - Registry Prefix
 
     func testLaunchPrependsRegistryWhenMissing() async throws {
-        let service = makeService()
-        var captured: [String: String] = [:]
-
-        MockURLProtocol.requestHandler = { request in
-            captured = self.capturedFormData(from: request)
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(#"["sess-1"]"#.utf8))
-        }
-
         var params = SessionLaunchParams(type: "contributed", name: "test1", image: "private-test/globus-ft:0.0.2")
         params.cores = 0
-        _ = try await service.launchSession(params)
+        let captured = try await launch(params)
 
         XCTAssertEqual(captured["image"], "images.canfar.net/private-test/globus-ft:0.0.2")
     }
 
     /// A port or "localhost" before a "/" names a registry; a tag does not.
     func testLaunchKnowsARegistryByItsPortOrLocalhost() async throws {
-        let service = makeService()
-        var captured: [String: String] = [:]
-        MockURLProtocol.requestHandler = { request in
-            captured = self.capturedFormData(from: request)
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(#"["sess-1"]"#.utf8))
-        }
         for (asked, sent) in [("localhost/p/a:1", "localhost/p/a:1"), ("reg:5000/p/a:1", "reg:5000/p/a:1"),
                               ("tool:1", "images.canfar.net/tool:1")] {
-            _ = try await service.launchSession(SessionLaunchParams(type: "notebook", name: "n", image: asked))
+            let captured = try await launch(SessionLaunchParams(type: "notebook", name: "n", image: asked))
             XCTAssertEqual(captured["image"], sent)
         }
     }
 
     func testAnEmptyListOfIDsIsNoSessionID() async throws {
-        MockURLProtocol.requestHandler = { request in
-            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("[]".utf8))
-        }
+        _ = answer(200, "[]")
         let id = try await makeService().launchSession(SessionLaunchParams(type: "notebook", name: "n", image: "p/a:1"))
         XCTAssertNil(id)
     }
 
-    func testLaunchKeepsFullRegistryPath() async throws {
-        let service = makeService()
-        var captured: [String: String] = [:]
+    func testAPlainTextAnswerIsTheSessionID() async throws {
+        _ = answer(200, "sess-2\n")
+        let id = try await makeService().launchSession(SessionLaunchParams(type: "notebook", name: "n", image: "p/a:1"))
+        XCTAssertEqual(id, "sess-2")
+    }
 
-        MockURLProtocol.requestHandler = { request in
-            captured = self.capturedFormData(from: request)
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(#"["sess-1"]"#.utf8))
+    func testARefusedLaunchThrows() async {
+        for status in [400, 500] {
+            _ = answer(status, "no")
+            do {
+                _ = try await makeService().launchSession(SessionLaunchParams(type: "notebook", name: "n", image: "p/a:1"))
+                XCTFail("launched on \(status)")
+            } catch let NetworkError.httpError(code, _) {
+                XCTAssertEqual(code, status)
+            } catch {
+                XCTFail("\(status): \(error)")
+            }
         }
+    }
 
+    func testLaunchKeepsFullRegistryPath() async throws {
         var params = SessionLaunchParams(type: "notebook", name: "nb1", image: "images.canfar.net/skaha/notebook:latest")
         params.cores = 0
-        _ = try await service.launchSession(params)
+        let captured = try await launch(params)
 
         XCTAssertEqual(captured["image"], "images.canfar.net/skaha/notebook:latest")
     }
@@ -107,19 +109,10 @@ final class SessionServiceTests: XCTestCase {
     // MARK: - Resource Type
 
     func testFlexibleSendsSharedResourceType() async throws {
-        let service = makeService()
-        var captured: [String: String] = [:]
-
-        MockURLProtocol.requestHandler = { request in
-            captured = self.capturedFormData(from: request)
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(#"["sess-1"]"#.utf8))
-        }
-
         var params = SessionLaunchParams(type: "notebook", name: "nb1", image: "images.canfar.net/skaha/notebook:latest")
         params.cores = 0
         params.ram = 0
-        _ = try await service.launchSession(params)
+        let captured = try await launch(params)
 
         XCTAssertEqual(captured["resourceType"], "shared")
         XCTAssertNil(captured["cores"])
@@ -128,20 +121,11 @@ final class SessionServiceTests: XCTestCase {
     }
 
     func testFixedSendsCustomResourceType() async throws {
-        let service = makeService()
-        var captured: [String: String] = [:]
-
-        MockURLProtocol.requestHandler = { request in
-            captured = self.capturedFormData(from: request)
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(#"["sess-1"]"#.utf8))
-        }
-
         var params = SessionLaunchParams(type: "notebook", name: "nb1", image: "images.canfar.net/skaha/notebook:latest")
         params.cores = 4
         params.ram = 8
         params.gpus = 0
-        _ = try await service.launchSession(params)
+        let captured = try await launch(params)
 
         XCTAssertEqual(captured["resourceType"], "custom")
         XCTAssertEqual(captured["cores"], "4")
@@ -150,20 +134,11 @@ final class SessionServiceTests: XCTestCase {
     }
 
     func testFixedWithGPUsSendsGPUs() async throws {
-        let service = makeService()
-        var captured: [String: String] = [:]
-
-        MockURLProtocol.requestHandler = { request in
-            captured = self.capturedFormData(from: request)
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(#"["sess-1"]"#.utf8))
-        }
-
         var params = SessionLaunchParams(type: "notebook", name: "nb1", image: "images.canfar.net/skaha/notebook:latest")
         params.cores = 4
         params.ram = 16
         params.gpus = 1
-        _ = try await service.launchSession(params)
+        let captured = try await launch(params)
 
         XCTAssertEqual(captured["gpus"], "1")
     }

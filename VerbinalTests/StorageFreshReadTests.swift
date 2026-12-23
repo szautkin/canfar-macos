@@ -23,12 +23,10 @@ final class StorageFreshReadTests: XCTestCase {
         let base: FakeVOSpace
         private var before: [String: Data?] = [:]
         private(set) var writes = 0
-        var lagging = true
 
         init(_ base: FakeVOSpace) { self.base = base }
 
         func catchUp() { before = [:] }
-        func setLagging(_ value: Bool) { lagging = value }
 
         func list(_ folder: String) async throws -> [StorageItem]? { try await base.list(folder) }
         func read(_ path: String) async throws -> Data {
@@ -39,7 +37,7 @@ final class StorageFreshReadTests: XCTestCase {
             return try await base.read(path)
         }
         func write(_ data: Data, to path: String) async throws {
-            if lagging, before[path] == nil { before[path] = .some(try? await base.read(path)) }
+            if before[path] == nil { before[path] = .some(try? await base.read(path)) }
             writes += 1
             try await base.write(data, to: path)
         }
@@ -105,26 +103,21 @@ final class StorageFreshReadTests: XCTestCase {
 
     /// Storage's listings, nodes and files are never answered from the URL cache.
     func testStorageIsReadAsItIsNow() async throws {
-        let policies = Policies()
+        let policies = Locked<[URLRequest.CachePolicy]>([])
+        let node = #"<vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0" uri="vos://cadc.nrc.ca~arc/home/qa"/>"#
         MockURLProtocol.requestHandler = { request in
-            policies.add(request.cachePolicy)
+            policies.withValue { $0.append(request.cachePolicy) }
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (response, Data("{}".utf8))
+            return (response, Data(node.utf8))
         }
         let service = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
-        _ = try? await service.listNodes(username: "qa", path: ".verbinal/queries")
-        _ = try? await service.node(username: "qa", path: ".verbinal")
-        _ = try? await service.downloadFile(username: "qa", path: ".verbinal/queries/a.json")
-        _ = try? await service.fetchBytes(username: "qa", path: ".verbinal/queries/a.json", offset: 0, maxBytes: 10)
-        let seen = policies.all
+        _ = try await service.listNodes(username: "qa", path: ".verbinal/queries")
+        _ = try await service.node(username: "qa", path: ".verbinal")
+        let (downloaded, _) = try await service.downloadFile(username: "qa", path: ".verbinal/queries/a.json")
+        defer { VOSpaceBrowserService.discard(downloaded) }
+        _ = try await service.fetchBytes(username: "qa", path: ".verbinal/queries/a.json", offset: 0, maxBytes: 10)
+        let seen = policies.value
         XCTAssertEqual(seen.count, 4, "one request each")
         XCTAssertEqual(seen.filter { $0 != .reloadIgnoringLocalCacheData }, [], "every read skips the local cache")
-    }
-
-    private final class Policies: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [URLRequest.CachePolicy] = []
-        func add(_ policy: URLRequest.CachePolicy) { lock.withLock { list.append(policy) } }
-        var all: [URLRequest.CachePolicy] { lock.withLock { list } }
     }
 }

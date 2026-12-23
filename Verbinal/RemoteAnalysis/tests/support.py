@@ -5,9 +5,10 @@
 # Copyright (C) 2025-2026 Serhii Zautkin
 
 """What every test of ``verbinal_analysis`` shares: the package on the path,
-and a deployed copy with its manifest, as Verbinal writes it."""
+a deployed copy with its manifest, as Verbinal writes it, and what a recipe's
+run is given: a folder of its own and the app's table."""
 
-import hashlib
+import importlib
 import json
 import os
 import shutil
@@ -51,5 +52,38 @@ def fake_distribution(site_directory, name, version, module_text="", module=None
           f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
 
 
-def sha256(text):
-    return hashlib.sha256(text.encode()).hexdigest()
+def have(*modules):
+    """Whether the science ``modules`` import here: the compute image has them."""
+    try:
+        for module in modules:
+            importlib.import_module(module)
+    except ImportError:
+        return False
+    return True
+
+
+def scratch(test, prefix):
+    """A temporary folder of ``test``'s own, removed when it ends."""
+    folder = tempfile.mkdtemp(prefix=prefix)
+    test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+    return folder
+
+
+def ecsv(columns, values, meta=None):
+    """A spectrum's table as the app writes it: ``columns`` as (name, unit or
+    None), ``values`` one sequence per column, ``meta`` what the app says of
+    the source (``Observation.described``)."""
+    lines = ["# %ECSV 1.0", "# ---", "# datatype:"]
+    for name, unit in columns:
+        said = f"unit: {unit}, " if unit else ""
+        lines.append(f"# - {{name: {name}, {said}datatype: float64}}")
+    if meta:
+        lines += ["# meta:"] + [f"#   {key}: {value}" for key, value in meta.items()]
+    lines += ["# schema: astropy-2.0", " ".join(name for name, _ in columns)]
+    lines += [" ".join(repr(float(value)) for value in row) for row in zip(*values)]
+    return "\n".join(lines) + "\n"
+
+
+def write_input(workdir, run, text, index=0):
+    """A run's input table where the app puts it."""
+    write(os.path.join(workdir, "runs", run, "inputs", f"{index}.ecsv"), text)

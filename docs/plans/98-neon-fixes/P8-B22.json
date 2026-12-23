@@ -1,0 +1,278 @@
+{
+ "batch": "P8-B22",
+ "findings": [
+  {
+   "id": "NR-P8-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RequestRecordingCoverageTests.swift",
+   "title": "Naive comment stripping and basename-only allowlist weaken request-recording coverage audit",
+   "status": "fixed",
+   "note": "The scan drops comments and string text with a small scanner (interpolated code stays; a file whose end is not reached in code fails the test), and the recorded places are exact repository paths that must be found.",
+   "tests": [
+    "RequestRecordingCoverageTests"
+   ]
+  },
+  {
+   "id": "NR-P8-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RiceTestEncoder.swift",
+   "title": "Non-wrapping Int32 delta silently truncates bit 16 in fs == 14 Rice test encoder",
+   "status": "fixed",
+   "note": "The difference wraps at 16 bits as cfitsio's does; the high-entropy test now has differences wider than 16 bits, which the old encoder got wrong.",
+   "tests": [
+    "RiceDecoderTests.testDecodeHighEntropyBlock"
+   ]
+  },
+  {
+   "id": "NR-P8-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SessionGateTests.swift",
+   "title": "Broken `for ... where` polling loop never breaks early and busy-waits in SessionGateTests",
+   "status": "fixed",
+   "note": "Waits by condition, failing if it never comes; the tool waiting for the person is one cancellable sleep.",
+   "tests": [
+    "SessionGateTests.testADisconnectEndsTheWaitingCallBeforeTheSessionCloses"
+   ]
+  },
+  {
+   "id": "NR-P8-128",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RangeReadTests.swift",
+   "title": "Unsynchronized static mutable state and missing tearDown in RangeStub",
+   "status": "fixed",
+   "note": "The stub's state is behind a lock, reset before and after each test; the session is invalidated in tearDown.",
+   "tests": [
+    "RangeReadTests"
+   ]
+  },
+  {
+   "id": "NR-P8-129",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RequestLedgerTests.swift",
+   "title": "Flaky Task.sleep-based synchronization races in waiting/cancellation ledger tests",
+   "status": "fixed",
+   "note": "Both tests wait until the request is seen waiting; the traced one is answered by a latch the test releases.",
+   "tests": [
+    "RequestLedgerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-130",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ServerLivenessTests.swift",
+   "title": "Flaky timing races, 2+ second wall-clock sleeps, and leaked 3-second tasks in ServerLivenessTests",
+   "status": "fixed",
+   "note": "No wall clock: the work waits on a latch the test releases, and the caller must be back while it is still unfinished. The old 'stubborn' sleeps returned at once when cancelled, so the old test passed even if the deadline waited for them.",
+   "tests": [
+    "ServerLivenessTests"
+   ]
+  },
+  {
+   "id": "NR-P8-131",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SessionGateTests.swift",
+   "title": "Unawaited serve Task in connect helper and unguarded teardown on thrown errors",
+   "status": "fixed",
+   "note": "Every client is closed and its serving awaited: connect() itself, and tearDown for the others, however the test ends.",
+   "tests": [
+    "SessionGateTests"
+   ]
+  },
+  {
+   "id": "NR-P8-220",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SourceFactsTests.swift",
+   "title": "Swallowed error (`try?`) can turn a throwing AnalysisRunner.call into a false-positive pass",
+   "status": "fixed",
+   "note": "key() throws and unwraps, so a call that fails for stated facts fails the test.",
+   "tests": [
+    "SourceFactsTests.testAFactSaidIsReadBackAndChangesTheCacheKey"
+   ]
+  },
+  {
+   "id": "NR-P8-221",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SpectrumReaderTests.swift",
+   "title": "Real-spectra conformance test performs zero assertions and only prints output",
+   "status": "fixed",
+   "note": "Each real product must be read or say why not, and every choice keeps the contract. Not run: VERBINAL_REAL_SPECTRA is unset."
+  },
+  {
+   "id": "NR-P8-222",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ToolFailureReasonTests.swift",
+   "title": "Incomplete ToolFailureReason truncation coverage misses unclipped `.sessionEnded` and includes tautological auditTag loop",
+   "status": "fixed",
+   "note": "Every case is listed (an exhaustive switch stops compiling on a new one), each string-carrying one checked for clipping and each auditTag exactly. The sessionEnded bug named is not there: it clips (AITool.swift, description).",
+   "tests": [
+    "ToolFailureReasonTests"
+   ]
+  },
+  {
+   "id": "NR-P8-258",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RiceTestEncoder.swift",
+   "title": "Missing preconditions allow infinite loop (blockSize <= 0) and unchecked index crash in riceEncodeTile",
+   "status": "fixed",
+   "note": "Preconditions for a block size of 0 and for no pixels."
+  },
+  {
+   "id": "NR-P8-300",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RequestLedgerTests.swift",
+   "title": "Global RequestService.register mutation is never cleaned up after test",
+   "status": "fixed",
+   "note": "The registry has no removal; the test registers a host of its own (a UUID), so nothing else can meet it.",
+   "tests": [
+    "RequestLedgerTests.testAHostIsNamedWhenRegisteredAndByItselfOtherwise"
+   ]
+  },
+  {
+   "id": "NR-P8-335",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SessionGateTests.swift",
+   "title": "6x duplicated MCPBridgeService setup/teardown boilerplate and unused `bridge` parameter",
+   "status": "fixed",
+   "note": "MCPTestClient replaces the six copies and the call() with the unused parameter.",
+   "tests": [
+    "SessionGateTests"
+   ]
+  },
+  {
+   "id": "NR-P8-505",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RangeReadTests.swift",
+   "title": "RemoteCubeDataSource test never verifies request counts for cross-chunk and oversized reads",
+   "status": "fixed",
+   "note": "Asserts 2 requests after the cross-chunk read and 3 after the oversized one.",
+   "tests": [
+    "RangeReadTests.testARemoteSourceReadsAHeaderInOneRequestAndKeepsIt"
+   ]
+  },
+  {
+   "id": "NR-P8-506",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RequestLedgerTests.swift",
+   "title": "Ring-buffer eviction test does not verify which entries were kept",
+   "status": "fixed",
+   "note": "Distinct statuses: the kept ones must be 202-204.",
+   "tests": [
+    "RequestLedgerTests.testOnlyTheLastFewHundredAreKept"
+   ]
+  },
+  {
+   "id": "NR-P8-507",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ServerLivenessTests.swift",
+   "title": "Retry budget test ignores caught error type and lacks a lower bound on attempts",
+   "status": "fixed",
+   "note": "Asserts the thrown URLError.timedOut and 1 or 2 attempts (1 only if the first try spends the whole budget).",
+   "tests": [
+    "ServerLivenessTests.testRetryingHonorsOverallBudget"
+   ]
+  },
+  {
+   "id": "NR-P8-508",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SimpleXMLParserTests.swift",
+   "title": "Missing malformed-XML tests under Empty/malformed section and weak iOS text assertion",
+   "status": "already-ok",
+   "note": "SimpleXMLParserTests now has testADocumentNotWellFormedGivesNothing (one behaviour for both platforms) and testSameNameNestingReturnsFullDescendantSet asserts the exact texts; the iOS test the finding quotes is gone."
+  },
+  {
+   "id": "NR-P8-509",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SpectrumReaderTests.swift",
+   "title": "Reader conformance suite omits half of the SpectrumReading implementations",
+   "status": "fixed",
+   "note": "ECSV, WAVE and WAVE-LOG images, the SPIRou and the JCMT fixtures are in the contract test.",
+   "tests": [
+    "SpectrumReaderConformanceTests.testEveryReaderKeepsTheContract"
+   ]
+  },
+  {
+   "id": "NR-P8-546",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RangeReadTests.swift",
+   "title": "Duplicated 10 KB test fixture data between RangeReadTests and RangeStub",
+   "status": "fixed",
+   "note": "One fixture, on RangeReadTests, used by the stub.",
+   "tests": [
+    "RangeReadTests"
+   ]
+  },
+  {
+   "id": "NR-P8-547",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RequestRecordingCoverageTests.swift",
+   "title": "Duplicated 5-level #filePath repository-root calculation",
+   "status": "fixed",
+   "note": "Uses RecipesFolder.repository."
+  },
+  {
+   "id": "NR-P8-548",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ServerLivenessTests.swift",
+   "title": "Hand-rolled @unchecked Sendable Counter alongside OSAllocatedUnfairLock and duplicated MCP harness",
+   "status": "fixed",
+   "note": "OSAllocatedUnfairLock for the counter; the shared MCPTestClient for the bridge.",
+   "tests": [
+    "ServerLivenessTests"
+   ]
+  },
+  {
+   "id": "NR-P8-551",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SpectrumSmoothingTests.swift",
+   "title": "40,000-point Spectrum1D rebuilt on every iteration of smoothing kernel loop",
+   "status": "fixed",
+   "note": "The noisy spectrum is built once.",
+   "tests": [
+    "SpectrumSmoothingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-564",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/RequestLedgerTests.swift",
+   "title": "Duplicate verbatim assertion in testAnUnauthorizedAnswerIsSignInNeeded",
+   "status": "fixed",
+   "note": "The repeated assertion removed; the same check two lines above still holds and nothing changed the ledger between."
+  },
+  {
+   "id": "NR-P8-565",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/SpectrumShapesNotReadTests.swift",
+   "title": "Overlapping refusal tests, duplicated FITS builders, and stale doc comment in SpectrumShapesNotReadTests",
+   "status": "partial",
+   "note": "The stale doc comment is rewritten. The overlapping VRAD check and small builders are kept (no test deleted for tidiness); shapeNotRead on an unreadable pair is already tested by SeparateImagesAndCubeReaderTests.testAFibreWithNoBlazeOrNoWavelengthsIsAsItCanBe.",
+   "tests": [
+    "SpectrumShapesNotReadTests"
+   ]
+  }
+ ]
+}

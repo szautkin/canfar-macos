@@ -24,8 +24,7 @@ final class SpecFigureInkTests: XCTestCase {
                                                 observation: observation, provenance: .init(reader: "test", hdu: nil, detail: "")))
         let model = SpecViewerModel(identity: { "vos:spectra/" + $0.lastPathComponent })
         model.add(spectrum, id: "s", name: "s", from: URL(fileURLWithPath: "/tmp/hd12345.fits"))
-        for _ in 0..<200 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertNotNil(model.plot, "the plot is prepared")
+        try await model.waitForPlot()
         return model
     }
 
@@ -37,7 +36,7 @@ final class SpecFigureInkTests: XCTestCase {
         let width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         let context = try XCTUnwrap(CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return stride(from: 0, to: bytes.count, by: 4).filter { i in
@@ -129,12 +128,15 @@ final class SpecFigureInkTests: XCTestCase {
         for word in kept { XCTAssertFalse(dots.contains { $0.intersects(word) }, "\(word) over a dot") }
         // Nor across a leader, nor a leader across a word: on the third retest the leaders ran up
         // through the words below them, and read as strokes of them, not as leaders.
+        var leaders = 0
         for i in kept.indices {
             guard let leader = MarkLabelLayout.leader(from: words[i], to: kept[i]) else { continue }
+            leaders += 1
             for j in kept.indices where j != i {
                 XCTAssertFalse(kept[j].intersects(leader), "the leader of \(i) crosses word \(j): \(leader) \(kept[j])")
             }
         }
+        XCTAssertGreaterThan(leaders, 0, "a word moved has a leader: none was looked at")
         XCTAssertNil(MarkLabelLayout.leader(from: words[2], to: kept[2]), "the rightmost needs none")
         let spaced = [CGRect(x: 100, y: 100, width: 36, height: 13), CGRect(x: 150, y: 100, width: 36, height: 13)]
         XCTAssertEqual(MarkLabelLayout.apart(spaced, within: plot), spaced, "14 points apart is apart")

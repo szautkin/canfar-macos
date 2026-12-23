@@ -13,18 +13,43 @@ final class ToolFailureReasonTests: XCTestCase {
     /// reason keep 500 (plan 36 2.6, QA 80 80-T-1), the others 200 or less.
     private let huge = String(repeating: "A", count: 1000)
 
+    /// Every case, those that carry words carrying `text`. A new case stops `tag(of:)` compiling: add it here too.
+    private func every(_ text: String) -> [ToolFailureReason] {
+        [.invalidArgument(text), .unknownTarget(text), .targetNotResolved(text), .unsupportedIdScheme(text),
+         .planePublisherIdNotSupported(text), .authRequired, .perTurnProposalCapExceeded(limit: 8), .backendError(text),
+         .notImplemented, .previewNotFound(text), .previewTooLarge(5_000_000), .upstreamTimeout(text),
+         .contentTypeMismatch(text), .notReadable(text), .observationNotFound(id: text, localPath: nil),
+         .observationNotFound(id: "id", localPath: text), .payloadTooLarge(bytes: 1, message: text), .sessionRequired,
+         .sessionDeclined, .sessionEnded(why: text), .notOpen(text)]
+    }
+
+    private func tag(of reason: ToolFailureReason) -> String {
+        switch reason {
+        case .invalidArgument: "invalidArgument"
+        case .unknownTarget: "unknownTarget"
+        case .targetNotResolved: "targetNotResolved"
+        case .unsupportedIdScheme: "unsupportedIdScheme"
+        case .planePublisherIdNotSupported: "planePublisherIdNotSupported"
+        case .authRequired: "authRequired"
+        case .perTurnProposalCapExceeded: "perTurnProposalCapExceeded"
+        case .backendError: "backendError"
+        case .notImplemented: "notImplemented"
+        case .previewNotFound: "previewNotFound"
+        case .previewTooLarge: "previewTooLarge"
+        case .upstreamTimeout: "upstreamTimeout"
+        case .contentTypeMismatch: "contentTypeMismatch"
+        case .notReadable: "notReadable"
+        case .observationNotFound: "observationNotFound"
+        case .payloadTooLarge: "payloadTooLarge"
+        case .sessionRequired: "sessionRequired"
+        case .sessionDeclined: "sessionDeclined"
+        case .sessionEnded: "sessionEnded"
+        case .notOpen: "notOpen"
+        }
+    }
+
     func testDescriptionTruncatesOverlongInput() {
-        let cases: [ToolFailureReason] = [
-            .invalidArgument(huge),
-            .unknownTarget(huge),
-            .targetNotResolved(huge),
-            .unsupportedIdScheme(huge),
-            .planePublisherIdNotSupported(huge),
-            .backendError(huge),
-            .notReadable(huge),
-            .sessionEnded(why: huge),
-        ]
-        for reason in cases {
+        for (reason, short) in zip(every(huge), every("x")) where reason != short {
             let desc = reason.description
             XCTAssertTrue(desc.contains("… (truncated)"), "\(reason.auditTag) should truncate overlong input")
             // The raw run must not appear verbatim.
@@ -39,16 +64,8 @@ final class ToolFailureReasonTests: XCTestCase {
 
     func testAuditTagNeverInterpolatesInput() {
         // Regression guard: the audit tag is a stable, PII-free token.
-        XCTAssertEqual(ToolFailureReason.invalidArgument(huge).auditTag, "invalidArgument")
-        XCTAssertEqual(ToolFailureReason.unknownTarget(huge).auditTag, "unknownTarget")
-        XCTAssertEqual(ToolFailureReason.targetNotResolved(huge).auditTag, "targetNotResolved")
-        XCTAssertEqual(ToolFailureReason.unsupportedIdScheme(huge).auditTag, "unsupportedIdScheme")
-        XCTAssertEqual(ToolFailureReason.planePublisherIdNotSupported(huge).auditTag, "planePublisherIdNotSupported")
-        XCTAssertEqual(ToolFailureReason.backendError(huge).auditTag, "backendError")
-        for tag in [ToolFailureReason.authRequired.auditTag,
-                    ToolFailureReason.perTurnProposalCapExceeded(limit: 8).auditTag,
-                    ToolFailureReason.notImplemented.auditTag] {
-            XCTAssertFalse(tag.contains("A"), "auditTag must not contain interpolated input")
+        for reason in every(huge) {
+            XCTAssertEqual(reason.auditTag, tag(of: reason))
         }
     }
 

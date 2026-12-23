@@ -23,20 +23,36 @@ final class FITSAutoCutTests: XCTestCase {
     }
 
     func testSingleFiniteValueReturnsSaneRange() {
-        // One finite value: median == value, sigma == 0, percentile fallback
-        // collapses lo==hi, so the (minSample, maxSample) tail returns a
-        // valid, non-crashing pair.
+        // One finite value: median == value, sigma == 0, and every fallback
+        // collapses to the (minSample, maxSample) tail.
         let (lo, hi) = FITSParser.autoCut(pixels: [42])
-        XCTAssertTrue(lo.isFinite && hi.isFinite)
-        XCTAssertLessThanOrEqual(lo, hi)
+        XCTAssertEqual(lo, 42)
+        XCTAssertEqual(hi, 42)
     }
 
-    func testNormalDistributionProducesOrderedRange() {
+    func testUniformValuesAreCutFromEndToEnd() {
+        // 0…99, ten of each: two sigma below the median and five above are past both ends.
         var pixels: [Float] = []
         for i in 0..<1000 { pixels.append(Float(i % 100)) }
         let (lo, hi) = FITSParser.autoCut(pixels: pixels)
-        XCTAssertLessThan(lo, hi)
-        XCTAssertGreaterThanOrEqual(lo, 0)
-        XCTAssertLessThanOrEqual(hi, 99)
+        XCTAssertEqual(lo, 0)
+        XCTAssertEqual(hi, 99)
+    }
+
+    func testANormalSkyIsCutTwoSigmaBelowItsMedian() {
+        // The quantiles of a normal sky of mean 100 and sigma 10, so no chance comes into it.
+        let pixels: [Float] = (0..<10_000).map { i in
+            let p = (Double(i) + 0.5) / 10_000
+            var low = -8.0, high = 8.0
+            for _ in 0..<50 {
+                let mid = (low + high) / 2
+                if 0.5 * (1 + erf(mid / 2.0.squareRoot())) < p { low = mid } else { high = mid }
+            }
+            return Float(100 + 10 * low)
+        }
+        let (lo, hi) = FITSParser.autoCut(pixels: pixels)
+        XCTAssertEqual(lo, 80, accuracy: 0.5)
+        // Five sigma above is past the brightest pixel.
+        XCTAssertEqual(hi, pixels[pixels.count - 1])
     }
 }

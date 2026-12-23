@@ -1,0 +1,221 @@
+{
+ "batch": "P8-B20",
+ "findings": [
+  {
+   "id": "NR-P8-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/DiskPersistenceTests.swift",
+   "title": "10 of 12 DiskPersistenceTests leak UUID subdirectories and a corrupt file into Application Support",
+   "status": "fixed",
+   "note": "The claimed place is wrong: AppSupport.isTestHost is true for package tests (XCTestCase is loaded), so nothing went to the real Application Support, only to the run's temp folder. Each test now removes its own subdirectory, quarantined files included.",
+   "tests": [
+    "DiskPersistenceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsWireWorld.swift",
+   "title": "longestHeartbeat() returns 0 during unsaid session teardown and miscounts cancelled streams",
+   "status": "fixed",
+   "note": "longestHeartbeat is read before streams are marked due, and counts only open and unsaid-ended streams.",
+   "tests": [
+    "EventsWireOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsWireWorld.swift",
+   "title": "WireWorld.owedHasArrived() checks cumulative heartbeats instead of current-step heartbeats",
+   "status": "fixed",
+   "note": "owedHasArrived looks for a heartbeat among this step's frames only.",
+   "tests": [
+    "EventsWireOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-121",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsBridgeWorld.swift",
+   "title": "Fire-and-forget Task teardown in oracle worlds leaks live background tasks and temp files across runs",
+   "status": "fixed",
+   "note": "All three worlds and EventsWireTests' Connection now await teardown (bridge stopped, links closed, service and reader tasks awaited, manifest removed).",
+   "tests": [
+    "EventsBridgeOracleTests",
+    "EventsOracleTests",
+    "EventsWireOracleTests",
+    "EventsWireTests"
+   ]
+  },
+  {
+   "id": "NR-P8-122",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsStreamOracleTests.swift",
+   "title": "Race between 150 ms waiting timeout and flood appends in StreamWorld.read()",
+   "status": "fixed",
+   "note": "The woken limit is unchanged (1 s to answer, under 1.5 s) and is now timed from the event, not from the waiting before it; the reader waits 30 s so its deadline cannot be what wakes it, and the history first sees that it is waiting. A flood is appended with no suspension while the reader waits, then the wait is ended by cancelling (same wake as its deadline), so the deadline cannot race the flood. Unflooded waits still run out by time. Law, model and generators untouched.",
+   "tests": [
+    "EventsStreamOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-123",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsWireTests.swift",
+   "title": "Blind sleeps and recorder-ordering race in EventsWireTests",
+   "status": "fixed",
+   "note": "The cancel waits for the slow tool to start; the recorder is waited for before its lists are read; the 100 ms is replaced by waiting for exactly one waiting reader plus a ping.",
+   "tests": [
+    "EventsWireTests"
+   ]
+  },
+  {
+   "id": "NR-P8-214",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsBridgeOracleTests.swift",
+   "title": "EventsBridgeOracleTests.checkE1 silently passes unconfirmed streams and missing/duplicate completion answers",
+   "status": "fixed",
+   "note": "Oracle check, within E1's own words and E6's [terminated, answer]: a stream with no frames fails, and after terminated there is exactly one complete answer. Calibrations for none, zero answers, two answers.",
+   "tests": [
+    "EventsBridgeOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-215",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsOracleTests.swift",
+   "title": "EventsOracleTests never asserts that open subscriptions receive `.ended` when the server closes",
+   "status": "fixed",
+   "note": "A stop that closed listen subscriptions silently passed the suite. Added a plain test outside the oracle (E1/E2 words and the model, which expects nothing at close, are unchanged); adding it to a law is the owner's call.",
+   "tests": [
+    "ListenClosingTests.testAClosedRelayAnswersEachSubscriptionItHolds"
+   ]
+  },
+  {
+   "id": "NR-P8-216",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsWireOracleTests.swift",
+   "title": "checkE1 hangup check (`$0.step > hungUp`) is tautological and can never fail",
+   "status": "fixed",
+   "note": "The hang-up check was vacuous (and the closed link could carry nothing). The world now taps the service's sends after serve() has returned and files them one step after the hang-up; calibration added.",
+   "tests": [
+    "EventsWireOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-217",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSAutoCutTests.swift",
+   "title": "All FITSAutoCutTests pass even if autoCut always returns (0, 1)",
+   "status": "fixed",
+   "note": "Exact ends for one value and uniform data (renamed from 'Normal', it was uniform); a real normal sample checks lo near median-2 sigma and hi at the brightest. (0,1) now fails three tests.",
+   "tests": [
+    "FITSAutoCutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-257",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsWireWorld.swift",
+   "title": "Test Inbox silently swallows malformed JSON frames and transport errors",
+   "status": "fixed",
+   "note": "The shared inbox keeps a malformed frame or a broken link and throws it (take, and at the end of each world's run); its reader task is stored and awaited."
+  },
+  {
+   "id": "NR-P8-298",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsBridgeWorld.swift",
+   "title": "Blind 30 ms / 3 ms Task.sleep barriers in BridgeWorld.cancelledCall and settle()",
+   "status": "fixed",
+   "note": "The call is cancelled only once SlowTool says it started; a stopped bridge is drained by a barrier frame instead of 30 ms; settle's polling budget raised. The 3 ms after ping is kept: it only collects more frames for the negative checks.",
+   "tests": [
+    "EventsBridgeOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-299",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsOracleTests.swift",
+   "title": "ListenWorld.close() relies on a fixed 30 ms Task.sleep instead of awaiting transport/bridge drain",
+   "status": "fixed",
+   "note": "ListenWorld.close drains with a barrier frame from the bridge's end instead of 30 ms.",
+   "tests": [
+    "EventsOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-330",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsOracleTests.swift",
+   "title": "Duplicated Inbox/Connector/Gate/Slow test harnesses and dead `taken` property in ListenWorld.Inbox",
+   "status": "fixed",
+   "note": "New EventsTestSupport.swift: TestInbox, RelayConnector, SlowTool, modernMeta; BridgeWorld uses WireWorld.Gate; dead `taken` gone."
+  },
+  {
+   "id": "NR-P8-351",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsStreamOracleTests.swift",
+   "title": "Answer.within busy-polls every 1 ms and pre-wait cancellation can leak unstructured reader Task",
+   "status": "fixed",
+   "note": "Answer.within waits on a continuation woken by give, with one timeout task; the reading task is cancelled by defer.",
+   "tests": [
+    "EventsStreamOracleTests",
+    "AgentEventStreamTests"
+   ]
+  },
+  {
+   "id": "NR-P8-494",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventLogEntriesTests.swift",
+   "title": "testExpiredBoundaryDoesNotUnderflow never tests `since > earliest` where UInt64 underflow occurs",
+   "status": "fixed",
+   "note": "The boundary it asked for was added and passed (a read past the newest and past the earliest). The buffer it read has since gone, with these tests: EventLog keeps no history now (NR-P1-397).",
+   "tests": [
+    "EventLogTests"
+   ]
+  },
+  {
+   "id": "NR-P8-562",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/EventsWireOracleTests.swift",
+   "title": "Unused `context` parameter in checkE1, checkE2, and checkE6",
+   "status": "fixed",
+   "note": "Unused context parameter removed from checkE1/E2/E6.",
+   "tests": [
+    "EventsWireOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-597",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/DiskPersistenceTests.swift",
+   "title": "testReadResultDistinguishesMissingValueCorrupt omits `.corrupt` and duplicates write assertion",
+   "status": "fixed",
+   "note": "The distinguishing test now writes corrupt bytes too; added migration of a bare legacy value and no migration of corrupt or newer files. testWriteReturnsTrueOnSuccess kept (no test deleted).",
+   "tests": [
+    "DiskPersistenceTests.testReadResultDistinguishesMissingValueCorrupt",
+    "DiskPersistenceTests.testABareLegacyValueIsMigratedFromVersionOne",
+    "DiskPersistenceTests.testACorruptOrNewerFileIsNotMigrated"
+   ]
+  }
+ ]
+}

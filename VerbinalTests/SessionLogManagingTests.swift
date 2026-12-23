@@ -16,7 +16,6 @@ final class SessionLogManagingTests: XCTestCase {
     private var directory: URL!
     private var out: URL!
     private let changes = ChangeLog()
-    private var heard: [Change] = []
     private var store: SessionLogStore!
     private var hub: AppEventHub!
 
@@ -93,7 +92,7 @@ final class SessionLogManagingTests: XCTestCase {
     }
 
     func testTheAssistantsExportLandsInItsFolderAndNamesTheFile() async throws {
-        let (closed, _) = await sessions()
+        _ = await sessions()
         let tool = ExportSessionLogTool(query: query)
         let plan = try await tool.plan(.init(sessions: ["all"], format: "text"), context: context())
         XCTAssertEqual(plan.summary, "Export 3 session logs as text to Downloads")
@@ -106,7 +105,6 @@ final class SessionLogManagingTests: XCTestCase {
         let file = try XCTUnwrap(try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: data).file)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file))
         XCTAssertTrue(file.hasSuffix(".txt"))
-        _ = closed
     }
 
     // MARK: - Delete

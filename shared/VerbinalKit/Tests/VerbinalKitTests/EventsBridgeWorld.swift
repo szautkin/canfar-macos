@@ -13,7 +13,7 @@ import XCTest
 // The world of EventsBridgeOracleTests (plan 96 O6, tier 3): the client, the bridge, and Verbinal — the app's
 // own MCPBridgeService over its stream — which quits and starts again, or loses its link while it runs on.
 
-final class BridgeWorld: @unchecked Sendable {
+final class BridgeWorld: BridgedWorld, @unchecked Sendable {
     typealias Item = EventsBridgeOracleTests.Item
     typealias Asking = EventsBridgeOracleTests.Asking
     typealias Told = EventsBridgeOracleTests.Told
@@ -58,35 +58,13 @@ final class BridgeWorld: @unchecked Sendable {
     static let timing = EventTiming(heartbeats: 20...1_000, heartbeat: 30, nextPollMs: 2_000)
     static let catalogue = EventCatalogue(EventsStreamOracleTests.StreamWorld.catalogue.types + EventCatalogue.bridge)
     static let closing = "CLOSED-BY-THE-ORACLE"
-    static let endedWhy = "ENDED-BY-THE-ORACLE"
 
     static func launchName(_ n: Int) -> String { String(format: "0000be%02x", n) }
-
-    /// The person's answer, as the app's gate gives it.
-    actor Gate: AgentSessionGate {
-        private var allowed = true
-        func isOpen(_ session: UUID) -> Bool { allowed }
-        func isAllowed(_ session: UUID) -> Bool { allowed }
-        func endedBecause(_ session: UUID) -> String? { allowed ? nil : BridgeWorld.endedWhy }
-        func end() { allowed = false }
-    }
 
     /// Every connection of the relay continues its one session, as the app's approvals do.
     struct Continuity: AgentSessionContinuity {
         let session: UUID
         func session(forRelay fingerprint: String, fresh: UUID) -> UUID { session }
-    }
-
-    /// Waits until cancelled.
-    struct Slow: AITool {
-        static let verbClass: VerbClass = .read
-        static let agentSafe = true
-        let definition = AIToolDefinition.withStaticSchema(
-            name: "slow", description: "Waits.", schema: #"{"type":"object","properties":{}}"#)
-        func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-            try? await Task.sleep(for: .seconds(30))
-            return .data(Data("{}".utf8))
-        }
     }
 
     // Verbinal, as the bridge reaches it: under the lock, since the bridge connects from its own actor.
@@ -98,12 +76,16 @@ final class BridgeWorld: @unchecked Sendable {
     private var appEnd: InMemoryTransport?
     private var serving: [Task<Void, Never>] = []
 
-    private let gate = Gate()
+    private let gate = WireWorld.Gate(allowed: true)
     private let session = UUID()
     private let other = UUID()
     private let capacity: Int
     private let client: InMemoryTransport
-    private let inbox: WireWorld.Inbox
+    private let inbox: TestInbox
+    /// The bridge's end of the client's link.
+    private let bridgeEnd: InMemoryTransport
+    /// Set each time the slow tool starts a call.
+    private let slowStarted = Locked(false)
     private let cache: URL
     private let bridge: ResilientBridge
     private var relaying: Task<Void, Never>?
@@ -128,8 +110,9 @@ final class BridgeWorld: @unchecked Sendable {
         ToolManifestCache(url: cache).save([])
         let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
         client = clientEnd
-        inbox = WireWorld.Inbox(clientEnd)
-        let relay = Connector()
+        self.bridgeEnd = bridgeEnd
+        inbox = TestInbox(clientEnd)
+        let relay = RelayConnector<BridgeWorld>()
         bridge = ResilientBridge(
             client: bridgeEnd, connect: { relay.connect() }, manifest: ToolManifestCache(url: cache),
             configuration: ResilientBridge.Configuration(
@@ -140,16 +123,22 @@ final class BridgeWorld: @unchecked Sendable {
         relay.world = self
     }
 
-    /// The bridge's way to Verbinal, made before the world it reaches.
-    private final class Connector: @unchecked Sendable {
-        weak var world: BridgeWorld?
-        func connect() -> (any MCPTransport)? { world?.connect() }
-    }
-
     /// Runs `history` and gives back what the client heard, with what each stream is owed.
     static func run(_ history: EventsBridgeOracleTests.History) async throws -> Heard {
         let world = BridgeWorld(capacity: history.capacity)
-        defer { world.discard() }
+        do {
+            try await world.play(history)
+        } catch {
+            await world.discard()
+            throw error
+        }
+        await world.discard()
+        try world.inbox.requireSound()
+        return world.heard
+    }
+
+    private func play(_ history: EventsBridgeOracleTests.History) async throws {
+        let world = self
         try await world.start()
         for step in history.steps {
             world.step += 1
@@ -168,18 +157,17 @@ final class BridgeWorld: @unchecked Sendable {
         }
         world.step += 1
         try await world.end(history.ending)
-        return world.heard
     }
 
     // MARK: Verbinal
 
-    fileprivate func connect() -> (any MCPTransport)? {
+    func connect() -> (any MCPTransport)? {
         lock.lock()
         defer { lock.unlock() }
         guard running, reachable else { return nil }
         let (bridgeEnd, appSide) = InMemoryTransport.pair()
         let service = MCPBridgeService(
-            router: AIToolRouter(tools: [Slow()], auditSink: CapturingAuditSink()),
+            router: AIToolRouter(tools: [SlowTool(started: slowStarted)], auditSink: CapturingAuditSink()),
             identity: .init(name: "Verbinal", version: "1.4.4"),
             services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8),
                             events: .init(stream: stream, catalogue: Self.catalogue, timing: Self.timing), gate: gate,
@@ -399,9 +387,12 @@ final class BridgeWorld: @unchecked Sendable {
         guard attached, allowed else { return try await settle() }
         requests += 1
         let id = "call-\(requests)"
+        slowStarted.value = false
         try await send(["jsonrpc": "2.0", "id": id, "method": "tools/call",
                         "params": ["_meta": meta, "name": "slow", "arguments": [String: Any]()]])
-        try await Task.sleep(for: .milliseconds(30))
+        // Cancelled only once it runs.
+        for _ in 0..<5_000 where !slowStarted.value { try await Task.sleep(for: .milliseconds(1)) }
+        guard slowStarted.value else { throw TestInbox.Failure.noAnswer }
         heard.cancelledCalls["s:" + id] = step
         try await notify("notifications/cancelled", ["requestId": id, "reason": "the oracle gave up"])
         try await settle()
@@ -422,11 +413,7 @@ final class BridgeWorld: @unchecked Sendable {
 
     // MARK: Talking
 
-    private var meta: [String: Any] {
-        ["io.modelcontextprotocol/protocolVersion": "2026-07-28",
-         "io.modelcontextprotocol/clientInfo": ["name": "oracle", "version": "1"],
-         "io.modelcontextprotocol/clientCapabilities": ["extensions": [EventsWire.extensionID: [String: Any]()]]]
-    }
+    private var meta: [String: Any] { modernMeta(client: "oracle", capabilities: eventsCapability) }
 
     private func send(_ frame: [String: Any]) async throws {
         try await client.send(try JSONSerialization.data(withJSONObject: frame))
@@ -446,11 +433,11 @@ final class BridgeWorld: @unchecked Sendable {
     /// Waits until each stream has heard what it is owed so far, then for a ping's answer, and keeps what
     /// came as this step's.
     private func settle(pinging: Bool = true) async throws {
-        for _ in 0..<500 {
+        for _ in 0..<2_000 {
             if owedHasArrived() { break }
             try await Task.sleep(for: .milliseconds(2))
         }
-        if pinging { try await request("ping") } else { try await Task.sleep(for: .milliseconds(30)) }
+        if pinging { try await request("ping") } else { try await inbox.barrier(from: bridgeEnd) }
         try await Task.sleep(for: .milliseconds(3))
         collect()
     }
@@ -472,14 +459,19 @@ final class BridgeWorld: @unchecked Sendable {
         for object in inbox.drain() { heard.frames.append(Transcript.Frame(step: step, object: object)) }
     }
 
-    private func discard() {
-        let client = client, relaying = relaying, cache = cache
-        let serving: [Task<Void, Never>] = lock.withLock { self.serving }
-        Task {
-            await client.close()
-            relaying?.cancel()
-            serving.forEach { $0.cancel() }
-            try? FileManager.default.removeItem(at: cache)
+    /// Ends the bridge, the app and the reading, and waits for each, so that nothing runs on into the next history.
+    private func discard() async {
+        let (appSide, tasks) = lock.withLock { () -> (InMemoryTransport?, [Task<Void, Never>]) in
+            running = false
+            return (appEnd, serving)
         }
+        await bridge.stop("done")
+        await appSide?.close()
+        await client.close()
+        await relaying?.value
+        for task in tasks { task.cancel() }
+        for task in tasks { await task.value }
+        await inbox.stop()
+        try? FileManager.default.removeItem(at: cache)
     }
 }

@@ -111,22 +111,31 @@ final class NotebookDependencyScanTests: XCTestCase {
                                                          pythonPath: python), ["emcee"])
     }
 
-    // MARK: - checkDependencies MainActor state (no-Python path)
+    // MARK: - checkDependencies MainActor state
 
-    /// When no Python is cached, `checkDependencies` returns immediately without
-    /// spawning the detached scan, leaving MainActor state untouched. Uses the
-    /// real `reset()` so the test needs no host interpreter and no injection.
     @MainActor
-    func testCheckDependenciesIsNoOpWhenPythonUnavailable() async {
-        PythonDiscoveryService.shared.reset() // pythonPath == nil
+    func testCheckDependenciesDoesNothingWithoutPython() {
         let model = NotebookModel()
         model.cells = [NotebookCell(cellType: .code, source: "import numpy")]
 
-        model.checkDependencies()
-        // Give any (unexpected) detached work a chance to run before asserting.
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        model.checkDependencies(pythonPath: nil)
 
+        XCTAssertNil(model.dependencyScan, "no scan is begun")
         XCTAssertTrue(model.missingPackages.isEmpty)
         XCTAssertFalse(model.showDependencyAlert)
+    }
+
+    @MainActor
+    func testCheckDependenciesOffersWhatTheCodeCellsMiss() async throws {
+        let python = try fakePython(#"echo '[{"name": "numpy", "version": "2.0"}]'"#)
+        let model = NotebookModel()
+        model.cells = [NotebookCell(cellType: .code, source: "import numpy\nimport emcee"),
+                       NotebookCell(cellType: .markdown, source: "import astropy")]
+
+        model.checkDependencies(pythonPath: python)
+        await model.dependencyScan?.value
+
+        XCTAssertEqual(model.missingPackages, ["emcee"])
+        XCTAssertTrue(model.showDependencyAlert)
     }
 }

@@ -83,6 +83,16 @@ final class VelocityAxisTests: XCTestCase {
         }
     }
 
+    /// Past the speed of light a convention's own definition has no wavelength to give.
+    func testAVelocityTheConventionHasNoWavelengthForGivesNone() {
+        for (convention, velocities) in [(VelocityConvention.radio, [c, 2 * c]), (.optical, [-c, -2 * c]),
+                                         (.relativistic, [c, -c, 2 * c])] {
+            for velocity in velocities {
+                XCTAssertNil(Doppler.wavelength(velocity: velocity, rest: 6.563e-7, convention: convention), "\(convention) at \(velocity) m/s")
+            }
+        }
+    }
+
     /// A spectrum converted to a velocity keeps every channel, those below
     /// zero too, in order along the axis.
     func testASpectrumOnAVelocityAxisKeepsItsNegativeVelocities() throws {
@@ -92,7 +102,10 @@ final class VelocityAxisTests: XCTestCase {
                                                 provenance: .init(reader: "test", hdu: nil, detail: "")))
         let shown = try XCTUnwrap(spectrum.converted(spectral: radio(), flux: .relative))
         XCTAssertEqual(shown.segments[0].count, 4, "none dropped")
-        XCTAssertTrue(shown.segments[0].spectral.first! < 0 || shown.segments[0].spectral.last! < 0)
+        let velocities = shown.segments[0].spectral
+        XCTAssertLessThan(try XCTUnwrap(velocities.first), 0)
+        XCTAssertGreaterThan(try XCTUnwrap(velocities.last), 0)
+        XCTAssertEqual(velocities, velocities.sorted())
         XCTAssertEqual(shown.segments[0].flux, [4, 3, 2, 1], "ascending velocity is descending frequency")
     }
 
@@ -103,18 +116,22 @@ final class VelocityAxisTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "jcmt-acsis-co21-cut", withExtension: "fits", subdirectory: "Fixtures"))
         let spectrum = try XCTUnwrap(SpectrumFile.read(data: try Data(contentsOf: url)).first?.spectrum)
         let o = spectrum.observation
-        XCTAssertEqual(o.restFrequency ?? 0, 230.538e9, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(o.restFrequency), 230.538e9, accuracy: 1)
         XCTAssertEqual(o.velocityConvention, .radio, "DOPPLER")
         XCTAssertEqual(o.sourceFrame, "LSRK", "SSYSSRC")
         XCTAssertEqual(o.line, "CO 2 - 1", "MOLECULE and TRANSITI")
-        XCTAssertEqual(o.rightAscension ?? 0, 248.095458333333, accuracy: 1e-9, "OBSRA")
-        XCTAssertEqual(o.declination ?? 0, -24.4765555555556, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(o.rightAscension), 248.095458333333, accuracy: 1e-9, "OBSRA")
+        XCTAssertEqual(try XCTUnwrap(o.declination), -24.4765555555556, accuracy: 1e-9)
 
         let choices = SpectralUnit.velocityChoices(for: spectrum)
-        XCTAssertEqual(choices.map { "\($0.velocity!.convention.rawValue) \($0.velocity!.frame)" },
+        XCTAssertEqual(try choices.map { choice in
+            let v = try XCTUnwrap(choice.velocity)
+            return "\(v.convention.rawValue) \(v.frame)"
+        },
                        ["radio LSRK", "radio barycentric", "optical LSRK", "optical barycentric"])
+        guard choices.count == 4 else { return }
         XCTAssertEqual(choices[1].velocity?.offset, 0, "the file's own frame: no offset")
-        XCTAssertEqual(choices[0].velocity?.offset ?? 0, 10_380.70, accuracy: 1, "barycentric to LSRK toward 16293-2422: astropy's")
+        XCTAssertEqual(try XCTUnwrap(choices[0].velocity?.offset), 10_380.70, accuracy: 1, "barycentric to LSRK toward 16293-2422: astropy's")
     }
 
     /// Plan 65: a table written on a velocity axis said "km / s" and nothing
@@ -164,11 +181,21 @@ final class VelocityAxisTests: XCTestCase {
         let cKms = c / 1000
         let centre = try XCTUnwrap(VelocityValues.converted(230.535, sigma: 0.0001, as: .position, at: nil, from: .gigahertz, to: unit))
         XCTAssertEqual(centre.value, cKms * (1 - 230.535 / 230.538) + 10.38070, accuracy: 1e-6)
-        XCTAssertEqual(centre.sigma ?? 0, cKms * 0.0001 / 230.538, accuracy: 1e-6, "σ through dv/dν")
+        XCTAssertEqual(try XCTUnwrap(centre.sigma), cKms * 0.0001 / 230.538, accuracy: 1e-6, "σ through dv/dν")
         let width = try XCTUnwrap(VelocityValues.converted(0.001, sigma: 0.00002, as: .interval, at: 230.535, from: .gigahertz, to: unit))
         XCTAssertEqual(width.value, cKms * 0.001 / 230.538, accuracy: 1e-6, "1.30039 km/s")
         let flux = try XCTUnwrap(VelocityValues.converted(2, sigma: 0.1, as: .interval, at: 230.535, from: .gigahertz, to: unit))
         XCTAssertEqual(flux.value, 2 * cKms / 230.538, accuracy: 1e-6, "2 K GHz is 2600.8 K km/s")
+        XCTAssertEqual(try XCTUnwrap(width.sigma), cKms * 0.00002 / 230.538, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(flux.sigma), cKms * 0.1 / 230.538, accuracy: 1e-6)
+        // The optical convention on a frequency axis is curved: |dv/dν| = c ν₀/ν², so where the interval is matters.
+        let optical = SpectralUnit.velocity(.init(rest: c / co21, convention: .optical, offset: 0, frame: "barycentric"))
+        for at in [200.0, 250.0] {
+            let there = try XCTUnwrap(VelocityValues.converted(0.001, sigma: 0.0001, as: .interval, at: at, from: .gigahertz, to: optical))
+            let slope = cKms * 230.538 / (at * at)
+            XCTAssertEqual(there.value, slope * 0.001, accuracy: 1e-8, "at \(at) GHz")
+            XCTAssertEqual(try XCTUnwrap(there.sigma), slope * 0.0001, accuracy: 1e-9, "at \(at) GHz")
+        }
         XCTAssertNil(VelocityValues.converted(0.001, sigma: nil, as: .interval, at: nil, from: .gigahertz, to: unit),
                      "a width needs the place it is at")
         let fit = SpectrumAnalyses.fitLineProfile
@@ -191,13 +218,17 @@ final class VelocityAxisTests: XCTestCase {
                                            observation: o, provenance: .init(reader: "test", hdu: nil, detail: "")))
         XCTAssertTrue(SpectralUnit.velocityChoices(for: air).isEmpty, "no rest of its own")
         let choices = SpectralUnit.velocityChoices(for: air, line: (name: "Hα", metres: 656.28e-9))
-        XCTAssertEqual(choices.map { "\($0.velocity!.convention.rawValue) \($0.velocity!.frame) \($0.velocity!.line ?? "")" },
+        XCTAssertEqual(try choices.map { choice in
+            let v = try XCTUnwrap(choice.velocity)
+            return "\(v.convention.rawValue) \(v.frame) \(v.line ?? "")"
+        },
                        ["optical heliocentric Hα", "optical LSRK Hα", "radio heliocentric Hα", "radio LSRK Hα"],
                        "a wavelength axis: optical first; the file's frame first, as it names no source frame")
+        guard choices.count == 4 else { return }
         let v = try XCTUnwrap(SpectralUnit.convert(656.28, from: .nanometres, to: choices[0]))
         XCTAssertEqual(v, 0, accuracy: 1e-9, "the line is the axis's zero")
         XCTAssertEqual(SpectralUnit.unit(withID: choices[0].id), choices[0], "kept and read back with its line")
-        XCTAssertNotEqual(choices[0].id.split(separator: "|").count, 5)
+        XCTAssertEqual(choices[0].id.split(separator: "|").count, 6, "the line is the id's sixth part")
         XCTAssertEqual(radio().id.split(separator: "|").count, 5, "a file's rest keeps the id it had")
     }
 

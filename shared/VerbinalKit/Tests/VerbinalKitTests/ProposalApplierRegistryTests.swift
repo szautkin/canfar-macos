@@ -10,8 +10,14 @@ import XCTest
 private struct MockApplier: ProposalApplier {
     let kind: String
     let id: Int
+    var applied = Applied()
 
-    func apply(_ proposal: PendingProposal) async throws {}
+    func apply(_ proposal: PendingProposal) async throws { await applied.add(proposal.id) }
+}
+
+private actor Applied {
+    private(set) var ids: [UUID] = []
+    func add(_ id: UUID) { ids.append(id) }
 }
 
 private func makeProposal(kind: String) -> PendingProposal {
@@ -115,12 +121,14 @@ final class ProposalApplierRegistryTests: XCTestCase {
     // can be invoked — guards the dispatch contract the strip relies on.
     func testResolvedApplierAppliesProposal() async throws {
         let registry = ProposalApplierRegistry()
-        await registry.register(MockApplier(kind: "download", id: 7))
+        let registered = MockApplier(kind: "download", id: 7)
+        await registry.register(registered)
 
-        let applier = await registry.applier(for: "download")
-        XCTAssertNotNil(applier)
-        // apply() must not throw for the mock; proves the resolved instance
-        // is usable for the Apply path.
-        try await applier?.apply(makeProposal(kind: "download"))
+        let resolved = await registry.applier(for: "download")
+        let applier = try XCTUnwrap(resolved)
+        let proposal = makeProposal(kind: "download")
+        try await applier.apply(proposal)
+        let applied = await registered.applied.ids
+        XCTAssertEqual(applied, [proposal.id], "the registered applier got the proposal")
     }
 }

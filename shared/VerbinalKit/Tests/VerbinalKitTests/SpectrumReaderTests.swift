@@ -257,27 +257,52 @@ final class SpectrumReaderTests: XCTestCase {
 /// conformance suite for every `SpectrumReading`).
 final class SpectrumReaderConformanceTests: XCTestCase {
     func testEveryReaderKeepsTheContract() throws {
+        func wcs(_ ctype: String, from: String, step: String) -> Data {
+            FITSBytes.image([FITSBytes.card("CTYPE1", "'\(ctype)'"), FITSBytes.card("CUNIT1", "'Angstrom'"),
+                             FITSBytes.card("CRVAL1", from), FITSBytes.card("CDELT1", step), FITSBytes.card("CRPIX1", "1")],
+                            rows: [[1, 2, 3, 4]])
+        }
+        let ecsv = """
+        # %ECSV 1.0
+        # ---
+        # datatype:
+        # - {name: wave, unit: Angstrom, datatype: float64}
+        # - {name: flux, datatype: float64}
+        wave flux
+        4000 1
+        4001 2
+        4002 3
+        """
         let files: [(String, Data)] = [
             ("espadons", SpectrumReaderTests.espadons()),
             ("x1d-echelle", try SpectrumReaderTests.fixture("x1d-echelle")),
             ("x1d-rows", try SpectrumReaderTests.fixture("x1d-rows")),
             ("csv", Data("wave,flux\n1.0,2\n1.1,3\n1.2,4\n".utf8)),
+            ("ecsv", Data(ecsv.utf8)),
+            ("WAVE", wcs("WAVE", from: "4000", step: "2")),
+            ("WAVE-LOG", wcs("WAVE-LOG", from: "4000", step: "2")),
+            ("spirou", try SpectrumReaderTests.fixture("spirou-2362486e-cut")),
+            ("jcmt", try SpectrumReaderTests.fixture("jcmt-acsis-co21-cut")),
         ]
         for (name, data) in files {
             let choices = SpectrumFile.read(data: data)
             XCTAssertFalse(choices.isEmpty, name)
-            XCTAssertEqual(Set(choices.map(\.id)).count, choices.count, "\(name): choice ids are unique")
-            for choice in choices {
-                let s = choice.spectrum
-                XCTAssertFalse(s.provenance.reader.isEmpty, name)
-                XCTAssertFalse(s.provenance.detail.isEmpty, name)
-                for segment in s.segments {
-                    XCTAssertTrue(zip(segment.spectral, segment.spectral.dropFirst()).allSatisfy { $0 < $1 }, "\(name): ascending")
-                    XCTAssertTrue(segment.spectral.allSatisfy { $0.isFinite && $0 > 0 }, "\(name): a place on the spectrum")
-                    XCTAssertEqual(segment.flux.count, segment.count, name)
-                    if let sigma = segment.uncertainty { XCTAssertEqual(sigma.count, segment.count, name) }
-                    for values in segment.extra.values { XCTAssertEqual(values.count, segment.count, name) }
-                }
+            assertContract(choices, name)
+        }
+    }
+
+    private func assertContract(_ choices: [SpectrumChoice], _ name: String) {
+        XCTAssertEqual(Set(choices.map(\.id)).count, choices.count, "\(name): choice ids are unique")
+        for choice in choices {
+            let s = choice.spectrum
+            XCTAssertFalse(s.provenance.reader.isEmpty, name)
+            XCTAssertFalse(s.provenance.detail.isEmpty, name)
+            for segment in s.segments {
+                XCTAssertTrue(zip(segment.spectral, segment.spectral.dropFirst()).allSatisfy { $0 < $1 }, "\(name): ascending")
+                XCTAssertTrue(segment.spectral.allSatisfy { $0.isFinite && $0 > 0 }, "\(name): a place on the spectrum")
+                XCTAssertEqual(segment.flux.count, segment.count, name)
+                if let sigma = segment.uncertainty { XCTAssertEqual(sigma.count, segment.count, name) }
+                for values in segment.extra.values { XCTAssertEqual(values.count, segment.count, name) }
             }
         }
     }
@@ -293,7 +318,11 @@ final class SpectrumReaderConformanceTests: XCTestCase {
         XCTAssertFalse(urls.isEmpty)
         for url in urls {
             // As the viewers read it: a gzip uncompressed (QA 76 V2).
-            let choices = SpectrumFile.read(data: try Gzip.mapped(url), url: url)
+            let data = try Gzip.mapped(url)
+            let choices = SpectrumFile.read(data: data, url: url)
+            XCTAssertTrue(!choices.isEmpty || SpectrumFile.shapeNotRead(data: data) != nil,
+                          "\(url.lastPathComponent): read, or said why not")
+            assertContract(choices, url.lastPathComponent)
             // In parts: Swift 6.1 (CI's Xcode 16.4) cannot type-check it as one expression.
             let lines: [String] = choices.map { c -> String in
                 let s = c.spectrum

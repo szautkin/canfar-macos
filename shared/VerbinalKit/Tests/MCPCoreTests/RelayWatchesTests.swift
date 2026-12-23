@@ -10,14 +10,37 @@ final class RelayWatchesTests: XCTestCase {
     #if os(macOS)
     // A child process to watch: iOS has no Process, and no relay runs there.
     func testAProcessExitingIsTold() throws {
-        let child = Process()
-        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        child.arguments = ["0.2"]
-        try child.run()
+        let child = try sleeper()
         let exited = expectation(description: "exited")
         let watch = ProcessExitWatch(pid: child.processIdentifier) { exited.fulfill() }
-        wait(for: [exited], timeout: 3)
+        child.terminate()
+        wait(for: [exited], timeout: 10)
         withExtendedLifetime(watch) {}
+    }
+
+    func testAWatchLetGoTellsNothing() throws {
+        let child = try sleeper()
+        let told = expectation(description: "told")
+        told.isInverted = true
+        var watch: ProcessExitWatch? = ProcessExitWatch(pid: child.processIdentifier) { told.fulfill() }
+        XCTAssertNotNil(watch)
+        watch = nil
+        child.terminate()
+        child.waitUntilExit()
+        wait(for: [told], timeout: 0.3)
+    }
+
+    /// A child that lives until the test ends it, ended with the test whatever happens.
+    private func sleeper() throws -> Process {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        child.arguments = ["60"]
+        try child.run()
+        addTeardownBlock {
+            if child.isRunning { child.terminate() }
+            child.waitUntilExit()
+        }
+        return child
     }
     #endif
 

@@ -46,9 +46,10 @@ final class StorageNameTests: XCTestCase {
     }
 
     func testTheStorageClientRefusesSuchANameBeforeAsking() async throws {
-        var asked: [String] = []
+        let asked = Locked<[String]>([])
+        let note: @Sendable (String) -> Void = { line in asked.withValue { $0.append(line) } }
         MockURLProtocol.requestHandler = { request in
-            asked.append("\(request.httpMethod ?? "") \(request.url?.path ?? "")")
+            note("\(request.httpMethod ?? "") \(request.url?.path ?? "")")
             return (HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data())
         }
         let service = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
@@ -65,39 +66,27 @@ final class StorageNameTests: XCTestCase {
             try await service.uploadFile(username: "me", remotePath: "Verbinal-Analysis/NGC 6720 North/project.json", fileURL: file)
             XCTFail("a folder with a space")
         } catch VOSpaceError.unsafeName {}
-        XCTAssertEqual(asked, [], "storage is not asked: it would answer 500, three times over")
+        XCTAssertEqual(asked.value, [], "storage is not asked: it would answer 500, three times over")
         XCTAssertFalse(RetryingStorageRemote.isPassing(VOSpaceError.unsafeName("")), "not asked again")
     }
 
     func testAFolderIsMadeWithItsURIEncodedAsItsURLIs() async throws {
-        var body = ""
+        let body = Locked("")
         MockURLProtocol.requestHandler = { request in
-            if request.httpMethod == "PUT", let stream = request.httpBodyStream {
-                stream.open()
-                var data = Data()
-                var buffer = [UInt8](repeating: 0, count: 4096)
-                while stream.hasBytesAvailable {
-                    let read = stream.read(&buffer, maxLength: buffer.count)
-                    if read <= 0 { break }
-                    data.append(buffer, count: read)
-                }
-                stream.close()
-                body = String(decoding: data, as: UTF8.self)
-            } else if let data = request.httpBody {
-                body = String(decoding: data, as: UTF8.self)
-            }
+            // MockURLProtocol has read a streamed body back into httpBody.
+            if let data = request.httpBody { body.set(String(decoding: data, as: UTF8.self)) }
             return (HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, Data())
         }
         let service = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
         try await service.createFolder(username: "me", parentPath: "", folderName: "run(2)")
-        XCTAssertTrue(body.contains("vos://cadc.nrc.ca~arc/home/me/run(2)"), body)
+        XCTAssertTrue(body.value.contains("vos://cadc.nrc.ca~arc/home/me/run(2)"), body.value)
         // "run#2" was the name here, its URI written run%232. Storage takes
         // "#" for a URI's fragment, encoded or not (QA 79, 79-T-3): refused.
-        body = ""
+        body.set("")
         do {
             try await service.createFolder(username: "me", parentPath: "", folderName: "run#2")
             XCTFail("a # in a folder's name")
         } catch VOSpaceError.unsafeName {}
-        XCTAssertEqual(body, "", "storage is not asked")
+        XCTAssertEqual(body.value, "", "storage is not asked")
     }
 }

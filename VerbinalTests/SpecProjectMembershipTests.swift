@@ -40,23 +40,12 @@ final class SpecProjectMembershipTests: XCTestCase {
             place = place.appendingPathComponent(sub)
             try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         }
-        let url = place.appendingPathComponent(name)
-        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
-        return url
+        return try SpecFixtures.writeThreePoints(name, in: place)
     }
 
     /// The project's entries as the viewer would save them now.
     private func members(_ session: SpecProjectSession) throws -> [SpecProject.Source] {
         session.projectSnapshot(of: try XCTUnwrap(session.projects.open?.project)).sources
-    }
-
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
     }
 
     // MARK: - The layout and the list (4b)
@@ -154,7 +143,11 @@ final class SpecProjectMembershipTests: XCTestCase {
         let a = try spectrumFile("a.csv"), b = try spectrumFile("b.csv")
         _ = await state.analysisWorkspace.open(a)
         try await session.createProject(named: "Adds \(UUID().uuidString.prefix(6))", in: .mac, adding: true)
-        defer { session.closeProject() }
+        let made = try XCTUnwrap(session.projects.open?.entry.name)
+        defer {
+            session.closeProject()
+            try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(made))
+        }
         await state.openInSpecViewer(b).value
         XCTAssertNil(session.pendingAdd, "never asked")
         XCTAssertEqual(viewer.sources.map { $0.url.lastPathComponent }, ["b.csv"], "opened at once, to look at")
@@ -205,10 +198,10 @@ final class SpecProjectMembershipTests: XCTestCase {
         try await session.retitleProject("second, co 2–1")
         await session.setProjectNotes("Observed in 2024, CO 2–1.")
 
-        var saved = await store.file(of: .init(name: "Second", place: .mac))
-        for _ in 0..<60 where saved?.project.view.redshift != 0.2 {
-            try await Task.sleep(for: .milliseconds(50))
+        var saved: SpecProjectFile?
+        try await eventually("the viewer's change is saved") {
             saved = await store.file(of: .init(name: "Second", place: .mac))
+            return saved?.project.view.redshift == 0.2
         }
         XCTAssertEqual(saved?.project.view.redshift, 0.2, "the viewer's change, saved")
         XCTAssertEqual(saved?.project.title, "second, co 2–1", "its own title in another case is its own; never taken back")
@@ -220,9 +213,9 @@ final class SpecProjectMembershipTests: XCTestCase {
         var merged = try XCTUnwrap(store.open?.project)
         merged.title = "Merged from the laptop"
         await store.save(merged)
-        for _ in 0..<60 where saved?.project.view.redshift != 0.3 {
-            try await Task.sleep(for: .milliseconds(50))
+        try await eventually("the waiting save is written") {
             saved = await store.file(of: .init(name: "Second", place: .mac))
+            return saved?.project.view.redshift == 0.3
         }
         XCTAssertEqual(saved?.project.view.redshift, 0.3)
         XCTAssertEqual(saved?.project.title, "Merged from the laptop", "never taken back by a save that waited")
@@ -297,10 +290,14 @@ final class SpecProjectMembershipTests: XCTestCase {
         let model = state.specViewer
         let session = state.projectSession
         try await session.createProject(named: "Assistant adds \(UUID().uuidString.prefix(6))", in: .mac, adding: false)
-        defer { session.closeProject() }
+        let made = try XCTUnwrap(session.projects.open?.entry.name)
+        defer {
+            session.closeProject()
+            try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(made))
+        }
 
         let args = #""downloaded_observation_id":"\#(kept.publisherID)","file":"\#(spectrum.lastPathComponent)""#
-        let looked = try await call(state, "open_spectrum", "{\(args)}")
+        let looked = try await state.callDirectly("open_spectrum", "{\(args)}")
         XCTAssertTrue(looked.ok, looked.text)
         XCTAssertEqual(model.sources.count, 1, "opened in Spec Viewer, to look at")
         XCTAssertEqual(try members(session), [], "nothing goes in unasked")
@@ -310,16 +307,16 @@ final class SpecProjectMembershipTests: XCTestCase {
         XCTAssertTrue(stale.text.contains(#"unknown argument(s) ["addToProject"]"#), stale.text)
         XCTAssertEqual(try members(session), [])
 
-        let said = try await call(state, "set_spectrum_facts", #"{"source":"\#(spectrum.lastPathComponent)","medium":"air"}"#)
+        let said = try await state.callDirectly("set_spectrum_facts", #"{"source":"\#(spectrum.lastPathComponent)","medium":"air"}"#)
         XCTAssertTrue(said.ok, said.text)
-        let added = try await call(state, "add_to_project", #"{"source":"\#(spectrum.lastPathComponent)"}"#)
+        let added = try await state.callDirectly("add_to_project", #"{"source":"\#(spectrum.lastPathComponent)"}"#)
         XCTAssertTrue(added.ok, added.text)
         XCTAssertEqual(try members(session).map(\.name), [spectrum.lastPathComponent])
         XCTAssertEqual(session.assistantNote?.name, spectrum.lastPathComponent, "the bar says so")
         let inProject = try XCTUnwrap(state.analysisWorkspace.sources.first)
         XCTAssertEqual(session.assistantNote?.what, .added(inProject.id))
         XCTAssertEqual(inProject.facts.medium, .air, "with what was said of it in Spec Viewer")
-        let twice = try await call(state, "add_to_project", #"{"source":"\#(spectrum.lastPathComponent)"}"#)
+        let twice = try await state.callDirectly("add_to_project", #"{"source":"\#(spectrum.lastPathComponent)"}"#)
         XCTAssertFalse(twice.ok)
         XCTAssertTrue(twice.text.contains("already"), twice.text)
 

@@ -24,25 +24,11 @@ final class SpecViewerPlotTests: XCTestCase {
 
     /// A Jy spectrum from 5000 to 6000 Å, with σ and a spike at 5500.
     private func opened() async throws -> SpecViewerModel {
-        var text = "wavelength [Angstrom],flux (Jy),err\n"
-        for i in 0...1000 {
-            let w = 5000.0 + Double(i)
-            text += "\(w),\(i == 500 ? 50.0 : 1.0 + 0.001 * Double(i % 7)),0.05\n"
-        }
-        let url = folder.appendingPathComponent("jy.csv")
-        try Data(text.utf8).write(to: url)
+        let url = try SpecFixtures.writeSpike("jy.csv", in: folder)
         let model = SpecViewerModel(recentFiles: RecentFiles(key: "test.plot.\(UUID().uuidString)"), identity: { $0.path })
         _ = await model.open(url)
-        try await waitForPlot(model)
+        try await model.waitForPlot()
         return model
-    }
-
-    private func waitForPlot(_ model: SpecViewerModel, unit: SpectralUnit? = nil) async throws {
-        for _ in 0..<200 {
-            if let plot = model.plot, unit == nil || plot.spectrum.spectralUnit == unit { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("the plot was not prepared")
     }
 
     func testTheSpectrumIsPreparedInItsOwnUnits() async throws {
@@ -82,9 +68,9 @@ final class SpecViewerPlotTests: XCTestCase {
         model.zoom(by: 0.5, around: 5500)
         model.display.band = 5400...5600
         model.setSpectralUnit(.nanometres)
-        XCTAssertEqual(model.display.xRange?.lowerBound ?? 0, 525, accuracy: 1e-9)
-        XCTAssertEqual(model.display.band?.upperBound ?? 0, 560, accuracy: 1e-9)
-        try await waitForPlot(model, unit: .nanometres)
+        XCTAssertEqual(try XCTUnwrap(model.display.xRange).lowerBound, 525, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(model.display.band).upperBound, 560, accuracy: 1e-9)
+        try await eventually("the plot is made in nm") { model.plot?.spectrum.spectralUnit == .nanometres }
         model.setSpectralUnit(.gigahertz)
         let range = try XCTUnwrap(model.display.xRange)
         XCTAssertLessThan(range.lowerBound, range.upperBound, "a frequency range still ascends")
@@ -97,12 +83,12 @@ final class SpecViewerPlotTests: XCTestCase {
     func testAUnitChosenForOneSourceDoesNotStrandAnother() async throws {
         let model = try await opened()
         model.setFluxUnit(.milliJansky)
-        try await waitForPlot(model)
+        try await model.waitForPlot()
         let relative = folder.appendingPathComponent("normalized.csv")
         try Data("wave,flux\n5000,1\n5001,0.9\n5002,1\n".utf8).write(to: relative)
         _ = await model.open(relative)
         XCTAssertEqual(model.shownFluxUnit?.kind, .relative, "its own unit, not mJy")
-        for _ in 0..<200 where model.plot?.sourceID != model.selected?.id { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the plot is of the one selected") { model.plot?.sourceID == model.selected?.id }
         XCTAssertEqual(model.plot?.sourceID, model.selected?.id, "the plot is prepared, not stuck")
         model.selectedID = model.sources.first?.id
         XCTAssertEqual(model.shownFluxUnit, .milliJansky, "the first keeps its mJy")

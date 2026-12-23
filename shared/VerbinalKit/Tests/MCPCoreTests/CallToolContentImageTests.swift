@@ -37,7 +37,11 @@ final class CallToolContentImageTests: XCTestCase {
         XCTAssertEqual(content.count, 2)
         XCTAssertEqual(content[0]["type"] as? String, "image")
         XCTAssertEqual(content[0]["mimeType"] as? String, "image/png")
+        XCTAssertEqual(content[0]["data"] as? String, "iVBORw0KGgo")
         XCTAssertEqual(content[1]["type"] as? String, "text")
+        XCTAssertEqual(content[1]["text"] as? String, "preview.png")
+        XCTAssertEqual(obj["isError"] as? Bool, false)
+        XCTAssertEqual(try JSONDecoder().decode(CallToolResult.self, from: data), result, "and back")
     }
 
     func testATextBlockWithMoreFieldsKeepsThem() throws {

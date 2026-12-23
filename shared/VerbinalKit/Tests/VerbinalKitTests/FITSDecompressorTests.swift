@@ -198,7 +198,9 @@ final class RiceDecoderTests: XCTestCase {
         XCTAssertThrowsError(
             try RiceDecoder.decode(bytes: compressed[compressed.startIndex...],
                                    pixelCount: 1, blockSize: 32, bytePix: 2)
-        )
+        ) { error in
+            guard case RiceDecoder.Error.bufferUnderrun = error else { return XCTFail("\(error)") }
+        }
     }
 
     func testDecodeFs0Mode() throws {
@@ -214,7 +216,8 @@ final class RiceDecoderTests: XCTestCase {
     /// no Rice code — the block cfitsio writes for noise, which was once
     /// read as Rice codes and turned CFHT frames into streaks.
     func testDecodeHighEntropyBlock() throws {
-        let pixels: [Int16] = [0, 100, -200, 300, -400]
+        // The last three differ by more than 16 bits hold: they wrap.
+        let pixels: [Int16] = [0, 100, -200, 300, -400, 20_000, -20_000, 30_000]
         let compressed = riceEncodeTile(pixels, blockSize: 32, fs: 14)
         let decoded = try RiceDecoder.decode(bytes: compressed[compressed.startIndex...],
                                              pixelCount: pixels.count, blockSize: 32, bytePix: 2)
@@ -311,7 +314,20 @@ final class FITSDecompressorIntegrationTests: XCTestCase {
         let data = Data(repeating: 0, count: 4)
 
         // dataOffset is 0, tableRowBytes=8, tableNRows=1 → rowStart=0, needs rowStart+8=8 bytes
-        XCTAssertThrowsError(try FITSDecompressor.decompress(from: data, hdu: hdu))
+        XCTAssertThrowsError(try FITSDecompressor.decompress(from: data, hdu: hdu)) { error in
+            // Refused before a descriptor is read: the table ends past the file.
+            guard case FITSError.invalidFile(let why) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(why.contains("beyond file"), why)
+        }
+    }
+
+    /// A descriptor that says a negative length is refused, naming its row.
+    func testANegativeDescriptorIsMalformed() {
+        let hdu = makeCompressedHDU(zcmptype: "RICE_1")
+        let data = Data(bigEndianBytes(-1) + bigEndianBytes(0))
+        XCTAssertThrowsError(try FITSDecompressor.decompress(from: data, hdu: hdu)) { error in
+            guard case FITSDecompressor.Error.malformedDescriptor(row: 0) = error else { return XCTFail("\(error)") }
+        }
     }
 
     // MARK: - Round-Trip: Synthetic Compressed FITS
@@ -320,7 +336,7 @@ final class FITSDecompressorIntegrationTests: XCTestCase {
         // Build a minimal synthetic compressed FITS in memory:
         // 4x1 image (4 pixels), 1 tile, RICE_1, BITPIX=16, no BSCALE/BZERO
         let imagePixels: [Int16] = [10, 20, 30, 40]
-        let compressedTile = encodeRiceTile(imagePixels, blockSize: 32, fs: 2)
+        let compressedTile = riceEncodeTile(imagePixels, blockSize: 32, fs: 2)
         let tileLen = compressedTile.count
 
         // Binary table:
@@ -356,7 +372,7 @@ final class FITSDecompressorIntegrationTests: XCTestCase {
         // BZERO=32768 is the standard fpack encoding for uint16 images.
         // Physical value = raw + 32768, so raw pixel 0 → physical 32768.
         let imagePixels: [Int16] = [0, 100, -100, 1000]
-        let compressedTile = encodeRiceTile(imagePixels, blockSize: 32, fs: 4)
+        let compressedTile = riceEncodeTile(imagePixels, blockSize: 32, fs: 4)
         let tileLen = compressedTile.count
 
         var tableData = Data()
@@ -386,8 +402,8 @@ final class FITSDecompressorIntegrationTests: XCTestCase {
         // 4x2 image, tileSize=4x1 → 2 tiles
         let row0: [Int16] = [10, 20, 30, 40]
         let row1: [Int16] = [50, 60, 70, 80]
-        let tile0 = encodeRiceTile(row0, blockSize: 32, fs: 2)
-        let tile1 = encodeRiceTile(row1, blockSize: 32, fs: 2)
+        let tile0 = riceEncodeTile(row0, blockSize: 32, fs: 2)
+        let tile1 = riceEncodeTile(row1, blockSize: 32, fs: 2)
 
         // Table layout: 2 descriptors (16 bytes), then heap with tile0 then tile1
         var tableData = Data()
@@ -427,83 +443,9 @@ final class FITSDecompressorIntegrationTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Build a Rice-compressed tile matching the cfitsio-compatible RiceDecoder:
-    ///   - first pixel as 16 bits into the bit stream (big-endian, MSB first)
-    ///   - (fs + 1) as 4-bit nybble for each block (decoder subtracts 1 to recover fs)
-    ///   - first block starts at pixel[0] (delta = 0 since prev = pixel[0])
-    ///   - Rice bits written continuously across all blocks (no per-block padding)
-    ///   - single padding to byte boundary at the end
-    private func encodeRiceTile(_ pixels: [Int16], blockSize: Int, fs: Int) -> Data {
-        func fold(_ delta: Int32) -> Int32 {
-            if delta >= 0 { return delta * 2 }
-            else { return -delta * 2 - 1 }
-        }
-
-        var bits: [UInt8] = []
-
-        func writeBits(_ value: Int, count: Int) {
-            for b in stride(from: count - 1, through: 0, by: -1) {
-                bits.append(UInt8((value >> b) & 1))
-            }
-        }
-
-        // First pixel: 16 bits into bit stream (big-endian, MSB first)
-        let firstU = UInt16(bitPattern: pixels[0])
-        writeBits(Int(firstU), count: 16)
-
-        // The decoder reads the literal into prev and then outputs ALL pixelCount
-        // pixels from block iterations — pixel[0] is the first output (delta = 0).
-        var prev = Int32(pixels[0])
-        var i = 0
-        while i < pixels.count {
-            let blockCount = min(blockSize, pixels.count - i)
-
-            // Write (fs + 1) so decoder recovers fs after subtracting 1
-            writeBits(fs + 1, count: 4)
-
-            // Rice codes for all pixels in this block, continuously
-            for pi in 0..<blockCount {
-                let delta = Int32(pixels[i + pi]) - prev
-                let folded = fold(delta)
-                let q = Int(folded) >> fs
-                let r = Int(folded) & ((1 << fs) - 1)
-
-                for _ in 0..<q { bits.append(0) }
-                bits.append(1)
-                if fs > 0 {
-                    writeBits(r, count: fs)
-                }
-
-                prev = Int32(pixels[i + pi])
-            }
-            i += blockCount
-        }
-
-        // Pad to byte boundary once at the end
-        while bits.count % 8 != 0 { bits.append(0) }
-
-        // Pack bits into bytes
-        var out = Data()
-        var j = 0
-        while j < bits.count {
-            var byte: UInt8 = 0
-            for b in 0..<8 {
-                byte |= bits[j + b] << (7 - b)
-            }
-            out.append(byte)
-            j += 8
-        }
-        return out
-    }
-
     private func bigEndianBytes(_ v: Int32) -> [UInt8] {
         let u = UInt32(bitPattern: v)
         return [UInt8(u >> 24), UInt8((u >> 16) & 0xFF), UInt8((u >> 8) & 0xFF), UInt8(u & 0xFF)]
-    }
-
-    private func bigEndianInt16Bytes(_ v: Int16) -> [UInt8] {
-        let u = UInt16(bitPattern: v)
-        return [UInt8(u >> 8), UInt8(u & 0xFF)]
     }
 
     /// Build a `FITSHDUnit` that looks like a compressed-image extension.

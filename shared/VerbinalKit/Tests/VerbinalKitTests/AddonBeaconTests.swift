@@ -32,9 +32,9 @@ final class AddonBeaconTests: XCTestCase {
         return await iterator.next()
     }
 
-    func testConstructionDeliversLaunchEmptyForMissingCtx() async {
+    func testConstructionDeliversLaunchEmptyForMissingCtx() async throws {
         let beacon = AddonBeacon(manifest: makeManifest())
-        let url = URL(string: "verbinal-pi://activate")!
+        let url = try XCTUnwrap(URL(string: "verbinal-pi://activate"))
         let ctx = await firstActivation(from: beacon) {
             beacon.handleIncomingURL(url)
         }
@@ -48,55 +48,56 @@ final class AddonBeaconTests: XCTestCase {
             fileURL: URL(fileURLWithPath: "/tmp/example.fits")
         )
         let encoded = try expected.encodedForURL()
-        let url = URL(string: "verbinal-pi://activate?ctx=\(encoded)")!
+        let url = try XCTUnwrap(URL(string: "verbinal-pi://activate?ctx=\(encoded)"))
         let ctx = await firstActivation(from: beacon) {
             beacon.handleIncomingURL(url)
         }
         XCTAssertEqual(ctx, expected)
     }
 
-    func testWrongSchemeIsDroppedWithoutCrashing() async {
+    func testWrongSchemeIsDroppedWithoutCrashing() async throws {
         let beacon = AddonBeacon(manifest: makeManifest())
         // Wrong scheme is dropped; finishing then delivers nil rather than a value.
-        beacon.handleIncomingURL(URL(string: "other-scheme://activate")!)
+        beacon.handleIncomingURL(try XCTUnwrap(URL(string: "other-scheme://activate")))
         beacon.finish()
         var iterator = beacon.activations.makeAsyncIterator()
         let ctx = await iterator.next()
         XCTAssertNil(ctx)
     }
 
-    func testUnsupportedHostIsDroppedWithoutCrashing() async {
+    func testUnsupportedHostIsDroppedWithoutCrashing() async throws {
         let beacon = AddonBeacon(manifest: makeManifest())
-        beacon.handleIncomingURL(URL(string: "verbinal-pi://something-else?ctx=foo")!)
+        beacon.handleIncomingURL(try XCTUnwrap(URL(string: "verbinal-pi://something-else?ctx=foo")))
         beacon.finish()
         var iterator = beacon.activations.makeAsyncIterator()
         let ctx = await iterator.next()
         XCTAssertNil(ctx)
     }
 
-    func testUndecodableCtxIsDroppedWithoutCrashing() async {
+    func testUndecodableCtxIsDroppedWithoutCrashing() async throws {
         let beacon = AddonBeacon(manifest: makeManifest())
         // `ctx` present but not valid base64-URL JSON → decode fails, dropped.
-        beacon.handleIncomingURL(URL(string: "verbinal-pi://activate?ctx=%%%not-base64%%%")!)
+        beacon.handleIncomingURL(try XCTUnwrap(URL(string: "verbinal-pi://activate?ctx=%%%not-base64%%%")))
         beacon.finish()
         var iterator = beacon.activations.makeAsyncIterator()
         let ctx = await iterator.next()
         XCTAssertNil(ctx)
     }
 
-    func testSchemeAndHostMatchInAnyCase() async {
+    func testSchemeAndHostMatchInAnyCase() async throws {
         let beacon = AddonBeacon(manifest: makeManifest())
+        let url = try XCTUnwrap(URL(string: "VERBINAL-PI://Activate"))
         let ctx = await firstActivation(from: beacon) {
-            beacon.handleIncomingURL(URL(string: "VERBINAL-PI://Activate")!)
+            beacon.handleIncomingURL(url)
         }
         XCTAssertEqual(ctx, .launchEmpty)
     }
 
     func testAPayloadNamingNoFileOrTooLongIsDropped() async throws {
         let beacon = AddonBeacon(manifest: makeManifest())
-        for context in [AddonActivationContext.openFile(url: URL(string: "https://example.org/x.fits")!),
+        for context in [AddonActivationContext.openFile(url: try XCTUnwrap(URL(string: "https://example.org/x.fits"))),
                         .custom(payload: ["long": String(repeating: "a", count: 70_000)])] {
-            beacon.handleIncomingURL(URL(string: "verbinal-pi://activate?ctx=\(try context.encodedForURL())")!)
+            beacon.handleIncomingURL(try XCTUnwrap(URL(string: "verbinal-pi://activate?ctx=\(try context.encodedForURL())")))
         }
         beacon.finish()
         var iterator = beacon.activations.makeAsyncIterator()

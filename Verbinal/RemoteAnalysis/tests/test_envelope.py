@@ -88,10 +88,6 @@ class EnvelopeTests(unittest.TestCase):
         self.assertEqual(answer["problem"]["code"], "tooLarge")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class RemedyTests(unittest.TestCase):
     """A warning's remedies (plan 59 M3), as the app's AnalysisRemedy reads them."""
 
@@ -112,3 +108,7 @@ class RemedyTests(unittest.TestCase):
         self.assertNotIn("remedies", result.warnings[1], "a warning that only informs has none")
         self.assertEqual(json.loads(envelope.dumps(envelope.envelope("a", "1", result=result)))["warnings"][0]["remedies"][0]["set"],
                          {"a": 1})
+
+
+if __name__ == "__main__":
+    unittest.main()

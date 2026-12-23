@@ -406,6 +406,26 @@ final class EventsStreamOracleTests: XCTestCase {
             model.appended.append(appended)
         }
 
+        /// All of `events`, with no one else getting a turn between them.
+        func append(together events: [Appended]) async {
+            let sessions = sessions
+            await stream.append(together: events.map { event in
+                (event.name, ["k": .string(event.k), "f": .bool(event.f)], event.session.map { sessions[$0] })
+            })
+            model.appended += events
+        }
+
+        /// Waits, at most 10 s, until the read waits — or has already answered, which the checks then judge.
+        func untilWaiting(or answer: Answer) async throws {
+            for _ in 0..<5_000 {
+                if await stream.waitingReaders > 0 { return }
+                if await answer.isGiven { return }
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            // Not a law's breach: the history cannot go on.
+            throw CancellationError()
+        }
+
         func read(_ read: Read, _ context: OracleContext) async throws {
             let cursor: String?
             switch read.cursor {
@@ -452,17 +472,20 @@ final class EventsStreamOracleTests: XCTestCase {
                 let others = flood(read)
                 if !others.isEmpty { context.reach("a flood waited through") }
                 if wakes, let comes = read.waiting {
-                    let started = ContinuousClock.now
                     let answer = Answer()
+                    // Its wait is far longer than it is given to answer in: only the event can answer it.
                     let waiting = Task {
-                        await answer.give(await stream.read(after: cursor, limit: read.limit, waiting: 3, matching: filter))
+                        await answer.give(await stream.read(after: cursor, limit: read.limit, waiting: 30, matching: filter))
                     }
-                    for _ in 0..<2000 where await stream.waitingReaders == 0 { try await Task.sleep(for: .milliseconds(1)) }
+                    defer { waiting.cancel() }
+                    try await untilWaiting(or: answer)
                     for other in others { await append(other) }
                     await append(comes)
+                    // Timed from the event, not from the waiting before it.
+                    let came = ContinuousClock.now
                     page = try await answer.within(.seconds(1), else: waiting)
-                    try Oracle.require(ContinuousClock.now - started < .milliseconds(1500),
-                                       "A waiting reader is woken by the event it waits for", observed: "it waited out its time")
+                    try Oracle.require(ContinuousClock.now - came < .milliseconds(1500),
+                                       "A waiting reader is woken by the event it waits for", observed: "it was slow to wake")
                     owed = model.owedAfterWait(read, from: firstCursor, gap: firstTruncated)
                     context.reach("a wait woken")
                 } else {
@@ -471,13 +494,17 @@ final class EventsStreamOracleTests: XCTestCase {
                     if let comes = read.waiting { await append(comes) }
                     let first = model.owed(read, cursor: token, valid: valid)
                     let answer = Answer()
+                    // With a flood, the wait is ended here once it has all come, so that its time cannot run
+                    // out half-way through it.
                     let waiting = Task {
-                        await answer.give(await stream.read(after: cursor, limit: read.limit, waiting: others.isEmpty ? 0.05 : 0.15,
+                        await answer.give(await stream.read(after: cursor, limit: read.limit, waiting: others.isEmpty ? 0.05 : 30,
                                                             matching: filter))
                     }
+                    defer { waiting.cancel() }
                     if !others.isEmpty {
-                        for _ in 0..<2000 where await stream.waitingReaders == 0 { try await Task.sleep(for: .milliseconds(1)) }
-                        for other in others { await append(other) }
+                        try await untilWaiting(or: answer)
+                        await append(together: others)
+                        waiting.cancel()
                     }
                     page = try await answer.within(.seconds(1), else: waiting)
                     owed = first
@@ -535,14 +562,31 @@ final class EventsStreamOracleTests: XCTestCase {
 /// A waiting read's answer, when it comes.
 actor Answer {
     private var page: EventPage?
+    private var waiter: CheckedContinuation<Void, Never>?
 
-    func give(_ page: EventPage) { self.page = page }
+    var isGiven: Bool { page != nil }
+
+    func give(_ page: EventPage) {
+        self.page = page
+        wake()
+    }
+
+    private func wake() {
+        waiter?.resume()
+        waiter = nil
+    }
 
     /// The answer, within `time`; past it the read is cancelled, and that is a violation: a waiting
     /// reader is answered, at the latest when its wait is over.
     func within(_ time: Duration, else reading: Task<Void, Never>) async throws -> EventPage {
-        let end = ContinuousClock.now + time
-        while page == nil, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(1)) }
+        if page == nil {
+            let timeout = Task {
+                try? await Task.sleep(for: time)
+                if !Task.isCancelled { self.wake() }
+            }
+            await withCheckedContinuation { waiter = $0 }
+            timeout.cancel()
+        }
         guard let page else {
             reading.cancel()
             try Oracle.require(false, "A waiting reader is answered, at the latest when its wait is over",
@@ -554,6 +598,11 @@ actor Answer {
 }
 
 private extension AgentEventStream {
+    /// Appends `events` with no one else getting a turn between them.
+    func append(together events: [(String, [String: JSONValue], UUID?)]) {
+        for (name, data, session) in events { append(name, data, session: session) }
+    }
+
     /// Appends `count` events with no one else getting a turn between them.
     func flood(_ name: String, count: Int) {
         for _ in 0..<count { append(name, [:], session: nil) }

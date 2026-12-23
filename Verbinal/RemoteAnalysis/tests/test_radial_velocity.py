@@ -9,19 +9,13 @@ These need numpy, scipy and astropy: they run on the compute image, through
 Verbinal, and are skipped elsewhere."""
 
 import os
-import shutil
-import tempfile
 import unittest
 
-import support  # noqa: F401
+import support
 
-try:
+HAVE_SCIENCE = support.have("numpy", "astropy", "scipy")
+if HAVE_SCIENCE:
     import numpy
-    import astropy  # noqa: F401
-    import scipy  # noqa: F401
-    HAVE_SCIENCE = True
-except ImportError:
-    HAVE_SCIENCE = False
 
 from verbinal_analysis import envelope
 
@@ -43,14 +37,8 @@ def stellar(x, velocity=0.0):
 
 
 def table_text(x, flux, sigma, meta=None):
-    head = ["# %ECSV 1.0", "# ---", "# datatype:",
-            "# - {name: wavelength, unit: Angstrom, datatype: float64}",
-            "# - {name: flux, datatype: float64}",
-            "# - {name: uncertainty, datatype: float64}"]
-    if meta:
-        head += ["# meta:"] + [f"#   {key}: {value}" for key, value in meta.items()]
-    head += ["# schema: astropy-2.0", "wavelength flux uncertainty"]
-    return "\n".join(head + [f"{float(a)!r} {float(b)!r} {float(c)!r}" for a, b, c in zip(x, flux, sigma)]) + "\n"
+    columns = [("wavelength", "Angstrom"), ("flux", None), ("uncertainty", None)]
+    return support.ecsv(columns, [x, flux, sigma], meta)
 
 
 @unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
@@ -68,7 +56,7 @@ class RadialVelocityTests(unittest.TestCase):
         for velocity in (12.34, -30.0, 0.5):
             found = self.measure([0.0, velocity])
             self.assertAlmostEqual(found["rv"][1], velocity, delta=0.02, msg=str(velocity))
-        self.assertGreater(found["peak"][1], 0.99)
+            self.assertGreater(found["peak"][1], 0.99, str(velocity))
 
     def test_each_is_against_the_first_and_the_span_is_their_extremes(self):
         found = self.measure([10.0, 25.0, -5.0])
@@ -112,6 +100,7 @@ class RadialVelocityTests(unittest.TestCase):
         found = recipe.radial_velocities([self.x, self.x], [a, b], [noise, noise], correction="none", draws=60, seed="s")
         self.assertNotIn("scatterAcrossSpectrum", [code for code, *_ in found["warnings"]])
         self.assertIsNotNone(found["sigma_stretches"][1])
+        self.assertEqual(found["sigma"][1], found["sigma_errors"][1])
 
     def test_too_short_a_stretch_has_no_scatter_to_speak_of(self):
         x = numpy.linspace(6540.0, 6560.0, 400)
@@ -263,48 +252,48 @@ class RadialVelocityTests(unittest.TestCase):
         self.assertEqual(raised.exception.input, "telluric")
 
     def test_a_run_reads_the_apps_tables_and_keeps_its_products(self):
-        workdir = tempfile.mkdtemp(prefix="verbinal-rv-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            sigma = numpy.full_like(self.x, 0.01)
-            for index, velocity in enumerate((0.0, 18.0)):
-                meta = {"frame": "heliocentric", "mjd": 55971.44 + index * 225, "date_obs": f"2012-0{index + 2}-14", "medium": "air"}
-                with open(os.path.join(workdir, "runs", "r1", "inputs", f"{index}.ecsv"), "w", encoding="utf-8") as handle:
-                    handle.write(table_text(self.x, stellar(self.x, velocity), sigma, meta))
-            request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits", "medium": "air"} for i in range(2)],
-                       "parameters": {"reach": 100.0, "correction": "auto", "telluric": True, "draws": 20}}
-            result = recipe.run(request, workdir)
-            self.assertEqual(set(result.values), {"epochs", "rv_1", "rv_2", "peak_1", "peak_2", "span", "errorSigma_2", "stretchSigma_2"})
-            self.assertAlmostEqual(result.values["rv_2"]["value"], 18.0, delta=0.02)
-            self.assertEqual(result.values["rv_2"]["unit"], "km / s")
-            self.assertIn("sigma", result.values["rv_2"])
-            self.assertEqual(set(result.series), {"velocities", "ccf"})
-            self.assertEqual(result.series["velocities"]["x"], [55971.44, 56196.44])
-            from astropy.table import Table
-            table = Table.read(os.path.join(workdir, result.products["table"]), format="ascii.ecsv")
-            for column in ("epoch", "name", "date_obs", "time", "velocity", "sigma", "sigma_errors", "sigma_stretches", "correction", "frame", "ccf_peak"):
-                self.assertIn(column, table.colnames)
-            self.assertEqual(list(table["frame"]), ["heliocentric", "heliocentric"])
-            self.assertEqual(table.meta["time_is"], "MJD")
-            ccfs = Table.read(os.path.join(workdir, result.products["ccfs"]), format="ascii.ecsv")
-            self.assertIn("ccf_2", ccfs.colnames)
+        workdir = support.scratch(self, "verbinal-rv-")
+        sigma = numpy.full_like(self.x, 0.01)
+        for index, velocity in enumerate((0.0, 18.0)):
+            meta = {"frame": "heliocentric", "mjd": 55971.44 + index * 225, "date_obs": f"2012-0{index + 2}-14", "medium": "air"}
+            support.write_input(workdir, "r1", table_text(self.x, stellar(self.x, velocity), sigma, meta), index=index)
+        request = {"runID": "r1", "inputs": [{"table": f"runs/r1/inputs/{i}.ecsv", "name": f"e{i}.fits", "medium": "air"} for i in range(2)],
+                   "parameters": {"reach": 100.0, "correction": "auto", "telluric": True, "draws": 20}}
+        result = recipe.run(request, workdir)
+        self.assertEqual(set(result.values), {"epochs", "rv_1", "rv_2", "peak_1", "peak_2", "span", "errorSigma_2", "stretchSigma_2"})
+        self.assertAlmostEqual(result.values["rv_2"]["value"], 18.0, delta=0.02)
+        self.assertEqual(result.values["rv_2"]["unit"], "km / s")
+        self.assertIn("sigma", result.values["rv_2"])
+        self.assertEqual(set(result.series), {"velocities", "ccf"})
+        self.assertEqual(result.series["velocities"]["x"], [55971.44, 56196.44])
+        from astropy.table import Table
+        table = Table.read(os.path.join(workdir, result.products["table"]), format="ascii.ecsv")
+        for column in ("epoch", "name", "date_obs", "time", "velocity", "sigma", "sigma_errors", "sigma_stretches", "correction", "frame", "ccf_peak"):
+            self.assertIn(column, table.colnames)
+        self.assertEqual(list(table["frame"]), ["heliocentric", "heliocentric"])
+        self.assertEqual(table.meta["time_is"], "MJD")
+        ccfs = Table.read(os.path.join(workdir, result.products["ccfs"]), format="ascii.ecsv")
+        self.assertIn("ccf_2", ccfs.colnames)
 
-            # Its code as Python, from the tables alone: the run's numbers.
-            alone = {"inputs": [{"table": f"runs/r1/inputs/{i}.ecsv"} for i in range(2)]}
-            sources = [inputs.spectrum(alone, workdir, i) for i in range(2)]
-            xs, ys, sigmas = recipe.same_units(sources)
-            found = recipe.radial_velocities(xs, ys, sigmas, reach=100.0, correction="auto", telluric=True, draws=20, seed="r1",
-                                             observations=[source.observation for source in sources])
-            for name, (value, sigma_found, unit) in recipe.measured(found, sources[0]).items():
-                self.assertEqual(value, result.values[name]["value"], name)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        # Its code as Python, from the tables alone: the run's numbers.
+        alone = {"inputs": [{"table": f"runs/r1/inputs/{i}.ecsv"} for i in range(2)]}
+        sources = [inputs.spectrum(alone, workdir, i) for i in range(2)]
+        xs, ys, sigmas = recipe.same_units(sources)
+        found = recipe.radial_velocities(xs, ys, sigmas, reach=100.0, correction="auto", telluric=True, draws=20, seed="r1",
+                                         observations=[source.observation for source in sources])
+        again = recipe.measured(found, sources[0])
+        self.assertEqual({name for name, (value, _, _) in again.items() if value is not None}, set(result.values))
+        for name, (value, sigma_found, unit) in again.items():
+            if value is None:
+                continue
+            self.assertEqual(value, result.values[name]["value"], name)
+            self.assertEqual(sigma_found, result.values[name].get("sigma"), name)
+            self.assertEqual(unit, result.values[name].get("unit"), name)
 
     def test_its_known_answer_is_registered_and_right(self):
         from verbinal_analysis import known_answers
         report = known_answers.run([c for c in known_answers.CASES if c[0] == "spec_radial_velocity"])
         self.assertEqual(report["cases"], [{"name": "spec_radial_velocity", "status": "ok"}])
-
 
 
 @unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")

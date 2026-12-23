@@ -13,8 +13,7 @@ import XCTest
 final class FITSSpectrumTests: XCTestCase {
 
     private func fixture(_ name: String) throws -> (FITSFile, Data) {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures"))
-        let data = try Data(contentsOf: url)
+        let data = try SpectrumReaderTests.fixture(name.replacingOccurrences(of: ".fits", with: ""))
         return (try FITSParser.parse(from: data), data)
     }
 
@@ -93,11 +92,14 @@ final class FITSSpectrumTests: XCTestCase {
         let size = try XCTUnwrap(spectrum.errorSize)
         XCTAssertEqual(size.ofFlux, 0.05, accuracy: 1e-6)
         XCTAssertGreaterThan(size.ofRange, 0)
-        let (catalogue, catalogueData) = try fixture("x1d-rows.fits")
-        guard case .spectrum(let noError) = FITSTableContent.read(catalogue.hdus[1], in: catalogueData) else {
+        let (rowsFile, rowsData) = try fixture("x1d-rows.fits")
+        guard case .spectrum(let rows) = FITSTableContent.read(rowsFile.hdus[1], in: rowsData) else {
             return XCTFail("expected a spectrum")
         }
-        XCTAssertEqual(try XCTUnwrap(noError.errorSize).ofFlux, 0.01, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(rows.errorSize).ofFlux, 0.01, accuracy: 1e-9)
+        let bare = FITSSpectrum(wavelengthColumn: "WAVELENGTH", wavelengthUnit: nil, fluxColumn: "FLUX", fluxUnit: nil,
+                                errorColumn: nil, segments: [.init(wavelength: [1, 2], flux: [1, 2], error: nil)])
+        XCTAssertNil(bare.errorSize, "no error column, no size of one")
     }
 
     func testBinningKeepsTheShapeInFewerPoints() throws {

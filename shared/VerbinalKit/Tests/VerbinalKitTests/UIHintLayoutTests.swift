@@ -14,18 +14,10 @@ final class UIHintLayoutTests: XCTestCase {
 
     private let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
 
-    /// A seeded generator, so a failing screen can be replayed.
-    private struct Seeded: RandomNumberGenerator {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return state
-        }
-    }
-
-    /// A screen of controls, some hinted, none overlapping.
+    /// A screen of controls, some hinted, none overlapping. The first control is an open menu, the second an
+    /// image, and every seventh hint is a ring alone.
     private func screen(seed: UInt64, hinted: Int, controls: Int = 40) -> UIHintLayout.Input {
-        var rng = Seeded(state: seed)
+        var rng = SeededGenerator(seed: seed)
         var rects: [CGRect] = []
         while rects.count < hinted + controls {
             let w = CGFloat.random(in: 24...220, using: &rng), h = CGFloat.random(in: 16...40, using: &rng)
@@ -34,11 +26,11 @@ final class UIHintLayoutTests: XCTestCase {
             if !rects.contains(where: { $0.insetBy(dx: -4, dy: -4).intersects(r) }) { rects.append(r) }
         }
         let hints = rects.prefix(hinted).enumerated().map { index, rect in
-            UIHintLayout.Hint(id: "h\(index)", target: rect,
-                              bubble: CGSize(width: CGFloat.random(in: 160...300, using: &rng),
-                                             height: CGFloat.random(in: 30...90, using: &rng)))
+            let size = CGSize(width: CGFloat.random(in: 160...300, using: &rng), height: CGFloat.random(in: 30...90, using: &rng))
+            return UIHintLayout.Hint(id: "h\(index)", target: rect, bubble: index % 7 == 6 ? nil : size)
         }
-        return .init(bounds: bounds, hints: hints, controls: Array(rects.dropFirst(hinted)))
+        let others = Array(rects.dropFirst(hinted))
+        return .init(bounds: bounds, hints: hints, controls: others, images: [others[1]], menus: [others[0]])
     }
 
     // MARK: - The hard rules, on 200 screens
@@ -51,7 +43,11 @@ final class UIHintLayoutTests: XCTestCase {
             for (i, a) in bubbles.enumerated() {
                 XCTAssertTrue(bounds.contains(a.frame), "seed \(seed): inside the window")
                 for hint in input.hints {
-                    XCTAssertFalse(hint.target.intersects(a.frame), "seed \(seed): covers \(hint.id)")
+                    XCTAssertFalse(hint.target.intersects(a.frame.insetBy(dx: -UIHintLayout.gap, dy: -UIHintLayout.gap)),
+                                   "seed \(seed): on or against \(hint.id)")
+                }
+                for menu in input.menus {
+                    XCTAssertFalse(menu.intersects(a.frame), "seed \(seed): covers the menu")
                 }
                 for b in bubbles[(i + 1)...] {
                     XCTAssertFalse(a.frame.insetBy(dx: -UIHintLayout.gap / 2, dy: -UIHintLayout.gap / 2)
@@ -62,7 +58,8 @@ final class UIHintLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(bubbles.count, UIHintLayout.maxBubbles)
             let shown = Set(placement.bubbles.keys), listed = Set(placement.listed)
             XCTAssertTrue(shown.isDisjoint(with: listed), "seed \(seed)")
-            XCTAssertEqual(shown.union(listed), Set(input.hints.map(\.id)), "seed \(seed): every hint somewhere")
+            XCTAssertEqual(shown.union(listed), Set(input.hints.filter { $0.bubble != nil }.map(\.id)),
+                           "seed \(seed): every hint with words somewhere, a ring alone nowhere")
             XCTAssertEqual(UIHintLayout.place(input), placement, "seed \(seed): the same every time")
         }
     }
@@ -74,6 +71,10 @@ final class UIHintLayoutTests: XCTestCase {
             let badges = Array(placement.badges)
             XCTAssertEqual(Set(placement.badges.keys), Set(placement.listed))
             for (i, a) in badges.enumerated() {
+                XCTAssertTrue(bounds.contains(a.value), "seed \(seed): \(a.key)'s badge inside the window")
+                for bubble in placement.bubbles.values {
+                    XCTAssertFalse(bubble.frame.intersects(a.value), "seed \(seed): \(a.key)'s badge on a bubble")
+                }
                 for b in badges[(i + 1)...] { XCTAssertFalse(a.value.intersects(b.value), "seed \(seed)") }
                 for hint in input.hints where hint.id != a.key {
                     XCTAssertFalse(hint.target.intersects(a.value), "seed \(seed): \(a.key)'s badge on \(hint.id)")
@@ -84,12 +85,12 @@ final class UIHintLayoutTests: XCTestCase {
 
     // MARK: - The preferences
 
-    func testALoneControlGetsItsBubbleBelowWithATail() {
+    func testALoneControlGetsItsBubbleBelowWithATail() throws {
         let target = CGRect(x: 500, y: 100, width: 80, height: 24)
         let placement = UIHintLayout.place(.init(bounds: bounds, hints: [
             .init(id: "run", target: target, bubble: CGSize(width: 200, height: 50)),
         ]))
-        let bubble = try! XCTUnwrap(placement.bubbles["run"])
+        let bubble = try XCTUnwrap(placement.bubbles["run"])
         XCTAssertEqual(bubble.side, .below)
         XCTAssertFalse(bubble.line)
         XCTAssertEqual(bubble.frame.midX, target.midX, "centred")
@@ -106,20 +107,20 @@ final class UIHintLayoutTests: XCTestCase {
 
     /// A bubble keeps off an image — its marks stay in sight — when there is
     /// room elsewhere, even room it likes less.
-    func testABubbleKeepsOffAnImage() {
+    func testABubbleKeepsOffAnImage() throws {
         let image = CGRect(x: 300, y: 130, width: 800, height: 600)
         let target = CGRect(x: 300, y: 100, width: 80, height: 24)
         let placement = UIHintLayout.place(.init(bounds: bounds, hints: [
             .init(id: "stretch", target: target, bubble: CGSize(width: 200, height: 50)),
         ], images: [image]))
-        let bubble = try! XCTUnwrap(placement.bubbles["stretch"])
+        let bubble = try XCTUnwrap(placement.bubbles["stretch"])
         XCTAssertFalse(bubble.frame.intersects(image), "\(bubble)")
     }
 
     /// A bubble never covers an open menu, nor where its submenus open
     /// (the person, 2026-11-09: one on Spec Viewer's "Open Project" hid the
     /// projects it was about) — even when that is the only room.
-    func testABubbleNeverCoversAnOpenMenuOrItsSubmenus() {
+    func testABubbleNeverCoversAnOpenMenuOrItsSubmenus() throws {
         let window = CGRect(x: 0, y: 0, width: 1162, height: 890)
         let items = [CGRect(x: 269, y: 105, width: 229, height: 24), CGRect(x: 269, y: 129, width: 229, height: 24),
                      CGRect(x: 269, y: 153, width: 229, height: 11), CGRect(x: 269, y: 164, width: 229, height: 24)]
@@ -131,7 +132,7 @@ final class UIHintLayoutTests: XCTestCase {
         let placement = UIHintLayout.place(.init(bounds: window.insetBy(dx: 4, dy: 4), hints: [
             .init(id: "open", target: items[1].insetBy(dx: -3, dy: -3), bubble: CGSize(width: 220, height: 70)),
         ], menus: zones))
-        let bubble = try! XCTUnwrap(placement.bubbles["open"], "room to the left of the menu")
+        let bubble = try XCTUnwrap(placement.bubbles["open"], "room to the left of the menu")
         XCTAssertFalse(zones.contains { $0.intersects(bubble.frame) }, "\(bubble)")
         XCTAssertEqual(bubble.side, .left)
 
@@ -139,7 +140,7 @@ final class UIHintLayoutTests: XCTestCase {
         let below = UIHintLayout.place(.init(bounds: CGRect(x: 260, y: 0, width: 600, height: 890), hints: [
             .init(id: "open", target: items[1], bubble: CGSize(width: 220, height: 70)),
         ], menus: zones))
-        let under = try! XCTUnwrap(below.bubbles["open"])
+        let under = try XCTUnwrap(below.bubbles["open"])
         XCTAssertFalse(zones.contains { $0.intersects(under.frame) }, "\(under)")
 
         // No room but over the menu: the words go to the list, the ring stays.
@@ -151,13 +152,13 @@ final class UIHintLayoutTests: XCTestCase {
     }
 
     /// Other controls are covered only when there is no empty space.
-    func testABubblePrefersEmptySpaceOverControls() {
+    func testABubblePrefersEmptySpaceOverControls() throws {
         let target = CGRect(x: 500, y: 100, width: 80, height: 24)
         let below = CGRect(x: 380, y: 130, width: 320, height: 200)
         let placement = UIHintLayout.place(.init(bounds: bounds, hints: [
             .init(id: "run", target: target, bubble: CGSize(width: 200, height: 50)),
         ], controls: [below]))
-        let bubble = try! XCTUnwrap(placement.bubbles["run"])
+        let bubble = try XCTUnwrap(placement.bubbles["run"])
         XCTAssertFalse(bubble.frame.intersects(below), "\(bubble)")
     }
 
@@ -170,7 +171,10 @@ final class UIHintLayoutTests: XCTestCase {
             .init(id: "wall", target: wall, bubble: CGSize(width: 220, height: 60)),
             .init(id: "boxed", target: boxed, bubble: CGSize(width: 220, height: 60)),
         ]))
-        XCTAssertNotNil(placement.bubbles["boxed"])
+        // Placed after `wall`, whose bubble goes below it, `boxed` could not have its place below.
+        XCTAssertEqual(placement.bubbles["boxed"]?.side, .below)
+        XCTAssertEqual(placement.bubbles["boxed"]?.line, false)
+        XCTAssertEqual(placement.bubbles["boxed"]?.frame.minY, boxed.maxY + UIHintLayout.reach)
         XCTAssertNotNil(placement.bubbles["wall"])
         XCTAssertTrue(placement.listed.isEmpty)
     }
@@ -187,12 +191,12 @@ final class UIHintLayoutTests: XCTestCase {
     }
 
     /// A scroll moves an element: its bubble keeps its place beside it.
-    func testABubbleStaysBesideItsElementWhenItMoves() {
+    func testABubbleStaysBesideItsElementWhenItMoves() throws {
         let target = CGRect(x: 500, y: 300, width: 80, height: 24)
         let first = UIHintLayout.place(.init(bounds: bounds, hints: [
             .init(id: "a", target: target, bubble: CGSize(width: 200, height: 50)),
         ], controls: [CGRect(x: 380, y: 330, width: 320, height: 200)]))
-        let bubble = try! XCTUnwrap(first.bubbles["a"])
+        let bubble = try XCTUnwrap(first.bubbles["a"])
         let relative = bubble.frame.offsetBy(dx: -target.minX, dy: -target.minY)
         let moved = target.offsetBy(dx: 0, dy: -120)
         let second = UIHintLayout.place(.init(bounds: bounds, hints: [
@@ -202,12 +206,20 @@ final class UIHintLayoutTests: XCTestCase {
                        "kept, though below is free now")
     }
 
+    func testALeadersLineCrossesWhatItPassesThrough() {
+        let rect = CGRect(x: 10, y: 10, width: 20, height: 20)
+        XCTAssertTrue(UIHintLayout.segment(CGPoint(x: 0, y: 20), CGPoint(x: 40, y: 20), crosses: rect), "through")
+        XCTAssertTrue(UIHintLayout.segment(CGPoint(x: 15, y: 15), CGPoint(x: 50, y: 50), crosses: rect), "from inside")
+        XCTAssertFalse(UIHintLayout.segment(CGPoint(x: 0, y: 0), CGPoint(x: 40, y: 0), crosses: rect), "past")
+        XCTAssertFalse(UIHintLayout.segment(CGPoint(x: 0, y: 40), CGPoint(x: 5, y: 35), crosses: rect), "short of it")
+    }
+
     // MARK: - The hint list
 
-    func testTheListDocksClearOfTheHintsOrIsAPill() {
+    func testTheListDocksClearOfTheHintsOrIsAPill() throws {
         let keepClear = [CGRect(x: 1000, y: 0, width: 200, height: 200)]
         let list = UIHintLayout.placeList(size: CGSize(width: 260, height: 300), in: bounds, keepClear: keepClear)
-        let frame = try! XCTUnwrap(list)
+        let frame = try XCTUnwrap(list)
         XCTAssertTrue(bounds.contains(frame))
         XCTAssertFalse(keepClear[0].intersects(frame))
         XCTAssertNil(UIHintLayout.placeList(size: CGSize(width: 2000, height: 300), in: bounds, keepClear: []),

@@ -50,7 +50,34 @@ final class ComputeRunItemsTests: XCTestCase {
         XCTAssertEqual(item.firstLine, "import numpy")
         XCTAssertTrue(item.isFinished)
         XCTAssertFalse(item.isFailure)
-        XCTAssertNotEqual(item.date, t0, "finished_at, not the file's date")
+        XCTAssertEqual(item.date, Date(timeIntervalSince1970: 1_800_005_400), "finished_at, not the file's date")
+    }
+
+    func testAFailedRunKeepsItsOutputAsWritten() throws {
+        let result = try JSONDecoder().decode(RunCodeContract.ResultFile.self, from: Data("""
+        {"id":"a","status":"error","exit_code":1,"stdout":"half done\\n","stderr":"boom\\n"}
+        """.utf8))
+        let listing = ComputeRunItems.Listing(id: "a", hasResult: true, hasRequest: false, isWaiting: false, modified: t0)
+        let item = ComputeRunItems.item(listing, request: nil, result: result)
+        XCTAssertTrue(item.isFailure)
+        XCTAssertTrue(item.isFinished)
+        XCTAssertEqual(item.exitCode, 1)
+        XCTAssertEqual(item.stdout, "half done\n", "not base64: as written")
+        XCTAssertEqual(item.stderr, "boom\n")
+        XCTAssertNil(item.code)
+        XCTAssertEqual(item.firstLine, "")
+        XCTAssertEqual(item.date, t0, "no finished_at: the file's date")
+    }
+
+    func testARunWithNoResultYetIsNotFinished() {
+        let listing = ComputeRunItems.Listing(id: "a", hasResult: false, hasRequest: false, isWaiting: true, modified: t0)
+        let item = ComputeRunItems.item(listing, request: nil, result: nil)
+        XCTAssertNil(item.status)
+        XCTAssertNil(item.stdout)
+        XCTAssertTrue(item.isWaiting)
+        XCTAssertFalse(item.isFinished)
+        XCTAssertFalse(item.isFailure)
+        XCTAssertEqual(item.date, t0)
     }
 
     func testThisDevicesRunsAreMarkedAndThoseNotOnArcYetAdded() {

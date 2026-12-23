@@ -12,20 +12,21 @@ import VerbinalKit
 /// A failing test here means a PR likely broke host-side addon discovery.
 final class PiManifestTests: XCTestCase {
 
-    /// The plist gets bundled into the test target from VerbinalPi/Resources,
-    /// making it addressable via `Bundle(for:).url(forResource:withExtension:)`.
-    func testBakedManifestDecodes() throws {
-        guard let url = Bundle(for: Self.self)
-            .url(forResource: "VerbinalAddon", withExtension: "plist")
-            // Fallback to the source file directly — test target isn't wired
-            // to copy Pi's Resources yet; read from the workspace path instead.
-            ?? sourceManifestURL()
-        else {
-            throw XCTSkip("VerbinalAddon.plist not reachable from test bundle")
-        }
+    /// The add-on's own files, read from the source tree: the test bundle holds no copy.
+    private func sourceURL(_ path: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()       // VerbinalPiTests/
+            .deletingLastPathComponent()       // VerbinalPi/
+            .appendingPathComponent(path)
+    }
 
-        let data = try Data(contentsOf: url)
-        let manifest = try PropertyListDecoder().decode(AddonManifest.self, from: data)
+    private func bakedManifest() throws -> AddonManifest {
+        let data = try Data(contentsOf: sourceURL("VerbinalPi/Resources/VerbinalAddon.plist"))
+        return try PropertyListDecoder().decode(AddonManifest.self, from: data)
+    }
+
+    func testBakedManifestDecodes() throws {
+        let manifest = try bakedManifest()
 
         XCTAssertEqual(manifest.addonID, "com.codebg.Verbinal.addon.notebook")
         XCTAssertEqual(manifest.urlScheme, "verbinal-notebook")
@@ -41,34 +42,15 @@ final class PiManifestTests: XCTestCase {
         XCTAssertEqual(accessGroup, "A4ABW5VD88.codebg.verbinal.family")
     }
 
-    /// Source-tree path relative to #file — works when the plist isn't copied
-    /// into the test bundle (e.g., swift-test from the package path).
-    private func sourceManifestURL() -> URL? {
-        let here = URL(fileURLWithPath: #file)
-        return here
-            .deletingLastPathComponent()       // VerbinalPiTests/
-            .deletingLastPathComponent()       // VerbinalPi/
-            .appendingPathComponent("VerbinalPi/Resources/VerbinalAddon.plist")
-    }
-
     func testURLSchemeMatchesInfoPlist() throws {
-        // Read the addon app's Info.plist at source-tree path and confirm
-        // CFBundleURLSchemes contains the scheme the manifest advertises.
-        let here = URL(fileURLWithPath: #file)
-        let infoPlistURL = here
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("VerbinalPi/Info.plist")
-        guard FileManager.default.fileExists(atPath: infoPlistURL.path) else {
-            throw XCTSkip("Info.plist not found at expected source path")
-        }
-        let data = try Data(contentsOf: infoPlistURL)
-        let plist = try PropertyListSerialization
-            .propertyList(from: data, options: [], format: nil) as? [String: Any]
+        // The addon app's Info.plist must register the scheme the manifest advertises.
+        let data = try Data(contentsOf: sourceURL("VerbinalPi/Info.plist"))
+        let plist = try XCTUnwrap(PropertyListSerialization
+            .propertyList(from: data, options: [], format: nil) as? [String: Any])
 
-        let urlTypes = plist?["CFBundleURLTypes"] as? [[String: Any]] ?? []
+        let urlTypes = plist["CFBundleURLTypes"] as? [[String: Any]] ?? []
         let schemes = urlTypes.flatMap { ($0["CFBundleURLSchemes"] as? [String]) ?? [] }
-        XCTAssertTrue(schemes.contains("verbinal-notebook"),
-                      "Info.plist CFBundleURLSchemes missing 'verbinal-notebook': \(schemes)")
+        let scheme = try bakedManifest().urlScheme
+        XCTAssertTrue(schemes.contains(scheme), "Info.plist CFBundleURLSchemes missing '\(scheme)': \(schemes)")
     }
 }

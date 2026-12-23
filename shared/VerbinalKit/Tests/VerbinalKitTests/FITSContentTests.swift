@@ -16,9 +16,15 @@ final class FITSContentTests: XCTestCase {
         FITSContent.of(try FITSParser.parse(from: data).hdus)
     }
 
+    private static let spectralLine = FITSBytes.image(
+        [c("CTYPE1", "'WAVE'"), c("CRVAL1", "4000.0"), c("CDELT1", "2.0")], rows: [[1, 2, 3, 4]])
+    private static let cube = FITSBytes.hdu([c("SIMPLE", "T"), c("BITPIX", "-32"), c("NAXIS", "3"),
+                                             c("NAXIS1", "2"), c("NAXIS2", "2"), c("NAXIS3", "3")],
+                                            data: FITSBytes.float32(Array(repeating: 1, count: 12)))
+
     func testEachShapeGoesToItsViewer() throws {
         XCTAssertEqual(try content(SpectrumReaderTests.espadons()), .spectrum, "ESPaDOnS rows")
-        let line = FITSBytes.image([c("CTYPE1", "'WAVE'"), c("CRVAL1", "4000.0"), c("CDELT1", "2.0")], rows: [[1, 2, 3, 4]])
+        let line = Self.spectralLine
         XCTAssertEqual(try content(line), .spectrum, "a 1D image with a spectral WCS")
         XCTAssertEqual(try content(SpectrumReaderTests.fixture("x1d-echelle")), .spectrum, "an HST _x1d")
         XCTAssertEqual(try content(SpectrumReaderTests.fixture("x1d-rows")), .spectrum, "a JWST x1d")
@@ -26,9 +32,7 @@ final class FITSContentTests: XCTestCase {
                                       rows: [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
         XCTAssertEqual(try content(picture), .image)
         XCTAssertEqual(try content(SpectrumReaderTests.fixture("table-no-spectrum")), .table)
-        let cube = FITSBytes.hdu([c("SIMPLE", "T"), c("BITPIX", "-32"), c("NAXIS", "3"),
-                                  c("NAXIS1", "2"), c("NAXIS2", "2"), c("NAXIS3", "3")],
-                                 data: FITSBytes.float32(Array(repeating: 1, count: 12)))
+        let cube = Self.cube
         XCTAssertEqual(try content(cube), .cube)
         let empty = FITSBytes.hdu([c("SIMPLE", "T"), c("BITPIX", "8"), c("NAXIS", "0")])
         XCTAssertEqual(try content(empty), .nothing)
@@ -55,7 +59,7 @@ final class FITSContentTests: XCTestCase {
     func testRecognisingAgreesWithReading() throws {
         let files = [SpectrumReaderTests.espadons(),
                      try SpectrumReaderTests.fixture("x1d-echelle"), try SpectrumReaderTests.fixture("x1d-rows"),
-                     try SpectrumReaderTests.fixture("table-no-spectrum"),
+                     try SpectrumReaderTests.fixture("table-no-spectrum"), Self.spectralLine, Self.cube,
                      FITSBytes.image([c("CTYPE1", "'RA---TAN'"), c("CRVAL1", "10.0"), c("CDELT1", "0.001")], rows: [[1, 2], [3, 4]])]
         for data in files {
             let file = try FITSParser.parse(from: data)

@@ -11,6 +11,10 @@ import XCTest
 final class CatalogueMirrorTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
+    private func mirror(_ id: String) throws -> CatalogueMirror {
+        try XCTUnwrap(CatalogueMirror.defaults.first { $0.id == id }, id)
+    }
+
     func testTheDefaultsAreThePersonsOrderOverHTTPS() {
         let ids = CatalogueMirror.defaults.map(\.id)
         XCTAssertEqual(ids.prefix(4), ["cds-unistra", "cds-u-strasbg", "cfa", "idia"], "CfA and IDIA after CDS, the person's order")
@@ -23,12 +27,12 @@ final class CatalogueMirrorTests: XCTestCase {
         XCTAssertEqual(CatalogueMirror.defaults.first { $0.id == "naoj" }?.enabled, false, "NAOJ did not answer: off until it does")
     }
 
-    func testAddressesAreBuiltFromTheBase() {
-        let cds = CatalogueMirror.defaults[0]
+    func testAddressesAreBuiltFromTheBase() throws {
+        let cds = try mirror("cds-unistra")
         XCTAssertEqual(cds.tapSyncURL, "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync")
         XCTAssertEqual(cds.availabilityURL, "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/availability")
         XCTAssertEqual(cds.coneHost, "tapvizier.cds.unistra.fr")
-        let cfa = CatalogueMirror.defaults[2]
+        let cfa = try mirror("cfa")
         XCTAssertNil(cfa.tapSyncURL)
         XCTAssertEqual(cfa.availabilityURL, "https://vizier.cfa.harvard.edu/viz-bin", "no TAP: its interface is the page")
         XCTAssertEqual(cfa.coneHost, "vizier.cfa.harvard.edu")
@@ -98,9 +102,9 @@ final class CatalogueMirrorTests: XCTestCase {
         XCTAssertEqual(VizierASU.separationArcsec(359.999, 0, 0.001, 0), 7.2, accuracy: 1e-6, "across 0h")
     }
 
-    func testWhatThePersonSavedStaysAndWhatShippedSinceAppears() {
+    func testWhatThePersonSavedStaysAndWhatShippedSinceAppears() throws {
         XCTAssertEqual(CatalogueMirror.merged(saved: nil), CatalogueMirror.defaults)
-        var cfa = CatalogueMirror.defaults[2]
+        var cfa = try mirror("cfa")
         cfa.enabled = false
         let mine = CatalogueMirror(id: "mine", name: "Mine", place: "", asu: "https://vizier.example.org/viz-bin")
         let merged = CatalogueMirror.merged(saved: [cfa, mine])
@@ -109,10 +113,10 @@ final class CatalogueMirrorTests: XCTestCase {
         XCTAssertEqual(Set(merged.map(\.id)), Set(CatalogueMirror.defaults.map(\.id) + ["mine"]), "the rest appear")
     }
 
-    func testTheLiveListIsWhatWasLastSet() {
+    func testTheLiveListIsWhatWasLastSet() throws {
         let live = LiveMirrors()
         XCTAssertEqual(live.current, CatalogueMirror.defaults)
-        live.update([CatalogueMirror.defaults[2]])
+        live.update([try mirror("cfa")])
         XCTAssertEqual(live.current.map(\.id), ["cfa"])
     }
 }

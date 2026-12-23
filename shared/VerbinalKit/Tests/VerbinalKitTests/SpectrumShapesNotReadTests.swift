@@ -7,9 +7,10 @@
 import XCTest
 @testable import VerbinalKit
 
-/// Files that hold a spectrum in a shape no reader takes yet (plan 61 T4):
-/// a CFHT SPIRou `e` file opened as an image of `FluxAB`, and a JCMT
-/// one-pointing cube as a 1 × 1 image. Each is said for what it is.
+/// What is said of a spectrum in a shape of its own (plan 61 T4): a CFHT
+/// SPIRou `e` file, which opened as an image of `FluxAB`, and a JCMT
+/// one-pointing cube, as a 1 × 1 image. Read where a reader can, said for
+/// what it is where none can.
 final class SpectrumShapesNotReadTests: XCTestCase {
     private typealias F = FITSBytes
 

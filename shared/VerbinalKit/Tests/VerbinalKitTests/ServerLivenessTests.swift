@@ -18,17 +18,17 @@ final class ServerLivenessTests: XCTestCase {
 
     // MARK: - Stub tools
 
-    /// Read tool that sleeps (cancellation-responsive) before echoing.
+    /// Read tool that answers when the test lets it go.
     private struct SlowTool: AITool {
         static let verbClass: VerbClass = .read
         static let agentSafe: Bool = true
-        let sleepSeconds: Double
+        let latch: Latch
         let definition = AIToolDefinition.withStaticSchema(
-            name: "slow", description: "sleeps",
+            name: "slow", description: "waits",
             schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
 
         func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-            try? await Task.sleep(nanoseconds: UInt64(sleepSeconds * 1_000_000_000))
+            await latch.wait()
             return .data(Data(#"{"slow":true}"#.utf8))
         }
     }
@@ -45,61 +45,73 @@ final class ServerLivenessTests: XCTestCase {
         }
     }
 
-    /// Read tool that IGNORES cancellation: sleeps in small chunks,
-    /// swallowing the cancellation error each time — models a wedged
-    /// mmap fault / CPU loop that defeats task-group watchdogs.
+    /// Read tool that IGNORES cancellation: it ends only when the test lets it go — models a
+    /// wedged mmap fault / CPU loop that defeats task-group watchdogs.
     private struct StubbornTool: AITool {
         static let verbClass: VerbClass = .read
         static let agentSafe: Bool = true
-        let totalSeconds: Double
+        let latch: Latch
+        let finished: OSAllocatedUnfairLock<Bool>
         let definition = AIToolDefinition.withStaticSchema(
             name: "stubborn", description: "ignores cancellation",
             schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
 
         func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-            let chunks = max(1, Int(totalSeconds / 0.05))
-            for _ in 0..<chunks {
-                try? await Task.sleep(nanoseconds: 50_000_000)
-            }
+            await latch.wait()
+            finished.withLock { $0 = true }
             return .data(Data(#"{"finished":true}"#.utf8))
+        }
+    }
+
+    /// Lets stubborn work go by itself after a while, so a caller that waits for it fails rather than hangs.
+    private func releasing(_ latch: Latch) -> Task<Void, Never> {
+        Task {
+            try? await Task.sleep(for: .seconds(10))
+            await latch.release()
         }
     }
 
     // MARK: - withHardDeadline
 
     func testHardDeadlineReturnsDespiteCancellationIgnoringWork() async {
-        let started = ContinuousClock.now
+        let latch = Latch()
+        let safety = releasing(latch)
+        let finished = OSAllocatedUnfairLock(initialState: false)
         let result = await withHardDeadline(
             seconds: 0.2,
             onDeadline: { "deadline" },
             work: {
-                // 3s of cancellation-ignoring work.
-                for _ in 0..<60 { try? await Task.sleep(nanoseconds: 50_000_000) }
+                await latch.wait()
+                finished.withLock { $0 = true }
                 return "work"
             })
-        let elapsed = ContinuousClock.now - started
         XCTAssertEqual(result, "deadline")
-        XCTAssertLessThan(elapsed, .seconds(1.5),
-                          "caller must resume at the deadline, not when the straggler finishes")
+        XCTAssertFalse(finished.withLock { $0 }, "caller must resume at the deadline, not when the straggler finishes")
+        safety.cancel()
+        await latch.release()
     }
 
     /// An agent opening a huge file needs an answer in time while the load
     /// itself finishes: the deadline must not cancel that work.
     func testHardDeadlineCanLeaveTheWorkRunning() async throws {
-        let finished = OSAllocatedUnfairLock(initialState: false)
+        let latch = Latch()
+        let safety = releasing(latch)
+        let uncancelled = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         let result = await withHardDeadline(
             seconds: 0.05,
             cancelsWork: false,
             onDeadline: { "still loading" },
             work: {
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                await latch.wait()
                 let cancelled = Task.isCancelled
-                finished.withLock { $0 = !cancelled }
+                uncancelled.withLock { $0 = !cancelled }
                 return "loaded"
             })
         XCTAssertEqual(result, "still loading")
-        try await Task.sleep(nanoseconds: 400_000_000)
-        XCTAssertTrue(finished.withLock { $0 }, "the work ran to the end, uncancelled")
+        safety.cancel()
+        await latch.release()
+        try await eventually("the work runs to its end") { uncancelled.withLock { $0 != nil } }
+        XCTAssertEqual(uncancelled.withLock { $0 }, true, "the work ran to the end, uncancelled")
     }
 
     func testHardDeadlineReturnsWorkResultWhenFast() async {
@@ -114,8 +126,11 @@ final class ServerLivenessTests: XCTestCase {
 
     func testRouterDispatchDeadlineFiresForStubbornTool() async throws {
         let sink = CapturingAuditSink()
+        let latch = Latch()
+        let safety = releasing(latch)
+        let finished = OSAllocatedUnfairLock(initialState: false)
         let router = AIToolRouter(
-            tools: [StubbornTool(totalSeconds: 3)],
+            tools: [StubbornTool(latch: latch, finished: finished)],
             auditSink: sink,
             dispatchCeilingOverride: 0.2)
         let context = AIToolContext(
@@ -123,12 +138,12 @@ final class ServerLivenessTests: XCTestCase {
             proposals: InMemoryProposalStore(),
             budget: ProposalBudget(limit: 8))
 
-        let started = ContinuousClock.now
         let result = await router.dispatch(
             name: "stubborn", rawArguments: Data("{}".utf8), context: context)
-        let elapsed = ContinuousClock.now - started
 
-        XCTAssertLessThan(elapsed, .seconds(1.5), "dispatch must return at the ceiling")
+        XCTAssertFalse(finished.withLock { $0 }, "dispatch must return at the ceiling, the tool still running")
+        safety.cancel()
+        await latch.release()
         guard case .failed(let reason) = result, case .backendError(let message) = reason else {
             return XCTFail("expected backendError, got \(result)")
         }
@@ -143,94 +158,56 @@ final class ServerLivenessTests: XCTestCase {
 
     // MARK: - Concurrent serve loop
 
-    /// One connection, a 2s slow call followed by a fast call: the fast
+    /// One connection, a slow call followed by a fast call: the fast
     /// response must come back FIRST. Before the concurrent serve loop
     /// the fast call queued behind the slow one.
     func testSlowToolDoesNotBlockFastToolOnSameConnection() async throws {
+        let latch = Latch()
         let router = AIToolRouter(
-            tools: [SlowTool(sleepSeconds: 2), FastTool()],
+            tools: [SlowTool(latch: latch), FastTool()],
             auditSink: CapturingAuditSink())
-        let bridge = MCPBridgeService(
+        let client = MCPTestClient(MCPBridgeService(
             router: router,
             identity: .init(name: "Verbinal", version: "1.0.0"),
             services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)),
-            approval: .allowAll)
+            approval: .allowAll))
+        do {
+            try await client.initialize("2024-11-05")
+            try await client.send(2, "tools/call", ["name": "slow"])
+            try await client.send(3, "tools/call", ["name": "fast"])
 
-        let (clientSide, serverSide) = InMemoryTransport.pair()
-        let serveTask = Task { await bridge.serve(on: serverSide) }
-
-        try await clientSide.send(Self.makeRPC(
-            method: "initialize", id: .int(1),
-            params: InitializeParams(protocolVersion: "2024-11-05",
-                                     clientInfo: ClientInfo(name: "test", version: "1.0"))))
-
-        var iterator = clientSide.incoming.makeAsyncIterator()
-        _ = try await iterator.next() // initialize response
-
-        try await clientSide.send(Self.makeRPC(
-            method: "tools/call", id: .int(2),
-            params: CallToolParams(name: "slow", arguments: nil)))
-        try await clientSide.send(Self.makeRPC(
-            method: "tools/call", id: .int(3),
-            params: CallToolParams(name: "fast", arguments: nil)))
-
-        let firstFrameOpt = try await iterator.next()
-        let firstFrame = try XCTUnwrap(firstFrameOpt)
-        let first = try JSONDecoder().decode(JSONRPCResponse.self, from: firstFrame)
-        XCTAssertEqual(first.id, .int(3),
-                       "the fast call must answer before the 2s slow call")
-
-        let secondFrameOpt = try await iterator.next()
-        let secondFrame = try XCTUnwrap(secondFrameOpt)
-        let second = try JSONDecoder().decode(JSONRPCResponse.self, from: secondFrame)
-        XCTAssertEqual(second.id, .int(2))
-
-        await serverSide.close()
-        await clientSide.close()
-        _ = await serveTask.value
+            let first = try await client.next()
+            XCTAssertEqual(first["id"] as? Int, 3, "the fast call must answer before the slow call")
+            await latch.release()
+            let second = try await client.next()
+            XCTAssertEqual(second["id"] as? Int, 2)
+        } catch {
+            await latch.release()
+            await client.close()
+            throw error
+        }
+        await client.close()
     }
 
     // MARK: - Retry wall-clock budget
 
     func testRetryingHonorsOverallBudget() async {
-        final class Counter: @unchecked Sendable {
-            private let lock = NSLock()
-            private var n = 0
-            func bump() -> Int { lock.lock(); defer { lock.unlock() }; n += 1; return n }
-            var value: Int { lock.lock(); defer { lock.unlock() }; return n }
-        }
-        let attempts = Counter()
+        let attempts = OSAllocatedUnfairLock(initialState: 0)
         let policy = RetryPolicy(
             maxAttempts: 10,
             initialDelay: .milliseconds(50),
             overallBudget: .milliseconds(60))
         do {
             _ = try await retrying(policy) { () async throws -> Int in
-                _ = attempts.bump()
+                attempts.withLock { $0 += 1 }
                 throw URLError(.timedOut) // transient — would retry forever on attempts alone
             }
             XCTFail("expected the transient error to surface")
         } catch {
-            // expected
+            XCTAssertEqual((error as? URLError)?.code, .timedOut, "\(error)")
         }
-        XCTAssertLessThanOrEqual(attempts.value, 2,
-                                 "wall-clock budget must stop retries long before maxAttempts")
-    }
-
-    private static func makeRPC<P: Encodable>(method: String, id: JSONRPCID, params: P) throws -> Data {
-        let paramBytes = try JSONEncoder().encode(params)
-        let idValue: Any
-        switch id {
-        case .int(let i): idValue = i
-        case .string(let s): idValue = s
-        case .null: idValue = NSNull()
-        }
-        let envelope: [String: Any] = [
-            "jsonrpc": "2.0",
-            "id": idValue,
-            "method": method,
-            "params": try JSONSerialization.jsonObject(with: paramBytes),
-        ]
-        return try JSONSerialization.data(withJSONObject: envelope)
+        // One, when the machine is so slow that the first try alone spends the budget.
+        XCTAssertTrue((1...2).contains(attempts.withLock { $0 }),
+                      "wall-clock budget must stop retries long before maxAttempts: \(attempts.withLock { $0 })")
     }
 }

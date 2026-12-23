@@ -12,8 +12,6 @@ import VerbinalKit
 /// 1.6): what they answer, what they change, and why they refuse.
 @MainActor
 final class SpecViewerToolsTests: XCTestCase {
-    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
-                                        budget: ProposalBudget(limit: 9))
     private var folder: URL!
 
     override func setUpWithError() throws {
@@ -22,15 +20,6 @@ final class SpecViewerToolsTests: XCTestCase {
     }
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
-
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
 
     /// A Jy spectrum, 5000–6000 Å, with σ, opened in `state`'s Spec Viewer.
     private func opened() async throws -> AppState {
@@ -57,13 +46,13 @@ final class SpecViewerToolsTests: XCTestCase {
         _ = await state.analysisWorkspace.open(folder.appendingPathComponent("star.csv"))
         let viewer = state.analysisWorkspace
         XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum)
-        let refused = try await call(state, "set_analysis_view", #"{"panel":"analyses","fluxUnit":"furlongs","range":[5100,5200],"tool":"band"}"#)
+        let refused = try await state.callDirectly("set_analysis_view", #"{"panel":"analyses","fluxUnit":"furlongs","range":[5100,5200],"tool":"band"}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertTrue(refused.text.contains("furlongs"), refused.text)
         XCTAssertEqual(state.remoteAnalysis.detailPane, .spectrum, "nothing changed")
         XCTAssertNil(viewer.display.xRange)
         XCTAssertEqual(viewer.plotTool, .move)
-        let applied = try await call(state, "set_analysis_view", #"{"panel":"analyses","fluxUnit":"mJy","range":[5100,5200],"tool":"band"}"#)
+        let applied = try await state.callDirectly("set_analysis_view", #"{"panel":"analyses","fluxUnit":"mJy","range":[5100,5200],"tool":"band"}"#)
         XCTAssertTrue(applied.ok, applied.text)
         XCTAssertEqual(state.remoteAnalysis.detailPane, .analyses)
         XCTAssertEqual(viewer.plotTool, .band)
@@ -76,21 +65,21 @@ final class SpecViewerToolsTests: XCTestCase {
         try Data("wavelength [Angstrom],flux (Jy)\n5000,1\n5001,2\n5002,1\n".utf8).write(to: other)
         _ = await state.specViewer.open(other)
         let selected = state.specViewer.selectedID
-        let refused = try await call(state, "annotate_spectrum", #"{"x":5100,"colour":"red","source":"star.csv"}"#)
+        let refused = try await state.callDirectly("annotate_spectrum", #"{"x":5100,"colour":"red","source":"star.csv"}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertEqual(state.specViewer.selectedID, selected)
     }
 
     func testLineListsAreCheckedWithNothingOpenAndEmptyFactsRefused() async throws {
         let state = AppState()
-        let refused = try await call(state, "set_spec_view", #"{"redshift":999}"#)
+        let refused = try await state.callDirectly("set_spec_view", #"{"redshift":999}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertTrue(refused.text.contains("redshift is from"), refused.text)
-        let set = try await call(state, "set_spec_view", #"{"redshift":0.5}"#)
+        let set = try await state.callDirectly("set_spec_view", #"{"redshift":0.5}"#)
         XCTAssertTrue(set.ok, set.text)
         XCTAssertEqual(state.specViewer.display.redshift, 0.5)
         let withSpectrum = try await opened()
-        let facts = try await call(withSpectrum, "set_spectrum_facts", "{}")
+        let facts = try await withSpectrum.callDirectly("set_spectrum_facts", "{}")
         XCTAssertFalse(facts.ok)
         XCTAssertTrue(facts.text.contains("Give at least one"), facts.text)
     }
@@ -152,7 +141,7 @@ final class SpecViewerToolsTests: XCTestCase {
         try Data("band,wavelength [um],mag\nJ,1.235,10.0\nH,1.662,9.5\n".utf8).write(to: url)
         let state = AppState()
         _ = await state.specViewer.openItem(url, said: SourceFacts(magnitudes: .ab))
-        let refused = try await call(state, "set_spectrum_facts", #"{"magnitudes":"file"}"#)
+        let refused = try await state.callDirectly("set_spectrum_facts", #"{"magnitudes":"file"}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertEqual(state.specViewer.photometry.first?.facts.magnitudes, .ab)
     }
@@ -173,15 +162,15 @@ final class SpecViewerToolsTests: XCTestCase {
 
     func testOpeningSaysWhyItCannot() async throws {
         let state = AppState()
-        let neither = try await call(state, "open_spectrum", "{}")
+        let neither = try await state.callDirectly("open_spectrum", "{}")
         XCTAssertFalse(neither.ok)
         XCTAssertTrue(neither.text.contains("Give `path`, `downloaded_observation_id` or `fromViewer`"), neither.text)
-        let noProbe = try await call(state, "open_spectrum", #"{"fromViewer":"cube"}"#)
+        let noProbe = try await state.callDirectly("open_spectrum", #"{"fromViewer":"cube"}"#)
         XCTAssertFalse(noProbe.ok)
         XCTAssertTrue(noProbe.text.contains("Open a cube first"), "no cube open: that, before any probe: \(noProbe.text)")
         let url = folder.appendingPathComponent("outside.csv")
         try Data("wave,flux\n1,2\n2,3\n".utf8).write(to: url)
-        let outside = try await call(state, "open_spectrum", #"{"path":"\#(url.path)"}"#)
+        let outside = try await state.callDirectly("open_spectrum", #"{"path":"\#(url.path)"}"#)
         XCTAssertFalse(outside.ok)
         XCTAssertTrue(outside.text.contains("outside the app sandbox"), outside.text)
 
@@ -190,7 +179,7 @@ final class SpecViewerToolsTests: XCTestCase {
         let copy = folder.appendingPathComponent("copy.csv")
         try Data("wave,flux\n1,2\n2,3\n".utf8).write(to: copy)
         FileOrigins.shared.noteFromStorage(copy, path: "Verbinal-Analysis/P/products/copy.csv")
-        let stored = try await call(state, "open_spectrum", #"{"path":"\#(copy.path)"}"#)
+        let stored = try await state.callDirectly("open_spectrum", #"{"path":"\#(copy.path)"}"#)
         XCTAssertFalse(stored.ok)
         XCTAssertTrue(stored.text.contains(#"open_vospace_file with path “Verbinal-Analysis/P/products/copy.csv” and viewer "spec""#),
                       stored.text)
@@ -199,7 +188,7 @@ final class SpecViewerToolsTests: XCTestCase {
 
     func testTheViewSaysWhatWasRead() async throws {
         let state = try await opened()
-        let view = try await call(state, "get_spec_view", "{}")
+        let view = try await state.callDirectly("get_spec_view", "{}")
         XCTAssertTrue(view.ok, view.text)
         let sources = try XCTUnwrap(view.body["sources"] as? [[String: Any]])
         XCTAssertEqual(sources.count, 1)
@@ -212,7 +201,7 @@ final class SpecViewerToolsTests: XCTestCase {
 
     func testSteeringTheViewAnswersTheViewItLeft() async throws {
         let state = try await opened()
-        let set = try await call(state, "set_spec_view",
+        let set = try await state.callDirectly("set_spec_view",
                                  #"{"spectralUnit":"nm","range":[520,540],"band":[525,526],"showUncertainty":false}"#)
         XCTAssertTrue(set.ok, set.text)
         let display = try XCTUnwrap(set.body["display"] as? [String: Any])
@@ -222,23 +211,24 @@ final class SpecViewerToolsTests: XCTestCase {
         XCTAssertEqual(display["showUncertainty"] as? Bool, false)
         XCTAssertEqual(state.specViewer.display.spectralUnit, .nanometres)
 
-        let wrong = try await call(state, "set_spec_view", #"{"fluxUnit":"parsecs"}"#)
+        let wrong = try await state.callDirectly("set_spec_view", #"{"fluxUnit":"parsecs"}"#)
         XCTAssertFalse(wrong.ok)
         XCTAssertTrue(wrong.text.contains("Jy"), "names the units it converts to: \(wrong.text)")
-        let noSource = try await call(state, "set_spec_view", #"{"source":"nothing.fits"}"#)
+        let noSource = try await state.callDirectly("set_spec_view", #"{"source":"nothing.fits"}"#)
         XCTAssertFalse(noSource.ok)
+        XCTAssertTrue(noSource.text.contains("nothing.fits"), "names the source not found: \(noSource.text)")
     }
 
     func testTheSpectrumComesBinnedAndClosingCloses() async throws {
         let state = try await opened()
-        let spectrum = try await call(state, "get_spectrum", #"{"maxPoints":100,"units":"file"}"#)
+        let spectrum = try await state.callDirectly("get_spectrum", #"{"maxPoints":100,"units":"file"}"#)
         XCTAssertTrue(spectrum.ok, spectrum.text)
         let segments = try XCTUnwrap(spectrum.body["segments"] as? [[[String: Any]]])
         XCTAssertLessThanOrEqual(segments[0].count, 101)
         XCTAssertEqual(spectrum.body["binned"] as? Bool, true)
         XCTAssertEqual(spectrum.body["points"] as? Int, 1001)
 
-        let closed = try await call(state, "close_spectrum", "{}")
+        let closed = try await state.callDirectly("close_spectrum", "{}")
         XCTAssertTrue(closed.ok, closed.text)
         XCTAssertEqual((closed.body["sources"] as? [Any])?.count, 0)
         XCTAssertTrue(state.specViewer.sources.isEmpty)

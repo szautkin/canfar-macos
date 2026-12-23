@@ -135,6 +135,8 @@ class SessionTests(unittest.TestCase):
         support.write(os.path.join(cgroup, "memory.max"), "max\n")
         unlimited = environment.resources(cgroup)
         self.assertEqual(unlimited["cores"], os.cpu_count())
+        self.assertEqual(unlimited["memoryBytes"], os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"),
+                         "no limit: the machine's")
 
     def test_limits_that_do_not_read_are_the_machines(self):
         cgroup = os.path.join(self.base, "cgroup")
@@ -150,8 +152,12 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(report["data"], "failed", url)
 
     def test_without_a_data_url_cadc_is_not_checked_and_the_certificate_is_looked_for(self):
-        report = environment.cadc(None, certificate=os.path.join(self.base, "cadcproxy.pem"))
+        certificate = os.path.join(self.base, "cadcproxy.pem")
+        report = environment.cadc(None, certificate=certificate)
         self.assertEqual(report, {"proxyCertificate": False, "data": "notChecked"})
+        support.write(certificate, "not read without a data URL")
+        report = environment.cadc(None, certificate=certificate)
+        self.assertEqual(report, {"proxyCertificate": True, "data": "notChecked"})
 
     def test_the_report_has_every_part_the_app_reads(self):
         requirements = os.path.join(self.base, "requirements.json")

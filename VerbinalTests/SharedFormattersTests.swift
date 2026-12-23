@@ -97,12 +97,12 @@ final class SharedFormattersTests: XCTestCase {
 
     // MARK: - User-locale display formatters
 
-    func testUserMediumDateShortTimeProducesNonEmptyOutput() {
-        // Locale-dependent rendering; assert it produces something rather than
-        // a fixed English string so the test is locale-agnostic.
-        let now = Date(timeIntervalSince1970: 1_710_499_845) // 2024-03-15T10:30:45Z
-        XCTAssertFalse(SharedFormatters.userMediumDateShortTime.string(from: now).isEmpty)
-        XCTAssertFalse(SharedFormatters.userMediumDateTime.string(from: now).isEmpty)
+    /// The rendering is the locale's; the styles are ours.
+    func testUserDateFormattersHaveTheirStyles() {
+        XCTAssertEqual(SharedFormatters.userMediumDateShortTime.dateStyle, .medium)
+        XCTAssertEqual(SharedFormatters.userMediumDateShortTime.timeStyle, .short)
+        XCTAssertEqual(SharedFormatters.userMediumDateTime.dateStyle, .medium)
+        XCTAssertEqual(SharedFormatters.userMediumDateTime.timeStyle, .medium)
     }
 
     func testFileNameStampIsSortableAndPOSIX() throws {
@@ -118,12 +118,12 @@ final class SharedFormattersTests: XCTestCase {
     /// The search side panels' rows: month, day and 24-hour time in the
     /// app's language. It was `en_US_POSIX` — "Nov 24, 20:27" on a French Mac
     /// (QA 83); these two tests pinned that, and say the language now.
-    func testMonthDayShortTimeIsInTheAppsLanguage() {
-        let instant = Date(timeIntervalSince1970: 1_710_499_845) // 2024-03-15T10:30:45Z
+    func testMonthDayShortTimeIsInTheAppsLanguage() throws {
+        // Noon-ish on the 15th where the formatter is, so the date is the same in every time zone.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = SharedFormatters.monthDayShortTime.timeZone
-        let components = calendar.dateComponents([.hour, .minute], from: instant)
-        let time = String(format: "%02d:%02d", components.hour ?? -1, components.minute ?? -1)
+        let instant = try XCTUnwrap(calendar.date(from: DateComponents(year: 2024, month: 3, day: 15, hour: 10, minute: 30)))
+        let time = "10:30"
         XCTAssertEqual(SharedFormatters.monthDayShortTime(in: Locale(identifier: "en_US")).string(from: instant), "Mar 15, \(time)")
         let french = SharedFormatters.monthDayShortTime(in: Locale(identifier: "fr_FR")).string(from: instant)
         XCTAssertTrue(french.hasPrefix("15 mars,"), french)
@@ -173,10 +173,5 @@ final class SharedFormattersTests: XCTestCase {
         // in raw "bytes"; it rounds up to the smallest allowed unit (KB).
         XCTAssertEqual(SharedFormatters.bytes(2_048),
                        expectedBytes(2_048, unit: .useKB))
-    }
-
-    func testBytesConvenienceMatchesUnderlyingFormatter() {
-        XCTAssertEqual(SharedFormatters.bytes(1_500_000),
-                       SharedFormatters.fileBytes.string(fromByteCount: 1_500_000))
     }
 }

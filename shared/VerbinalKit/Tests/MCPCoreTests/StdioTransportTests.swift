@@ -8,13 +8,16 @@ import XCTest
 /// drive both sides in-process.
 final class StdioTransportTests: XCTestCase {
 
+    /// A transport on two pipes, closed when the test ends however it ends.
+    private func piped() -> (StdioTransport, input: Pipe, output: Pipe) {
+        let input = Pipe(), output = Pipe()
+        let transport = StdioTransport(stdin: input.fileHandleForReading, stdout: output.fileHandleForWriting)
+        addTeardownBlock { await transport.close() }
+        return (transport, input, output)
+    }
+
     func testRoundTripsSingleMessage() async throws {
-        let inputPipe = Pipe()
-        let outputPipe = Pipe()
-        let transport = StdioTransport(
-            stdin: inputPipe.fileHandleForReading,
-            stdout: outputPipe.fileHandleForWriting
-        )
+        let (transport, inputPipe, outputPipe) = piped()
 
         // Send a payload — the framed bytes should appear on outputPipe.
         let payload = Data("{\"hello\":\"world\"}".utf8)
@@ -36,12 +39,7 @@ final class StdioTransportTests: XCTestCase {
     }
 
     func testStreamFinishesOnEOF() async throws {
-        let inputPipe = Pipe()
-        let outputPipe = Pipe()
-        let transport = StdioTransport(
-            stdin: inputPipe.fileHandleForReading,
-            stdout: outputPipe.fileHandleForWriting
-        )
+        let (transport, inputPipe, _) = piped()
 
         // Close the writing end → the reading end will see EOF on next read.
         try inputPipe.fileHandleForWriting.close()
@@ -54,12 +52,7 @@ final class StdioTransportTests: XCTestCase {
     }
 
     func testSendAfterCloseThrows() async throws {
-        let inputPipe = Pipe()
-        let outputPipe = Pipe()
-        let transport = StdioTransport(
-            stdin: inputPipe.fileHandleForReading,
-            stdout: outputPipe.fileHandleForWriting
-        )
+        let (transport, _, _) = piped()
         await transport.close()
         do {
             try await transport.send(Data("{}".utf8))
@@ -69,6 +62,36 @@ final class StdioTransportTests: XCTestCase {
         } catch {
             XCTFail("unexpected error type: \(error)")
         }
+    }
+
+    func testAFrameInPiecesAndTwoInOneWriteAreEachReadWhole() async throws {
+        let (transport, inputPipe, _) = piped()
+        let writer = inputPipe.fileHandleForWriting
+        var iterator = transport.incoming.makeAsyncIterator()
+        try writer.write(contentsOf: Data("{\"a\":".utf8))
+        try writer.write(contentsOf: Data("1}\n{\"b\":2}\n".utf8))
+        let first = try await iterator.next()
+        let second = try await iterator.next()
+        XCTAssertEqual(first, Data("{\"a\":1}".utf8))
+        XCTAssertEqual(second, Data("{\"b\":2}".utf8))
+    }
+
+    func testAFrameOverTheLimitEndsTheStreamWithAFramingError() async throws {
+        let (transport, inputPipe, _) = piped()
+        let writer = inputPipe.fileHandleForWriting
+        _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+        var oversized = Data(repeating: 0x20, count: FrameCodec.maxFrameBytes + 1)
+        oversized.append(0x0A)
+        let writing = Task.detached { [oversized] in try? writer.write(contentsOf: oversized) }
+        do {
+            for try await _ in transport.incoming { XCTFail("unexpected frame") }
+            XCTFail("the stream ends with an error")
+        } catch {
+            guard case .framing? = error as? MCPTransportError else { XCTFail("got \(error)"); return }
+        }
+        // Lets go of a writer still blocked on a reader that has stopped.
+        try inputPipe.fileHandleForReading.close()
+        _ = await writing.value
     }
 
     /// The transport keeps the handle it reads, though its maker lets it go:

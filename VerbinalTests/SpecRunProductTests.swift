@@ -15,7 +15,6 @@ import VerbinalKit
 /// only when asked, as any file; for assistants by its run and product.
 @MainActor
 final class SpecRunProductTests: XCTestCase {
-    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
     private var folder: URL!
     private var made: [String] = []
 
@@ -24,7 +23,16 @@ final class SpecRunProductTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
+    /// The copies of storage's files a test had made, each in a folder of its own.
+    private var copies: [URL] = []
+
+    private func discard(_ copy: URL) {
+        let folder = copy.deletingLastPathComponent()
+        if folder.lastPathComponent.hasPrefix(StorageCopies.prefix) { copies.append(folder) }
+    }
+
     override func tearDownWithError() throws {
+        for copy in copies { try? FileManager.default.removeItem(at: copy) }
         try? FileManager.default.removeItem(at: folder)
         for name in made { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
     }
@@ -79,12 +87,8 @@ final class SpecRunProductTests: XCTestCase {
     }
 
     private func opened(_ workspace: SpecViewerModel, named name: String) async throws -> SpecSource {
-        for _ in 0..<200 {
-            if let source = workspace.sources.first(where: { $0.url.lastPathComponent == name }) { return source }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("\(name) never opened")
-        throw CancellationError()
+        try await eventually("\(name) opens") { workspace.sources.contains { $0.url.lastPathComponent == name } }
+        return try XCTUnwrap(workspace.sources.first { $0.url.lastPathComponent == name })
     }
 
     /// Changed by plan 69 D5. Before, Open in Spec Viewer asked first, as any
@@ -108,7 +112,7 @@ final class SpecRunProductTests: XCTestCase {
         XCTAssertTrue(state.projectSession.projectSnapshot(of: try XCTUnwrap(state.projectSession.projects.open?.project)).sources
             .contains { $0.identity == source.identity }, "in the project now")
 
-        let view = try await call(state, "get_analysis_view", "{}")
+        let view = try await state.callDirectly("get_analysis_view", "{}")
         let sources = try XCTUnwrap(view.body["sources"] as? [[String: Any]])
         XCTAssertEqual(sources.first { $0["identity"] as? String == source.identity }?["madeBy"] as? String,
                        "Stack epochs, run 20261114-150000-0001, from 1525350i.fits, 1573200i.fits")
@@ -123,6 +127,7 @@ final class SpecRunProductTests: XCTestCase {
         let (run, path) = try await project(state, in: .storage)
         try await state.openProduct(path, of: run)
         let source = try await opened(state.analysisWorkspace, named: (path as NSString).lastPathComponent)
+        discard(source.url)
         let entry = try XCTUnwrap(state.projectSession.projects.open?.entry)
         XCTAssertEqual(source.identity, "vos:\(StorageProjectPlace.folder)/\(entry.name)/\(path)")
         XCTAssertEqual(source.choices.count, 3)
@@ -138,15 +143,16 @@ final class SpecRunProductTests: XCTestCase {
         await state.projectSession.projects.refresh()
         let (run, path) = try await project(state, in: .storage)
         let workspace = state.analysisWorkspace
-        let added = try await call(state, "add_to_project", #"{"run":"\#(run.id)"}"#)
+        let added = try await state.callDirectly("add_to_project", #"{"run":"\#(run.id)"}"#)
         XCTAssertTrue(added.ok, added.text)
         let source = try await opened(workspace, named: (path as NSString).lastPathComponent)
+        discard(source.url)
         let stored = "\(StorageProjectPlace.folder)/\(try XCTUnwrap(state.projectSession.projects.open?.entry).name)/\(path)"
         let first = await remote.reads.filter { $0 == stored }.count
         XCTAssertEqual(first, 1)
 
         workspace.selectedID = workspace.sources.first { $0.id != source.id }?.id
-        let again = try await call(state, "add_to_project", #"{"run":"\#(run.id)"}"#)
+        let again = try await state.callDirectly("add_to_project", #"{"run":"\#(run.id)"}"#)
         XCTAssertTrue(again.ok, again.text)
         try await state.openProduct(path, of: run)
         XCTAssertEqual(workspace.sources.filter { $0.identity == source.identity }.count, 1, "one member, not two")
@@ -156,6 +162,7 @@ final class SpecRunProductTests: XCTestCase {
 
         let copied = await state.storageCopy(stored)
         let copy = try XCTUnwrap(copied)
+        discard(copy)
         XCTAssertNotEqual(copy.standardizedFileURL, source.url.standardizedFileURL, "a new copy here")
         XCTAssertTrue(workspace.isOpen(copy), "the same file in storage")
         let reopened = await workspace.openItem(copy)
@@ -176,43 +183,35 @@ final class SpecRunProductTests: XCTestCase {
     func testAnAssistantAddsARunsSpectrumByItsRunAndProduct() async throws {
         let state = AppState()
         _ = try await project(state)
-        let looked = try await call(state, "open_spectrum", #"{"run":"20261114-150000-0001"}"#)
+        let looked = try await state.callDirectly("open_spectrum", #"{"run":"20261114-150000-0001"}"#)
         XCTAssertFalse(looked.ok, "Spec Viewer opens files, not runs: \(looked.text)")
 
-        let added = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001","product":"table"}"#)
+        let added = try await state.callDirectly("add_to_project", #"{"run":"20261114-150000-0001","product":"table"}"#)
         XCTAssertTrue(added.ok, added.text)
         let source = try await self.opened(state.analysisWorkspace, named: "20261114-150000-0001_table.ecsv")
         XCTAssertEqual(source.choices.map(\.name), ["Stack", "Epoch 1", "Epoch 2"], "added to the project")
         XCTAssertEqual(state.projectSession.assistantNote?.what, .added(source.id), "the bar says who added it")
         XCTAssertTrue(state.specViewer.sources.isEmpty, "Spec Viewer is in no project")
 
-        let again = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001"}"#)
+        let again = try await state.callDirectly("add_to_project", #"{"run":"20261114-150000-0001"}"#)
         XCTAssertTrue(again.ok, "its one spectrum product, named or not: \(again.text)")
         XCTAssertEqual(state.analysisWorkspace.sources.filter { $0.url.lastPathComponent == "20261114-150000-0001_table.ecsv" }.count, 1,
                        "there already: selected, not added again")
         XCTAssertEqual(state.analysisWorkspace.selectedID, source.id)
 
-        let values = try await call(state, "add_to_project", #"{"run":"20261114-150000-0002","product":"profile"}"#)
+        let values = try await state.callDirectly("add_to_project", #"{"run":"20261114-150000-0002","product":"profile"}"#)
         XCTAssertFalse(values.ok)
         XCTAssertTrue(values.text.contains("no spectrum"), values.text)
-        let unknown = try await call(state, "add_to_project", #"{"run":"20990101-000000-0000"}"#)
+        let unknown = try await state.callDirectly("add_to_project", #"{"run":"20990101-000000-0000"}"#)
         XCTAssertFalse(unknown.ok)
         XCTAssertTrue(unknown.text.contains("list_analysis_runs"), unknown.text)
-        let both = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001","path":"/tmp/a.csv"}"#)
+        let both = try await state.callDirectly("add_to_project", #"{"run":"20261114-150000-0001","path":"/tmp/a.csv"}"#)
         XCTAssertFalse(both.ok)
         XCTAssertTrue(both.text.contains("one of"), both.text)
         state.projectSession.closeProject()
-        let closed = try await call(state, "add_to_project", #"{"run":"20261114-150000-0001"}"#)
+        let closed = try await state.callDirectly("add_to_project", #"{"run":"20261114-150000-0001"}"#)
         XCTAssertFalse(closed.ok)
         XCTAssertTrue(closed.text.contains("No project is open"), closed.text)
     }
 
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
 }

@@ -17,6 +17,8 @@ import Foundation
 ///   3. Padding to a byte at the very end.
 func riceEncodeTile(_ pixels: [Int16], blockSize: Int, fs: Int) -> Data {
     precondition(fs >= 0 && fs <= 14, "fs must be 0-14 for BYTEPIX=2")
+    precondition(blockSize > 0, "blocks of no size")
+    precondition(!pixels.isEmpty, "no pixels: a tile starts with its first one")
 
     func fold(_ delta: Int32) -> Int32 {
         if delta >= 0 { return delta * 2 }
@@ -48,14 +50,15 @@ func riceEncodeTile(_ pixels: [Int16], blockSize: Int, fs: Int) -> Data {
 
         // Rice codes for each pixel in the block (no padding between blocks)
         for pi in 0..<blockCount {
-            let delta = Int32(pixels[i + pi]) - prev
+            // The difference wraps at 16 bits, as cfitsio's does.
+            let delta = Int32(Int16(truncatingIfNeeded: Int32(pixels[i + pi]) - prev))
             let folded = fold(delta)
             let q = Int(folded) >> fs
             let r = Int(folded) & ((1 << fs) - 1)
 
             if fs == 14 {
                 // High-entropy: the folded difference itself, 16 bits.
-                writeBits(Int(folded) & 0xFFFF, count: 16)
+                writeBits(Int(folded), count: 16)
             } else {
                 // Unary code: q zeros then a 1, then fs remainder bits, MSB first
                 for _ in 0..<q { bits.append(0) }

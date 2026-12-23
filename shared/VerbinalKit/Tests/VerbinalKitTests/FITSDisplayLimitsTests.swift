@@ -59,14 +59,14 @@ final class FITSDisplayLimitsTests: XCTestCase {
 
     // MARK: - The memory
 
-    func testTheFloorIsAlwaysAllowedAndAboveItTheMemoryFreeDecides() {
+    func testTheFloorIsAlwaysAllowedAndAboveItTheMemoryFreeDecides() throws {
         XCTAssertNil(FITSMemoryBudget.refusal(width: 8000, height: 8000, availableBytes: 0), "256 MB is under the floor")
         XCTAssertEqual(FITSMemoryBudget.maxImageBytes(availableBytes: 0), FITSMemoryBudget.floor)
         let twenty = Int64(20) * 1024 * 1024 * 1024
         XCTAssertNil(FITSMemoryBudget.refusal(width: 20315, height: 20475, availableBytes: twenty), "1.6 GB with 20 GB free")
-        let refusal = try? XCTUnwrap(FITSMemoryBudget.refusal(width: 20315, height: 20475, availableBytes: 1024 * 1024 * 1024))
-        XCTAssertTrue(refusal?.filter(\.isNumber).hasPrefix("2031520475") == true, "its size, in the reader's own digits: \(refusal ?? "")")
-        XCTAssertTrue(refusal?.contains("cutout") == true)
+        let refusal = try XCTUnwrap(FITSMemoryBudget.refusal(width: 20315, height: 20475, availableBytes: 1024 * 1024 * 1024))
+        XCTAssertTrue(refusal.filter(\.isNumber).hasPrefix("2031520475"), "its size, in the reader's own digits: \(refusal)")
+        XCTAssertTrue(refusal.contains("cutout"), refusal)
         XCTAssertNotNil(FITSMemoryBudget.refusal(width: .max, height: 3, availableBytes: twenty), "dimensions that overflow")
         XCTAssertGreaterThan(FITSMemoryBudget.availableBytes(), 0)
     }

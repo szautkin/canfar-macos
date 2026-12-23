@@ -1,0 +1,304 @@
+{
+ "batch": "P8-B19",
+ "findings": [
+  {
+   "id": "NR-P8-005",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/BackgroundApplyTests.swift",
+   "title": "Helper throws XCTSkip instead of failing when dispatch does not return .data",
+   "status": "fixed",
+   "note": "An unexpected result now fails (XCTFail and throw) instead of skipping.",
+   "tests": [
+    "BackgroundApplyTests"
+   ]
+  },
+  {
+   "id": "NR-P8-011",
+   "severity": "S1",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnswerWaitTests.swift",
+   "title": "SlowTool swallows CancellationError with try?, defeating the 'work was not cut off' test",
+   "status": "fixed",
+   "note": "The slow tool records cancellation after its latch and the test asserts not cancelled: a router that cancels the carried work now fails.",
+   "tests": [
+    "AnswerWaitTests.testTheAnswerComesInTimeAndTheWorkGoesOn"
+   ]
+  },
+  {
+   "id": "NR-P8-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AgentsTests.swift",
+   "title": "Four proposal journal tests leak UUID directories into Application Support on every run",
+   "status": "fixed",
+   "note": "Nothing went to the real Application Support (AppSupport.isTestHost is true in package tests), only to the run's temp folder; the four journal tests now remove their folder at teardown.",
+   "tests": [
+    "InMemoryProposalStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-119",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnswerWaitTests.swift",
+   "title": "Flaky wall-clock Task.sleep assertions and missing invocation-count check in AnswerWaitTests",
+   "status": "fixed",
+   "note": "Sleeps and wall-clock upper bounds replaced by a latch and waits for conditions; invocations counted, so a second run of the same read fails. One 50 ms pause remains, only to let the repeat find the first under way (it passes either way).",
+   "tests": [
+    "AnswerWaitTests"
+   ]
+  },
+  {
+   "id": "NR-P8-120",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/BackgroundApplyTests.swift",
+   "title": "Wall-clock Task.sleep races in BackgroundApplyTests",
+   "status": "fixed",
+   "note": "Applies wait on a Latch released by the test; quick apply gets a 30 s inline wait; no wall-clock sleeps in the named tests.",
+   "tests": [
+    "BackgroundApplyTests"
+   ]
+  },
+  {
+   "id": "NR-P8-212",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisCautionTests.swift",
+   "title": "testEveryRefusalHasItsWordingAndItsFrenchListed only checks 2 of 5 refusal codes",
+   "status": "fixed",
+   "note": "The test now holds the whole refusal table (7 codes, not 5 as reported) and each template to the listed texts: a new or dropped refusal fails it.",
+   "tests": [
+    "AnalysisCautionTests.testEveryRefusalHasItsWordingAndItsFrenchListed"
+   ]
+  },
+  {
+   "id": "NR-P8-213",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/DecisionLogTests.swift",
+   "title": "Swallowed errors, missing XCTFail, and wall-clock deadline assertion in DecisionLogTests",
+   "status": "fixed",
+   "note": "Rethrown errors and attempt counts asserted; the deadline tests fail on no or another error; 'had waited 0 s' is now any number of seconds.",
+   "tests": [
+    "DecisionLogTests"
+   ]
+  },
+  {
+   "id": "NR-P8-233",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisCatalogTests.swift",
+   "title": "Unit test mutates tracked repo manual files when VERBINAL_WRITE_MANUAL=1 is set",
+   "status": "by-design",
+   "note": "The write is an opt-in generator behind VERBINAL_WRITE_MANUAL=1, documented on the test (plan 59); without it the test is read-only and fails on any difference. A separate script or plugin target would be a new tool.",
+   "tests": [
+    "AnalysisCatalogTests"
+   ]
+  },
+  {
+   "id": "NR-P8-296",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AgentsTests.swift",
+   "title": "Unsynchronized mutable @unchecked Sendable test doubles across AgentsTests, AnswerWaitTests, and CauseTests",
+   "status": "fixed",
+   "note": "New Helpers/Locked.swift; used for both clocks and the cause box.",
+   "tests": [
+    "InMemoryProposalStoreTests",
+    "AnswerWaitTests",
+    "CauseTests"
+   ]
+  },
+  {
+   "id": "NR-P8-297",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AgentsTests.swift",
+   "title": "MCPBridgeServiceTests leaks serveTask on early throws and duplicates bridge harness 6 times",
+   "status": "fixed",
+   "note": "All six bridge tests run inside serving(_:), which closes and awaits the service also when the body throws.",
+   "tests": [
+    "MCPBridgeServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-328",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisCautionTests.swift",
+   "title": "Five duplicated Spectrum1D fixture helpers (three with force-unwraps) in AnalysisCautionTests",
+   "status": "fixed",
+   "note": "One throwing fixture builder with XCTUnwrap; the five helpers use it.",
+   "tests": [
+    "AnalysisCautionTests"
+   ]
+  },
+  {
+   "id": "NR-P8-329",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisPythonTests.swift",
+   "title": "AnalysisRun setup boilerplate duplicated 6 times inline in AnalysisPythonTests",
+   "status": "fixed",
+   "note": "run(...) takes analysis, id, inputs, band and parameters and replaces the inline constructions.",
+   "tests": [
+    "AnalysisPythonTests"
+   ]
+  },
+  {
+   "id": "NR-P8-357",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/CutoutTests.swift",
+   "title": "testADescriptorPassedOverSaysWhy does not assert that rejected HTTP/invalid descriptors are excluded",
+   "status": "fixed",
+   "note": "Every passed-over answer must give no descriptors; the refused request's error is asserted.",
+   "tests": [
+    "CutoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-489",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisCatalogTests.swift",
+   "title": "Force unwraps, try?-masked recipe read errors, and incomplete schema assertions in AnalysisCatalogTests",
+   "status": "fixed",
+   "note": "XCTUnwrap instead of force unwraps, recipe read errors propagate, maximum and type asserted for every parameter kind.",
+   "tests": [
+    "AnalysisCatalogTests"
+   ]
+  },
+  {
+   "id": "NR-P8-490",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/CallTimingTests.swift",
+   "title": "CallTimingTests omits all failure-path branches, duration formatting, and isWorthNoting",
+   "status": "fixed",
+   "note": "Added failed, several-failure, still-waiting, inside-Verbinal and no-request verdicts, duration boundaries and isWorthNoting.",
+   "tests": [
+    "CallTimingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-491",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ChangeLogTests.swift",
+   "title": "try? swallows errors and omits outcome/error-type assertions in ChangeLogTests",
+   "status": "fixed",
+   "note": "The three tests require the rethrown error and the outcome; tuple asserts became field asserts that print a diff.",
+   "tests": [
+    "ChangeLogTests"
+   ]
+  },
+  {
+   "id": "NR-P8-492",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/CubeAccuracyTests.swift",
+   "title": "try? XCTUnwrap anti-pattern in CubeAccuracyTests.testTANReferencePixelIsExact",
+   "status": "fixed",
+   "note": "throws and XCTUnwrap.",
+   "tests": [
+    "CubeAccuracyTests"
+   ]
+  },
+  {
+   "id": "NR-P8-493",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/CubeModelTests.swift",
+   "title": "Unchecked catch-all in testRejectsTwoDimensionalImage passes on any error",
+   "status": "fixed",
+   "note": "The 2D refusal's words are asserted; the memory source guards an offset past the end.",
+   "tests": [
+    "CubeModelTests"
+   ]
+  },
+  {
+   "id": "NR-P8-519",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisPythonTests.swift",
+   "title": "Misplaced SpectrumHeader test and missing Python literal escaping edge cases in AnalysisPythonTests",
+   "status": "partial",
+   "note": "Added nan, inf and -inf literals (backslash and newline were already covered in testNothingInARunsRecordRunsAsCode). The observation test stays: it is what an analysis is told, and moving it changes no coverage.",
+   "tests": [
+    "AnalysisPythonTests.testValuesArePythonLiterals"
+   ]
+  },
+  {
+   "id": "NR-P8-544",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnswerWaitTests.swift",
+   "title": "Duplicated AIToolContext construction ignoring local context() helper in AnswerWaitTests",
+   "status": "fixed",
+   "note": "context() used everywhere.",
+   "tests": [
+    "AnswerWaitTests"
+   ]
+  },
+  {
+   "id": "NR-P8-561",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/CubeAccuracyTests.swift",
+   "title": "Redundant weaker colormap check in CubeAccuracyTests duplicates ColormapTests",
+   "status": "by-design",
+   "note": "Real but harmless overlap; kept, since tests are not deleted to be tidy (it also holds the grayscale ends ColormapTests does not)."
+  },
+  {
+   "id": "NR-P8-593",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AgentsTests.swift",
+   "title": "Unused audit sink variable, unchecked array subscripts, and optional-guarded assertions in AgentsTests",
+   "status": "fixed",
+   "note": "Unused `started` removed; the two proposal ids are unwrapped so their state checks cannot be skipped; counts checked before subscripts.",
+   "tests": [
+    "AIToolRouterTests"
+   ]
+  },
+  {
+   "id": "NR-P8-594",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisResultTableTests.swift",
+   "title": "Partial row/column assertions in AnalysisResultTableTests",
+   "status": "fixed",
+   "note": "TSV line count asserted; every CSV row has the header's column count.",
+   "tests": [
+    "AnalysisResultTableTests"
+   ]
+  },
+  {
+   "id": "NR-P8-595",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AnalysisRunnerTests.swift",
+   "title": "Force try! in AnalysisRunnerTests.testTheContractNamesEachBreak",
+   "status": "fixed",
+   "note": "try in a throwing test instead of try!.",
+   "tests": [
+    "AnalysisRunnerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-596",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/CatalogueMirrorTests.swift",
+   "title": "Positional indexing into CatalogueMirror.defaults couples unrelated tests to mirror order",
+   "status": "fixed",
+   "note": "Mirrors looked up by id.",
+   "tests": [
+    "CatalogueMirrorTests"
+   ]
+  }
+ ]
+}

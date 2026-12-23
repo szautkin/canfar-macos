@@ -340,7 +340,7 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(AnalysisEnvelope.self, from: JSONEncoder().encode(envelope)), envelope)
     }
 
-    func testTheContractNamesEachBreak() {
+    func testTheContractNamesEachBreak() throws {
         var envelope = AnalysisEnvelope(analysis: "spec_other", version: "0.9.0", status: .failed)
         envelope.values["chi2r"] = .init(value: .nan)
         envelope.values["fwhm_1"] = .init(value: 2, sigma: -1, unit: "Angstrom")
@@ -353,7 +353,7 @@ final class AnalysisRunnerTests: XCTestCase {
             "fwhm_1's σ is not a finite number ≥ 0",
             "series model has 2 x and 1 y",
         ])
-        var unitless = FixtureEngine.holding(try! AnalysisRunner.call(for: request(), of: fit, runID: "r"))
+        var unitless = FixtureEngine.holding(try AnalysisRunner.call(for: request(), of: fit, runID: "r"))
         unitless.values["flux_1"]?.unit = nil
         XCTAssertEqual(unitless.problems(for: fit), ["flux_1 has no unit"])
         for path in ["products/a.ecsv", "products/run/a.ecsv"] { XCTAssertTrue(AnalysisEnvelope.isProductPath(path), path) }

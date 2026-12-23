@@ -12,16 +12,8 @@ import XCTest
 /// range comes from where the spectrum has signal.
 final class PlotSignalRangeTests: XCTestCase {
     /// Thirty orders near 1 with lines down to 0.3, and two at the blue end of noise.
-    private struct Seeded: RandomNumberGenerator {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return state
-        }
-    }
-
     private func betelgeuseLike() -> [[Double]] {
-        var generator = Seeded(state: 59)
+        var generator = SeededGenerator(seed: 59)
         var orders: [[Double]] = []
         for order in 0..<32 {
             orders.append((0..<3000).map { i in
@@ -74,7 +66,7 @@ final class PlotSignalRangeTests: XCTestCase {
     /// ones faint, with S/N 300 and 30: none is noise, and the faint end
     /// stays in sight — a share of the typical S/N would have dropped it.
     func testABrightBlueEndDoesNotHideAFaintRedOne() throws {
-        var generator = Seeded(state: 7)
+        var generator = SeededGenerator(seed: 7)
         let orders = (0..<10).map { order -> (flux: [Double], sigma: [Double]) in
             let level = order < 5 ? 10.0 : 1.0, sigma = order < 5 ? 10.0 / 300 : 1.0 / 30
             return ((0..<500).map { _ in level + Double.random(in: -1.7...1.7, using: &generator) * sigma },
@@ -116,7 +108,7 @@ final class PlotSignalRangeTests: XCTestCase {
     }
 
     func testOrdinaryDataGivesTheSamePointsAsBefore() {
-        var generator = Seeded(state: 11)
+        var generator = SeededGenerator(seed: 11)
         for _ in 0..<20 {
             let flux = (0..<2000).map { i in
                 i % 137 == 0 ? Double.nan : i % 211 == 0 ? 40 : Double.random(in: -1...1, using: &generator)
@@ -144,7 +136,7 @@ final class PlotSignalRangeTests: XCTestCase {
     }
 
     func testADeadOrderWithASpikeIsLeftOut() throws {
-        var generator = Seeded(state: 3)
+        var generator = SeededGenerator(seed: 3)
         let order = (0..<500).map { _ in 1 + Double.random(in: -0.01...0.01, using: &generator) }
         var dead = [Double](repeating: .nan, count: 500)
         dead[10] = 900

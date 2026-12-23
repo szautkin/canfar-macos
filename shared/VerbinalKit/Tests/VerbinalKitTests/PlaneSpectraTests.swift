@@ -9,16 +9,6 @@ import XCTest
 
 private func c(_ key: String, _ value: String) -> String { FITSBytes.card(key, value) }
 
-/// A file read where it is, a range at a time, as `RemoteCubeDataSource` reads.
-private struct Ranged: CubeDataSource {
-    let name: String
-    let bytes: Data
-    var size: Int { bytes.count }
-    func read(offset: Int, length: Int) async throws -> Data {
-        bytes.subdata(in: offset..<min(offset + length, bytes.count))
-    }
-}
-
 /// Which of an observation's files hold a spectrum, from their headers
 /// read where they are (plan 55 tier 1.5) — TOI-1235's planes, as CADC
 /// lists them (2026-11-08): the `_x1d` among an `_flt` and an `_x2d` of
@@ -73,14 +63,14 @@ final class PlaneSpectraTests: XCTestCase {
                                      "ofhjnq010_x2d.fits": picture, "ofhjnq010_x1d.fits.gz": try Data(contentsOf: gzip)]
         let found = await PlaneSpectra.find(in: PlaneSpectra.planes(of: toi1235, productID: "ofhjnq010")) { artifact in
             let name = PlaneSpectra.File.name(of: artifact.uri)
-            return bytes[name].map { Ranged(name: name, bytes: $0) }
+            return bytes[name].map { LocalFileCubeSource(name: name, data: $0) }
         }
         XCTAssertEqual(found.map(\.name), ["ofhjnq010_flt.fits", "ofhjnq010_x1d.fits", "ofhjnq010_x2d.fits", "ofhjnq010_x1d.fits.gz",
                                            "ofhjnq010_raw.fits"])
         XCTAssertEqual(found.map(\.content), [.image, .spectrum, .image, .spectrum, .nothing],
                        "the raw one could not be read: nothing, not a guess")
         XCTAssertEqual(found.filter(\.isSpectrum).map(\.plane), ["ofhjnq010-CALIBRATED", "ofhjnq010-CALIBRATED"])
-        let garbage = await FITSContent.of(source: Ranged(name: "x", bytes: Data("not a FITS file".utf8)))
+        let garbage = await FITSContent.of(source: LocalFileCubeSource(name: "x", data: Data("not a FITS file".utf8)))
         XCTAssertEqual(garbage, .nothing)
     }
 }

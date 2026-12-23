@@ -4,111 +4,24 @@ import XCTest
 
 /// The bridge's side of the Events extension beside the oracle (plan 96 tier 3, EventsBridgeOracleTests):
 /// what it answers while Verbinal is closed, and a stream Verbinal refuses when asked again.
-final class BridgeStreamsTests: XCTestCase {
+final class BridgeStreamsTests: BridgeTestCase {
 
     // MARK: - Harness
 
-    /// Every frame one end receives, taken in order.
-    private final class Inbox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var frames: [[String: Any]] = []
-
-        init(_ transport: InMemoryTransport) {
-            _ = Task {
-                for try await frame in transport.incoming {
-                    if let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] {
-                        self.lock.withLock { self.frames.append(object) }
-                    }
-                }
-            }
-        }
-
-        /// The first frame not yet taken that matches, waiting up to 2 s.
-        func take(_ matches: @escaping ([String: Any]) -> Bool, file: StaticString = #filePath, line: UInt = #line)
-            async throws -> [String: Any] {
-            for _ in 0..<200 {
-                let hit: [String: Any]? = lock.withLock {
-                    guard let i = frames.firstIndex(where: matches) else { return nil }
-                    return frames.remove(at: i)
-                }
-                if let hit { return hit }
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            XCTFail("no matching frame arrived", file: file, line: line)
-            throw CancellationError()
-        }
-
-        /// Takes every frame that matches now: how many there were.
-        func takeAll(_ matches: @escaping ([String: Any]) -> Bool) -> Int {
-            lock.withLock {
-                let count = frames.filter(matches).count
-                frames.removeAll(where: matches)
-                return count
-            }
-        }
-
-        /// Whether a frame that matches has arrived after waiting `milliseconds`: for what must not come.
-        func arrived(_ matches: @escaping ([String: Any]) -> Bool, waiting milliseconds: Int) async throws -> Bool {
-            try await Task.sleep(for: .milliseconds(milliseconds))
-            return lock.withLock { frames.contains(where: matches) }
-        }
-    }
-
-    /// Verbinal, as the bridge reaches it: each link's end, to answer by hand.
-    private final class FakeApp: @unchecked Sendable {
-        private let lock = NSLock()
-        private var running = false
-        private var links: [(end: InMemoryTransport, inbox: Inbox)] = []
-
-        func setRunning(_ value: Bool) { lock.withLock { running = value } }
-        var latest: (end: InMemoryTransport, inbox: Inbox)? { lock.withLock { links.last } }
-
-        func connect() -> (any MCPTransport)? {
-            lock.withLock {
-                guard running else { return nil }
-                let (bridgeEnd, appEnd) = InMemoryTransport.pair()
-                links.append((appEnd, Inbox(appEnd)))
-                return bridgeEnd
-            }
-        }
-
-        /// Waits for the bridge to reach it again.
-        func link(after count: Int) async throws -> (end: InMemoryTransport, inbox: Inbox) {
-            for _ in 0..<200 {
-                if let link = lock.withLock({ links.count > count ? links.last : nil }) { return link }
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            throw CancellationError()
-        }
-
-        var linkCount: Int { lock.withLock { links.count } }
-    }
-
-    private var cacheURL: URL!
-
-    override func setUp() {
-        cacheURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("mcp-tools-\(UUID().uuidString).json")
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: cacheURL)
-        try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()
-            .appendingPathComponent(cacheURL.deletingPathExtension().lastPathComponent + "-events.json"))
-    }
-
-    private func start(_ app: FakeApp, heartbeats: ClosedRange<Int> = EventsWire.heartbeats)
-        -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: Inbox, task: Task<Void, Never>) {
+    private func start(_ app: BridgeFakeApp, heartbeats: ClosedRange<Int> = EventsWire.heartbeats)
+        -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: BridgeInbox, task: Task<Void, Never>) {
         let cache = ToolManifestCache(url: cacheURL)
         cache.save([])
         let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
         let bridge = ResilientBridge(
-            client: bridgeEnd, connect: { app.connect() }, manifest: cache,
+            client: bridgeEnd, connect: { await app.connect() }, manifest: cache,
             configuration: ResilientBridge.Configuration(
                 serverName: "Verbinal", serverVersion: "1.4.4", notRunningMessage: "Verbinal is not running.",
                 reconnectInterval: .milliseconds(20), patientReconnectInterval: .milliseconds(20),
                 firstConnectGrace: .milliseconds(50), eventHeartbeats: heartbeats))
         let task = Task { await bridge.run() }
-        return (bridge, clientEnd, Inbox(clientEnd), task)
+        hangUpAtEnd(clientEnd, task)
+        return (bridge, clientEnd, BridgeInbox(clientEnd), task)
     }
 
     private let meta: [String: Any] = ["io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -135,17 +48,19 @@ final class BridgeStreamsTests: XCTestCase {
         try await transport.send(JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "method": method, "params": params]))
     }
 
-    private func id(_ value: String) -> ([String: Any]) -> Bool { { ($0["id"] as? String) == value } }
-    private func named(_ method: String) -> ([String: Any]) -> Bool { { ($0["method"] as? String) == method } }
+    /// The link just closed is seen to be closed: a ping the bridge answers itself.
+    private func untilClosed(_ client: InMemoryTransport, _ inbox: BridgeInbox) async throws {
+        try await request(client, "ping-closed", "ping")
+        _ = try await inbox.take(id("ping-closed"))
+    }
 
     // MARK: - Tests
 
     /// While Verbinal is closed the bridge offers the extension, and lists the events Verbinal listed last.
     func testWhileClosedTheEventsAreTheOnesVerbinalListedLast() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let (_, client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let (_, client, inbox, _) = start(app)
         try await request(client, "list-1", "events/list")
         let link = try await app.link(after: 0)
         let asked = try await link.inbox.take(id("list-1"))
@@ -157,7 +72,7 @@ final class BridgeStreamsTests: XCTestCase {
 
         app.setRunning(false)
         await link.end.close()
-        try await Task.sleep(for: .milliseconds(50))
+        try await untilClosed(client, inbox)
         try await request(client, "list-2", "events/list")
         let listed = try await inbox.take(id("list-2"))["result"] as? [String: Any]
         XCTAssertEqual(listed?["resultType"] as? String, "complete")
@@ -179,8 +94,7 @@ final class BridgeStreamsTests: XCTestCase {
 
     /// Never listed, nothing to list while closed: the bridge says Verbinal is not running.
     func testWhileClosedWithNoListSeenTheListSaysVerbinalIsNotRunning() async throws {
-        let (_, client, inbox, task) = start(FakeApp())
-        defer { task.cancel() }
+        let (_, client, inbox, _) = start(BridgeFakeApp())
         try await request(client, "list", "events/list")
         let refused = try await inbox.take(id("list"))["error"] as? [String: Any]
         XCTAssertEqual(refused?["code"] as? Int, JSONRPCErrorCode.serviceUnavailable)
@@ -188,25 +102,24 @@ final class BridgeStreamsTests: XCTestCase {
 
     /// Asked again when Verbinal is back, a stream it refuses — its event gone — ends as streams end, saying why.
     func testAStreamRefusedWhenAskedAgainEndsSayingWhy() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let (_, client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let (_, client, inbox, _) = start(app)
         try await request(client, "s", "events/stream", ["name": "request.finished", "cursor": NSNull()])
         let first = try await app.link(after: 0)
         _ = try await first.inbox.take(id("s"))
         try await notice(first.end, "notifications/events/active", "s", ["cursor": "aaaa0000.3", "truncated": false, "heartbeatMs": 30_000])
-        _ = try await inbox.take(named("notifications/events/active"))
+        _ = try await inbox.take(method("notifications/events/active"))
 
         app.setRunning(false)
         await first.end.close()
-        try await Task.sleep(for: .milliseconds(50))
+        try await untilClosed(client, inbox)
         app.setRunning(true)
         let second = try await app.link(after: 1)
         let again = try await second.inbox.take(id("s"))
         XCTAssertEqual((again["params"] as? [String: Any])?["cursor"] as? String, "aaaa0000.3", "from where it had got to")
         try await answer(second.end, "s", error: ["code": -32_023, "message": "Verbinal has no event request.finished."])
-        let ended = try await inbox.take(named("notifications/events/terminated"))
+        let ended = try await inbox.take(method("notifications/events/terminated"))
         let error = (ended["params"] as? [String: Any])?["error"] as? [String: Any]
         XCTAssertEqual(error?["code"] as? Int, -32_023)
         XCTAssertEqual((error?["data"] as? [String: Any])?["reason"] as? String, "Verbinal has no event request.finished.")
@@ -217,10 +130,9 @@ final class BridgeStreamsTests: XCTestCase {
     /// An id is one stream's while it is open, at the bridge as in Verbinal; one that cannot be a stream is
     /// refused while Verbinal is closed as Verbinal would refuse it.
     func testAStreamsRequestIsCheckedWhileVerbinalIsClosed() async throws {
-        let (_, client, inbox, task) = start(FakeApp())
-        defer { task.cancel() }
+        let (_, client, inbox, _) = start(BridgeFakeApp())
         try await request(client, "s", "events/stream", ["name": "request.finished"])
-        let active = try await inbox.take(named("notifications/events/active"))
+        let active = try await inbox.take(method("notifications/events/active"))
         let params = active["params"] as? [String: Any]
         XCTAssertEqual(params?["truncated"] as? Bool, false)
         XCTAssertEqual(params?["heartbeatMs"] as? Int, 30_000, "the heartbeat Verbinal grants unasked")
@@ -237,7 +149,7 @@ final class BridgeStreamsTests: XCTestCase {
 
         // Refused, it is no stream: its id is free again.
         try await request(client, "t", "events/stream", ["name": "request.finished"])
-        let confirmed = try await inbox.take(named("notifications/events/active"))
+        let confirmed = try await inbox.take(method("notifications/events/active"))
         let meta = (confirmed["params"] as? [String: Any])?["_meta"] as? [String: Any]
         XCTAssertEqual(meta?["io.modelcontextprotocol/subscriptionId"] as? String, "t")
     }
@@ -245,10 +157,9 @@ final class BridgeStreamsTests: XCTestCase {
     /// A stream asked of Verbinal that it quit before confirming is confirmed by the bridge, from where it
     /// asked, and told Verbinal closed when it asks for that; one that cannot be a stream is refused then.
     func testAStreamVerbinalHadNotConfirmedIsConfirmedByTheBridgeWhenItQuits() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let (_, client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let (_, client, inbox, _) = start(app)
         try await request(client, "s", "events/stream", ["name": "verbinal.closed", "cursor": "aaaa0000.2"])
         try await request(client, "t", "events/stream", ["name": "request.finished", "maxEvents": 0])
         let first = try await app.link(after: 0)
@@ -257,11 +168,11 @@ final class BridgeStreamsTests: XCTestCase {
 
         app.setRunning(false)
         await first.end.close()
-        let active = try await inbox.take(named("notifications/events/active"))
+        let active = try await inbox.take(method("notifications/events/active"))
         let params = active["params"] as? [String: Any]
         XCTAssertEqual(params?["cursor"] as? String, "aaaa0000.2", "from where it asked")
         XCTAssertEqual(params?["truncated"] as? Bool, false)
-        let closed = try await inbox.take(named("notifications/events/event"))
+        let closed = try await inbox.take(method("notifications/events/event"))
         XCTAssertEqual((closed["params"] as? [String: Any])?["name"] as? String, "verbinal.closed")
         let refused = try await inbox.take(id("t"))["error"] as? [String: Any]
         XCTAssertEqual(refused?["code"] as? Int, JSONRPCErrorCode.invalidParams)
@@ -275,7 +186,7 @@ final class BridgeStreamsTests: XCTestCase {
 
         app.setRunning(false)
         await second.end.close()
-        let closedAgain = try await inbox.take(named("notifications/events/event"))
+        let closedAgain = try await inbox.take(method("notifications/events/event"))
         let firstID = (closed["params"] as? [String: Any])?["eventId"] as? String
         let secondID = (closedAgain["params"] as? [String: Any])?["eventId"] as? String
         XCTAssertNotNil(firstID)
@@ -285,22 +196,19 @@ final class BridgeStreamsTests: XCTestCase {
     /// While Verbinal is away each stream beats at its interval, once: not twice when its id is asked for
     /// again, nor when Verbinal comes and goes within an interval.
     func testWhileAwayEachStreamBeatsAtItsIntervalOnce() async throws {
-        let app = FakeApp()
-        let (_, client, inbox, task) = start(app, heartbeats: 100...1_000)
-        defer { task.cancel() }
+        let app = BridgeFakeApp()
+        let (_, client, inbox, _) = start(app, heartbeats: 100...1_000)
         let beat: ([String: Any]) -> Bool = { ($0["method"] as? String) == "notifications/events/heartbeat" }
-        try await request(client, "s", "events/stream", ["name": "request.finished", "heartbeatMs": 300])
-        _ = try await inbox.take(named("notifications/events/active"))
-        try await Task.sleep(for: .milliseconds(1_050))
-        XCTAssertTrue((2...3).contains(inbox.takeAll(beat)), "every 300 ms, again and again")
+        let every = Duration.milliseconds(150)
+        try await request(client, "s", "events/stream", ["name": "request.finished", "heartbeatMs": 150])
+        _ = try await inbox.take(method("notifications/events/active"))
+        try await assertBeatsOnce(inbox, beat, every: every, "every 150 ms, again and again")
 
         try await client.send(JSONSerialization.data(withJSONObject: [
             "jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": "s"]]))
-        try await request(client, "s", "events/stream", ["name": "request.finished", "heartbeatMs": 300])
-        _ = try await inbox.take(named("notifications/events/active"))
-        _ = inbox.takeAll(beat)
-        try await Task.sleep(for: .milliseconds(1_050))
-        XCTAssertLessThanOrEqual(inbox.takeAll(beat), 3, "the same id asked again beats once")
+        try await request(client, "s", "events/stream", ["name": "request.finished", "heartbeatMs": 150])
+        _ = try await inbox.take(method("notifications/events/active"))
+        try await assertBeatsOnce(inbox, beat, every: every, "the same id asked again beats once")
 
         // Verbinal comes and goes just after a beat of a slow stream: its next beat is the new one's, a
         // second after Verbinal went, and no other comes before.
@@ -309,57 +217,80 @@ final class BridgeStreamsTests: XCTestCase {
                 "io.modelcontextprotocol/subscriptionId"] as? String == "u"
         }
         try await request(client, "u", "events/stream", ["name": "request.finished", "heartbeatMs": 1_000])
-        _ = try await inbox.take(named("notifications/events/active"))
+        _ = try await inbox.take(method("notifications/events/active"))
         _ = try await inbox.take(slow)
+        // Well into the interval, so that a beat left from before would come visibly early.
+        try await Task.sleep(for: .milliseconds(300))
         app.setRunning(true)
-        let link = try await app.link(after: 0)
+        let link = try await app.link()
         _ = try await link.inbox.take(id("u"))
         app.setRunning(false)
-        await link.end.close()
         _ = inbox.takeAll(slow)
-        try await Task.sleep(for: .milliseconds(1_500))
-        XCTAssertEqual(inbox.takeAll(slow), 1, "Verbinal come and gone: one beat, the new one's")
+        let closed = ContinuousClock.now
+        await link.end.close()
+        _ = try await inbox.take(slow)
+        let first = ContinuousClock.now
+        XCTAssertGreaterThanOrEqual(first - closed, .seconds(1), "Verbinal come and gone: the next beat is the new one's")
+        try await Task.sleep(for: .milliseconds(200))
+        let more = inbox.takeAll(slow)
+        XCTAssertLessThanOrEqual(more, Int((ContinuousClock.now - first) / .seconds(1)), "and one beat, not two")
+    }
+
+    /// Beats counted until there are three and most of a second has gone: no more than a timer every
+    /// `every` could send in that long, however slow the machine.
+    private func assertBeatsOnce(_ inbox: BridgeInbox, _ beat: ([String: Any]) -> Bool, every: Duration,
+                                 _ message: String) async throws {
+        _ = inbox.takeAll(beat)
+        let start = ContinuousClock.now
+        var count = 0
+        while count < 3 || ContinuousClock.now - start < .milliseconds(900) {
+            guard ContinuousClock.now - start < .seconds(5) else { break }
+            try await Task.sleep(for: .milliseconds(10))
+            count += inbox.takeAll(beat)
+        }
+        let elapsed = ContinuousClock.now - start
+        XCTAssertGreaterThanOrEqual(count, 3, message)
+        // One more for a beat already on its way when the count began.
+        XCTAssertLessThanOrEqual(count, Int(elapsed / every) + 2, message)
     }
 
     /// A stream the client cancels while Verbinal serves it is cancelled at Verbinal too, and nothing more
     /// Verbinal says of it reaches the client.
     func testAStreamCancelledIsCancelledAtVerbinal() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let (_, client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let (_, client, inbox, _) = start(app)
         try await request(client, "s", "events/stream", ["name": "request.finished"])
         let link = try await app.link(after: 0)
         _ = try await link.inbox.take(id("s"))
         try await notice(link.end, "notifications/events/active", "s", ["cursor": "aaaa0000.1", "truncated": false,
                                                                          "heartbeatMs": 30_000])
-        _ = try await inbox.take(named("notifications/events/active"))
+        _ = try await inbox.take(method("notifications/events/active"))
         try await client.send(JSONSerialization.data(withJSONObject: [
             "jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": "s"]]))
-        let cancelled = try await link.inbox.take(named("notifications/cancelled"))
+        let cancelled = try await link.inbox.take(method("notifications/cancelled"))
         XCTAssertEqual((cancelled["params"] as? [String: Any])?["requestId"] as? String, "s")
         try await notice(link.end, "notifications/events/event", "s", ["eventId": "aaaa0000.2", "name": "request.finished",
                                                                        "cursor": "aaaa0000.2"])
-        let told = try await inbox.arrived(named("notifications/events/event"), waiting: 100)
+        let told = try await inbox.arrived(method("notifications/events/event"), waiting: 100)
         XCTAssertFalse(told, "sent as it was cancelled: dropped")
     }
 
     /// A stream Verbinal ended, whose answer Verbinal took with it as it quit, is answered by the bridge,
     /// once, and not asked of Verbinal again when it is back.
     func testAStreamVerbinalEndedIsAnsweredThoughVerbinalQuitBeforeItsAnswer() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let (_, client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let (_, client, inbox, _) = start(app)
         try await request(client, "s", "events/stream", ["name": "request.finished", "cursor": NSNull()])
         let first = try await app.link(after: 0)
         _ = try await first.inbox.take(id("s"))
         try await notice(first.end, "notifications/events/active", "s", ["cursor": "aaaa0000.3", "truncated": false,
                                                                           "heartbeatMs": 30_000])
-        _ = try await inbox.take(named("notifications/events/active"))
+        _ = try await inbox.take(method("notifications/events/active"))
         try await notice(first.end, "notifications/events/terminated", "s",
                          ["error": ["code": -32_024, "message": "Forbidden", "data": ["reason": "Your session ended."]]])
-        _ = try await inbox.take(named("notifications/events/terminated"))
+        _ = try await inbox.take(method("notifications/events/terminated"))
 
         app.setRunning(false)
         await first.end.close()

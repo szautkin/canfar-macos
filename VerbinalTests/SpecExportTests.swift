@@ -27,11 +27,6 @@ final class SpecExportTests: XCTestCase {
         return model
     }
 
-    private func ready(_ model: SpecViewerModel) async throws {
-        for _ in 0..<200 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertNotNil(model.plot, "the plot is prepared")
-    }
-
     func testEachRegionIsAStretchOfTheAxisShown() throws {
         let model = try model()
         model.setSpectralUnit(.nanometres)
@@ -82,7 +77,7 @@ final class SpecExportTests: XCTestCase {
 
     func testTheFigureIsDrawnOfTheStretch() async throws {
         let model = try model()
-        try await ready(model)
+        try await model.waitForPlot()
         let line = try XCTUnwrap(SpectralMarks.line(at: 6562.8, unit: .angstroms, text: "Hα", author: .user, id: "m1"))
         var style = FigureStyle()
         style.annotate = true
@@ -92,14 +87,14 @@ final class SpecExportTests: XCTestCase {
         XCTAssertNotNil(figure.source, "where the spectrum came from")
         XCTAssertFalse(figure.made.isEmpty, "when it was made")
         let legend = Dictionary(uniqueKeysWithValues: figure.legend)
-        XCTAssertEqual(legend["Region"], String(localized: "A stretch chosen"), "what of the spectrum it is")
-        XCTAssertEqual(legend["Range"], "6550–6575 Å")
-        XCTAssertEqual(legend["Points"], "51")
-        XCTAssertEqual(legend["Marks"], "1")
+        XCTAssertEqual(legend[String(localized: "Region")], String(localized: "A stretch chosen"), "what of the spectrum it is")
+        XCTAssertEqual(legend[String(localized: "Range")], "\(6550.0.formatted(SpecWords.place))–\(6575.0.formatted(SpecWords.place)) Å")
+        XCTAssertEqual(legend[String(localized: "Points")], 51.formatted())
+        XCTAssertEqual(legend[String(localized: "Marks")], "1")
         XCTAssertEqual(figure.display.xRange, 6550...6575)
         XCTAssertEqual(figure.marks.count, 1)
         let around = try SpecFigure.make(model: model, region: .mark("m1"), marks: [line], style: style)
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: around.legend)["Region"], String(localized: "Around Hα"))
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: around.legend)[String(localized: "Region")], String(localized: "Around Hα"))
         XCTAssertTrue(FigureAttribution.text.hasPrefix("Exported from Verbinal"), FigureAttribution.text)
         let renderer = ImageRenderer(content: figure)
         renderer.scale = 1
@@ -115,13 +110,14 @@ final class SpecExportTests: XCTestCase {
     /// it would tint all over. A result drawn over the figure is named in its legend.
     func testTheFigureDrawsTheBandSelectedAndNamesTheResult() async throws {
         let model = try model()
-        try await ready(model)
+        try await model.waitForPlot()
         model.display.band = 6560...6565
         let style = FigureStyle()
         let export = try SpecFigure.make(model: model, region: .whole, marks: [], style: style)
         XCTAssertEqual(export.display.band, 6560...6565, "drawn, as on screen")
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: export.legend)["Band"], "6560–6565 Å", "and said")
-        XCTAssertNil(Dictionary(uniqueKeysWithValues: export.legend)["Result"], "no result, no word of one")
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: export.legend)[String(localized: "Band")],
+                       "\(6560.0.formatted(SpecWords.place))–\(6565.0.formatted(SpecWords.place)) Å", "and said")
+        XCTAssertNil(Dictionary(uniqueKeysWithValues: export.legend)[String(localized: "Result")], "no result, no word of one")
         let ofTheBand = try SpecFigure.make(model: model, region: .band, marks: [], style: style)
         XCTAssertNil(ofTheBand.display.band, "the band is the region: not tinted all over")
         XCTAssertEqual(ofTheBand.display.xRange, 6560...6565)
@@ -130,7 +126,7 @@ final class SpecExportTests: XCTestCase {
                                       said: "Fit line profile · hd12345.fits · run 20261113-010523-c95a")
         let shown = try SpecFigure.make(model: model, region: .whole, marks: [], style: style, overlay: overlay)
         XCTAssertEqual(shown.overlay, overlay)
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: shown.legend)["Result"], overlay.said, "every trace on the plate is named")
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: shown.legend)[String(localized: "Result")], overlay.said, "every trace on the plate is named")
     }
 
     /// The person, 2026-11-18: "export from Spec Viewer should be the visible viewport of the chart
@@ -138,7 +134,7 @@ final class SpecExportTests: XCTestCase {
     /// `export_spectrum` begin on what the plot shows, its flux zoom kept.
     func testAnExportBeginsOnWhatThePlotShows() async throws {
         let model = try model()
-        try await ready(model)
+        try await model.waitForPlot()
         XCTAssertEqual(SpecExport.shown(model), .whole, "not zoomed: all of it")
         model.show(6550...6575)
         model.display.band = 6560...6565
@@ -164,14 +160,14 @@ final class SpecExportTests: XCTestCase {
                                                 provenance: .init(reader: "test", hdu: nil, detail: "")))
         let model = SpecViewerModel(identity: { $0.lastPathComponent })
         model.add(spectrum, id: "e", name: "e", from: URL(fileURLWithPath: "/tmp/echelle.fits"))
-        try await ready(model)
+        try await model.waitForPlot()
         let style = FigureStyle()
         let whole = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .whole, marks: [], style: style).legend)
-        XCTAssertEqual(whole["Orders"], "3, in alternating colours")
+        XCTAssertEqual(whole[String(localized: "Orders")], String(localized: "\(3), in alternating colours"))
         let two = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .range(6545...6560), marks: [], style: style).legend)
-        XCTAssertEqual(two["Orders"], "2, in alternating colours", "the orders in the stretch shown")
+        XCTAssertEqual(two[String(localized: "Orders")], String(localized: "\(2), in alternating colours"), "the orders in the stretch shown")
         let one = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .range(6500...6530), marks: [], style: style).legend)
-        XCTAssertNil(one["Orders"], "one order: one colour, nothing to explain")
+        XCTAssertNil(one[String(localized: "Orders")], "one order: one colour, nothing to explain")
     }
 
     /// A radio spectrum's axis said "Relative flux" for its K (plan 61, the
@@ -188,13 +184,13 @@ final class SpecExportTests: XCTestCase {
                                                 provenance: .init(reader: "test", hdu: nil, detail: "")))
         let model = SpecViewerModel(identity: { $0.lastPathComponent })
         model.add(spectrum, id: "r", name: "r", from: URL(fileURLWithPath: "/tmp/co21.fits"))
-        try await ready(model)
+        try await model.waitForPlot()
         let frame = try XCTUnwrap(SpecPlotFrame(data: try XCTUnwrap(model.plot), display: model.display, size: CGSize(width: 600, height: 400)))
         XCTAssertEqual(frame.yTitle, "Antenna temperature TA* (K)")
 
         let legend = Dictionary(uniqueKeysWithValues: try SpecFigure.make(model: model, region: .whole, marks: [], style: FigureStyle()).legend)
-        XCTAssertEqual(legend["Antenna temperature TA*"], "K")
-        XCTAssertNil(legend["Flux"], "a temperature is no flux")
+        XCTAssertEqual(legend[SpecPlotFrame.temperatureName("TA*")], "K")
+        XCTAssertNil(legend[String(localized: "Flux")], "a temperature is no flux")
 
         XCTAssertEqual(SpecPlotFrame.temperatureName("TMB"), "Main-beam temperature Tmb")
         XCTAssertEqual(SpecPlotFrame.temperatureName("TR*"), "Radiation temperature TR*")
@@ -218,15 +214,26 @@ final class SpecExportTests: XCTestCase {
         XCTAssertTrue(request.asFile)
 
         let model = try model()
-        try await ready(model)
+        try await model.waitForPlot()
+        // Into a folder of the test's own, not the person's Downloads.
+        let downloads = FileManager.default.temporaryDirectory.appendingPathComponent("spec-export-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let before = DownloadsFolder.chosen.withLock { $0 }
+        DownloadsFolder.chosen.withLock { $0 = downloads }
+        defer {
+            DownloadsFolder.chosen.withLock { $0 = before }
+            try? FileManager.default.removeItem(at: downloads)
+        }
         for request in [request, SpecExportRequest(what: .figure, region: "whole", format: "pdf")] {
             let url = try exportSpectrumHeadless(model: model, request: request, marks: [])
-            defer { try? FileManager.default.removeItem(at: url) }
+            XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, downloads.lastPathComponent, url.path)
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), url.path)
             XCTAssertEqual(url.pathExtension, request.format)
             if request.what == .data {
                 let text = try String(contentsOf: url, encoding: .utf8)
                 XCTAssertEqual(text.split(separator: "\n").count, 1 + 11, "6560–6565 Å every 0.5 Å")
+            } else {
+                XCTAssertTrue(try Data(contentsOf: url).starts(with: Data("%PDF".utf8)), "a PDF, not an empty file")
             }
         }
     }

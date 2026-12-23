@@ -136,13 +136,6 @@ final class StorageSyncTests: XCTestCase {
         await sync.status().conflicts.flatMap(\.fields).compactMap { if case .string(let text)? = $0.mine { text } else { nil } }
     }
 
-    private final class Imports: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [Data] = []
-        func add(_ data: Data) { lock.withLock { list.append(data) } }
-        var count: Int { lock.withLock { list.count } }
-    }
-
     private var directory: URL!
 
     override func setUp() {
@@ -155,12 +148,12 @@ final class StorageSyncTests: XCTestCase {
         super.tearDown()
     }
 
-    private func sync(_ remote: FakeVOSpace, research: FakeResearch = FakeResearch(), imports: Imports = Imports(),
+    private func sync(_ remote: FakeVOSpace, research: FakeResearch = FakeResearch(), imports: Locked<[Data]> = Locked([]),
                       device: String = "mac", importing: (@Sendable (Data) async -> Bool)? = nil,
                       watcher: (@Sendable (StorageSync.Event) async -> Void)? = nil) -> StorageSync {
         let catalog = StorageKindCatalog(kinds: [
             CollectionKind(id: "research", defaultFolder: ".verbinal/research", collection: research),
-            ImagePackagesKind(importManifest: importing ?? { imports.add($0); return true }),
+            ImagePackagesKind(importManifest: importing ?? { data in imports.withValue { $0.append(data) }; return true }),
             ComputeRunsKind(resume: { 0 }),
             CountedKind.stagedScripts,
             CountedKind.exports,
@@ -227,12 +220,12 @@ final class StorageSyncTests: XCTestCase {
         await remote.makeFolder(".verbinal/research")
         await remote.put(".verbinal/manifests/images.canfar.net_skaha_astroml_24.07.json", Data("one".utf8))
         await remote.makeFolder("Verbinal-Exports")
-        let imports = Imports()
+        let imports = Locked<[Data]>([])
         let storage = sync(remote, imports: imports)
         await storage.sync(.signedIn)
         let written = try StorageManifest.decode(try await remote.read(StorageManifest.path))
         XCTAssertEqual(Set(written.kinds.keys), ["research", "imagePackages", "exports"], "the person's kind kept")
-        XCTAssertEqual(imports.count, 1, "imported in the same sync")
+        XCTAssertEqual(imports.value.count, 1, "imported in the same sync")
 
         let stamp = await remote.files[StorageManifest.path]?.modified
         await remote.forgetCounts()
@@ -282,10 +275,10 @@ final class StorageSyncTests: XCTestCase {
         let remote = FakeVOSpace()
         await remote.put(StorageManifest.path, Data(#"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { "imagePackages": { "folder": ".verbinal/manifests", "format": 2, "since": "2026-10-08T12:00:00Z" } } }"#.utf8))
         await remote.put(".verbinal/manifests/a.json", Data("{}".utf8))
-        let imports = Imports()
+        let imports = Locked<[Data]>([])
         let storage = sync(remote, imports: imports)
         await storage.sync(.signedIn)
-        XCTAssertEqual(imports.count, 0)
+        XCTAssertEqual(imports.value.count, 0)
         let note = await storage.status().kinds.first { $0.id == "imagePackages" }?.note
         XCTAssertTrue(note?.contains("newer Verbinal") == true, note ?? "")
         XCTAssertThrowsError(try StorageManifest.decode(Data(#"{ "format": "verbinal.vospace-manifest", "version": 9, "kinds": {} }"#.utf8)))
@@ -297,15 +290,15 @@ final class StorageSyncTests: XCTestCase {
         let remote = FakeVOSpace()
         await remote.put(StorageManifest.path, manifest(["imagePackages": ".verbinal/manifests"]))
         await remote.put(".verbinal/manifests/images.canfar.net_skaha_astroml_24.07.json", Data("one".utf8))
-        let imports = Imports()
+        let imports = Locked<[Data]>([])
         let storage = sync(remote, imports: imports)
         await storage.sync(.signedIn)
-        XCTAssertEqual(imports.count, 1)
+        XCTAssertEqual(imports.value.count, 1)
         await storage.sync(.asked)
-        XCTAssertEqual(imports.count, 1, "unchanged: not read again")
+        XCTAssertEqual(imports.value.count, 1, "unchanged: not read again")
         await remote.put(".verbinal/manifests/images.canfar.net_skaha_astroml_24.07.json", Data("two".utf8))
         await storage.sync(.asked)
-        XCTAssertEqual(imports.count, 2)
+        XCTAssertEqual(imports.value.count, 2)
     }
 
     func testScriptsAndExportsAreCountedNeverDeleted() async throws {
@@ -361,7 +354,9 @@ final class StorageSyncTests: XCTestCase {
 
     func testARefusalOrAnOutageThatLastsIsNotHiddenByRetries() async throws {
         let refused = Flaky(failing: 1, error: NetworkError.httpError(403, "Forbidden"))
-        do { _ = try await retrying(refused).list("x"); XCTFail("a refusal is not asked again") } catch {}
+        do { _ = try await retrying(refused).list("x"); XCTFail("a refusal is not asked again") } catch {
+            guard case NetworkError.httpError(403, _) = error else { return XCTFail("\(error)") }
+        }
         let refusedCalls = await refused.calls
         XCTAssertEqual(refusedCalls, 1)
 
@@ -517,9 +512,9 @@ final class StorageSyncTests: XCTestCase {
     /// `details` and `note` — survive this build's changes to the item.
     func testFieldsThisBuildDoesNotKnowSurviveItsChanges() async throws {
         let key = "ivo://cadc.nrc.ca/CFHT?1525350/1525350p"
-        var later = try JSONSerialization.jsonObject(with: item(key, note: "first", at: 100).encoded()) as! [String: Any]
+        var later = try XCTUnwrap(JSONSerialization.jsonObject(with: item(key, note: "first", at: 100).encoded()) as? [String: Any])
         later["results"] = [["name": "fit.json", "origin": "run 42"]]
-        var details = later["details"] as! [String: Any]
+        var details = try XCTUnwrap(later["details"] as? [String: Any])
         details["status"] = "candidate"
         later["details"] = details
         let remote = FakeVOSpace()
@@ -532,7 +527,8 @@ final class StorageSyncTests: XCTestCase {
         await here.set(item(key, note: "edited here", at: 500))
         await storage.sync(.changed)
 
-        let sent = try JSONSerialization.jsonObject(with: try await remote.read(".verbinal/research/" + ResearchItem.fileName(for: key))) as! [String: Any]
+        let stored = try await remote.read(".verbinal/research/" + ResearchItem.fileName(for: key))
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: stored) as? [String: Any])
         XCTAssertEqual((sent["note"] as? [String: Any])?["text"] as? String, "edited here", "this build's change went")
         XCTAssertNotNil(sent["results"], "a later build's field stayed")
         XCTAssertEqual((sent["details"] as? [String: Any])?["status"] as? String, "candidate", "and a nested one")
@@ -555,16 +551,6 @@ final class StorageSyncTests: XCTestCase {
 
     // MARK: - How far it has got, and pausing (plan 40)
 
-    private final class Events: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [StorageSync.Event] = []
-        func add(_ event: StorageSync.Event) { lock.withLock { list.append(event) } }
-        var all: [StorageSync.Event] { lock.withLock { list } }
-    }
-
-    /// The sync, for an import that pauses it halfway.
-    private final class Holder: @unchecked Sendable { var storage: StorageSync? }
-
     private func lists(_ remote: FakeVOSpace, count: Int) async {
         await remote.put(StorageManifest.path, manifest(["imagePackages": ".verbinal/manifests"]))
         for index in 1...count {
@@ -575,34 +561,34 @@ final class StorageSyncTests: XCTestCase {
     func testASyncSaysHowFarEachKindHasGotAndWhatMoved() async throws {
         let remote = FakeVOSpace()
         await lists(remote, count: 10)
-        let events = Events()
-        await sync(remote, watcher: { events.add($0) }).sync(.signedIn)
-        let counts = events.all.compactMap { event -> Int? in
+        let events = Locked<[StorageSync.Event]>([])
+        await sync(remote, watcher: { event in events.withValue { $0.append(event) } }).sync(.signedIn)
+        let counts = events.value.compactMap { event -> Int? in
             if case .progress(let count) = event, count.kind == "imagePackages" { return count.done } else { return nil }
         }
         XCTAssertEqual(counts, Array(0...10))
-        XCTAssertEqual(events.all.last, .ended(imported: 10, sent: 0, failure: nil, paused: false))
+        XCTAssertEqual(events.value.last, .ended(imported: 10, sent: 0, failure: nil, paused: false))
         // Whether the account has storage is said at the first request, before
         // any kind moves — Spec Viewer's projects wait on it (2026-11-10).
-        let storageSaid = try XCTUnwrap(events.all.firstIndex(of: .storage(true)))
-        let firstProgress = try XCTUnwrap(events.all.firstIndex { if case .progress = $0 { true } else { false } })
+        let storageSaid = try XCTUnwrap(events.value.firstIndex(of: .storage(true)))
+        let firstProgress = try XCTUnwrap(events.value.firstIndex { if case .progress = $0 { true } else { false } })
         XCTAssertLessThan(storageSaid, firstProgress)
-        XCTAssertEqual(events.all.filter { $0 == .storage(true) }.count, 1, "said once")
+        XCTAssertEqual(events.value.filter { $0 == .storage(true) }.count, 1, "said once")
     }
 
     func testAPauseKeepsWhatWasTakenAndResumingGoesOnFromTheNext() async throws {
         let remote = FakeVOSpace()
         await lists(remote, count: 10)
-        let imports = Imports(), events = Events(), holder = Holder()
+        let imports = Locked<[Data]>([]), events = Locked<[StorageSync.Event]>([]), holder = Locked<StorageSync?>(nil)
         let storage = sync(remote, importing: { data in
-            imports.add(data)
-            if imports.count == 3 { await holder.storage?.pause(by: .assistant, why: "the person is on a slow network") }
+            imports.withValue { $0.append(data) }
+            if imports.value.count == 3 { await holder.value?.pause(by: .assistant, why: "the person is on a slow network") }
             return true
-        }, watcher: { events.add($0) })
-        holder.storage = storage
+        }, watcher: { event in events.withValue { $0.append(event) } })
+        holder.set(storage)
         await storage.sync(.signedIn)
-        XCTAssertEqual(imports.count, 3, "the item under way finishes; nothing after it")
-        XCTAssertEqual(events.all.last, .ended(imported: 0, sent: 0, failure: nil, paused: true))
+        XCTAssertEqual(imports.value.count, 3, "the item under way finishes; nothing after it")
+        XCTAssertEqual(events.value.last, .ended(imported: 0, sent: 0, failure: nil, paused: true))
         let paused = await storage.status().paused
         XCTAssertEqual(paused?.by, "assistant")
         XCTAssertEqual(paused?.why, "the person is on a slow network")
@@ -611,20 +597,20 @@ final class StorageSyncTests: XCTestCase {
         XCTAssertEqual(paused?.total, 10)
 
         for reason in [StorageSync.Reason.cameBack, .changed, .asked] { await storage.sync(reason) }
-        XCTAssertEqual(imports.count, 3, "nothing runs while paused, asked or not")
+        XCTAssertEqual(imports.value.count, 3, "nothing runs while paused, asked or not")
 
         // A relaunch: the same state, another sync. Still paused, and the
         // three taken are kept.
-        let again = Imports()
+        let again = Locked<[Data]>([])
         let relaunched = sync(remote, imports: again)
         let kept = await relaunched.status()
         XCTAssertNotNil(kept.paused, "a relaunch does not resume it")
         XCTAssertEqual(kept.kinds.first { $0.id == "imagePackages" }?.items, 3, "each list kept as it was taken")
         await relaunched.sync(.signedIn)
-        XCTAssertEqual(again.count, 0)
+        XCTAssertEqual(again.value.count, 0)
         await relaunched.resume()
         await relaunched.sync(.asked)
-        XCTAssertEqual(again.count, 7, "it goes on from the next list, not from the first")
+        XCTAssertEqual(again.value.count, 7, "it goes on from the next list, not from the first")
         let done = await relaunched.status()
         XCTAssertNil(done.paused)
         XCTAssertEqual(done.kinds.first { $0.id == "imagePackages" }?.items, 10)
@@ -639,24 +625,24 @@ final class StorageSyncTests: XCTestCase {
         let remote = FakeVOSpace()
         await remote.useFractionalTimes()
         await lists(remote, count: 5)
-        let imports = Imports()
+        let imports = Locked<[Data]>([])
         await sync(remote, imports: imports).sync(.signedIn)
-        XCTAssertEqual(imports.count, 5)
+        XCTAssertEqual(imports.value.count, 5)
 
-        let afterRelaunch = Imports()
+        let afterRelaunch = Locked<[Data]>([])
         await remote.forgetCounts()
         await sync(remote, imports: afterRelaunch).sync(.signedIn)
-        XCTAssertEqual(afterRelaunch.count, 0, "nothing changed: nothing fetched again")
+        XCTAssertEqual(afterRelaunch.value.count, 0, "nothing changed: nothing fetched again")
         let reads = await remote.reads
         XCTAssertEqual(reads, [], "not even the manifest is read again")
 
         await remote.put(".verbinal/manifests/image-3.json", Data("changed".utf8))
         await sync(remote, imports: afterRelaunch).sync(.signedIn)
-        XCTAssertEqual(afterRelaunch.count, 1, "a list that changed still comes")
+        XCTAssertEqual(afterRelaunch.value.count, 1, "a list that changed still comes")
     }
 
     @MainActor
-    func testTheBarShowsASyncThatMovesFiveOrMoreAndTheImageToolsAreTold() {
+    func testTheBarShowsASyncThatMovesFiveOrMoreAndTheImageToolsAreTold() throws {
         let registry = TaskRegistry()
         let model = StorageSyncModel(tasks: registry)
         model.heard(.progress(.init(kind: "savedQueries", done: 0, total: 1)))
@@ -665,12 +651,12 @@ final class StorageSyncTests: XCTestCase {
 
         model.heard(.progress(.init(kind: "imagePackages", done: 0, total: 288)))
         model.heard(.progress(.init(kind: "imagePackages", done: 120, total: 288)))
-        let task = try? XCTUnwrap(registry.tasks.first)
-        XCTAssertEqual(task?.label, "Syncing with your storage")
-        XCTAssertEqual(task?.startedBy, .app)
-        XCTAssertEqual(task?.stage, "Image package lists")
-        XCTAssertEqual(task?.canPause, true)
-        XCTAssertEqual(model.taskID, task?.id)
+        let task = try XCTUnwrap(registry.tasks.first)
+        XCTAssertEqual(task.label, "Syncing with your storage")
+        XCTAssertEqual(task.startedBy, .app)
+        XCTAssertEqual(task.stage, "Image package lists")
+        XCTAssertEqual(task.canPause, true)
+        XCTAssertEqual(model.taskID, task.id)
         XCTAssertEqual(model.packageListsNote,
                        "Package lists are still coming from the person's storage: 120 of 288 so far. Results may be incomplete.")
         model.heard(.ended(imported: 288, sent: 0, failure: nil, paused: false))

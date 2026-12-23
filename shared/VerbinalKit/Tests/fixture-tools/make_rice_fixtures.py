@@ -40,14 +40,6 @@ def write(name, data, tile_shape):
                  ).writeto(os.path.join(OUT, name + ".fits.fz"), overwrite=True)
 
 
-os.makedirs(OUT, exist_ok=True)
-# Unsigned 16-bit, as CFHT's raw frames are: stored as int16 with BZERO 32768.
-write("rice16", image(np.uint16, 0, 65535, 16), (1, W))
-write("rice16tiles", image(np.uint16, 0, 65535, 17), (16, 16))
-write("rice32", image(np.int32, -2**31, 2**31 - 1, 32), (1, W))
-write("rice8", image(np.uint8, 0, 255, 8), (1, W))
-
-
 def write_without_bytepix(name, data16, tile_shape):
     """A 16-bit image as older fpack wrote it — CFHT's frames among them:
     Rice-coded as 32-bit integers, and no BYTEPIX card, which cfitsio then
@@ -60,14 +52,25 @@ def write_without_bytepix(name, data16, tile_shape):
     with fits.open(path, mode="update", disable_image_compression=True) as raw:
         table = raw[1].header
         table["ZBITPIX"] = 16
-        for index in range(1, 10):
-            if table.get(f"ZNAME{index}", "").strip().upper() == "BYTEPIX":
-                del table[f"ZVAL{index}"]
-                del table[f"ZNAME{index}"]
+        found = [key[len("ZNAME"):] for key in table if key.startswith("ZNAME") and table[key].strip().upper() == "BYTEPIX"]
+        assert found, "there is no BYTEPIX card to take out"
+        for index in found:
+            del table[f"ZVAL{index}"]
+            del table[f"ZNAME{index}"]
     fits.PrimaryHDU(data16).writeto(os.path.join(OUT, name + ".fits"), overwrite=True)
+    with fits.open(path, disable_image_compression=True) as check:
+        left = [value for key, value in check[1].header.items() if key.startswith("ZNAME")]
+        assert "BYTEPIX" not in left, "BYTEPIX is still there"
     with fits.open(path) as check:   # cfitsio, through astropy, reads it back as written
         assert np.array_equal(check[1].data, data16), "the relabelled file must decode to the 16-bit image"
 
 
-write_without_bytepix("rice16nobytepix", image(np.int16, -32768, 32767, 18), (1, W))
-print("written to", os.path.normpath(OUT))
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    # Unsigned 16-bit, as CFHT's raw frames are: stored as int16 with BZERO 32768.
+    write("rice16", image(np.uint16, 0, 65535, 16), (1, W))
+    write("rice16tiles", image(np.uint16, 0, 65535, 17), (16, 16))
+    write("rice32", image(np.int32, -2**31, 2**31 - 1, 32), (1, W))
+    write("rice8", image(np.uint8, 0, 255, 8), (1, W))
+    write_without_bytepix("rice16nobytepix", image(np.int16, -32768, 32767, 18), (1, W))
+    print("written to", os.path.normpath(OUT))

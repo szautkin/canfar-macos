@@ -29,26 +29,33 @@ final class SpecTargetSizeTests: XCTestCase {
         return (folder, url)
     }
 
-    /// `view` in a window, read as `list_ui_targets` reads it.
-    private func snapshot(_ view: some View, _ state: AppState, width: CGFloat = 1162) async throws -> (UISnapshot, NSRect) {
-        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: width, height: 878), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: view)
-        window.orderFrontRegardless()
+    /// `view` in a window, read as `list_ui_targets` reads it once two reads
+    /// a moment apart agree and controls under `prefix` are among them.
+    private func snapshot(_ view: some View, _ state: AppState, _ prefix: String, width: CGFloat = 1162) async throws -> (UISnapshot, NSRect) {
+        let window = TestWindow.show(view, CGSize(width: width, height: 878))
+        defer { TestWindow.close(window) }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(900))
-        let snapshot = source.snapshot()
-        let frame = window.frame
-        window.close()
-        return (snapshot, frame)
+        var snapshot = source.snapshot()
+        var last: [String] = []
+        try await eventually("\(prefix) is laid out") {
+            try await Task.sleep(for: .milliseconds(300))
+            snapshot = source.snapshot()
+            let now = snapshot.elements.map { "\($0.id) \($0.frame)" }
+            defer { last = now }
+            return now == last && !controls(snapshot, prefix).isEmpty
+        }
+        return (snapshot, window.frame)
+    }
+
+    /// The enabled controls with ids under `prefix`.
+    private func controls(_ snapshot: UISnapshot, _ prefix: String) -> [UIElement] {
+        snapshot.elements.filter { $0.kind.isControl && $0.id.hasPrefix(prefix) && $0.enabled }
     }
 
     /// The enabled controls with ids under `prefix` that are under 20 points.
     private func small(_ snapshot: UISnapshot, _ prefix: String, _ place: String) -> [String] {
-        snapshot.elements.filter { $0.kind.isControl && $0.id.hasPrefix(prefix) && $0.enabled
-            && ($0.frame.width < Self.smallest || $0.frame.height < Self.smallest) }
+        controls(snapshot, prefix).filter { $0.frame.width < Self.smallest || $0.frame.height < Self.smallest }
             .map { "\(place): \($0.id) (\($0.kind.rawValue)) is \(Int($0.frame.width)) × \(Int($0.frame.height))" }
     }
 
@@ -66,7 +73,7 @@ final class SpecTargetSizeTests: XCTestCase {
         let line = try XCTUnwrap(SpectralMarks.line(at: 6600, unit: .angstroms, text: "a line", author: .user, id: "targets-1"))
         try state.marks.add(line, to: target)
         defer { try? state.marks.remove("targets-1", from: target) }
-        let (snapshot, _) = try await snapshot(TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state), state)
+        let (snapshot, _) = try await snapshot(TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state), state, "spec.")
         let problems = small(snapshot, "spec.", "Spec Viewer")
         XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted().joined(separator: "\n"))
     }
@@ -90,7 +97,10 @@ final class SpecTargetSizeTests: XCTestCase {
         defer { try? state.marks.remove("targets-2", from: target) }
         let name = "Targets_\(UUID().uuidString.prefix(6))"
         try await state.projectSession.createProject(named: name, in: .mac, adding: true)
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        defer {
+            state.projectSession.closeProject()
+            try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name))
+        }
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                     cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261112-140000-0001" })
         _ = try await runner.run(AnalysisRequest(analysis: SpectrumAnalyses.fitLineProfile.id,
@@ -107,7 +117,7 @@ final class SpecTargetSizeTests: XCTestCase {
             state.remoteAnalysis.detailPane = pane
             if let part { state.analyses.inspector.part = part }
             if pane == .analyses { state.analyses.inspector.chosen = SpectrumAnalyses.normalizeContinuum.id }
-            let (snapshot, _) = try await snapshot(RemoteAnalysisRootView().uiWindowPlace(.main).environment(state), state)
+            let (snapshot, _) = try await snapshot(RemoteAnalysisRootView().uiWindowPlace(.main).environment(state), state, "analysis.")
             problems += small(snapshot, "analysis.", "\(pane.rawValue)\(part.map { "/\($0.rawValue)" } ?? "")")
         }
         XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted().joined(separator: "\n"))
@@ -128,7 +138,7 @@ final class SpecTargetSizeTests: XCTestCase {
             try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name))
         }
         XCTAssertEqual(state.remoteAnalysis.detailPane, .project)
-        let (snapshot, _) = try await snapshot(RemoteAnalysisRootView().uiWindowPlace(.main).environment(state), state)
+        let (snapshot, _) = try await snapshot(RemoteAnalysisRootView().uiWindowPlace(.main).environment(state), state, "analysis.")
         let ids = Set(snapshot.elements.map(\.id))
         for id in ["analysis.addSource", "analysis.emptyAddSource", "analysis.project.title", "analysis.project.notes", "analysis.projectMenu"] {
             XCTAssertTrue(ids.contains(id), "\(id) is not on screen")
@@ -151,7 +161,7 @@ final class SpecTargetSizeTests: XCTestCase {
         state.remoteAnalysis.detailPane = .analyses
         state.analyses.inspector.chosen = SpectrumAnalyses.fitLineProfile.id
         for width in [900.0, 1162, 1400] {
-            let (snapshot, windowFrame) = try await snapshot(RemoteAnalysisRootView().uiWindowPlace(.main).environment(state), state, width: width)
+            let (snapshot, windowFrame) = try await snapshot(RemoteAnalysisRootView().uiWindowPlace(.main).environment(state), state, "analysis.", width: width)
             let run = try XCTUnwrap(snapshot.elements.first { $0.id == "analysis.run" }, "\(Int(width)): no Run")
             XCTAssertEqual(run.visible.size, run.frame.size, "\(Int(width)): Run is cut off or scrolled away: \(run.frame)")
             XCTAssertLessThanOrEqual(run.frame.maxY, windowFrame.height, "\(Int(width)): Run below the window: \(run.frame)")

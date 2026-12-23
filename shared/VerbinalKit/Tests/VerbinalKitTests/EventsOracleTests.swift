@@ -534,7 +534,7 @@ final class EventsOracleTests: XCTestCase {
 
 /// One history, run: a client on its own end, the bridge it launched, and the app — made anew each time it
 /// starts, with what the tool list is made from kept across, as the app keeps its settings.
-final class ListenWorld: @unchecked Sendable {
+final class ListenWorld: BridgedWorld, @unchecked Sendable {
 
     /// The two tools, and what the person changes.
     private struct Echo: AITool {
@@ -562,7 +562,9 @@ final class ListenWorld: @unchecked Sendable {
 
     private let client: InMemoryTransport
     private let bridge: ResilientBridge
-    private let inbox: Inbox
+    private let inbox: TestInbox
+    /// The bridge's end of the client's link.
+    private let bridgeEnd: InMemoryTransport
     private let cache: URL
     private let modern: Bool
     private var relaying: Task<Void, Never>?
@@ -579,8 +581,9 @@ final class ListenWorld: @unchecked Sendable {
         ToolManifestCache(url: cache).save([])
         let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
         client = clientEnd
-        inbox = Inbox(clientEnd)
-        let relay = Connector()
+        self.bridgeEnd = bridgeEnd
+        inbox = TestInbox(clientEnd)
+        let relay = RelayConnector<ListenWorld>()
         bridge = ResilientBridge(
             client: bridgeEnd, connect: { relay.connect() }, manifest: ToolManifestCache(url: cache),
             configuration: ResilientBridge.Configuration(
@@ -591,23 +594,29 @@ final class ListenWorld: @unchecked Sendable {
         relay.world = self
     }
 
-    /// The bridge's way to the app, made before the world it reaches.
-    private final class Connector: @unchecked Sendable {
-        weak var world: ListenWorld?
-        func connect() -> (any MCPTransport)? { world?.connect() }
-    }
-
     /// Runs `history` and gives back what was heard.
     static func run(_ history: ListenHistory) async throws -> [Heard] {
         let world = ListenWorld(modern: history.modern)
-        defer { world.discard() }
+        do {
+            try await world.play(history)
+        } catch {
+            await world.discard()
+            throw error
+        }
+        await world.discard()
+        try world.inbox.requireSound()
+        return world.heard
+    }
+
+    private func play(_ history: ListenHistory) async throws {
+        let world = self
         try await world.start(running: history.running)
         var listens = 0
         for step in history.steps {
             switch step {
             case .listen(let tools, let textID):
                 listens += 1
-                try await world.listen(id(listens, text: textID), tools: tools)
+                try await world.listen(Self.id(listens, text: textID), tools: tools)
             case .cancel(let n):
                 try await world.cancel(n)
             case .change(let change):
@@ -621,12 +630,11 @@ final class ListenWorld: @unchecked Sendable {
             }
         }
         if history.closes { try await world.close() }
-        return world.heard
     }
 
     // MARK: The app
 
-    fileprivate func connect() -> (any MCPTransport)? {
+    func connect() -> (any MCPTransport)? {
         lock.lock()
         defer { lock.unlock() }
         guard running else { return nil }
@@ -736,18 +744,14 @@ final class ListenWorld: @unchecked Sendable {
 
     private func close() async throws {
         await bridge.stop("The person closed this connection.")
-        try await Task.sleep(for: .milliseconds(30))
+        try await inbox.barrier(from: bridgeEnd)
         collect()
         heard.append(.settled)
     }
 
     // MARK: Talking
 
-    private var meta: [String: Any] {
-        ["io.modelcontextprotocol/protocolVersion": "2026-07-28",
-         "io.modelcontextprotocol/clientInfo": ["name": "oracle", "version": "1"],
-         "io.modelcontextprotocol/clientCapabilities": [String: Any]()]
-    }
+    private var meta: [String: Any] { modernMeta(client: "oracle", capabilities: [:]) }
 
     private func send(_ frame: [String: Any]) async throws {
         try await client.send(try JSONSerialization.data(withJSONObject: frame))
@@ -784,7 +788,7 @@ final class ListenWorld: @unchecked Sendable {
         throw WorldError.neverReconnected
     }
 
-    enum WorldError: Error { case neverReconnected, noAnswer }
+    enum WorldError: Error { case neverReconnected }
 
     /// Takes what arrived and keeps what concerns subscriptions and the tool list.
     private func collect() {
@@ -824,57 +828,22 @@ final class ListenWorld: @unchecked Sendable {
         return nil
     }
 
-    private func discard() {
+    private func discard() async {
         let (tap, tasks) = lock.withLock { () -> (Tap?, [Task<Void, Never>]) in
             running = false
             return (appEnd, serving)
         }
-        let bridge = bridge, client = client, relaying = relaying, cache = cache
-        Task {
-            await bridge.stop("done")
-            await tap?.close()
-            await client.close()
-            relaying?.cancel()
-            for task in tasks { task.cancel() }
-            try? FileManager.default.removeItem(at: cache)
-        }
+        await bridge.stop("done")
+        await tap?.close()
+        await client.close()
+        await relaying?.value
+        for task in tasks { task.cancel() }
+        for task in tasks { await task.value }
+        await inbox.stop()
+        try? FileManager.default.removeItem(at: cache)
     }
 
     // MARK: Plumbing
-
-    /// Everything the client received, in order.
-    private final class Inbox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var frames: [[String: Any]] = []
-        private var taken: Set<Int> = []
-
-        init(_ transport: InMemoryTransport) {
-            _ = Task {
-                for try await frame in transport.incoming {
-                    if let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] {
-                        self.lock.withLock { self.frames.append(object) }
-                    }
-                }
-            }
-        }
-
-        /// Waits up to 5 s for an answer that matches; it stays in the inbox, in its place.
-        func take(_ matches: @escaping ([String: Any]) -> Bool) async throws -> [String: Any] {
-            for _ in 0..<1000 {
-                if let hit = lock.withLock({ frames.first(where: matches) }) { return hit }
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            throw WorldError.noAnswer
-        }
-
-        /// Everything that arrived since the last drain.
-        func drain() -> [[String: Any]] {
-            lock.withLock {
-                defer { frames.removeAll() }
-                return frames
-            }
-        }
-    }
 
     /// The app's end of a link, noting the pings that reached it.
     private final class Tap: MCPTransport, @unchecked Sendable {
@@ -914,5 +883,17 @@ final class ListenWorld: @unchecked Sendable {
         private var ids: Set<String> = []
         func insert(_ id: String) { lock.withLock { _ = ids.insert(id) } }
         func contains(_ id: String) -> Bool { lock.withLock { ids.contains(id) } }
+    }
+}
+
+/// Beside the oracle, whose laws do not say it: the relay, closed by the person, answers each subscription it
+/// holds, so the client knows it ended on purpose.
+final class ListenClosingTests: XCTestCase {
+    func testAClosedRelayAnswersEachSubscriptionItHolds() async throws {
+        let heard = try await ListenWorld.run(ListenHistory(
+            modern: true, running: true, [.listen(tools: true, textID: false), .listen(tools: false, textID: true)],
+            closes: true))
+        let ended: [String] = heard.compactMap { if case .seen(.ended(let id)) = $0 { return id } else { return nil } }
+        XCTAssertEqual(ended.sorted(), [ListenWorld.id(1, text: false), ListenWorld.id(2, text: true)].sorted())
     }
 }

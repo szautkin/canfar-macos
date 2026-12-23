@@ -20,16 +20,16 @@ final class SpecMarkFindingTests: XCTestCase {
         }
     }
 
-    private func line(_ angstroms: Double, _ text: String, _ id: String, author: Mark.Author = .user) -> Mark {
-        SpectralMarks.line(at: angstroms, unit: .angstroms, text: text, author: author, id: id)!
+    private func line(_ angstroms: Double, _ text: String, _ id: String, author: Mark.Author = .user) throws -> Mark {
+        try XCTUnwrap(SpectralMarks.line(at: angstroms, unit: .angstroms, text: text, author: author, id: id))
     }
 
     // MARK: - Looking for marks
 
-    func testWordsFindAMarkHoweverTheyAreWritten() {
-        let alpha = line(6562.8, "Hα", "a")
-        let oxygen = line(5006.8, "[O III]", "o")
-        let sodium = line(5889.95, "Na D2", "n", author: .agent)
+    func testWordsFindAMarkHoweverTheyAreWritten() throws {
+        let alpha = try line(6562.8, "Hα", "a")
+        let oxygen = try line(5006.8, "[O III]", "o")
+        let sodium = try line(5889.95, "Na D2", "n", author: .agent)
         let marks = [alpha, oxygen, sodium]
         func found(_ text: String, kind: SpecMarkFilter.Kind = .all, author: SpecMarkFilter.Author = .anyone) -> [String] {
             var filter = SpecMarkFilter()
@@ -65,8 +65,8 @@ final class SpecMarkFindingTests: XCTestCase {
         XCTAssertEqual(MarkSummary.filtered([alpha], by: "pixel 1").map(\.id), ["s"])
     }
 
-    func testMarksGoInOrderAlongTheAxisShownAndAreSteppedRound() {
-        let marks = [line(6562.8, "Hα", "a"), line(4861.3, "Hβ", "b"), line(5006.8, "[O III]", "o")]
+    func testMarksGoInOrderAlongTheAxisShownAndAreSteppedRound() throws {
+        let marks = [try line(6562.8, "Hα", "a"), try line(4861.3, "Hβ", "b"), try line(5006.8, "[O III]", "o")]
         XCTAssertEqual(SpectralMarks.sorted(marks, in: .angstroms).map(\.id), ["b", "o", "a"])
         XCTAssertEqual(SpectralMarks.sorted(marks, in: .gigahertz).map(\.id), ["a", "o", "b"], "frequency runs the other way")
         let ordered = SpectralMarks.sorted(marks, in: .angstroms)
@@ -77,7 +77,7 @@ final class SpecMarkFindingTests: XCTestCase {
         XCTAssertEqual(SpectralMarks.step(ordered, from: "b", forward: false)?.id, "a")
         XCTAssertNil(SpectralMarks.step([], from: nil, forward: true))
         XCTAssertEqual(SpectralMarks.detail(marks[0], in: .nanometres), "line · 656.28 nm")
-        let band = SpectralMarks.band(6550...6575, unit: .angstroms, text: "", author: .user, id: "w")!
+        let band = try XCTUnwrap(SpectralMarks.band(6550...6575, unit: .angstroms, text: "", author: .user, id: "w"))
         XCTAssertEqual(SpectralMarks.place(of: band, in: .nanometres), "655–657.5 nm")
     }
 
@@ -168,17 +168,6 @@ final class SpecMarkFindingTests: XCTestCase {
 
     // MARK: - The same through the tools
 
-    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
-                                        budget: ProposalBudget(limit: 9))
-
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
 
     func testAnAssistantLooksForMarksAndStepsThroughThem() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("spec-find-\(UUID().uuidString)")
@@ -191,10 +180,10 @@ final class SpecMarkFindingTests: XCTestCase {
         try Data(text.utf8).write(to: second)
         let state = AppState()
         _ = await state.specViewer.open(second)
-        _ = try await call(state, "annotate_spectrum", #"{"x":6562.8,"text":"Hα"}"#)
+        _ = try await state.callDirectly("annotate_spectrum", #"{"x":6562.8,"text":"Hα"}"#)
         _ = await state.specViewer.open(first)
         for (x, name) in [(6562.8, "Hα"), (4861.3, "Hβ"), (5006.8, "[O III]")] {
-            let made = try await call(state, "annotate_spectrum", #"{"x":\#(x),"text":"\#(name)"}"#)
+            let made = try await state.callDirectly("annotate_spectrum", #"{"x":\#(x),"text":"\#(name)"}"#)
             XCTAssertTrue(made.ok, made.text)
         }
         defer {
@@ -204,14 +193,14 @@ final class SpecMarkFindingTests: XCTestCase {
             }
         }
 
-        let found = try await call(state, "list_spectrum_annotations", #"{"query":"h","allSources":true}"#)
+        let found = try await state.callDirectly("list_spectrum_annotations", #"{"query":"h","allSources":true}"#)
         XCTAssertTrue(found.ok, found.text)
         XCTAssertEqual(found.body["total"] as? Int, 3)
         XCTAssertEqual((found.body["marks"] as? [[String: Any]])?.compactMap { $0["text"] as? String }, ["Hβ", "Hα"])
         let elsewhere = try XCTUnwrap(found.body["elsewhere"] as? [[String: Any]])
         XCTAssertEqual(elsewhere.first?["title"] as? String, "two.csv")
 
-        let filtered = try await call(state, "set_spec_view", #"{"markFilter":{"text":"alpha"},"tool":"line","zoom":"in"}"#)
+        let filtered = try await state.callDirectly("set_spec_view", #"{"markFilter":{"text":"alpha"},"tool":"line","zoom":"in"}"#)
         XCTAssertTrue(filtered.ok, filtered.text)
         let display = try XCTUnwrap(filtered.body["display"] as? [String: Any])
         XCTAssertEqual(display["tool"] as? String, "line")
@@ -219,17 +208,17 @@ final class SpecMarkFindingTests: XCTestCase {
         XCTAssertNotNil(display["range"] as? [Double], "zoomed in")
         XCTAssertEqual((filtered.body["marks"] as? [String: Any])?["shown"] as? Int, 1)
 
-        let stepped = try await call(state, "set_spec_view", #"{"stepMark":"next"}"#)
+        let stepped = try await state.callDirectly("set_spec_view", #"{"stepMark":"next"}"#)
         XCTAssertTrue(stepped.ok, stepped.text)
         let picked = try XCTUnwrap((stepped.body["marks"] as? [String: Any])?["selected"] as? String)
         XCTAssertEqual(state.marks.marks(on: try XCTUnwrap(state.specViewer.markTarget)).first { $0.id == picked }?.text, "Hα")
 
-        _ = try await call(state, "set_spec_view", #"{"markFilter":{"text":"zz"}}"#)
-        let none = try await call(state, "set_spec_view", #"{"stepMark":"next"}"#)
+        _ = try await state.callDirectly("set_spec_view", #"{"markFilter":{"text":"zz"}}"#)
+        let none = try await state.callDirectly("set_spec_view", #"{"stepMark":"next"}"#)
         XCTAssertFalse(none.ok, "nothing to step to says so")
-        let cleared = try await call(state, "set_spec_view", #"{"clearMarkFilter":true,"tool":"move"}"#)
+        let cleared = try await state.callDirectly("set_spec_view", #"{"clearMarkFilter":true,"tool":"move"}"#)
         XCTAssertEqual((cleared.body["marks"] as? [String: Any])?["shown"] as? Int, 3)
-        let bad = try await call(state, "set_spec_view", #"{"tool":"lasso"}"#)
+        let bad = try await state.callDirectly("set_spec_view", #"{"tool":"lasso"}"#)
         XCTAssertFalse(bad.ok)
     }
 }

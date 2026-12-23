@@ -39,7 +39,11 @@ final class VOSpaceNodeTests: XCTestCase {
 
     func testFormattedSize() {
         let node = VOSpaceNode(name: "big.fits", path: "big.fits", type: .dataNode, sizeBytes: 5_242_880)
-        XCTAssertTrue(node.formattedSize.contains("MB") || node.formattedSize.contains("5"))
+        // In megabytes, whatever the locale calls them.
+        let megabytes = ByteCountFormatter()
+        megabytes.countStyle = .file
+        megabytes.allowedUnits = .useMB
+        XCTAssertEqual(node.formattedSize, megabytes.string(fromByteCount: 5_242_880))
     }
 
     func testFormattedSizeNil() {
@@ -77,10 +81,14 @@ final class VOSpaceNodeTests: XCTestCase {
 @MainActor
 final class StorageBrowserSortTests: XCTestCase {
 
+    /// A model that asks storage nothing.
+    private func makeModel() -> StorageBrowserModel {
+        StorageBrowserModel(service: VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession())),
+                            username: "testuser")
+    }
+
     func testSortedNodesFoldersFirst() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
+        let model = makeModel()
 
         model.nodes = [
             VOSpaceNode(name: "file.fits", path: "file.fits", type: .dataNode),
@@ -97,9 +105,7 @@ final class StorageBrowserSortTests: XCTestCase {
     }
 
     func testSortedNodesDescendingExactSequence() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
+        let model = makeModel()
 
         model.nodes = [
             VOSpaceNode(name: "file.fits", path: "file.fits", type: .dataNode),
@@ -117,9 +123,7 @@ final class StorageBrowserSortTests: XCTestCase {
     }
 
     func testSortedNodesBySizeFoldersFirst() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
+        let model = makeModel()
 
         model.nodes = [
             VOSpaceNode(name: "big.fits", path: "big.fits", type: .dataNode, sizeBytes: 9000),
@@ -136,9 +140,7 @@ final class StorageBrowserSortTests: XCTestCase {
     }
 
     func testSortedNodesByDateFoldersFirst() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
+        let model = makeModel()
 
         let t0 = Date(timeIntervalSince1970: 1_000)
         let t1 = Date(timeIntervalSince1970: 2_000)
@@ -160,9 +162,7 @@ final class StorageBrowserSortTests: XCTestCase {
     }
 
     func testToggleSortChangesOrder() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
+        let model = makeModel()
 
         model.sortKey = .name
         model.sortOrder = .ascending
@@ -171,9 +171,7 @@ final class StorageBrowserSortTests: XCTestCase {
     }
 
     func testToggleSortChangesKey() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
+        let model = makeModel()
 
         model.sortKey = .name
         model.toggleSort(.size)
@@ -182,30 +180,11 @@ final class StorageBrowserSortTests: XCTestCase {
     }
 
     func testVospaceURI() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
+        let model = makeModel()
         model.nodes = [VOSpaceNode(name: "file.fits", path: "file.fits", type: .dataNode)]
 
         let uri = model.vospaceURI(for: model.nodes[0])
         XCTAssertEqual(uri, "vos://cadc.nrc.ca~arc/home/testuser/file.fits")
-    }
-
-    func testVospaceURIWithPath() {
-        let network = NetworkClient()
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
-        model.nodes = [VOSpaceNode(name: "obs.fits", path: "obs.fits", type: .dataNode)]
-
-        // Navigate into a subdirectory first
-        model.nodes = [VOSpaceNode(name: "obs.fits", path: "sub/obs.fits", type: .dataNode)]
-        // Simulate being in "sub" directory
-        let prevPath = model.currentPath
-        model.nodes[0] = VOSpaceNode(name: "obs.fits", path: "obs.fits", type: .dataNode)
-        // currentPath is still empty at root
-        let uri = model.vospaceURI(for: model.nodes[0])
-        XCTAssertTrue(uri.contains("testuser"))
-        _ = prevPath
     }
 
     func testNodeIdentityIsPathStable() {
@@ -251,15 +230,15 @@ final class StorageBrowserNavigationTests: XCTestCase {
     }
 
     func testListNodesRequestIncludesDetailMax() async throws {
-        var seenURL: String?
+        let seenURL = Locked<String?>(nil)
         let model = makeModel { request in
-            seenURL = request.url?.absoluteString
+            seenURL.set(request.url?.absoluteString)
             let url = request.url!
             return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                     self.okListingXML(childName: "keep_me"))
         }
         await model.loadCurrentFolder()
-        let url = try XCTUnwrap(seenURL)
+        let url = try XCTUnwrap(seenURL.value)
         XCTAssertTrue(url.contains("detail=max"),
                       "listings must request detail=max for #date/#length; got \(url)")
         XCTAssertTrue(url.contains("limit="), "got \(url)")
@@ -269,11 +248,11 @@ final class StorageBrowserNavigationTests: XCTestCase {
     /// surface the error in `statusMessage` (the status bar) — not only
     /// in the center pane that only appears when `nodes` is empty.
     func testNavigateFailureKeepsPathAndSurfacesStatusError() async {
-        var calls = 0
+        let calls = Locked(0)
         let model = makeModel { request in
-            calls += 1
+            let call = calls.increment()
             let url = request.url!
-            if calls == 1 {
+            if call == 1 {
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                         self.okListingXML(childName: "keep_me"))
             }
@@ -303,11 +282,11 @@ final class StorageBrowserNavigationTests: XCTestCase {
     /// view's task cancelled itself). A folder shown whose listing is stopped,
     /// or fails, leaves the path where the list is.
     func testAShownFolderNotListedLeavesThePath() async {
-        var calls = 0
+        let calls = Locked(0)
         let model = makeModel { request in
-            calls += 1
+            let call = calls.increment()
             let url = request.url!
-            if calls == 1 {
+            if call == 1 {
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                         self.okListingXML(childName: "keep_me"))
             }
@@ -332,21 +311,22 @@ final class StorageBrowserNavigationTests: XCTestCase {
     /// which (the screen shows it instead of the last folder's files); once it
     /// is listed, the list, its path and the breadcrumb are that folder's.
     func testOpeningAnotherFolderIsSaidUntilItIsListed() async throws {
-        var calls = 0
+        let calls = Locked(0)
         let answer = DispatchSemaphore(value: 0)
+        defer { answer.signal() }
         let model = makeModel { request in
-            calls += 1
+            let call = calls.increment()
             let url = request.url!
-            if calls == 2 { _ = answer.wait(timeout: .now() + 10) }
+            if call == 2 { _ = answer.wait(timeout: .now() + 10) }
             return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                    self.okListingXML(childName: calls == 1 ? "keep_me" : "run_1"))
+                    self.okListingXML(childName: call == 1 ? "keep_me" : "run_1"))
         }
         await model.loadCurrentFolder()
         XCTAssertEqual(model.listedPath, "")
         XCTAssertNil(model.opening, "a folder listed is not opening")
 
         let showing = Task { await model.show(".verbinal/exec") }
-        for _ in 0..<500 where model.opening == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the folder is said to be opening") { model.opening != nil }
         XCTAssertEqual(model.opening, ".verbinal/exec", "said while it opens")
         XCTAssertEqual(model.nodes.map(\.name), ["keep_me"], "the list is still the last folder's")
         XCTAssertEqual(model.listedPath, "")
@@ -362,12 +342,24 @@ final class StorageBrowserNavigationTests: XCTestCase {
         XCTAssertNil(model.opening, "a refresh of the folder listed is not opening another")
     }
 
-    func testNavigateSuccessCommitsPath() async {
-        var calls = 0
+    func testVospaceURIWithPath() async {
         let model = makeModel { request in
-            calls += 1
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+             self.okListingXML(childName: "obs.fits"))
+        }
+        await model.navigateTo("sub")
+        XCTAssertEqual(model.currentPath, "sub")
+
+        let node = VOSpaceNode(name: "obs.fits", path: "sub/obs.fits", type: .dataNode)
+        XCTAssertEqual(model.vospaceURI(for: node), "vos://cadc.nrc.ca~arc/home/testuser/sub/obs.fits")
+    }
+
+    func testNavigateSuccessCommitsPath() async {
+        let calls = Locked(0)
+        let model = makeModel { request in
+            let call = calls.increment()
             let url = request.url!
-            let body = calls == 1
+            let body = call == 1
                 ? self.okListingXML(childName: "folder_a")
                 : Data("""
                 <?xml version="1.0" encoding="UTF-8"?>

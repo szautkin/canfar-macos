@@ -58,7 +58,61 @@ final class CallTimingTests: XCTestCase {
             .contains("still being asked"))
     }
 
+    func testAFailedCallSaysItsFailureAndTheAdvice() {
+        let now = start.addingTimeInterval(200)
+        let one = CallTiming.judge([record(tap, at: 0, took: 120, .timedOut)], failed: true, seconds: 120, now: now)
+        XCTAssertTrue(one.0.hasPrefix("the CADC archive search \(RequestOutcome.timedOut.meaning), after 2 min of its 120 s"), one.0)
+        XCTAssertEqual(one.1, RequestOutcome.timedOut.retry)
+        XCTAssertNotNil(one.1)
+
+        let two = CallTiming.judge([record(tap, at: 0, took: 5, .timedOut), record(storage, at: 6, took: 1, .timedOut)],
+                                   failed: true, seconds: 7, now: now)
+        XCTAssertTrue(two.0.hasPrefix("CANFAR storage "), two.0)
+        XCTAssertTrue(two.0.contains("; also the CADC archive search \(RequestOutcome.timedOut.meaning)"), two.0)
+    }
+
+    func testARequestStillWaitingIsSlowNotFailed() {
+        next += 1
+        let waiting = RequestLedger.Record(id: next, service: tap, started: start, timeout: 120, startedBy: .assistant,
+                                           cause: Cause())
+        let (verdict, retry) = CallTiming.judge([waiting], failed: true, seconds: 40, now: start.addingTimeInterval(40))
+        XCTAssertEqual(verdict, "the CADC archive search had not answered after 40 s of its 120 s: "
+                       + "it is slow, not failed. Retry later, or read get_session_log.")
+        XCTAssertEqual(retry, .later)
+    }
+
+    func testAFailureInsideVerbinalIsSaidAsSuch() {
+        let after = CallTiming.judge([record(tap, at: 0, took: 0.4)], failed: true, seconds: 1, now: start.addingTimeInterval(2))
+        XCTAssertEqual(after.0, "the CADC archive search answered in 0.4 s. The call failed after it, inside Verbinal.")
+        XCTAssertNil(after.1)
+        XCTAssertEqual(CallTiming.judge([], failed: true, seconds: 1, now: start).0,
+                       "It failed inside Verbinal, without asking CADC or CANFAR.")
+        XCTAssertEqual(CallTiming.judge([], failed: false, seconds: 3, now: start).0,
+                       "It took 3.0 s inside Verbinal, without asking CADC or CANFAR.")
+        XCTAssertEqual(CallTiming.judge([], failed: false, seconds: 1, now: start).0, "It answered at once.")
+    }
+
+    /// A reply carries its timing when it asked a service, took 2 s or more, or failed.
+    func testWhatIsWorthNoting() {
+        func traced(_ result: ToolResult, seconds: Double, _ records: [RequestLedger.Record] = []) -> Bool {
+            let trace = RequestTrace(parent: nil)
+            records.forEach { trace.note($0) }
+            return CallTiming.isWorthNoting(.init(result: result, seconds: seconds, trace: trace))
+        }
+        let ok = ToolResult.data(Data())
+        XCTAssertFalse(traced(ok, seconds: 1.9))
+        XCTAssertTrue(traced(ok, seconds: 2))
+        XCTAssertTrue(traced(.failed(.backendError("no")), seconds: 0))
+        XCTAssertTrue(traced(ok, seconds: 0, [record(tap, at: 0, took: 0.1)]))
+    }
+
     func testDurationsAreSaidPlainly() {
+        XCTAssertEqual(CallTiming.duration(0.4), "0.4 s")
+        XCTAssertEqual(CallTiming.duration(9.94), "9.9 s")
+        XCTAssertEqual(CallTiming.duration(59), "59 s")
+        XCTAssertEqual(CallTiming.duration(60), "1 min")
+        XCTAssertEqual(CallTiming.duration(185), "3 min 5 s")
+        XCTAssertEqual(CallTiming.duration(3599), "59 min 59 s")
         XCTAssertEqual(CallTiming.duration(9.96), "10 s")
         XCTAssertEqual(CallTiming.duration(3600), "1 h")
         XCTAssertEqual(CallTiming.duration(3725), "1 h 2 min")

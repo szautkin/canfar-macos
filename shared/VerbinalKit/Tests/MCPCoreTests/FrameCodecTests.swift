@@ -51,7 +51,7 @@ final class FrameCodecTests: XCTestCase {
         XCTAssertEqual(frames, [Data("{\"a\":1}".utf8)])
     }
 
-    func testNDJSONSkipsBlankLines() throws {
+    func testNDJSONGivesBlankLinesAsEmptyPayloads() throws {
         let dec = FrameCodec.Decoder(mode: .ndjson)
         let frames = try dec.feed(Data("\n\n{\"a\":1}\n".utf8))
         // Blank lines decode as empty payloads — bridge layer ignores them.
@@ -178,6 +178,22 @@ final class FrameCodecTests: XCTestCase {
         let dec = FrameCodec.Decoder(mode: .ndjson, maxBufferBytes: 10)
         XCTAssertEqual(try dec.feed(Data("aaaaaaa\nbbbbbbb\ncc".utf8)), [Data("aaaaaaa".utf8), Data("bbbbbbb".utf8)])
         XCTAssertEqual(try dec.feed(Data("cc\n".utf8)), [Data("cccc".utf8)])
+    }
+
+    func testContentLengthRejectsAHeaderThatIsNoText() {
+        let dec = FrameCodec.Decoder(mode: .contentLength)
+        let header = Data("Content-Length: 2\r\nX: ".utf8) + Data([0xFF, 0xFE]) + Data("\r\n\r\n{}".utf8)
+        XCTAssertThrowsError(try dec.feed(header)) { XCTAssertEqual($0 as? FrameCodec.DecodeError, .invalidHeader) }
+    }
+
+    func testContentLengthBodyNeverPastTheBufferCap() {
+        let dec = FrameCodec.Decoder(mode: .contentLength, maxBufferBytes: 100)
+        let part = Data("Content-Length: 200\r\n\r\n".utf8) + Data(repeating: 0x41, count: 150)
+        XCTAssertThrowsError(try dec.feed(part)) {
+            guard case .bufferOverflow(_, 100)? = $0 as? FrameCodec.DecodeError else {
+                return XCTFail("expected bufferOverflow, got \($0)")
+            }
+        }
     }
 
     func testContentLengthHeadersAreCapped() {

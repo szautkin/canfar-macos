@@ -11,6 +11,7 @@ final class SocketSidecarTests: XCTestCase {
     private var sidecarDir: URL!
 
     override func setUpWithError() throws {
+        try super.setUpWithError()
         sidecarDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("canfar-mac-sidecar-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: sidecarDir, withIntermediateDirectories: true)
@@ -18,6 +19,7 @@ final class SocketSidecarTests: XCTestCase {
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: sidecarDir)
+        try super.tearDownWithError()
     }
 
     func testCandidateDirectoriesIncludeLegacyPaths() {
@@ -45,26 +47,17 @@ final class SocketSidecarTests: XCTestCase {
     }
 
     func testReadWithoutSidecarThrows() throws {
-        // Use an isolated temp dir that's guaranteed to be empty so the
-        // production app (if running) doesn't pollute the result.
-        let isolatedDir = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("canfar-mac-empty-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: isolatedDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: isolatedDir) }
-        XCTAssertThrowsError(try SocketSidecar.read(directories: [isolatedDir])) { err in
+        // This test's own folder, still empty: the running app's sidecar cannot be read.
+        XCTAssertThrowsError(try SocketSidecar.read(directories: [sidecarDir])) { err in
             XCTAssertEqual(err as? SocketSidecar.Error, .sidecarMissing)
         }
     }
 
-    func testWriteIsAtomic() throws {
-        // Atomic writes guarantee that a reader never sees a half-written
-        // file. We can't easily race the writer in a unit test, but we can
-        // pin that the resulting file is exactly the bytes we asked for.
-        let socketPath = "/tmp/canfar-mac-mcp-test-atomic.sock"
-
+    func testWriteReplacesTheSidecarWithThePathAndATrailingNewline() throws {
+        try SocketSidecar.write(socketPath: "/tmp/canfar-mac-mcp-test-before-and-longer.sock", directory: sidecarDir)
+        let socketPath = "/tmp/canfar-mac-mcp-test-after.sock"
         let url = try SocketSidecar.write(socketPath: socketPath, directory: sidecarDir)
-        let onDisk = try Data(contentsOf: url)
-        XCTAssertEqual(onDisk, Data((socketPath + "\n").utf8))
+        XCTAssertEqual(try Data(contentsOf: url), Data((socketPath + "\n").utf8))
     }
 
     func testSuggestedSocketPathIncludesPID() {
@@ -125,6 +118,10 @@ final class SocketSidecarTests: XCTestCase {
         let path = socketPath("listen")
         let server = SocketServer(socketPath: path)
         try server.start()
+        defer {
+            server.stop()
+            try? FileManager.default.removeItem(atPath: path)
+        }
         XCTAssertTrue(SocketSidecar.isListening(path))
         server.stop()
         XCTAssertFalse(SocketSidecar.isListening(path))

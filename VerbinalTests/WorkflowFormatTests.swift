@@ -3,12 +3,24 @@ import VerbinalKit
 @testable import Verbinal
 
 final class WorkflowFormatTests: XCTestCase {
-    func testParsesWindowsChecklistDialect() {
+    /// A folder of this test's own, not made yet, removed when it ends.
+    private func temporaryFolder() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("wf-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    private func makeToolContext() -> AIToolContext {
+        AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(),
+                      budget: ProposalBudget(limit: 8))
+    }
+
+    func testParsesWindowsChecklistDialect() throws {
         let document = WorkflowFormat.parse("# Plan\n> Desc\nTags: one, two\n- [x] **First** — Body\n  Tool: get_workflow\n  View: workflows\n")
         XCTAssertEqual(document.title, "Plan")
         XCTAssertEqual(document.tags, ["one", "two"])
         XCTAssertEqual(document.steps.first?.title, "First")
-        XCTAssertTrue(document.steps.first!.done)
+        XCTAssertTrue(try XCTUnwrap(document.steps.first).done)
         XCTAssertTrue(document.warnings.isEmpty)
     }
 
@@ -60,8 +72,7 @@ final class WorkflowFormatTests: XCTestCase {
 
     /// An id or a slug from outside never reaches past the workflows folder.
     @MainActor func testAnIdCannotLeaveTheWorkflowsFolder() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = temporaryFolder()
         let directory = root.appendingPathComponent("Workflows")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let outside = root.appendingPathComponent("outside" + WorkflowFormat.fileExtension)
@@ -79,8 +90,7 @@ final class WorkflowFormatTests: XCTestCase {
     }
 
     func testAChangeThatCannotApplyIsRefusedBeforeItIsProposed() async {
-        let ctx = AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(),
-                                budget: ProposalBudget(limit: 8))
+        let ctx = makeToolContext()
         let calls: [(any AITool, String)] = [
             (SetWorkflowStepTool(), #"{"id":"builtin:cfht","index":0}"#),
             (UpdateWorkflowTool(), #"{"id":"local:mine","text":"no steps"}"#),
@@ -96,8 +106,7 @@ final class WorkflowFormatTests: XCTestCase {
     }
 
     @MainActor func testStoreCopiesTemplateAndTracksStep() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = temporaryFolder()
         let store = WorkflowStore(directory: directory, builtins: { [("sample", "# Sample\n- [ ] **Step**\n")] })
         let id = try store.useWorkflow("builtin:sample")
         try store.setStepDone(id, index: 0, done: true)
@@ -107,8 +116,7 @@ final class WorkflowFormatTests: XCTestCase {
     /// Plan 19 S2 (QA N17, L4): every use of a template is a new copy,
     /// numbered so none reads as another, and the answer names it.
     @MainActor func testEveryUseOfATemplateIsANewNumberedCopy() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = temporaryFolder()
         let store = WorkflowStore(directory: directory, builtins: { [("cfht", "# CFHT imaging recon\n- [ ] **Step**\n")] })
         let first = try store.useWorkflow("builtin:cfht")
         let second = try store.useWorkflow("builtin:cfht")
@@ -116,8 +124,11 @@ final class WorkflowFormatTests: XCTestCase {
         XCTAssertEqual(Set(store.listLocal().map(\.document.title)), ["CFHT imaging recon", "CFHT imaging recon (2)"])
         XCTAssertEqual(WorkflowFormat.withTitle("> no title\n", "T"), "# T\n> no title\n")
 
+        let activity = "test-activity-\(UUID().uuidString).json"
+        let activityFile = AppSupport.directory.appendingPathComponent("Verbinal").appendingPathComponent(activity)
+        addTeardownBlock { try? FileManager.default.removeItem(at: activityFile) }
         let applier = WorkflowApplier(kind: "use_workflow", store: store,
-                                      activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+                                      activity: AgentActivityStore(fileName: activity))
         let proposal = PendingProposal(toolName: "use_workflow", kind: "use_workflow", summary: "Use",
                                        payload: try JSONEncoder().encode(UseWorkflowTool.Payload(id: "builtin:cfht", name: nil)),
                                        origin: .external(clientID: "t"))
@@ -140,8 +151,7 @@ final class WorkflowFormatTests: XCTestCase {
     }
 
     @MainActor func testStoreUpdateTextAndDeleteLocal() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = temporaryFolder()
         let store = WorkflowStore(directory: directory, builtins: { [] })
         let id = try store.saveNew(name: "Draft", text: "# Draft\n- [ ] **One**\n")
         try store.updateText(id, text: "# Revised\n- [x] **One**\n- [ ] **Two**\n")
@@ -155,8 +165,7 @@ final class WorkflowFormatTests: XCTestCase {
     }
 
     @MainActor func testAgentAttributionSidecarRoundTrip() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = temporaryFolder()
         let store = WorkflowStore(directory: directory, builtins: { [] })
         let attribution = AgentAttribution(
             proposalID: UUID(), originFingerprint: "abc123",
@@ -166,7 +175,7 @@ final class WorkflowFormatTests: XCTestCase {
         XCTAssertEqual(store.get(id)?.agentAttribution?.originLabel, "claude-ai/0.1.0")
         XCTAssertEqual(store.listLocal().first?.agentAttribution?.originFingerprint, "abc123")
         // The .workflow.md bytes stay clean — attribution lives in the sidecar only.
-        let raw = store.get(id)!.rawText
+        let raw = try XCTUnwrap(store.get(id)).rawText
         XCTAssertFalse(raw.contains("claude-ai"))
 
         // User-authored copies carry no badge.
@@ -195,11 +204,7 @@ final class WorkflowFormatTests: XCTestCase {
     }
 
     func testSaveWorkflowPlanRequiresChecklistStep() async {
-        let ctx = AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 8)
-        )
+        let ctx = makeToolContext()
         do {
             _ = try await SaveWorkflowTool().plan(
                 .init(name: "Notes", text: "# Notes\nJust a document.", location: nil),
@@ -216,11 +221,7 @@ final class WorkflowFormatTests: XCTestCase {
     }
 
     func testSaveWorkflowPlanAcceptsChecklist() async throws {
-        let ctx = AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 8)
-        )
+        let ctx = makeToolContext()
         let plan = try await SaveWorkflowTool().plan(
             .init(name: "Plan", text: "# Plan\n- [ ] **Step**\n", location: nil),
             context: ctx)
@@ -271,17 +272,21 @@ final class WorkflowFormatTests: XCTestCase {
     /// own workflows read as they wrote them (plan 84 D2).
     @MainActor
     func testEveryTemplatesTitleAndSummaryHaveTheirFrench() throws {
-        let store = WorkflowStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("wf-\(UUID().uuidString)"))
+        let store = WorkflowStore(directory: temporaryFolder())
         let templates = store.listBuiltIn()
         XCTAssertGreaterThanOrEqual(templates.count, 9)
         let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
         let french = try XCTUnwrap(Bundle(path: path))
+        let onFrenchScreen = Bundle.main.preferredLocalizations.first?.hasPrefix("fr") == true
         for template in templates {
             for words in [template.document.title, template.document.description] {
                 let said = french.localizedString(forKey: words, value: "\u{27C2}", table: "Localizable")
                 XCTAssertNotEqual(said, "\u{27C2}", "no French for “\(words)”")
             }
-            XCTAssertEqual(template.shownTitle, template.document.title, "English in the test host")
+            let title = template.document.title
+            XCTAssertEqual(template.shownTitle,
+                           onFrenchScreen ? french.localizedString(forKey: title, value: nil, table: "Localizable") : title,
+                           "in the test host's own language")
         }
         let mine = WorkflowInfo(id: "local:x", source: .local, document: WorkflowFormat.parse("# Set up the assistant for discovery work\n"),
                                 rawText: "")

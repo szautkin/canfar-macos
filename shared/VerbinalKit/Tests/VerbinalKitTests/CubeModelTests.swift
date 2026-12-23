@@ -14,6 +14,7 @@ private struct MemoryCubeSource: CubeDataSource {
     let bytes: Data
     var size: Int { bytes.count }
     func read(offset: Int, length: Int) async throws -> Data {
+        guard offset < bytes.count else { return Data() }
         let end = Swift.min(offset + length, bytes.count)
         return bytes.subdata(in: offset..<end)
     }
@@ -176,7 +177,8 @@ final class CubeModelTests: XCTestCase {
             _ = try await CubeModel.open(source: source)
             XCTFail("Expected a 2D image to be rejected as a non-cube")
         } catch {
-            // expected
+            XCTAssertEqual(error.localizedDescription.contains("flat.fits is a 2D image (8×8), not a cube"), true,
+                           error.localizedDescription)
         }
     }
 

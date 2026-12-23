@@ -14,15 +14,19 @@ import XCTest
 final class AnalysisPythonTests: XCTestCase {
     private let fit = SpectrumAnalyses.fitLineProfile
 
-    private func run(parameters: [String: JSONValue], unit: String = "nm") throws -> AnalysisRun {
-        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261109-104233-0001" })
-            .call(for: AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits")],
-                                       band: .init(lower: 655, upper: 657.5, unit: unit), parameters: parameters))
+    private func run(_ analysis: AnalysisDescriptor = SpectrumAnalyses.fitLineProfile, id: String = "20261109-104233-0001",
+                     inputs: [AnalysisInput] = [.init(identity: "vos:a.fits", name: "a.fits")], band: AnalysisBand? = nil, parameters: [String: JSONValue] = [:],
+                     parametersUnit: String? = nil) throws -> AnalysisRun {
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { id })
+            .call(for: AnalysisRequest(analysis: analysis.id, inputs: inputs, band: band, parameters: parameters,
+                                       parametersUnit: parametersUnit))
         return AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
     }
 
+    private let band = AnalysisBand(lower: 655, upper: 657.5, unit: "nm")
+
     func testARunKeptInStorageIsItsFunctionOnItsOwnInputWithItsValuesAndSeed() throws {
-        let made = try run(parameters: ["components": .int(2), "centres": .array([.double(656.3), .double(656.5)])])
+        let made = try run(band: band, parameters: ["components": .int(2), "centres": .array([.double(656.3), .double(656.5)])])
         let script = try XCTUnwrap(AnalysisPython.script(fit, run: made, package: ".verbinal/analysis/1.0.0",
                                                          input: .kept(project: "Verbinal-Analysis/HD 1")))
         XCTAssertTrue(script.hasPrefix("# Fit line profile \(fit.version), run 20261109-104233-0001, from Verbinal.\n"))
@@ -42,7 +46,7 @@ final class AnalysisPythonTests: XCTestCase {
     }
 
     func testWithNoSpectralValueThereIsNoUnitsImportAndARunOnTheMacNamesAFile() throws {
-        let made = try run(parameters: [:])
+        let made = try run(band: band)
         let script = try XCTUnwrap(AnalysisPython.script(fit, run: made, package: ".verbinal/analysis/1.0.0", input: .notKept))
         XCTAssertFalse(script.contains("astropy.units"))
         XCTAssertTrue(script.contains("    centres=[],\n"), "none given: none, with nothing to convert")
@@ -55,11 +59,8 @@ final class AnalysisPythonTests: XCTestCase {
     /// says, as the run did — as typed, they hold none of the spectrum.
     func testWindowsWithoutABandAreConvertedFromTheUnitTheRunSays() throws {
         let baseline = SpectrumAnalyses.baseline
-        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-184828-0fe6" })
-            .call(for: AnalysisRequest(analysis: baseline.id, inputs: [.init(identity: "vos:hd1.fits", name: "hd1.fits")],
-                                       parameters: ["exclude": .array([.array([.double(654.5), .double(656)])])],
-                                       parametersUnit: "nm"))
-        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let made = try run(baseline, id: "20261114-184828-0fe6", inputs: [.init(identity: "vos:hd1.fits", name: "hd1.fits")],
+                           parameters: ["exclude": .array([.array([.double(654.5), .double(656)])])], parametersUnit: "nm")
         let script = try XCTUnwrap(AnalysisPython.script(baseline, run: made, package: ".verbinal/analysis/1.5.0",
                                                          input: .kept(project: "Verbinal-Analysis/HD 1")))
         XCTAssertTrue(script.contains("import astropy.units as u"), script)
@@ -73,11 +74,8 @@ final class AnalysisPythonTests: XCTestCase {
     /// test `test_it_takes_the_call_show_code_writes` makes this very call).
     func testMomentsCodeCallsItsFunctionWithItsValuesAndSeed() throws {
         let moments = SpectrumAnalyses.lineMoments
-        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261113-143356-49a9" })
-            .call(for: AnalysisRequest(analysis: moments.id, inputs: [.init(identity: "vos:co.ecsv", name: "co.ecsv")],
-                                       band: .init(lower: 230.531, upper: 230.555, unit: "GHz"),
-                                       parameters: ["clip": .double(3), "rms": .double(0.05)]))
-        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let made = try run(moments, id: "20261113-143356-49a9", inputs: [.init(identity: "vos:co.ecsv", name: "co.ecsv")],
+                           band: .init(lower: 230.531, upper: 230.555, unit: "GHz"), parameters: ["clip": .double(3), "rms": .double(0.05)])
         let script = try XCTUnwrap(AnalysisPython.script(moments, run: made, package: ".verbinal/analysis/1.4.3",
                                                          input: .kept(project: "Verbinal-Analysis/16293-2422")))
         XCTAssertTrue(script.contains("from verbinal_analysis.recipes import spec_line_moments as recipe"))
@@ -96,9 +94,7 @@ final class AnalysisPythonTests: XCTestCase {
     /// own unit: its code as Python hands it them, so it gives the run's z.
     func testAnAnalysisOfAnAbsoluteAxisIsHandedItInAngstroms() throws {
         let redshift = SpectrumAnalyses.templateRedshift
-        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0003" })
-            .call(for: AnalysisRequest(analysis: redshift.id, inputs: [.init(identity: "a", name: "a.fits")]))
-        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let made = try run(redshift, id: "20261111-010000-0003", inputs: [.init(identity: "a", name: "a.fits")])
         let script = try XCTUnwrap(AnalysisPython.script(redshift, run: made, package: ".verbinal/analysis/1.3.0",
                                                          input: .kept(project: "Verbinal-Analysis/Q 1")))
         XCTAssertTrue(script.contains("found = recipe.template_redshift(\n    *recipe.in_angstrom(spectrum),\n"), script)
@@ -106,9 +102,7 @@ final class AnalysisPythonTests: XCTestCase {
         XCTAssertTrue(script.canBeConverted(to: .ascii), "plain ASCII, as code is typed")
 
         let normalize = SpectrumAnalyses.normalizeContinuum
-        let otherCall = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0004" })
-            .call(for: AnalysisRequest(analysis: normalize.id, inputs: [.init(identity: "a", name: "a.fits")]))
-        let other = AnalysisRun(call: otherCall, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(otherCall))
+        let other = try run(normalize, id: "20261111-010000-0004", inputs: [.init(identity: "a", name: "a.fits")])
         let plain = try XCTUnwrap(AnalysisPython.script(normalize, run: other, package: ".verbinal/analysis/1.3.0", input: .notKept))
         XCTAssertTrue(plain.contains("    spectrum.x, spectrum.flux, spectrum.sigma,"), "the spectrum's own unit will do for the rest")
         XCTAssertFalse(plain.contains("medium=spectrum.medium"))
@@ -118,9 +112,8 @@ final class AnalysisPythonTests: XCTestCase {
     /// its code as Python gives the run's numbers.
     func testAnAnalysisOfObservationsIsHandedThem() throws {
         let velocity = SpectrumAnalyses.radialVelocity
-        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0001" })
-            .call(for: AnalysisRequest(analysis: velocity.id, inputs: [.init(identity: "a", name: "a.fits"), .init(identity: "b", name: "b.fits")]))
-        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let made = try run(velocity, id: "20261111-010000-0001",
+                           inputs: [.init(identity: "a", name: "a.fits"), .init(identity: "b", name: "b.fits")])
         let script = try XCTUnwrap(AnalysisPython.script(velocity, run: made, package: ".verbinal/analysis/1.2.0",
                                                          input: .kept(project: "Verbinal-Analysis/HD 1")))
         XCTAssertTrue(script.contains("found = recipe.radial_velocities(\n    xs, ys, sigmas,\n"))
@@ -131,10 +124,7 @@ final class AnalysisPythonTests: XCTestCase {
 
         // Stack epochs asks for them too since plan 59 1.3; one that does not ask is not handed them.
         let normalize = SpectrumAnalyses.normalizeContinuum
-        let normalizeCall = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261111-010000-0002" })
-            .call(for: AnalysisRequest(analysis: normalize.id, inputs: [.init(identity: "a", name: "a.fits")]))
-        let normalized = AnalysisRun(call: normalizeCall, cacheKey: nil, startedAt: Date(), finishedAt: Date(),
-                                     envelope: FixtureEngine.holding(normalizeCall))
+        let normalized = try run(normalize, id: "20261111-010000-0002", inputs: [.init(identity: "a", name: "a.fits")])
         let other = try XCTUnwrap(AnalysisPython.script(normalize, run: normalized, package: ".verbinal/analysis/1.2.0", input: .notKept))
         XCTAssertFalse(other.contains("observations="), "only one that asks")
     }
@@ -164,16 +154,15 @@ final class AnalysisPythonTests: XCTestCase {
     func testValuesArePythonLiterals() {
         XCTAssertEqual(AnalysisPython.literal(.bool(true)), "True")
         XCTAssertEqual(AnalysisPython.literal(.null), "None")
+        XCTAssertEqual(AnalysisPython.literal(.array([.double(.nan), .double(.infinity), .double(-.infinity)])),
+                       #"[float("nan"), float("inf"), float("-inf")]"#)
         XCTAssertEqual(AnalysisPython.literal(.array([.int(1), .double(2.5), .string("a\"b")])), #"[1, 2.5, "a\"b"]"#)
         XCTAssertEqual(AnalysisPython.literal(.object(["b": .int(1), "a": .bool(false)])), #"{"a": False, "b": 1}"#)
     }
 
     /// A run's record can come from shared storage: nothing in it may leave its comment or literal.
     func testNothingInARunsRecordRunsAsCode() throws {
-        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "x\nimport evil # coding: utf_7" })
-            .call(for: AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits")],
-                                       band: .init(lower: 655, upper: 657, unit: "nm\r\nevil()")))
-        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        let made = try run(id: "x\nimport evil # coding: utf_7", band: .init(lower: 655, upper: 657, unit: "nm\r\nevil()"))
         for input in [AnalysisPython.Input.notKept, .kept(project: "p\n\"q")] {
             let script = try XCTUnwrap(AnalysisPython.script(fit, run: made, package: "a\nb", input: input))
             for line in script.split(whereSeparator: \.isNewline) {

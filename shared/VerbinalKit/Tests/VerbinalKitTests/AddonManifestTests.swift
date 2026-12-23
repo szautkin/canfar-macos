@@ -26,11 +26,7 @@ final class AddonManifestTests: XCTestCase {
         let data = try JSONEncoder().encode(manifest)
         let decoded = try JSONDecoder().decode(AddonManifest.self, from: data)
 
-        XCTAssertEqual(decoded.addonID, manifest.addonID)
-        XCTAssertEqual(decoded.urlScheme, manifest.urlScheme)
-        XCTAssertEqual(decoded.authRequirement, .cadcOptional)
-        XCTAssertEqual(decoded.trust, manifest.trust)
-        XCTAssertEqual(decoded.capabilities.count, 2)
+        XCTAssertEqual(decoded, manifest)
     }
 
     func testRoundTripPlist() throws {
@@ -49,8 +45,7 @@ final class AddonManifestTests: XCTestCase {
         let data = try PropertyListEncoder().encode(manifest)
         let decoded = try PropertyListDecoder().decode(AddonManifest.self, from: data)
 
-        XCTAssertEqual(decoded.displayName, "Foo")
-        XCTAssertEqual(decoded.authRequirement, AddonAuthRequirement.none)
+        XCTAssertEqual(decoded, manifest)
     }
 
     func testActivationContextRoundTrip() throws {

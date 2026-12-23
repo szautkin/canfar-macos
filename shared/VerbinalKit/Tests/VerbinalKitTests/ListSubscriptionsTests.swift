@@ -7,6 +7,7 @@
 import Foundation
 import MCPCore
 import Observation
+import os
 import XCTest
 @testable import VerbinalKit
 
@@ -31,14 +32,6 @@ final class ListSubscriptionsTests: XCTestCase {
         func invoke(arguments: Data, context: AIToolContext) async -> ToolResult { .data(Data("{}".utf8)) }
     }
 
-    /// Whether the person lets notes apply at once: part of `note`'s description.
-    private final class Allowed: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = false
-        func set(_ on: Bool) { lock.withLock { value = on } }
-        var isOn: Bool { lock.withLock { value } }
-    }
-
     /// Holds the next look at the tool list mid-way — the list read, its answer not yet given — until let go.
     private actor Gate {
         private var holdNext = false
@@ -56,37 +49,10 @@ final class ListSubscriptionsTests: XCTestCase {
         }
     }
 
-    private final class Inbox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var frames: [[String: Any]] = []
-
-        init(_ transport: InMemoryTransport) {
-            _ = Task {
-                for try await frame in transport.incoming {
-                    if let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] {
-                        self.lock.withLock { self.frames.append(object) }
-                    }
-                }
-            }
-        }
-
-        /// The next frame, waiting up to 2 s.
-        func next(file: StaticString = #filePath, line: UInt = #line) async throws -> [String: Any] {
-            for _ in 0..<200 {
-                if let frame = lock.withLock({ frames.isEmpty ? nil : frames.removeFirst() }) { return frame }
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            XCTFail("nothing arrived", file: file, line: line)
-            throw CancellationError()
-        }
-    }
-
     private var service: MCPBridgeService!
-    private var client: InMemoryTransport!
-    private var server: InMemoryTransport!
-    private var inbox: Inbox!
-    private var serving: Task<Void, Never>!
-    private let allowed = Allowed()
+    private var client: MCPTestClient!
+    /// Whether the person lets notes apply at once: part of `note`'s description.
+    private let allowed = OSAllocatedUnfairLock(initialState: false)
     private let gate = Gate()
     private var pings = 0
 
@@ -98,32 +64,23 @@ final class ListSubscriptionsTests: XCTestCase {
             services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)),
             toolRule: { _, verbClass in
                 guard verbClass == .semanticWrite else { return nil }
-                let on = allowed.isOn
+                let on = allowed.withLock { $0 }
                 await gate.pass()
                 return on ? "It applies at once." : "It waits for the person."
             })
-        (client, server) = InMemoryTransport.pair()
-        inbox = Inbox(client)
-        serving = Task { [service, server] in await service!.serve(on: server!) }
+        client = MCPTestClient(service)
     }
 
     override func tearDown() async throws {
-        await server?.close()
+        await gate.release() // a look still held would keep the bridge from closing
         await client?.close()
-        _ = await serving?.value
         try await super.tearDown()
     }
 
-    private let modernMeta: [String: Any] = [
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientInfo": ["name": "future-client", "version": "9.0"],
-        "io.modelcontextprotocol/clientCapabilities": [String: Any](),
-    ]
+    private var modernMeta: [String: Any] { MCPTestClient.modernMeta }
 
     private func send(_ id: Any?, _ method: String, _ params: [String: Any] = [:]) async throws {
-        var envelope: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]
-        if let id { envelope["id"] = id }
-        try await client.send(try JSONSerialization.data(withJSONObject: envelope))
+        try await client.send(id, method, params)
     }
 
     /// Nothing more arrives before the answer to a ping sent now.
@@ -131,7 +88,7 @@ final class ListSubscriptionsTests: XCTestCase {
         pings += 1
         let id = "quiet-\(pings)"
         try await send(id, "ping", ["_meta": modernMeta])
-        let next = try await inbox.next(file: file, line: line)
+        let next = try await client.next(file: file, line: line)
         XCTAssertEqual(next["id"] as? String, id, "nothing came first: \(next)", file: file, line: line)
     }
 
@@ -141,22 +98,22 @@ final class ListSubscriptionsTests: XCTestCase {
 
     func testAClientListeningAtTheAppIsToldEachChangeOnItsSubscription() async throws {
         try await send(1, "server/discover", ["_meta": modernMeta])
-        let discovered = try await inbox.next()
+        let discovered = try await client.next()
         let tools = ((discovered["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["tools"] as? [String: Any]
         XCTAssertEqual(tools?["listChanged"] as? Bool, true, "the client learns it may listen for the list")
 
         try await send(7, ListSubscriptions.method, ["_meta": modernMeta, "notifications": ["toolsListChanged": true]])
-        let ack = try await inbox.next()
+        let ack = try await client.next()
         XCTAssertEqual(ack["method"] as? String, ListSubscriptions.acknowledged, "its first message is its confirmation")
         XCTAssertEqual(meta(ack)?[ListSubscriptions.idKey] as? Int, 7)
         XCTAssertEqual((ack["params"] as? [String: Any])?["notifications"] as? [String: Bool], ["toolsListChanged": true])
 
         try await send(2, "tools/list", ["_meta": modernMeta])
-        _ = try await inbox.next()
+        _ = try await client.next()
 
-        allowed.set(true)
+        allowed.withLock { $0 = true }
         await service.toolsMayHaveChanged()
-        let notice = try await inbox.next()
+        let notice = try await client.next()
         XCTAssertEqual(notice["method"] as? String, ListSubscriptions.toolsChanged)
         XCTAssertEqual(meta(notice)?[ListSubscriptions.idKey] as? Int, 7, "on its subscription")
         XCTAssertNil(meta(notice)?[ListSubscriptions.fingerprintKey], "the fingerprint is for a relay alone")
@@ -166,7 +123,7 @@ final class ListSubscriptionsTests: XCTestCase {
 
         try await send(nil, ListSubscriptions.cancelled, ["requestId": 7])
         try await nothingMore() // the cancel has arrived: frames are read in order
-        allowed.set(false)
+        allowed.withLock { $0 = false }
         await service.toolsMayHaveChanged()
         try await nothingMore()
     }
@@ -175,24 +132,22 @@ final class ListSubscriptionsTests: XCTestCase {
     /// so the assistant is told the change once, and the list it knows is the newer.
     func testALookAtTheListThatTakesLongNeverOverwritesANewerOne() async throws {
         try await send(7, ListSubscriptions.method, ["_meta": modernMeta, "notifications": ["toolsListChanged": true]])
-        _ = try await inbox.next()
+        _ = try await client.next()
         try await send(2, "tools/list", ["_meta": modernMeta])
-        _ = try await inbox.next()
+        _ = try await client.next()
 
         await gate.hold()
         let service = try XCTUnwrap(service)
         let slow = Task { await service.toolsMayHaveChanged() } // reads the list as it is, then waits
-        for _ in 0..<1000 where !(await gate.isHolding) { try await Task.sleep(for: .milliseconds(2)) }
-        let holding = await gate.isHolding
-        XCTAssertTrue(holding, "the first look is held")
-        allowed.set(true)
+        try await eventually("the first look is held") { await gate.isHolding }
+        allowed.withLock { $0 = true }
         let newer = Task { await service.toolsMayHaveChanged() }
-        try await Task.sleep(for: .milliseconds(50))
+        try await eventually("the newer look is in line behind it") { await service.toolListLooksAsked == 2 }
         await gate.release()
         await slow.value
         await newer.value
 
-        let notice = try await inbox.next()
+        let notice = try await client.next()
         XCTAssertEqual(notice["method"] as? String, ListSubscriptions.toolsChanged)
         XCTAssertEqual(meta(notice)?[ListSubscriptions.idKey] as? Int, 7)
         try await nothingMore()
@@ -222,38 +177,38 @@ final class ListSubscriptionsTests: XCTestCase {
 
     func testAClientListeningForNothingIsToldNothing() async throws {
         try await send("quiet", ListSubscriptions.method, ["_meta": modernMeta, "notifications": [String: Any]()])
-        let ack = try await inbox.next()
+        let ack = try await client.next()
         XCTAssertEqual(meta(ack)?[ListSubscriptions.idKey] as? String, "quiet")
         XCTAssertEqual((ack["params"] as? [String: Any])?["notifications"] as? [String: Bool], [:], "it agreed to nothing")
         try await send(2, "tools/list", ["_meta": modernMeta])
-        _ = try await inbox.next()
-        allowed.set(true)
+        _ = try await client.next()
+        allowed.withLock { $0 = true }
         await service.toolsMayHaveChanged()
         try await nothingMore()
     }
 
     func testAClientOnTheOlderHandshakeIsToldPlainly() async throws {
         try await send(1, "initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "older", "version": "1"]])
-        _ = try await inbox.next()
+        _ = try await client.next()
         try await send(nil, "notifications/initialized")
         try await send(2, "tools/list")
-        _ = try await inbox.next()
-        allowed.set(true)
+        _ = try await client.next()
+        allowed.withLock { $0 = true }
         await service.toolsMayHaveChanged()
-        let notice = try await inbox.next()
+        let notice = try await client.next()
         XCTAssertEqual(notice["method"] as? String, ListSubscriptions.toolsChanged)
         XCTAssertNil(notice["params"], "the older handshake's notice names nothing")
     }
 
     func testClosingTheConnectionEndsEachSubscriptionWithItsAnswer() async throws {
         try await send(7, ListSubscriptions.method, ["_meta": modernMeta, "notifications": ["toolsListChanged": true]])
-        _ = try await inbox.next()
+        _ = try await client.next()
         await service.endSubscriptions()
-        let ended = try await inbox.next()
+        let ended = try await client.next()
         XCTAssertEqual(ended["id"] as? Int, 7, "the answer to the subscription's request")
         XCTAssertEqual((ended["result"] as? [String: Any])?["resultType"] as? String, "complete")
         XCTAssertEqual(meta(ended)?[ListSubscriptions.idKey] as? Int, 7)
-        allowed.set(true)
+        allowed.withLock { $0 = true }
         await service.toolsMayHaveChanged()
         try await nothingMore()
     }
@@ -263,12 +218,12 @@ final class ListSubscriptionsTests: XCTestCase {
         let introduction = try JSONSerialization.jsonObject(
             with: AgentSession.relayIntroduction(secret: "s", tools: "a list from before")) as? [String: Any]
         try await client.send(try JSONSerialization.data(withJSONObject: try XCTUnwrap(introduction)))
-        let notice = try await inbox.next()
+        let notice = try await client.next()
         XCTAssertEqual(notice["method"] as? String, ListSubscriptions.toolsChanged)
         let fingerprint = try XCTUnwrap(meta(notice)?[ListSubscriptions.fingerprintKey] as? String,
                                         "the relay learns which list its client is told of")
         try await send(2, "tools/list", ["_meta": modernMeta])
-        let listed = try await inbox.next()
+        let listed = try await client.next()
         let data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(listed["result"]))
         let tools = try JSONDecoder().decode(ListToolsResult.self, from: data).tools
         XCTAssertEqual(ToolsFingerprint.of(tools), fingerprint, "the same list, read back from the wire")
@@ -301,50 +256,47 @@ final class ToolInputsWatchTests: XCTestCase {
         var unrelated = 0
     }
 
-    private final class Count: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = 0
-        func add() { lock.withLock { value += 1 } }
-        var now: Int { lock.withLock { value } }
-    }
+    private let settle = Duration.milliseconds(30)
 
-    private func settled() async throws { try await Task.sleep(for: .milliseconds(120)) }
+    /// Long enough for a telling to settle, were there one. Only for "nothing is told": nothing to wait for.
+    private func quiet() async throws { try await Task.sleep(for: settle * 4) }
 
     func testEachChangeIsToldOnceItSettles() async throws {
         let settings = Settings()
-        let count = Count()
-        let watch = ToolInputsWatch(settle: .milliseconds(30), read: { _ = settings.allowed; _ = settings.guides },
-                                    changed: { count.add() })
+        let count = OSAllocatedUnfairLock(initialState: 0)
+        let told = { count.withLock { $0 } }
+        let watch = ToolInputsWatch(settle: settle, read: { _ = settings.allowed; _ = settings.guides },
+                                    changed: { count.withLock { $0 += 1 } })
+        defer { watch.stop() }
         settings.allowed = true
-        try await settled()
-        XCTAssertEqual(count.now, 1, "a change")
+        try await eventually("a change is told") { told() == 1 }
         settings.guides.append("guide_a")
-        try await settled()
-        XCTAssertEqual(count.now, 2, "watched again after the first")
+        try await eventually("watched again after the first") { told() == 2 }
         settings.allowed = false
         settings.guides = []
         settings.allowed = true
-        try await settled()
-        XCTAssertEqual(count.now, 3, "a burst is told once")
+        try await eventually("the burst is told") { told() == 3 }
+        try await quiet()
+        XCTAssertEqual(told(), 3, "a burst is told once")
         settings.unrelated += 1
-        try await settled()
-        XCTAssertEqual(count.now, 3, "what the list is not made from is not watched")
+        try await quiet()
+        XCTAssertEqual(told(), 3, "what the list is not made from is not watched")
         watch.stop()
         settings.allowed = false
-        try await settled()
-        XCTAssertEqual(count.now, 3, "stopped")
+        try await quiet()
+        XCTAssertEqual(told(), 3, "stopped")
     }
 
     /// The telling is the app's own: it does not carry the reason of whoever changed the value.
     func testTheTellingCarriesNothingOfWhoeverMadeTheChange() async throws {
         let settings = Settings()
-        let count = Count()
-        let watch = ToolInputsWatch(settle: .milliseconds(30), read: { _ = settings.allowed },
-                                    changed: { if Cause.current.why == nil { count.add() } })
+        let whys = OSAllocatedUnfairLock(initialState: [String?]())
+        let watch = ToolInputsWatch(settle: settle, read: { _ = settings.allowed },
+                                    changed: { whys.withLock { $0.append(Cause.current.why) } })
+        defer { watch.stop() }
         Cause.$current.withValue(Cause(why: "an assistant's")) { settings.allowed = true }
-        try await settled()
-        XCTAssertEqual(count.now, 1)
-        watch.stop()
+        try await eventually("the change is told") { whys.withLock { !$0.isEmpty } }
+        XCTAssertEqual(whys.withLock { $0 }, [nil])
     }
 
     /// As a client sends them: `0` and `1` are the first ids most clients use.

@@ -38,8 +38,26 @@ final class WorkSyncTests: XCTestCase {
         return Data(#"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { \#(entries.joined(separator: ", ")) } }"#.utf8)
     }
 
+    /// A store's file of this test's own, removed when it ends.
+    private func fileName(_ stem: String) -> String {
+        let name = "test-sync-\(stem)-\(UUID().uuidString).json"
+        let url = AppSupport.directory.appendingPathComponent("Verbinal").appendingPathComponent(name)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return name
+    }
+
     private func queries() -> SavedQueryStore {
-        SavedQueryStore(fileName: "test-sync-queries-\(UUID().uuidString).json")
+        SavedQueryStore(fileName: fileName("queries"))
+    }
+
+    /// Waits for `holds`, up to 10 s.
+    private func until(_ what: String, file: StaticString = #filePath, line: UInt = #line,
+                       _ holds: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while await !holds() {
+            guard ContinuousClock.now < deadline else { return XCTFail("never: \(what)", file: file, line: line) }
+            try await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     // MARK: - The rule, for any list
@@ -99,7 +117,7 @@ final class WorkSyncTests: XCTestCase {
         await remote.put(StorageManifest.path, manifest(["savedQueries": ".verbinal/queries"]))
         let saved = queries()
         saved.save(SavedQuery(name: "kept", adql: "SELECT 1"))
-        let recent = RecentSearchStore(fileName: "test-sync-recent-\(UUID().uuidString).json")
+        let recent = RecentSearchStore(fileName: fileName("recent"))
         recent.save(RecentSearch(name: "not chosen", formSnapshot: SearchFormSnapshot()))
         let storage = sync(remote, [saved.syncCollection().kind, recent.syncCollection().kind], device: "mac")
         await storage.sync(.signedIn)
@@ -228,7 +246,7 @@ final class WorkSyncTests: XCTestCase {
     func testTwoCollectionsTurnedOnAtOnceAreBothKept() async throws {
         let remote = FakeVOSpace()
         await remote.put(StorageManifest.path, manifest(["exports": "Verbinal-Exports"]))
-        let saved = queries(), recent = RecentSearchStore(fileName: "test-sync-recent-\(UUID().uuidString).json")
+        let saved = queries(), recent = RecentSearchStore(fileName: fileName("recent"))
         let storage = sync(remote, [saved.syncCollection().kind, recent.syncCollection().kind, CountedKind.exports], device: "mac")
         async let one: Void = storage.setDeclared(["savedQueries"], true)
         async let two: Void = storage.setDeclared(["recentSearches"], true)
@@ -244,7 +262,7 @@ final class WorkSyncTests: XCTestCase {
     func testACollectionTurnedOnWhileASyncRunsHasItsFirstSyncAfterIt() async throws {
         let remote = FakeVOSpace()
         await remote.put(StorageManifest.path, manifest(["savedQueries": ".verbinal/queries"]))
-        let saved = queries(), recent = RecentSearchStore(fileName: "test-sync-recent-\(UUID().uuidString).json")
+        let saved = queries(), recent = RecentSearchStore(fileName: fileName("recent"))
         saved.save(SavedQuery(name: "kept", adql: "SELECT 1"))
         recent.save(RecentSearch(name: "M31", formSnapshot: SearchFormSnapshot()))
         let storage = sync(remote, [saved.syncCollection().kind, recent.syncCollection().kind], device: "mac")
@@ -254,7 +272,7 @@ final class WorkSyncTests: XCTestCase {
 
         try await storage.setDeclared(["recentSearches"], true)
         let asked = Task { await storage.sync(.asked, only: "recentSearches") }
-        try await Task.sleep(for: .milliseconds(300))
+        try await until("asked while the first runs") { await !storage.waiters.isEmpty }
         await remote.release(".verbinal/queries")
         await running.value
         await asked.value
@@ -267,7 +285,7 @@ final class WorkSyncTests: XCTestCase {
     func testASwitchShowsTheChoiceAtOnce() async throws {
         let remote = FakeVOSpace()
         await remote.put(StorageManifest.path, manifest(["savedQueries": ".verbinal/queries"]))
-        let saved = queries(), recent = RecentSearchStore(fileName: "test-sync-recent-\(UUID().uuidString).json")
+        let saved = queries(), recent = RecentSearchStore(fileName: fileName("recent"))
         saved.save(SavedQuery(name: "kept", adql: "SELECT 1"))
         recent.save(RecentSearch(name: "M31", formSnapshot: SearchFormSnapshot()))
         let model = StorageSyncModel(tasks: TaskRegistry())
@@ -360,17 +378,13 @@ final class WorkSyncTests: XCTestCase {
         let session = UUID()
         let assistant = WorkContext(initiator: .assistant, cause: Cause(why: "try the sync again", session: session))
         XCTAssertNil(assistant.begin { registry.retry(failed.id, by: .assistant) })
-        for _ in 0..<60 where registry.tasks.filter({ $0.progress == .failed }).count < 2 {
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await until("the retry failed") { registry.tasks.filter { $0.progress == .failed }.count >= 2 }
         let again = try XCTUnwrap(registry.tasks.last { $0.id != failed.id })
         XCTAssertEqual(again.startedBy, .assistant, "retry_activity: the assistant's")
         XCTAssertEqual(again.cause.session, session)
 
         model.retryNow()
-        for _ in 0..<60 where registry.tasks.filter({ $0.progress == .failed }).count < 3 {
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await until("the app's try failed") { registry.tasks.filter { $0.progress == .failed }.count >= 3 }
         XCTAssertEqual(registry.tasks.last?.startedBy, .app, "the app's own try, after its wait")
     }
 
@@ -387,7 +401,9 @@ final class WorkSyncTests: XCTestCase {
         await remote.setFailing(true)
         await model.run(.asked)?.value
         await remote.setFailing(false)
-        try await Task.sleep(for: .seconds(1))
+        try await until("tried again by itself") {
+            await remote.files.keys.contains { $0.hasPrefix(".verbinal/queries/") } && model.nextTry == nil
+        }
         let files = await remote.files.keys
         XCTAssertTrue(files.contains { $0.hasPrefix(".verbinal/queries/") }, "it went on the next try")
         XCTAssertNil(model.nextTry, "and nothing more waits")
@@ -406,13 +422,17 @@ final class WorkSyncTests: XCTestCase {
         await model.run(.asked)?.value
         let failed = try XCTUnwrap(registry.tasks.last)
         XCTAssertNil(registry.retry(failed.id, by: .assistant), "an assistant may retry a sync too")
-        try await Task.sleep(for: .milliseconds(300))
+        try await until("the retry failed, and waits again") {
+            registry.tasks.filter { $0.progress == .failed }.count >= 2 && model.nextTry != nil
+        }
         XCTAssertEqual(registry.tasks.filter { $0.progress == .failed }.count, 2, "still failing: tried again, failed again")
         XCTAssertEqual(registry.tasks.filter(\.canRetry).count, 1, "only the last failure offers Retry")
 
         await remote.setFailing(false)
         model.networkCameBack()
-        try await Task.sleep(for: .milliseconds(500))
+        try await until("tried at once") {
+            await remote.files.keys.contains { $0.hasPrefix(".verbinal/queries/") } && !registry.tasks.contains(where: \.canRetry)
+        }
         let files = await remote.files.keys
         XCTAssertTrue(files.contains { $0.hasPrefix(".verbinal/queries/") }, "the network back: it went")
         XCTAssertNil(model.nextTry)
@@ -431,7 +451,7 @@ final class WorkSyncTests: XCTestCase {
         await remote.hold(".verbinal/queries")
         let running = model.run(.asked)
         await remote.whenHeld(".verbinal/queries")
-        try await Task.sleep(for: .milliseconds(400))
+        try await until("the slow sync is on the bar") { registry.tasks.last != nil }
         let waiting = try XCTUnwrap(registry.tasks.last, "a slow sync of one item is on the bar")
         XCTAssertEqual(waiting.progress, .running)
         XCTAssertEqual(waiting.stage, "Waiting for your CANFAR storage…")
@@ -458,7 +478,7 @@ final class WorkSyncTests: XCTestCase {
     // MARK: - Each area's store
 
     func testARecentSearchRunOnTwoDevicesIsOne() {
-        let store = RecentSearchStore(fileName: "test-sync-recent-\(UUID().uuidString).json")
+        let store = RecentSearchStore(fileName: fileName("recent"))
         var snapshot = SearchFormSnapshot()
         snapshot.target = "M31"
         store.save(RecentSearch(name: "M31", formSnapshot: snapshot))
@@ -498,7 +518,9 @@ final class WorkSyncTests: XCTestCase {
     }
 
     func testSessionInstructionsTravelOnlyWhenThePersonSetSome() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test-sync-\(UUID().uuidString)"))
+        let suite = "test-sync-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let approvals = SessionApprovals(defaults: defaults)
         XCTAssertTrue(approvals.syncEntries().isEmpty, "the built-in ones are every device's already")
         approvals.defaultInstructions = "Keep the work in CANFAR."
@@ -521,7 +543,7 @@ final class WorkSyncTests: XCTestCase {
     }
 
     func testALaunchNameIsOneRecentLaunch() {
-        let store = RecentLaunchStore(fileName: "test-sync-launches-\(UUID().uuidString).json")
+        let store = RecentLaunchStore(fileName: fileName("launches"))
         store.save(RecentLaunch(name: "notebook-1", type: "notebook", image: "x:1"))
         var theirs = RecentLaunch(name: "notebook-1", type: "notebook", image: "x:2")
         theirs.launchedAt = Date().addingTimeInterval(60)
@@ -530,7 +552,7 @@ final class WorkSyncTests: XCTestCase {
     }
 
     func testPortalDefaultsKeepTheirDate() {
-        let service = PortalSettingsService(fileName: "test-sync-portal-\(UUID().uuidString).json")
+        let service = PortalSettingsService(fileName: fileName("portal"))
         let then = Date(timeIntervalSince1970: 1_800_000_000)
         service.keep(PortalSettings(username: "me", defaultProject: "skaha", modifiedAt: then))
         XCTAssertEqual(service.settings(for: "me")?.modifiedAt, then)

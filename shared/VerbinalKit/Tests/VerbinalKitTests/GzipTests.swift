@@ -21,7 +21,14 @@ final class GzipTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: folder)
+        // The copies `Gzip.mapped` made among the app's own, told apart by this test's folder name in theirs.
+        if let folder {
+            let shared = (try? FileManager.default.contentsOfDirectory(at: Gzip.folder, includingPropertiesForKeys: nil)) ?? []
+            for copy in shared where copy.lastPathComponent.contains(folder.lastPathComponent) {
+                try? FileManager.default.removeItem(at: copy)
+            }
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     private func fixture() throws -> (fits: Data, gzip: Data) {
@@ -41,7 +48,7 @@ final class GzipTests: XCTestCase {
     }
 
     func testADamagedOrCutGzipIsSaidToBe() throws {
-        let (_, gzip) = try fixture()
+        let (fits, gzip) = try fixture()
         let damaged = Gzip.Problem.damaged("1941103i.fits")
         XCTAssertThrowsError(try Gzip.inflated(gzip.dropLast(20), name: "1941103i.fits"), "cut short") {
             XCTAssertEqual($0 as? Gzip.Problem, damaged)
@@ -55,15 +62,17 @@ final class GzipTests: XCTestCase {
             XCTAssertEqual($0 as? Gzip.Problem, .tooLarge("big.fits"))
         }
         // The start a header read needs, as much as there is.
-        XCTAssertEqual(Gzip.start(of: gzip, name: "x", limit: 2880), try fixture().fits.prefix(2880))
-        XCTAssertEqual(Gzip.start(of: gzip.prefix(300), name: "x", limit: 1 << 20).isEmpty, false, "a cut gzip's start")
+        XCTAssertEqual(Gzip.start(of: gzip, name: "x", limit: 2880), fits.prefix(2880))
+        let cut = Gzip.start(of: gzip.prefix(300), name: "x", limit: 1 << 20)
+        XCTAssertFalse(cut.isEmpty, "a cut gzip's start")
+        XCTAssertEqual(cut, fits.prefix(cut.count), "and it is the file's start")
     }
 
     /// A file is read uncompressed, from one copy made for it, whatever its
     /// name: `.fits.gz`, or CADC's `.fits`.
     func testAFileIsReadFromItsOneCopy() throws {
         let (fits, gzip) = try fixture()
-        let named = folder.appendingPathComponent("1941103i.fits")
+        let named = folder.appendingPathComponent("\(folder.lastPathComponent)-1941103i.fits")
         try gzip.write(to: named)
         let copies = folder.appendingPathComponent("copies", isDirectory: true)
         let first = try Gzip.copy(of: named, data: gzip, limit: 1 << 30, in: copies)
@@ -72,7 +81,7 @@ final class GzipTests: XCTestCase {
         XCTAssertEqual(try Gzip.copy(of: named, data: gzip, limit: 1 << 30, in: copies), first, "made once")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: copies.path).count, 1, "no partial left")
 
-        let dotGz = folder.appendingPathComponent("x1d-echelle.fits.gz")
+        let dotGz = folder.appendingPathComponent("\(folder.lastPathComponent)-x1d-echelle.fits.gz")
         try gzip.write(to: dotGz)
         XCTAssertEqual(try Gzip.copy(of: dotGz, data: gzip, limit: 1 << 30, in: copies).lastPathComponent.hasSuffix("-x1d-echelle.fits"), true)
         XCTAssertEqual(try Gzip.mapped(dotGz), fits)

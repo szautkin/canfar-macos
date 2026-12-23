@@ -24,6 +24,16 @@ final class SpecProjectTests: XCTestCase {
         private(set) var reads: [String] = []
         func setDown(_ value: Bool) { down = value }
         func setWriteDelay(_ value: Duration) { writeDelay = value }
+        /// Writes wait here until released, so a test acts while one is under way.
+        private var holding = false
+        private var held: [CheckedContinuation<Void, Never>] = []
+        var writesHeld: Int { held.count }
+        func holdWrites() { holding = true }
+        func releaseWrites() {
+            holding = false
+            for write in held { write.resume() }
+            held = []
+        }
         func put(_ data: Data, _ path: String) { files[path] = data }
         func file(_ path: String) -> Data? { files[path] }
 
@@ -44,6 +54,7 @@ final class SpecProjectTests: XCTestCase {
         func write(_ data: Data, to path: String) async throws {
             // Down when it ends, as a write cut off on the way.
             if writeDelay > .zero { try await Task.sleep(for: writeDelay) }
+            if holding { await withCheckedContinuation { held.append($0) } }
             if down { throw URLError(.notConnectedToInternet) }
             files[path] = data
         }
@@ -256,7 +267,9 @@ final class SpecProjectTests: XCTestCase {
         do {
             try await store.create(project("P"), in: .storage)
             XCTFail("no storage to keep it in")
-        } catch {}
+        } catch {
+            XCTAssertEqual(Problem(error).message, store.storageUnavailable)
+        }
 
         var answer: Bool? = nil
         store.signedIn(remote: FakeStorage(), hasStorage: { answer })
@@ -265,7 +278,8 @@ final class SpecProjectTests: XCTestCase {
         answer = false
         store.refreshStorage()
         XCTAssertEqual(store.storage, .none)
-        XCTAssertTrue(store.storageUnavailable?.contains(String(localized: "no CANFAR storage")) == true || store.storageUnavailable != nil)
+        let why = try XCTUnwrap(store.storageUnavailable)
+        XCTAssertEqual(why, String(localized: "Your account has no CANFAR storage: projects are kept on this Mac."))
         answer = true
         store.refreshStorage()
         XCTAssertEqual(store.storage, .available)
@@ -285,7 +299,10 @@ final class SpecProjectTests: XCTestCase {
         do {
             try await store.create(project("On the Mac"), in: .mac)
             XCTFail("one of that name there already")
-        } catch {}
+        } catch {
+            XCTAssertEqual(Problem(error).kind, .refused)
+            XCTAssertTrue(Problem(error).message.contains("On the Mac"), Problem(error).message)
+        }
     }
 
     /// What the sync says of the account's storage, as it learns it.
@@ -308,7 +325,7 @@ final class SpecProjectTests: XCTestCase {
                        "said where the person chooses, so this Mac's alone do not read as all there are")
 
         answer.value = true
-        for _ in 0..<40 where !store.entries.contains(where: { $0.place == .storage }) { try await Task.sleep(for: .milliseconds(25)) }
+        try await eventually("the storage projects are listed") { store.entries.contains { $0.place == .storage } }
         XCTAssertEqual(store.storage, .available)
         XCTAssertEqual(store.entries, [.init(name: "Kept_there", place: .storage)], "listed when the answer came")
         XCTAssertNil(store.listNote)
@@ -394,7 +411,7 @@ final class SpecProjectTests: XCTestCase {
 
         model.display.redshift = 0.01
         model.display.xRange = 6550...6650   // a zoom: not what a project keeps
-        for _ in 0..<60 where store.open?.rev == 1 { try await Task.sleep(for: .milliseconds(50)) }
+        try await eventually("the edits are saved") { store.open?.rev != 1 }
         XCTAssertEqual(store.open?.rev, 2, "saved once the edits settled")
         XCTAssertEqual(store.open?.project.view.redshift, 0.01)
 
@@ -446,15 +463,6 @@ final class SpecProjectTests: XCTestCase {
 
     private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
 
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
-
     private func proposal(_ plan: ProposalPlan) -> PendingProposal {
         PendingProposal(toolName: "create_project", kind: plan.kind, summary: plan.summary, payload: plan.payload,
                         origin: .external(clientID: "t"))
@@ -463,7 +471,7 @@ final class SpecProjectTests: XCTestCase {
     func testAnAssistantMakesAProjectWhereThePersonCanKeepIt() async throws {
         let state = AppState()
         let tool = CreateSpecProjectTool { await SpecProjectTools.places(await MainActor.run { state.projectSession.projects }) }
-        let listed = try await call(state, "list_projects", "{}")
+        let listed = try await state.callDirectly("list_projects", "{}")
         XCTAssertTrue(listed.ok, listed.text)
         XCTAssertEqual(listed.body["storage"] as? String, "signedOut")
         XCTAssertNotNil(listed.body["storageNote"] as? String, "why it is kept on this Mac, said")
@@ -507,7 +515,7 @@ final class SpecProjectTests: XCTestCase {
         XCTAssertTrue(request.name.contains(" "), request.name)
         XCTAssertEqual(written.project.sources.map(\.name), ["a.csv"])
 
-        let open = try await call(state, "list_projects", "{}")
+        let open = try await state.callDirectly("list_projects", "{}")
         let shown = try XCTUnwrap(open.body["open"] as? [String: Any], open.text)
         XCTAssertEqual(shown["name"] as? String, SpecProjectStore.keptName(request.name), "its folder")
         XCTAssertEqual(shown["location"] as? String, path)
@@ -517,20 +525,21 @@ final class SpecProjectTests: XCTestCase {
     func testAnAssistantOpensAndClosesAProjectAsThePersonsMenuDoes() async throws {
         let state = AppState()
         let name = "Aa two \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
+        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(kept)) }
         _ = await state.analysisWorkspace.open(try spectrumFile("a.csv"))
         try await state.projectSession.createProject(named: name, in: .mac, adding: true)
-        let closed = try await call(state, "close_project", "{}")
+        let closed = try await state.callDirectly("close_project", "{}")
         XCTAssertTrue(closed.ok, closed.text)
         XCTAssertTrue(closed.body["open"] == nil, closed.text)
         XCTAssertTrue(state.analysisWorkspace.sources.isEmpty, "its spectra closed with it")
-        let again = try await call(state, "close_project", "{}")
+        let again = try await state.callDirectly("close_project", "{}")
         XCTAssertFalse(again.ok, "nothing open to close")
 
-        let missing = try await call(state, "open_project", #"{"name":"no such project"}"#)
+        let missing = try await state.callDirectly("open_project", #"{"name":"no such project"}"#)
         XCTAssertFalse(missing.ok)
         XCTAssertTrue(missing.text.contains(kept), "the ones there are, named: \(missing.text)")
 
-        let opened = try await call(state, "open_project", #"{"name":"\#(name.lowercased())"}"#)
+        let opened = try await state.callDirectly("open_project", #"{"name":"\#(name.lowercased())"}"#)
         XCTAssertTrue(opened.ok, opened.text)
         let shown = try XCTUnwrap(opened.body["open"] as? [String: Any], opened.text)
         XCTAssertEqual(shown["name"] as? String, kept, "asked for as named, found as kept")
@@ -555,7 +564,9 @@ final class SpecProjectTests: XCTestCase {
         do {
             try await store.removeFromMac("Signed_out")
             XCTFail("its only copy")
-        } catch {}
+        } catch {
+            XCTAssertEqual(Problem(error).message, String(localized: "“\("Signed_out")” is only on this Mac: copy it to your storage first"))
+        }
 
         store.signedIn(remote: remote, hasStorage: { true })
         await store.refresh()
@@ -571,7 +582,9 @@ final class SpecProjectTests: XCTestCase {
         do {
             try await session.copyProjectToStorage("Signed_out")
             XCTFail("storage has it already")
-        } catch {}
+        } catch {
+            XCTAssertEqual(Problem(error).message, String(localized: "Your storage has a project “\("Signed_out")” already"))
+        }
 
         try await store.removeFromMac("Signed_out")
         XCTAssertNil(store.macCopyOfOpen)
@@ -675,7 +688,9 @@ final class SpecProjectTests: XCTestCase {
         do {
             try await store.create(project("ngc_6720_north"), in: .mac)
             XCTFail("in storage already, in any case")
-        } catch {}
+        } catch {
+            XCTAssertTrue(Problem(error).message.contains("one name, one project"), Problem(error).message)
+        }
     }
 
     func testAnAssistantsCopyAddsToStorageAndItsRemovalWaitsAsARemoval() async throws {
@@ -686,6 +701,7 @@ final class SpecProjectTests: XCTestCase {
         }
         let copy = CopySpecProjectToStorageTool(places: places), remove = RemoveSpecProjectFromMacTool(places: places)
         let name = "Copied \(UUID().uuidString.prefix(6))", kept = SpecProjectStore.keptName(name)
+        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(kept)) }
         try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         do {
             _ = try await copy.plan(.init(name: name), context: context)

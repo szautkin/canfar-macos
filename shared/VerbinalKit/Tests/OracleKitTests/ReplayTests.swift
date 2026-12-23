@@ -8,8 +8,18 @@ import XCTest
 @testable import OracleKit
 
 /// Collects the failures XCTest reports, for a test that fails on purpose.
-final class ReportedIssues {
-    var messages: [String] = []
+final class ReportedIssues: @unchecked Sendable {
+    private let lock = NSLock()
+    private var kept: [String] = []
+    var messages: [String] { lock.withLock { kept } }
+    /// Keeps `message` if it is the first: the one failure that is expected.
+    func takeFirst(_ message: String) -> Bool {
+        lock.withLock {
+            guard kept.isEmpty else { return false }
+            kept.append(message)
+            return true
+        }
+    }
 }
 
 /// Plan 95 tier 0: a failure's replay line runs the same history again, the
@@ -111,9 +121,8 @@ final class ReplayTests: XCTestCase {
         let reported = ReportedIssues()
         let options = XCTExpectedFailure.Options()
         options.issueMatcher = { issue in
-            guard issue.compactDescription.contains("does not hold") else { return false }
-            reported.messages.append(issue.compactDescription)
-            return true
+            // Only the law's own failure: the assertions below quote the report, and must be able to fail.
+            issue.compactDescription.contains("does not hold") && reported.takeFirst(issue.compactDescription)
         }
         XCTExpectFailure("the store is wrong on purpose", options: options)
 
@@ -124,7 +133,9 @@ final class ReplayTests: XCTestCase {
         XCTAssertTrue(report.contains("Law \"store.holds-the-last-write\" does not hold: For every history"), report)
         XCTAssertTrue(report.contains("Authority: OracleKit's own tests (plan 95 tier 0)"), report)
         XCTAssertTrue(report.contains("Violation: the store's values"), report)
-        XCTAssertTrue(report.contains("  1. set 0 = 0\n  2. remove 1"), report)
+        // Two steps, keys 0 and 1: which of the two is set depends on the history first found.
+        XCTAssertTrue(report.contains("  1. set 0 = 0\n  2. remove 1") || report.contains("  1. set 1 = 0\n  2. remove 0"),
+                      report)
         XCTAssertTrue(report.contains("ORACLE_LAW='store.holds-the-last-write' ORACLE_REPLAY=0x"), report)
         XCTAssertTrue(report.contains("--filter 'OracleKitTests.ReplayTests/testAFailingLawFailsItsTestWithAReport$'"),
                       report)

@@ -10,18 +10,13 @@ the same channels, an independent fit; the line found by clipping when no
 window is given; and the product, carrying what its source is."""
 
 import os
-import shutil
-import tempfile
 import unittest
 
-import support  # noqa: F401
+import support
 
-try:
+HAVE_SCIENCE = support.have("numpy", "astropy")
+if HAVE_SCIENCE:
     import numpy
-    import astropy  # noqa: F401
-    HAVE_SCIENCE = True
-except ImportError:
-    HAVE_SCIENCE = False
 
 from verbinal_analysis import envelope
 
@@ -39,17 +34,10 @@ def line(x):
 
 
 def table_text(x, flux, sigma=None, meta=None):
-    lines = ["# %ECSV 1.0", "# ---", "# datatype:",
-             "# - {name: frequency, unit: GHz, datatype: float64}",
-             "# - {name: flux, datatype: float64}"]
+    columns, values = [("frequency", "GHz"), ("flux", None)], [x, flux]
     if sigma is not None:
-        lines.append("# - {name: uncertainty, datatype: float64}")
-    if meta:
-        lines += ["# meta:"] + [f"#   {key}: {value}" for key, value in meta.items()]
-    lines += ["# schema: astropy-2.0", "frequency flux" + (" uncertainty" if sigma is not None else "")]
-    for index, (a, b) in enumerate(zip(x, flux)):
-        lines.append(f"{float(a)!r} {float(b)!r}" + (f" {float(sigma[index])!r}" if sigma is not None else ""))
-    return "\n".join(lines) + "\n"
+        columns, values = columns + [("uncertainty", None)], values + [sigma]
+    return support.ecsv(columns, values, meta)
 
 
 @unittest.skipUnless(HAVE_SCIENCE, "needs numpy and astropy: runs on the compute image")
@@ -125,8 +113,7 @@ class BaselineTests(unittest.TestCase):
             found = recipe.fit_baseline(x, y, None, order=2)
             errors.append(found["baseline"][centre] - truth(x)[centre])
         bias = float(numpy.mean(errors))
-        print(f"\nwings: the baseline's bias at the line {bias:.3g} ± {float(numpy.std(errors)) / numpy.sqrt(len(errors)):.2g}")
-        self.assertLess(bias, 3e-4)
+        self.assertLess(abs(bias), 3e-4)
 
     def test_each_channel_is_clipped_against_its_own_sigma(self):
         # No line: σ 0.02 on one half and 0.2 on the other, each channel drawn with its own. At 3σ of
@@ -171,22 +158,17 @@ class BaselineTests(unittest.TestCase):
 
     def test_the_product_carries_when_and_where_it_was_observed(self):
         # A source not yet in a frame: its product can be put in one only with its time and site.
-        workdir = tempfile.mkdtemp(prefix="verbinal-baseline-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            said = {"object": "16293-2422", "ra": 248.0942, "dec": -24.4775, "telescope": "JCMT",
-                    "mjd": 54293.26056, "exposure": 1800.0,
-                    "latitude": 19.8228, "longitude": -155.4770, "elevation": 4092.0}
-            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write(table_text(self.x, self.y, meta=said))
-            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "co.fits"}],
-                       "parameters": {"order": 2, "exclude": self.window}}
-            from astropy.table import Table
-            table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
-            for key, value in said.items():
-                self.assertEqual(table.meta[key], value, key)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        workdir = support.scratch(self, "verbinal-baseline-")
+        said = {"object": "16293-2422", "ra": 248.0942, "dec": -24.4775, "telescope": "JCMT",
+                "mjd": 54293.26056, "exposure": 1800.0,
+                "latitude": 19.8228, "longitude": -155.4770, "elevation": 4092.0}
+        support.write_input(workdir, "r1", table_text(self.x, self.y, meta=said))
+        request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "co.fits"}],
+                   "parameters": {"order": 2, "exclude": self.window}}
+        from astropy.table import Table
+        table = Table.read(os.path.join(workdir, recipe.run(request, workdir).products["table"]), format="ascii.ecsv")
+        for key, value in said.items():
+            self.assertEqual(table.meta[key], value, key)
 
     def test_too_few_channels_are_refused(self):
         with self.assertRaises(envelope.InvalidInput) as raised:
@@ -194,37 +176,32 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(raised.exception.input, "exclude")
 
     def test_a_run_keeps_the_subtracted_spectrum_carrying_its_source(self):
-        workdir = tempfile.mkdtemp(prefix="verbinal-baseline-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            said = {"object": "16293-2422", "ra": 248.0942, "dec": -24.4775, "telescope": "JCMT", "rest_frequency": 230538000000.0,
-                    "velocity_convention": "radio", "frame": "barycentric", "medium": "vacuum", "flux_unit_text": "K"}
-            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write(table_text(self.x, self.y, meta=said))
-            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "co.fits"}],
-                       "parameters": {"order": 2, "exclude": self.window}}
-            result = recipe.run(request, workdir)
-            self.assertEqual(set(result.values), {"rms", "channels"})
-            self.assertEqual(set(result.series), {"baseline", "subtracted"})
-            self.assertIn("x in GHz", result.texts["polynomial"])
-            product = result.products["table"]
-            self.assertEqual(product, "products/r1_baseline.ecsv")
-            from astropy.table import Table
-            table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
-            for column in ("frequency", "flux", "baseline", "subtracted", "subtracted_uncertainty", "fitted"):
-                self.assertIn(column, table.colnames)
-            numpy.testing.assert_allclose(table["subtracted_uncertainty"], result.values["rms"]["value"],
-                                          err_msg="no error column: the rms")
-            for key, value in said.items():
-                self.assertEqual(table.meta[key], value, key)
-            self.assertEqual(table.meta["analysis"], "spec_baseline")
+        workdir = support.scratch(self, "verbinal-baseline-")
+        said = {"object": "16293-2422", "ra": 248.0942, "dec": -24.4775, "telescope": "JCMT", "rest_frequency": 230538000000.0,
+                "velocity_convention": "radio", "frame": "barycentric", "medium": "vacuum", "flux_unit_text": "K"}
+        support.write_input(workdir, "r1", table_text(self.x, self.y, meta=said))
+        request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "co.fits"}],
+                   "parameters": {"order": 2, "exclude": self.window}}
+        result = recipe.run(request, workdir)
+        self.assertEqual(set(result.values), {"rms", "channels"})
+        self.assertEqual(set(result.series), {"baseline", "subtracted"})
+        self.assertIn("x in GHz", result.texts["polynomial"])
+        product = result.products["table"]
+        self.assertEqual(product, "products/r1_baseline.ecsv")
+        from astropy.table import Table
+        table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
+        for column in ("frequency", "flux", "baseline", "subtracted", "subtracted_uncertainty", "fitted"):
+            self.assertIn(column, table.colnames)
+        numpy.testing.assert_allclose(table["subtracted_uncertainty"], result.values["rms"]["value"],
+                                      err_msg="no error column: the rms")
+        for key, value in said.items():
+            self.assertEqual(table.meta[key], value, key)
+        self.assertEqual(table.meta["analysis"], "spec_baseline")
 
-            # Its code as Python: the same table, the function — the run's numbers.
-            source = inputs.spectrum(request, workdir)
-            found = recipe.fit_baseline(source.x, source.flux, source.sigma, order=2, exclude=self.window)
-            self.assertEqual(found["rms"], result.values["rms"]["value"])
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        # Its code as Python: the same table, the function — the run's numbers.
+        source = inputs.spectrum(request, workdir)
+        found = recipe.fit_baseline(source.x, source.flux, source.sigma, order=2, exclude=self.window)
+        self.assertEqual(found["rms"], result.values["rms"]["value"])
 
 
 if __name__ == "__main__":

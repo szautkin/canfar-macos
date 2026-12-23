@@ -108,13 +108,15 @@ final class FluxUnitTests: XCTestCase {
         XCTAssertEqual(photons, 1e-13 / energy, accuracy: 1e-6)
     }
 
-    func testOnlyLikeConvertsToLike() {
-        let surface = FluxUnit.parse("MJy/sr")!
+    func testOnlyLikeConvertsToLike() throws {
+        let surface = try XCTUnwrap(FluxUnit.parse("MJy/sr"))
+        let janskys = try XCTUnwrap(FluxUnit.parse("Jy/sr"))
+        let counts = try XCTUnwrap(FluxUnit.parse("Counts/s"))
         XCTAssertNil(FluxUnit.convert(1, from: surface, to: .jansky, atWavelength: 1e-6), "a surface brightness is no flux")
-        XCTAssertNotNil(FluxUnit.convert(1, from: surface, to: FluxUnit.parse("Jy/sr")!, atWavelength: 1e-6))
+        XCTAssertEqual(try XCTUnwrap(FluxUnit.convert(1, from: surface, to: janskys, atWavelength: 1e-6)), 1e6, accuracy: 1e-6)
         XCTAssertNil(FluxUnit.convert(1, from: .relative, to: .jansky, atWavelength: 1e-6))
-        XCTAssertNil(FluxUnit.convert(1, from: FluxUnit.parse("Counts/s")!, to: .jansky, atWavelength: 1e-6))
-        XCTAssertEqual(FluxUnit.convert(2, from: FluxUnit.parse("Counts/s")!, to: FluxUnit.parse("counts/s")!,
+        XCTAssertNil(FluxUnit.convert(1, from: counts, to: .jansky, atWavelength: 1e-6))
+        XCTAssertEqual(FluxUnit.convert(2, from: counts, to: try XCTUnwrap(FluxUnit.parse("counts/s")),
                                         atWavelength: 1e-6), 2)
     }
 

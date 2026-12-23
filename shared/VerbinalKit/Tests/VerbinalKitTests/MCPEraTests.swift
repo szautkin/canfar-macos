@@ -25,10 +25,12 @@ final class MCPEraTests: XCTestCase {
     private struct Slow: AITool {
         static let verbClass: VerbClass = .read
         static let agentSafe = true
+        let started: Flag
         let cancelled: Flag
         let definition = AIToolDefinition.withStaticSchema(
             name: "slow", description: "Waits.", schema: #"{"type":"object","properties":{}}"#)
         func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
+            started.set()
             do { try await Task.sleep(for: .seconds(30)) } catch { cancelled.set() }
             return .data(Data("{}".utf8))
         }
@@ -41,44 +43,28 @@ final class MCPEraTests: XCTestCase {
         var isSet: Bool { lock.withLock { value } }
     }
 
-    private var client: InMemoryTransport!
-    private var server: InMemoryTransport!
-    private var serving: Task<Void, Never>!
-    private var responses: AsyncThrowingStream<Data, Error>.AsyncIterator!
+    private var client: MCPTestClient!
 
     private func start(_ tools: [any AITool] = [Echo()]) {
-        let bridge = MCPBridgeService(
+        client = MCPTestClient(MCPBridgeService(
             router: AIToolRouter(tools: tools, auditSink: CapturingAuditSink()),
             identity: .init(name: "Verbinal", version: "1.4.0", instructions: "Call start_session first."),
-            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8)))
-        (client, server) = InMemoryTransport.pair()
-        serving = Task { [server] in await bridge.serve(on: server!) }
-        responses = client.incoming.makeAsyncIterator()
+            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8))))
     }
 
     override func tearDown() async throws {
-        await server?.close()
         await client?.close()
-        _ = await serving?.value
         try await super.tearDown()
     }
 
-    private let modernMeta: [String: Any] = [
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientInfo": ["name": "future-client", "version": "9.0"],
-        "io.modelcontextprotocol/clientCapabilities": [:],
-    ]
+    private var modernMeta: [String: Any] { MCPTestClient.modernMeta }
 
     private func send(_ id: Any?, _ method: String, _ params: [String: Any] = [:]) async throws {
-        var envelope: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]
-        if let id { envelope["id"] = id }
-        try await client.send(try JSONSerialization.data(withJSONObject: envelope))
+        try await client.send(id, method, params)
     }
 
     private func reply() async throws -> [String: Any] {
-        let next = try await responses.next()
-        let frame = try XCTUnwrap(next)
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: frame) as? [String: Any])
+        try await client.next()
     }
 
     private func result(_ reply: [String: Any]) throws -> [String: Any] {
@@ -156,15 +142,15 @@ final class MCPEraTests: XCTestCase {
 
     /// A client that stops waiting cancels the call, and gets no answer to it.
     func testACancelledCallStopsAndIsNotAnswered() async throws {
+        let started = Flag()
         let cancelled = Flag()
-        start([Echo(), Slow(cancelled: cancelled)])
+        start([Echo(), Slow(started: started, cancelled: cancelled)])
         try await send(1, "tools/call", ["_meta": modernMeta, "name": "slow", "arguments": [:]])
-        try await Task.sleep(for: .milliseconds(100))
+        try await eventually("the slow call is running") { started.isSet }
         try await send(nil, "notifications/cancelled", ["requestId": 1, "reason": "the user gave up"])
         try await send(2, "tools/call", ["_meta": modernMeta, "name": "echo", "arguments": [:]])
         let next = try await reply()
         XCTAssertEqual(next["id"] as? Int, 2, "the cancelled call is not answered")
-        for _ in 0..<50 where !cancelled.isSet { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(cancelled.isSet)
+        try await eventually("the slow call is cancelled") { cancelled.isSet }
     }
 }

@@ -105,15 +105,14 @@ final class SourceFactsTests: XCTestCase {
 
         let descriptor = SpectrumAnalyses.fitLineProfile
         let band = AnalysisBand(lower: 6560, upper: 6563, unit: "Angstrom")
-        func key(_ facts: SourceFacts?) -> String? {
+        func key(_ facts: SourceFacts?) throws -> String {
             let input = AnalysisInput(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:1", facts: facts)
-            let call = try? AnalysisRunner.call(for: AnalysisRequest(analysis: descriptor.id, inputs: [input], band: band),
-                                                of: descriptor, runID: "r")
-            return call.flatMap { AnalysisRunner.cacheKey(of: $0) }
+            let call = try AnalysisRunner.call(for: AnalysisRequest(analysis: descriptor.id, inputs: [input], band: band),
+                                               of: descriptor, runID: "r")
+            return try XCTUnwrap(AnalysisRunner.cacheKey(of: call))
         }
-        XCTAssertNotNil(key(nil))
-        XCTAssertNotEqual(key(nil), key(facts), "a run on what the person said is not one on what the file said")
-        XCTAssertEqual(key(nil), key(SourceFacts()), "nothing said is the file's")
+        XCTAssertNotEqual(try key(nil), try key(facts), "a run on what the person said is not one on what the file said")
+        XCTAssertEqual(try key(nil), try key(SourceFacts()), "nothing said is the file's")
     }
 
     // MARK: - One rule for naming a source (0.2)

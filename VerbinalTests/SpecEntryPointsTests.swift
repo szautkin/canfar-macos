@@ -22,15 +22,6 @@ final class SpecEntryPointsTests: XCTestCase {
         super.tearDown()
     }
 
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
-
     /// TOI-1235: its main file is the `_flt`; its `_x1d` is another file.
     func testAnAssistantOpensAnyFileOfARecordAsOpenInDoes() async throws {
         let state = AppState()
@@ -45,14 +36,14 @@ final class SpecEntryPointsTests: XCTestCase {
         defer { state.researchModel.observationStore.remove(kept) }
 
         let id = kept.publisherID
-        let opened = try await call(state, "open_spectrum", #"{"downloaded_observation_id":"\#(id)","file":"\#(spectrum.lastPathComponent)"}"#)
+        let opened = try await state.callDirectly("open_spectrum", #"{"downloaded_observation_id":"\#(id)","file":"\#(spectrum.lastPathComponent)"}"#)
         XCTAssertTrue(opened.ok, opened.text)
         XCTAssertEqual(state.specViewer.sources.map { $0.url.lastPathComponent }, [spectrum.lastPathComponent])
 
-        let none = try await call(state, "open_spectrum", #"{"downloaded_observation_id":"\#(id)","file":"nothing_x1d.fits"}"#)
+        let none = try await state.callDirectly("open_spectrum", #"{"downloaded_observation_id":"\#(id)","file":"nothing_x1d.fits"}"#)
         XCTAssertFalse(none.ok)
         XCTAssertTrue(none.text.contains(spectrum.lastPathComponent), "the files it has, named: \(none.text)")
-        let alone = try await call(state, "open_spectrum", #"{"file":"x.fits"}"#)
+        let alone = try await state.callDirectly("open_spectrum", #"{"file":"x.fits"}"#)
         XCTAssertFalse(alone.ok, "a file of which record?")
     }
 
@@ -75,29 +66,29 @@ final class SpecEntryPointsTests: XCTestCase {
         defer { state.researchModel.observationStore.remove(kept) }
         let id = kept.publisherID
 
-        let header = try await call(state, "get_fits_header", #"{"downloaded_observation_id":"\#(id)","file":"\#(image.lastPathComponent)","keywords":["TELESCOP"]}"#)
+        let header = try await state.callDirectly("get_fits_header", #"{"downloaded_observation_id":"\#(id)","file":"\#(image.lastPathComponent)","keywords":["TELESCOP"]}"#)
         XCTAssertTrue(header.ok, header.text)
         XCTAssertEqual((header.body["cards"] as? [[String: Any]])?.first?["value"] as? String, "HST", "the named file's own header")
-        let wcs = try await call(state, "get_fits_wcs", #"{"downloaded_observation_id":"\#(id)","file":"\#(image.lastPathComponent)"}"#)
+        let wcs = try await state.callDirectly("get_fits_wcs", #"{"downloaded_observation_id":"\#(id)","file":"\#(image.lastPathComponent)"}"#)
         XCTAssertTrue(wcs.ok, wcs.text)
         XCTAssertEqual(wcs.body["ctype1"] as? String, "RA---TAN")
-        let table = try await call(state, "get_fits_spectrum", #"{"downloaded_observation_id":"\#(id)","file":"\#(spectrum.lastPathComponent)"}"#)
+        let table = try await state.callDirectly("get_fits_spectrum", #"{"downloaded_observation_id":"\#(id)","file":"\#(spectrum.lastPathComponent)"}"#)
         XCTAssertTrue(table.ok, table.text)
         XCTAssertEqual(table.body["isSpectrum"] as? Bool, true)
         XCTAssertEqual(table.body["pointCount"] as? Int, 4)
 
-        let bare = try await call(state, "get_fits_header", #"{"downloaded_observation_id":"\#(id)"}"#)
+        let bare = try await state.callDirectly("get_fits_header", #"{"downloaded_observation_id":"\#(id)"}"#)
         XCTAssertFalse(bare.ok)
         XCTAssertTrue(bare.text.contains("no main file") && bare.text.contains(image.lastPathComponent), "what it has, named: \(bare.text)")
-        let wrong = try await call(state, "get_fits_wcs", #"{"downloaded_observation_id":"\#(id)","file":"nothing.fits"}"#)
+        let wrong = try await state.callDirectly("get_fits_wcs", #"{"downloaded_observation_id":"\#(id)","file":"nothing.fits"}"#)
         XCTAssertFalse(wrong.ok)
         XCTAssertTrue(wrong.text.contains(spectrum.lastPathComponent), wrong.text)
-        let alone = try await call(state, "get_fits_spectrum", #"{"file":"x.fits"}"#)
+        let alone = try await state.callDirectly("get_fits_spectrum", #"{"file":"x.fits"}"#)
         XCTAssertFalse(alone.ok, "a file of which record?")
 
         // Seen live (2026-11-13): open_spectrum without `file` answered observationNotFound for
         // the JCMT record, which is there: it is to say what the FITS tools say.
-        let opened = try await call(state, "open_spectrum", #"{"downloaded_observation_id":"\#(id)"}"#)
+        let opened = try await state.callDirectly("open_spectrum", #"{"downloaded_observation_id":"\#(id)"}"#)
         XCTAssertFalse(opened.ok)
         XCTAssertTrue(opened.text.contains("no main file") && opened.text.contains(spectrum.lastPathComponent), opened.text)
         XCTAssertFalse(opened.text.contains("observationNotFound"), opened.text)
@@ -105,11 +96,11 @@ final class SpecEntryPointsTests: XCTestCase {
         // Handout 75: open_cube answered observationNotFound for a JCMT record list_downloaded_observations
         // had just given. The viewers' openers take `file` by the same rule, and say it.
         for opener in ["open_cube", "open_fits_file"] {
-            let bareOpen = try await call(state, opener, #"{"downloaded_observation_id":"\#(id)"}"#)
+            let bareOpen = try await state.callDirectly(opener, #"{"downloaded_observation_id":"\#(id)"}"#)
             XCTAssertFalse(bareOpen.ok)
             XCTAssertTrue(bareOpen.text.contains("no main file") && bareOpen.text.contains(image.lastPathComponent), "\(opener): \(bareOpen.text)")
             XCTAssertFalse(bareOpen.text.contains("observationNotFound"), bareOpen.text)
-            let wrongOpen = try await call(state, opener, #"{"downloaded_observation_id":"\#(id)","file":"nothing.fits"}"#)
+            let wrongOpen = try await state.callDirectly(opener, #"{"downloaded_observation_id":"\#(id)","file":"nothing.fits"}"#)
             XCTAssertFalse(wrongOpen.ok)
             XCTAssertTrue(wrongOpen.text.contains("no file “nothing.fits”"), "\(opener): \(wrongOpen.text)")
         }
@@ -203,14 +194,19 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertFalse(refused.problem.retry)
 
         // open_local_file takes a .fits.gz by its name; a temporary folder then fails its sandbox check.
-        let local = try await call(AppState(), "open_local_file", #"{"path":"\#(dotGz.path)"}"#)
+        let local = try await AppState().callDirectly("open_local_file", #"{"path":"\#(dotGz.path)"}"#)
         XCTAssertFalse(local.text.contains("is not a FITS file"), local.text)
+        XCTAssertFalse(local.ok, "the sandbox refuses it")
+        XCTAssertTrue(local.text.contains("outside the app sandbox"), local.text)
     }
 
     /// QA 79, 79-V-1: the SED of one band was "The SED: 1 bands".
     func testTheSEDsBandCountIsPlural() {
-        XCTAssertEqual(String(localized: "The SED: \(1) bands"), "The SED: 1 band")
-        XCTAssertEqual(String(localized: "The SED: \(3) bands"), "The SED: 3 bands")
+        // In English, whichever language the test runs in.
+        let english = Bundle(path: Bundle.main.path(forResource: "en", ofType: "lproj") ?? "") ?? .main
+        let locale = Locale(identifier: "en")
+        XCTAssertEqual(String(localized: "The SED: \(1) bands", bundle: english, locale: locale), "The SED: 1 band")
+        XCTAssertEqual(String(localized: "The SED: \(3) bands", bundle: english, locale: locale), "The SED: 3 bands")
     }
 
     func testStorageOpensAFileInTheViewerChosenOrTheOneItIsFor() async throws {
@@ -259,7 +255,10 @@ final class SpecEntryPointsTests: XCTestCase {
         do {
             _ = try await state.openForAgent(text, in: .spec)
             XCTFail("it holds no spectrum")
-        } catch {}
+        } catch {
+            let why = try XCTUnwrap(error as? AppState.AstronomyOpenError, "\(error)").message
+            XCTAssertTrue(why.contains(text.lastPathComponent) && why.contains("wavelength"), why)
+        }
     }
 
     func testAnAssistantFindsTheSpectrumAmongAPlanesFiles() async throws {
@@ -336,7 +335,7 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertFalse(MarkMenuItem.items(for: note, host: host).contains { $0.command == .sendSpectrum }, "a text has no region")
         XCTAssertNotNil(state.cubeRegionProblem(note))
 
-        let sent = try await call(state, "open_spectrum", #"{"fromViewer":"cube","mark":"region-1"}"#)
+        let sent = try await state.callDirectly("open_spectrum", #"{"fromViewer":"cube","mark":"region-1"}"#)
         XCTAssertTrue(sent.ok, sent.text)
         let source = try XCTUnwrap(state.specViewer.sources.last)
         XCTAssertTrue(source.title.contains("5 spaxels") || (source.choice?.name ?? "").contains("5 spaxels"),
@@ -344,23 +343,23 @@ final class SpecEntryPointsTests: XCTestCase {
         let flux = try XCTUnwrap(source.spectrum?.segments.first?.flux)
         XCTAssertEqual(flux.map { Float($0) }, (0..<5).map { Float($0 * 100 + 11) }, "the plus's mean, channel by channel")
 
-        let wrong = try await call(state, "open_spectrum", #"{"fromViewer":"cube","mark":"nothing"}"#)
+        let wrong = try await state.callDirectly("open_spectrum", #"{"fromViewer":"cube","mark":"nothing"}"#)
         XCTAssertFalse(wrong.ok)
-        let notCube = try await call(state, "open_spectrum", #"{"fromViewer":"fits","mark":"region-1"}"#)
+        let notCube = try await state.callDirectly("open_spectrum", #"{"fromViewer":"fits","mark":"region-1"}"#)
         XCTAssertFalse(notCube.ok, "a mark's region is a cube's")
     }
 
     /// get_spec_image: the plot as shown, drawn as its figures are.
     func testAnAssistantSeesThePlotAsShown() async throws {
         let state = AppState()
-        let none = try await call(state, "get_spec_image", "{}")
+        let none = try await state.callDirectly("get_spec_image", "{}")
         XCTAssertFalse(none.ok)
         XCTAssertTrue(none.text.contains("notOpen"), none.text)
 
         let spectrum = try FITSTestFixtures.writeSpectrumTable()
         defer { try? FileManager.default.removeItem(at: spectrum) }
         _ = await state.specViewer.open(spectrum)
-        for _ in 0..<60 where state.specViewer.plot == nil { try await Task.sleep(for: .milliseconds(50)) }
+        try await state.specViewer.waitForPlot()
         state.specViewer.display.lineLists = ["nebular"]
         let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "get_spec_image" })
         let result = await tool.invoke(arguments: Data(#"{"maxPixels":800}"#.utf8), context: context)
@@ -373,9 +372,5 @@ final class SpecEntryPointsTests: XCTestCase {
         XCTAssertNotNil(facts["spectralUnit"] as? String)
         let picture = try XCTUnwrap(facts["picture"] as? [String: Any])
         XCTAssertLessThanOrEqual(picture["width"] as? Int ?? .max, 800)
-        // The look folder is made here too: run alone, no other test has made it.
-        let look = FileManager.default.temporaryDirectory.appendingPathComponent("spec-look")
-        try FileManager.default.createDirectory(at: look, withIntermediateDirectories: true)
-        try data.write(to: look.appendingPathComponent("get-spec-image.\(mime.hasSuffix("png") ? "png" : "jpg")"))
     }
 }

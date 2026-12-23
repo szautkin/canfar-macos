@@ -17,13 +17,13 @@ final class CubeAccuracyTests: XCTestCase {
 
     // MARK: - Celestial WCS (TAN gnomonic)
 
-    func testTANReferencePixelIsExact() {
+    func testTANReferencePixelIsExact() throws {
         let wcs = CelestialWCS(valid: true, projection: .tan, frame: .equatorial,
                                crval1: 150, crval2: 2, crpix1: 1, crpix2: 1,
                                cd11: -0.001, cd12: 0, cd21: 0, cd22: 0.001)
-        let ref = try? XCTUnwrap(wcs.pixelToSky(x: 0, y: 0))
-        XCTAssertEqual(ref?.lon ?? .nan, 150, accuracy: 1e-9)
-        XCTAssertEqual(ref?.lat ?? .nan, 2, accuracy: 1e-9)
+        let ref = try XCTUnwrap(wcs.pixelToSky(x: 0, y: 0))
+        XCTAssertEqual(ref.lon, 150, accuracy: 1e-9)
+        XCTAssertEqual(ref.lat, 2, accuracy: 1e-9)
     }
 
     func testCelestialWCSReadsPCTimesCDELT() {

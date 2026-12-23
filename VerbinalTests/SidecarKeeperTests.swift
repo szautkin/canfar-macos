@@ -23,7 +23,10 @@ final class SidecarKeeperTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func sidecar() -> String? { try? SocketSidecar.read(directories: [directory]) }
+    /// What the sidecar names; nil when there is none. One that cannot be read fails the test.
+    private func sidecar() throws -> String? {
+        do { return try SocketSidecar.read(directories: [directory]) } catch SocketSidecar.Error.sidecarMissing { return nil }
+    }
     /// In the test host's own temporary folder, as the app's socket is in its
     /// container: the sandboxed host may not bind in /tmp ("bind(): Operation
     /// not permitted", every full run until 2026-11-10). Under the socket
@@ -38,14 +41,14 @@ final class SidecarKeeperTests: XCTestCase {
     func testItRewritesASidecarThatNamesASocketNobodyListensAt() throws {
         let mine = path("mine")
         let keeper = SidecarKeeper(directory: directory, interval: .seconds(3600))
+        defer { keeper.stopped() }
         try keeper.serving(at: mine)
-        XCTAssertEqual(sidecar(), mine)
+        XCTAssertEqual(try sidecar(), mine)
 
         // A test host, then gone.
         try SocketSidecar.write(socketPath: path("dead"), directory: directory)
         XCTAssertTrue(keeper.check())
-        XCTAssertEqual(sidecar(), mine)
-        keeper.stopped()
+        XCTAssertEqual(try sidecar(), mine)
     }
 
     func testItLeavesTheSidecarOfAnotherVerbinalThatListens() throws {
@@ -54,13 +57,14 @@ final class SidecarKeeperTests: XCTestCase {
         try server.start()
         defer { server.stop() }
         let keeper = SidecarKeeper(directory: directory, interval: .seconds(3600))
+        defer { keeper.stopped() }
         try keeper.serving(at: path("mine"))
         try SocketSidecar.write(socketPath: theirs, directory: directory)
         XCTAssertFalse(keeper.check())
-        XCTAssertEqual(sidecar(), theirs)
+        XCTAssertEqual(try sidecar(), theirs)
 
         keeper.stopped()
-        XCTAssertEqual(sidecar(), theirs, "stopping removes only its own")
+        XCTAssertEqual(try sidecar(), theirs, "stopping removes only its own")
     }
 
     func testAFailedWriteLeavesNothingServed() {
@@ -71,8 +75,9 @@ final class SidecarKeeperTests: XCTestCase {
 
     func testStoppingRemovesItsOwnSidecar() throws {
         let keeper = SidecarKeeper(directory: directory, interval: .seconds(3600))
+        defer { keeper.stopped() }
         try keeper.serving(at: path("mine"))
         keeper.stopped()
-        XCTAssertNil(sidecar())
+        XCTAssertNil(try sidecar())
     }
 }

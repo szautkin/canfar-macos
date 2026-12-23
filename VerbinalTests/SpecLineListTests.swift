@@ -66,33 +66,22 @@ final class SpecLineListTests: XCTestCase {
 
     func testTheFigureSaysWhichListsAndWhatZ() async throws {
         let model = try model()
-        for _ in 0..<300 where model.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await model.waitForPlot()
         model.display.lineLists = ["nebular"]
         model.display.redshift = 0.0234
         let figure = try SpecFigure.make(model: model, region: .whole, marks: [], style: FigureStyle())
         let legend = Dictionary(uniqueKeysWithValues: figure.legend)
-        XCTAssertEqual(legend[String(localized: "Lines")], SpectralLineLists.nebular.title)
-        XCTAssertEqual(legend[String(localized: "Redshift")], "z = 0.0234")
+        XCTAssertEqual(legend[String(localized: "Lines")], SpectralLineLists.nebular.localizedTitle)
+        XCTAssertEqual(legend[String(localized: "Redshift")], "z = \(0.0234.formatted(.number.precision(.fractionLength(0...6))))")
         XCTAssertFalse(figure.listedLines.isEmpty, "drawn on the figure")
     }
 
     // MARK: - Through the tools
 
-    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
-                                        budget: ProposalBudget(limit: 9))
-
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
 
     func testAnAssistantShowsListsAtARedshift() async throws {
         let state = AppState()
-        let lists = try await call(state, "list_line_lists", "{}")
+        let lists = try await state.callDirectly("list_line_lists", "{}")
         XCTAssertTrue(lists.ok, lists.text)
         let all = try XCTUnwrap(lists.body["lists"] as? [[String: Any]])
         XCTAssertEqual(all.compactMap { $0["id"] as? String }, SpectralLineLists.all.map(\.id))
@@ -103,16 +92,16 @@ final class SpecLineListTests: XCTestCase {
         try Data("wavelength [Angstrom],flux\n6500,1\n6600,1\n6700,1\n".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         _ = await state.specViewer.open(url)
-        let shown = try await call(state, "set_spec_view", #"{"lineLists":["nebular","ultraviolet"],"redshift":0.5,"lineMedium":"air"}"#)
+        let shown = try await state.callDirectly("set_spec_view", #"{"lineLists":["nebular","ultraviolet"],"redshift":0.5,"lineMedium":"air"}"#)
         XCTAssertTrue(shown.ok, shown.text)
         let display = try XCTUnwrap(shown.body["display"] as? [String: Any])
         XCTAssertEqual(display["lineLists"] as? [String], ["nebular", "ultraviolet"])
         XCTAssertEqual(display["redshift"] as? Double, 0.5)
         XCTAssertEqual(display["lineMedium"] as? String, "air")
-        let refused = try await call(state, "set_spec_view", #"{"lineLists":["nebula"]}"#)
+        let refused = try await state.callDirectly("set_spec_view", #"{"lineLists":["nebula"]}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertTrue(refused.text.contains("nebular"), "names the lists there are: \(refused.text)")
-        let hidden = try await call(state, "set_spec_view", #"{"lineLists":[],"lineMedium":"file"}"#)
+        let hidden = try await state.callDirectly("set_spec_view", #"{"lineLists":[],"lineMedium":"file"}"#)
         XCTAssertEqual((hidden.body["display"] as? [String: Any])?["lineLists"] as? [String], [])
     }
 }

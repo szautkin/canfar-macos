@@ -5,117 +5,22 @@ import XCTest
 
 /// The bridge an assistant launches must keep its session alive across the
 /// app being closed, starting, and quitting (Windows 1.4.1 parity).
-final class ResilientBridgeTests: XCTestCase {
+final class ResilientBridgeTests: BridgeTestCase {
 
     // MARK: - Harness
-
-    /// Collects every frame one end of a transport receives.
-    private final class Inbox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var frames: [[String: Any]] = []
-        private var notJSON = 0
-
-        init(_ transport: InMemoryTransport) {
-            // A stream that ends in an error ends the inbox: nothing more arrives.
-            _ = Task {
-                for try await frame in transport.incoming {
-                    if let object = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] {
-                        self.lock.withLock { self.frames.append(object) }
-                    } else {
-                        self.lock.withLock { self.notJSON += 1 }
-                    }
-                }
-            }
-        }
-
-        /// Frames that arrived holding no JSON object.
-        var unreadable: Int { lock.withLock { notJSON } }
-
-        /// The first frame not yet taken that matches, waiting up to 2 s.
-        func take(_ matches: @escaping ([String: Any]) -> Bool = { _ in true },
-                  file: StaticString = #filePath, line: UInt = #line) async throws -> [String: Any] {
-            for _ in 0..<200 {
-                let hit: [String: Any]? = lock.withLock {
-                    guard let i = frames.firstIndex(where: matches) else { return nil }
-                    return frames.remove(at: i)
-                }
-                if let hit { return hit }
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            XCTFail("no matching frame arrived", file: file, line: line)
-            throw CancellationError()
-        }
-
-        var isEmpty: Bool { lock.withLock { frames.isEmpty } }
-
-        /// The first frame not yet taken that matches, if one has arrived; no waiting.
-        func poll(_ matches: ([String: Any]) -> Bool) -> [String: Any]? {
-            lock.withLock {
-                guard let i = frames.firstIndex(where: matches) else { return nil }
-                return frames.remove(at: i)
-            }
-        }
-    }
-
-    /// Set once, read from any task.
-    private final class Flag: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = false
-        func set() { lock.withLock { value = true } }
-        var isSet: Bool { lock.withLock { value } }
-    }
-
-    /// The app side of every connection the bridge makes.
-    private final class FakeApp: @unchecked Sendable {
-        private let lock = NSLock()
-        private var running = false
-        /// How long each attempt takes — a stalled container read.
-        private var delay: Duration = .zero
-        private(set) var attempts = 0
-        private(set) var links: [(end: InMemoryTransport, inbox: Inbox)] = []
-
-        func setRunning(_ value: Bool) { lock.withLock { running = value } }
-        func setDelay(_ value: Duration) { lock.withLock { delay = value } }
-        var attemptCount: Int { lock.withLock { attempts } }
-        var latest: (end: InMemoryTransport, inbox: Inbox)? { lock.withLock { links.last } }
-        var linkCount: Int { lock.withLock { links.count } }
-
-        func connect() async -> (any MCPTransport)? {
-            let wait = lock.withLock { delay }
-            if wait > .zero { try? await Task.sleep(for: wait) }
-            return lock.withLock {
-                attempts += 1
-                guard running else { return nil }
-                let (bridgeEnd, appEnd) = InMemoryTransport.pair()
-                links.append((appEnd, Inbox(appEnd)))
-                return bridgeEnd
-            }
-        }
-    }
 
     private let notRunning = "Verbinal is not running. Open it and turn on Allow external AI agents."
     /// The handshake says the app is closed, and how to start once it is running (plan 25 W).
     private var handshake: String { notRunning + " " + AgentSession.instructions }
-    private var cacheURL: URL!
-
-    override func setUp() {
-        cacheURL = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("mcp-tools-\(UUID().uuidString).json")
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: cacheURL)
-    }
-
-    private func start(_ app: FakeApp, cached: [String] = []) -> (client: InMemoryTransport, inbox: Inbox, task: Task<Void, Never>) {
+    private func start(_ app: BridgeFakeApp, cached: [String] = []) -> (client: InMemoryTransport, inbox: BridgeInbox, task: Task<Void, Never>) {
         let started = relay(app, cached: cached)
         return (started.client, started.inbox, started.task)
     }
 
     /// A running relay, its configuration as the tests' with `configure`'s changes.
-    private func relay(_ app: FakeApp, cached: [String] = [],
+    private func relay(_ app: BridgeFakeApp, cached: [String] = [],
                        configure: (inout ResilientBridge.Configuration) -> Void = { _ in })
-        -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: Inbox, task: Task<Void, Never>) {
+        -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: BridgeInbox, task: Task<Void, Never>) {
         let cache = ToolManifestCache(url: cacheURL)
         cache.save(cached.map { ToolDefinitionWire(name: $0, description: $0, inputSchema: .object(["type": .string("object")])) })
         let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
@@ -128,38 +33,20 @@ final class ResilientBridgeTests: XCTestCase {
         let bridge = ResilientBridge(client: bridgeEnd, connect: { await app.connect() }, manifest: cache,
                                      configuration: configuration)
         let task = Task { await bridge.run() }
-        return (bridge, clientEnd, Inbox(clientEnd), task)
-    }
-
-    /// Whether `task` ends within `limit`.
-    private func ends(_ task: Task<Void, Never>, within limit: Duration = .seconds(2)) async -> Bool {
-        let ended = Flag()
-        Task { await task.value; ended.set() }
-        let deadline = ContinuousClock.now + limit
-        while !ended.isSet, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return ended.isSet
-    }
-
-    private func send(_ transport: InMemoryTransport, _ json: String) async throws {
-        try await transport.send(Data(json.utf8))
+        hangUpAtEnd(clientEnd, task)
+        return (bridge, clientEnd, BridgeInbox(clientEnd), task)
     }
 
     private let initialize = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"claude-code","version":"2.1"}}}"#
     private let initialized = #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#
 
-    private func id(_ n: Int) -> ([String: Any]) -> Bool { { ($0["id"] as? Int) == n } }
-    private func id(_ text: String) -> ([String: Any]) -> Bool { { ($0["id"] as? String) == text } }
-    private func method(_ m: String) -> ([String: Any]) -> Bool { { ($0["method"] as? String) == m } }
     private func result(_ frame: [String: Any]) -> [String: Any] { frame["result"] as? [String: Any] ?? [:] }
 
     // MARK: - Tests
 
     func testWhileClosedItShakesHandsListsTheLastToolsAndExplainsEveryCall() async throws {
-        let app = FakeApp()
-        let (client, inbox, task) = start(app, cached: ["get_fits_view", "run_search"])
-        defer { task.cancel() }
+        let app = BridgeFakeApp()
+        let (client, inbox, _) = start(app, cached: ["get_fits_view", "run_search"])
 
         try await send(client, initialize)
         let hello = result(try await inbox.take(id(1)))
@@ -183,24 +70,22 @@ final class ResilientBridgeTests: XCTestCase {
     /// reconnection, the same list included; the app says when it is another,
     /// and the bridge tells its client as the client's handshake does.
     func testWhenTheAppStartsItReplaysTheHandshakeAndPassesOnTheAppsToolListNotice() async throws {
-        let app = FakeApp()
-        let (client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let app = BridgeFakeApp()
+        let (client, inbox, _) = start(app)
         try await send(client, initialize)
         _ = try await inbox.take(id(1))
         try await send(client, initialized)
 
         app.setRunning(true)
-        let first = await waitForLink(app)
-        var link = try XCTUnwrap(first)
-        let replay = try await link.inbox.take(method("initialize"))
+        let first = try await app.link()
+        let replay = try await first.inbox.take(method("initialize"))
         let replayID = try XCTUnwrap(replay["id"] as? String)
         XCTAssertEqual(((replay["params"] as? [String: Any])?["clientInfo"] as? [String: Any])?["name"] as? String,
                        "claude-code", "the app sees the assistant's own handshake")
-        try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
-        _ = try await link.inbox.take(method("notifications/initialized"))
-        try await waitUntilRelaying(client, inbox, link)
-        link = try XCTUnwrap(app.latest)
+        try await send(first.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
+        _ = try await first.inbox.take(method("notifications/initialized"))
+        try await waitUntilRelaying(client, inbox, first)
+        let link = try XCTUnwrap(app.latest)
 
         // The app's list is another: the client, on the older handshake, is told plainly.
         try await send(link.end, #"{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{"_meta":{"com.codebg.verbinal/tools":"0f"}}}"#)
@@ -220,20 +105,9 @@ final class ResilientBridgeTests: XCTestCase {
     /// message. The bridge passed it on, and the app dropped it as a
     /// malformed frame, one log line each.
     func testAnEmptyLineFromTheClientNeverReachesTheApp() async throws {
-        let app = FakeApp()
-        let (client, inbox, task) = start(app)
-        defer { task.cancel() }
-        try await send(client, initialize)
-        _ = try await inbox.take(id(1))
-        try await send(client, initialized)
-        app.setRunning(true)
-        let first = await waitForLink(app)
-        let link = try XCTUnwrap(first)
-        let replay = try await link.inbox.take(method("initialize"))
-        let replayID = try XCTUnwrap(replay["id"] as? String)
-        try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
-        _ = try await link.inbox.take(method("notifications/initialized"))
-        try await waitUntilRelaying(client, inbox, link)
+        let app = BridgeFakeApp()
+        let (client, inbox, _) = start(app)
+        _ = try await relayingLink(app, client, inbox)
 
         try await client.send(Data())
         try await client.send(Data(" \r".utf8))
@@ -244,12 +118,10 @@ final class ResilientBridgeTests: XCTestCase {
     }
 
     func testTheAppQuittingMidCallAnswersTheCallThenExplainsLaterOnes() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let (client, inbox, task) = start(app)
-        defer { task.cancel() }
-        let first = await waitForLink(app)
-        let link = try XCTUnwrap(first)
+        let (client, inbox, _) = start(app)
+        let link = try await app.link()
 
         try await send(client, initialize)
         _ = try await link.inbox.take(id(1))
@@ -272,15 +144,13 @@ final class ResilientBridgeTests: XCTestCase {
 
     /// Plan 52 A5: a refused relay stops, rather than ask the person again.
     func testARefusedAssistantStopsWithoutAskingAgain() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         let (client, inbox, task) = start(app)
-        defer { task.cancel() }
         try await send(client, initialize)
         _ = try await inbox.take(id(1))
 
         app.setRunning(true)
-        let first = await waitForLink(app)
-        let link = try XCTUnwrap(first)
+        let link = try await app.link()
         let replay = try await link.inbox.take(method("initialize"))
         let replayID = try XCTUnwrap(replay["id"] as? String)
         try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","error":{"code":\#(JSONRPCErrorCode.sessionNotApproved),"message":"Client not approved by user."}}"#)
@@ -296,12 +166,10 @@ final class ResilientBridgeTests: XCTestCase {
 
     /// A4: the app closing a relay answers what the app held with its words, and ends the relay.
     func testTheAppClosingTheRelayAnswersWhatItHeldAndEndsIt() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
         let (client, inbox, task) = start(app)
-        defer { task.cancel() }
-        let first = await waitForLink(app)
-        let link = try XCTUnwrap(first)
+        let link = try await app.link()
         try await send(client, initialize)
         _ = try await link.inbox.take(id(1))
         try await send(link.end, #"{"jsonrpc":"2.0","id":1,"result":{}}"#)
@@ -319,9 +187,8 @@ final class ResilientBridgeTests: XCTestCase {
 
     /// A1: its owner stops it — the client gone — and it ends, the app away or not.
     func testStoppingEndsTheRelayEvenWhileTheAppIsAway() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         let started = relay(app)
-        defer { started.task.cancel() }
         try await send(started.client, initialize)
         _ = try await started.inbox.take(id(1))
         await started.bridge.stop("The assistant's client has quit.")
@@ -337,12 +204,10 @@ final class ResilientBridgeTests: XCTestCase {
         let who = RelayIdentity(pid: 4242, started: Date(timeIntervalSince1970: 1_800_000_000), parentPID: 4241,
                                 parentName: "claude", version: "1.4.2", build: "19",
                                 executable: "/Applications/Verbinal.app/Contents/MacOS/Verbinal")
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let started = relay(app) { $0.identity = who }
-        defer { started.task.cancel() }
-        let first = await waitForLink(app)
-        let link = try XCTUnwrap(first)
+        _ = relay(app) { $0.identity = who }
+        let link = try await app.link()
         let introduction = try await link.inbox.take(method(AgentSession.relayNotification))
         XCTAssertEqual(AgentSession.relayIdentity(introduction: introduction["params"] as? [String: Any]), who)
         XCTAssertNotNil(AgentSession.relayFingerprint(introduction: introduction["params"] as? [String: Any]))
@@ -360,48 +225,83 @@ final class ResilientBridgeTests: XCTestCase {
 
     /// A2: told the app may be back, a patient relay looks at once.
     func testAWaitingRelayLooksAtOnceWhenWoken() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         let started = relay(app) {
             $0.patience = .zero
             $0.patientReconnectInterval = .seconds(60)
         }
-        defer { started.task.cancel() }
         try await send(started.client, initialize)
         _ = try await started.inbox.take(id(1))
-        try await Task.sleep(for: .milliseconds(100))
+        // The first attempt has failed; the next is a minute away.
+        for _ in 0..<500 where app.attemptCount == 0 { try await Task.sleep(for: .milliseconds(10)) }
         let attempts = app.attemptCount
+        XCTAssertEqual(attempts, 1)
         app.setRunning(true)
         await started.bridge.appMayBeBack()
-        let link = await waitForLink(app)
-        XCTAssertNotNil(link, "found without waiting the minute")
-        XCTAssertEqual(app.attemptCount, attempts + 1)
+        _ = try await app.link()
+        XCTAssertEqual(app.attemptCount, attempts + 1, "found without waiting the minute")
+    }
+
+    /// Told while it is looking, a relay looks again at once: the look under way may have been too early,
+    /// and the news was dropped until the next one, up to 30 s later.
+    func testARelayToldWhileItLooksLooksAgainAtOnce() async throws {
+        let app = BridgeFakeApp()
+        app.hold()
+        let started = relay(app) {
+            $0.patience = .zero
+            $0.patientReconnectInterval = .seconds(60)
+        }
+        try await send(started.client, initialize)
+        _ = try await started.inbox.take(id(1))
+        await started.bridge.appMayBeBack()
+        app.release()
+        for _ in 0..<500 where app.attemptCount < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(app.attemptCount, 2, "a second look, not a minute later")
     }
 
     /// A first attempt stuck longer than the grace must not hold the
     /// handshake; when it does connect, the handshake is replayed.
     func testAStalledFirstConnectDoesNotHoldTheHandshake() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        app.setDelay(.milliseconds(400))
-        let (client, inbox, task) = start(app)
-        defer { task.cancel() }
+        app.hold()
+        defer { app.release() }
+        let (client, inbox, _) = start(app)
 
         try await send(client, initialize)
         let hello = try await inbox.take(id(1))
-        XCTAssertEqual(result(hello)["instructions"] as? String, handshake, "answered by the bridge, in time")
+        XCTAssertEqual(result(hello)["instructions"] as? String, handshake, "answered by the bridge, the connect still under way")
+        XCTAssertEqual(app.linkCount, 0)
 
-        let late = await waitForLink(app)
-        let link = try XCTUnwrap(late)
+        app.release()
+        let link = try await app.link()
+        try await answerHandshake(link)
+        try await waitUntilRelaying(client, inbox, link)
+    }
+
+    private func answerHandshake(_ link: BridgeFakeApp.Link, version: String = "1.4.0") async throws {
         let replay = try await link.inbox.take(method("initialize"))
         let replayID = try XCTUnwrap(replay["id"] as? String)
-        try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.0"}}}"#)
+        try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"\#(version)"}}}"#)
+    }
+
+    /// The client shakes hands with the closed bridge; the app then starts, and the relay is carried to it.
+    private func relayingLink(_ app: BridgeFakeApp, _ client: InMemoryTransport, _ inbox: BridgeInbox) async throws -> BridgeFakeApp.Link {
+        try await send(client, initialize)
+        _ = try await inbox.take(id(1))
+        try await send(client, initialized)
+        app.setRunning(true)
+        let link = try await app.link()
+        try await answerHandshake(link)
+        _ = try await link.inbox.take(method("notifications/initialized"))
         try await waitUntilRelaying(client, inbox, link)
+        return link
     }
 
     /// Waits until the bridge relays to `link`: a ping from the client reaches the app, which answers it.
     /// While the bridge is still attaching, it answers the ping itself.
-    private func waitUntilRelaying(_ client: InMemoryTransport, _ inbox: Inbox,
-                                   _ link: (end: InMemoryTransport, inbox: Inbox),
+    private func waitUntilRelaying(_ client: InMemoryTransport, _ inbox: BridgeInbox,
+                                   _ link: BridgeFakeApp.Link,
                                    file: StaticString = #filePath, line: UInt = #line) async throws {
         for n in 0..<100 {
             let ping = "relaying-\(n)"
@@ -421,22 +321,13 @@ final class ResilientBridgeTests: XCTestCase {
         throw CancellationError()
     }
 
-    private func waitForLink(_ app: FakeApp, after earlier: Int = 0) async -> (end: InMemoryTransport, inbox: Inbox)? {
-        for _ in 0..<200 {
-            if app.linkCount > earlier, let link = app.latest { return link }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return nil
-    }
-
     // MARK: - Every MCP version (plan 25 V)
 
     private let modernMeta = #""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"future","version":"9"}}"#
 
     func testWhileClosedAModernClientIsAnsweredInItsOwnShape() async throws {
-        let app = FakeApp()
-        let (client, inbox, task) = start(app, cached: ["run_search"])
-        defer { task.cancel() }
+        let app = BridgeFakeApp()
+        let (client, inbox, _) = start(app, cached: ["run_search"])
 
         try await send(client, #"{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"# + modernMeta + "}}")
         let discovered = result(try await inbox.take(id(1)))
@@ -471,19 +362,18 @@ final class ResilientBridgeTests: XCTestCase {
     /// A modern client has no handshake to replay: its requests, and its
     /// cancellations, go straight to the app.
     func testAModernClientsRequestsAndCancellationsReachTheApp() async throws {
-        let app = FakeApp()
+        let app = BridgeFakeApp()
         app.setRunning(true)
-        let (client, _, task) = start(app)
-        defer { task.cancel() }
-        for _ in 0..<100 where app.latest == nil { try await Task.sleep(for: .milliseconds(10)) }
-        let appSide = try XCTUnwrap(app.latest)
+        let (client, inbox, _) = start(app)
+        let appSide = try await app.link()
+        try await waitUntilRelaying(client, inbox, appSide)
 
         try await send(client, #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"run_search","arguments":{},"# + modernMeta + "}}")
         _ = try await appSide.inbox.take(id(7))
         try await send(client, #"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}"#)
         _ = try await appSide.inbox.take(method("notifications/cancelled"))
         _ = try await appSide.inbox.take(method(AgentSession.relayNotification))
-        try await Task.sleep(for: .milliseconds(100))
+        // Frames arrive in order, and a replay would come before anything relayed: none is on its way.
         XCTAssertTrue(appSide.inbox.isEmpty, "no handshake was replayed: there was none")
     }
 
@@ -491,17 +381,15 @@ final class ResilientBridgeTests: XCTestCase {
     /// introduction, the same secret every time, before the replayed
     /// handshake — so the app continues the assistant's session.
     func testEveryConnectionIntroducesTheRelayWithOneSecretBeforeTheHandshake() async throws {
-        let app = FakeApp()
-        let (client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let app = BridgeFakeApp()
+        let (client, inbox, _) = start(app)
         try await send(client, initialize)
         _ = try await inbox.take(id(1))
 
         var secrets: [String] = []
         for _ in 0..<2 {
             app.setRunning(true)
-            let found = await waitForLink(app, after: secrets.count)
-            let link = try XCTUnwrap(found)
+            let link = try await app.link(after: secrets.count)
             let first = try await link.inbox.take()
             XCTAssertEqual(first["method"] as? String, AgentSession.relayNotification, "the introduction comes first")
             XCTAssertNil(first["id"], "a notification: nothing answers it")
@@ -510,14 +398,11 @@ final class ResilientBridgeTests: XCTestCase {
             XCTAssertTrue(AgentSession.relayListens(introduction: first["params"] as? [String: Any]),
                           "the relay holds its client's subscriptions (plan 96)")
             secrets.append(secret)
-            let replay = try await link.inbox.take(method("initialize"))
-            let replayID = try XCTUnwrap(replay["id"] as? String)
-            try await send(link.end, #"{"jsonrpc":"2.0","id":"\#(replayID)","result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"Verbinal","version":"1.4.1"}}}"#)
+            try await answerHandshake(link, version: "1.4.1")
             try await waitUntilRelaying(client, inbox, link)
             // Verbinal quits.
             app.setRunning(false)
             await link.end.close()
-            try await Task.sleep(for: .milliseconds(60))
         }
         XCTAssertEqual(secrets[0], secrets[1], "one relay, one secret")
         XCTAssertNotEqual(AgentSession.newRelaySecret(), secrets[0], "another relay has another")
@@ -526,19 +411,9 @@ final class ResilientBridgeTests: XCTestCase {
     /// Plan 36 2.5: when the relay knows why the app cannot be reached, a
     /// call is told that, rather than to turn on a switch that is on.
     func testACallIsToldWhyTheAppCannotBeReached() async throws {
-        let app = FakeApp()
-        let cache = ToolManifestCache(url: cacheURL)
-        cache.save([ToolDefinitionWire(name: "run_search", description: "", inputSchema: .object(["type": .string("object")]))])
-        let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
-        let bridge = ResilientBridge(client: bridgeEnd, connect: { await app.connect() }, manifest: cache,
-                                     configuration: .init(serverName: "Verbinal", serverVersion: "1.4.1",
-                                                          notRunningMessage: notRunning,
-                                                          whyClosed: { "The server it last named has quit." },
-                                                          reconnectInterval: .milliseconds(20),
-                                                          firstConnectGrace: .milliseconds(50)))
-        let task = Task { await bridge.run() }
-        defer { task.cancel() }
-        let inbox = Inbox(clientEnd)
+        let app = BridgeFakeApp()
+        let started = relay(app, cached: ["run_search"]) { $0.whyClosed = { "The server it last named has quit." } }
+        let (clientEnd, inbox) = (started.client, started.inbox)
         try await send(clientEnd, initialize)
         _ = try await inbox.take(id(1))
         try await send(clientEnd, #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_search","arguments":{}}}"#)
@@ -573,9 +448,9 @@ final class ResilientBridgeTests: XCTestCase {
     }
 
     private func relay(to link: ScriptedLink, after delay: Duration = .zero)
-        -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: Inbox, task: Task<Void, Never>) {
+        -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: BridgeInbox, task: Task<Void, Never>) {
         let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
-        let once = Flag()
+        let once = BridgeFlag()
         let bridge = ResilientBridge(
             client: bridgeEnd,
             connect: {
@@ -589,7 +464,8 @@ final class ResilientBridgeTests: XCTestCase {
             configuration: .init(serverName: "Verbinal", serverVersion: "1.4.4", notRunningMessage: notRunning,
                                  reconnectInterval: .milliseconds(20), firstConnectGrace: .milliseconds(20)))
         let task = Task { await bridge.run() }
-        return (bridge, clientEnd, Inbox(clientEnd), task)
+        hangUpAtEnd(clientEnd, task)
+        return (bridge, clientEnd, BridgeInbox(clientEnd), task)
     }
 
     private let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_search","arguments":{}}}"#
@@ -599,8 +475,7 @@ final class ResilientBridgeTests: XCTestCase {
             link.hangUp()
             try await Task.sleep(for: .milliseconds(100))
         }
-        let (_, client, inbox, task) = relay(to: link)
-        defer { task.cancel() }
+        let (_, client, inbox, _) = relay(to: link)
         try await Task.sleep(for: .milliseconds(300))
         try await send(client, call)
         let answer = result(try await inbox.take(id(1)))
@@ -615,8 +490,7 @@ final class ResilientBridgeTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
             throw MCPTransportError.closed
         }
-        let (_, client, inbox, task) = relay(to: link)
-        defer { task.cancel() }
+        let (_, client, inbox, _) = relay(to: link)
         try await Task.sleep(for: .milliseconds(100))
         try await send(client, call)
         _ = try await inbox.take(id(1))
@@ -639,9 +513,8 @@ final class ResilientBridgeTests: XCTestCase {
 
     /// The closed bridge agrees to the version the app will agree to, and answers a modern request in its shape.
     func testWhileClosedItAnswersAsTheAppWould() async throws {
-        let app = FakeApp()
-        let (client, inbox, task) = start(app)
-        defer { task.cancel() }
+        let app = BridgeFakeApp()
+        let (client, inbox, _) = start(app)
         try await send(client, #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#)
         let hello = result(try await inbox.take(id(1)))
         XCTAssertEqual(hello["protocolVersion"] as? String, MCPProtocol.legacy[0])

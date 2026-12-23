@@ -14,15 +14,38 @@ final class AnswerWaitTests: XCTestCase {
 
     private final class Ran: @unchecked Sendable {
         private let lock = NSLock()
+        private var _invocations = 0
         private var _finished = false
+        private var _cancelled = false
         private var _carried: [String] = []
         private var _ended: [Bool] = []
+        /// What the work waits on: it ends when the test lets it go.
+        let latch = Latch()
+        var invocations: Int { lock.withLock { _invocations } }
         var finished: Bool { lock.withLock { _finished } }
+        var cancelled: Bool { lock.withLock { _cancelled } }
         var carried: [String] { lock.withLock { _carried } }
         var ended: [Bool] { lock.withLock { _ended } }
-        func finish() { lock.withLock { _finished = true } }
+        func hold() async {
+            lock.withLock { _invocations += 1 }
+            await latch.wait()
+            let cancelled = Task.isCancelled
+            lock.withLock {
+                _cancelled = cancelled
+                _finished = !cancelled
+            }
+        }
         func carry(_ tool: String) { lock.withLock { _carried.append(tool) } }
         func end(_ ok: Bool) { lock.withLock { _ended.append(ok) } }
+
+        /// Lets the work go after 30 s whatever happens: a router that waited for it then fails its
+        /// test rather than hanging it.
+        func watchdog() -> Task<Void, Never> {
+            Task { [latch] in
+                try? await Task.sleep(for: .seconds(30))
+                await latch.release()
+            }
+        }
     }
 
     private struct SlowTool: AITool {
@@ -32,8 +55,7 @@ final class AnswerWaitTests: XCTestCase {
         let definition = AIToolDefinition.withStaticSchema(
             name: "slow", description: "Takes a while", schema: #"{"type":"object","properties":{}}"#)
         func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-            try? await Task.sleep(for: .milliseconds(600))
-            ran.finish()
+            await ran.hold()
             return .data(Data("{}".utf8))
         }
     }
@@ -45,18 +67,18 @@ final class AnswerWaitTests: XCTestCase {
             tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(),
             onCarryOn: { tool, _, _ in ran.carry(tool); return { failure in ran.end(failure == nil) } },
             answerWait: 0.15)
-        let started = Date()
-        let result = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8),
-                                           context: AIToolContext(origin: .external(clientID: "t"),
-                                                                  proposals: InMemoryProposalStore(),
-                                                                  budget: ProposalBudget(limit: 8)))
-        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "answered at the wait, not when the work ended")
+        let watchdog = ran.watchdog()
+        defer { watchdog.cancel() }
+        // The work cannot end yet, so any answer now is the one given at the wait.
+        let result = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
         guard case .failed(.backendError(let message)) = result else { return XCTFail("\(result)") }
         XCTAssertTrue(message.contains("slow has not answered in 0 s"), message)
         XCTAssertTrue(message.contains("it carries on in Verbinal, on the activity bar"), message)
         XCTAssertFalse(ran.finished, "not finished yet")
 
-        try await Task.sleep(for: .milliseconds(900))
+        await ran.latch.release()
+        try await eventually("the work carried on to its end") { !ran.ended.isEmpty }
+        XCTAssertFalse(ran.cancelled, "the work was not cancelled")
         XCTAssertTrue(ran.finished, "the work was not cut off")
         XCTAssertEqual(ran.carried, ["slow"], "shown while it carried on")
         XCTAssertEqual(ran.ended, [true], "and told when it ended")
@@ -71,8 +93,11 @@ final class AnswerWaitTests: XCTestCase {
             tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(),
             onCarryOn: { _, _, since in called.end("\(Date().timeIntervalSince(since))"); return { _ in } },
             answerWait: 0.3)
+        let watchdog = ran.watchdog()
+        defer { watchdog.cancel() }
         _ = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
-        try await Task.sleep(for: .milliseconds(500))
+        try await eventually("carried on") { !called.failures.isEmpty }
+        await ran.latch.release()
         let waited = try XCTUnwrap(called.failures.first.flatMap { $0 }.flatMap(Double.init))
         XCTAssertGreaterThanOrEqual(waited, 0.3, "the call began before its answer was given up")
     }
@@ -82,22 +107,21 @@ final class AnswerWaitTests: XCTestCase {
         let router = AIToolRouter(
             tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(),
             onCarryOn: { tool, _, _ in ran.carry(tool); return { failure in ran.end(failure == nil) } },
-            answerWait: 5)
-        let result = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8),
-                                           context: AIToolContext(origin: .external(clientID: "t"),
-                                                                  proposals: InMemoryProposalStore(),
-                                                                  budget: ProposalBudget(limit: 8)))
+            answerWait: 30)
+        await ran.latch.release()
+        let result = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
         guard case .data = result else { return XCTFail("\(result)") }
         XCTAssertTrue(ran.carried.isEmpty)
     }
 
     private struct FailingSlowTool: AITool {
+        let ran: Ran
         static let verbClass: VerbClass = .read
         static let agentSafe: Bool = true
         let definition = AIToolDefinition.withStaticSchema(
             name: "slowFail", description: "Takes a while, then fails", schema: #"{"type":"object","properties":{}}"#)
         func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-            try? await Task.sleep(for: .milliseconds(400))
+            await ran.hold()
             return .failed(.backendError("the CADC archive search did not answer in time"))
         }
     }
@@ -113,15 +137,16 @@ final class AnswerWaitTests: XCTestCase {
     /// not "it ended without an answer" (handout 31).
     func testWorkThatFailsAfterItsAnswerSaysWhy() async throws {
         let ends = Ends()
+        let ran = Ran()
         let router = AIToolRouter(
-            tools: [FailingSlowTool()], auditSink: CapturingAuditSink(),
+            tools: [FailingSlowTool(ran: ran)], auditSink: CapturingAuditSink(),
             onCarryOn: { _, _, _ in { failure in ends.end(failure) } },
             answerWait: 0.1)
-        _ = await router.dispatch(name: "slowFail", rawArguments: Data("{}".utf8),
-                                  context: AIToolContext(origin: .external(clientID: "t"),
-                                                         proposals: InMemoryProposalStore(),
-                                                         budget: ProposalBudget(limit: 8)))
-        try await Task.sleep(for: .milliseconds(700))
+        let watchdog = ran.watchdog()
+        defer { watchdog.cancel() }
+        _ = await router.dispatch(name: "slowFail", rawArguments: Data("{}".utf8), context: context())
+        await ran.latch.release()
+        try await eventually("the work's end is told") { !ends.failures.isEmpty }
         XCTAssertEqual(ends.failures, ["the CADC archive search did not answer in time"])
         XCTAssertEqual(ToolFailureReason.authRequired.message, "authRequired", "one with no words keeps its tag")
     }
@@ -136,25 +161,39 @@ final class AnswerWaitTests: XCTestCase {
     /// found — it was thrown away before, and the repeat started over.
     func testAReadAskedAgainGetsItsLateAnswer() async throws {
         let ran = Ran()
-        let router = AIToolRouter(tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(), answerWait: 0.15)
+        let router = AIToolRouter(
+            tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(),
+            onCarryOn: { _, _, _ in { failure in ran.end(failure == nil) } },
+            answerWait: 0.15)
+        let watchdog = ran.watchdog()
+        defer { watchdog.cancel() }
         let first = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
         guard case .failed(.backendError(let message)) = first else { return XCTFail("\(first)") }
         XCTAssertTrue(message.contains("ask again with the same arguments within 10 minutes"), message)
-        try await Task.sleep(for: .milliseconds(900))
-        let started = Date()
+        await ran.latch.release()
+        // Its answer is kept before its end is told.
+        try await eventually("the first call's end") { !ran.ended.isEmpty }
         let again = await router.dispatch(name: "slow", rawArguments: Data("{ }".utf8), context: context())
         guard case .data = again else { return XCTFail("\(again)") }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 0.1, "the kept answer, not a new request")
+        XCTAssertEqual(ran.invocations, 1, "the kept answer, not a new request")
     }
 
     /// Asked again while the first is still running, it waits for that one
     /// rather than starting another.
     func testAReadAskedAgainWhileRunningWaitsForTheFirst() async throws {
         let ran = Ran()
-        let router = AIToolRouter(tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(), answerWait: 0.4)
+        let router = AIToolRouter(tools: [SlowTool(ran: ran)], auditSink: CapturingAuditSink(), answerWait: 2)
+        let watchdog = ran.watchdog()
+        defer { watchdog.cancel() }
         _ = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
-        let again = await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context())
+        let context = context()
+        let second = Task { await router.dispatch(name: "slow", rawArguments: Data("{}".utf8), context: context) }
+        // Time for the second to find the first under way; were it later, it would get the kept answer.
+        try await Task.sleep(for: .milliseconds(50))
+        await ran.latch.release()
+        let again = await second.value
         guard case .data = again else { return XCTFail("the first one's answer: \(again)") }
+        XCTAssertEqual(ran.invocations, 1, "it was not asked anew")
     }
 
     func testOnlyAnswersAreKeptNotFailures() async throws {
@@ -170,14 +209,13 @@ final class AnswerWaitTests: XCTestCase {
     }
 
     func testAKeptAnswerGoesStale() {
-        final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 0) }
-        let clock = Clock()
-        let late = LateAnswers(now: { clock.now })
+        let clock = Locked(Date(timeIntervalSince1970: 0))
+        let late = LateAnswers(now: { clock.value })
         let key = LateAnswers.Key(tool: "t", arguments: Data("{}".utf8))
         _ = late.begin(key)
         late.end(key, result: .data(Data("{}".utf8)), late: true)
         XCTAssertNotNil(late.answer(for: key))
-        clock.now = clock.now.addingTimeInterval(LateAnswers.keep + 1)
+        clock.value = clock.value.addingTimeInterval(LateAnswers.keep + 1)
         XCTAssertNil(late.answer(for: key))
     }
 

@@ -95,13 +95,15 @@ final class StateVocabularyTests: XCTestCase {
     func testOfTwoLoadsUnderWayTheNewestWins() async {
         let loader = Loader()
         let gate = AsyncStream<Void>.makeStream()
+        let begun = AsyncStream<Void>.makeStream()
         let slow = Task {
             await loader.run(\.phase) {
+                begun.continuation.yield()
                 for await _ in gate.stream { break }
                 return "slow"
             }
         }
-        try? await Task.sleep(for: .milliseconds(20))
+        for await _ in begun.stream { break }
         let fastKept = await loader.run(\.phase) { "fast" }
         gate.continuation.yield()
         let slowKept = await slow.value

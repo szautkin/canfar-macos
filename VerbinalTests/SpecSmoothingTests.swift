@@ -16,7 +16,6 @@ import VerbinalKit
 @MainActor
 final class SpecSmoothingTests: XCTestCase {
     private var folder: URL!
-    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("spec-smooth-\(UUID().uuidString)")
@@ -25,29 +24,14 @@ final class SpecSmoothingTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
 
-    /// 5000–6000 Å in Jy, σ 0.05, a spike of 50 at 5500; elsewhere 1 + 0.001 (i mod 7).
-    private func file() throws -> URL {
-        var text = "wavelength [Angstrom],flux (Jy),err\n"
-        for i in 0...1000 { text += "\(5000 + i),\(i == 500 ? 50.0 : 1.0 + 0.001 * Double(i % 7)),0.05\n" }
-        let url = folder.appendingPathComponent("spike.csv")
-        try Data(text.utf8).write(to: url)
-        return url
-    }
-
     private func smoothed(_ model: SpecViewerModel, _ smoothing: SpectrumSmoothing) async throws -> SpecPlotData {
-        for _ in 0..<300 {
-            if let plot = model.plot, plot.smoothing == smoothing { return plot }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("never drawn \(smoothing.id)")
-        throw NotDrawn()
+        try await eventually("drawn \(smoothing.id)") { model.plot?.smoothing == smoothing }
+        return try XCTUnwrap(model.plot)
     }
-
-    private struct NotDrawn: Error {}
 
     private func opened() async throws -> SpecViewerModel {
         let model = SpecViewerModel(recentFiles: RecentFiles(key: "test.smooth.\(UUID().uuidString)"), identity: { $0.path })
-        _ = await model.open(try file())
+        _ = await model.open(try SpecFixtures.writeSpike("spike.csv", in: folder))
         _ = try await smoothed(model, .none)
         return model
     }
@@ -89,7 +73,7 @@ final class SpecSmoothingTests: XCTestCase {
     func testRunsAndExportsTakeTheSpectrumAsReadAndAFigureSaysItIsSmoothed() async throws {
         let state = AppState()
         let model = state.analysisWorkspace
-        let url = try file()
+        let url = try SpecFixtures.writeSpike("spike.csv", in: folder)
         _ = await model.open(url)
         _ = try await smoothed(model, .none)
         let plain = try SpecFigure.make(model: model, region: .whole, marks: [], style: FigureStyle())
@@ -111,9 +95,9 @@ final class SpecSmoothingTests: XCTestCase {
     /// values as read; a smoothing not offered is refused, naming those that are.
     func testAnAssistantSmoothsAndReadsTheValuesAsRead() async throws {
         let state = AppState()
-        _ = await state.specViewer.open(try file())
+        _ = await state.specViewer.open(try SpecFixtures.writeSpike("spike.csv", in: folder))
         _ = try await smoothed(state.specViewer, .none)
-        let shown = try await call(state, "set_spec_view", #"{"smooth":"boxcar5"}"#)
+        let shown = try await state.callDirectly("set_spec_view", #"{"smooth":"boxcar5"}"#)
         XCTAssertTrue(shown.ok, shown.text)
         let display = try XCTUnwrap(shown.body["display"] as? [String: Any])
         XCTAssertEqual(display["smoothing"] as? String, "boxcar5")
@@ -121,12 +105,12 @@ final class SpecSmoothingTests: XCTestCase {
         XCTAssertEqual(state.specViewer.display.smoothing, .boxcar(5))
 
         _ = try await smoothed(state.specViewer, .boxcar(5))
-        let values = try await call(state, "get_spectrum", #"{"maxPoints":5000}"#)
+        let values = try await state.callDirectly("get_spectrum", #"{"maxPoints":5000}"#)
         XCTAssertTrue(values.ok, values.text)
         let fluxes = ((values.body["segments"] as? [[[String: Any]]]) ?? []).joined().compactMap { $0["flux"] as? Double }
         XCTAssertEqual(fluxes.max(), 50, "as read, never smoothed")
 
-        let refused = try await call(state, "set_spec_view", #"{"smooth":"boxcar4"}"#)
+        let refused = try await state.callDirectly("set_spec_view", #"{"smooth":"boxcar4"}"#)
         XCTAssertFalse(refused.ok)
         XCTAssertTrue(refused.text.contains("boxcar5"), refused.text)
     }
@@ -136,23 +120,15 @@ final class SpecSmoothingTests: XCTestCase {
     /// while Hanning's plot was on show; a unit change, while "Preparing the plot…").
     func testAnAssistantsChangeIsDrawnWhenItIsAnswered() async throws {
         let state = AppState()
-        _ = await state.specViewer.open(try file())
+        _ = await state.specViewer.open(try SpecFixtures.writeSpike("spike.csv", in: folder))
         _ = try await smoothed(state.specViewer, .none)
-        let smooth = try await call(state, "set_spec_view", #"{"smooth":"gaussian10"}"#)
+        let smooth = try await state.callDirectly("set_spec_view", #"{"smooth":"gaussian10"}"#)
         XCTAssertTrue(smooth.ok, smooth.text)
         XCTAssertEqual(state.specViewer.plot?.smoothing, .gaussian(fwhm: 10), "drawn when answered")
-        let unit = try await call(state, "set_spec_view", #"{"spectralUnit":"nm"}"#)
+        let unit = try await state.callDirectly("set_spec_view", #"{"spectralUnit":"nm"}"#)
         XCTAssertTrue(unit.ok, unit.text)
         XCTAssertEqual(state.specViewer.plot?.spectrum.spectralUnit, .nanometres, "a unit too")
         XCTAssertEqual(state.specViewer.plot?.smoothing, .gaussian(fwhm: 10))
     }
 
-    private func call(_ state: AppState, _ name: String, _ json: String) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: Data(json.utf8), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
-    }
 }

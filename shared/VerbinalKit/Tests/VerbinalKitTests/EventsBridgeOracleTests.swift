@@ -347,17 +347,21 @@ final class EventsBridgeOracleTests: XCTestCase {
         for key in heard.order {
             guard let stream = heard.streams[key] else { continue }
             let frames = frames(of: key, heard)
-            if let first = frames.first {
-                try Oracle.require(first.method == EventsWire.active || first.isError,
-                                   "A stream's first message is its confirmation, or its refusal", observed: first.summary)
+            guard let first = frames.first else {
+                // Cancelled or not, it was answered before the step that opened it was over.
+                try Oracle.require(false, "A stream is confirmed, or refused", observed: "nothing for \(key)")
+                continue
             }
+            try Oracle.require(first.method == EventsWire.active || first.isError,
+                               "A stream's first message is its confirmation, or its refusal", observed: first.summary)
             if let last = frames.lastIndex(where: { $0.method == nil }) {
                 try Oracle.require(last == frames.count - 1, "Nothing comes after a stream's answer",
                                    observed: frames[(last + 1)...].map(\.summary).joined(separator: ", "))
             }
             if let ended = frames.firstIndex(where: { $0.method == EventsWire.terminated }) {
-                try Oracle.require(frames[(ended + 1)...].allSatisfy { $0.method == nil },
-                                   "After terminated, only the stream's answer", observed: frames.map(\.summary).joined(separator: ", "))
+                let after = frames[(ended + 1)...]
+                try Oracle.require(after.count == 1 && after.first?.isComplete == true,
+                                   "An ended stream is answered, then silent", observed: frames.map(\.summary).joined(separator: ", "))
             }
             if let cancelled = stream.cancelledAt {
                 let after = frames.filter { $0.step > cancelled }
@@ -468,6 +472,12 @@ final class EventsBridgeOracleTests: XCTestCase {
         heard.frames = [active, ended, answer]
         XCTAssertNoThrow(try Self.checkE6(heard))
         XCTAssertNoThrow(try Self.checkE1(heard))
+        heard.frames = []
+        XCTAssertNotNil(Oracle.rejection { try Self.checkE1(heard) }, "a stream never confirmed")
+        heard.frames = [active, ended]
+        XCTAssertNotNil(Oracle.rejection { try Self.checkE1(heard) }, "an ended stream never answered")
+        heard.frames = [active, ended, answer, answer]
+        XCTAssertNotNil(Oracle.rejection { try Self.checkE1(heard) }, "an ended stream answered twice")
         heard.frames = [active, one, ended, answer]
         XCTAssertNotNil(Oracle.rejection { try Self.checkE6(heard) }, "an event after the session ended")
         heard.frames = [active, ended, answer, one]

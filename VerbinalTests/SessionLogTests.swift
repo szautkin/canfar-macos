@@ -138,8 +138,11 @@ final class SessionLogTests: XCTestCase {
             XCTAssertNil(store.list().first?.ending)
         }
         // No close, and its journal gone: the app quit.
-        try await Task.sleep(for: .milliseconds(50))
-        store.closeAbandoned(open: [])
+        // The file is let go as the journal goes away.
+        try await eventually("the abandoned log is closed") {
+            store.closeAbandoned(open: [])
+            return store.list().first?.ending != nil
+        }
         let log = try XCTUnwrap(store.list().first)
         XCTAssertEqual(log.ending, "verbinalQuit")
         XCTAssertEqual(store.read(log.url)?.entries.last?.line, "Verbinal quit while the session was open.")
@@ -260,9 +263,11 @@ final class SessionLogTests: XCTestCase {
             await before.hub.settle()
         }
         // Verbinal quit, and started again.
-        try await Task.sleep(for: .milliseconds(50))
         let after = rig()
-        after.store.closeAbandoned(open: [])
+        try await eventually("the abandoned log is closed") {
+            after.store.closeAbandoned(open: [])
+            return after.store.list().first?.ending != nil
+        }
         XCTAssertEqual(after.store.list().first?.ending, "verbinalQuit")
 
         await after.hub.opened(session, client: "claude-code/2.1", relay: nil)

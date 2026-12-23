@@ -20,44 +20,51 @@ final class BackgroundApplyTests: XCTestCase {
         }
     }
 
-    private func dispatch(applyTakes seconds: Double, fails: Bool = false, refuses: Bool = false, jobs: ApplyJobRegistry,
+    /// Runs the save. With `held`, its apply ends only when the test lets it go; without, at once, and
+    /// the call is given time enough to wait for it.
+    private func dispatch(held: Latch? = nil, fails: Bool = false, refuses: Bool = false, jobs: ApplyJobRegistry,
                           store: InMemoryProposalStore, audit: CapturingAuditSink = CapturingAuditSink()) async -> ToolResult {
         let hook = AutoApplyHook(
             shouldAutoApply: { _, _ in true },
             apply: { id in
-                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                await held?.wait()
                 if fails { throw ProposalApplyError.backendError("disk full") }
                 if refuses { throw ProposalApplyError.refused(argument: "exclude", why: "None of the windows holds any of it.") }
                 _ = await store.markApplied(id, by: .person)
                 return Data(#"{"id":"new-1"}"#.utf8)
             })
         let router = AIToolRouter(tools: [SaveTool()], auditSink: audit, autoApplyHook: hook,
-                                  applyJobs: jobs, autoApplyInlineWait: 0.1)
+                                  applyJobs: jobs, autoApplyInlineWait: held == nil ? 30 : 0.1)
         return await router.dispatch(
             name: "save_thing", rawArguments: Data("{}".utf8),
             context: AIToolContext(origin: .external(clientID: "t"), proposals: store, budget: ProposalBudget(limit: 8)))
     }
 
     private func object(_ result: ToolResult) throws -> [String: Any] {
-        guard case .data(let bytes) = result else { throw XCTSkip("expected data, got \(result)") }
+        guard case .data(let bytes) = result else {
+            XCTFail("expected data, got \(result)")
+            throw CancellationError()
+        }
         return try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
     }
 
     func testAQuickApplyAnswersApplied() async throws {
-        let body = try object(await dispatch(applyTakes: 0, jobs: ApplyJobRegistry(), store: InMemoryProposalStore()))
+        let body = try object(await dispatch(jobs: ApplyJobRegistry(), store: InMemoryProposalStore()))
         XCTAssertEqual(body["applied"] as? Bool, true)
     }
 
     func testALongApplyAnswersStillApplyingThenReportsItsOutcome() async throws {
         let jobs = ApplyJobRegistry()
-        let body = try object(await dispatch(applyTakes: 0.4, jobs: jobs, store: InMemoryProposalStore()))
+        let apply = Latch()
+        let body = try object(await dispatch(held: apply, jobs: jobs, store: InMemoryProposalStore()))
         XCTAssertEqual(body["applied"] as? Bool, false)
         XCTAssertEqual(body["applying"] as? Bool, true)
         let id = try XCTUnwrap(UUID(uuidString: body["jobId"] as? String ?? ""))
         let running = await jobs.job(id)?.status
         XCTAssertEqual(running, .running)
 
-        try await Task.sleep(nanoseconds: 600_000_000)
+        await apply.release()
+        try await waitUntil { await jobs.job(id)?.status != .running }
         let done = await jobs.job(id)
         XCTAssertEqual(done?.status, .succeeded)
         XCTAssertEqual(done?.result.map { String(decoding: $0, as: UTF8.self) }, #"{"id":"new-1"}"#)
@@ -65,9 +72,11 @@ final class BackgroundApplyTests: XCTestCase {
 
     func testALongApplyThatFailsIsReportedNotLost() async throws {
         let jobs = ApplyJobRegistry()
-        let body = try object(await dispatch(applyTakes: 0.3, fails: true, jobs: jobs, store: InMemoryProposalStore()))
+        let apply = Latch()
+        let body = try object(await dispatch(held: apply, fails: true, jobs: jobs, store: InMemoryProposalStore()))
         let id = try XCTUnwrap(UUID(uuidString: body["jobId"] as? String ?? ""))
-        try await Task.sleep(nanoseconds: 500_000_000)
+        await apply.release()
+        try await waitUntil { await jobs.job(id)?.status != .running }
         let job = await jobs.job(id)
         XCTAssertEqual(job?.status, .failed)
         XCTAssertTrue(job?.message?.contains("disk full") ?? false)
@@ -77,9 +86,11 @@ final class BackgroundApplyTests: XCTestCase {
     /// reported as one — the argument and why — not as a failed job.
     func testALongApplyThatIsRefusedIsReportedRefusedNotFailed() async throws {
         let jobs = ApplyJobRegistry()
-        let body = try object(await dispatch(applyTakes: 0.3, refuses: true, jobs: jobs, store: InMemoryProposalStore()))
+        let apply = Latch()
+        let body = try object(await dispatch(held: apply, refuses: true, jobs: jobs, store: InMemoryProposalStore()))
         let id = try XCTUnwrap(UUID(uuidString: body["jobId"] as? String ?? ""))
-        try await Task.sleep(nanoseconds: 500_000_000)
+        await apply.release()
+        try await waitUntil { await jobs.job(id)?.status != .running }
         let job = await jobs.job(id)
         XCTAssertEqual(job?.status, .refused)
         XCTAssertEqual(job?.message, "exclude: None of the windows holds any of it.")
@@ -92,9 +103,11 @@ final class BackgroundApplyTests: XCTestCase {
             let jobs = ApplyJobRegistry()
             let store = InMemoryProposalStore()
             let audit = CapturingAuditSink()
-            let body = try object(await dispatch(applyTakes: 0.3, fails: !refuses, refuses: refuses, jobs: jobs,
+            let apply = Latch()
+            let body = try object(await dispatch(held: apply, fails: !refuses, refuses: refuses, jobs: jobs,
                                                  store: store, audit: audit))
             let id = try XCTUnwrap(UUID(uuidString: body["jobId"] as? String ?? ""))
+            await apply.release()
             try await waitUntil { await jobs.job(id)?.status != .running }
             let state = await store.state(id)
             XCTAssertEqual(state, .withdrawn)
@@ -105,8 +118,10 @@ final class BackgroundApplyTests: XCTestCase {
     func testALongApplyThatSucceedsIsAuditedApplied() async throws {
         let jobs = ApplyJobRegistry()
         let audit = CapturingAuditSink()
-        let body = try object(await dispatch(applyTakes: 0.3, jobs: jobs, store: InMemoryProposalStore(), audit: audit))
+        let apply = Latch()
+        let body = try object(await dispatch(held: apply, jobs: jobs, store: InMemoryProposalStore(), audit: audit))
         let id = try XCTUnwrap(UUID(uuidString: body["jobId"] as? String ?? ""))
+        await apply.release()
         try await waitUntil { await jobs.job(id)?.status != .running }
         XCTAssertEqual(audit.snapshot().map(\.outcome), [.proposed(id), .applied(id)])
     }

@@ -80,9 +80,17 @@ final class DecisionLogTests: XCTestCase {
     func testARetryAndAGiveUpAreEachSaid() async {
         let heard = Heard()
         let policy = RetryPolicy(maxAttempts: 2, initialDelay: .milliseconds(1), maxDelay: .milliseconds(2))
-        _ = try? await retrying(policy, decisions: heard.log) { () async throws -> Int in
-            throw NetworkError.httpError(503, "")
+        let attempts = Locked(0)
+        do {
+            _ = try await retrying(policy, decisions: heard.log) { () async throws -> Int in
+                attempts.value += 1
+                throw NetworkError.httpError(503, "")
+            }
+            XCTFail("the error goes on")
+        } catch {
+            guard case NetworkError.httpError(503, _) = error else { return XCTFail("\(error)") }
         }
+        XCTAssertEqual(attempts.value, 2)
         XCTAssertEqual(heard.decisions.map(\.rule), [.retried, .notRetried])
         XCTAssertTrue(heard.decisions.first?.sentence.contains("asked again in") == true, "\(heard.decisions)")
         XCTAssertTrue(heard.decisions.last?.sentence.contains("2 attempts made") == true, "\(heard.decisions)")
@@ -90,9 +98,17 @@ final class DecisionLogTests: XCTestCase {
 
     func testATimeoutIsNotAskedAgainAndSaysWhy() async {
         let heard = Heard()
-        _ = try? await retrying(.longRequests, decisions: heard.log) { () async throws -> Int in
-            throw URLError(.timedOut)
+        let attempts = Locked(0)
+        do {
+            _ = try await retrying(.longRequests, decisions: heard.log) { () async throws -> Int in
+                attempts.value += 1
+                throw URLError(.timedOut)
+            }
+            XCTFail("the error goes on")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .timedOut, "\(error)")
         }
+        XCTAssertEqual(attempts.value, 1, "not asked again")
         XCTAssertEqual(heard.decisions.map(\.rule), [.notRetried])
         XCTAssertTrue(heard.decisions.first?.sentence.contains("would wait its whole timeout again") == true)
     }
@@ -117,7 +133,9 @@ final class DecisionLogTests: XCTestCase {
             XCTFail("the deadline was reached")
         } catch let ToolFailureReason.backendError(message) {
             XCTAssertTrue(message.contains("search_observations exceeded 0s deadline"), message)
-            XCTAssertTrue(message.contains("the CADC archive search had waited 0 s of its 120 s and had not answered"), message)
+            // The seconds waited are the clock's: a slow machine may make them 1 or more.
+            XCTAssertNotNil(message.range(of: #"the CADC archive search had waited \d+ s of its 120 s and had not answered"#,
+                                          options: .regularExpression), message)
         }
         XCTAssertEqual(heard.decisions.map(\.rule), [.stoppedWaiting])
         XCTAssertTrue(heard.decisions.first?.sentence.hasPrefix("search_observations stopped waiting after 0 s; the CADC archive search") == true)
@@ -132,9 +150,12 @@ final class DecisionLogTests: XCTestCase {
                     try await Task.sleep(for: .seconds(5))
                 }
             }
+            XCTFail("the deadline was reached")
         } catch let error as ProposalApplyError {
             said = error.message
-        } catch {}
+        } catch {
+            XCTFail("not the deadline's error: \(error)")
+        }
         XCTAssertTrue(heard.decisions.first?.sentence.contains("no request to CADC or CANFAR was waiting") == true)
         // Plan 30 W2: it may have gone through — never "check the activity
         // feed", which may hold no record of it.

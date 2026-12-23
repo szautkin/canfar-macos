@@ -1,0 +1,324 @@
+{
+ "batch": "P8-B21",
+ "findings": [
+  {
+   "id": "NR-P8-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/GzipTests.swift",
+   "title": "GzipTests leaks uncompressed FITS copies into shared temporary Gzip.folder",
+   "status": "fixed",
+   "note": "The files read through the shared Gzip.folder carry the test folder's name, and tearDown removes their copies there; folder is unwrapped safely.",
+   "tests": [
+    "GzipTests.testAFileIsReadFromItsOneCopy"
+   ]
+  },
+  {
+   "id": "NR-P8-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/Helpers/FITSBytes.swift",
+   "title": "FITSBytes.image silently encodes float32 bytes for unsupported BITPIX values",
+   "status": "fixed",
+   "note": "image() encodes -64, -32 and 16, and stops on any other BITPIX."
+  },
+  {
+   "id": "NR-P8-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/KeychainStorageGenericTests.swift",
+   "title": "KeychainStorageGenericTests drops cleanup tracking before deleteGeneric executes",
+   "status": "fixed",
+   "note": "The account stays in the cleanup set across the delete under test.",
+   "tests": [
+    "KeychainStorageGenericTests"
+   ]
+  },
+  {
+   "id": "NR-P8-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ProposalStoreTests.swift",
+   "title": "ProposalStoreTests leaks empty UUID directories in Application Support on every run",
+   "status": "already-ok",
+   "note": "DiskPersistence roots at AppSupport.directory, which in a test process is a per-run folder under tmp/VerbinalTestRuns that is removed after 6 h (AppSupport.swift, plan 40): nothing reaches Application Support. The ProposalExpiryTests-* folders there now date from Oct 15, before that; left alone."
+  },
+  {
+   "id": "NR-P8-124",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ListSubscriptionsTests.swift",
+   "title": "Race-dependent 50ms Task.sleep in concurrent tool-list refresh test",
+   "status": "fixed",
+   "note": "The test now waits until the newer look is in line behind the held one instead of sleeping 50 ms. Source changes for this finding only: ToolListNotices gains a looksAsked counter (incremented in mayHaveChanged, in the same actor turn that queues the look) and MCPBridgeService an internal toolListLooksAsked, because toolList is private. A test alone cannot do it: the newer look calls neither the tool rule nor the transport while the first is held, so nothing outside shows it has arrived, and any wait by time can pass without overlap. No behaviour change.",
+   "tests": [
+    "ListSubscriptionsTests.testALookAtTheListThatTakesLongNeverOverwritesANewerOne"
+   ]
+  },
+  {
+   "id": "NR-P8-125",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ListSubscriptionsTests.swift",
+   "title": "Wall-clock debounce sleeps (5 × 120ms) and missing defer stop() in ToolInputsWatchTests",
+   "status": "fixed",
+   "note": "Positive cases wait for the telling; watch.stop is deferred. The 'nothing is told' cases keep a bounded quiet of four settle times, which can only miss on a very slow machine, never fail.",
+   "tests": [
+    "ToolInputsWatchTests"
+   ]
+  },
+  {
+   "id": "NR-P8-126",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ListSubscriptionsTests.swift",
+   "title": "Unstructured reader Task, swallowed JSON parse errors, and polling sleep in ListSubscriptionsTests.Inbox",
+   "status": "fixed",
+   "note": "Both MCP tests use MCPTestClient: close() ends and awaits the reader, and a frame that is not a JSON object fails the test.",
+   "tests": [
+    "ListSubscriptionsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-127",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/MCPEraTests.swift",
+   "title": "Race-dependent 100ms sleep and polling loop in MCPEraTests cancellation test",
+   "status": "fixed",
+   "note": "Slow says when it runs; the test cancels only then, and waits for the cancel by condition.",
+   "tests": [
+    "MCPEraTests.testACancelledCallStopsAndIsNotAnswered"
+   ]
+  },
+  {
+   "id": "NR-P8-218",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/NumbersOracleTests.swift",
+   "title": "NumbersOracleTests V1 silently skips all nil metres() results, masking domain regressions",
+   "status": "fixed",
+   "note": "V1's law says every velocity the convention has a wavelength for goes back; its check passed by one that was refused. It now also requires that such a velocity is given a wavelength (radio below c, optical above -c, relativistic between), with one calibration; the law, generators and limits are unchanged. A velocity with none is an ordinary test.",
+   "tests": [
+    "NumbersOracleTests.testV1AVelocityAxisGivesBackWhatItWasGiven",
+    "NumbersOracleTests.testV1ToV3ChecksRejectWrongAnswers",
+    "VelocityAxisTests.testAVelocityTheConventionHasNoWavelengthForGivesNone"
+   ]
+  },
+  {
+   "id": "NR-P8-219",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ProposalApplierRegistryTests.swift",
+   "title": "Tautological testResolvedApplierAppliesProposal with no-op MockApplier that contradicts its doc comment",
+   "status": "fixed",
+   "note": "The mock records what it was given, and the test unwraps the applier and asserts the proposal's id reached it.",
+   "tests": [
+    "ProposalApplierRegistryTests.testResolvedApplierAppliesProposal"
+   ]
+  },
+  {
+   "id": "NR-P8-331",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSCutterTests.swift",
+   "title": "Duplicated FITS builders, SUT-coupled card helper, and force-unwrapped worldToPixel in FITSCutterTests",
+   "status": "fixed",
+   "note": "Cutter inputs are built with FITSBytes (card, hdu, int16, float32) instead of local copies and FITSCutter.card; the four worldToPixel force unwraps are XCTUnwrap.",
+   "tests": [
+    "FITSCutterTests"
+   ]
+  },
+  {
+   "id": "NR-P8-332",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSDecompressorTests.swift",
+   "title": "62-line copy-pasted encodeRiceTile duplicates RiceTestEncoder.swift with active drift",
+   "status": "fixed",
+   "note": "The duplicate encodeRiceTile is deleted; the tests call riceEncodeTile.",
+   "tests": [
+    "FITSDecompressorIntegrationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-333",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/ListSubscriptionsTests.swift",
+   "title": "Duplicated MCP bridge harness and NSLock-wrapped box types across MCP and proposal tests",
+   "status": "fixed",
+   "note": "Helpers/MCPTestClient and Waiting hold the shared harness; the hand-rolled boxes in ListSubscriptions and MCPEra are OSAllocatedUnfairLock. ProposalStoreTests' Clock stays: a small clock, not the same box. MCPEraTests.Flag stays too: the events tests use it.",
+   "tests": [
+    "ListSubscriptionsTests",
+    "MCPEraTests"
+   ]
+  },
+  {
+   "id": "NR-P8-334",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/PlaneSpectraTests.swift",
+   "title": "Ranged test double in PlaneSpectraTests duplicates LocalFileCubeSource(name:data:)",
+   "status": "fixed",
+   "note": "Ranged is gone; LocalFileCubeSource(name:data:) is used.",
+   "tests": [
+    "PlaneSpectraTests"
+   ]
+  },
+  {
+   "id": "NR-P8-495",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSContentTests.swift",
+   "title": "testRecognisingAgreesWithReading omits 1D spectral image and cube shapes",
+   "status": "fixed",
+   "note": "The 1D spectral-WCS image and the 3D cube are now among the files the recognise/read invariant runs over.",
+   "tests": [
+    "FITSContentTests.testRecognisingAgreesWithReading"
+   ]
+  },
+  {
+   "id": "NR-P8-496",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSDecompressorTests.swift",
+   "title": "Unchecked XCTAssertThrowsError assertions in FITSDecompressorTests",
+   "status": "fixed",
+   "note": "The underrun test asserts .bufferUnderrun. The truncated-table test in fact hits the earlier 'beyond file' FITSError, which it now asserts; a new test gives a negative descriptor and asserts .malformedDescriptor(row: 0).",
+   "tests": [
+    "FITSDecompressorIntegrationTests.testANegativeDescriptorIsMalformed",
+    "RiceDecoderTests.testDecodeBufferUnderrunThrows"
+   ]
+  },
+  {
+   "id": "NR-P8-497",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSDisplayLimitsTests.swift",
+   "title": "Swallowed try? XCTUnwrap in FITSDisplayLimitsTests",
+   "status": "fixed",
+   "note": "try XCTUnwrap in a throwing test.",
+   "tests": [
+    "FITSDisplayLimitsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-498",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSSpectrumTests.swift",
+   "title": "Misnamed noError variable in FITSSpectrumTests leaves nil errorSize path untested",
+   "status": "fixed",
+   "note": "Bindings renamed; a spectrum built without errors asserts errorSize == nil.",
+   "tests": [
+    "FITSSpectrumTests.testTheErrorsSizeIsMeasured"
+   ]
+  },
+  {
+   "id": "NR-P8-499",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FluxUnitTests.swift",
+   "title": "Weak XCTAssertNotNil on MJy/sr -> Jy/sr conversion and force unwraps in FluxUnitTests",
+   "status": "fixed",
+   "note": "Asserts MJy/sr to Jy/sr gives 1e6 (a wrong scale now fails); parses are XCTUnwrap.",
+   "tests": [
+    "FluxUnitTests.testOnlyLikeConvertsToLike"
+   ]
+  },
+  {
+   "id": "NR-P8-500",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/GzipTests.swift",
+   "title": "Weak non-empty check on truncated gzip prefix and redundant fixture read in GzipTests",
+   "status": "fixed",
+   "note": "The cut gzip's start must be a prefix of the FITS file; the fixture is read once.",
+   "tests": [
+    "GzipTests.testADamagedOrCutGzipIsSaidToBe"
+   ]
+  },
+  {
+   "id": "NR-P8-501",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/JSONReadToolEmptyArgsTests.swift",
+   "title": "Swallowed decode error (try?) and payload-ignoring assertions in JSONReadToolEmptyArgsTests",
+   "status": "fixed",
+   "note": "NoArgsTool's {ok:true} and TypedTool's x are decoded with try; the failure is asserted as invalidArgument('`x` is required').",
+   "tests": [
+    "JSONReadToolEmptyArgsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-502",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/LinearCutTests.swift",
+   "title": "Weak <= assertions in LinearCutTests.testDegenerateInputs ignore actual pixel values",
+   "status": "fixed",
+   "note": "One pixel and a flat field assert the exact bounds (42,42) and (7,7).",
+   "tests": [
+    "LinearCutTests.testDegenerateInputs"
+   ]
+  },
+  {
+   "id": "NR-P8-503",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/MCPEraTests.swift",
+   "title": "Unbounded await in MCPEraTests.reply() can hang the test suite indefinitely",
+   "status": "fixed",
+   "note": "Every reply is waited for with a bound (MCPTestClient.next).",
+   "tests": [
+    "MCPEraTests"
+   ]
+  },
+  {
+   "id": "NR-P8-504",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/PlotTests.swift",
+   "title": "One-sided range assertions in PlotTests.testACosmicRayDoesNotFlattenTheSpectrum",
+   "status": "fixed",
+   "note": "The range must also reach 1.1 and start above 0.5, so a range that clips the signal fails.",
+   "tests": [
+    "PlotTests.testACosmicRayDoesNotFlattenTheSpectrum"
+   ]
+  },
+  {
+   "id": "NR-P8-545",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/LinearCutTests.swift",
+   "title": "Duplicated Knuth LCG PRNG and Bundle.module fixture loader across test files",
+   "status": "fixed",
+   "note": "One SeededGenerator in Helpers serves the three tests with the same numbers; FITSSpectrumTests loads through SpectrumReaderTests.fixture.",
+   "tests": [
+    "LinearCutTests",
+    "PlotTests",
+    "PlotSignalRangeTests",
+    "FITSSpectrumTests"
+   ]
+  },
+  {
+   "id": "NR-P8-550",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/Helpers/FITSBytes.swift",
+   "title": "O(N^2) single-space string-append padding loop in FITSBytes.hdu",
+   "status": "fixed",
+   "note": "The header is padded in one append."
+  },
+  {
+   "id": "NR-P8-563",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/FITSDecompressorTests.swift",
+   "title": "Unused dead helper bigEndianInt16Bytes in FITSDecompressorTests",
+   "status": "fixed",
+   "note": "bigEndianInt16Bytes removed."
+  }
+ ]
+}

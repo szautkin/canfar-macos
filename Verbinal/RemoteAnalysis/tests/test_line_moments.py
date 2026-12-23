@@ -13,18 +13,16 @@ skipped elsewhere."""
 import math
 import unittest
 
-import support  # noqa: F401
+import support
 
-try:
+HAVE_SCIENCE = support.have("numpy", "astropy")
+if HAVE_SCIENCE:
     import numpy
-    import astropy  # noqa: F401
-    HAVE_SCIENCE = True
-except ImportError:
-    HAVE_SCIENCE = False
 
 from verbinal_analysis import envelope
 
 if HAVE_SCIENCE:
+    from verbinal_analysis import inputs
     from verbinal_analysis.recipes import spec_line_moments as recipe
 
 
@@ -81,6 +79,8 @@ class LineMomentsTests(unittest.TestCase):
         self.assertAlmostEqual(clipped["m1"], 230.54, delta=5e-5)
         # Clipping the wings narrows a Gaussian's dispersion: below its σ, as is known of clipped moments.
         self.assertLess(clipped["m2"], 0.001)
+        # Cut near ±2.3σ, about 0.93 of its σ is left.
+        self.assertGreater(clipped["m2"], 0.0008)
 
     def test_the_rms_given_is_each_channels_sigma(self):
         without = recipe.line_moments(self.x, self.truth, None)
@@ -178,8 +178,36 @@ class LineMomentsTests(unittest.TestCase):
         self.assertEqual(raised.exception.input, "baselineChannels")
 
     def test_a_window_of_too_few_channels_is_refused(self):
-        with self.assertRaises(envelope.InvalidInput):
+        with self.assertRaises(envelope.InvalidInput) as raised:
             recipe.line_moments(self.x[:2], self.truth[:2], None)
+        self.assertEqual(raised.exception.input, "band")
+
+    def test_a_run_reads_the_apps_table_and_answers_in_its_units(self):
+        workdir = support.scratch(self, "verbinal-moments-")
+        support.write_input(workdir, "r1", support.ecsv(
+            [("frequency", "GHz"), ("flux", "K"), ("uncertainty", "K")],
+            [self.x, self.truth, numpy.full_like(self.x, 0.05)]))
+        request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "co.fits"}], "parameters": {}}
+        result = recipe.run(request, workdir)
+        self.assertAlmostEqual(result.values["m0"]["value"], 2.0 * 0.001 * math.sqrt(2 * math.pi), delta=1e-9)
+        self.assertAlmostEqual(result.values["m1"]["value"], 230.54, delta=1e-9)
+        self.assertAlmostEqual(result.values["m2"]["value"], 0.001, delta=1e-8)
+        self.assertEqual((result.values["m1"]["unit"], result.values["peak"]["unit"]), ("GHz", "K"))
+        import astropy.units as u
+        self.assertEqual(u.Unit(result.values["m0"]["unit"]), u.K * u.GHz)
+        self.assertEqual(result.texts["sigmaCovers"], "the channels' noise alone")
+        self.assertEqual(set(result.series), {"flux", "used"})
+        self.assertEqual(result.warnings, [])
+        # Its code as Python: the same table, the function — the run's numbers.
+        source = inputs.spectrum(request, workdir)
+        again = recipe.measured(recipe.line_moments(source.x, source.flux, source.sigma, seed="r1"), source)
+        self.assertEqual({name for name, (value, _, _) in again.items() if value is not None}, set(result.values))
+        for name, (value, sigma, unit) in again.items():
+            if value is None:
+                continue
+            self.assertEqual(value, result.values[name]["value"], name)
+            self.assertEqual(sigma, result.values[name].get("sigma"), name)
+            self.assertEqual(unit, result.values[name].get("unit"), name)
 
 
 if __name__ == "__main__":

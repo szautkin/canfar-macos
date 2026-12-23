@@ -56,8 +56,10 @@ def rows():
     table = fits.BinTableHDU.from_columns(cols, name="EXTRACT1D")
     path = os.path.join(OUT, "x1d-rows.fits")
     fits.HDUList([fits.PrimaryHDU(), table]).writeto(path, overwrite=True)
-    fits.setval(path, "TSCAL4", value=1e-6, ext=1)
-    fits.setval(path, "TZERO4", value=0.001, ext=1)
+    column = [c.name for c in cols].index("FLUXSCALED") + 1
+    with fits.open(path, mode="update") as written:
+        written[1].header[f"TSCAL{column}"] = 1e-6
+        written[1].header[f"TZERO{column}"] = 0.001
 
 
 def catalogue():
@@ -72,6 +74,7 @@ def catalogue():
 
 
 if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
     echelle()
     rows()
     catalogue()

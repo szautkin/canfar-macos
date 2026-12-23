@@ -34,14 +34,14 @@ actor StorageSync {
     /// Whether that pass is of every kind.
     private var runningAll = false
     /// Those waiting for the sync under way, and what it queued, to end.
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private(set) var waiters: [CheckedContinuation<Void, Never>] = []
     /// What is held, one at a time, and who waits for it: a kind, for its
     /// sync or a choice on a conflict of its; the manifest, for a write.
     private var turns: [String: [CheckedContinuation<Void, Never>]] = [:]
     /// The collection a sync is on now.
     private var syncing: String?
     /// What changed while a sync ran: it goes when that sync ends (nil: every kind).
-    private var queued: Set<String>? = []
+    private(set) var queued: Set<String>? = []
     /// The conflicts this run found (plan 45).
     private var foundThisRun = 0
     /// Whether the account has CANFAR storage, once a sync looked: without

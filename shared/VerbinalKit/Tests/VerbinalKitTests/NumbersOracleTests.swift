@@ -268,12 +268,33 @@ final class NumbersOracleTests: XCTestCase {
         let cases = [OracleCase("the speed of light, away, relativistic", light(1)),
                      OracleCase("the speed of light, toward, relativistic", light(-1))]
         await Oracle.run(Self.v1, in: self, histories: Self.axes, cases: cases, runs: 3000, describe: \.description) { axis, context in
-            if let metres = axis.unit.metres(axis.value) {
+            let metres = axis.unit.metres(axis.value)
+            if Self.conventionHasWavelength(axis) { try Self.compare(wavelengthGiven: metres) }
+            if let metres {
                 context.reach("a velocity with a wavelength")
                 let back = axis.unit.value(fromMetres: metres)
                 try Self.compare(velocity: axis.value, metres: metres, back: back, again: back.flatMap { axis.unit.metres($0) })
             }
         }
+    }
+
+    /// Whether the convention's definition gives `axis`'s velocity a wavelength: radio below the speed of light,
+    /// optical above minus it, relativistic between.
+    static func conventionHasWavelength(_ axis: Axis) -> Bool {
+        guard let velocity = axis.unit.velocity else { return false }
+        let c = 299_792_458.0
+        let speed = axis.value * 1000 - velocity.offset
+        return switch velocity.convention {
+        case .radio: speed < c
+        case .optical: speed > -c
+        case .relativistic: abs(speed) < c
+        }
+    }
+
+    /// V1's check that a velocity the convention has a wavelength for is taken there, not refused: `metres` is
+    /// what it gave.
+    static func compare(wavelengthGiven metres: Double?) throws {
+        try Oracle.require(metres != nil, "A velocity the convention has a wavelength for is given it", observed: "nothing")
     }
 
     /// V1's check: `value` km/s gave `metres`; `back` is the velocity those
@@ -328,6 +349,8 @@ final class NumbersOracleTests: XCTestCase {
             try Self.compare(velocity: 100, metres: metres, back: 100, again: metres * (1 + 1e-6))
         }
         Oracle.calibrate("V1: nothing back") { try Self.compare(velocity: 100, metres: metres, back: nil, again: nil) }
+        XCTAssertNil(Oracle.rejection { try Self.compare(wavelengthGiven: metres) })
+        Oracle.calibrate("V1: a velocity refused") { try Self.compare(wavelengthGiven: nil) }
         XCTAssertNil(Oracle.rejection { try Self.compare(toward: 12_000, away: -12_000) })
         Oracle.calibrate("V2: the same sign both ways") { try Self.compare(toward: 12_000, away: 12_000) }
         Oracle.calibrate("V2: more than the Sun's 20 km/s") { try Self.compare(toward: 25_000, away: -25_000) }

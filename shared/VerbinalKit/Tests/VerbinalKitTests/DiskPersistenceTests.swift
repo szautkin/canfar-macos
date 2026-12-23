@@ -24,12 +24,16 @@ final class DiskPersistenceTests: XCTestCase {
 
     private let logger = Logger(subsystem: "com.codebg.Verbinal.tests", category: "DiskPersistence")
 
+    /// A subdirectory of this test's own, removed with all it holds (a quarantined file too).
+    private func makeSubdirectory() -> String {
+        let name = "VerbinalDiskPersistenceTests-\(UUID().uuidString)"
+        let folder = AppSupport.directory.appendingPathComponent(name, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return name
+    }
+
     private func makeStore(file: String = "box.json") -> DiskPersistence<Box> {
-        DiskPersistence<Box>(
-            subdirectory: "VerbinalDiskPersistenceTests-\(UUID().uuidString)",
-            fileName: file,
-            logger: logger
-        )
+        DiskPersistence<Box>(subdirectory: makeSubdirectory(), fileName: file, logger: logger)
     }
 
     func testWriteReadRoundTripsWithISO8601Date() {
@@ -87,6 +91,9 @@ final class DiskPersistenceTests: XCTestCase {
         XCTAssertTrue(store.write(box), "write should report success")
         guard case .value(let v) = store.readResult() else { return XCTFail("expected .value") }
         XCTAssertEqual(v, box)
+
+        try Data("{ broken".utf8).write(to: XCTUnwrap(store.fileURL))
+        guard case .corrupt = store.readResult() else { return XCTFail("expected .corrupt") }
     }
 
     func testWriteReturnsTrueOnSuccess() {
@@ -164,7 +171,7 @@ final class DiskPersistenceTests: XCTestCase {
     }
 
     func testAnOlderFileIsMigratedOnceAndWrittenBack() throws {
-        let subdirectory = "VerbinalDiskPersistenceTests-\(UUID().uuidString)"
+        let subdirectory = makeSubdirectory()
         let v1 = DiskPersistence<Box>(subdirectory: subdirectory, fileName: "box.json", logger: logger)
         let v2 = DiskPersistence<Box>(subdirectory: subdirectory, fileName: "box.json", logger: logger, schemaVersion: 2)
         defer { v2.delete() }
@@ -184,9 +191,31 @@ final class DiskPersistenceTests: XCTestCase {
     }
 
     func testAMissingFileIsNotMigrated() {
-        let store = DiskPersistence<Box>(subdirectory: "VerbinalDiskPersistenceTests-\(UUID().uuidString)",
+        let store = DiskPersistence<Box>(subdirectory: makeSubdirectory(),
                                          fileName: "box.json", logger: logger, schemaVersion: 2)
         XCTAssertNil(store.read { box, _ in XCTFail("nothing to migrate"); return box })
+    }
+
+    func testABareLegacyValueIsMigratedFromVersionOne() throws {
+        let store = DiskPersistence<Box>(subdirectory: makeSubdirectory(), fileName: "box.json", logger: logger,
+                                         schemaVersion: 2)
+        let url = try XCTUnwrap(store.fileURL)
+        let box = Box(name: "bare", when: Date(timeIntervalSince1970: 0), count: 1)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(box).write(to: url)
+
+        var seen: [Int] = []
+        XCTAssertEqual(store.read { box, version in seen.append(version); return box }, box)
+        XCTAssertEqual(seen, [1])
+    }
+
+    func testACorruptOrNewerFileIsNotMigrated() throws {
+        for bytes in ["{ broken", #"{"schemaVersion":99,"value":{"renamed":true}}"#] {
+            let store = DiskPersistence<Box>(subdirectory: makeSubdirectory(), fileName: "box.json", logger: logger,
+                                             schemaVersion: 2)
+            try Data(bytes.utf8).write(to: XCTUnwrap(store.fileURL))
+            XCTAssertNil(store.read { box, _ in XCTFail("nothing to migrate from \(bytes)"); return box }, bytes)
+        }
     }
 
     func testDeleteRemovesFileAndIsIdempotent() {

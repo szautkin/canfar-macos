@@ -11,19 +11,14 @@ image, through Verbinal (D9), and are skipped elsewhere."""
 import json
 import math
 import os
-import shutil
-import tempfile
 import unittest
+import warnings
 
-import support  # noqa: F401
+import support
 
-try:
+HAVE_SCIENCE = support.have("numpy", "astropy", "scipy")
+if HAVE_SCIENCE:
     import numpy
-    import astropy  # noqa: F401
-    import scipy  # noqa: F401
-    HAVE_SCIENCE = True
-except ImportError:
-    HAVE_SCIENCE = False
 
 from verbinal_analysis import envelope
 
@@ -65,7 +60,7 @@ class FitLineProfileTests(unittest.TestCase):
         component = found["components"][0]
         self.assertAlmostEqual(component["centre"], 6560.0, places=5)
         self.assertAlmostEqual(component["amplitude"], -0.6, places=5)
-        self.assertLess(component["flux"], 0)
+        self.assertAlmostEqual(component["flux"], -0.6 * 1.0 * math.sqrt(2 * math.pi), places=5)
 
     def test_two_blended_components_are_told_apart(self):
         y = 1.0 + gaussian(self.x, 1.0, 6558.0, 1.2) + gaussian(self.x, 0.7, 6566.0, 1.6)
@@ -102,7 +97,9 @@ class FitLineProfileTests(unittest.TestCase):
         found = recipe.fit_profile(self.x, y, None, draws=50, seed="s")
         self.assertIn("noErrorColumn", [code for code, *_ in found["warnings"]])
         self.assertAlmostEqual(found["chi2r"], 1.0, places=1)
-        self.assertIsNotNone(found["components"][0]["centre_sigma"])
+        centre_sigma = found["components"][0]["centre_sigma"]
+        self.assertIsNotNone(centre_sigma)
+        self.assertTrue(0 < centre_sigma < 0.5, centre_sigma)
 
     def test_sigma_holds_the_truth_within_it_most_of_the_time(self):
         # Calibration in small: over 30 noisy draws, the centre is within 1σ about 68 % of the time.
@@ -151,6 +148,9 @@ class FitLineProfileTests(unittest.TestCase):
             found = recipe.fit_profile(self.x, self._blend(200 + trial), numpy.full_like(self.x, 0.02), draws=30,
                                        seed=str(trial))
             component = found["components"][0]
+            # Widened by √χ²ᵣ and no more.
+            self.assertAlmostEqual(found["sigma_scale"], math.sqrt(found["chi2r"]))
+            self.assertAlmostEqual(component["centre_sigma"], component["centre_errors_sigma"] * found["sigma_scale"])
             miss = abs(component["centre"] - 6563.0)
             widened += miss <= component["centre_sigma"]
             own += miss <= component["centre_errors_sigma"]
@@ -194,7 +194,7 @@ class FitLineProfileTests(unittest.TestCase):
         self.assertEqual(caught.exception.input, "sigmaFrom")
 
     def test_a_run_answers_the_errors_own_sigma_and_the_remedies_beside_its_warning(self):
-        result = self._run_with_flux_unit("unit: Jy, ", values=self._blend(9), draws=20)
+        result = self._run_with_flux_unit("Jy", values=self._blend(9), draws=20)
         self.assertGreater(result.values["sigmaScale"]["value"], 1.0)
         self.assertIn("centreErrorSigma_1", result.values)
         warning = next(w for w in result.warnings if w["code"] == "poorFit")
@@ -210,81 +210,61 @@ class FitLineProfileTests(unittest.TestCase):
         self.assertEqual(caught.exception.input, "centres")
 
     def test_a_run_reads_the_apps_table_and_keeps_its_profile_as_a_product(self):
-        workdir = tempfile.mkdtemp(prefix="verbinal-fit-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            y = 1e-15 * (1.0 + gaussian(self.x, 2.0, 6563.0, 1.5))
-            lines = ["# %ECSV 1.0", "# ---", "# datatype:",
-                     "# - {name: wavelength, unit: Angstrom, datatype: float64}",
-                     "# - {name: flux, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}",
-                     "# - {name: uncertainty, unit: erg s-1 cm-2 Angstrom-1, datatype: float64}",
-                     "# meta:", "#   object: HD 1",
-                     "# schema: astropy-2.0", "wavelength flux uncertainty"]
-            lines += [f"{float(a)!r} {float(b)!r} {1e-17!r}" for a, b in zip(self.x, y)]
-            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write("\n".join(lines) + "\n")
-            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "x1d.fits"}],
-                       "parameters": {"components": 1, "profile": "gaussian", "continuum": "linear",
-                                      "centres": [], "draws": 40}}
-            result = recipe.run(request, workdir)
-            self.assertAlmostEqual(result.values["centre_1"]["value"], 6563.0, places=3)
-            self.assertEqual(result.values["centre_1"]["unit"], "Angstrom")
-            self.assertIn("erg", result.values["amplitude_1"]["unit"])
-            self.assertNotIn("Angstrom", result.values["flux_1"]["unit"], "Å × Å⁻¹ cancels in a line flux")
-            self.assertIn("sigma", result.values["flux_1"])
-            self.assertEqual(set(result.series), {"model", "residuals"})
-            product = result.products["profile"]
-            self.assertEqual(product, "products/r1_profile.ecsv")
-            from astropy.table import Table
-            table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
-            self.assertEqual(table.colnames[0], "wavelength")
-            self.assertIn("component_1", table.colnames)
-            self.assertEqual(table.meta["object"], "HD 1", "what the source is goes with its product")
-            self.assertEqual(json.loads(json.dumps(table.meta["parameters"]))["draws"], 40)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        workdir = support.scratch(self, "verbinal-fit-")
+        y = 1e-15 * (1.0 + gaussian(self.x, 2.0, 6563.0, 1.5))
+        unit = "erg s-1 cm-2 Angstrom-1"
+        text = support.ecsv([("wavelength", "Angstrom"), ("flux", unit), ("uncertainty", unit)],
+                            [self.x, y, numpy.full_like(self.x, 1e-17)], meta={"object": "HD 1"})
+        support.write_input(workdir, "r1", text)
+        request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "x1d.fits"}],
+                   "parameters": {"components": 1, "profile": "gaussian", "continuum": "linear",
+                                  "centres": [], "draws": 40}}
+        result = recipe.run(request, workdir)
+        self.assertAlmostEqual(result.values["centre_1"]["value"], 6563.0, places=3)
+        self.assertEqual(result.values["centre_1"]["unit"], "Angstrom")
+        self.assertIn("erg", result.values["amplitude_1"]["unit"])
+        self.assertNotIn("Angstrom", result.values["flux_1"]["unit"], "Å × Å⁻¹ cancels in a line flux")
+        self.assertIn("sigma", result.values["flux_1"])
+        self.assertEqual(set(result.series), {"model", "residuals"})
+        product = result.products["profile"]
+        self.assertEqual(product, "products/r1_profile.ecsv")
+        from astropy.table import Table
+        table = Table.read(os.path.join(workdir, product), format="ascii.ecsv")
+        self.assertEqual(table.colnames[0], "wavelength")
+        self.assertIn("component_1", table.colnames)
+        self.assertEqual(table.meta["object"], "HD 1", "what the source is goes with its product")
+        self.assertEqual(json.loads(json.dumps(table.meta["parameters"]))["draws"], 40)
 
-    def _run_with_flux_unit(self, unit_line, meta="", values=None, draws=0):
-        """A run on the app's table whose flux column says ``unit_line``."""
-        workdir = tempfile.mkdtemp(prefix="verbinal-fit-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r1", "inputs"))
-            y = 1.0 + gaussian(self.x, 2.0, 6563.0, 1.5) if values is None else values
-            lines = ["# %ECSV 1.0", "# ---", "# datatype:",
-                     "# - {name: wavelength, unit: Angstrom, datatype: float64}",
-                     f"# - {{name: flux, {unit_line}datatype: float64}}",
-                     f"# - {{name: uncertainty, {unit_line}datatype: float64}}"]
-            if meta:
-                lines += ["# meta:", f"#   {meta}"]
-            lines += ["# schema: astropy-2.0", "wavelength flux uncertainty"]
-            lines += [f"{float(a)!r} {float(b)!r} {0.01 if values is None else 0.02}" for a, b in zip(self.x, y)]
-            with open(os.path.join(workdir, "runs", "r1", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write("\n".join(lines) + "\n")
-            request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "spec-0520.fits"}],
-                       "parameters": {"draws": draws}}
-            import warnings
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")  # astropy's own words on a unit it cannot read
-                return recipe.run(request, workdir)
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+    def _run_with_flux_unit(self, unit, meta=None, values=None, draws=0):
+        """A run on the app's table whose flux column says ``unit``."""
+        workdir = support.scratch(self, "verbinal-fit-")
+        y = 1.0 + gaussian(self.x, 2.0, 6563.0, 1.5) if values is None else values
+        text = support.ecsv([("wavelength", "Angstrom"), ("flux", unit), ("uncertainty", unit)],
+                            [self.x, y, numpy.full_like(self.x, 0.01 if values is None else 0.02)], meta=meta)
+        support.write_input(workdir, "r1", text)
+        request = {"runID": "r1", "inputs": [{"table": "runs/r1/inputs/0.ecsv", "name": "spec-0520.fits"}],
+                   "parameters": {"draws": draws}}
+        return recipe.run(request, workdir)
 
     def test_a_flux_unit_astropy_cannot_read_is_a_label_never_a_traceback(self):
         """Plan 59 1.1 (S3): SDSS's `1E-17 erg/cm^2/s/Ang`, as it came before
         the app wrote units from what they are, failed with astropy's
         ValueError; now the values come, in the file's own unit."""
-        result = self._run_with_flux_unit("unit: 1E-17 erg/cm^2/s/Ang, ")
+        import astropy.units as u
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=u.UnitsWarning)  # astropy's own words on a unit it cannot read
+            result = self._run_with_flux_unit("1E-17 erg/cm^2/s/Ang")
         self.assertAlmostEqual(result.values["centre_1"]["value"], 6563.0, places=3)
         self.assertEqual(result.values["amplitude_1"]["unit"], "1E-17 erg/cm^2/s/Ang")
         self.assertEqual(result.values["flux_1"]["unit"], "1E-17 erg/cm^2/s/Ang Angstrom")
 
     def test_a_unit_verbinal_does_not_know_comes_as_none_and_is_said_as_the_file_says(self):
-        result = self._run_with_flux_unit("", meta="flux_unit_text: Counts/s")
+        result = self._run_with_flux_unit(None, meta={"flux_unit_text": "Counts/s"})
         self.assertEqual(result.values["amplitude_1"]["unit"], "Counts/s")
         self.assertEqual(result.values["flux_1"]["unit"], "Counts/s Angstrom")
 
     def test_sdss_s_unit_as_the_app_writes_it_is_a_physical_line_flux(self):
-        result = self._run_with_flux_unit("unit: 1e-17 erg / (s cm2 Angstrom), ")
+        result = self._run_with_flux_unit("1e-17 erg / (s cm2 Angstrom)")
         import astropy.units as u
         self.assertTrue(u.Unit(result.values["flux_1"]["unit"]).is_equivalent(u.erg / u.s / u.cm ** 2),
                         result.values["flux_1"]["unit"])
@@ -295,41 +275,32 @@ class FitLineProfileTests(unittest.TestCase):
         nm converted by astropy, the run's seed — the run's numbers exactly."""
         import astropy.units as u
         from verbinal_analysis import inputs
-        workdir = tempfile.mkdtemp(prefix="verbinal-python-")
-        try:
-            os.makedirs(os.path.join(workdir, "runs", "r2", "inputs"))
-            y = 1.0 + gaussian(self.x, 2.0, 6563.0, 1.5) + numpy.random.default_rng(3).normal(0, 0.02, self.x.size)
-            lines = ["# %ECSV 1.0", "# ---", "# datatype:",
-                     "# - {name: wavelength, unit: Angstrom, datatype: float64}",
-                     "# - {name: flux, datatype: float64}",
-                     "# - {name: uncertainty, datatype: float64}",
-                     "# schema: astropy-2.0", "wavelength flux uncertainty"]
-            lines += [f"{float(a)!r} {float(b)!r} {0.02!r}" for a, b in zip(self.x, y)]
-            with open(os.path.join(workdir, "runs", "r2", "inputs", "0.ecsv"), "w", encoding="utf-8") as handle:
-                handle.write("\n".join(lines) + "\n")
-            request = {"runID": "r2", "inputs": [{"table": "runs/r2/inputs/0.ecsv", "name": "x1d.fits"}],
-                       "parameters": {"components": 1, "profile": "gaussian", "continuum": "linear",
-                                      "centres": [6562.5], "draws": 30}}
-            ran = recipe.run(request, workdir).values
+        workdir = support.scratch(self, "verbinal-python-")
+        y = 1.0 + gaussian(self.x, 2.0, 6563.0, 1.5) + numpy.random.default_rng(3).normal(0, 0.02, self.x.size)
+        text = support.ecsv([("wavelength", "Angstrom"), ("flux", None), ("uncertainty", None)],
+                            [self.x, y, numpy.full_like(self.x, 0.02)])
+        support.write_input(workdir, "r2", text)
+        request = {"runID": "r2", "inputs": [{"table": "runs/r2/inputs/0.ecsv", "name": "x1d.fits"}],
+                   "parameters": {"components": 1, "profile": "gaussian", "continuum": "linear",
+                                  "centres": [6562.5], "draws": 30}}
+        ran = recipe.run(request, workdir).values
 
-            spectrum = inputs.spectrum({"inputs": [{"table": "runs/r2/inputs/0.ecsv"}]}, workdir)
-            found = recipe.fit_profile(
-                spectrum.x, spectrum.flux, spectrum.sigma,
-                components=1,
-                profile="gaussian",
-                continuum="linear",
-                centres=u.Quantity([656.25], "nm").to_value(spectrum.x_unit, equivalencies=u.spectral()),
-                draws=30,
-                seed="r2",
-            )
-            again = recipe.measured(found, spectrum)
-            self.assertEqual(set(again), set(ran))
-            for name, (value, sigma, unit) in again.items():
-                self.assertAlmostEqual(value, ran[name]["value"], places=9, msg=name)
-                if sigma is not None:
-                    self.assertAlmostEqual(sigma, ran[name]["sigma"], places=9, msg=f"{name}: the same draws")
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+        spectrum = inputs.spectrum({"inputs": [{"table": "runs/r2/inputs/0.ecsv"}]}, workdir)
+        found = recipe.fit_profile(
+            spectrum.x, spectrum.flux, spectrum.sigma,
+            components=1,
+            profile="gaussian",
+            continuum="linear",
+            centres=u.Quantity([656.25], "nm").to_value(spectrum.x_unit, equivalencies=u.spectral()),
+            draws=30,
+            seed="r2",
+        )
+        again = recipe.measured(found, spectrum)
+        self.assertEqual(set(again), set(ran))
+        for name, (value, sigma, unit) in again.items():
+            self.assertAlmostEqual(value, ran[name]["value"], places=9, msg=name)
+            if sigma is not None:
+                self.assertAlmostEqual(sigma, ran[name]["sigma"], places=9, msg=f"{name}: the same draws")
 
     def test_its_known_answer_is_registered_and_right(self):
         from verbinal_analysis import known_answers

@@ -1,0 +1,155 @@
+{
+ "batch": "P8-B23",
+ "findings": [
+  {
+   "id": "NR-P8-223",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/UIHintLayoutTests.swift",
+   "title": "testTheMostConstrainedHintIsPlacedFirst passes even if constraint ordering is broken",
+   "status": "fixed",
+   "note": "boxed's place is asserted: below, no leader, at reach under it, which it loses if wall is placed first.",
+   "tests": [
+    "UIHintLayoutTests.testTheMostConstrainedHintIsPlacedFirst"
+   ]
+  },
+  {
+   "id": "NR-P8-224",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/UnitMachineTextTests.swift",
+   "title": "Cross-engine unit fixture test ignores si and per_sr fields on decode",
+   "status": "fixed",
+   "note": "si and per_sr are decoded and held against FluxUnit.scale/perSolidAngle and the spectral factor (times the electronvolt for energies).",
+   "tests": [
+    "UnitMachineTextTests"
+   ]
+  },
+  {
+   "id": "NR-P8-225",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/VelocityAxisTests.swift",
+   "title": "VelocityValues interval tests only exercise a constant-slope axis and ignore returned sigmas",
+   "status": "fixed",
+   "note": "Both interval sigmas are asserted, and an optical-on-frequency case at two places checks derivative(at:) depends on the place.",
+   "tests": [
+    "VelocityAxisTests.testAFitsValuesAreSaidOnTheVelocityAxis"
+   ]
+  },
+  {
+   "id": "NR-P8-226",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/VizierASUTests.swift",
+   "title": "cone.maxRec = 1 masks Outside row so cone-radius filtering is never actually tested",
+   "status": "fixed",
+   "note": "maxRec 5 asserts Near and Far (Outside dropped by the radius), then maxRec 1 Near.",
+   "tests": [
+    "VizierASUTests.testRowsBeyondTheConeAreLeftOutAndTheNearestKept"
+   ]
+  },
+  {
+   "id": "NR-P8-234",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Tests/fixture-tools/make_rice_fixtures.py",
+   "title": "Top-level side effects on import and unverified BYTEPIX stripping in make_rice_fixtures.py",
+   "status": "fixed",
+   "note": "Generation runs only as a script; a missing BYTEPIX card stops it, and the written file is checked to hold none. Fixtures not regenerated."
+  },
+  {
+   "id": "NR-P8-259",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/fixture-tools/make_spectrum_fixtures.py",
+   "title": "Missing os.makedirs(OUT, exist_ok=True) and hardcoded TSCAL4/TZERO4 column index in make_spectrum_fixtures.py",
+   "status": "fixed",
+   "note": "Makes the folder; FLUXSCALED's column number comes from the list, set in one update. Fixtures not regenerated."
+  },
+  {
+   "id": "NR-P8-510",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/UIHintLayoutTests.swift",
+   "title": "Randomized layout and badge invariant tests omit bounds, bubble-badge overlap, menus, and ring-alone hints",
+   "status": "fixed",
+   "note": "Badges must be inside the window and off every bubble; fuzz screens now hold a menu, an image and ring-only hints, bubbles keep the gap from hinted targets; segment(crosses:) has its own test.",
+   "tests": [
+    "UIHintLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-511",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/UIHintLayoutTests.swift",
+   "title": "try! XCTUnwrap calls abort the test runner on failure instead of failing cleanly",
+   "status": "fixed",
+   "note": "try XCTUnwrap in throwing tests.",
+   "tests": [
+    "UIHintLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-512",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/VelocityAxisTests.swift",
+   "title": "Force unwraps, unguarded subscripts, weak || check, and ?? 0 fallbacks in VelocityAxisTests",
+   "status": "fixed",
+   "note": "Unwraps replace force unwraps and ?? 0; subscripts are guarded; the axis must run negative to positive; the id has 6 parts.",
+   "tests": [
+    "VelocityAxisTests"
+   ]
+  },
+  {
+   "id": "NR-P8-513",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/VizierASUTests.swift",
+   "title": "Missing tests for Refusal.refused error paths, decimal-degree rows, and internal column filtering",
+   "status": "fixed",
+   "note": "Tests for both refused paths, decimal degrees, _ columns, a short line and the position column asked once.",
+   "tests": [
+    "VizierASUTests"
+   ]
+  },
+  {
+   "id": "NR-P8-514",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/VizierASUTests.swift",
+   "title": "Self-referential separation assertion and force-unwrap crash hazard in VizierASUTests",
+   "status": "fixed",
+   "note": "The separation is held against a worked 0.459\", and unwraps replace the force unwrap.",
+   "tests": [
+    "VizierASUTests.testTheAnswerHasTAPsShape"
+   ]
+  },
+  {
+   "id": "NR-P8-520",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/UnitMachineTextTests.swift",
+   "title": "Missing cross-package fixture silently skips three contract tests via XCTSkip",
+   "status": "fixed",
+   "note": "Skips only when Verbinal/RemoteAnalysis is not beside the kit; in the repository a missing fixture fails.",
+   "tests": [
+    "UnitMachineTextTests"
+   ]
+  },
+  {
+   "id": "NR-P8-566",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/VerbinalKitTests.swift",
+   "title": "Leftover package scaffold smoke test only checks hardcoded version is non-empty",
+   "status": "fixed",
+   "note": "The version must read as x.y.z; the file is kept.",
+   "tests": [
+    "VerbinalKitSmokeTests"
+   ]
+  }
+ ]
+}

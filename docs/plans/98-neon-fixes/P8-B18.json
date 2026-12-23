@@ -1,0 +1,379 @@
+{
+ "batch": "P8-B18",
+ "findings": [
+  {
+   "id": "NR-P8-004",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/OracleKitTests/ReplayTests.swift",
+   "title": "Unscoped XCTExpectFailure silently swallows report assertion failures",
+   "status": "fixed",
+   "note": "The expected-failure matcher takes only the first failure. This showed that one assertion had been swallowed and was false: the smallest history found is 'set 1 = 0, remove 0', not 'set 0 = 0, remove 1'. It now accepts either, as OracleRunnerTests already does for the same law.",
+   "tests": [
+    "ReplayTests/testAFailingLawFailsItsTestWithAReport"
+   ]
+  },
+  {
+   "id": "NR-P8-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/SocketTransportTests.swift",
+   "title": "Unix socket path sits at 103-byte sun_path limit and fails with ENAMETOOLONG on longer TMPDIR",
+   "status": "fixed",
+   "note": "Socket path is /tmp/mcp-<8 chars>.sock, well under the 103-byte limit.",
+   "tests": [
+    "SocketTransportTests"
+   ]
+  },
+  {
+   "id": "NR-P8-116",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/WorkSyncTests.swift",
+   "title": "Fixed Task.sleep synchronization causes flakiness and silent non-testing of concurrency race",
+   "status": "fixed",
+   "note": "The fixed sleeps are bounded waits for the condition. The queued-sync test waits for StorageSync.waiters (now private(set)), so it no longer passes by releasing before the second sync was asked.",
+   "tests": [
+    "WorkSyncTests"
+   ]
+  },
+  {
+   "id": "NR-P8-117",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/BridgeStreamsTests.swift",
+   "title": "Leaked unstructured Task in Inbox and silent swallowing of malformed frames",
+   "status": "fixed",
+   "note": "One shared inbox: reader task kept and cancelled, weak self, non-JSON counted.",
+   "tests": [
+    "BridgeStreamsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-118",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/ResilientBridgeTests.swift",
+   "title": "Leaked unstructured Tasks and uncleaned events cache file in ResilientBridgeTests",
+   "status": "fixed",
+   "note": "Shared inbox and teardown; each relay is hung up at teardown and must end.",
+   "tests": [
+    "ResilientBridgeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-206",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/WorkSyncTests.swift",
+   "title": "Uncleaned Application Support JSON files and UserDefaults suites leaked on every run",
+   "status": "fixed",
+   "note": "Every store file the tests make is removed at teardown, and the UserDefaults suite is removed.",
+   "tests": [
+    "WorkSyncTests"
+   ]
+  },
+  {
+   "id": "NR-P8-207",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/WorkflowFormatTests.swift",
+   "title": "Uncleaned AgentActivityStore file in Application Support and leaked temp directory",
+   "status": "fixed",
+   "note": "The activity file and every temporary workflow folder are removed at teardown.",
+   "tests": [
+    "WorkflowFormatTests"
+   ]
+  },
+  {
+   "id": "NR-P8-208",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "addons/VerbinalPi/VerbinalPiTests/AddonManifestTests.swift",
+   "title": "Guardrail uses #file and XCTSkip, risking silent bypass on missing Info.plist",
+   "status": "fixed",
+   "note": "The manifest and Info.plist are read by #filePath; the skips are gone, so a missing file fails.",
+   "tests": [
+    "PiManifestTests"
+   ]
+  },
+  {
+   "id": "NR-P8-209",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "addons/VerbinalPi/VerbinalPiTests/NotebookDependencyScanTests.swift",
+   "title": "Installed-package subtraction and pip-list parsing are completely untested",
+   "status": "already-ok",
+   "note": "The scan tests now run against a shell script as Python and cover installed, failing and name-normalised cases (an earlier batch).",
+   "tests": [
+    "NotebookDependencyScanTests"
+   ]
+  },
+  {
+   "id": "NR-P8-210",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/BridgeStreamsTests.swift",
+   "title": "Upper-bound-only heartbeat assertion (0 passes) and multi-second wall-clock sleeps",
+   "status": "fixed",
+   "note": "Beats have a lower and an upper bound tied to the interval; the bare 50 ms sleeps are a ping the closed bridge answers.",
+   "tests": [
+    "BridgeStreamsTests/testWhileAwayEachStreamBeatsAtItsIntervalOnce"
+   ]
+  },
+  {
+   "id": "NR-P8-211",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/SocketTransportTests.swift",
+   "title": "Missing defer cleanup on server/FDs/tasks and silent ignoring of unexpected EOF frames",
+   "status": "fixed",
+   "note": "Server and both ends closed however the test ends; socketpair failure stops the test; an unexpected frame fails it.",
+   "tests": [
+    "SocketTransportTests"
+   ]
+  },
+  {
+   "id": "NR-P8-294",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "addons/VerbinalPi/VerbinalPiTests/NotebookDependencyScanTests.swift",
+   "title": "Global singleton mutation, sleep-based negative check, and missing positive checkDependencies test",
+   "status": "fixed",
+   "note": "No shared reset and no sleep: checkDependencies(pythonPath:) takes the path, dependencyScan is private(set), and a positive case checks what is offered.",
+   "tests": [
+    "NotebookDependencyScanTests/testCheckDependenciesDoesNothingWithoutPython",
+    "NotebookDependencyScanTests/testCheckDependenciesOffersWhatTheCodeCellsMiss"
+   ]
+  },
+  {
+   "id": "NR-P8-295",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/ResilientBridgeTests.swift",
+   "title": "Timing-dependent Task.sleep assertions and wall-clock connect race",
+   "status": "fixed",
+   "note": "The stalled connect is held by the fake app until released instead of a 400 ms delay; the woken test waits for the first attempt; other sleeps before a link became waits. A few short sleeps for what must not happen remain.",
+   "tests": [
+    "ResilientBridgeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-326",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/BridgeStreamsTests.swift",
+   "title": "Duplicated ResilientBridge test harness across BridgeStreamsTests and ResilientBridgeTests",
+   "status": "fixed",
+   "note": "New BridgeTestHarness.swift: inbox, fake app, cache files (with -events.json), super.setUp/tearDown.",
+   "tests": [
+    "BridgeStreamsTests",
+    "ResilientBridgeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-327",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/ResilientBridgeTests.swift",
+   "title": "Internal duplication bypasses existing relay() and waitForLink() helpers",
+   "status": "fixed",
+   "note": "The why-closed test uses relay(); answerHandshake/relayingLink helpers; waits for links.",
+   "tests": [
+    "ResilientBridgeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-355",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/SocketTransportTests.swift",
+   "title": "Stale Network.framework excuse omits missing-socket test; duplicates StdioTransport EOF test",
+   "status": "partial",
+   "note": "Stale comment replaced by a test that starting with no socket throws io(ENOENT). The EOF test that resembles the stdio one is kept: it covers the socket descriptor path.",
+   "tests": [
+    "SocketTransportTests/testStartingWithNoSocketThereSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P8-479",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/WorkflowFormatTests.swift",
+   "title": "Unit test instantiates full AppState() just to read knownToolNames",
+   "status": "by-design",
+   "note": "AppState() is what composes the tool table the guardrail checks; a lighter source would be a second list of tools.",
+   "tests": [
+    "WorkflowFormatTests/testEveryTemplateNamesToolsThatExist"
+   ]
+  },
+  {
+   "id": "NR-P8-480",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/WorkflowFormatTests.swift",
+   "title": "Locale-dependent assertion assumes English test host",
+   "status": "fixed",
+   "note": "The shown title is expected in the test host's own language, French or not, instead of assuming English.",
+   "tests": [
+    "WorkflowFormatTests/testEveryTemplatesTitleAndSummaryHaveTheirFrench"
+   ]
+  },
+  {
+   "id": "NR-P8-481",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/CallToolContentImageTests.swift",
+   "title": "Misnamed round-trip test skips decoding and omits data/text/isError assertions",
+   "status": "fixed",
+   "note": "Data, text and isError are asserted and the result is decoded back.",
+   "tests": [
+    "CallToolContentImageTests"
+   ]
+  },
+  {
+   "id": "NR-P8-482",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/FrameCodecTests.swift",
+   "title": "Missing error-path tests for invalidHeader, bad Content-Length, and Content-Length bufferOverflow",
+   "status": "fixed",
+   "note": "Added a non-UTF-8 header and a body past the buffer cap; the misnamed blank-lines test is renamed. Non-numeric and signed lengths were already covered.",
+   "tests": [
+    "FrameCodecTests"
+   ]
+  },
+  {
+   "id": "NR-P8-483",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/JSONRPCTests.swift",
+   "title": "Weak JSON substring assertions, force-unwraps, and missing JSONValue.double coverage",
+   "status": "fixed",
+   "note": "Encoded responses compared as parsed objects; .double and boolean/fractional ids added.",
+   "tests": [
+    "JSONRPCTests"
+   ]
+  },
+  {
+   "id": "NR-P8-484",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/RelayWatchesTests.swift",
+   "title": "Spawned child process lacks defer cleanup and races 0.2s sleep exit",
+   "status": "fixed",
+   "note": "A child that lives until the test ends it, plus a test that a dropped watch tells nothing.",
+   "tests": [
+    "RelayWatchesTests"
+   ]
+  },
+  {
+   "id": "NR-P8-485",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/SocketSidecarTests.swift",
+   "title": "SocketServer in listening test lacks defer cleanup and overrides omit super",
+   "status": "fixed",
+   "note": "The server is stopped and its socket removed by defer; super is called.",
+   "tests": [
+    "SocketSidecarTests"
+   ]
+  },
+  {
+   "id": "NR-P8-486",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/StdioTransportTests.swift",
+   "title": "Missing error-path teardown cleanup and framing-error coverage in StdioTransportTests",
+   "status": "fixed",
+   "note": "Transports are closed at teardown; added a frame in pieces with two in one write, and an oversized frame ending the stream with a framing error.",
+   "tests": [
+    "StdioTransportTests"
+   ]
+  },
+  {
+   "id": "NR-P8-487",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AddonManifestTests.swift",
+   "title": "Round-trip JSON and Plist tests leave most AddonManifest fields unverified",
+   "status": "fixed",
+   "note": "Both round trips compare the whole manifest.",
+   "tests": [
+    "AddonManifestTests"
+   ]
+  },
+  {
+   "id": "NR-P8-488",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AgentSessionRecordersTests.swift",
+   "title": "Missing listening() forwarding test and incomplete first-token precedence coverage",
+   "status": "fixed",
+   "note": "Added listening forwarding and which token is answered.",
+   "tests": [
+    "AgentSessionRecordersTests"
+   ]
+  },
+  {
+   "id": "NR-P8-541",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/WorkflowFormatTests.swift",
+   "title": "Duplicated temp-dir/context setup and force-unwraps in WorkflowFormatTests",
+   "status": "fixed",
+   "note": "temporaryFolder() and makeToolContext() helpers; the two force unwraps are XCTUnwrap.",
+   "tests": [
+    "WorkflowFormatTests"
+   ]
+  },
+  {
+   "id": "NR-P8-542",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "addons/VerbinalPi/VerbinalPiTests/AddonManifestTests.swift",
+   "title": "URL scheme literal hardcoded instead of cross-checked against decoded manifest",
+   "status": "fixed",
+   "note": "The Info.plist scheme is checked against the manifest's urlScheme, not a second literal.",
+   "tests": [
+    "PiManifestTests/testURLSchemeMatchesInfoPlist"
+   ]
+  },
+  {
+   "id": "NR-P8-543",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/JSONRPCFailureResponseTests.swift",
+   "title": "Fragmented JSON-RPC failure test file with incomplete string-ID assertions",
+   "status": "fixed",
+   "note": "JSONRPCFailureResponseTests merged into JSONRPCTests as one test over both id kinds with every assertion, message and nil result added; the old file is deleted.",
+   "tests": [
+    "JSONRPCTests/testFailureResponseRoundTrips"
+   ]
+  },
+  {
+   "id": "NR-P8-560",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Tests/MCPCoreTests/SocketSidecarTests.swift",
+   "title": "Redundant temp directory in testReadWithoutSidecarThrows and misnamed atomicity test",
+   "status": "fixed",
+   "note": "The missing-sidecar test uses its own folder; the write test is renamed and checks an overwrite.",
+   "tests": [
+    "SocketSidecarTests"
+   ]
+  },
+  {
+   "id": "NR-P8-592",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "shared/VerbinalKit/Tests/VerbinalKitTests/AddonBeaconTests.swift",
+   "title": "Force-unwrapping URL constructed from dynamically encoded ctx payload",
+   "status": "fixed",
+   "note": "URLs are XCTUnwrap'ed.",
+   "tests": [
+    "AddonBeaconTests"
+   ]
+  }
+ ]
+}

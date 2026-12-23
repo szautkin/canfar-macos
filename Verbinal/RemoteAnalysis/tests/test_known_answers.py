@@ -4,10 +4,19 @@
 #
 # Copyright (C) 2025-2026 Serhii Zautkin
 
+import importlib
+import importlib.util
+import pkgutil
 import unittest
 
 import support  # noqa: F401
-from verbinal_analysis import environment, known_answers
+from verbinal_analysis import environment, known_answers, recipes
+
+
+def recipe_modules():
+    """Every recipe, imported: each registers its known answer as it is."""
+    return [importlib.import_module(f"{recipes.__name__}.{module.name}")
+            for module in pkgutil.iter_modules(recipes.__path__)]
 
 
 class KnownAnswerTests(unittest.TestCase):
@@ -29,18 +38,20 @@ class KnownAnswerTests(unittest.TestCase):
         answer holds: a wrong one blocks its analysis there (plan 66 P2, live:
         Baseline's was wrong, its line's wings reaching past its window, and no
         test ran the recipes' own cases)."""
-        import importlib
-        import importlib.util
-        import pkgutil
-        from verbinal_analysis import recipes
-        for module in pkgutil.iter_modules(recipes.__path__):
-            importlib.import_module(f"{recipes.__name__}.{module.name}")
-        missing = [name for name in ("numpy", "scipy", "astropy", "specutils", "photutils")
-                   if importlib.util.find_spec(name) is None]
+        modules = recipe_modules()
+        names = {case[0] for case in known_answers.CASES}
+        self.assertEqual([module.ANALYSIS for module in modules if module.ANALYSIS not in names], [],
+                         "a recipe without a known answer of its own")
+        missing = [p["name"] for p in environment.requirements()["packages"]
+                   if importlib.util.find_spec(p.get("import", p["name"])) is None]
         report = known_answers.run(missing=missing)
         self.assertEqual([case for case in report["cases"] if case["status"] in ("wrong", "error")], [])
+        if missing:
+            self.skipTest(f"the cases needing {', '.join(missing)} run on the compute image")
+        self.assertEqual(report["passed"], len(known_answers.CASES))
 
     def test_every_package_the_analyses_need_has_a_known_answer(self):
+        recipe_modules()
         names = [c[0] for c in known_answers.CASES]
         self.assertEqual(len(names), len(set(names)))
         needed = {p["name"] for p in environment.requirements()["packages"]}

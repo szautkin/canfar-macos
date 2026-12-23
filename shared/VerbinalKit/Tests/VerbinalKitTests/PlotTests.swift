@@ -37,8 +37,8 @@ final class PlotTests: XCTestCase {
     }
 
     func testColumnsAgreeWithAPlainScan() {
-        var seed: UInt64 = 7
-        func random() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 11) / Double(1 << 53) }
+        var generator = SeededGenerator(seed: 7)
+        func random() -> Double { generator.uniform() }
         let n = 5000
         var x: [Double] = [], value = 0.0
         for _ in 0..<n { value += 0.1 + random(); x.append(value) }       // uneven spacing
@@ -164,6 +164,8 @@ final class PlotTests: XCTestCase {
         highs[500] = 400
         let range = try XCTUnwrap(PlotRange.robust(lows: lows, highs: highs))
         XCTAssertLessThan(range.upperBound, 2)
+        XCTAssertGreaterThanOrEqual(range.upperBound, 1.1, "the signal stays in view")
         XCTAssertLessThan(range.lowerBound, 0.9)
+        XCTAssertGreaterThan(range.lowerBound, 0.5)
     }
 }

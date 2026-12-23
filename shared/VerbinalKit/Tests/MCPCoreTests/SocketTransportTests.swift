@@ -10,11 +10,13 @@ import Darwin
 final class SocketTransportTests: XCTestCase {
 
     func testClientServerRoundTrip() async throws {
-        let socketPath = NSTemporaryDirectory() + "mcpcore-test-\(UUID().uuidString).sock"
+        // Short: the temporary directory and a whole UUID come to the 103 bytes a socket's path may be.
+        let socketPath = "/tmp/mcp-\(UUID().uuidString.prefix(8)).sock"
         defer { try? FileManager.default.removeItem(atPath: socketPath) }
 
         let server = SocketServer(socketPath: socketPath)
         try server.start()
+        defer { server.stop() }
 
         // Take the first accepted server-side transport off the stream.
         let acceptedTask = Task { () -> SocketTransport in
@@ -26,11 +28,14 @@ final class SocketTransportTests: XCTestCase {
             // throws and the test fails loudly.
             throw MCPTransportError.closed
         }
+        defer { acceptedTask.cancel() }
 
         let client = SocketTransport.client(socketPath: socketPath)
+        addTeardownBlock { await client.close() }
         try await client.start()
 
         let serverSide = try await acceptedTask.value
+        addTeardownBlock { await serverSide.close() }
 
         // Client → server
         let outbound = Data("{\"hello\":\"server\"}".utf8)
@@ -45,16 +50,18 @@ final class SocketTransportTests: XCTestCase {
         var clientIter = client.incoming.makeAsyncIterator()
         let receivedAtClient = try await clientIter.next()
         XCTAssertEqual(receivedAtClient, inbound)
-
-        await client.close()
-        await serverSide.close()
-        server.stop()
     }
 
-    // Missing-socket failure mode: not unit-tested here because Network.framework
-    // raises a debug-only assertion when an `NWConnection` to a non-existent
-    // unix path is started. The helper's `drainAndFail` path covers the
-    // user-visible behaviour through integration tests instead.
+    func testStartingWithNoSocketThereSaysSo() async {
+        let client = SocketTransport.client(socketPath: "/tmp/mcp-none-\(UUID().uuidString.prefix(8)).sock")
+        do {
+            try await client.start()
+            XCTFail("nothing is there")
+        } catch {
+            XCTAssertEqual(error as? MCPTransportError, .io(ENOENT, ""))
+        }
+        await client.close()
+    }
 
     // MARK: - Clean-close contract (EOF finishes the stream WITHOUT throwing)
 
@@ -62,15 +69,10 @@ final class SocketTransportTests: XCTestCase {
     /// `incoming` stream must finish cleanly — never surface an error.
     /// This is the contract that justifies removing `MCPTransportError.peerClosed`.
     func testSocketTransportEOFFinishesStreamCleanly() async throws {
-        // A connected socket pair: index 0 is the local end the transport
-        // reads from, index 1 is the peer we close to trigger EOF.
-        var fds: [Int32] = [-1, -1]
-        let rc = fds.withUnsafeMutableBufferPointer { ptr in
-            Darwin.socketpair(AF_UNIX, SOCK_STREAM, 0, ptr.baseAddress)
-        }
-        XCTAssertEqual(rc, 0, "socketpair() failed: \(posixMessage())")
-        let localFD = fds[0]
-        let peerFD = fds[1]
+        // A connected socket pair: the transport reads from one end, and closing the other is its EOF.
+        let (localFD, peerFD) = try socketPair()
+        var peerOpen = true
+        defer { if peerOpen { _ = Darwin.close(peerFD) } }
 
         let transport = SocketTransport(connectedFD: localFD)
         try await transport.start()
@@ -78,15 +80,13 @@ final class SocketTransportTests: XCTestCase {
         // Drain the stream on a child task; closing the peer must let it
         // finish WITHOUT throwing.
         let drain = Task { () -> Bool in
-            for try await _ in transport.incoming {
-                // No frames expected; any element would be unexpected but
-                // still wouldn't be an error.
-            }
+            for try await _ in transport.incoming { XCTFail("unexpected frame") }
             return true // finished cleanly
         }
 
         // Close the peer end → the transport's read(2) returns 0 (EOF).
         _ = Darwin.close(peerFD)
+        peerOpen = false
 
         let finishedCleanly = try await drain.value
         XCTAssertTrue(finishedCleanly, "EOF should finish the stream cleanly, not throw")
@@ -106,9 +106,7 @@ final class SocketTransportTests: XCTestCase {
         )
 
         let drain = Task { () -> Bool in
-            for try await _ in transport.incoming {
-                // No frames expected.
-            }
+            for try await _ in transport.incoming { XCTFail("unexpected frame") }
             return true // finished cleanly
         }
 
@@ -123,16 +121,16 @@ final class SocketTransportTests: XCTestCase {
 
     // MARK: - Ends and failures
 
-    private func socketPair() -> (Int32, Int32) {
+    private func socketPair() throws -> (Int32, Int32) {
         var fds: [Int32] = [-1, -1]
         let rc = fds.withUnsafeMutableBufferPointer { Darwin.socketpair(AF_UNIX, SOCK_STREAM, 0, $0.baseAddress) }
-        XCTAssertEqual(rc, 0, "socketpair() failed: \(posixMessage())")
+        guard rc == 0 else { throw MCPTransportError.io(errno, "socketpair(): \(posixMessage())") }
         return (fds[0], fds[1])
     }
 
     /// Without `SO_NOSIGPIPE` this ends the test process.
-    func testSendingToAPeerThatHasGoneThrowsAndDoesNotSignal() async {
-        let (local, peer) = socketPair()
+    func testSendingToAPeerThatHasGoneThrowsAndDoesNotSignal() async throws {
+        let (local, peer) = try socketPair()
         let transport = SocketTransport(connectedFD: local)
         _ = Darwin.close(peer)
         do {
@@ -146,7 +144,7 @@ final class SocketTransportTests: XCTestCase {
 
     /// A send held up by a peer that does not read is let go by `close`.
     func testCloseEndsASendThatIsBlocked() async throws {
-        let (local, peer) = socketPair()
+        let (local, peer) = try socketPair()
         defer { _ = Darwin.close(peer) }
         let transport = SocketTransport(connectedFD: local)
         let sending = Task { try await transport.send(Data(repeating: 0x20, count: 4 * 1024 * 1024)) }
@@ -160,7 +158,7 @@ final class SocketTransportTests: XCTestCase {
 
     /// A transport nobody holds hangs up, and its peer reads the end.
     func testADroppedTransportClosesItsSocket() async throws {
-        let (local, peer) = socketPair()
+        let (local, peer) = try socketPair()
         defer { _ = Darwin.close(peer) }
         var transport: SocketTransport? = SocketTransport(connectedFD: local)
         try await transport?.start()
@@ -200,7 +198,7 @@ final class SocketTransportTests: XCTestCase {
 
     /// Concurrent senders: whole frames, and each sender's in its order.
     func testFramesStayWholeAndInOrder() async throws {
-        let (local, peer) = socketPair()
+        let (local, peer) = try socketPair()
         let sender = SocketTransport(connectedFD: local)
         let receiver = SocketTransport(connectedFD: peer)
         try await receiver.start()

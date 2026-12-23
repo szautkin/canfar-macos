@@ -116,10 +116,7 @@ final class KeychainStorageGenericTests: XCTestCase {
         let account = "openai-api-key"
         try write("temporary-secret", account: account)
 
-        // Remove from our cleanup set since we're explicitly deleting under test;
-        // re-adding it after the delete would cause tearDown to delete a non-
-        // existing key (harmless but untidy).
-        writtenAccounts.remove(account)
+        // The account stays in the cleanup set: should this delete fail, tearDown still removes it.
         try KeychainStorage.deleteGeneric(service: testService, account: account)
 
         let value = try KeychainStorage.readGeneric(service: testService, account: account)

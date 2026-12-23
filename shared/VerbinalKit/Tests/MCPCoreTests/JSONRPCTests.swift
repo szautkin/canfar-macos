@@ -86,6 +86,15 @@ final class JSONRPCTests: XCTestCase {
         }
     }
 
+    func testRequestWithABooleanOrFractionalIDThrows() {
+        for id in ["true", "false", "1.5"] {
+            let original = #"{"jsonrpc":"2.0","method":"x","id":"# + id + "}"
+            XCTAssertThrowsError(try decoder.decode(JSONRPCRequest.self, from: Data(original.utf8)), id) { error in
+                XCTAssertTrue(error is DecodingError, "expected DecodingError, got \(error)")
+            }
+        }
+    }
+
     // A genuinely absent id key still decodes to .null (notification),
     // unchanged from prior behavior — this is what guards the
     // absent-vs-malformed distinction.
@@ -105,24 +114,34 @@ final class JSONRPCTests: XCTestCase {
 
     // MARK: - Response
 
+    private func encodedObject(_ response: JSONRPCResponse) throws -> NSDictionary {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: try encoder.encode(response)) as? NSDictionary)
+    }
+
     func testSuccessResponseEncodesResult() throws {
-        let resultBytes = Data("{\"ok\":true}".utf8)
-        let response = JSONRPCResponse.success(id: .int(7), result: resultBytes)
-        let json = try encoder.encode(response)
-        let asString = String(data: json, encoding: .utf8)!
-        XCTAssertTrue(asString.contains("\"id\":7"))
-        XCTAssertTrue(asString.contains("\"result\""))
-        XCTAssertFalse(asString.contains("\"error\""))
+        let response = JSONRPCResponse.success(id: .int(7), result: Data("{\"ok\":true}".utf8))
+        XCTAssertEqual(try encodedObject(response), ["jsonrpc": "2.0", "id": 7, "result": ["ok": true]] as NSDictionary)
     }
 
     func testFailureResponseEncodesError() throws {
         let err = JSONRPCErrorPayload(code: -32601, message: "method not found")
         let response = JSONRPCResponse.failure(id: .int(7), error: err)
-        let json = try encoder.encode(response)
-        let asString = String(data: json, encoding: .utf8)!
-        XCTAssertTrue(asString.contains("\"error\""))
-        XCTAssertTrue(asString.contains("method not found"))
-        XCTAssertFalse(asString.contains("\"result\""))
+        XCTAssertEqual(try encodedObject(response), ["jsonrpc": "2.0", "id": 7,
+                                                     "error": ["code": -32601, "message": "method not found"]] as NSDictionary)
+    }
+
+    /// The bridge answers a down app with such a failure (ticket 008): read back with either kind of id.
+    func testFailureResponseRoundTrips() throws {
+        for id in [JSONRPCID.int(7), .string("abc")] {
+            let payload = JSONRPCErrorPayload(code: JSONRPCErrorCode.serviceUnavailable,
+                                              message: "Verbinal app is not running.")
+            let data = try encoder.encode(JSONRPCResponse.failure(id: id, error: payload))
+            let decoded = try decoder.decode(JSONRPCResponse.self, from: data)
+            XCTAssertEqual(decoded.id, id)
+            XCTAssertEqual(decoded.error?.code, JSONRPCErrorCode.serviceUnavailable)
+            XCTAssertEqual(decoded.error?.message, "Verbinal app is not running.")
+            XCTAssertNil(decoded.result, "a failure must not also carry a result")
+        }
     }
 
     func testResponseDecodesError() throws {
@@ -137,7 +156,7 @@ final class JSONRPCTests: XCTestCase {
 
     func testJSONValueRoundTrip() throws {
         let value = JSONValue.object([
-            "list": .array([.int(1), .string("two"), .null]),
+            "list": .array([.int(1), .string("two"), .null, .double(3.14)]),
             "flag": .bool(true)
         ])
         let bytes = try encoder.encode(value)

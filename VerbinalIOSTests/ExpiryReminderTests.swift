@@ -32,9 +32,12 @@ final class ExpiryReminderTests: XCTestCase {
         XCTAssertEqual(reminders, [])
     }
 
-    func testSkahaTimesParseWithAndWithoutFractions() {
-        XCTAssertEqual(SessionTimes.date("2026-10-22T18:00:00Z"), SessionTimes.date("2026-10-22T18:00:00.000Z"))
-        XCTAssertNotNil(SessionTimes.date("2026-10-22T18:00:00Z"))
+    func testSkahaTimesParseWithAndWithoutFractions() throws {
+        let whole = try XCTUnwrap(SessionTimes.date("2026-10-22T18:00:00Z"))
+        XCTAssertEqual(whole.timeIntervalSince1970, 1_792_692_000)
+        XCTAssertEqual(SessionTimes.date("2026-10-22T18:00:00.000Z"), whole)
+        let half = try XCTUnwrap(SessionTimes.date("2026-10-22T18:00:00.500Z"))
+        XCTAssertEqual(half.timeIntervalSince(whole), 0.5, accuracy: 0.001)
         XCTAssertNil(SessionTimes.date(""))
         XCTAssertNil(SessionTimes.date("tomorrow"))
     }
@@ -44,8 +47,13 @@ final class ExpiryReminderTests: XCTestCase {
         XCTAssertNil(SessionTimes.remaining(until: now.addingTimeInterval(-60), now: now))
         let soon = SessionTimes.remaining(until: now.addingTimeInterval(20), now: now)
         XCTAssertNotNil(soon, "under a minute still says a minute")
-        XCTAssertTrue(soon?.contains("1") == true, soon ?? "")
+        XCTAssertEqual(numbers(soon), ["1"], soon ?? "")
         let later = SessionTimes.remaining(until: now.addingTimeInterval(2 * 3600 + 10 * 60), now: now)
-        XCTAssertTrue(later?.contains("2") == true && later?.contains("10") == true, later ?? "")
+        XCTAssertEqual(numbers(later), ["2", "10"], later ?? "")
+    }
+
+    /// The numbers in a duration's words, whatever the language names its units.
+    private func numbers(_ text: String?) -> [String] {
+        (text ?? "").split { !$0.isNumber }.map(String.init)
     }
 }

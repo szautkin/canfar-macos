@@ -15,8 +15,9 @@ import XCTest
 /// one fixture both suites read.
 final class UnitMachineTextTests: XCTestCase {
     private struct Fixture: Decodable {
-        struct Flux: Decodable { let file: String; let machine: String; let kind: String }
-        struct Spectral: Decodable { let id: String; let machine: String }
+        /// `si`: the size astropy must read `machine` as; per steradian when `per_sr`.
+        struct Flux: Decodable { let file: String; let machine: String; let kind: String; let si: Double?; let per_sr: Bool? }
+        struct Spectral: Decodable { let id: String; let machine: String; let si: Double }
         let flux: [Flux]
         let spectral: [Spectral]
     }
@@ -24,7 +25,8 @@ final class UnitMachineTextTests: XCTestCase {
     private static let fixture = RecipesFolder.url("tests/fixtures/unit_texts.json")
 
     private func fixture() throws -> Fixture {
-        guard FileManager.default.fileExists(atPath: Self.fixture.path) else {
+        // Skipped only in a checkout of the kit alone: in the repository, a missing fixture fails.
+        guard FileManager.default.fileExists(atPath: RecipesFolder.url("").path) else {
             throw XCTSkip("the recipes' fixtures are not beside this checkout of the kit")
         }
         return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: Self.fixture))
@@ -35,6 +37,10 @@ final class UnitMachineTextTests: XCTestCase {
             let unit = try XCTUnwrap(FluxUnit.parse(entry.file), "“\(entry.file)” is a unit the kit reads")
             XCTAssertEqual(unit.kind.rawValue, entry.kind, "“\(entry.file)”")
             XCTAssertEqual(unit.machine, entry.machine, "“\(entry.file)”")
+            if let si = entry.si {
+                XCTAssertEqual(unit.scale, si, accuracy: si * 1e-9, "“\(entry.file)”: the size the fixture gives astropy")
+                XCTAssertEqual(unit.perSolidAngle, entry.per_sr ?? false, "“\(entry.file)”")
+            }
             if !entry.machine.isEmpty {
                 XCTAssertEqual(FluxUnit.parse(entry.machine), unit, "“\(entry.machine)” reads back as “\(entry.file)”")
             }
@@ -47,6 +53,8 @@ final class UnitMachineTextTests: XCTestCase {
         for entry in fixture.spectral {
             let unit = try XCTUnwrap(SpectralUnit.unit(withID: entry.id))
             XCTAssertEqual(unit.machine, entry.machine, entry.id)
+            let si = unit.factorFromBase * (unit.dimension == .energy ? PhysicalConstants.codata2018.electronVolt : 1)
+            XCTAssertEqual(si, entry.si, accuracy: entry.si * 1e-9, "\(entry.id): the size the fixture gives astropy")
             XCTAssertEqual(SpectralUnit.parse(entry.machine), unit, "“\(entry.machine)” reads back")
         }
     }

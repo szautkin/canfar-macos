@@ -19,32 +19,33 @@ import VerbinalKit
 @MainActor
 final class SettingsReadTests: XCTestCase {
 
-    private func shown<V: View>(_ view: V, width: CGFloat = 720, height: CGFloat = 620) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 160, y: 160, width: width, height: height),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: view)
-        window.makeKeyAndOrderFront(nil)
-        return window
-    }
+    private static let size = CGSize(width: 720, height: 620)
 
     func testEverySectionReadsRightAfterItIsChosen() async throws {
         try await AXReadable.require()
         let state = AppState()
         state.settingsSection = .general
-        let window = shown(SettingsView().environment(state).uiWindowPlace(.settings))
-        defer { window.close() }
+        let window = TestWindow.show(SettingsView().environment(state).uiWindowPlace(.settings), Self.size)
+        defer { TestWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "settings" })
         await source.ready()
+        var shown: [SettingsSection: Set<String>] = [:]
         for round in 0..<3 {
             for section in SettingsSection.allCases {
                 state.settingsSection = section
                 // As open_settings answers and list_ui_targets follows: no turn of the run loop between.
                 let at = source.snapshot()
                 XCTAssertFalse(at.windows.isEmpty, "round \(round), \(section): no window read")
-                try await Task.sleep(for: .milliseconds(30))
-                let after = source.snapshot()
-                XCTAssertFalse(after.elements.isEmpty, "round \(round), \(section): nothing read")
+                // The section is up once what is read is its own: the same in
+                // every round, and not what another section showed.
+                var read: Set<String> = []
+                try await eventually("round \(round), \(section): its own content") {
+                    let now = Set(source.snapshot().elements.filter(\.stable).map(\.id))
+                    let settled = !now.isEmpty && now == read
+                    read = now
+                    return settled && (shown[section].map { $0 == now } ?? !shown.values.contains(now))
+                }
+                shown[section] = read
             }
         }
     }
@@ -53,7 +54,7 @@ final class SettingsReadTests: XCTestCase {
     /// the registry check's results (a Label), Remote Compute's banner.
     func testASelectableTextBesideALabelledIconReads() async throws {
         try await AXReadable.require()
-        let window = shown(Form {
+        let window = TestWindow.show(Form {
             Label {
                 Text("Couldn't reach the registry: offline").textSelection(.enabled)
             } icon: {
@@ -63,8 +64,8 @@ final class SettingsReadTests: XCTestCase {
                 Text("The session failed").textSelection(.enabled)
                 Button {} label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Dismiss"))
             }
-        }.formStyle(.grouped).uiWindowPlace(.settings))
-        defer { window.close() }
+        }.formStyle(.grouped).uiWindowPlace(.settings), Self.size)
+        defer { TestWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "settings" })
         await source.ready()
         let names = source.snapshot().elements.compactMap(\.name)
@@ -84,14 +85,16 @@ final class SettingsReadTests: XCTestCase {
     /// an assistant (plan 52 D4).
     func testTheAssistantPromptIsReadWhole() async throws {
         try await AXReadable.require()
-        let window = shown(Form { AssistantPromptView(executable: "/Applications/Verbinal.app/Contents/MacOS/Verbinal") }
-            .formStyle(.grouped).uiWindowPlace(.settings))
-        defer { window.close() }
+        let window = TestWindow.show(Form { AssistantPromptView(executable: "/Applications/Verbinal.app/Contents/MacOS/Verbinal") }
+            .formStyle(.grouped).uiWindowPlace(.settings), Self.size)
+        defer { TestWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "settings" })
         await source.ready()
         let snapshot = source.snapshot()
         let prompt = AssistantRecipes.prompt(executable: "/Applications/Verbinal.app/Contents/MacOS/Verbinal")
-        XCTAssertTrue(snapshot.elements.contains { ($0.name ?? "").contains(String(prompt.prefix(40))) },
-                      "the prompt is read")
+        // The whole of it, however the lines are broken on screen.
+        func words(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        XCTAssertTrue(snapshot.elements.contains { words($0.name ?? "").contains(words(prompt)) },
+                      "the prompt is read whole: \(snapshot.elements.compactMap(\.name))")
     }
 }

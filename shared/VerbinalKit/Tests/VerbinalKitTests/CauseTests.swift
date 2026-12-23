@@ -16,13 +16,13 @@ final class CauseTests: XCTestCase {
     private struct DeleteThing: JSONWriteTool {
         static let verbClass: VerbClass = .destructive
         struct Args: Decodable, Sendable { let id: String }
-        let seen: CauseBox
+        let seen: Locked<Cause?>
         let definition = AIToolDefinition.withStaticSchema(
             name: "delete_thing", description: "Deletes a thing.",
             schema: #"{"type":"object","required":["id"],"properties":{"id":{"type":"string"}},"additionalProperties":false}"#)
 
         func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-            seen.cause = Cause.current
+            seen.value = Cause.current
             return ProposalPlan(kind: "delete_thing", summary: "Delete \(args.id)", payload: Data())
         }
     }
@@ -36,10 +36,6 @@ final class CauseTests: XCTestCase {
         func handle(_ args: Args, context: AIToolContext) async throws -> Output { Output() }
     }
 
-    private final class CauseBox: @unchecked Sendable {
-        var cause: Cause?
-    }
-
     private func context(session: UUID? = UUID(), store: InMemoryProposalStore = InMemoryProposalStore()) -> AIToolContext {
         AIToolContext(origin: .external(clientID: "test/1"), proposals: store, budget: ProposalBudget(), session: session)
     }
@@ -47,7 +43,7 @@ final class CauseTests: XCTestCase {
     // MARK: - The published schema
 
     func testEveryWriteToolIsPublishedWithWhyAndNoReadTool() async throws {
-        let router = AIToolRouter(tools: [DeleteThing(seen: CauseBox()), ReadThing()], auditSink: CapturingAuditSink())
+        let router = AIToolRouter(tools: [DeleteThing(seen: Locked<Cause?>(nil)), ReadThing()], auditSink: CapturingAuditSink())
         let tools = await PublishedManifest.tools(router: router, aiGuide: nil)
         func properties(_ name: String) throws -> [String: JSONValue] {
             let tool = try XCTUnwrap(tools.first { $0.name == name })
@@ -75,7 +71,7 @@ final class CauseTests: XCTestCase {
     /// `why` is off the arguments before the tool's own check (which
     /// allows no other property), on the proposal, and the call's cause.
     func testTheRouterTakesWhyOffAndMakesItTheCause() async throws {
-        let seen = CauseBox()
+        let seen = Locked<Cause?>(nil)
         let store = InMemoryProposalStore()
         let router = AIToolRouter(tools: [DeleteThing(seen: seen)], auditSink: CapturingAuditSink())
         let context = context(store: store)
@@ -85,13 +81,13 @@ final class CauseTests: XCTestCase {
         guard case .proposed(let proposal) = result else { return XCTFail("\(result)") }
         XCTAssertEqual(proposal.why, "throwaway from the QA pass")
         XCTAssertEqual(proposal.session, context.session)
-        XCTAssertEqual(seen.cause?.why, "throwaway from the QA pass")
-        XCTAssertEqual(seen.cause?.call, context.requestID)
-        XCTAssertEqual(seen.cause?.session, context.session)
+        XCTAssertEqual(seen.value?.why, "throwaway from the QA pass")
+        XCTAssertEqual(seen.value?.call, context.requestID)
+        XCTAssertEqual(seen.value?.session, context.session)
     }
 
     func testAWriteWithoutWhyStillWorks() async {
-        let router = AIToolRouter(tools: [DeleteThing(seen: CauseBox())], auditSink: CapturingAuditSink())
+        let router = AIToolRouter(tools: [DeleteThing(seen: Locked<Cause?>(nil))], auditSink: CapturingAuditSink())
         let result = await router.dispatch(name: "delete_thing", rawArguments: Data(#"{"id":"x"}"#.utf8), context: context())
         guard case .proposed(let proposal) = result else { return XCTFail("\(result)") }
         XCTAssertNil(proposal.why)
@@ -109,12 +105,12 @@ final class CauseTests: XCTestCase {
     private struct ShowThing: AITool {
         static let verbClass: VerbClass = .viewState
         static let agentSafe = true
-        let seen: CauseBox
+        let seen: Locked<Cause?>
         let definition = AIToolDefinition.withStaticSchema(
             name: "show_thing", description: "Shows a thing.",
             schema: #"{"type":"object","properties":{"id":{"type":"string"}},"additionalProperties":false}"#)
         func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-            seen.cause = Cause.current
+            seen.value = Cause.current
             return .data(arguments)
         }
     }
@@ -122,13 +118,13 @@ final class CauseTests: XCTestCase {
     /// A view change given a why was refused, "unknown argument(s) ["why"]", and the change
     /// with it (plan 74 S-5): it is taken, and kept with the call.
     func testAViewChangeKeepsItsWhy() async throws {
-        let seen = CauseBox()
+        let seen = Locked<Cause?>(nil)
         let router = AIToolRouter(tools: [ShowThing(seen: seen)], auditSink: CapturingAuditSink())
         let result = await router.dispatch(name: "show_thing", rawArguments: Data(#"{"id":"m31","why":"the person asked for M31"}"#.utf8),
                                            context: context())
         guard case .data(let given) = result else { return XCTFail("\(result)") }
         XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: given), ["id": "m31"], "the tool sees its own arguments")
-        XCTAssertEqual(seen.cause?.why, "the person asked for M31")
+        XCTAssertEqual(seen.value?.why, "the person asked for M31")
         let tools = await PublishedManifest.tools(router: router, aiGuide: nil)
         guard case .object(let root)? = tools.first?.inputSchema, case .object(let properties)? = root["properties"] else {
             return XCTFail("show_thing has no properties")
@@ -217,7 +213,7 @@ final class CauseTests: XCTestCase {
     }
 
     func testAWhyThatIsNoTextIsRefused() async {
-        let router = AIToolRouter(tools: [DeleteThing(seen: CauseBox())], auditSink: CapturingAuditSink())
+        let router = AIToolRouter(tools: [DeleteThing(seen: Locked<Cause?>(nil))], auditSink: CapturingAuditSink())
         let result = await router.dispatch(name: "delete_thing", rawArguments: Data(#"{"id":"x","why":["a"]}"#.utf8),
                                            context: context())
         guard case .failed(.invalidArgument(let message)) = result else { return XCTFail("\(result)") }

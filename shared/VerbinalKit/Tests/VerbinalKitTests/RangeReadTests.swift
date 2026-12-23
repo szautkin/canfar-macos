@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import os
 import XCTest
 @testable import VerbinalKit
 
@@ -13,14 +14,22 @@ final class RangeReadTests: XCTestCase {
     private var client: NetworkClient!
     private let url = "https://ws-uv.canfar.net/arc/files/home/u/cube.fits"
 
+    private var session: URLSession!
+
     override func setUp() {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [RangeStub.self]
-        client = NetworkClient(session: URLSession(configuration: config))
-        RangeStub.answer = nil
+        session = URLSession(configuration: config)
+        client = NetworkClient(session: session)
+        RangeStub.reset()
     }
 
-    private static let file = Data((0..<10_000).map { UInt8($0 % 251) })
+    override func tearDown() {
+        session.invalidateAndCancel()
+        RangeStub.reset()
+    }
+
+    fileprivate static let file = Data((0..<10_000).map { UInt8($0 % 251) })
 
     func testAnHonouredRangeIsThoseBytesAndTheSize() async throws {
         RangeStub.answer = .partial
@@ -80,8 +89,12 @@ final class RangeReadTests: XCTestCase {
         XCTAssertEqual(requests, 1, "both within the first chunk")
         let across = try await source.read(offset: 4000, length: 200)
         XCTAssertEqual(across, file[4000..<4200], "across two chunks")
+        let afterAcross = await counter.count
+        XCTAssertEqual(afterAcross, 2, "the first chunk kept, the second asked for")
         let big = try await source.read(offset: 0, length: 9000)
         XCTAssertEqual(big, file[0..<9000], "larger than a chunk: read as it is")
+        let afterBig = await counter.count
+        XCTAssertEqual(afterBig, 3, "one request, not one a chunk")
     }
 }
 
@@ -93,17 +106,27 @@ private actor Counter {
 /// Answers as a server would for the file `RangeReadTests.file`.
 private final class RangeStub: URLProtocol {
     enum Answer { case partial, whole, unsatisfiable, missing }
-    nonisolated(unsafe) static var answer: Answer?
-    nonisolated(unsafe) static var lastRange: String?
-    private static let file = Data((0..<10_000).map { UInt8($0 % 251) })
+    /// Set by a test, read and written on URLSession's thread.
+    private static let state = OSAllocatedUnfairLock(initialState: State())
+    private struct State: Sendable {
+        var answer: Answer?
+        var lastRange: String?
+    }
+
+    static var answer: Answer? {
+        get { state.withLock { $0.answer } }
+        set { state.withLock { $0.answer = newValue } }
+    }
+    static var lastRange: String? { state.withLock { $0.lastRange } }
+    static func reset() { state.withLock { $0 = State() } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let range = request.value(forHTTPHeaderField: "Range") ?? ""
-        Self.lastRange = range
-        let file = Self.file
+        Self.state.withLock { $0.lastRange = range }
+        let file = RangeReadTests.file
         let status: Int
         var headers = ["Content-Type": "application/fits"]
         var body = Data()

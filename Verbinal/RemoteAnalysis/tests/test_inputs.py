@@ -16,14 +16,12 @@ import tempfile
 import unittest
 import unittest.mock
 
-import support  # noqa: F401
+import support
 
-try:
+HAVE_SCIENCE = support.have("numpy", "astropy")
+if HAVE_SCIENCE:
     import numpy
     from astropy.io import fits
-    HAVE_SCIENCE = True
-except ImportError:
-    HAVE_SCIENCE = False
 
 from verbinal_analysis import envelope, inputs
 
@@ -81,17 +79,11 @@ class InputsTests(unittest.TestCase):
         self.assertEqual(found.hdu, "SCI")
 
     def test_an_image_in_the_persons_home_is_read_where_it_is(self):
-        home = tempfile.mkdtemp(prefix="verbinal-home-")
-        old = os.environ.get("HOME")
-        try:
-            os.environ["HOME"] = home
+        home = support.scratch(self, "verbinal-home-")
+        with unittest.mock.patch.dict(os.environ, {"HOME": home}):
             image_hdus().writeto(os.path.join(home, "m31.fits"))
             found = inputs.image({"inputs": [{"kind": "image", "file": "~/m31.fits"}]}, self.workdir)
             self.assertEqual(found.path, os.path.join(home, "m31.fits"))
-        finally:
-            if old is not None:
-                os.environ["HOME"] = old
-            shutil.rmtree(home, ignore_errors=True)
 
     def test_an_archive_image_is_fetched_once_into_the_cache(self):
         elsewhere = tempfile.mkdtemp(prefix="verbinal-archive-")
