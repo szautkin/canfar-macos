@@ -85,6 +85,7 @@ For the change log of the release that carries it.
   `delete_sessions_bulk` fails when none was deleted; `get_data_links` can answer empty after 20 s;
   `launch_headless_job` refuses bad environment names; `set_vospace_acl` refuses blank group names.
 - The bridge looks again at once when it is told Verbinal is back.
+- Two controls with one name keep their ids (`…#2`) when the window moves.
 - An `mcpServers` in Claude Desktop's configuration that is not a JSON object is refused, not replaced.
 
 **iPhone and iPad**
@@ -101,7 +102,7 @@ Each was left as it is. The finding's own record says more.
   clock ten years off.
 - **O3**, saving a project: its histories have no copy to storage. The edits lost during one were found by reading,
   and a unit test holds the fix. Proposed: a step for it.
-- **NR-P8-516, 349**: split `SyncOracleTests` (2,317 lines) into files, and simplify one walk of its model.
+- **NR-P8-349**: simplify one walk of the sync oracle's model.
 
 **Security**
 - **NR-P1-036**, add-ons: check the code signature of an add-on. It needs a signed Verbinal Pi to try against.
@@ -135,24 +136,25 @@ Each was left as it is. The finding's own record says more.
 
 ## Checked at the end
 
-On what is committed, 2026-12-23, on macOS 27.2.1 with the screen locked:
+On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
 
 | Tests | Passed | Skipped | Failed |
 |---|---:|---:|---:|
 | Kit (three targets) | 1,043 | 1 | 0 |
-| Mac app | 3,437 | 96 | 1 |
+| Mac app | 3,536 | 1 | 0 |
 | iPhone and iPad | 79 | 0 | 0 |
 | Recipes, Python | 64 | 156 | 0 |
 
-- The one failure was `testS3NoFalseConflict`. It passes since D29 (a), with all seven laws of the sync.
-- After that run, two older errors were fixed, Copy to Storage and Claude Desktop's configuration (above), each with
-  a test that failed before. The project, connection and guardrail tests and oracle O3 were run again, and pass.
+- In the Mac app's complete run two tests failed, and pass since: a list's row expected in sight that was not, and
+  the build's commit, which the copy it was built in did not have. Each was run again by itself.
+- `testS3NoFalseConflict` passes since D29 (a), with all seven laws of the sync.
 - The Release build works for Apple silicon and Intel, with Xcode 27.3. CI builds with 16.4: it has not run on this
   branch, which is not pushed.
+- Two errors older than this plan were fixed on the way, Copy to Storage and Claude Desktop's configuration, and
+  one in the order of what an assistant reads (above), each with a test that failed before.
 
 ## Not checked here
 
-- **On screen.** The Mac was locked, so the tests that read or picture windows skipped. Run the suite unlocked.
 - **scipy and specutils** are not on this Mac: 156 of the 220 recipe tests skipped. Run them on the compute image
   before a release (package 1.7.0). The changed probe and inspector scripts have not run on CANFAR.
 - **A signed build**: one sign-in and sign-out (the Keychain), saving Search results over a file, Verbinal Pi in its
@@ -172,17 +174,17 @@ On what is committed, 2026-12-23, on macOS 27.2.1 with the screen locked:
 | Phase 5: viewers and marks | 215 | 19 | 22 | 2 | 2 | 260 |
 | Phase 6: Remote Analysis, Remote Compute, images | 318 | 15 | 7 | 7 | 0 | 347 |
 | Phase 7: iPhone and iPad, add-on, scripts, CI | 192 | 16 | 6 | 9 | 2 | 225 |
-| Phase 8: tests | 541 | 34 | 11 | 8 | 3 | 597 |
-| **All** | **2536** | **178** | **119** | **74** | **11** | **2918** |
+| Phase 8: tests | 542 | 34 | 11 | 8 | 2 | 597 |
+| **All** | **2537** | **178** | **119** | **74** | **10** | **2918** |
 
 | Severity | Fixed | Partly fixed | Already right | Kept as decided | Open | All |
 |---|---:|---:|---:|---:|---:|---:|
 | S1 | 128 | 3 | 12 | 1 | 3 | 147 |
 | S2 | 1060 | 53 | 48 | 13 | 2 | 1176 |
 | S3 | 1035 | 102 | 48 | 48 | 5 | 1238 |
-| S4 | 313 | 20 | 11 | 12 | 1 | 357 |
+| S4 | 314 | 20 | 11 | 12 | 0 | 357 |
 
-## Open (11)
+## Open (10)
 
 | Finding | Severity | File | Outcome |
 |---|---|---|---|
@@ -196,7 +198,6 @@ On what is committed, 2026-12-23, on macOS 27.2.1 with the screen locked:
 | NR-P5-127 | S3 | `Cube.metal` | Real but dim-ward only: linear filtering blends the 0 sentinel into neighbours of blanks, lowering values (never above real data; MIP unaffected). Proper fix: an rg16Float texture of (value*validity, validity) sampled and divided in Cube.metal (CubeModel ingest, HalfFloat, renderer upload and pick), doubling volume memory and changing how edges look: owner's call. |
 | NR-P7-126 | S3 | `project.yml` | Real structure debt, many files. Proposal: add a VerbinalIOSCore target to shared/VerbinalKit/Package.swift holding Verbinal/iOS/*/Models and the pure services the test target lists (ComputeRun, RunCodeContract first), import it in both targets; separately move sources into Shared/, macOS/, iOS/ roots. Its own plan. |
 | NR-P8-466 | S3 | `SyncOracleTests.swift` | Real: S5 has no hand-made cases. Adding them changes what a law replays. Proposal: testS5NeverAClock passes cases: SyncCases.all, each copied with shift = .init(mac: 0, seconds: -315_360_000), then run the oracle. |
-| NR-P8-516 | S4 | `SyncOracleTests.swift` | Real size, but a restructure of an oracle, not hygiene. Proposal: move, without edits, into VerbinalTests/SyncOracle/{Laws,Histories,Cases,Model,World,Tests}.swift, keep the class name SyncOracleTests, update docs/oracles.md and scripts/oracle-gaps if they name the file. |
 
 ## Partly fixed: what is left and why (178)
 
