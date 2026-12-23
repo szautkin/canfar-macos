@@ -51,6 +51,8 @@ actor TargetResolverService {
             cache[cacheKey] = found
             return found
         }
+        // Not answering is said as that, not as a name nobody knows.
+        if let firstError, case SearchError.queryError = firstError { throw firstError }
         guard spellings.count > 1 else { throw firstError ?? SearchError.networkError("Target resolution failed") }
         throw SearchError.networkError(
             "\"\(target)\" was not found as \(spellings.map { "\"\($0)\"" }.joined(separator: ", ")) by NED, SIMBAD or VizieR")

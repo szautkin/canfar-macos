@@ -23,67 +23,65 @@ enum MiscBuilder {
     }
 
     /// Build public-only clause: `Plane.dataRelease <= '<today ISO>'`
-    static func buildPublicOnlyClause(_ publicOnly: Bool) -> String? {
+    static func buildPublicOnlyClause(_ publicOnly: Bool, now: Date = Date()) -> String? {
         guard publicOnly else { return nil }
-        let today = SharedFormatters.yyyyMMddUTC.string(from: Date())
+        let today = SharedFormatters.yyyyMMddUTC.string(from: now)
         return "Plane.dataRelease <= '\(today)'"
     }
 
-    /// Build data release date clause.
+    /// Build data release date clause. A year, a month or a day is the whole
+    /// of it, as for the observation date: `<= 2020` takes all of 2020.
     static func buildDataReleaseClause(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
-
         let column = "Plane.dataRelease"
-        guard let raw = parseRangeRaw(trimmed) else { return nil }
+        guard let raw = parseRangeRaw(value) else { return nil }
 
         switch raw.operand {
         case .range:
             guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw else { return nil }
-            let lower = toTimestamp(lowerRaw)
-            let upper = toTimestamp(upperRaw)
-            return "\(column) >= '\(lower)' AND \(column) <= '\(upper)'"
+            return "\(column) >= '\(period(lowerRaw).first)' AND \(column) <= '\(period(upperRaw).last)'"
 
         case .lessThan:
             guard let upperRaw = raw.upperRaw else { return nil }
-            return "\(column) < '\(toTimestamp(upperRaw))'"
+            return "\(column) < '\(period(upperRaw).first)'"
 
         case .lessThanEquals:
             guard let upperRaw = raw.upperRaw else { return nil }
-            return "\(column) <= '\(toTimestamp(upperRaw))'"
+            return "\(column) <= '\(period(upperRaw).last)'"
 
         case .greaterThan:
             guard let lowerRaw = raw.lowerRaw else { return nil }
-            return "\(column) > '\(toTimestamp(lowerRaw))'"
+            return "\(column) > '\(period(lowerRaw).last)'"
 
         case .greaterThanEquals:
             guard let lowerRaw = raw.lowerRaw else { return nil }
-            return "\(column) >= '\(toTimestamp(lowerRaw))'"
+            return "\(column) >= '\(period(lowerRaw).first)'"
 
         case .equals:
             guard let valueRaw = raw.valueRaw else { return nil }
-            if let expanded = try? expandSingleDateToRange(valueRaw) {
-                let lower = formatISO(mjdToDate(expanded.lower))
-                let upper = formatISO(mjdToDate(expanded.upper))
-                return "\(column) >= '\(lower)' AND \(column) <= '\(upper)'"
-            }
-            return "\(column) = '\(toTimestamp(valueRaw))'"
+            let day = period(valueRaw)
+            return "\(column) >= '\(day.first)' AND \(column) <= '\(day.last)'"
         }
     }
 
     // MARK: - Private
 
-    private static func toTimestamp(_ dateStr: String) -> String {
-        let trimmed = dateStr.trimmingCharacters(in: .whitespaces)
-
-        // If numeric (MJD/JD), convert to ISO
-        if Double(trimmed) != nil, trimmed.range(of: #"^[0-9.]+$"#, options: .regularExpression) != nil,
-           let mjd = try? dateToMJDValue(trimmed) {
-            return formatISO(mjdToDate(mjd))
+    /// What a typed date stands for, as literals ready to quote: an ISO date
+    /// from its first millisecond to its last, a JD or MJD one instant. What is not
+    /// a date (the form and its tool refuse it) is escaped and sent as typed,
+    /// for CADC to answer.
+    private static func period(_ text: String) -> (first: String, last: String) {
+        guard let parsed = try? parseSingleDate(text), let range = try? expandSingleDateToRange(text) else {
+            let typed = escapeSql(text)
+            return (typed, typed)
         }
-
-        // Already ISO-like; normalize separator
-        return trimmed.replacingOccurrences(of: "T", with: " ")
+        func literal(_ mjd: Double, before: TimeInterval = 0) -> String {
+            // To the millisecond: the trip through MJD can land just under it.
+            let millis = (mjdToDate(mjd).timeIntervalSince1970 * 1000).rounded()
+            return formatISO(Date(timeIntervalSince1970: (millis + 0.1) / 1000 - before))
+        }
+        // An ISO period ends where the next begins: its last instant is just before.
+        let step = parsed.format == .iso ? 0.001 : 0
+        return (literal(range.lower), literal(range.upper, before: step))
     }
 
     /// ADQL timestamp literal. POSIX locale: a fixed format must not

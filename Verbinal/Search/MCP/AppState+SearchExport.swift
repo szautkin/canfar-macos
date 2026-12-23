@@ -38,7 +38,9 @@ extension AppState {
         return export
     }
 
-    private func writeSearchExport(format: String, adql: String?, maxRecords: Int?) async throws -> SearchExport {
+    /// Off the main actor: only the rows shown are read from it, and writing
+    /// and reading back a large file would hold the window still.
+    private nonisolated func writeSearchExport(format: String, adql: String?, maxRecords: Int?) async throws -> SearchExport {
         let custom = adql?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let custom, !custom.isEmpty {
             let path = try await Self.exportServerADQL(format: format, adql: custom, maxRecords: maxRecords)
@@ -53,7 +55,7 @@ extension AppState {
                 "No current search results to export — run a search or pass `adql`."
             )
         }
-        let capped = maxRecords.map { Array(snapshot.rows.prefix($0)) } ?? snapshot.rows
+        let capped = maxRecords.map { Array(snapshot.rows.prefix(max(0, $0))) } ?? snapshot.rows
         let shown = SearchExport.shown(rows: capped.count, columns: snapshot.columns.visible.count)
         switch format {
         case "csv":
@@ -86,24 +88,24 @@ extension AppState {
         case "votable": ext = "xml"
         default: throw ProposalApplyError.backendError("unsupported format '\(format)'")
         }
-        var components = URLComponents(string: TAPConfig.syncURL)
-        components?.setQueryItemsEncodingPlus([
-            URLQueryItem(name: "LANG", value: "ADQL"),
-            URLQueryItem(name: "FORMAT", value: format),
-            URLQueryItem(name: "QUERY", value: adql),
-            URLQueryItem(name: "MAXREC", value: String(maxRecords ?? TAPConfig.maxRecords)),
-        ])
-        guard let url = components?.url else {
+        guard let url = SearchResultsModel.tapExportURL(format: format, adql: adql,
+                                                       maxRecords: maxRecords ?? TAPConfig.maxRecords) else {
             throw ProposalApplyError.backendError("could not build the TAP export URL")
         }
-        let temp = try await ResultExportService.exportServerSide(
-            url: url, ext: ext, session: ResultExportService.makeExportSession())
+        let session = ResultExportService.makeExportSession()
+        defer { session.finishTasksAndInvalidate() }
+        let temp = try await ResultExportService.exportServerSide(url: url, ext: ext, session: session)
         return try moveExportToDownloads(tempURL: temp, ext: ext)
     }
 
     nonisolated static func moveExportToDownloads(tempURL: URL, ext: String) throws -> String {
         // Two exports in one second share a name: the first is kept.
         let name = DownloadsFolder.timestampedURL(stem: "verbinal-results", ext: ext).lastPathComponent
-        return try DownloadsFolder.move(tempURL, named: name).path
+        do {
+            return try DownloadsFolder.move(tempURL, named: name).path
+        } catch {
+            try? FileManager.default.removeItem(at: tempURL)
+            throw error
+        }
     }
 }

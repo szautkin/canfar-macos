@@ -1,0 +1,371 @@
+{
+ "batch": "P4-B05",
+ "findings": [
+  {
+   "id": "NR-P4-004",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/CSVParser.swift",
+   "title": "CSVParser.splitLines collapses all RFC 4180 CRLF (\\r\\n) CSVs into a single line",
+   "status": "fixed",
+   "note": "CSV read in one pass: BOM, CRLF, blank records, quotes only at field start.",
+   "tests": [
+    "SearchHelpersTests/testCSVWithCRLFAByteOrderMarkAndBlankLinesKeepsItsRows"
+   ]
+  },
+  {
+   "id": "NR-P4-005",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/CellFormatters.swift",
+   "title": "Column ID mismatch disables formatting and unit switching for IQ and Rest-frame Energy",
+   "status": "partial",
+   "note": "rest-frameenergy and provlastexecuted (a second typo) fixed. \"iq\" left: unit of caom2.Plane position_resolution unconfirmed here (formatter is degree-based; a wrong key would show 3600x values). Lead: read its unit with describe_tap_schema, then add \"iq\" to the matching set and kindOverrides."
+  },
+  {
+   "id": "NR-P4-006",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/SpatialBuilder.swift",
+   "title": "SpatialBuilder radius parsing silently drops spaced units, accepts garbage, and matches unanchored digits",
+   "status": "fixed",
+   "note": "Radius written apart from its unit is read.",
+   "tests": [
+    "SearchHelpersTests/testARadiusWrittenApartFromItsUnitIsReadWithIt"
+   ]
+  },
+  {
+   "id": "NR-P4-007",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/SpectralBuilder.swift",
+   "title": "Frequency and energy inequalities in SpectralBuilder are inverted when converted to metres",
+   "status": "fixed",
+   "note": "One-sided frequency/energy bounds flipped for coverage and rest wavelength; sampling and bandpass widths deliberately not.",
+   "tests": [
+    "SearchHelpersTests/testAOneSidedFrequencyOrEnergyBoundsTheOtherSideInWavelength"
+   ]
+  },
+  {
+   "id": "NR-P4-024",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/Search/Helpers/MiscBuilder.swift",
+   "title": "ADQL injection and unvalidated raw string interpolation in MiscBuilder.buildDataReleaseClause",
+   "status": "fixed",
+   "note": "UTC calendar, trailing Z, one-digit hour, finite numbers, no force unwraps.",
+   "tests": [
+    "SearchHelpersTests/testAnHourOfOneDigitAndAZAreRead"
+   ]
+  },
+  {
+   "id": "NR-P4-083",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLValidator.swift",
+   "title": "ADQLValidator.top matches subquery TOP or columns named top instead of outer SELECT TOP",
+   "status": "fixed",
+   "note": "Bare table qualifier picks the owning table.",
+   "tests": [
+    "SearchHelpersTests/testTopIsTheQuerysOwn"
+   ]
+  },
+  {
+   "id": "NR-P4-084",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLValidator.swift",
+   "title": "ADQLValidator.fromEntries misreads FROM inside functions as a table and breaks on quoted aliases",
+   "status": "fixed",
+   "note": "Word before a function-argument FROM and after \".\" no longer read as a column."
+  },
+  {
+   "id": "NR-P4-085",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLValidator.swift",
+   "title": "ADQLValidator.masked prematurely closes block comments on /*/",
+   "status": "fixed",
+   "note": "TOP read from the outer SELECT only.",
+   "tests": [
+    "SearchHelpersTests/testAFunctionsFromAQuotedAliasAndACommentRefuseNothing"
+   ]
+  },
+  {
+   "id": "NR-P4-086",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/CSVParser.swift",
+   "title": "CSVParser silently drops mismatched rows, mishandles BOM/leading blanks, and violates RFC 4180 quoting/whitespace rules",
+   "status": "fixed",
+   "note": "Quoted text kept untrimmed; mismatched rows still dropped, as testParseMismatchedColumns requires, now logged.",
+   "tests": [
+    "SearchHelpersTests/testCSVQuotesOpenOnlyAtAFieldsStartAndKeepTheirText"
+   ]
+  },
+  {
+   "id": "NR-P4-087",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/CellFormatters.swift",
+   "title": "Post-scaling overflow in FixedAngleFormatter, FixedAreaFormatter, and MJDFormatter produces inf/garbage output",
+   "status": "fixed",
+   "note": "MJD range guarded."
+  },
+  {
+   "id": "NR-P4-088",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/CellFormatters.swift",
+   "title": "ISOTimestampFormatter corrupts non-timestamps and timezone suffixes containing T or Z",
+   "status": "fixed",
+   "note": "Timestamp regex anchored, else passthrough."
+  },
+  {
+   "id": "NR-P4-089",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/DataTrainBuilder.swift",
+   "title": "DataTrainBuilder.buildWhere iterates Dictionary in non-deterministic order",
+   "status": "fixed",
+   "note": "Non-finite area/angle returns the raw text."
+  },
+  {
+   "id": "NR-P4-090",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/DateParser.swift",
+   "title": "DateParser.parseISO rejects single-digit hours at .hour granularity",
+   "status": "fixed",
+   "note": "Comment moved/added."
+  },
+  {
+   "id": "NR-P4-091",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/DateParser.swift",
+   "title": "DateParser allows infinite numeric MJDs, uses local timezone for presets, and relies on force-unwraps",
+   "status": "fixed",
+   "note": "Data-train columns iterated in a fixed order."
+  },
+  {
+   "id": "NR-P4-092",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/MiscBuilder.swift",
+   "title": "MiscBuilder emits empty-string ADQL bounds and uses inclusive <= on half-open expanded date intervals",
+   "status": "fixed",
+   "note": "Data release parsed, escaped when not a date.",
+   "tests": [
+    "SearchHelpersTests/testADataReleaseIsNeverWrittenRawIntoTheQuery"
+   ]
+  },
+  {
+   "id": "NR-P4-093",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ObservationBuilder.swift",
+   "title": "ObservationBuilder.buildWhere iterates Dictionary in non-deterministic order",
+   "status": "fixed",
+   "note": "A period is taken whole.",
+   "tests": [
+    "SearchHelpersTests/testADataReleaseYearIsTheWholeYear"
+   ]
+  },
+  {
+   "id": "NR-P4-094",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/RangeParser.swift",
+   "title": "parseRangeRaw accepts empty range/comparison operands and multiple separators",
+   "status": "fixed",
+   "note": "escapeSql moved; field lists derived."
+  },
+  {
+   "id": "NR-P4-095",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/SpatialBuilder.swift",
+   "title": "SpatialBuilder ignores Params.resolver despite documenting resolver=NONE name-match mode",
+   "status": "already-ok",
+   "note": "targetChanged, resolveTargetNow, setSearchCoordinates and loadFromSnapshot (SearchFormModel) set resolution idle when resolver is none: no stale coordinates."
+  },
+  {
+   "id": "NR-P4-096",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/SpatialBuilder.swift",
+   "title": "SpatialBuilder omits finiteness, 90-degree radius cap, coordinate bounds, and pixel-scale range normalization",
+   "status": "fixed",
+   "note": "Pixel scale and coordinate range must be finite; radius over 90 was already refused by ADQLValidator."
+  },
+  {
+   "id": "NR-P4-097",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/SpectralBuilder.swift",
+   "title": "SpectralBuilder leaks inf/nan into ADQL on 0 Hz, 0 eV, or NaN inputs and drops inverted/invalid bounds",
+   "status": "fixed",
+   "note": "Zero/negative frequency or energy and non-finite refused.",
+   "tests": [
+    "SearchHelpersTests/testNoSpectralEntryWritesInfinityOrNaN"
+   ]
+  },
+  {
+   "id": "NR-P4-098",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/SpectralConverter.swift",
+   "title": "SpectralFormatter prints huge fixed-point Hz strings and allows overflow to render inf",
+   "status": "fixed",
+   "note": "Large values formatted compactly; overflow to inf was already impossible."
+  },
+  {
+   "id": "NR-P4-227",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Search/Helpers/ObservationBuilder.swift",
+   "title": "Global escapeSql helper is buried in ObservationBuilder.swift instead of shared ADQL namespace",
+   "status": "fixed",
+   "note": "TAPConfig.source behind a lock."
+  },
+  {
+   "id": "NR-P4-258",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLValidator.swift",
+   "title": "ADQLValidator.tokenize omits leading underscore for dotted identifiers and bare-table resolution mishandles same-named tables across schemas",
+   "status": "fixed",
+   "note": "Argument FROMs no longer read as table lists; quoted alias consumes both quotes."
+  },
+  {
+   "id": "NR-P4-259",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/FilterExpression.swift",
+   "title": "FilterExpression.numericRegex rejects leading + and leading-dot decimals like .5",
+   "status": "fixed",
+   "note": "Signed and leading-point numbers accepted by filters."
+  },
+  {
+   "id": "NR-P4-260",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ObservationBuilder.swift",
+   "title": "SQL LIKE wildcards (% and _) are not escaped in ObservationBuilder and SpatialBuilder",
+   "status": "by-design",
+   "note": "ADQL LIKE has no ESCAPE; pass-through only widens (comment added)."
+  },
+  {
+   "id": "NR-P4-261",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/SearchResultsText.swift",
+   "title": "SearchResultsModel.facts(for:) allows NaN/Infinity RA/Dec coordinates",
+   "status": "fixed",
+   "note": "Empty sides and repeated \"..\" are no range."
+  },
+  {
+   "id": "NR-P4-320",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Search/Helpers/SearchConstants.swift",
+   "title": "Unsynchronized nonisolated(unsafe) existential static var in TAPConfig.source",
+   "status": "fixed",
+   "note": "Finite ra/dec only."
+  },
+  {
+   "id": "NR-P4-332",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Helpers/MiscBuilder.swift",
+   "title": "MiscBuilder defines an ad-hoc static DateFormatter outside SharedFormatters",
+   "status": "partial",
+   "note": "Clock is injectable; the formatter stays private (single user; SharedFormatters was being edited by another batch)."
+  },
+  {
+   "id": "NR-P4-333",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Helpers/SearchConstants.swift",
+   "title": "Repeated UType metadata across parallel dictionaries and arrays in SearchConstants",
+   "status": "fixed",
+   "note": "CharacterSet built once."
+  },
+  {
+   "id": "NR-P4-334",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Helpers/SpatialBuilder.swift",
+   "title": "Four builders duplicate the same 6-case operand switch with diverging edge-case handling",
+   "status": "fixed",
+   "note": "Pixel scale ordered and inherits its unit.",
+   "tests": [
+    "SearchHelpersTests/testAPixelScaleIsOrderedTakesItsUnitAndIsFinite"
+   ]
+  },
+  {
+   "id": "NR-P4-362",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Helpers/DateParser.swift",
+   "title": "DateParser allocates ISO8601DateFormatter and Calendar per call and repeats jdThreshold literal",
+   "status": "fixed",
+   "note": "NoSuchDate never surfaces: every caller catches it, so no LocalizedError needed."
+  },
+  {
+   "id": "NR-P4-363",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Helpers/SearchResultsText.swift",
+   "title": "Per-cell CharacterSet allocation in SearchResultsModel.tabSeparated",
+   "status": "fixed",
+   "note": "Shared numeric range clause."
+  },
+  {
+   "id": "NR-P4-388",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Helpers/CellFormatters.swift",
+   "title": "Dead MJDFormatter styles, stale comments, and misleading MJDRawFormatter comment in CellFormatters.swift",
+   "status": "fixed",
+   "note": "Dead Style and legacy wrapper removed; tests moved to the registry with the same assertions."
+  },
+  {
+   "id": "NR-P4-406",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Search/Helpers/ADQLValidator.swift",
+   "title": "Drifting duplicate message switches in ADQLProblem.message and localizedSummary",
+   "status": "by-design",
+   "note": "Two audiences: English reason for agents, localized text for the person; the switch is compiler-exhaustive. \" and \" joins English only; quote marks are localization typography."
+  },
+  {
+   "id": "NR-P4-419",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Helpers/RangeParser.swift",
+   "title": "Per-call stringly-typed opMap array in RangeParser.swift",
+   "status": "fixed",
+   "note": "Unused URL removed."
+  },
+  {
+   "id": "NR-P4-420",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Helpers/SearchConstants.swift",
+   "title": "Unused CADCExternalURLs.downloadManager property in SearchConstants.swift",
+   "status": "fixed",
+   "note": "Comparisons listed once."
+  },
+  {
+   "id": "NR-P4-421",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Helpers/SpectralConverter.swift",
+   "title": "Misleading filename SpectralConverter.swift contains only SpectralFormatter",
+   "status": "fixed",
+   "note": "Renamed to SpectralFormatter; doc corrected."
+  }
+ ]
+}

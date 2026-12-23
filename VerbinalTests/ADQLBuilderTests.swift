@@ -151,17 +151,17 @@ final class UnitConversionTests: XCTestCase {
     }
 
     func testNormalizeTimeSSeconds() throws {
-        let seconds = try normalizeTimeValue("60", defaultUnit: "s")
+        let seconds = try normalizeTimeValue("60", defaultUnit: .seconds)
         XCTAssertEqual(seconds, 60)
     }
 
     func testNormalizeTimeMinutes() throws {
-        let seconds = try normalizeTimeValue("1m", defaultUnit: "s")
+        let seconds = try normalizeTimeValue("1m", defaultUnit: .seconds)
         XCTAssertEqual(seconds, 60)
     }
 
     func testNormalizeTimeHours() throws {
-        let seconds = try normalizeTimeValue("2h", defaultUnit: "s")
+        let seconds = try normalizeTimeValue("2h", defaultUnit: .seconds)
         XCTAssertEqual(seconds, 7200)
     }
 

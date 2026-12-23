@@ -26,27 +26,25 @@ import VerbinalKit
 /// which always works for downloadable observations even when
 /// DataLink is silent.
 struct GetDataLinksTool: JSONReadTool {
-    // There are TWO independent 30s watchdogs guarding this tool;
-    // they are NOT the same timer and neither is redundant:
-    //   1. Tool-level (here): `JSONReadTool.invoke` wraps the whole
-    //      `handle(_:context:)` — DataLink + CAOM-2 fetch + result
-    //      shaping — in `withToolTimeout(seconds: toolTimeoutSeconds)`.
-    //      That bounds the *entire* tool call and throws a typed
-    //      `ToolFailureReason.backendError` naming "get_data_links".
-    //   2. Applier-level (in `makeGetDataLinksTool`'s fetch closure):
-    //      a separate `withApplierTimeout(seconds: 30)` wraps ONLY the
-    //      `tap.fetchDataLinks` network call — the specific leg the
-    //      2026-05-13 QA pass saw hang for minutes. It fails faster and
-    //      more specifically than the outer tool deadline, letting the
-    //      wiring fall back to the CAOM-2 inventory before the tool
-    //      deadline fires.
-    // Both happen to be 30s today; keep this value and the inner
-    // `withApplierTimeout` value in sync, and do not assume removing
-    // one is safe because "the other already times out" — they bound
-    // different scopes. The `ApplierTimeoutTests`/`ToolTimeoutTests`
-    // suites pin both watchdog primitives; `GetDataLinksTimeoutTests`
-    // pins this value against the description text.
+    // Two deadlines: this one bounds the whole call; `dataLinks(within:)`
+    // gives the DataLink fetch a shorter one, so that it can give up and the
+    // CAOM-2 inventory still be read and answered before this one.
     var toolTimeoutSeconds: TimeInterval { 30 }
+    static let dataLinkTimeoutSeconds: TimeInterval = 20
+
+    /// DataLink's answer, or an empty one that says it did not come in time.
+    static func dataLinks(
+        within seconds: TimeInterval, _ fetch: @escaping @Sendable () async throws -> DataLinkResult
+    ) async throws -> DataLinkResult {
+        do {
+            return try await withApplierTimeout(seconds: seconds, label: "get_data_links", fetch)
+        } catch {
+            // The deadline's own error, or the request's: anything else is a failure.
+            guard error is ProposalApplyError || (error as? URLError)?.code == .timedOut else { throw error }
+            return DataLinkResult(thumbnails: [], previews: [], directFiles: [],
+                                  faults: ["DataLink did not answer in \(Int(seconds)) s: files[] is empty, not known to be none. Try again."])
+        }
+    }
 
     struct Args: Decodable, Sendable {
         let publisher_id: String?
@@ -62,9 +60,8 @@ struct GetDataLinksTool: JSONReadTool {
         /// advertised #this row was usable. When `files[]` is empty this
         /// is why — auth, NotFound, embargo — not a silent miss.
         let faults: [String]
-        /// Artefact URIs from the CAOM-2 record. Populated *only* when
-        /// DataLink returned no direct files — DataLink's URL-bearing
-        /// rows take precedence whenever they exist.
+        /// Every artefact of the CAOM-2 record, whether or not DataLink
+        /// returned direct files. Empty when the record could not be read.
         let caom2Artifacts: [ArtifactOut]
         /// Package-download URL (`/caom2ops/pkg?ID=…`) — works even
         /// when DataLink is silent. Returns a tar containing every
@@ -128,7 +125,7 @@ struct GetDataLinksTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_data_links",
-        description: "Fetch thumbnail / preview / direct-download URLs for a CADC product by publisher_id (or `row` of the results on screen), plus the full CAOM-2 artefact inventory. **For a single file you can fetch directly from inside a Skaha container**, use `caom2Artifacts[i].downloadURL` — a ready-to-curl HTTPS URL, on `ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/data/pub/<collection>/<file>` when CADC keeps the file. CADC catalogues some collections whose files it does not keep (SDSS at sdss.org, TESS at MAST, NOAO at NOIRLab): there `downloadURL` is DataLink's address on that archive, or null when DataLink gives none, `atCADC` is false, and `note` says where they are; `files[]` and `bestDirectFileURL` are DataLink's, on that archive too. Never build a `/data/pub` URL by hand for such a file: it answers 404. `files[]` is DataLink #this when available (sometimes empty for public-archive-only observations); `caom2Artifacts[]` is the full inventory (science + weight + preview + aux + provenance), always populated when CAOM-2 is reachable. Use `files[]` for whatever DataLink advertises, `caom2Artifacts[]` for direct-by-name fetches and to discover sibling products DataLink suppresses. `packageDownloadURL` always works as a tarball fallback. `caom2Artifacts[]` covers every plane of the observation: each file says its plane (`productID`) and that plane's `publisherID`. To keep one in Research, pass its `filename` as `download_observation`'s `file`, with the `publisherID` it gives. Bounded by two independent 30-second watchdogs: a tool-level deadline around the whole call and a tighter deadline around the DataLink fetch specifically, so the rare DataLink-service hang the 2026-05 QA review documented surfaces as a typed timeout error rather than a multi-minute stall.",
+        description: "Fetch thumbnail / preview / direct-download URLs for a CADC product by publisher_id (or `row` of the results on screen), plus the full CAOM-2 artefact inventory. **For a single file you can fetch directly from inside a Skaha container**, use `caom2Artifacts[i].downloadURL` — a ready-to-curl HTTPS URL, on `ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/data/pub/<collection>/<file>` when CADC keeps the file. CADC catalogues some collections whose files it does not keep (SDSS at sdss.org, TESS at MAST, NOAO at NOIRLab): there `downloadURL` is DataLink's address on that archive, or null when DataLink gives none, `atCADC` is false, and `note` says where they are; `files[]` and `bestDirectFileURL` are DataLink's, on that archive too. Never build a `/data/pub` URL by hand for such a file: it answers 404. `files[]` is DataLink #this when available (sometimes empty for public-archive-only observations); `caom2Artifacts[]` is the full inventory (science + weight + preview + aux + provenance), always populated when CAOM-2 is reachable. Use `files[]` for whatever DataLink advertises, `caom2Artifacts[]` for direct-by-name fetches and to discover sibling products DataLink suppresses. `packageDownloadURL` always works as a tarball fallback. `caom2Artifacts[]` covers every plane of the observation: each file says its plane (`productID`) and that plane's `publisherID`. To keep one in Research, pass its `filename` as `download_observation`'s `file`, with the `publisherID` it gives. Bounded by a 30-second deadline; when DataLink has not answered after 20 seconds, `files[]` is empty, `faults` says so, and `caom2Artifacts[]` is still given.",
         schema: #"""
         {
           "type": "object",

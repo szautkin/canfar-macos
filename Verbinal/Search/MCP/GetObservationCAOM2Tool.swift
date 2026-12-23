@@ -125,20 +125,20 @@ struct GetObservationCAOM2Tool: JSONReadTool {
         do {
             let obs = try await fetch(trimmed)
             return Self.flatten(obs)
+        } catch CAOM2ServiceError.authenticationRequired {
+            throw ToolFailureReason.authRequired
+        } catch CAOM2ServiceError.observationNotFound {
+            throw ToolFailureReason.unknownTarget(trimmed)
+        } catch let reason as ToolFailureReason {
+            throw reason
+        } catch let cancelled as CancellationError {
+            throw cancelled
         } catch {
-            let message = "\(error)"
-            if message.contains("authenticationRequired") { throw ToolFailureReason.authRequired }
-            if message.contains("observationNotFound") {
-                throw ToolFailureReason.unknownTarget(trimmed)
-            }
             throw ToolFailureReason.backendError(errorWords(error))
         }
     }
 
     private static func flatten(_ o: CAOM2Observation) -> Output {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-
         let proposal = o.proposal.map {
             Output.ProposalOut(id: $0.id, pi: $0.pi, project: $0.project,
                                title: $0.title, keywords: $0.keywords)
@@ -179,8 +179,8 @@ struct GetObservationCAOM2Tool: JSONReadTool {
                 productID: p.productID,
                 dataProductType: p.dataProductType,
                 calibrationLevel: p.calibrationLevel,
-                metaReleaseISO: p.metaRelease.map { iso.string(from: $0) },
-                dataReleaseISO: p.dataRelease.map { iso.string(from: $0) },
+                metaReleaseISO: p.metaRelease.map { $0.ISO8601Format() },
+                dataReleaseISO: p.dataRelease.map { $0.ISO8601Format() },
                 provenanceName: p.provenance?.name,
                 provenanceVersion: p.provenance?.version,
                 energyLowerMetres: p.energy?.lowerMetres,
@@ -204,7 +204,7 @@ struct GetObservationCAOM2Tool: JSONReadTool {
             observationType: o.observationType,
             intent: o.intent,
             sequenceNumber: o.sequenceNumber,
-            metaReleaseISO: o.metaRelease.map { iso.string(from: $0) },
+            metaReleaseISO: o.metaRelease.map { $0.ISO8601Format() },
             algorithm: o.algorithm,
             proposal: proposal,
             target: target,

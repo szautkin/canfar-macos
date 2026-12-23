@@ -85,10 +85,10 @@ enum TemporalBuilder {
             }
         }
 
-        var defaultUnit: String {
+        var defaultUnit: TimeUnit {
             switch self {
-            case .exposure: return "s"
-            case .boundsWidth: return "d"
+            case .exposure: return .seconds
+            case .boundsWidth: return .days
             }
         }
     }
@@ -115,16 +115,18 @@ enum TemporalBuilder {
         case .range:
             guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw else { return nil }
             do {
-                lower = try dateToMJDValue(lowerRaw)
-                upper = try dateToMJDValue(upperRaw)
+                // The whole of the last day, month or year is in the range.
+                guard try dateToMJDValue(lowerRaw) <= dateToMJDValue(upperRaw) else { return nil }
+                lower = try expandSingleDateToRange(lowerRaw).lower
+                upper = try expandSingleDateToRange(upperRaw).upper
             } catch { return nil }
 
         case .lessThan, .lessThanEquals:
             guard let upperRaw = raw.upperRaw else { return nil }
             do {
                 let expanded = try expandSingleDateToRange(upperRaw)
-                lower = 0
                 upper = raw.operand == .lessThan ? expanded.lower : expanded.upper
+                lower = min(0, upper)
             } catch { return nil }
 
         case .greaterThan, .greaterThanEquals:
@@ -153,44 +155,10 @@ enum TemporalBuilder {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
 
-        let column = utype.column
         let defaultUnit = utype.defaultUnit
         guard let raw = parseRangeRaw(trimmed) else { return nil }
-
-        switch raw.operand {
-        case .range:
-            guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw else { return nil }
-            let lSuffix = extractTimeSuffix(lowerRaw).suffix
-            let uSuffix = extractTimeSuffix(upperRaw).suffix
-            let inherited = lSuffix ?? uSuffix
-            guard let lower = try? normalizeTimeValue(lowerRaw, defaultUnit: defaultUnit, inheritedSuffix: inherited),
-                  let upper = try? normalizeTimeValue(upperRaw, defaultUnit: defaultUnit, inheritedSuffix: inherited) else { return nil }
-            return "\(column) >= \(lower) AND \(column) <= \(upper)"
-
-        case .lessThan:
-            guard let upperRaw = raw.upperRaw,
-                  let val = try? normalizeTimeValue(upperRaw, defaultUnit: defaultUnit) else { return nil }
-            return "\(column) < \(val)"
-
-        case .lessThanEquals:
-            guard let upperRaw = raw.upperRaw,
-                  let val = try? normalizeTimeValue(upperRaw, defaultUnit: defaultUnit) else { return nil }
-            return "\(column) <= \(val)"
-
-        case .greaterThan:
-            guard let lowerRaw = raw.lowerRaw,
-                  let val = try? normalizeTimeValue(lowerRaw, defaultUnit: defaultUnit) else { return nil }
-            return "\(column) > \(val)"
-
-        case .greaterThanEquals:
-            guard let lowerRaw = raw.lowerRaw,
-                  let val = try? normalizeTimeValue(lowerRaw, defaultUnit: defaultUnit) else { return nil }
-            return "\(column) >= \(val)"
-
-        case .equals:
-            guard let valueRaw = raw.valueRaw,
-                  let val = try? normalizeTimeValue(valueRaw, defaultUnit: defaultUnit) else { return nil }
-            return "\(column) = \(val)"
+        return numericRangeClause(raw, column: utype.column, suffix: { extractTimeSuffix($0).suffix }) { text, inherited in
+            try normalizeTimeValue(text, defaultUnit: defaultUnit, inheritedSuffix: inherited)
         }
     }
 }

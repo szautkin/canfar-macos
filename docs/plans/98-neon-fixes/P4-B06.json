@@ -1,0 +1,245 @@
+{
+ "batch": "P4-B06",
+ "findings": [
+  {
+   "id": "NR-P4-008",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/AppState+SearchResultsTools.swift",
+   "title": "Negative or overflowing `page` argument causes fatal Array out-of-bounds crash in Search results tools",
+   "status": "fixed",
+   "note": "Negative page rejected before any change; get_search_results clamps without overflow.",
+   "tests": [
+    "SearchToolGuardTests/testAPageBelowZeroOrHugeDoesNotCrash"
+   ]
+  },
+  {
+   "id": "NR-P4-099",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/TemporalBuilder.swift",
+   "title": "Date `.range` upper bound excludes the entire upper day/month/year and fails to guard inverted/non-finite intervals",
+   "status": "fixed",
+   "note": "Range takes the whole last day/month/year; backwards is no clause; an early upper bound no longer inverts.",
+   "tests": [
+    "SearchToolGuardTests/testADateRangeHoldsTheWholeOfItsLastPart"
+   ]
+  },
+  {
+   "id": "NR-P4-100",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/UnitConversion.swift",
+   "title": "Division by zero and unguarded `NaN`/`Inf` in unit normalizers leak invalid numbers into ADQL",
+   "status": "fixed",
+   "note": "Finite, positive and ordered checks come with the shared range clause and normalizeToMetres (P4-B05)."
+  },
+  {
+   "id": "NR-P4-101",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/AppState+SearchArchiveTools.swift",
+   "title": "`makeGetDataLinksTool` inner 30s timeout never falls back to CAOM-2 and races with outer 30s watchdog",
+   "status": "fixed",
+   "note": "DataLink has a 20 s deadline; on it files[] is empty, faults says so, CAOM-2 is still read. Description updated.",
+   "tests": [
+    "SearchToolGuardTests/testADataLinkThatDoesNotAnswerStillLeavesTheRecordToBeRead"
+   ]
+  },
+  {
+   "id": "NR-P4-102",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/AppState+SearchArchiveTools.swift",
+   "title": "`get_preview_image` never emits `upstreamTimeout` and buffers full response body before checking `maxBytes`",
+   "status": "fixed",
+   "note": "Timeouts say upstreamTimeout; bytes streamed to a file and an oversize one refused unread (transfer itself not cut short).",
+   "tests": [
+    "SearchToolGuardTests/testAPreviewOverTheCapOrLateIsSaidSo"
+   ]
+  },
+  {
+   "id": "NR-P4-103",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/AppState+SearchFormTools.swift",
+   "title": "`makeQuickSearchTool` reports stale `resultCount` when the search fails or is cancelled",
+   "status": "fixed",
+   "note": "quick_search reports its own search's outcome."
+  },
+  {
+   "id": "NR-P4-104",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/CatalogueMirrorTools.swift",
+   "title": "`SetCatalogueMirrorsTool` duplicates mirrors on repeated `order` IDs, accepts invalid URLs, and silently drops colliding additions",
+   "status": "fixed",
+   "note": "Repeated order ids, enable+disable, empty or colliding additions refused; applied() dedupes. URL check was already done by P2-B06.",
+   "tests": [
+    "SearchToolGuardTests/testAMirrorIsNotNamedTwiceNorAddedOverAnother"
+   ]
+  },
+  {
+   "id": "NR-P4-105",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/GetObservationCAOM2Tool.swift",
+   "title": "Stringly-typed error matching in `GetObservationCAOM2Tool` swallows `CancellationError` and `ToolFailureReason`",
+   "status": "fixed",
+   "note": "Errors matched by type; cancellation and typed reasons rethrown."
+  },
+  {
+   "id": "NR-P4-106",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/GetPreviewImageTool.swift",
+   "title": "`GetPreviewImageTool` ignores caller `max_bytes` in post-fetch guard, leaks MIME parameters, and has dead/leaky text-error detection",
+   "status": "fixed",
+   "note": "Guard uses caller max_bytes; MIME parameters stripped; markup refused at any size; CAOM-2 errors typed.",
+   "tests": [
+    "SearchToolGuardTests/testAPreviewsTypeHasNoParametersAndMarkupIsNoImage"
+   ]
+  },
+  {
+   "id": "NR-P4-181",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/MCP/AppState+SearchArchiveTools.swift",
+   "title": "Strong `self` retain cycle in `makeGetDataLinksTool` and stale launch-time endpoint snapshot in `makeGetPreviewImageTool`",
+   "status": "fixed",
+   "note": "Closures hold LiveEndpoints and read .current per call; no self capture. No test: needs AppState with a stubbed CAOM-2."
+  },
+  {
+   "id": "NR-P4-182",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/MCP/AppState+SearchExport.swift",
+   "title": "Synchronous file export, moves, and full-file scanning run on `@MainActor`",
+   "status": "fixed",
+   "note": "Export file work runs off the main actor."
+  },
+  {
+   "id": "NR-P4-183",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/MCP/AppState+SearchExport.swift",
+   "title": "Leaked `URLSession` on every server-side MCP search export",
+   "status": "fixed",
+   "note": "Export session invalidated."
+  },
+  {
+   "id": "NR-P4-184",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/MCP/AppState+SearchFormTools.swift",
+   "title": "`nextSearchAttribution` race and premature `started`/success return from unawaited `Task`s in search execution tools",
+   "status": "partial",
+   "note": "Attribution passed as a parameter; run_saved_query now reports a refusal. wait:false still returns when the main-actor task is queued, and run_saved_query still does not await the CADC answer (same started semantics as before)."
+  },
+  {
+   "id": "NR-P4-262",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/TransientName.swift",
+   "title": "`TransientName` rejects 4-letter TNS designations and omits `TDE` from `alternates(to:)`",
+   "status": "fixed",
+   "note": "Four letters; TDE spellings tried for TDE names.",
+   "tests": [
+    "SearchToolGuardTests/testAFourLetterAndATidalDisruptionNameAreTried"
+   ]
+  },
+  {
+   "id": "NR-P4-263",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/AppState+SearchArchiveTools.swift",
+   "title": "`makeResolveTargetTool` masks 5xx/URL errors as `targetNotResolved` and diverges from `makeSearchObservationsTool`",
+   "status": "fixed",
+   "note": "502-504 and URL errors are no longer targetNotResolved; 500 still reads as a miss, since CADC's miss codes are not all known.",
+   "tests": [
+    "SearchToolGuardTests/testAResolverThatDidNotAnswerIsNotAnUnknownName"
+   ]
+  },
+  {
+   "id": "NR-P4-264",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/AppState+SearchExport.swift",
+   "title": "Temp export file leaked when move to Downloads fails, and unguarded `prefix($0)` on `maxRecords`",
+   "status": "fixed",
+   "note": "Temp file removed when the move fails; maxRecords clamped."
+  },
+  {
+   "id": "NR-P4-265",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/AppState+SearchQueryTools.swift",
+   "title": "`makeSetADQLEditorTool` mutates tab before validation, misreports rewritten ADQL on refusal, and omits navigation to `.search`",
+   "status": "fixed",
+   "note": "Empty execute refused before changing the editor; Search shown; adql rewritten only when run."
+  },
+  {
+   "id": "NR-P4-335",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/MCP/AppState+SearchFormTools.swift",
+   "title": "Duplicated 7-column data-train index and metadata tables in `AppState+SearchFormTools`",
+   "status": "fixed",
+   "note": "One data-train column table."
+  },
+  {
+   "id": "NR-P4-336",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/MCP/AppState+SearchQueryTools.swift",
+   "title": "Duplicated recent-search loading logic and redundant nil guards in `AppState+SearchQueryTools`",
+   "status": "fixed",
+   "note": "Shared recent-load helper; redundant guards gone."
+  },
+  {
+   "id": "NR-P4-364",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/MCP/AppState+SearchResultsTools.swift",
+   "title": "`makeSetResultsViewTool` triggers up to 6+ redundant O(N log N) filter+sort passes on `@MainActor` per call",
+   "status": "fixed",
+   "note": "SearchResultsModel.changeTogether: one filter and sort per call."
+  },
+  {
+   "id": "NR-P4-389",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/Search/MCP/GetDataLinksTool.swift",
+   "title": "Stale contradictory doc comments and 9-field tuple round-trip in `GetDataLinksTool` / `GetPreviewImageTool`",
+   "status": "partial",
+   "note": "Stale doc comments fixed. Tuple typealiases kept: tests build them; named structs would change no behaviour."
+  },
+  {
+   "id": "NR-P4-407",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Search/Helpers/UnitConversion.swift",
+   "title": "Duplicated suffix extraction, stringly-typed time unit, misplaced `SearchError`, and duplicated TAP export URL builder",
+   "status": "fixed",
+   "note": "One suffix splitter, TimeUnit enum (three test calls updated), SearchError.swift, one TAP export URL builder."
+  },
+  {
+   "id": "NR-P4-413",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Search/MCP/ListSavedQueriesTool.swift",
+   "title": "Repeated per-call `ISO8601DateFormatter()` allocations across Search MCP tools",
+   "status": "fixed",
+   "note": "ISO8601Format() instead of a formatter per call."
+  },
+  {
+   "id": "NR-P4-422",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/MCP/AppState+SearchResultsTools.swift",
+   "title": "Unused `AppKit` imports across Search MCP extensions and minor `SearchResultsTools` drift",
+   "status": "fixed",
+   "note": "AppKit imports, page-size message, activity kind, query kept on zero rows."
+  }
+ ]
+}

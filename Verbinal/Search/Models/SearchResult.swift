@@ -248,6 +248,7 @@ struct SearchResultColumns {
         "startdate": .mjdDate,
         "enddate": .mjdDate,
         "datarelease": .isoDate,
+        "provlastexecuted": .isoDate,
         "provelastexecuted": .isoDate,
         // isDownloadable(Plane.publisherID): the publisher ID when the plane can be downloaded.
         "download": .text,
@@ -261,6 +262,7 @@ struct SearchResultColumns {
         "minwavelength": .number,
         "maxwavelength": .number,
         "restframeenergy": .number,
+        "rest-frameenergy": .number,
         "pixelscale": .number,
         "fieldofview": .number,
     ]

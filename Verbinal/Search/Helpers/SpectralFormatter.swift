@@ -15,9 +15,8 @@ import VerbinalKit
 /// Formatter that converts TAP's metres-stored wavelength into a chosen
 /// spectral unit and renders as `"value label"` (e.g. `"500.0 nm"`).
 ///
-/// Numerical precision: 4 significant digits via `%.4g` — compact enough for
-/// a table cell, precise enough for typical science use. Values outside that
-/// range fall to scientific notation naturally via Swift's `%g` behaviour.
+/// Two or three significant decimals for everyday values; four significant
+/// digits, in scientific form (`%.4g`), below 0.001 and from a million up.
 struct SpectralFormatter: ColumnFormatter {
     let unit: SpectralUnit
 
@@ -31,12 +30,14 @@ struct SpectralFormatter: ColumnFormatter {
 
     private static func formatValue(_ v: Double) -> String {
         // Choose a pretty format:
+        //  • |v| ≥ 1e6   → 4 significant digits (5.996e+14 Hz, not 15 digits)
         //  • |v| ≥ 100   → one decimal (enough for "100.0 nm" style)
         //  • 1 ≤ |v| < 100 → two decimals
         //  • 0.001 ≤ |v| < 1 → three decimals
         //  • else → 4 significant digits in scientific form
         let mag = abs(v)
         if mag == 0 { return "0" }
+        if mag >= 1e6 { return String(format: "%.4g", v) }
         if mag >= 100 { return String(format: "%.1f", v) }
         if mag >= 1 { return String(format: "%.2f", v) }
         if mag >= 0.001 { return String(format: "%.3f", v) }

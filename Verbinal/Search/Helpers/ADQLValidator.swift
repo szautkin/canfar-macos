@@ -122,16 +122,17 @@ enum ADQLValidator {
                 table = aliased.written
             } else if let full = from.first(where: { same($0.written, qualifier) }) {
                 table = full.written
-            } else if let bare = from.first(where: { same($0.bare, qualifier) }) {
+            } else if case let named = from.filter({ same($0.bare, qualifier) }), !named.isEmpty {
                 let owners = from.filter { schema.table($0.written)?.column(column) != nil }.map(\.written)
                 if owners.count > 1 {
                     problems.append(ADQLProblem(
                         range: reference.range,
                         kind: .ambiguous(reference: "\(qualifier).\(column)", column: column, tables: owners),
-                        fix: "\(bare.written).\(column)"))
+                        fix: "\(named[0].written).\(column)"))
                     continue
                 }
-                table = bare.written
+                // Two schemas' tables of one bare name: the one that has the column.
+                table = (named.first { schema.table($0.written)?.column(column) != nil } ?? named[0]).written
             } else {
                 continue   // not an alias or a table here: a function, a subquery, or unknowable
             }
@@ -173,6 +174,7 @@ enum ADQLValidator {
         let tables = Set(from.map(\.range.lowerBound))
         let names = Set(from.flatMap { [$0.written, $0.bare] + [$0.alias].compactMap { $0 } }.map { $0.lowercased() })
         let given = givenNames(tokens)
+        let arguments = argumentFroms(tokens)
         var problems: [ADQLProblem] = []
         var usingDepth = 0, inUsing = false
         for (i, token) in tokens.enumerated() {
@@ -185,6 +187,8 @@ enum ADQLValidator {
             let word = token.text.lowercased()
             guard token.isIdentifier, token.parts.count == 1, !tables.contains(token.range.lowerBound),
                   !notColumns.contains(word), !names.contains(word), !given.contains(word),
+                  // `EXTRACT(YEAR FROM …)`'s YEAR; `"p".ra`, whose qualifier is quoted.
+                  !arguments.contains(i + 1), !(i > 0 && tokens[i - 1].text == "."),
                   !(i + 1 < tokens.count && ["(", "."].contains(tokens[i + 1].text)) else { continue }
             let owners = from.filter { schema.table($0.written)?.column(token.text) != nil }.map(\.written)
             if owners.count > 1 {
@@ -257,11 +261,21 @@ enum ADQLValidator {
         return problems
     }
 
-    /// The rows a query asks for: its `TOP n`; nil without one.
+    /// The rows a query asks for: the `TOP n` of its own SELECT, not a
+    /// subquery's; nil without one.
     static func top(_ adql: String) -> Int? {
         let tokens = tokenize(masked(adql))
-        guard let at = tokens.firstIndex(where: { same($0.text, "top") }), at + 1 < tokens.count else { return nil }
-        return Int(tokens[at + 1].text)
+        var depth = 0
+        for (i, token) in tokens.enumerated() {
+            if token.text == "(" { depth += 1 }
+            if token.text == ")" { depth -= 1 }
+            guard depth == 0, same(token.text, "select") else { continue }
+            var at = i + 1
+            if at < tokens.count, same(tokens[at].text, "all") || same(tokens[at].text, "distinct") { at += 1 }
+            guard at + 1 < tokens.count, same(tokens[at].text, "top") else { return nil }
+            return Int(tokens[at + 1].text)
+        }
+        return nil
     }
 
     /// The closest known name, when exactly one is close: another case, a
@@ -301,13 +315,31 @@ enum ADQLValidator {
         "right", "outer", "full", "cross", "natural", "union", "as", "top", "offset", "and", "or",
     ]
 
+    /// The FROMs that are a function's own word, `EXTRACT(YEAR FROM …)`, and
+    /// name no table: those inside parentheses that hold no query.
+    private static func argumentFroms(_ tokens: [Token]) -> Set<Int> {
+        var found = Set<Int>()
+        var queries: [Bool] = []
+        for (i, token) in tokens.enumerated() {
+            if token.text == "(" {
+                queries.append(i + 1 < tokens.count && (same(tokens[i + 1].text, "select") || tokens[i + 1].text == "("))
+            } else if token.text == ")" {
+                _ = queries.popLast()
+            } else if same(token.text, "from"), queries.last == false {
+                found.insert(i)
+            }
+        }
+        return found
+    }
+
     /// Tables after FROM (and its commas) and each JOIN, with their aliases.
     static func fromEntries(_ tokens: [Token]) -> [FromEntry] {
         var entries: [FromEntry] = []
+        let arguments = argumentFroms(tokens)
         var i = 0
         while i < tokens.count {
             let word = tokens[i].text.lowercased()
-            guard word == "from" || word == "join" else { i += 1; continue }
+            guard word == "from" && !arguments.contains(i) || word == "join" else { i += 1; continue }
             repeat {
                 i += 1
                 guard i < tokens.count, tokens[i].isIdentifier, !clauseWords.contains(tokens[i].text.lowercased()) else { break }
@@ -316,11 +348,13 @@ enum ADQLValidator {
                 if i + 1 < tokens.count, same(tokens[i + 1].text, "as"), i + 2 < tokens.count {
                     alias = tokens[i + 2].text
                     i += 2
-                } else if i + 1 < tokens.count, tokens[i + 1].isIdentifier,
+                } else if i + 1 < tokens.count, tokens[i + 1].isIdentifier || tokens[i + 1].text == "\"",
                           !clauseWords.contains(tokens[i + 1].text.lowercased()) {
                     alias = tokens[i + 1].text
                     i += 1
                 }
+                // A quoted alias is two quote marks here; past the second, or the tables after it are lost.
+                if alias == "\"", i + 1 < tokens.count, tokens[i + 1].text == "\"" { i += 1 }
                 entries.append(FromEntry(written: table.text, range: table.range, alias: alias))
                 i += 1
             } while word == "from" && i < tokens.count && tokens[i].text == ","
@@ -341,7 +375,7 @@ enum ADQLValidator {
             if isWord(c) {
                 while i < characters.count,
                       isWord(characters[i]) || (characters[i] == "." && i + 1 < characters.count && isWord(characters[i + 1])
-                                                 && characters[start].isLetter) {
+                                                 && (characters[start].isLetter || characters[start] == "_")) {
                     i += 1
                 }
             } else {
@@ -374,6 +408,10 @@ enum ADQLValidator {
             } else if characters[i] == "-", i + 1 < characters.count, characters[i + 1] == "-" {
                 while i < characters.count, characters[i] != "\n" { characters[i] = " "; i += 1 }
             } else if characters[i] == "/", i + 1 < characters.count, characters[i + 1] == "*" {
+                // Past the opening first: `/*/` does not close what it opens.
+                characters[i] = " "
+                characters[i + 1] = " "
+                i += 2
                 while i < characters.count, !(characters[i] == "*" && i + 1 < characters.count && characters[i + 1] == "/") {
                     characters[i] = " "
                     i += 1

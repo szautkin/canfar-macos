@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 import VerbinalKit
 
 // MARK: - TAP Configuration
@@ -23,16 +24,16 @@ enum TAPConfig {
     /// registry-resolved `archiveBaseURL` redirects every TAP/resolver/
     /// DataLink/pkg call. The CANFAR default covers tests and previews that
     /// never call `configure`.
-    /// `nonisolated(unsafe)` documents the set-once-before-use discipline —
-    /// same pattern as `KeychainStorage.service`.
-    nonisolated(unsafe) private(set) static var source: any EndpointsSource = APIEndpoints()
+    /// Behind a lock: searches read it off the main actor.
+    private static let configured = OSAllocatedUnfairLock<any EndpointsSource>(initialState: APIEndpoints())
+    static var source: any EndpointsSource { configured.withLock { $0 } }
     /// The archive's endpoints now: the app's live ones once configured,
     /// so a registry answer reaches Search and Research (plan 53 A2).
     static var endpoints: APIEndpoints { source.current }
 
     /// Call once at app launch, before any Search/Research model is built.
     static func configure(_ source: any EndpointsSource) {
-        Self.source = source
+        configured.withLock { $0 = source }
     }
 
     static var syncURL: String { endpoints.tapSyncURL }
@@ -46,7 +47,14 @@ enum TAPConfig {
 
 enum CADCExternalURLs {
     static var caom2uiView: String { TAPConfig.endpoints.caom2UIViewURL }
-    static var downloadManager: String { TAPConfig.endpoints.downloadManagerURL }
+}
+
+// MARK: - ADQL text
+
+/// Escape single quotes for ADQL string literals: every typed value written
+/// between quotes goes through this.
+func escapeSql(_ str: String) -> String {
+    str.replacingOccurrences(of: "'", with: "''")
 }
 
 // MARK: - ADQL Constants
@@ -108,24 +116,19 @@ enum ADQL {
 
     static let qualityFilter = "( Plane.quality_flag IS NULL OR Plane.quality_flag != 'junk' )"
 
-    static let observationTAPColumns: [String: String] = [
-        "Observation.observationID": "Observation.observationID",
-        "Observation.proposal.pi": "Observation.proposal_pi",
-        "Observation.proposal.id": "Observation.proposal_id",
-        "Observation.proposal.title": "Observation.proposal_title",
-        "Observation.proposal.keywords": "Observation.proposal_keywords",
+    /// The observation's text fields, in the order the query writes them: a
+    /// field that matches part of its value, or the whole (with `*`).
+    static let observationTextFields: [(utype: String, column: String, matchesPart: Bool)] = [
+        ("Observation.observationID", "Observation.observationID", false),
+        ("Observation.proposal.pi", "Observation.proposal_pi", true),
+        ("Observation.proposal.id", "Observation.proposal_id", true),
+        ("Observation.proposal.title", "Observation.proposal_title", true),
+        ("Observation.proposal.keywords", "Observation.proposal_keywords", true),
     ]
 
-    static let wildTextFields: Set<String> = [
-        "Observation.proposal.pi",
-        "Observation.proposal.id",
-        "Observation.proposal.title",
-        "Observation.proposal.keywords",
-    ]
-
-    static let exactTextFields: Set<String> = [
-        "Observation.observationID",
-    ]
+    static let observationTAPColumns = Dictionary(uniqueKeysWithValues: observationTextFields.map { ($0.utype, $0.column) })
+    static let wildTextFields = Set(observationTextFields.filter(\.matchesPart).map(\.utype))
+    static let exactTextFields = Set(observationTextFields.filter { !$0.matchesPart }.map(\.utype))
 
     static let defaultSearchRadius = 1.0 / 60.0
 
@@ -145,35 +148,20 @@ enum ADQL {
         "deg": 3600,
     ]
 
-    static let dataTrainObservationColumns: [String: String] = [
-        "Plane.energy.emBand": "Plane.energy_emBand",
-        "Observation.collection": "Observation.collection",
-        "Observation.instrument.name": "Observation.instrument_name",
-        "Plane.energy.bandpassName": "Plane.energy_bandpassName",
-        "Plane.calibrationLevel": "Plane.calibrationLevel",
-        "Plane.dataProductType": "Plane.dataProductType",
-        "Observation.type": "Observation.type",
+    /// The data train's columns, in its order.
+    private static let dataTrainFields: [(utype: String, column: String, label: String)] = [
+        ("Plane.energy.emBand", "Plane.energy_emBand", "Band"),
+        ("Observation.collection", "Observation.collection", "Collection"),
+        ("Observation.instrument.name", "Observation.instrument_name", "Instrument"),
+        ("Plane.energy.bandpassName", "Plane.energy_bandpassName", "Filter"),
+        ("Plane.calibrationLevel", "Plane.calibrationLevel", "Cal. Level"),
+        ("Plane.dataProductType", "Plane.dataProductType", "Data Type"),
+        ("Observation.type", "Observation.type", "Obs. Type"),
     ]
 
-    static let dataTrainColumns: [String] = [
-        "Plane.energy.emBand",
-        "Observation.collection",
-        "Observation.instrument.name",
-        "Plane.energy.bandpassName",
-        "Plane.calibrationLevel",
-        "Plane.dataProductType",
-        "Observation.type",
-    ]
-
-    static let dataTrainColumnLabels: [String: String] = [
-        "Plane.energy.emBand": "Band",
-        "Observation.collection": "Collection",
-        "Observation.instrument.name": "Instrument",
-        "Plane.energy.bandpassName": "Filter",
-        "Plane.calibrationLevel": "Cal. Level",
-        "Plane.dataProductType": "Data Type",
-        "Observation.type": "Obs. Type",
-    ]
+    static let dataTrainColumns = dataTrainFields.map(\.utype)
+    static let dataTrainObservationColumns = Dictionary(uniqueKeysWithValues: dataTrainFields.map { ($0.utype, $0.column) })
+    static let dataTrainColumnLabels = Dictionary(uniqueKeysWithValues: dataTrainFields.map { ($0.utype, $0.label) })
 }
 
 // MARK: - Spatial TAP Column Mappings

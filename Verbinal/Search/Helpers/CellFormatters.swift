@@ -37,12 +37,8 @@ protocol ColumnFormatter: Sendable {
 
 /// Registry resolving a cleaned column id to its ``ColumnFormatter``.
 ///
-/// OCP: new column kinds register via ``byID``; the switch-on-key design that
-/// lived in `CellFormatters.format` has been replaced so we don't edit a
-/// single function every time a new column type arrives.
-///
-/// `CellFormatters.format(key:raw:)` is preserved as a compatibility wrapper
-/// that forwards here — existing call sites (exports, tests) continue to work.
+/// OCP: new column kinds register via ``byID``, so we don't edit a single
+/// function every time a new column type arrives.
 enum CellFormatterRegistry {
     /// Multi-unit columns — the user can switch display units via the
     /// column-header unit menu. Resolution precedence at `format(id:raw:unitID:)`
@@ -51,6 +47,10 @@ enum CellFormatterRegistry {
     /// Adding a new column: decide whether unit-switching is meaningful.
     /// If yes, add a ``ColumnFormatSet`` here; if no, add a single
     /// formatter to ``byID``.
+    /// Keys are cleaned column ids (``CSVParser/cleanHeader``).
+    ///
+    /// Note on `ra(j20000)` / `dec(j20000)`: `cleanHeader` strips dots, so
+    /// the CADC header `"RA (J2000.0)"` normalizes to `ra(j20000)`.
     static let sets: [String: ColumnFormatSet] = [
         // Coordinates
         "ra(j20000)": ColumnFormatSet(
@@ -73,6 +73,7 @@ enum CellFormatterRegistry {
         "minwavelength":  Self.spectralSet,
         "maxwavelength":  Self.spectralSet,
         "restframeenergy": Self.spectralSet,
+        "rest-frameenergy": Self.spectralSet,  // "Rest-frame Energy", as the Search asks for it
         // Integration time (seconds base — CCDA default is Seconds).
         "inttime":        Self.durationSet,
         // Pixel scale and image quality (degrees base; CCDA default arcseconds).
@@ -131,14 +132,7 @@ enum CellFormatterRegistry {
     /// Image-quality set — mas / arcsec / arcmin (no Degrees option in CCDA
     /// for this column; IQ is never usefully expressed in degrees).
     private static let imageQualitySet: ColumnFormatSet = ColumnFormatSet(
-        choices: [
-            ColumnFormatChoice(unitID: "milliarcseconds", label: "Milliarcseconds",
-                               formatter: FixedAngleFormatter(unit: .milliarcseconds)),
-            ColumnFormatChoice(unitID: "arcseconds", label: "Arcseconds",
-                               formatter: FixedAngleFormatter(unit: .arcseconds)),
-            ColumnFormatChoice(unitID: "arcminutes", label: "Arcminutes",
-                               formatter: FixedAngleFormatter(unit: .arcminutes)),
-        ],
+        choices: pixelScaleSet.choices.filter { $0.unitID != "degrees" },
         defaultUnitID: "arcseconds"
     )
 
@@ -161,22 +155,17 @@ enum CellFormatterRegistry {
     private static let mjdDateSet: ColumnFormatSet = ColumnFormatSet(
         choices: [
             ColumnFormatChoice(unitID: "calendar", label: "Calendar",
-                               formatter: MJDFormatter(style: .dateAndTime)),
+                               formatter: MJDFormatter()),
             ColumnFormatChoice(unitID: "mjd",      label: "MJD",
                                formatter: MJDRawFormatter()),
         ],
         defaultUnitID: "calendar"
     )
 
-    /// Single-formatter columns. Keys are cleaned column ids, matching
-    /// ``SearchResultColumns`` / ``CSVParser/cleanHeader``.
-    ///
-    /// Note on `ra(j20000)` / `dec(j20000)`: `cleanHeader` strips dots, so
-    /// the CADC header `"RA (J2000.0)"` normalizes to `ra(j20000)` (no second
-    /// `0` dropped — the `.0` becomes nothing; the `2000` remains `20000`
-    /// because `"J2000.0"` → `"J20000"` after dot-strip).
+    /// Single-formatter columns, keyed as ``sets`` is.
     static let byID: [String: any ColumnFormatter] = [
         // Single-format date / timestamp columns (no unit choice in CCDA).
+        "provlastexecuted":  ISOTimestampFormatter(),  // "Prov. Last Executed"
         "provelastexecuted": ISOTimestampFormatter(),
         "datarelease":       ISOTimestampFormatter(),
         // Labels and boolean glyphs — no unit-switch concept.
@@ -239,71 +228,33 @@ func adaptivePrecisionString(_ v: Double) -> String {
 
 // MARK: - MJD date
 
-/// Modified Julian Date → ISO date string.
+/// Modified Julian Date → `yyyy-MM-dd HH:mm:ss` in UTC (CADC CCDA's default).
 ///
 /// MJD 0 = 1858-11-17, MJD 40587 = 1970-01-01 (Unix epoch).
-///
-/// Three render styles:
-///  • `.dateOnly` — `yyyy-MM-dd`
-///  • `.dateAndTime` — `yyyy-MM-dd HH:mm:ss` (matches CADC CCDA default)
-///  • `.auto` — date-only when the MJD is integer-aligned, date+time otherwise
-/// All timestamps are rendered in UTC.
 struct MJDFormatter: ColumnFormatter {
-    enum Style: Sendable {
-        case dateOnly
-        case dateAndTime
-        case auto
-    }
-
-    let style: Style
-
-    init(style: Style = .dateAndTime) {
-        self.style = style
-    }
+    /// The years 1 to 9999; a number outside them is not a date.
+    private static let calendarDays: ClosedRange<Double> = -678_575...2_973_483
 
     func format(_ raw: String) -> String {
-        guard let mjd = finiteDouble(raw) else { return raw }
-        let date = mjdToDate(mjd)
-
-        let includeTime: Bool
-        switch style {
-        case .dateOnly:    includeTime = false
-        case .dateAndTime: includeTime = true
-        case .auto:
-            let fractional = mjd - mjd.rounded(.towardZero)
-            includeTime = abs(fractional) > 1e-6
-        }
-        let formatter = includeTime ? SharedFormatters.yyyyMMddHHmmssUTC : SharedFormatters.yyyyMMddUTC
-        return formatter.string(from: date)
+        guard let mjd = finiteDouble(raw), Self.calendarDays.contains(mjd) else { return raw }
+        return SharedFormatters.yyyyMMddHHmmssUTC.string(from: mjdToDate(mjd))
     }
 }
 
 // MARK: - ISO-8601 timestamp
 
-/// Clean an ISO-8601-ish timestamp for display: strip `T` and `Z`, normalize
-/// fractional seconds away. Uses a regex rather than offset-10 slicing, so
-/// short / unusual inputs don't produce weird substrings.
+/// Clean an ISO-8601 timestamp for display: a space for the `T`, no `Z`, no
+/// fractional seconds; an offset stays. Anything else is left as sent.
 struct ISOTimestampFormatter: ColumnFormatter {
     func format(_ raw: String) -> String {
-        // Heuristic: only touch strings that look date-ish (have `T` or a space + digits).
-        let looksLikeTimestamp = raw.contains("T") || (raw.contains(" ") && raw.first?.isNumber == true)
-        guard looksLikeTimestamp else { return raw }
-
-        // Drop fractional seconds: `.123`, `.123456` → ``.
-        let noFraction = Self.fractionalSecondsRegex.stringByReplacingMatches(
-            in: raw,
-            range: NSRange(raw.startIndex..., in: raw),
-            withTemplate: ""
-        )
-        return noFraction
-            .replacingOccurrences(of: "T", with: " ")
-            .replacingOccurrences(of: "Z", with: "")
-            .trimmingCharacters(in: .whitespaces)
+        let whole = NSRange(raw.startIndex..., in: raw)
+        guard Self.timestamp.firstMatch(in: raw, range: whole) != nil else { return raw }
+        return Self.timestamp.stringByReplacingMatches(in: raw, range: whole, withTemplate: "$1 $2$3")
     }
 
     // swiftlint:disable:next force_try
-    private static let fractionalSecondsRegex = try! NSRegularExpression(
-        pattern: #"\.\d+(?=Z|[+-]\d{2}:?\d{2}|\s|$)"#
+    private static let timestamp = try! NSRegularExpression(
+        pattern: #"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(?:Z|([+-]\d{2}:?\d{2}))?$"#
     )
 }
 
@@ -462,6 +413,7 @@ struct FixedAngleFormatter: ColumnFormatter {
     func format(_ raw: String) -> String {
         guard let degrees = finiteDouble(raw) else { return raw }
         let value = degrees * unit.factorFromDegrees
+        guard value.isFinite else { return raw }
         return "\(adaptivePrecisionString(value)) \(unit.label)"
     }
 }
@@ -501,6 +453,7 @@ struct FixedAreaFormatter: ColumnFormatter {
     func format(_ raw: String) -> String {
         guard let sqDeg = finiteDouble(raw) else { return raw }
         let value = sqDeg * unit.factorFromSquareDegrees
+        guard value.isFinite else { return raw }
         return "\(adaptivePrecisionString(value)) \(unit.label)"
     }
 }
@@ -513,8 +466,8 @@ struct FixedAreaFormatter: ColumnFormatter {
 struct MJDRawFormatter: ColumnFormatter {
     func format(_ raw: String) -> String {
         guard let mjd = finiteDouble(raw) else { return raw }
-        // Preserve the input's precision without introducing float drift —
-        // we trust the server's representation of the MJD value.
+        // The shortest decimal that reads back as the same Double, with a
+        // ".0" on a whole day.
         if mjd == mjd.rounded(.towardZero) {
             return String(format: "%.1f", mjd)
         }
@@ -522,25 +475,9 @@ struct MJDRawFormatter: ColumnFormatter {
     }
 }
 
-// MARK: - Legacy wrapper (CellFormatters)
+// MARK: - Cells outside the table
 
-/// Legacy entry point. New call sites should use ``CellFormatterRegistry/format(id:raw:)``
-/// directly. Retained so existing views, exports, and tests compile unchanged.
 enum CellFormatters {
-    /// Format a raw cell value using the registry.
-    ///
-    /// For multi-unit columns this uses the registry's default unit. Views that
-    /// need to honour a user-selected unit should call
-    /// ``CellFormatterRegistry/format(id:raw:unitID:)`` directly.
-    static func format(key: String, raw: String) -> String {
-        CellFormatterRegistry.format(id: key, raw: raw, unitID: nil)
-    }
-
-    /// The checkmark glyph boolean-true cells render as. Preserved for tests.
-    static let checkmark = "\u{2713}"
-
-    // MARK: - Type-level helpers for non-table call sites
-
     static func formatMJDDate(_ raw: String) -> String {
         MJDFormatter().format(raw.trimmingCharacters(in: .whitespaces))
     }
@@ -548,5 +485,4 @@ enum CellFormatters {
     static func formatCalibrationLevel(_ raw: String) -> String {
         CalLevelFormatter().format(raw.trimmingCharacters(in: .whitespaces))
     }
-
 }

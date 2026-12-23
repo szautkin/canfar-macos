@@ -51,7 +51,8 @@ enum SpectralBuilder {
     /// open end. What the query searches and what a cutout starts from.
     static func coverageInterval(_ value: String) -> (min: Double?, max: Double?)? {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, let raw = parseRangeRaw(trimmed) else { return nil }
+        guard !trimmed.isEmpty, let parsed = parseRangeRaw(trimmed) else { return nil }
+        let raw = inWavelength(parsed)
 
         switch raw.operand {
         case .range:
@@ -83,77 +84,40 @@ enum SpectralBuilder {
         }
     }
 
+    /// A one-sided bound typed as a frequency or an energy, turned to bound
+    /// wavelength: above 5 keV is below the wavelength of 5 keV.
+    private static func inWavelength(_ raw: ParsedRangeRaw) -> ParsedRangeRaw {
+        guard raw.operand != .range, raw.operand != .equals,
+              let bound = raw.lowerRaw ?? raw.upperRaw,
+              runsAgainstWavelength(extractSpectralSuffix(bound).suffix) else { return raw }
+        let turned: Operand = switch raw.operand {
+        case .lessThan: .greaterThan
+        case .lessThanEquals: .greaterThanEquals
+        case .greaterThan: .lessThan
+        default: .lessThanEquals
+        }
+        return ParsedRangeRaw(lowerRaw: raw.upperRaw, upperRaw: raw.lowerRaw, operand: turned)
+    }
+
     // MARK: - Spectral Numeric (Metre Normalization)
 
     private static func buildSpectralNumericClause(_ value: String, column: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
-        guard let raw = parseRangeRaw(trimmed) else { return nil }
-
-        switch raw.operand {
-        case .range:
-            guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw else { return nil }
-            let lSuffix = extractSpectralSuffix(lowerRaw).suffix
-            let uSuffix = extractSpectralSuffix(upperRaw).suffix
-            let inherited = lSuffix ?? uSuffix
-            guard let valA = try? normalizeToMetres(lowerRaw, inheritedSuffix: inherited),
-                  let valB = try? normalizeToMetres(upperRaw, inheritedSuffix: inherited) else { return nil }
-            return "\(column) >= \(min(valA, valB)) AND \(column) <= \(max(valA, valB))"
-
-        case .lessThan:
-            guard let upperRaw = raw.upperRaw, let val = try? normalizeToMetres(upperRaw) else { return nil }
-            return "\(column) < \(val)"
-
-        case .lessThanEquals:
-            guard let upperRaw = raw.upperRaw, let val = try? normalizeToMetres(upperRaw) else { return nil }
-            return "\(column) <= \(val)"
-
-        case .greaterThan:
-            guard let lowerRaw = raw.lowerRaw, let val = try? normalizeToMetres(lowerRaw) else { return nil }
-            return "\(column) > \(val)"
-
-        case .greaterThanEquals:
-            guard let lowerRaw = raw.lowerRaw, let val = try? normalizeToMetres(lowerRaw) else { return nil }
-            return "\(column) >= \(val)"
-
-        case .equals:
-            guard let valueRaw = raw.valueRaw, let val = try? normalizeToMetres(valueRaw) else { return nil }
-            return "\(column) = \(val)"
+        guard let raw = parseRangeRaw(value) else { return nil }
+        // A width or a sample size given in frequency is not turned: it is no
+        // position on the spectrum.
+        return numericRangeClause(column == SpectralTAPColumns.restwav ? inWavelength(raw) : raw, column: column,
+                                  suffix: { extractSpectralSuffix($0).suffix }) { text, inherited in
+            try normalizeToMetres(text, inheritedSuffix: inherited)
         }
     }
 
     // MARK: - Dimensionless (Resolving Power)
 
     private static func buildDimensionlessClause(_ value: String, column: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
-        guard let raw = parseRangeRaw(trimmed) else { return nil }
-
-        switch raw.operand {
-        case .range:
-            guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw,
-                  let lower = Double(lowerRaw), let upper = Double(upperRaw) else { return nil }
-            return "\(column) >= \(lower) AND \(column) <= \(upper)"
-
-        case .lessThan:
-            guard let upperRaw = raw.upperRaw, let val = Double(upperRaw) else { return nil }
-            return "\(column) < \(val)"
-
-        case .lessThanEquals:
-            guard let upperRaw = raw.upperRaw, let val = Double(upperRaw) else { return nil }
-            return "\(column) <= \(val)"
-
-        case .greaterThan:
-            guard let lowerRaw = raw.lowerRaw, let val = Double(lowerRaw) else { return nil }
-            return "\(column) > \(val)"
-
-        case .greaterThanEquals:
-            guard let lowerRaw = raw.lowerRaw, let val = Double(lowerRaw) else { return nil }
-            return "\(column) >= \(val)"
-
-        case .equals:
-            guard let valueRaw = raw.valueRaw, let val = Double(valueRaw) else { return nil }
-            return "\(column) = \(val)"
+        guard let raw = parseRangeRaw(value) else { return nil }
+        return numericRangeClause(raw, column: column) { text, _ in
+            guard let number = Double(text) else { throw SearchError.parseError("Cannot parse value: \"\(text)\"") }
+            return number
         }
     }
 }

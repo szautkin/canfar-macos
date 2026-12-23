@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -174,6 +173,14 @@ extension AppState {
         })
     }
 
+    /// The data train's columns, left to right, as the form holds them.
+    static var dataTrainColumns: [(id: String, title: String, selection: ReferenceWritableKeyPath<SearchFormState, [String]>)] {
+        [("band", "Band", \.selectedBands), ("collection", "Collection", \.selectedCollections),
+         ("instrument", "Instrument", \.selectedInstruments), ("filter", "Filter", \.selectedFilters),
+         ("calLevel", "Cal. Level", \.selectedCalLevels), ("dataType", "Data Type", \.selectedDataTypes),
+         ("obsType", "Obs. Type", \.selectedObsTypes)]
+    }
+
     func makeSetSearchFormTool() -> SetSearchFormTool {
         let activity = agentsService.activityStore
         return SetSearchFormTool(apply: { [weak self] args in
@@ -218,6 +225,9 @@ extension AppState {
             if let v = args.observationDate, let problem = TemporalBuilder.dateProblem(v) {
                 return .init(error: "observationDate: \(problem.english)")
             }
+            if let v = args.dataRelease, let problem = TemporalBuilder.dateProblem(v) {
+                return .init(error: "dataRelease: \(problem.english)")
+            }
 
             let model = self.searchModel
             let targetTouched: Bool = await MainActor.run {
@@ -249,28 +259,15 @@ extension AppState {
                 // Data-train cascade: apply the provided columns, then untick,
                 // right of the leftmost one given, what no longer goes with
                 // them — the panel's rule (QA 76 S2: a band cleared JWST).
-                let train: [(Int, [String]?)] = [
-                    (0, args.bands), (1, args.collections), (2, args.instruments),
-                    (3, args.filters), (4, args.calLevels), (5, args.dataTypes),
-                    (6, args.obsTypes),
-                ]
-                func setTrain(_ index: Int, _ values: [String]) {
-                    switch index {
-                    case 0: state.selectedBands = values
-                    case 1: state.selectedCollections = values
-                    case 2: state.selectedInstruments = values
-                    case 3: state.selectedFilters = values
-                    case 4: state.selectedCalLevels = values
-                    case 5: state.selectedDataTypes = values
-                    default: state.selectedObsTypes = values
+                // In the order of `dataTrainColumns`.
+                let asked = [args.bands, args.collections, args.instruments, args.filters,
+                             args.calLevels, args.dataTypes, args.obsTypes]
+                let given = Set(asked.indices.filter { asked[$0] != nil })
+                if let lowest = given.min() {
+                    for (column, values) in zip(Self.dataTrainColumns, asked) {
+                        if let values { state[keyPath: column.selection] = values }
                     }
-                }
-                if let lowest = train.compactMap({ $0.1 != nil ? $0.0 : nil }).min() {
-                    for (index, values) in train {
-                        if let values { setTrain(index, values) }
-                    }
-                    model.dataTrainModel.keepWhatFits(after: lowest, formState: state,
-                                                      given: Set(train.compactMap { $0.1 != nil ? $0.0 : nil }))
+                    model.dataTrainModel.keepWhatFits(after: lowest, formState: state, given: given)
                 }
                 return args.target != nil || args.resolver != nil
             }
@@ -285,17 +282,16 @@ extension AppState {
                 }
                 // Stamp the auto-saved recent search with agent provenance
                 // (live op — no proposal — so a synthetic attribution).
-                await MainActor.run {
-                    model.nextSearchAttribution = .forLiveTool(
-                        label: "set_search_form", summary: "Ran a search from the form")
+                let attribution = await MainActor.run {
+                    AgentAttribution.forLiveTool(label: "set_search_form", summary: "Ran a search from the form")
                 }
                 if args.wait == false {
                     // Started, not awaited: cancel_search can stop it (plan 30 R2).
-                    Task { @MainActor in _ = await model.executeSearch() }
+                    Task { @MainActor in _ = await model.executeSearch(attribution: attribution) }
                     outcome.started = true
                 } else {
                     (outcome.executed, outcome.resultCount, outcome.searchError, outcome.cancelled) =
-                        Self.report(await model.executeSearch())
+                        Self.report(await model.executeSearch(attribution: attribution))
                 }
             } else if targetTouched {
                 // Kick the UI's normal debounced resolution so the form
@@ -340,31 +336,19 @@ extension AppState {
             return await MainActor.run {
                 let dataTrain = model.dataTrainModel
                 let state = model.formState
-                let meta: [(id: String, title: String)] = [
-                    ("band", "Band"), ("collection", "Collection"),
-                    ("instrument", "Instrument"), ("filter", "Filter"),
-                    ("calLevel", "Cal. Level"), ("dataType", "Data Type"),
-                    ("obsType", "Obs. Type"),
-                ]
-                let selections = [
-                    state.selectedBands, state.selectedCollections,
-                    state.selectedInstruments, state.selectedFilters,
-                    state.selectedCalLevels, state.selectedDataTypes,
-                    state.selectedObsTypes,
-                ]
                 let cap = 500
-                let columns = meta.enumerated().map { index, entry in
+                let columns = Self.dataTrainColumns.enumerated().map { index, entry in
                     let options = dataTrain.filteredOptions(for: index, formState: state)
                     return GetDataTrainOptionsTool.Output.Column(
                         index: index, id: entry.id, title: entry.title,
                         options: Array(options.prefix(cap)),
-                        selected: selections[index],
+                        selected: state[keyPath: entry.selection],
                         truncated: options.count > cap)
                 }
                 return GetDataTrainOptionsTool.Output(
                     columns: columns,
                     lastRefreshedISO: dataTrain.lastRefreshed.map {
-                        ISO8601DateFormatter().string(from: $0)
+                        $0.ISO8601Format()
                     },
                     isRefreshing: dataTrain.isRefreshing,
                     error: dataTrain.load.problem?.message)
@@ -392,7 +376,7 @@ extension AppState {
                 return RefreshDataTrainTool.Refreshed(
                     error: nil,
                     lastRefreshedISO: dataTrain.lastRefreshed.map {
-                        ISO8601DateFormatter().string(from: $0)
+                        $0.ISO8601Format()
                     })
             }
         })
@@ -432,21 +416,21 @@ extension AppState {
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { return .init(error: "value is empty") }
             let model = self.searchModel
-            await MainActor.run {
-                model.nextSearchAttribution = .forLiveTool(
-                    label: "quick_search",
-                    summary: "Quick-searched \(columnID) = '\(trimmed)'")
+            let attribution = await MainActor.run {
+                AgentAttribution.forLiveTool(label: "quick_search", summary: "Quick-searched \(columnID) = '\(trimmed)'")
             }
-            await model.quickSearch(columnID: columnID, rawValue: trimmed)
+            let outcome = await model.quickSearch(columnID: columnID, rawValue: trimmed, attribution: attribution)
             return await MainActor.run {
                 activity.append(.live(
                     kind: "quick_search",
                     summary: "Quick-searched \(columnID) = '\(trimmed)'",
                     origin: .external(clientID: "quick_search")))
+                // Only this search's own end: the table may still hold an older one's rows.
+                let report = outcome.map(Self.report)
                 return QuickSearchTool.Outcome(
                     error: nil,
-                    resultCount: model.resultsModel.totalRows,
-                    searchError: model.searchError)
+                    resultCount: report?.resultCount,
+                    searchError: report?.cancelled == true ? "The search was cancelled" : report?.searchError)
             }
         })
     }

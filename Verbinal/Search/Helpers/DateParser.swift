@@ -32,6 +32,16 @@ private let isoPatterns: [(pattern: NSRegularExpression, granularity: DateGranul
     return defs.map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 }()
 
+/// Gregorian, in UTC: the calendar every date here is read in.
+private let utcCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    return calendar
+}()
+
+/// A time of day written with `Z`, which says what is assumed anyway: UTC.
+private let zuluPattern = try! NSRegularExpression(pattern: #"[T ][0-9:.]+Z$"#)
+
 /// Strict numeric pattern for JD/MJD detection
 private let numericPattern = try! NSRegularExpression(
     pattern: #"^[+-]?(\d+\.?\d*|\d*\.?\d+)([eE][+-]?\d+)?$"#
@@ -41,7 +51,10 @@ private let numericPattern = try! NSRegularExpression(
 
 /// Parse a single date string and detect its format (JD, MJD, or ISO).
 func parseSingleDate(_ input: String) throws -> ParsedDate {
-    let trimmed = input.trimmingCharacters(in: .whitespaces)
+    var trimmed = input.trimmingCharacters(in: .whitespaces)
+    if zuluPattern.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil {
+        trimmed.removeLast()
+    }
     let nsRange = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
 
     // Try ISO patterns first (most specific first)
@@ -53,10 +66,10 @@ func parseSingleDate(_ input: String) throws -> ParsedDate {
     }
 
     // Try numeric: JD or MJD
-    if let numeric = Double(trimmed),
+    if let numeric = Double(trimmed), numeric.isFinite,
        numericPattern.firstMatch(in: trimmed, range: nsRange) != nil {
         if numeric > jdThreshold {
-            let mjd = numeric - 2400000.5
+            let mjd = numeric - jdThreshold
             return ParsedDate(date: mjdToDate(mjd), format: .jd, granularity: .millisecond)
         }
         return ParsedDate(date: mjdToDate(numeric), format: .mjd, granularity: .millisecond)
@@ -68,14 +81,11 @@ func parseSingleDate(_ input: String) throws -> ParsedDate {
 /// Parse a single date string and return its MJD value.
 func dateToMJDValue(_ input: String) throws -> Double {
     let parsed = try parseSingleDate(input)
-    switch parsed.format {
-    case .jd:
-        return Double(input.trimmingCharacters(in: .whitespaces))! - 2400000.5
-    case .mjd:
-        return Double(input.trimmingCharacters(in: .whitespaces))!
-    case .iso:
+    // A JD or MJD is the number typed, not its trip through a Date.
+    guard parsed.format != .iso, let typed = Double(input.trimmingCharacters(in: .whitespaces)) else {
         return dateToMJD(parsed.date)
     }
+    return parsed.format == .jd ? typed - jdThreshold : typed
 }
 
 /// Expand a single date to an MJD range covering the full granularity.
@@ -90,7 +100,7 @@ func expandSingleDateToRange(_ input: String) throws -> (lower: Double, upper: D
     }
 
     let lower = dateToMJD(parsed.date)
-    let upper = dateToMJD(addGranularity(parsed.date, granularity: parsed.granularity))
+    let upper = dateToMJD(try addGranularity(parsed.date, granularity: parsed.granularity))
     return (lower: lower, upper: upper)
 }
 
@@ -101,18 +111,14 @@ func expandDatePreset(_ preset: DatePresetValue) -> String? {
     let now = Date()
     let upperMJD = dateToMJD(now)
 
-    let calendar = Calendar(identifier: .gregorian)
-    let past: Date
+    let step: (Calendar.Component, Int)
     switch preset {
-    case .past24Hours:
-        past = calendar.date(byAdding: .hour, value: -24, to: now)!
-    case .pastWeek:
-        past = calendar.date(byAdding: .day, value: -7, to: now)!
-    case .pastMonth:
-        past = calendar.date(byAdding: .month, value: -1, to: now)!
-    case .none:
-        return nil
+    case .past24Hours: step = (.hour, -24)
+    case .pastWeek: step = (.day, -7)
+    case .pastMonth: step = (.month, -1)
+    case .none: return nil
     }
+    guard let past = utcCalendar.date(byAdding: step.0, value: step.1, to: now) else { return nil }
 
     let lowerMJD = dateToMJD(past)
     return "\(lowerMJD)..\(upperMJD)"
@@ -134,11 +140,8 @@ func mjdToDate(_ mjd: Double) -> Date {
 private func parseISO(_ input: String, granularity: DateGranularity) throws -> Date {
     var normalized = input.replacingOccurrences(of: " ", with: "T")
 
-    // Pad single-digit hours (e.g. "T9:" → "T09:")
-    if let range = normalized.range(of: "T\\d:", options: .regularExpression) {
-        let hourChar = normalized[normalized.index(range.lowerBound, offsetBy: 1)]
-        normalized = normalized.replacingCharacters(in: range, with: "T0\(hourChar):")
-    }
+    // Pad a single-digit hour ("T9:" → "T09:", and an hour alone).
+    normalized = normalized.replacingOccurrences(of: "T(\\d)(?=:|$)", with: "T0$1", options: .regularExpression)
 
     switch granularity {
     case .year:
@@ -157,16 +160,12 @@ private func parseISO(_ input: String, granularity: DateGranularity) throws -> D
         normalized = "\(normalized)Z"
     }
 
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    guard let date = formatter.date(from: normalized) else {
+    guard let date = SharedFormatters.iso8601Fractional.date(from: normalized) else {
         throw SearchError.parseError("Invalid ISO date: \"\(input)\"")
     }
     // The formatter rolls a day the calendar has not over: "2023-02-29" was
     // searched as 1–2 March (QA 79, 79-S-2). The date read is the one written.
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC")!
-    let read = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+    let read = utcCalendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
     let readParts = [read.year, read.month, read.day, read.hour, read.minute, read.second].compactMap { $0 }
     let written = input.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.prefix(6)
     guard Array(readParts.prefix(written.count)) == Array(written) else { throw NoSuchDate(written: input) }
@@ -179,24 +178,19 @@ struct NoSuchDate: Error, Equatable {
 }
 
 /// Add one unit of granularity to a Date (UTC).
-private func addGranularity(_ date: Date, granularity: DateGranularity) -> Date {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC")!
-
+private func addGranularity(_ date: Date, granularity: DateGranularity) throws -> Date {
+    let component: Calendar.Component
     switch granularity {
-    case .year:
-        return calendar.date(byAdding: .year, value: 1, to: date)!
-    case .month:
-        return calendar.date(byAdding: .month, value: 1, to: date)!
-    case .day:
-        return calendar.date(byAdding: .day, value: 1, to: date)!
-    case .hour:
-        return calendar.date(byAdding: .hour, value: 1, to: date)!
-    case .minute:
-        return calendar.date(byAdding: .minute, value: 1, to: date)!
-    case .second:
-        return calendar.date(byAdding: .second, value: 1, to: date)!
-    case .millisecond:
-        return date.addingTimeInterval(0.001)
+    case .year: component = .year
+    case .month: component = .month
+    case .day: component = .day
+    case .hour: component = .hour
+    case .minute: component = .minute
+    case .second: component = .second
+    case .millisecond: return date.addingTimeInterval(0.001)
     }
+    guard let next = utcCalendar.date(byAdding: component, value: 1, to: date) else {
+        throw SearchError.parseError("No date follows \(date)")
+    }
+    return next
 }

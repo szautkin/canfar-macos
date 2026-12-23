@@ -13,7 +13,7 @@ final class CellFormattersTests: XCTestCase {
 
     func testMJDToDateFormatting() {
         // MJD 59000.0 = 2020-05-31 UTC; default style includes time (matches CADC CCDA).
-        XCTAssertEqual(CellFormatters.format(key: "startdate", raw: "59000.0"), "2020-05-31 00:00:00")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "startdate", raw: "59000.0"), "2020-05-31 00:00:00")
     }
 
     func testMJDKnownDate() {
@@ -22,40 +22,40 @@ final class CellFormattersTests: XCTestCase {
     }
 
     func testMJDEmptyReturnsEmpty() {
-        XCTAssertEqual(CellFormatters.format(key: "startdate", raw: ""), "")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "startdate", raw: ""), "")
     }
 
     func testMJDNonNumericPassthrough() {
-        XCTAssertEqual(CellFormatters.format(key: "startdate", raw: "N/A"), "N/A")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "startdate", raw: "N/A"), "N/A")
     }
 
     func testEndDateAlsoFormats() {
-        XCTAssertEqual(CellFormatters.format(key: "enddate", raw: "59000.0"), "2020-05-31 00:00:00")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "enddate", raw: "59000.0"), "2020-05-31 00:00:00")
     }
 
     func testMJDWithFractionalIncludesTime() {
         // MJD 59000.5 = 2020-05-31 12:00:00 UTC
-        let out = CellFormatters.format(key: "startdate", raw: "59000.5")
+        let out = CellFormatterRegistry.format(id: "startdate", raw: "59000.5")
         XCTAssertEqual(out, "2020-05-31 12:00:00")
     }
 
     func testMJDInfRejected() {
         // Non-finite values pass through raw, not rendered as "inf-ish date"
-        XCTAssertEqual(CellFormatters.format(key: "startdate", raw: "Infinity"), "Infinity")
-        XCTAssertEqual(CellFormatters.format(key: "startdate", raw: "NaN"), "NaN")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "startdate", raw: "Infinity"), "Infinity")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "startdate", raw: "NaN"), "NaN")
     }
 
     // MARK: - ISO Timestamp
 
     func testProveLastExecutedUsesTimestampFormatter() {
         // Was incorrectly routed through MJD parser before the refactor.
-        let out = CellFormatters.format(key: "provelastexecuted", raw: "2024-03-15T10:30:45.123Z")
+        let out = CellFormatterRegistry.format(id: "provelastexecuted", raw: "2024-03-15T10:30:45.123Z")
         XCTAssertEqual(out, "2024-03-15 10:30:45")
     }
 
     func testDataReleaseISO() {
         XCTAssertEqual(
-            CellFormatters.format(key: "datarelease", raw: "2025-06-30T00:00:00Z"),
+            CellFormatterRegistry.format(id: "datarelease", raw: "2025-06-30T00:00:00Z"),
             "2025-06-30 00:00:00"
         )
     }
@@ -70,16 +70,16 @@ final class CellFormattersTests: XCTestCase {
 
     func testRADefaultIsHMS() {
         // 229.638423456° / 15 = 15h 18m 33.22s
-        XCTAssertEqual(CellFormatters.format(key: "ra(j20000)", raw: "229.638423456"), "15:18:33.22")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "ra(j20000)", raw: "229.638423456"), "15:18:33.22")
     }
 
     func testDecDefaultIsDMS() {
         // 12.3456789° → +12° 20′ 44.4″
-        XCTAssertEqual(CellFormatters.format(key: "dec(j20000)", raw: "12.3456789"), "+12:20:44.4")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "dec(j20000)", raw: "12.3456789"), "+12:20:44.4")
     }
 
     func testDecNegativeDMS() {
-        XCTAssertEqual(CellFormatters.format(key: "dec(j20000)", raw: "-12.3456789"), "-12:20:44.4")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "dec(j20000)", raw: "-12.3456789"), "-12:20:44.4")
     }
 
     // MARK: - Coordinate explicit-unit (degrees)
@@ -136,7 +136,7 @@ final class CellFormattersTests: XCTestCase {
     }
 
     func testCoordinateNaNPassesThrough() {
-        XCTAssertEqual(CellFormatters.format(key: "ra(j20000)", raw: "NaN"), "NaN")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "ra(j20000)", raw: "NaN"), "NaN")
     }
 
     // MARK: - Calibration Level
@@ -145,97 +145,97 @@ final class CellFormattersTests: XCTestCase {
     // expected values route through the same catalog lookup as the formatter.
 
     func testCalLevelRaw() {
-        XCTAssertEqual(CellFormatters.format(key: "callev", raw: "0"), String(localized: "Raw"))
+        XCTAssertEqual(CellFormatterRegistry.format(id: "callev", raw: "0"), String(localized: "Raw"))
     }
 
     func testCalLevelCal() {
-        XCTAssertEqual(CellFormatters.format(key: "callev", raw: "1"), String(localized: "Cal"))
+        XCTAssertEqual(CellFormatterRegistry.format(id: "callev", raw: "1"), String(localized: "Cal"))
     }
 
     func testCalLevelProduct() {
-        XCTAssertEqual(CellFormatters.format(key: "callev", raw: "2"), String(localized: "Product"))
+        XCTAssertEqual(CellFormatterRegistry.format(id: "callev", raw: "2"), String(localized: "Product"))
     }
 
     func testCalLevelComposite() {
-        XCTAssertEqual(CellFormatters.format(key: "callev", raw: "3"), String(localized: "Composite"))
+        XCTAssertEqual(CellFormatterRegistry.format(id: "callev", raw: "3"), String(localized: "Composite"))
     }
 
     func testCalLevelAnalysis() {
         // CAOM2 level 4 — added in refactor
-        XCTAssertEqual(CellFormatters.format(key: "callev", raw: "4"), String(localized: "Analysis"))
+        XCTAssertEqual(CellFormatterRegistry.format(id: "callev", raw: "4"), String(localized: "Analysis"))
     }
 
     func testCalLevelUnknownPassthrough() {
-        XCTAssertEqual(CellFormatters.format(key: "callev", raw: "7"), "7")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "callev", raw: "7"), "7")
     }
 
     // MARK: - Integration Time — default unit is "seconds" (CCDA parity)
 
     func testIntegrationTimeDefaultSecondsFormatting() {
         // CCDA default: 3-decimal seconds.
-        XCTAssertEqual(CellFormatters.format(key: "inttime", raw: "3600.0"), "3600.000 s")
-        XCTAssertEqual(CellFormatters.format(key: "inttime", raw: "1800.0"), "1800.000 s")
-        XCTAssertEqual(CellFormatters.format(key: "inttime", raw: "45.0"), "45.000 s")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "inttime", raw: "3600.0"), "3600.000 s")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "inttime", raw: "1800.0"), "1800.000 s")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "inttime", raw: "45.0"), "45.000 s")
     }
 
     func testIntegrationTimeDefaultPreservesSubSecondPrecision() {
         // 3-decimal precision means 0.05s renders faithfully, not rounded away.
-        XCTAssertEqual(CellFormatters.format(key: "inttime", raw: "0.05"), "0.050 s")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "inttime", raw: "0.05"), "0.050 s")
     }
 
     func testIntegrationTimeDefaultRendersZeroAndNegative() {
         // Unit-switchable formatter treats whatever the user sees as honest data
         // — CCDA parity shows "0.000 s", not an empty cell.
-        XCTAssertEqual(CellFormatters.format(key: "inttime", raw: "0"), "0.000 s")
-        XCTAssertEqual(CellFormatters.format(key: "inttime", raw: "-10"), "-10.000 s")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "inttime", raw: "0"), "0.000 s")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "inttime", raw: "-10"), "-10.000 s")
     }
 
     func testIntegrationTimeNonNumericPassthrough() {
-        XCTAssertEqual(CellFormatters.format(key: "inttime", raw: "unknown"), "unknown")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "inttime", raw: "unknown"), "unknown")
     }
 
     // MARK: - Boolean
 
     func testBooleanTrue() {
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "true"), CellFormatters.checkmark)
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "true"), "\u{2713}")
     }
 
     func testBooleanOne() {
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "1"), CellFormatters.checkmark)
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "1"), "\u{2713}")
     }
 
     func testBooleanFalseRendersAsEmDash() {
         // Previously empty — now explicit em-dash for accessibility.
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "false"), "\u{2014}")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "false"), "\u{2014}")
     }
 
     func testBooleanZeroRendersAsEmDash() {
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "0"), "\u{2014}")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "0"), "\u{2014}")
     }
 
     func testBooleanEmpty() {
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: ""), "")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: ""), "")
     }
 
     func testBooleanYesNoAccepted() {
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "yes"), CellFormatters.checkmark)
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "no"), "\u{2014}")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "yes"), "\u{2713}")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "no"), "\u{2014}")
     }
 
     func testBooleanTFAccepted() {
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "T"), CellFormatters.checkmark)
-        XCTAssertEqual(CellFormatters.format(key: "download", raw: "F"), "\u{2014}")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "T"), "\u{2713}")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "download", raw: "F"), "\u{2014}")
     }
 
     func testMovingTargetBoolean() {
-        XCTAssertEqual(CellFormatters.format(key: "movingtarget", raw: "true"), CellFormatters.checkmark)
+        XCTAssertEqual(CellFormatterRegistry.format(id: "movingtarget", raw: "true"), "\u{2713}")
     }
 
     // MARK: - Wavelength (metres base, user-switchable)
 
     func testWavelengthDefaultRendersInMetres() {
         // Default spectral unit is metres — matches CCDA.
-        let out = CellFormatters.format(key: "minwavelength", raw: "5.0e-7")
+        let out = CellFormatterRegistry.format(id: "minwavelength", raw: "5.0e-7")
         XCTAssertTrue(out.hasSuffix(" m"), "Expected metres unit, got: \(out)")
     }
 
@@ -267,7 +267,7 @@ final class CellFormattersTests: XCTestCase {
     }
 
     func testWavelengthNaNPassesThrough() {
-        XCTAssertEqual(CellFormatters.format(key: "minwavelength", raw: "NaN"), "NaN")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "minwavelength", raw: "NaN"), "NaN")
     }
 
     func testWavelengthZeroRejected() {
@@ -284,7 +284,7 @@ final class CellFormattersTests: XCTestCase {
     func testPixelScaleDefaultRendersArcsec() {
         // 0.2″ = 0.2/3600 degrees → 0.200″
         let raw = String(0.2 / 3600.0)
-        let out = CellFormatters.format(key: "pixelscale", raw: raw)
+        let out = CellFormatterRegistry.format(id: "pixelscale", raw: raw)
         XCTAssertTrue(out.hasPrefix("0.200"), "Expected 0.200 arcsec prefix, got: \(out)")
         XCTAssertTrue(out.hasSuffix("\u{2033}"), "Expected arcsecond suffix, got: \(out)")
     }
@@ -292,12 +292,12 @@ final class CellFormattersTests: XCTestCase {
     func testFieldOfViewDefaultIsSquareDegrees() {
         // CCDA default for FoV is sq.deg — not arcmin even for small values.
         let raw = String(10.0 / 60.0)  // 10 arcmin = 0.1667 sq.deg... wait, this is a LINEAR angle not AREA
-        let out = CellFormatters.format(key: "fieldofview", raw: raw)
+        let out = CellFormatterRegistry.format(id: "fieldofview", raw: raw)
         XCTAssertTrue(out.hasSuffix("sq deg"), "Default FoV unit is sq.deg, got: \(out)")
     }
 
     func testFieldOfViewLargeStillInSquareDegrees() {
-        let out = CellFormatters.format(key: "fieldofview", raw: "2.5")
+        let out = CellFormatterRegistry.format(id: "fieldofview", raw: "2.5")
         XCTAssertTrue(out.hasPrefix("2.500"))
         XCTAssertTrue(out.hasSuffix("sq deg"))
     }
@@ -305,10 +305,10 @@ final class CellFormattersTests: XCTestCase {
     // MARK: - Default passthrough
 
     func testUnknownKeyPassthrough() {
-        XCTAssertEqual(CellFormatters.format(key: "collection", raw: "JWST"), "JWST")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "collection", raw: "JWST"), "JWST")
     }
 
     func testWhitespaceOnlyReturnsEmpty() {
-        XCTAssertEqual(CellFormatters.format(key: "collection", raw: "   "), "")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "collection", raw: "   "), "")
     }
 }

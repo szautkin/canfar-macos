@@ -17,20 +17,24 @@ import Foundation
 struct TransientName: Equatable {
     /// The designation without a prefix: the year and its letters, `2023ixf`.
     let core: String
+    /// Written as a tidal disruption event, which the services may list as such.
+    private let isTDE: Bool
 
     /// Nil for a name that is not a transient designation.
     init?(_ text: String) {
-        let pattern = #"^(?:(?:AT|SN|TDE)\s*)?((?:19|20)\d{2}[a-zA-Z]{1,3})$"#
+        let pattern = #"^(?:(?:AT|SN|TDE)\s*)?((?:19|20)\d{2}[a-zA-Z]{1,4})$"#
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard let match = trimmed.range(of: pattern, options: [.regularExpression, .caseInsensitive]) else { return nil }
         let designation = String(trimmed[match])
         guard let start = designation.firstIndex(where: \.isNumber) else { return nil }
         core = String(designation[start...])
+        isTDE = designation.lowercased().hasPrefix("tde")
     }
 
     /// The spellings to try after `given` found nothing, most likely first.
     func alternates(to given: String) -> [String] {
         let tried = given.trimmingCharacters(in: .whitespaces).lowercased()
-        return ["SN \(core)", "SN\(core)", "AT \(core)", "AT\(core)"].filter { $0.lowercased() != tried }
+        let own = isTDE ? ["TDE \(core)", "TDE\(core)"] : []
+        return (own + ["SN \(core)", "SN\(core)", "AT \(core)", "AT\(core)"]).filter { $0.lowercased() != tried }
     }
 }

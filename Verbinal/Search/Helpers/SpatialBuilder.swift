@@ -27,10 +27,8 @@ enum SpatialBuilder {
     /// The Radius field's radius in degrees; nil when it is empty or not one.
     static func radiusDegrees(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed.range(of: #"^[0-9.eE+-]+\s*(arcmin|arcsec|deg|')?$"#, options: [.regularExpression, .caseInsensitive]) != nil
-        else { return nil }
-        let degrees = parseRadius(trimmed)
-        return degrees > 0 ? degrees : nil
+        guard let degrees = parseRadius(trimmed), degrees > 0 else { return nil }
+        return degrees
     }
 
     /// A position typed or pasted — "RA Dec", with a radius or not, or a
@@ -66,11 +64,10 @@ enum SpatialBuilder {
         let trimmed = target.trimmingCharacters(in: .whitespaces)
         let parts = trimmed.split(whereSeparator: \.isWhitespace)
         guard parts.count > 1, let last = parts.last,
-              last.range(of: #"^([0-9]*\.)?[0-9]+([eE][+-]?[0-9]+)?(deg|arcmin|arcsec|')$"#,
+              last.range(of: #"^([0-9]*\.)?[0-9]+([eE][+-]?[0-9]+)?(deg|arcmin|arcsec|''|'|")$"#,
                          options: [.regularExpression, .caseInsensitive]) != nil
         else { return (trimmed, nil) }
-        let degrees = parseRadius(String(last))
-        guard degrees > 0 else { return (trimmed, nil) }
+        guard let degrees = parseRadius(String(last)), degrees > 0 else { return (trimmed, nil) }
         return (parts.dropLast().joined(separator: " "), degrees)
     }
 
@@ -122,12 +119,10 @@ enum SpatialBuilder {
         guard let ra = Sexagesimal.rightAscension(parts[0]),
               let dec = Sexagesimal.declination(parts[1]) else { return nil }
 
-        // Optional third token: search radius with optional unit
+        // What follows is the search radius, its unit written on or apart
+        // ("5arcsec", "5 arcsec"); anything else leaves the default.
         var radius = defaultRadius
-        if parts.count >= 3 {
-            let parsed = parseRadius(parts[2])
-            if parsed > 0 { radius = parsed }
-        }
+        if let parsed = parseRadius(parts.dropFirst(2).joined(separator: " ")), parsed > 0 { radius = parsed }
 
         return (ra, dec, radius)
     }
@@ -141,68 +136,46 @@ enum SpatialBuilder {
         let decParts = parts[1].components(separatedBy: "..")
         guard raParts.count == 2, decParts.count == 2 else { return nil }
 
-        guard let raLo = Double(raParts[0]), let raHi = Double(raParts[1]),
-              let decLo = Double(decParts[0]), let decHi = Double(decParts[1]) else { return nil }
+        guard let raLo = finiteDouble(raParts[0]), let raHi = finiteDouble(raParts[1]),
+              let decLo = finiteDouble(decParts[0]), let decHi = finiteDouble(decParts[1]) else { return nil }
 
         return (raLo, raHi, decLo, decHi)
     }
 
-    /// Compiled once at module load. Fails at load rather than per call if the
-    /// pattern is ever edited incorrectly.
+    /// A number and its unit, nothing before or after. Compiled once at module load.
     private static let radiusPattern: NSRegularExpression = {
         // swiftlint:disable:next force_try
         try! NSRegularExpression(
-            pattern: #"([0-9.eE+-]+)\s*(arcmin|arcsec|deg)?$"#,
+            pattern: #"^([0-9.eE+-]+)\s*(arcmin|arcsec|deg|''|'|")?$"#,
             options: .caseInsensitive
         )
     }()
 
-    private static func parseRadius(_ input: String) -> Double {
-        var trimmed = input.trimmingCharacters(in: .whitespaces)
-        trimmed = trimmed.replacingOccurrences(of: "'", with: "arcmin")
-
+    /// A radius in degrees; nil when the text is not one.
+    private static func parseRadius(_ input: String) -> Double? {
+        let trimmed = input.trimmingCharacters(in: .whitespaces)
         let nsRange = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
         guard let match = radiusPattern.firstMatch(in: trimmed, range: nsRange),
               let valueRange = Range(match.range(at: 1), in: trimmed),
-              let value = Double(trimmed[valueRange]) else {
-            return ADQL.defaultSearchRadius
-        }
+              let value = Double(trimmed[valueRange]) else { return nil }
 
-        if match.range(at: 2).location != NSNotFound,
-           let unitRange = Range(match.range(at: 2), in: trimmed) {
-            let unit = String(trimmed[unitRange]).lowercased()
-            if unit == "arcmin" { return value / 60 }
-            if unit == "arcsec" { return value / 3600 }
+        switch Range(match.range(at: 2), in: trimmed).map({ trimmed[$0].lowercased() }) {
+        case "arcmin", "'": return value / 60
+        case "arcsec", "''", "\"": return value / 3600
+        default: return value  // "deg" or no unit
         }
-        // "deg" or no unit → already degrees
-        return value
     }
 
-    private static func buildPixelScaleClause(_ value: String) -> String? {
-        let column = SpatialTAPColumns.sampleSize
+    /// The pixel scale's clause; nil when the entry is not one. A unit written
+    /// on one side of a range is the other's too.
+    static func buildPixelScaleClause(_ value: String) -> String? {
         guard let raw = parseRangeRaw(value) else { return nil }
-
-        switch raw.operand {
-        case .range:
-            guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw,
-                  let lower = try? normalizePixelScaleToDegrees(lowerRaw),
-                  let upper = try? normalizePixelScaleToDegrees(upperRaw) else { return nil }
-            return "\(column) >= \(lower) AND \(column) <= \(upper)"
-        case .lessThan:
-            guard let upperRaw = raw.upperRaw, let upper = try? normalizePixelScaleToDegrees(upperRaw) else { return nil }
-            return "\(column) < \(upper)"
-        case .lessThanEquals:
-            guard let upperRaw = raw.upperRaw, let upper = try? normalizePixelScaleToDegrees(upperRaw) else { return nil }
-            return "\(column) <= \(upper)"
-        case .greaterThan:
-            guard let lowerRaw = raw.lowerRaw, let lower = try? normalizePixelScaleToDegrees(lowerRaw) else { return nil }
-            return "\(column) > \(lower)"
-        case .greaterThanEquals:
-            guard let lowerRaw = raw.lowerRaw, let lower = try? normalizePixelScaleToDegrees(lowerRaw) else { return nil }
-            return "\(column) >= \(lower)"
-        case .equals:
-            guard let valueRaw = raw.valueRaw, let val = try? normalizePixelScaleToDegrees(valueRaw) else { return nil }
-            return "\(column) = \(val)"
+        return numericRangeClause(raw, column: SpatialTAPColumns.sampleSize, suffix: pixelScaleSuffix) { text, inherited in
+            try normalizePixelScaleToDegrees(pixelScaleSuffix(text) == nil ? text + (inherited ?? "") : text)
         }
+    }
+
+    private static func pixelScaleSuffix(_ text: String) -> String? {
+        ADQL.pixelScaleFactors.keys.first { text.lowercased().hasSuffix($0) }
     }
 }

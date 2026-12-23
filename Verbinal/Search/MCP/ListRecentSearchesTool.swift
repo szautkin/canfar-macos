@@ -46,13 +46,11 @@ struct ListRecentSearchesTool: JSONReadTool {
     let snapshot: @Sendable () async -> [Row]
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
         let entries = await snapshot().map {
             Output.Entry(
                 id: $0.id.uuidString,
                 name: $0.name,
-                savedAtISO: iso.string(from: $0.savedAt),
+                savedAtISO: $0.savedAt.ISO8601Format(),
                 fromEditor: $0.adql != nil,
                 adql: $0.adql
             )

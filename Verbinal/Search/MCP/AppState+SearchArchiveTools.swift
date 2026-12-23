@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -24,7 +23,12 @@ extension AppState {
                 }
             },
             resolveTarget: { name in
-                let result = try await resolver.resolve(target: name, service: .all)
+                let result: ResolverResult
+                do {
+                    result = try await resolver.resolve(target: name, service: .all)
+                } catch {
+                    throw Self.resolveFailure(error, name: name)
+                }
                 // CADC's resolver returns RA/Dec as strings — usually
                 // decimal degrees but some shapes ship sexagesimal; the
                 // Sexagesimal readers take either. Trailing CR/LF is
@@ -46,6 +50,14 @@ extension AppState {
         VizierConeSearchTool(search: { cone in try await vizier.cone(cone) })
     }
 
+    /// A name the resolver does not know, told apart from a resolver that did
+    /// not answer. CADC's gives non-200 for unknown names and moving bodies
+    /// (Europa, Io, …), which `TAPClient.resolveTarget` throws as a network error.
+    nonisolated static func resolveFailure(_ error: Error, name: String) -> ToolFailureReason {
+        if case SearchError.networkError = error { return .targetNotResolved(name) }
+        return .backendError(SearchError.describing(error))
+    }
+
     func makeResolveTargetTool(resolver: TargetResolverService) -> ResolveTargetTool {
         ResolveTargetTool(resolve: { name, service in
             let svc = ResolverValue(named: service) ?? .all  // the schema's enum refuses any other name
@@ -53,18 +65,7 @@ extension AppState {
             do {
                 r = try await resolver.resolve(target: name, service: svc)
             } catch {
-                // CADC's resolver returns non-200 for unknown names
-                // and moving solar-system bodies (Europa, Io, …),
-                // which `TAPClient.resolveTarget` surfaces as
-                // `SearchError.networkError`. Re-tag that as
-                // `targetNotResolved` so agents can distinguish
-                // "name not in resolver" from "the network is down"
-                // — which is exactly what the verbinal-canfar QA
-                // pass flagged.
-                if case SearchError.networkError = error {
-                    throw ToolFailureReason.targetNotResolved(name)
-                }
-                throw error
+                throw Self.resolveFailure(error, name: name)
             }
             // Resolver-said-OK-but-no-coords. Coordinates may arrive
             // either as plain decimal degrees or sexagesimal strings;
@@ -99,26 +100,15 @@ extension AppState {
     }
 
     func makeGetDataLinksTool(tap: TAPClient, caom2: CAOM2Service) -> GetDataLinksTool {
-        GetDataLinksTool(fetch: { id in
-            // Applier-level 30-second wall-clock deadline scoped to
-            // the DataLink fetch ONLY. This is the inner of two
-            // independent watchdogs (the outer one is the tool-level
-            // `GetDataLinksTool.toolTimeoutSeconds == 30`, applied by
-            // `JSONReadTool.invoke` around the whole `handle`). The
-            // QA review of 2026-05-14 documented a 4-minute silent
-            // hang here — same failure class as the upload applier
-            // F-2026-05-13-A: the network call neither returns nor
-            // throws, so the caller can't distinguish "still working"
-            // from "stuck forever". This inner watchdog converts that
-            // to a typed timeout error the wiring can react to before
-            // the outer tool deadline fires — falling back to the
-            // CAOM-2 inventory below, or letting the agent use the
-            // per-artefact downloadURL pattern. Keep this 30s in sync
-            // with `GetDataLinksTool.toolTimeoutSeconds`.
-            let r = try await withApplierTimeout(seconds: 30, label: "get_data_links") {
+        let liveEndpoints = self.liveEndpoints
+        return GetDataLinksTool(fetch: { id in
+            // The DataLink leg has its own, shorter deadline, so that a hang
+            // there (QA 2026-05-14: four minutes of silence) still leaves time
+            // for the CAOM-2 inventory before the tool's deadline.
+            let r = try await GetDataLinksTool.dataLinks(within: GetDataLinksTool.dataLinkTimeoutSeconds) {
                 try await tap.fetchDataLinks(publisherID: id)
             }
-            let endpoints = self.endpoints
+            let endpoints = liveEndpoints.current
             let files = r.directFiles.map {
                 (url: $0.url, contentType: $0.contentType, filename: $0.filename,
                  isUncompressedFITS: $0.isUncompressedFITS, atCADC: endpoints.isCADC($0.url))
@@ -170,7 +160,7 @@ extension AppState {
     }
 
     func makeGetPreviewImageTool(network: NetworkClient, caom2: CAOM2Service) -> GetPreviewImageTool {
-        let endpoints = self.endpoints
+        let liveEndpoints = self.liveEndpoints
         return GetPreviewImageTool(
             resolvePreviews: { id in
                 // Resolve preview artifacts from the CAOM-2 inventory: each
@@ -180,6 +170,7 @@ extension AppState {
                 // rows (verified against IVOA DataLink 1.0). The per-artifact
                 // dataPubURL 302-redirects to signed storage; the fetch follows.
                 let obs = try await caom2.fetch(publisherID: id)
+                let endpoints = liveEndpoints.current
                 var out: [GetPreviewImageTool.PreviewArtifact] = []
                 for plane in obs.planes {
                     let band = plane.energy?.bandpassName
@@ -199,33 +190,42 @@ extension AppState {
                 return out
             },
             fetchImage: { url, maxBytes in
-                // Inner watchdog scoped to the fetch only (mirrors get_data_links);
-                // its deadline surfaces as a typed backendError naming the tool.
-                try await withApplierTimeout(seconds: 30, label: "get_preview_image") {
-                    do {
-                        let (data, response) = try await network.get(url.absoluteString, accept: "image/*")
-                        if data.count > maxBytes {
-                            throw GetPreviewImageTool.PreviewFetchError.tooLarge(data.count)
-                        }
-                        return (data, response.value(forHTTPHeaderField: "Content-Type"))
-                    } catch let e as GetPreviewImageTool.PreviewFetchError {
-                        throw e
-                    } catch let e as NetworkError {
-                        switch e {
-                        case .unauthorized:
-                            throw GetPreviewImageTool.PreviewFetchError.authRequired
-                        case .httpError(let code, _) where code == 401 || code == 403:
-                            throw GetPreviewImageTool.PreviewFetchError.authRequired
-                        case .httpError(let code, _):
-                            throw GetPreviewImageTool.PreviewFetchError.http(code)
-                        default:
-                            throw GetPreviewImageTool.PreviewFetchError.transport(e.localizedDescription)
-                        }
-                    }
-                }
+                try await Self.fetchPreview(url, maxBytes: maxBytes, network: network,
+                                            seconds: GetPreviewImageTool.fetchTimeoutSeconds)
             },
             resolveRow: resolveShownRow
         )
+    }
+
+    /// The preview's bytes, with a deadline of its own, shorter than the
+    /// tool's. Streamed to a file, so one over `maxBytes` is refused unread.
+    nonisolated static func fetchPreview(
+        _ url: URL, maxBytes: Int, network: NetworkClient, seconds: TimeInterval
+    ) async throws -> (data: Data, contentType: String?) {
+        do {
+            return try await withApplierTimeout(seconds: seconds, label: "get_preview_image") {
+                let (file, response) = try await network.downloadFile(url.absoluteString, timeout: seconds)
+                defer { try? FileManager.default.removeItem(at: file) }
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                if size > maxBytes { throw GetPreviewImageTool.PreviewFetchError.tooLarge(size) }
+                return (try Data(contentsOf: file), response.value(forHTTPHeaderField: "Content-Type"))
+            }
+        } catch is ProposalApplyError {
+            throw GetPreviewImageTool.PreviewFetchError.timedOut
+        } catch let e as URLError where e.code == .timedOut {
+            throw GetPreviewImageTool.PreviewFetchError.timedOut
+        } catch let e as NetworkError {
+            switch e {
+            case .unauthorized:
+                throw GetPreviewImageTool.PreviewFetchError.authRequired
+            case .httpError(let code, _) where code == 401 || code == 403:
+                throw GetPreviewImageTool.PreviewFetchError.authRequired
+            case .httpError(let code, _):
+                throw GetPreviewImageTool.PreviewFetchError.http(code)
+            default:
+                throw GetPreviewImageTool.PreviewFetchError.transport(e.localizedDescription)
+            }
+        }
     }
 
     func makeListRecentSearchesTool(store: RecentSearchStore) -> ListRecentSearchesTool {

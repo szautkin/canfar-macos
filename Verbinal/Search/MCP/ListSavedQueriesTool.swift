@@ -41,13 +41,11 @@ struct ListSavedQueriesTool: JSONReadTool {
     let snapshot: @Sendable () async -> [SavedQueryRow]
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
         let entries = await snapshot().map {
             Output.Entry(
                 id: $0.id.uuidString,
                 name: $0.name,
-                savedAtISO: iso.string(from: $0.savedAt),
+                savedAtISO: $0.savedAt.ISO8601Format(),
                 preview: String($0.adql.split(separator: "\n", maxSplits: 1).first ?? ""),
                 description: $0.description,
                 tags: $0.tags
@@ -107,13 +105,11 @@ struct GetSavedQueryTool: JSONReadTool {
         guard let row = await lookup(uuid) else {
             throw ToolFailureReason.unknownTarget("saved_query \(args.id)")
         }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
         return Output(
             id: row.id.uuidString,
             name: row.name,
             adql: row.adql,
-            savedAtISO: iso.string(from: row.savedAt),
+            savedAtISO: row.savedAt.ISO8601Format(),
             description: row.description,
             tags: row.tags
         )

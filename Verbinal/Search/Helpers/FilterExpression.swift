@@ -41,7 +41,7 @@ enum FilterExpression: Equatable {
 
     // swiftlint:disable:next force_try
     private static let numericRegex = try! NSRegularExpression(
-        pattern: #"^\s*(<=|>=|<|>|=)?\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*$"#
+        pattern: #"^\s*(<=|>=|<|>|=)?\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*$"#
     )
 
     /// Parse a raw filter string.

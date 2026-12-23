@@ -266,10 +266,10 @@ struct ObservationCoverageSection: View {
     @ViewBuilder
     private func timeRows(_ t: CAOM2Observation.Time) -> some View {
         if let lower = t.lowerMJD {
-            DetailRow(label: "Start", value: MJDFormatter(style: .dateAndTime).format(String(lower)), monospaced: true)
+            DetailRow(label: "Start", value: MJDFormatter().format(String(lower)), monospaced: true)
         }
         if let upper = t.upperMJD {
-            DetailRow(label: "End", value: MJDFormatter(style: .dateAndTime).format(String(upper)), monospaced: true)
+            DetailRow(label: "End", value: MJDFormatter().format(String(upper)), monospaced: true)
         }
         if let exp = t.exposureSeconds {
             DetailRow(label: "Exposure",

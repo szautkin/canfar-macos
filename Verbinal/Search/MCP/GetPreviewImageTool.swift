@@ -9,8 +9,8 @@ import VerbinalKit
 
 /// `get_preview_image` — fetch a CADC observation's preview image **server-side**
 /// (Verbinal's host has CADC network reach + the user's auth) and return it as an
-/// inline MCP image block the agent can display, plus a JSON metadata block that
-/// also carries the base64 bytes.
+/// inline MCP image block the agent can display, plus a small JSON metadata
+/// block without the bytes.
 ///
 /// Why server-side: the agent's sandbox blocks CADC hosts (`403 host_not_allowed`),
 /// so a client-side fetch can never display the image. This tool is the
@@ -65,6 +65,8 @@ struct GetPreviewImageTool: AITool {
     var resolveRow: ProductReference.Resolve = ProductReference.noResults
 
     var toolTimeoutSeconds: TimeInterval { 30 }
+    /// The byte fetch's own deadline: it says `upstreamTimeout` before the tool's.
+    static let fetchTimeoutSeconds: TimeInterval = 20
 
     struct Args: Decodable, Sendable {
         let publisher_id: String?
@@ -123,7 +125,16 @@ struct GetPreviewImageTool: AITool {
 
     private func run(publisherID: String, band: String?, maxBytes: Int) async throws -> ToolResult {
         // 1. Resolve preview artifacts; keep only image/* previews — never a science frame.
-        let artifacts = try await resolvePreviews(publisherID)
+        let artifacts: [PreviewArtifact]
+        do {
+            artifacts = try await resolvePreviews(publisherID)
+        } catch CAOM2ServiceError.authenticationRequired {
+            throw ToolFailureReason.authRequired
+        } catch CAOM2ServiceError.observationNotFound {
+            throw ToolFailureReason.unknownTarget(publisherID)
+        } catch CAOM2ServiceError.transport(let underlying as URLError) where underlying.code == .timedOut {
+            throw ToolFailureReason.upstreamTimeout("the metadata request timed out")
+        }
         let previews = artifacts.filter { Self.isImageContentType($0.contentType) || Self.hasImageExtension($0.filename) }
         guard !previews.isEmpty else {
             throw ToolFailureReason.previewNotFound("no preview images for \(publisherID)")
@@ -175,9 +186,8 @@ struct GetPreviewImageTool: AITool {
         }
 
         // 6. Safety net: the fetcher already honours maxBytes, but guard
-        //    against a server that over-sends so the base64 response can never
-        //    exceed the MCP client's ~1 MB body limit.
-        guard data.count <= Self.defaultMaxBytes else {
+        //    against a server that over-sends.
+        guard data.count <= maxBytes else {
             throw ToolFailureReason.previewTooLarge(data.count)
         }
 
@@ -242,7 +252,7 @@ struct GetPreviewImageTool: AITool {
         }
         // Unknown magic — accept any declared image/* type, but never a
         // text/markup body masquerading as an image.
-        if let declared = declared?.lowercased(),
+        if let declared = declared?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased(),
            declared.hasPrefix("image/"),
            !looksLikeTextErrorBody(data) {
             return declared
@@ -251,16 +261,12 @@ struct GetPreviewImageTool: AITool {
     }
 
     /// True when a payload is almost certainly a text/HTML/JSON error body
-    /// rather than image bytes: small, and printable ASCII or starting with
-    /// markup. Real image bytes are binary and fail this.
+    /// rather than image bytes: markup at any size, or small and readable as
+    /// text (or empty). Real image bytes are binary and fail this.
     static func looksLikeTextErrorBody(_ data: Data) -> Bool {
+        // '<' after any blank space → HTML / XML / VOTable error.
+        if data.prefix(64).first(where: { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }) == 0x3C { return true }
         guard data.count < 8192 else { return false }   // a large body is plausibly an image
-        if data.first == 0x3C { return true }            // '<' → HTML / XML / VOTable error
-        guard let text = String(data: data, encoding: .utf8) else { return false }  // invalid UTF-8 → binary
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return true }
-        if trimmed.hasPrefix("{") || trimmed.hasPrefix("[") { return true }   // JSON error
-        // Decodes cleanly as UTF-8 text of modest size → treat as an error string.
-        return true
+        return String(data: data, encoding: .utf8) != nil
     }
 }

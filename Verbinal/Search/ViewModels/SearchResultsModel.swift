@@ -126,6 +126,18 @@ final class SearchResultsModel {
     /// triggering the standalone rebuild path.
     private var suppressPageDidSet = false
 
+    /// Set while `changeTogether` runs: what the refresh it owes must reset.
+    @ObservationIgnored private var owedRefresh: (holding: Bool, reset: Bool?) = (false, nil)
+
+    /// Several changes to sort, filters or page size, filtered and sorted once.
+    func changeTogether(_ changes: () -> Void) {
+        owedRefresh.holding = true
+        changes()
+        let reset = owedRefresh.reset
+        owedRefresh = (false, nil)
+        if let reset { refresh(resettingPage: reset) }
+    }
+
     /// Upper bound when `rowsPerPage == 0` (the "All" option). LazyVStack cannot
     /// safely render unbounded rows; this is a defensive cap until Phase 6
     /// migrates to native `Table` with row virtualization.
@@ -339,6 +351,10 @@ final class SearchResultsModel {
     /// in ``suppressPageDidSet`` so the standalone rebuild doesn't fire —
     /// the pipeline would then run twice.
     private func refresh(resettingPage: Bool) {
+        if owedRefresh.holding {
+            owedRefresh.reset = (owedRefresh.reset ?? false) || resettingPage
+            return
+        }
         suppressPageDidSet = true
         defer { suppressPageDidSet = false }
 
@@ -539,12 +555,16 @@ final class SearchResultsModel {
     /// the *raw* result, not client filters or column visibility.
     func exportURL(format: String) -> URL? {
         guard !adqlQuery.isEmpty else { return nil }
+        return Self.tapExportURL(format: format, adql: adqlQuery, maxRecords: TAPConfig.maxRecords)
+    }
+
+    nonisolated static func tapExportURL(format: String, adql: String, maxRecords: Int) -> URL? {
         var components = URLComponents(string: TAPConfig.syncURL)
         components?.setQueryItemsEncodingPlus([
             URLQueryItem(name: "LANG", value: "ADQL"),
             URLQueryItem(name: "FORMAT", value: format),
-            URLQueryItem(name: "QUERY", value: adqlQuery),
-            URLQueryItem(name: "MAXREC", value: String(TAPConfig.maxRecords)),
+            URLQueryItem(name: "QUERY", value: adql),
+            URLQueryItem(name: "MAXREC", value: String(maxRecords)),
         ])
         return components?.url
     }

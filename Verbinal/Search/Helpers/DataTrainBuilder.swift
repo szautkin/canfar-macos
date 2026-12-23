@@ -15,8 +15,9 @@ enum DataTrainBuilder {
     static func buildWhere(selections: [String: [String]]) -> [String] {
         var clauses: [String] = []
 
-        for (utype, values) in selections {
-            guard !values.isEmpty else { continue }
+        // In the columns' order, not the dictionary's: one form, one query.
+        for utype in ADQL.dataTrainColumns {
+            guard let values = selections[utype], !values.isEmpty else { continue }
 
             guard let column = ADQL.dataTrainObservationColumns[utype] else { continue }
 

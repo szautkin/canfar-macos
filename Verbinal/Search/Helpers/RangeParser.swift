@@ -8,9 +8,18 @@ import Foundation
 
 private let rangeSeparator = ".."
 
+/// Comparison prefixes, two characters before one.
+private let comparisons: [(prefix: String, operand: Operand)] = [
+    ("<=", .lessThanEquals),
+    (">=", .greaterThanEquals),
+    ("<", .lessThan),
+    (">", .greaterThan),
+]
+
 /// Parse a range/comparison from user input, keeping raw string sides so
 /// each builder converts them (numbers, dates like "2018-09-22 21:45", …).
-/// Returns nil if input is empty or whitespace-only.
+/// Returns nil if input is empty, or an operator or `..` lacks a side ("<",
+/// "20..", "1..2..3"): no side is ever empty.
 ///
 /// Examples:
 ///   "25"       → valueRaw "25", `.equals`
@@ -22,32 +31,47 @@ func parseRangeRaw(_ input: String) -> ParsedRangeRaw? {
     guard !trimmed.isEmpty else { return nil }
 
     // Range: "20..30" or "2018-09-22..2018-09-23"
-    if let sepRange = trimmed.range(of: rangeSeparator) {
-        return ParsedRangeRaw(
-            lowerRaw: String(trimmed[trimmed.startIndex..<sepRange.lowerBound]).trimmingCharacters(in: .whitespaces),
-            upperRaw: String(trimmed[sepRange.upperBound...]).trimmingCharacters(in: .whitespaces),
-            operand: .range
-        )
+    if trimmed.contains(rangeSeparator) {
+        let sides = trimmed.components(separatedBy: rangeSeparator).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard sides.count == 2, !sides[0].isEmpty, !sides[1].isEmpty else { return nil }
+        return ParsedRangeRaw(lowerRaw: sides[0], upperRaw: sides[1], operand: .range)
     }
 
-    // Comparison operators (check two-char before one-char)
-    let opMap: [(prefix: String, operand: Operand, side: String)] = [
-        ("<=", .lessThanEquals, "upper"),
-        (">=", .greaterThanEquals, "lower"),
-        ("<", .lessThan, "upper"),
-        (">", .greaterThan, "lower"),
-    ]
-
-    for (prefix, operand, side) in opMap {
-        if trimmed.hasPrefix(prefix) {
-            let val = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-            if side == "lower" {
-                return ParsedRangeRaw(lowerRaw: val, operand: operand)
-            }
-            return ParsedRangeRaw(upperRaw: val, operand: operand)
+    for (prefix, operand) in comparisons where trimmed.hasPrefix(prefix) {
+        let value = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty else { return nil }
+        if operand == .greaterThan || operand == .greaterThanEquals {
+            return ParsedRangeRaw(lowerRaw: value, operand: operand)
         }
+        return ParsedRangeRaw(upperRaw: value, operand: operand)
     }
 
     // Plain value → EQUALS
     return ParsedRangeRaw(valueRaw: trimmed, operand: .equals)
+}
+
+/// The clause of a numeric constraint on `column`; nil when a side does not
+/// read as a finite number. A range is put in order, and a unit written on
+/// one of its sides is the other's too.
+func numericRangeClause(
+    _ raw: ParsedRangeRaw, column: String,
+    suffix: (String) -> String? = { _ in nil },
+    value: (_ text: String, _ inheritedSuffix: String?) throws -> Double
+) -> String? {
+    func read(_ text: String?, _ inherited: String? = nil) -> Double? {
+        guard let text, let number = try? value(text, inherited), number.isFinite else { return nil }
+        return number
+    }
+    switch raw.operand {
+    case .range:
+        guard let lower = raw.lowerRaw, let upper = raw.upperRaw else { return nil }
+        let inherited = suffix(lower) ?? suffix(upper)
+        guard let a = read(lower, inherited), let b = read(upper, inherited) else { return nil }
+        return "\(column) >= \(min(a, b)) AND \(column) <= \(max(a, b))"
+    case .lessThan: return read(raw.upperRaw).map { "\(column) < \($0)" }
+    case .lessThanEquals: return read(raw.upperRaw).map { "\(column) <= \($0)" }
+    case .greaterThan: return read(raw.lowerRaw).map { "\(column) > \($0)" }
+    case .greaterThanEquals: return read(raw.lowerRaw).map { "\(column) >= \($0)" }
+    case .equals: return read(raw.valueRaw).map { "\(column) = \($0)" }
+    }
 }

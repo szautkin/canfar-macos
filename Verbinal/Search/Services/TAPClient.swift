@@ -251,6 +251,11 @@ actor TAPClient {
 
         let (data, response) = try await session.recordedData(for: request)
 
+        // A gateway that did not answer is not a name that is unknown (CADC
+        // answers a miss with other codes).
+        if let code = (response as? HTTPURLResponse)?.statusCode, (502...504).contains(code) {
+            throw SearchError.queryError("The target resolver did not answer for \"\(name)\" (HTTP \(code)). Try again later.")
+        }
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw SearchError.networkError("Target resolution failed for \"\(name)\"")
         }

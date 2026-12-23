@@ -23,7 +23,7 @@ extension SearchResultsModel {
         return ObservationFacts(
             observationID: raw("obsid"), collection: raw("collection"), publisherID: columns.publisherID(in: row),
             target: raw("targetname"),
-            ra: Double(raw("ra(j20000)")), dec: Double(raw("dec(j20000)")),
+            ra: finiteDouble(raw("ra(j20000)")), dec: finiteDouble(raw("dec(j20000)")),
             instrument: raw("instrument"), filter: raw("filter"),
             date: CellFormatterRegistry.format(id: "startdate", raw: raw("startdate"), unitID: nil),
             calibrationLevel: raw("callev"), proposal: raw("proposalid"),
@@ -33,8 +33,9 @@ extension SearchResultsModel {
     /// A header line, then one line per row; tabs and line breaks inside a
     /// value become spaces so the grid stays a grid.
     func tabSeparated(_ rows: [SearchResult], columns shown: [SearchResultColumn]) -> String {
+        let breaks = CharacterSet(charactersIn: "\t\r\n")
         func clean(_ value: String) -> String {
-            value.components(separatedBy: CharacterSet(charactersIn: "\t\r\n")).joined(separator: " ")
+            value.components(separatedBy: breaks).joined(separator: " ")
         }
         let header = shown.map { clean($0.label) }.joined(separator: "\t")
         let lines = rows.map { row in shown.map { clean(displayValue(of: row, columnID: $0.id)) }.joined(separator: "\t") }

@@ -5,7 +5,6 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import VerbinalKit
 
 // MARK: - Physical Constants (CGS-compatible, from CADC adql-manager)
 
@@ -48,19 +47,23 @@ private let timeSuffixPattern = try! NSRegularExpression(
     options: .caseInsensitive
 )
 
+// MARK: - Suffixes
+
+/// The number and the trailing unit `pattern` finds, lowercased.
+private func splitSuffix(_ input: String, _ pattern: NSRegularExpression) -> (numeric: String, suffix: String?) {
+    let trimmed = input.trimmingCharacters(in: .whitespaces)
+    let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
+    guard let match = pattern.firstMatch(in: trimmed, range: range),
+          let matchRange = Range(match.range, in: trimmed) else { return (trimmed, nil) }
+    let numeric = String(trimmed[..<matchRange.lowerBound]).trimmingCharacters(in: .whitespaces)
+    return (numeric, String(trimmed[matchRange]).lowercased())
+}
+
 // MARK: - Spectral Normalization
 
 /// Extract the trailing spectral unit suffix from a value string.
 func extractSpectralSuffix(_ input: String) -> (numeric: String, suffix: String?) {
-    let trimmed = input.trimmingCharacters(in: .whitespaces)
-    let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
-    if let match = spectralSuffixPattern.firstMatch(in: trimmed, range: range) {
-        let matchRange = Range(match.range, in: trimmed)!
-        let suffix = String(trimmed[matchRange]).lowercased()
-        let numeric = String(trimmed[trimmed.startIndex..<matchRange.lowerBound]).trimmingCharacters(in: .whitespaces)
-        return (numeric, suffix)
-    }
-    return (trimmed, nil)
+    splitSuffix(input, spectralSuffixPattern)
 }
 
 /// Convert a spectral value string (with optional unit suffix) to metres.
@@ -72,9 +75,8 @@ func normalizeToMetres(_ input: String, inheritedSuffix: String? = nil) throws -
     let (numeric, suffix) = extractSpectralSuffix(input)
     let unit = suffix ?? inheritedSuffix
 
-    guard let value = Double(numeric) else {
-        throw SearchError.parseError("Cannot parse spectral value: \"\(input.trimmingCharacters(in: .whitespaces))\"")
-    }
+    let cannotParse = SearchError.parseError("Cannot parse spectral value: \"\(input.trimmingCharacters(in: .whitespaces))\"")
+    guard let value = Double(numeric), value.isFinite else { throw cannotParse }
 
     guard let unit else {
         // No unit — assume already in metres
@@ -85,6 +87,9 @@ func normalizeToMetres(_ input: String, inheritedSuffix: String? = nil) throws -
     if let factor = wavelengthFactors[unit] {
         return value * factor
     }
+
+    // c/ν and hc/E: nothing at or below zero is a frequency or an energy.
+    if runsAgainstWavelength(unit), value <= 0 { throw cannotParse }
 
     // Frequency → c / freq_in_Hz
     if let factor = frequencyFactors[unit] {
@@ -99,37 +104,44 @@ func normalizeToMetres(_ input: String, inheritedSuffix: String? = nil) throws -
     throw SearchError.parseError("Unknown spectral unit: \"\(unit)\"")
 }
 
+/// Whether a number in this unit falls as the wavelength rises.
+func runsAgainstWavelength(_ unit: String?) -> Bool {
+    guard let unit else { return false }
+    return frequencyFactors[unit] != nil || energyFactors[unit] != nil
+}
+
 // MARK: - Time Normalization
 
 /// Extract the trailing time unit suffix from a value string.
 func extractTimeSuffix(_ input: String) -> (numeric: String, suffix: String?) {
-    let trimmed = input.trimmingCharacters(in: .whitespaces)
-    let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
-    if let match = timeSuffixPattern.firstMatch(in: trimmed, range: range) {
-        let matchRange = Range(match.range, in: trimmed)!
-        let suffix = String(trimmed[matchRange]).lowercased()
-        let numeric = String(trimmed[trimmed.startIndex..<matchRange.lowerBound]).trimmingCharacters(in: .whitespaces)
-        return (numeric, suffix)
+    splitSuffix(input, timeSuffixPattern)
+}
+
+/// The unit a time column is kept in.
+enum TimeUnit: String {
+    case seconds = "s"
+    case days = "d"
+
+    fileprivate var factors: [String: Double] {
+        self == .seconds ? secondsFactors : daysFactors
     }
-    return (trimmed, nil)
 }
 
 /// Normalize a time value to the canonical unit (seconds or days).
 /// - Parameters:
 ///   - input: User input like "30", "1m", "2.5h"
-///   - defaultUnit: The canonical unit: "s" (seconds) or "d" (days)
+///   - defaultUnit: The canonical unit
 ///   - inheritedSuffix: Optional suffix inherited from the other side of a range
 /// - Returns: The value expressed in the canonical unit
-func normalizeTimeValue(_ input: String, defaultUnit: String, inheritedSuffix: String? = nil) throws -> Double {
+func normalizeTimeValue(_ input: String, defaultUnit: TimeUnit, inheritedSuffix: String? = nil) throws -> Double {
     let (numeric, suffix) = extractTimeSuffix(input)
-    let unit = suffix ?? inheritedSuffix ?? defaultUnit
+    let unit = suffix ?? inheritedSuffix ?? defaultUnit.rawValue
 
     guard let value = Double(numeric) else {
         throw SearchError.parseError("Cannot parse time value: \"\(input.trimmingCharacters(in: .whitespaces))\"")
     }
 
-    let factors = defaultUnit == "s" ? secondsFactors : daysFactors
-    guard let factor = factors[unit] else {
+    guard let factor = defaultUnit.factors[unit] else {
         throw SearchError.parseError("Unknown time unit: \"\(unit)\"")
     }
 
@@ -159,39 +171,4 @@ func normalizePixelScaleToDegrees(_ input: String) throws -> Double {
         throw SearchError.parseError("Cannot parse pixel scale: \"\(trimmed)\"")
     }
     return value / 3600.0
-}
-
-// MARK: - Errors
-
-enum SearchError: LocalizedError {
-    case parseError(String)
-    case networkError(String)
-    case queryError(String)
-
-    /// A search's failure in words: an archive that did not answer, or
-    /// could not be reached, says so — "The request timed out." did not
-    /// say who (plan 21 D5). How it ended is `RequestOutcome`'s to say
-    /// (plan 23); this words it for the search.
-    static func describing(_ error: Error) -> String {
-        guard let urlError = error as? URLError else { return error.localizedDescription }
-        switch RequestOutcome(error: urlError) {
-        case .timedOut:
-            let wait = Duration.seconds(RequestTimeout.standard).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
-            return String(localized: "CADC's archive is not answering — no reply in \(wait). Try again later.")
-        case .unreachable:
-            return String(localized: "CADC's archive cannot be reached. Try again later.")
-        case .offline:
-            return String(localized: "This Mac is not connected to the internet.")
-        default:
-            return urlError.localizedDescription
-        }
-    }
-
-    var errorDescription: String? {
-        switch self {
-        case .parseError(let msg): return msg
-        case .networkError(let msg): return msg
-        case .queryError(let msg): return msg
-        }
-    }
 }

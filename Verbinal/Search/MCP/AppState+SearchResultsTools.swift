@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -21,18 +20,23 @@ extension AppState {
         }
     }
 
-    nonisolated static let emptySearchResults = GetSearchResultsTool.Output(
-        hasResults: false, adqlQuery: "", totalRows: 0, filteredCount: 0,
-        maxRecordReached: false, currentPage: 0, totalPages: 1, rowsPerPage: 100,
-        sortColumnID: nil, sortAscending: true, activeFilters: [:], columns: [],
-        returnedPage: nil, rowIDs: [], rows: [], rowsTruncated: false)
+    /// No rows to show: the query that answered none of them is still said.
+    nonisolated static func emptySearchResults(adql: String = "") -> GetSearchResultsTool.Output {
+        GetSearchResultsTool.Output(
+            hasResults: false, adqlQuery: adql, totalRows: 0, filteredCount: 0,
+            maxRecordReached: false, currentPage: 0, totalPages: 1, rowsPerPage: 100,
+            sortColumnID: nil, sortAscending: true, activeFilters: [:], columns: [],
+            returnedPage: nil, rowIDs: [], rows: [], rowsTruncated: false)
+    }
 
     func makeGetSearchResultsTool() -> GetSearchResultsTool {
         GetSearchResultsTool(snapshot: { [weak self] args in
-            guard let self else { return Self.emptySearchResults }
+            guard let self else { return Self.emptySearchResults() }
             return await MainActor.run {
                 let resultsModel = self.searchModel.resultsModel
-                guard !resultsModel.results.isEmpty else { return Self.emptySearchResults }
+                guard !resultsModel.results.isEmpty else {
+                    return Self.emptySearchResults(adql: resultsModel.adqlQuery)
+                }
 
                 let includeAll = args.allColumns == true
                 let cols = resultsModel.columns.list.filter { includeAll || $0.visible }
@@ -58,9 +62,10 @@ extension AppState {
                         returnedPage = 0
                         slice = full[...]
                     } else {
-                        let page = args.page ?? resultsModel.currentPage
+                        let page = max(0, args.page ?? resultsModel.currentPage)
                         returnedPage = page
-                        let start = page * perPage
+                        // Compared before multiplying: a huge page must not overflow.
+                        let start = page <= full.count / perPage ? page * perPage : full.count
                         slice = start < full.count
                             ? full[start..<min(start + perPage, full.count)]
                             : full[0..<0]
@@ -155,35 +160,42 @@ extension AppState {
                 }
                 if let perPage = args.rowsPerPage,
                    !SearchResultsModel.rowsPerPageOptions.contains(perPage) {
-                    return .rejected("rowsPerPage must be one of 50, 100, 500, or 0 (all)")
+                    let sizes = SearchResultsModel.rowsPerPageOptions.filter { $0 > 0 }.map(String.init)
+                    return .rejected("rowsPerPage must be one of \(sizes.joined(separator: ", ")), or 0 (all)")
+                }
+                if let page = args.page, page < 0 {
+                    return .rejected("page is 0-based: it cannot be negative")
                 }
 
-                if args.clearSort == true { resultsModel.sortColumnID = nil }
-                if let id = args.sortColumnID {
-                    resultsModel.sortAscending = args.sortAscending ?? true
-                    resultsModel.sortColumnID = id
-                } else if let ascending = args.sortAscending {
-                    resultsModel.sortAscending = ascending
-                }
-                if args.clearFilters == true { resultsModel.columnFilters = [:] }
-                if let filters = args.filters {
-                    for (id, text) in filters { resultsModel.setFilter(id, text: text) }
-                }
-                if args.resetColumnVisibility == true { resultsModel.resetColumnVisibility() }
-                if let visible = args.visibleColumns {
-                    let visibleSet = Set(visible)
-                    for col in resultsModel.columns.list {
-                        resultsModel.columns.setVisibility(
-                            id: col.id, visible: visibleSet.contains(col.id))
+                // One filter and sort for the whole call, not one for each change.
+                resultsModel.changeTogether {
+                    if args.clearSort == true { resultsModel.sortColumnID = nil }
+                    if let id = args.sortColumnID {
+                        resultsModel.sortAscending = args.sortAscending ?? true
+                        resultsModel.sortColumnID = id
+                    } else if let ascending = args.sortAscending {
+                        resultsModel.sortAscending = ascending
                     }
-                    resultsModel.columns.persistVisibility()
-                }
-                if let units = args.columnUnits {
-                    for (id, unit) in units {
-                        resultsModel.setUnit(columnID: id, unitID: unit)
+                    if args.clearFilters == true { resultsModel.columnFilters = [:] }
+                    if let filters = args.filters {
+                        for (id, text) in filters { resultsModel.setFilter(id, text: text) }
                     }
+                    if args.resetColumnVisibility == true { resultsModel.resetColumnVisibility() }
+                    if let visible = args.visibleColumns {
+                        let visibleSet = Set(visible)
+                        for col in resultsModel.columns.list {
+                            resultsModel.columns.setVisibility(
+                                id: col.id, visible: visibleSet.contains(col.id))
+                        }
+                        resultsModel.columns.persistVisibility()
+                    }
+                    if let units = args.columnUnits {
+                        for (id, unit) in units {
+                            resultsModel.setUnit(columnID: id, unitID: unit)
+                        }
+                    }
+                    if let perPage = args.rowsPerPage { resultsModel.rowsPerPage = perPage }
                 }
-                if let perPage = args.rowsPerPage { resultsModel.rowsPerPage = perPage }
                 var note: String?
                 if let page = args.page {
                     let last = max(0, resultsModel.totalPages - 1)
@@ -192,9 +204,9 @@ extension AppState {
                 }
 
                 activity.append(.live(
-                    kind: "set_results_view",
+                    kind: "set_search_results_view",
                     summary: "Adjusted the results table",
-                    origin: .external(clientID: "set_results_view")))
+                    origin: .external(clientID: "set_search_results_view")))
                 return .applied(.init(
                     filteredCount: resultsModel.filteredCount,
                     currentPage: resultsModel.currentPage,

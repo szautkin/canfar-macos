@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -37,13 +36,7 @@ extension AppState {
                           let recent = recentStore.searches.first(where: { $0.id == uuid }) else {
                         return "Recent search not found: \(recentID)"
                     }
-                    self.pendingSearchLoad = AppState.PendingSearchLoad(
-                    kind: recent.adql.map { .adql($0) } ?? .snapshot(recent.formSnapshot))
-                    self.navigateTo(.search)
-                    activity.append(.live(
-                        kind: "load_saved_search",
-                        summary: "Loaded recent search '\(recent.name)' into the \(recent.isFromEditor ? "ADQL editor" : "form")",
-                        origin: .external(clientID: "load_saved_search")))
+                    self.loadRecent(recent, via: "load_saved_search")
                     return nil
                 }
                 return "Pass savedQueryID or recentSearchID"
@@ -52,16 +45,15 @@ extension AppState {
     }
 
     func makeLoadRecentSearchTool(recentStore: RecentSearchStore) -> LoadRecentSearchTool {
-        let activity = agentsService.activityStore
         return LoadRecentSearchTool(apply: { [weak self] args in
             guard let self else { return "App state unavailable" }
             return await MainActor.run {
-                let recent: RecentSearch?
+                let recent: RecentSearch
                 if let id = args.recentSearchID {
-                    recent = UUID(uuidString: id).flatMap { uuid in
+                    guard let found = UUID(uuidString: id).flatMap({ uuid in
                         recentStore.searches.first(where: { $0.id == uuid })
-                    }
-                    if recent == nil { return "Recent search not found: \(id)" }
+                    }) else { return "Recent search not found: \(id)" }
+                    recent = found
                 } else if let index = args.index {
                     guard recentStore.searches.indices.contains(index) else {
                         return "Recent search index \(index) out of range (count=\(recentStore.searches.count))"
@@ -70,17 +62,21 @@ extension AppState {
                 } else {
                     return "Pass index or recentSearchID"
                 }
-                guard let recent else { return "Recent search not found" }
-                self.pendingSearchLoad = AppState.PendingSearchLoad(
-                    kind: recent.adql.map { .adql($0) } ?? .snapshot(recent.formSnapshot))
-                self.navigateTo(.search)
-                activity.append(.live(
-                    kind: "load_recent_search",
-                    summary: "Loaded recent search '\(recent.name)' into the \(recent.isFromEditor ? "ADQL editor" : "form")",
-                    origin: .external(clientID: "load_recent_search")))
+                self.loadRecent(recent, via: "load_recent_search")
                 return nil
             }
         })
+    }
+
+    /// Puts a recent search back into the editor or the form it came from.
+    private func loadRecent(_ recent: RecentSearch, via tool: String) {
+        pendingSearchLoad = AppState.PendingSearchLoad(
+            kind: recent.adql.map { .adql($0) } ?? .snapshot(recent.formSnapshot))
+        navigateTo(.search)
+        agentsService.activityStore.append(.live(
+            kind: tool,
+            summary: "Loaded recent search '\(recent.name)' into the \(recent.isFromEditor ? "ADQL editor" : "form")",
+            origin: .external(clientID: tool)))
     }
 
     func makeRunSavedQueryTool(savedStore: SavedQueryStore) -> RunSavedQueryTool {
@@ -88,19 +84,20 @@ extension AppState {
         return RunSavedQueryTool(apply: { [weak self] args in
             guard let self else { return "App state unavailable" }
             return await MainActor.run {
-                let query: SavedQuery?
+                let query: SavedQuery
                 if let id = args.savedQueryID {
-                    query = UUID(uuidString: id).flatMap { uuid in
+                    guard let found = UUID(uuidString: id).flatMap({ uuid in
                         savedStore.queries.first(where: { $0.id == uuid })
-                    }
-                    if query == nil { return "Saved query not found: \(id)" }
+                    }) else { return "Saved query not found: \(id)" }
+                    query = found
                 } else if let name = args.name {
-                    query = savedStore.queries.first(where: { $0.name == name })
-                    if query == nil { return "Saved query not found: \(name)" }
+                    guard let found = savedStore.queries.first(where: { $0.name == name }) else {
+                        return "Saved query not found: \(name)"
+                    }
+                    query = found
                 } else {
                     return "Pass name or savedQueryID"
                 }
-                guard let query else { return "Saved query not found" }
                 self.navigateTo(.search)
                 self.searchModel.selectedTab = .adql
                 self.searchModel.resultsModel.adqlQuery = query.adql
@@ -109,7 +106,9 @@ extension AppState {
                     summary: "Ran saved query '\(query.name)'",
                     origin: .external(clientID: "run_saved_query")))
                 Task { await self.searchModel.executeRawQuery(query.adql) }
-                return nil
+                // A query the checker refuses is not sent: that is not "applied".
+                let problems = ADQLValidator.problems(in: query.adql, schema: self.searchModel.tapSchema.cached)
+                return problems.isEmpty ? nil : "Not sent: \(problems.map(\.summary).joined(separator: "; "))"
             }
         })
     }
@@ -135,36 +134,37 @@ extension AppState {
         return SetADQLEditorTool(apply: { [weak self] args in
             guard let self else { return .init(error: "App state unavailable") }
             let model = self.searchModel
-            let adql: String = await MainActor.run {
-                if let text = args.adql {
-                    model.resultsModel.adqlQuery = text
-                } else if args.generateFromForm == true {
-                    model.resultsModel.adqlQuery = ADQLBuilder.buildQuery(
-                        formState: model.formState,
-                        resolverCoords: Self.resolverCoords(of: model))
-                }
+            let prepared: String? = await MainActor.run {
+                let text = args.adql ?? (args.generateFromForm == true
+                    ? ADQLBuilder.buildQuery(formState: model.formState, resolverCoords: Self.resolverCoords(of: model))
+                    : model.resultsModel.adqlQuery)
+                // Refused before anything changes, so the editor stays as it was.
+                if args.execute == true, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+                model.resultsModel.adqlQuery = text
                 model.selectedTab = .adql
-                return model.resultsModel.adqlQuery
+                if self.currentMode != .search { self.navigateTo(.search) }
+                return text
+            }
+            guard let adql = prepared else {
+                return .init(error: "The ADQL editor is empty — pass `adql` or `generateFromForm`")
             }
             let checked = await MainActor.run { model.identified(adql) }
             var outcome = SetADQLEditorTool.Outcome(adql: adql, identifier: IdentifierReport(checked))
             if args.execute == true {
-                // The editor shows the query as it runs.
-                outcome.adql = checked.adql
-                guard !adql.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return .init(error: "The ADQL editor is empty — pass `adql` or `generateFromForm`")
-                }
-                await MainActor.run {
-                    model.nextSearchAttribution = .forLiveTool(
-                        label: "set_adql_editor", summary: "Ran a query from the ADQL editor")
+                let attribution = await MainActor.run {
+                    AgentAttribution.forLiveTool(label: "set_adql_editor", summary: "Ran a query from the ADQL editor")
                 }
                 if args.wait == false {
-                    Task { @MainActor in _ = await model.executeRawQuery(adql, fromEditor: true) }
+                    Task { @MainActor in
+                        _ = await model.executeRawQuery(adql, fromEditor: true, attribution: attribution)
+                    }
                     outcome.started = true
                 } else {
                     (outcome.executed, outcome.resultCount, outcome.searchError, outcome.cancelled) =
-                        Self.report(await model.executeRawQuery(adql, fromEditor: true))
+                        Self.report(await model.executeRawQuery(adql, fromEditor: true, attribution: attribution))
                 }
+                // The editor shows the query as it runs; one refused was not run.
+                if outcome.started || outcome.executed { outcome.adql = checked.adql }
             }
             await MainActor.run {
                 activity.append(.live(

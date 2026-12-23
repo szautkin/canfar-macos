@@ -83,13 +83,6 @@ final class SearchFormModel {
     // Debounce task for target resolution
     private var resolveTask: Task<Void, Never>?
 
-    /// One-shot attribution consumed by the next auto-saved recent
-    /// search. The agent-search wiring sets this before calling
-    /// `executeSearch()` so the resulting Recent Searches row carries the
-    /// agent badge; user-run searches leave it nil. Cleared on every
-    /// auto-save attempt so it can never leak onto a later user search.
-    var nextSearchAttribution: AgentAttribution?
-
     // Stores are constructed inside the @MainActor init body so the
     // strict-concurrency check doesn't reject parameter defaults
     // evaluated in the caller's isolation context (the SwiftUI
@@ -205,8 +198,8 @@ final class SearchFormModel {
     }
 
     @discardableResult
-    func executeSearch() async -> SearchOutcome {
-        told(await searchForm(), from: .form)
+    func executeSearch(attribution: AgentAttribution? = nil) async -> SearchOutcome {
+        told(await searchForm(attribution), from: .form)
     }
 
     /// A search's end, told; the outcome as it was.
@@ -223,12 +216,20 @@ final class SearchFormModel {
         return outcome
     }
 
-    private func searchForm() async -> SearchOutcome {
-        let attribution = takeAttribution()
-        // A date not searched as typed is said, not dropped or rolled over (QA 79, 79-S-2).
-        if let problem = TemporalBuilder.dateProblem(formState.observationDate) {
-            self.query.fail(Problem(.refused, problem.said, retry: false))
-            return .refused(String(localized: "Not sent: \(problem.said)"))
+    /// Why what is typed cannot be searched as written; nil when it can.
+    private var entryProblem: String? {
+        if let date = TemporalBuilder.dateProblem(formState.observationDate)
+            ?? TemporalBuilder.dateProblem(formState.dataRelease) { return date.said }
+        guard let entry = ADQLBuilder.unreadEntry(in: formState) else { return nil }
+        return String(localized: "\(entry.field): “\(entry.text)” cannot be searched. Write a number, a range as 1..2 or a bound as > 1, with a unit where the field takes one")
+    }
+
+    private func searchForm(_ attribution: AgentAttribution?) async -> SearchOutcome {
+        // A date not searched as typed is said, not dropped or rolled over (QA 79, 79-S-2);
+        // nor is a number left out of the query.
+        if let said = entryProblem {
+            self.query.fail(Problem(.refused, said, retry: false))
+            return .refused(String(localized: "Not sent: \(said)"))
         }
 
         let query = ADQLBuilder.buildQuery(
@@ -332,12 +333,13 @@ final class SearchFormModel {
     /// overwrites just that field, and re-runs the search. Leaves unrelated
     /// form state alone so the user drills into the current search rather
     /// than starting from scratch.
-    func quickSearch(columnID: String, rawValue: String) async {
+    @discardableResult
+    func quickSearch(columnID: String, rawValue: String, attribution: AgentAttribution? = nil) async -> SearchOutcome? {
         let trimmed = rawValue.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        guard let apply = Self.quickSearchActions[columnID] else { return }
+        guard !trimmed.isEmpty else { return nil }
+        guard let apply = Self.quickSearchActions[columnID] else { return nil }
         apply(formState, trimmed)
-        await executeSearch()
+        return await executeSearch(attribution: attribution)
     }
 
     // MARK: - Execute Raw ADQL
@@ -346,12 +348,15 @@ final class SearchFormModel {
     /// an agent — keeps a completed query in Recent Searches; a saved query
     /// run from its list does not.
     @discardableResult
-    func executeRawQuery(_ adql: String, fromEditor: Bool = false) async -> SearchOutcome {
-        told(await searchADQL(adql, fromEditor: fromEditor), from: .adql)
+    func executeRawQuery(
+        _ adql: String, fromEditor: Bool = false, attribution: AgentAttribution? = nil
+    ) async -> SearchOutcome {
+        told(await searchADQL(adql, fromEditor: fromEditor, attribution: attribution), from: .adql)
     }
 
-    private func searchADQL(_ adql: String, fromEditor: Bool) async -> SearchOutcome {
-        let attribution = takeAttribution()
+    private func searchADQL(
+        _ adql: String, fromEditor: Bool, attribution: AgentAttribution?
+    ) async -> SearchOutcome {
         // What the checker is sure CADC would refuse is not sent — from the
         // editor, an assistant or a saved query alike (QA L13: LIMIT went out).
         let problems = ADQLValidator.problems(in: adql, schema: tapSchema.cached)
@@ -387,13 +392,6 @@ final class SearchFormModel {
         } else {
             loadFromSnapshot(recent.formSnapshot)
         }
-    }
-
-    /// Consumes the one-shot agent attribution and clears it unconditionally,
-    /// so a failed search cannot leak the stamp onto a later user search.
-    private func takeAttribution() -> AgentAttribution? {
-        defer { nextSearchAttribution = nil }
-        return nextSearchAttribution
     }
 
     // MARK: - Save Query
