@@ -1,0 +1,341 @@
+{
+ "batch": "P4-B04",
+ "findings": [
+  {
+   "id": "NR-P4-029",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "selectedObservation stored as a value copy goes stale across store mutations",
+   "status": "fixed",
+   "note": "The selection reads the store's current record.",
+   "tests": [
+    "ResearchModelDeleteTests.testTheSelectionIsTheRecordAsItIsNow"
+   ]
+  },
+  {
+   "id": "NR-P4-069",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Sync/ResearchSync.swift",
+   "title": "Cutout sync items duplicate parent notes and can resurrect deleted notes on apply",
+   "status": "fixed",
+   "note": "One record per publisher ID carries the note in sync items, and only that one applies it.",
+   "tests": [
+    "ResearchSyncNoteTests.testOnlyTheWholeObservationCarriesTheNote"
+   ]
+  },
+  {
+   "id": "NR-P4-070",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Sync/ResearchSync.swift",
+   "title": "apply(_:) overwrites synced note modifiedAt with Date() and unconditionally re-saves unchanged records",
+   "status": "fixed",
+   "note": "An applied note keeps the item's change time and an unchanged record is not saved; downloadedAt is left as when it was downloaded.",
+   "tests": [
+    "ResearchSyncNoteTests.testAnAppliedNoteKeepsWhenItWasChanged"
+   ]
+  },
+  {
+   "id": "NR-P4-071",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/ViewModels/NoteEditingModel.swift",
+   "title": "Unconditional commit(for:) without dirty tracking clobbers timestamps, agentAttribution, and external edits",
+   "status": "fixed",
+   "note": "The editor writes only what was edited.",
+   "tests": [
+    "NoteEditingModelTests.testAnUneditedNoteIsNotWrittenAgain",
+    "NoteEditingModelTests.testRefreshShowsAChangeMadeElsewhereAndKeepsAnEdit"
+   ]
+  },
+  {
+   "id": "NR-P4-072",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/ViewModels/ResearchModel+Spectra.swift",
+   "title": "openInSpecViewer silently no-ops on missing kept files and launches duplicate downloads when already downloading",
+   "status": "fixed",
+   "note": "A kept file that is gone is fetched again; one already on its way is refused by name (from B03)."
+  },
+  {
+   "id": "NR-P4-073",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "Cutout companion temp files leak on placement failure and move errors are silently swallowed",
+   "status": "fixed",
+   "note": "Companions are removed when placing fails and a failed move is said."
+  },
+  {
+   "id": "NR-P4-074",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "deleteObservation skips security-scoped bookmarks, leaving files outside ~/Downloads orphaned on disk",
+   "status": "fixed",
+   "note": "Deleting a record goes through each file's bookmark scope."
+  },
+  {
+   "id": "NR-P4-075",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "Single shared statusDismissTask leaks activeDownloads entries and can dismiss another download's error",
+   "status": "fixed",
+   "note": "Each download has its own clean-up."
+  },
+  {
+   "id": "NR-P4-076",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/DownloadedFilesView.swift",
+   "title": "Context menu Delete permanently removes files with no confirmation and breaks removal animation",
+   "status": "fixed",
+   "note": "The list's Delete asks first, and animates at the removal."
+  },
+  {
+   "id": "NR-P4-077",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/ObservationNotesView.swift",
+   "title": "ObservationNotesView triggers spurious autosave on load and clobbers concurrent MCP/sync note edits",
+   "status": "fixed",
+   "note": "The editor follows outside changes and does not overwrite them.",
+   "tests": [
+    "NoteEditingModelTests.testRefreshShowsAChangeMadeElsewhereAndKeepsAnEdit"
+   ]
+  },
+  {
+   "id": "NR-P4-078",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/ResearchRootView.swift",
+   "title": "ResearchRootView hides terminal download states, drops lastSuccess notices, and overflows narrow widths",
+   "status": "partial",
+   "note": "Finished and failed downloads and the success message show; the list width clamp was not changed (the minimum is decided)."
+  },
+  {
+   "id": "NR-P4-079",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLBuilder.swift",
+   "title": "Unordered Dictionary iteration makes ADQLBuilder.buildQuery output non-deterministic across launches",
+   "status": "already-ok",
+   "note": "ObservationBuilder iterates ADQL.observationTextFields and DataTrainBuilder ADQL.dataTrainColumns, so the clause order is fixed whatever the dictionaries do."
+  },
+  {
+   "id": "NR-P4-080",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLIdentifier.swift",
+   "title": "ADQLIdentifier.ensure misses SELECT TOP n DISTINCT and misclassifies scalar subquery aggregates as summarized",
+   "status": "fixed",
+   "note": "DISTINCT is found after TOP, and a subquery's aggregate no longer summarizes the query.",
+   "tests": [
+    "ADQLIdentifierTests.testDistinctAfterTopIsStillASummary",
+    "ADQLIdentifierTests.testOnlyThisQuerysAggregatesSummarizeIt"
+   ]
+  },
+  {
+   "id": "NR-P4-081",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLIdentifier.swift",
+   "title": "ADQLIdentifier.joining corrupts queries with trailing semicolons/LIMIT and planeJoin emits broken SQL for quoted aliases",
+   "status": "fixed",
+   "note": "The JOIN goes before ';', LIMIT and set operators, depth is clamped, and quoted aliases and bare tables are named.",
+   "tests": [
+    "ADQLIdentifierTests.testTheJoinGoesBeforeWhatEndsTheQuery",
+    "ADQLIdentifierTests.testTheJoinNamesAQuotedAliasAndABareTable"
+   ]
+  },
+  {
+   "id": "NR-P4-082",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Helpers/ADQLIdentifier.swift",
+   "title": "outputName misidentifies trailing expression operands as aliases and rejects spaced/quoted table qualifiers",
+   "status": "fixed",
+   "note": "An operand is not read as an alias, and spaced or quoted qualifiers are.",
+   "tests": [
+    "ADQLIdentifierTests.testAnOperandIsNotTheColumnsName"
+   ]
+  },
+  {
+   "id": "NR-P4-179",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "ResearchModel.init overwrites global singleton hooks and spawns untracked tasks",
+   "status": "fixed",
+   "note": "Only the app's model takes the file services' hooks (connectAppHooks), and one archive lookup runs per record."
+  },
+  {
+   "id": "NR-P4-180",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Research/Views/ResearchDataMenu.swift",
+   "title": "ResearchDataMenu.move() runs synchronous backup, SQLite migration, and verification on @MainActor",
+   "status": "partial",
+   "note": "Left on the main actor: moving off it would let saves land between the backup and the verification."
+  },
+  {
+   "id": "NR-P4-205",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Research/Views/ObservationDetailView.swift",
+   "title": "Synchronous security-scoped bookmark Mach IPC and disk I/O run inside ObservationDetailView body and @MainActor task",
+   "status": "fixed",
+   "note": "Files are looked at off the main actor and kept in state."
+  },
+  {
+   "id": "NR-P4-206",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Research/Views/ResearchFileViews.swift",
+   "title": "Synchronous symlink/bookmark I/O in ForEach body and potential duplicate KeptFile IDs",
+   "status": "fixed",
+   "note": "Paths and existence come from state, and rows have distinct ids."
+  },
+  {
+   "id": "NR-P4-225",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "ResearchModel God ViewModel mixes domain orchestration with AppKit NSOpenPanel presentation",
+   "status": "partial",
+   "note": "File opening and re-granting moved to ResearchModel+Opening.swift; no injected opener service."
+  },
+  {
+   "id": "NR-P4-226",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Research/Views/DownloadedFilesView.swift",
+   "title": "DownloadedFilesView directly instantiates VOSpace service, exporters, and sends notifications",
+   "status": "partial",
+   "note": "Not changed: an architecture point with no defect; the export wiring could move into a coordinator."
+  },
+  {
+   "id": "NR-P4-251",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/ViewModels/NoteEditingModel.swift",
+   "title": "NoteEditingModel.clear() fails to reset agentAttribution",
+   "status": "fixed",
+   "note": "clear() resets the author."
+  },
+  {
+   "id": "NR-P4-252",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "requestAccessRegrant drops requested viewer parameter and silently swallows bookmark creation errors",
+   "status": "fixed",
+   "note": "The viewer asked for is kept through the re-grant and a bookmark failure is logged."
+  },
+  {
+   "id": "NR-P4-253",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/DownloadProgressView.swift",
+   "title": "DownloadProgressView permanently shows \"Zero KB\" and has unreachable/hidden status branches",
+   "status": "partial",
+   "note": "No 'Zero KB' before bytes are counted; the unused cancelled state stays."
+  },
+  {
+   "id": "NR-P4-254",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/ObservationDetailView.swift",
+   "title": "FITS content sniffing task misses same-path re-downloads and runs bookmark resolution on @MainActor without cancellation",
+   "status": "fixed",
+   "note": "The header sniff is keyed on the files' paths, sizes and dates, cancellable and off the main actor."
+  },
+  {
+   "id": "NR-P4-255",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/ObservationDetailView.swift",
+   "title": "removeFileError never clears on retry/success and moveToBinding setter can dismiss another observation's sheet",
+   "status": "fixed",
+   "note": "The error is cleared on each action and the sheet binding closes only its own."
+  },
+  {
+   "id": "NR-P4-256",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/ObservationNotesView.swift",
+   "title": "ratingRow accessibilityElement(children: .combine) makes individual star buttons unreachable to VoiceOver",
+   "status": "fixed",
+   "note": "Each star is its own VoiceOver element."
+  },
+  {
+   "id": "NR-P4-257",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Views/ResearchDataMenu.swift",
+   "title": "confirmationDialog title and message flicker to opposite action during dismissal",
+   "status": "fixed",
+   "note": "The dialog keeps what it says while it closes."
+  },
+  {
+   "id": "NR-P4-330",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Research/ViewModels/ResearchModel.swift",
+   "title": "Duplicated bookmark-fallback chain skips liveness probing and tilde expansion",
+   "status": "fixed",
+   "note": "One grantedURL on LocalFile replaces the copied chains."
+  },
+  {
+   "id": "NR-P4-331",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Helpers/ADQLBuilder.swift",
+   "title": "Duplicated stringly-typed utype keys silently drop mismatched search constraints",
+   "status": "partial",
+   "note": "The keys agree today and a test now holds every form field to its clause; typed keys were not introduced.",
+   "tests": [
+    "ADQLWhereBuilderTests.testEveryNamedFieldOfTheFormHasItsClause"
+   ]
+  },
+  {
+   "id": "NR-P4-361",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Research/Views/DownloadedFilesView.swift",
+   "title": "Redundant filteredObservations scans, collapsedSet splits, and 7x allFiles allocations per row render",
+   "status": "fixed",
+   "note": "Filtering, the collapsed set and a row's files are computed once."
+  },
+  {
+   "id": "NR-P4-387",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/Research/Views/ResearchFileViews.swift",
+   "title": "Unused model: ResearchModel property on ResearchFilesSection",
+   "status": "fixed",
+   "note": "The unused model property is gone."
+  },
+  {
+   "id": "NR-P4-417",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Research/Views/ObservationDetailView.swift",
+   "title": "Redundant localFiles helper, stale isCube doc comment, and unnamed iOS multi-file removal target",
+   "status": "fixed",
+   "note": "The duplicate helper and stale comment are gone; Research is not built for iOS, so that dialog case does not arise."
+  },
+  {
+   "id": "NR-P4-418",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Research/Views/ObservationNotesView.swift",
+   "title": "Unused AppKit import and unnecessary macOS-only guard around cross-platform clipboard copy",
+   "status": "fixed",
+   "note": "Unused import and guard removed."
+  }
+ ]
+}

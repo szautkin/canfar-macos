@@ -51,7 +51,7 @@ final class ObservationStore {
         // File existence is surfaced via DownloadedObservation.fileExists — do not prune on load.
         // Pruning on launch would silently destroy metadata for files on remounted/offline volumes.
         // Newest first, whatever order an older build wrote them in (QA L9).
-        self.observations = records.all().sorted { $0.downloadedAt > $1.downloadedAt }
+        self.observations = (records.all() ?? []).sorted { $0.downloadedAt > $1.downloadedAt }
         // Refresh the Spotlight index off-disk on launch so coverage stays
         // current across schema changes / out-of-process index loss.
         if !observations.isEmpty {
@@ -63,9 +63,14 @@ final class ObservationStore {
     private static var databases: [String: AppDatabase] = [:]
     private static func database(named fileName: String) -> AppDatabase {
         if let kept = databases[fileName] { return kept }
-        let made = (try? AppDatabase.makeInMemory()) ?? .shared
-        databases[fileName] = made
-        return made
+        // Never the person's database in place of a store of its own.
+        do {
+            let made = try AppDatabase.makeInMemory()
+            databases[fileName] = made
+            return made
+        } catch {
+            preconditionFailure("No in-memory database for \(fileName): \(error)")
+        }
     }
 
     /// Keeps `observation`, replacing Research's record of the same
@@ -123,9 +128,9 @@ final class ObservationStore {
         let was = observations[idx].publisherID
         spotlight?.deindex(observations[idx])
         observations[idx] = corrected
-        records.saved(corrected, all: observations)
+        let written = records.saved(corrected, all: observations)
         spotlight?.index(corrected)
-        changes.done("correct_publisher_id", "the publisher ID of Research record \(corrected.observationID), \(was) → \(publisherID)")
+        note(written, "correct_publisher_id", "the publisher ID of Research record \(corrected.observationID), \(was) → \(publisherID)")
         return corrected
     }
 
@@ -160,26 +165,35 @@ final class ObservationStore {
     private func forget(_ updated: DownloadedObservation, file: String) -> DownloadedObservation? {
         guard let idx = observations.firstIndex(where: { $0.id == updated.id }) else { return nil }
         observations[idx] = updated
-        records.saved(updated, all: observations)
+        let written = records.saved(updated, all: observations)
         spotlight?.index(updated)
-        changes.done("remove_downloaded_file", "the file \(file) of \(Self.describe(updated))")
+        note(written, "remove_downloaded_file", "the file \(file) of \(Self.describe(updated))")
         return updated
     }
 
     func remove(_ observation: DownloadedObservation) {
         observations.removeAll { $0.id == observation.id }
-        records.removed([observation], all: observations)
+        let written = records.removed([observation], all: observations)
         spotlight?.deindex(observation)
-        changes.done("delete_downloaded_observation", "Research record \(Self.describe(observation))")
+        note(written, "delete_downloaded_observation", "Research record \(Self.describe(observation))")
     }
 
     func clear() {
         let count = observations.count
         let gone = observations
         observations.removeAll()
-        records.removed(gone, all: observations)
+        let written = records.removed(gone, all: observations)
         spotlight?.deindexAll()
-        changes.done("clear_research_archive", "the Research archive (\(count) records)")
+        note(written, "clear_research_archive", "the Research archive (\(count) records)")
+    }
+
+    /// The change, in the log: made, or not kept on disk.
+    private func note(_ written: Bool, _ kind: String, _ what: String) {
+        if written {
+            changes.done(kind, what)
+        } else {
+            changes.failed(kind, what, because: "Research's records could not be written")
+        }
     }
 
     // MARK: - Where the records are kept (plan 36 5.1)
@@ -202,7 +216,7 @@ final class ObservationStore {
 
     private func settleMove(_ moved: ResearchRecords.Moved, _ what: String) {
         recordsPlace = records.place
-        observations = records.all().sorted { $0.downloadedAt > $1.downloadedAt }
+        reload()
         changes.done("move_research_records", "\(what) (\(moved.records))")
     }
 
@@ -227,7 +241,10 @@ final class ObservationStore {
     /// store instance before they were unified).
     @discardableResult
     func reload() -> [DownloadedObservation] {
-        observations = records.all().sorted { $0.downloadedAt > $1.downloadedAt }
+        // Records that cannot be read now stay as they are, not emptied.
+        guard let read = records.all() else { return observations }
+        let fresh = read.sorted { $0.downloadedAt > $1.downloadedAt }
+        if fresh != observations { observations = fresh }
         return observations
     }
 
@@ -254,16 +271,19 @@ final class ObservationStore {
             return nil
         }
         let prefix = hex.uppercased()
-        reload()
-        let matches = observations.filter {
-            $0.id.uuidString.replacingOccurrences(of: "-", with: "").uppercased().hasPrefix(prefix)
+        func matches() -> [DownloadedObservation] {
+            observations.filter {
+                $0.id.uuidString.replacingOccurrences(of: "-", with: "").uppercased().hasPrefix(prefix)
+            }
         }
-        return matches.count == 1 ? matches[0] : nil
+        var found = matches()
+        if found.isEmpty {
+            reload()
+            found = matches()
+        }
+        return found.count == 1 ? found[0] : nil
     }
 
-    /// A record by any name an agent or a person has for it: its id (or a
-    /// unique 8+ hex prefix), its publisher ID, or — when only one record
-    /// has it — its observation ID.
     /// The record id `raw` most likely means when it names none: one hex
     /// digit added, dropped or changed — a typed id, as a QA pass's
     /// `475879F9E-122A-…` for `475879F9-122A-…`. Nil unless exactly one
@@ -292,6 +312,9 @@ final class ObservationStore {
         return edits + (a.count - i) + (b.count - j) <= 1
     }
 
+    /// A record by any name an agent or a person has for it: its id (or a
+    /// unique 8+ hex prefix), its publisher ID, or — when only one record
+    /// has it — its observation ID.
     func record(identifiedBy raw: String) -> DownloadedObservation? {
         let wanted = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { return nil }
@@ -321,11 +344,11 @@ extension ObservationStore {
     /// file of none. Names are compared first, so few paths are resolved.
     func portableIdentity(of url: URL) -> String? {
         let name = url.lastPathComponent
-        let wanted = FileIdentity.key(url)
+        let wanted = Self.place(url)
         for record in observations {
             let paths = [record.localPath] + record.keptFiles.map(\.localPath)
             for path in paths where !path.isEmpty && (path as NSString).lastPathComponent == name {
-                if FileIdentity.key(URL(fileURLWithPath: path)) == wanted { return "caom:\(record.recordKey)/\(name)" }
+                if Self.place(ofKept: path) == wanted { return "caom:\(record.recordKey)/\(name)" }
             }
         }
         return nil
@@ -338,7 +361,7 @@ extension ObservationStore {
     func noteInStorage(_ url: URL, at path: String) {
         let wanted = Self.place(url), name = url.lastPathComponent
         func same(_ local: String) -> Bool {
-            !local.isEmpty && (local as NSString).lastPathComponent == name && Self.place(URL(fileURLWithPath: local)) == wanted
+            !local.isEmpty && (local as NSString).lastPathComponent == name && Self.place(ofKept: local) == wanted
         }
         for record in observations {
             var updated = record
@@ -352,6 +375,15 @@ extension ObservationStore {
             save(updated)
             return
         }
+    }
+
+    /// `place`, of a path as a record keeps it, which may start with `~`.
+    static func place(ofKept path: String) -> String {
+        #if os(macOS)
+        place(URL(fileURLWithPath: LocalFolderAccessStore.expandedPath(path)))
+        #else
+        place(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+        #endif
     }
 
     /// Where a file is, as a record keeps it: in the person's own Downloads,

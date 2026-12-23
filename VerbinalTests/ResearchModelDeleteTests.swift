@@ -35,6 +35,19 @@ final class ResearchModelDeleteTests: XCTestCase {
         )
     }
 
+    func testTheSelectionIsTheRecordAsItIsNow() {
+        let (model, store) = makeModel()
+        let kept = store.save(makeObservation())
+        model.selectedObservation = kept
+        var changed = kept
+        changed.targetName = "M31"
+        store.save(changed)
+        XCTAssertEqual(model.selectedObservation?.targetName, "M31")
+        store.remove(changed)
+        XCTAssertNil(model.selectedObservation)
+        store.clear()
+    }
+
     func testDeleteRemovesFromStoreAndClearsSelection() async {
         let (model, store) = makeModel()
         let obs = makeObservation()

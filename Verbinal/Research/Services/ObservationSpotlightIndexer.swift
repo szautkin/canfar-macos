@@ -4,29 +4,23 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import CoreSpotlight
 import Foundation
 import os.log
-
-#if canImport(CoreSpotlight)
-import CoreSpotlight
-#endif
 
 /// Indexes `DownloadedObservation`s into Core Spotlight so users can find
 /// their saved astronomical data by target name / collection / instrument
 /// from the macOS Spotlight bar without opening the app.
 ///
 /// Index keying: every observation has a stable `id: UUID`. We use the
-/// UUID string as both the `CSSearchableItem` uniqueIdentifier and as the
-/// suffix of the activity URL the system fires when the user clicks a
-/// search result. The host app maps the URL back to the observation in
-/// `application(_:continue:)`.
+/// UUID string as the `CSSearchableItem` uniqueIdentifier. A click on a
+/// result opens the app; nothing routes it to the observation.
 ///
 /// Privacy: the indexed payload is the same metadata the user sees in
 /// the Research panel — collection, target, instrument, observation ID,
 /// file path. No tokens, credentials, or proprietary data.
 final class ObservationSpotlightIndexer: Sendable {
-    /// Stable URL scheme prefix the system uses to ferry a click back to
-    /// the app. Format: `verbinal://observation/{uuid}`.
+    /// The URL form of one observation: `verbinal://observation/{uuid}`.
     static let activityURLPrefix = "verbinal://observation/"
 
     /// Domain identifier — namespaces our entries away from any other
@@ -68,9 +62,8 @@ final class ObservationSpotlightIndexer: Sendable {
         }
     }
 
-    /// Wipe the entire observation index. Called on logout so the previous
-    /// user's search results don't surface for the next user on the same
-    /// machine.
+    /// Wipe the entire observation index, as when the Research archive is
+    /// cleared. Signing out keeps Research, and its entries.
     func deindexAll() {
         index.deleteSearchableItems(withDomainIdentifiers: [Self.domainIdentifier]) { error in
             if let error {
@@ -133,9 +126,7 @@ final class ObservationSpotlightIndexer: Sendable {
 
         // Provide the file URL too so Spotlight can show "Reveal in
         // Finder" / Quick Look from the result row.
-        if !observation.localPath.isEmpty {
-            attrs.contentURL = URL(fileURLWithPath: observation.localPath)
-        }
+        attrs.contentURL = observation.localURL
 
         // Use the observation's downloadedAt as the contentCreatedDate so
         // sort-by-date in Spotlight respects when the user actually
@@ -169,17 +160,20 @@ protocol SpotlightIndex: Sendable {
 struct SystemSpotlightIndex: SpotlightIndex {
     func indexSearchableItems(_ items: [CSSearchableItem],
                               completionHandler: (@Sendable (Error?) -> Void)?) {
+        guard CSSearchableIndex.isIndexingAvailable() else { completionHandler?(nil); return }
         CSSearchableIndex.default().indexSearchableItems(items, completionHandler: completionHandler)
     }
 
     func deleteSearchableItems(withIdentifiers identifiers: [String],
                                completionHandler: (@Sendable (Error?) -> Void)?) {
+        guard CSSearchableIndex.isIndexingAvailable() else { completionHandler?(nil); return }
         CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: identifiers,
                                                           completionHandler: completionHandler)
     }
 
     func deleteSearchableItems(withDomainIdentifiers domainIdentifiers: [String],
                                completionHandler: (@Sendable (Error?) -> Void)?) {
+        guard CSSearchableIndex.isIndexingAvailable() else { completionHandler?(nil); return }
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: domainIdentifiers,
                                                           completionHandler: completionHandler)
     }

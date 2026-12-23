@@ -5,16 +5,16 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os.log
 import VerbinalKit
 import Observation
-#if os(macOS)
-import AppKit
-#endif
 
 /// Orchestrates the Research module: downloaded observations, active downloads, file management.
 @Observable
 @MainActor
 final class ResearchModel {
+    static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "Research")
+
     let observationStore: ObservationStore
     let downloadService: DownloadService
     /// Cuts part of an observation's file on CADC's side.
@@ -29,7 +29,21 @@ final class ResearchModel {
     #endif
 
     var activeDownloads: [UUID: DownloadProgress] = [:]
-    var selectedObservation: DownloadedObservation?
+    /// The record on screen, as the store has it now: whoever changes it, the
+    /// detail follows, and one removed is no longer selected.
+    var selectedObservation: DownloadedObservation? {
+        get {
+            guard let selected else { return nil }
+            return observationStore.observations.first { $0.id == selected.id } ?? (selectedIsKept ? nil : selected)
+        }
+        set {
+            selected = newValue
+            selectedIsKept = observationStore.observations.contains { $0.id == newValue?.id }
+        }
+    }
+    private var selected: DownloadedObservation?
+    /// Research kept the record when it was selected.
+    private var selectedIsKept = false
     /// The Move To sheet, while it is open (plan 46): here, so assistants
     /// open and read it as the person sees it.
     var moveTo: MoveToModel?
@@ -65,10 +79,8 @@ final class ResearchModel {
     /// The person put the download's problem away.
     func dismissDownloadProblem() { lastDownload.dismiss() }
 
-    /// Pending auto-dismiss task for toast-style status strings. A single handle
-    /// ensures a new success/error replaces any in-flight dismissal, preventing an
-    /// older task from clearing a newer message mid-stream.
-    private var statusDismissTask: Task<Void, Never>?
+    /// The download `lastDownload` tells of: only its own clean-up puts that away.
+    private var newestDownload: UUID?
 
     /// Called when the person opens a FITS file: the app's router opens it in
     /// the viewer named, or the one its content is for (plan 56).
@@ -77,6 +89,8 @@ final class ResearchModel {
     /// Where a record just added gets its details (set by the app, one
     /// archive client for Research and the check of older records).
     var archive: (any ArchiveObservations)?
+    /// The records being looked up now.
+    @ObservationIgnored private var completing: Set<UUID> = []
     /// Where the lookup of a record just added shows.
     @ObservationIgnored var tasks: TaskRegistry = .shared
 
@@ -98,7 +112,12 @@ final class ResearchModel {
         self.files = ResearchFiles(store: self.observationStore, downloads: downloadService)
         self.transfer = ResearchFileTransfer(store: self.observationStore, files: self.files, downloads: downloadService)
         files.onNewRecord = { [weak self] record in self?.completeFromArchive(record) }
-        let store = self.observationStore
+    }
+
+    /// Makes this the Research the app's file services ask. Only the app's own
+    /// model calls it: another one must not take its place.
+    func connectAppHooks() {
+        let store = observationStore
         FileOrigins.shared.research = { [weak store] url in store?.portableIdentity(of: url) }
         FileOrigins.shared.archive = { [weak store] key in
             store?.observations.first { $0.recordKey == key }.map {
@@ -165,6 +184,7 @@ final class ResearchModel {
         let downloadID = UUID()
         activeDownloads[downloadID] = DownloadProgress(id: downloadID, observation: record)
         let attempt = lastDownload.begin()
+        newestDownload = downloadID
 
         do {
             // Step 1: Download to temp — a cutout is cut again, not fetched whole.
@@ -181,7 +201,13 @@ final class ResearchModel {
             activeDownloads[downloadID]?.state = .completed
 
             // Step 2: into the download folder, never over another file.
-            let placed = try await DownloadPlacement.place(tempURL, named: suggestedFilename, downloads: downloadService)
+            let placed: DownloadPlacement.Placed
+            do {
+                placed = try await DownloadPlacement.place(tempURL, named: suggestedFilename, downloads: downloadService)
+            } catch {
+                for companion in companions { await downloadService.deleteFileLoggingFailure(at: companion) }
+                throw error
+            }
             let companionNote = placeCompanions(companions, beside: URL(fileURLWithPath: placed.localPath))
 
             // Step 3: keep it, with the bookmark that opens it again.
@@ -198,19 +224,13 @@ final class ResearchModel {
                 String(localized: "Saved in \(DownloadsFolder.url.lastPathComponent): \((placed.localPath as NSString).lastPathComponent)") + (companionNote.map { " — \($0)" } ?? "")))
 
             // Clean up active download indicator
-            scheduleStatusDismiss(after: 2) { [weak self] in
-                self?.activeDownloads.removeValue(forKey: downloadID)
-                if case .ready = self?.lastDownload { self?.lastDownload = .idle }
-            }
+            scheduleStatusDismiss(of: downloadID, after: 2)
 
         } catch {
             activeDownloads[downloadID]?.state = .failed(error.localizedDescription)
             lastDownload.finish(attempt, with: .failure(error))
             // Auto-remove failed entry after a short delay
-            scheduleStatusDismiss(after: 6) { [weak self] in
-                self?.activeDownloads.removeValue(forKey: downloadID)
-                self?.lastDownload.dismiss()
-            }
+            scheduleStatusDismiss(of: downloadID, after: 6)
         }
     }
 
@@ -233,7 +253,7 @@ final class ResearchModel {
     static func onlyKeptFileHere(_ record: DownloadedObservation) -> URL? {
         let here = record.keptFiles.filter { !$0.localPath.isEmpty }
         guard here.count == 1, let file = here.first else { return nil }
-        return file.local.bookmarked()?.url ?? file.local.readableURL
+        return file.local.grantedURL
     }
 
     /// Who makes a cutout the given way.
@@ -272,17 +292,27 @@ final class ResearchModel {
     /// grants only the file the person chose. Says where they went when
     /// that is not beside it.
     private func placeCompanions(_ companions: [URL], beside cutout: URL) -> String? {
-        var elsewhere: [String] = []
+        var elsewhere: [String] = [], lost: [String] = []
         for companion in companions {
             let name = companion.lastPathComponent
             if let placed = try? DownloadsFolder.move(companion, named: name, into: cutout.deletingLastPathComponent()) {
                 ResultDestination.shared.kept(placed, area: .research)
-            } else if let placed = try? DownloadsFolder.move(companion, named: name) {
+                continue
+            }
+            do {
+                let placed = try DownloadsFolder.move(companion, named: name)
                 ResultDestination.shared.kept(placed, area: .research)
                 elsewhere.append(placed.lastPathComponent)
+            } catch {
+                Self.logger.error("Companion \(name, privacy: .public) not saved: \(error.localizedDescription, privacy: .public)")
+                try? FileManager.default.removeItem(at: companion)
+                lost.append(name)
             }
         }
-        return elsewhere.isEmpty ? nil : String(localized: "\(elsewhere.joined(separator: ", ")) saved in Downloads")
+        var notes: [String] = []
+        if !elsewhere.isEmpty { notes.append(String(localized: "\(elsewhere.joined(separator: ", ")) saved in Downloads")) }
+        if !lost.isEmpty { notes.append(String(localized: "\(lost.joined(separator: ", ")) could not be saved")) }
+        return notes.isEmpty ? nil : notes.joined(separator: " — ")
     }
 
     /// Keep an observation from Search in Research without its file.
@@ -301,11 +331,14 @@ final class ResearchModel {
         guard let archive else { return }
         let name = record.observationID.isEmpty ? record.publisherID : record.observationID
         let tasks = tasks
+        // One lookup of a record at a time.
+        guard completing.insert(record.id).inserted else { return }
         Task { [weak self] in
             let observation = await tasks.track(.research, String(localized: "Archive details of \(name)")) { _ in
                 await archive.observation(publisherID: record.publisherID, within: ResearchRecordRepair.requestSeconds)
             }
             guard let self else { return }
+            self.completing.remove(record.id)
             if self.observationStore.complete(recordID: record.id, from: observation),
                self.selectedObservation?.id == record.id {
                 self.selectedObservation = self.observationStore.observations.first { $0.id == record.id }
@@ -327,15 +360,15 @@ final class ResearchModel {
         }
     }
 
-    /// Schedule a delayed clean-up, replacing any pending dismiss so an old handle
-    /// cannot wipe state that belongs to a newer download.
-    private func scheduleStatusDismiss(after seconds: TimeInterval, _ body: @escaping @MainActor () -> Void) {
-        statusDismissTask?.cancel()
-        statusDismissTask = Task { [weak self] in
+    /// Takes the download's row away after a moment, and its message unless a
+    /// newer download has one.
+    private func scheduleStatusDismiss(of downloadID: UUID, after seconds: TimeInterval) {
+        Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            body()
-            self?.statusDismissTask = nil
+            guard let self else { return }
+            activeDownloads.removeValue(forKey: downloadID)
+            guard newestDownload == downloadID else { return }
+            if case .ready = lastDownload { lastDownload = .idle } else { lastDownload.dismiss() }
         }
     }
 
@@ -351,10 +384,12 @@ final class ResearchModel {
 
     // MARK: - File Management
 
-    func deleteObservation(_ observation: DownloadedObservation) {
-        // Its files, the main one and the others (plan 34 F); an empty path
-        // is the working directory, never one of them.
-        let urls = observation.localFiles.compactMap { $0.readableURL ?? $0.url }
+    /// - Parameter removing: wraps the record's removal, once its files are
+    ///   gone — a screen animates it there.
+    func deleteObservation(_ observation: DownloadedObservation,
+                           removing: @escaping @MainActor (() -> Void) -> Void = { $0() }) {
+        // Its files, the main one and the others (plan 34 F).
+        let files = observation.localFiles
         // Delete the file off the main actor (DownloadService is an actor),
         // then apply the @Observable state mutations explicitly back on the
         // MainActor. The closure already inherits this model's @MainActor
@@ -365,178 +400,19 @@ final class ResearchModel {
             // The file may already be gone (handled as a no-op). Any genuine
             // deletion failure is logged under category Downloads for
             // diagnostics rather than surfaced to the user mid-delete.
-            for url in urls { await self?.downloadService.deleteFileLoggingFailure(at: url) }
+            for file in files {
+                // Outside Verbinal's own folders, only the bookmark's scope lets it go.
+                guard let url = file.bookmarked()?.url ?? file.readableURL else { continue }
+                let scoped = url.startAccessingSecurityScopedResource()
+                await self?.downloadService.deleteFileLoggingFailure(at: url)
+                if scoped { url.stopAccessingSecurityScopedResource() }
+            }
             guard let self else { return }
             // Remove metadata only after file deletion is attempted.
-            self.observationStore.remove(observation)
-            if self.selectedObservation?.id == observation.id {
-                self.selectedObservation = nil
+            removing {
+                if self.selected?.id == observation.id { self.selectedObservation = nil }
+                self.observationStore.remove(observation)
             }
         }
     }
-
-    #if os(macOS)
-    /// Opens one of a record's files (plan 34 F) as `openFile` opens its
-    /// main one: a FITS file in Verbinal, anything else in its app.
-    func open(_ file: KeptFile, in viewer: AppState.FileViewer? = nil) {
-        guard file.local.exists else { return }
-        let url = file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
-        if FileHelper.isFITS(name: url.lastPathComponent) {
-            onOpenFile?(url, viewer)
-        } else {
-            let didStart = url.startAccessingSecurityScopedResource()
-            NSWorkspace.shared.open(url)
-            if didStart { url.stopAccessingSecurityScopedResource() }
-        }
-    }
-
-    /// Shows one of a record's files in the Finder.
-    func reveal(_ file: KeptFile) {
-        let url = file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
-        NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: url.deletingLastPathComponent().path)
-    }
-
-    /// Shows all of the record's files on this Mac in the Finder, selected
-    /// together: its rows no longer have their own (plan 46).
-    func revealInFinder(_ observation: DownloadedObservation) {
-        let urls = revealURLs(observation)
-        guard !urls.isEmpty else { return }
-        // NSWorkspace runs in Finder's process and has its own grant — no
-        // start/stopAccessingSecurityScopedResource needed here.
-        NSWorkspace.shared.activateFileViewerSelecting(urls)
-    }
-
-    /// The record's files on this Mac, the main one first.
-    func revealURLs(_ observation: DownloadedObservation) -> [URL] {
-        observation.allFiles.filter { $0.places.onMac }.map { file in
-            file.isMain ? resolvedURL(for: observation) ?? URL(fileURLWithPath: observation.localPath)
-                : file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
-        }
-    }
-
-    /// Opens one of the record's files — its main one as `openFile` does,
-    /// with the re-grant its old records may need; another as `open(_:in:)`
-    /// does (plan 57).
-    func open(_ file: KeptFile, of observation: DownloadedObservation, in viewer: AppState.FileViewer? = nil) {
-        if file.isMain { openFile(observation, in: viewer) } else { open(file, in: viewer) }
-    }
-
-    func openFile(_ observation: DownloadedObservation, in viewer: AppState.FileViewer? = nil) {
-        // Prefer the security-scoped bookmark — the only path that works for
-        // files outside ~/Downloads after app restart. Fall back to a
-        // path-only URL for legacy rows; if that fails the permission probe,
-        // route through the re-grant flow.
-        guard observation.hasMainFile else { return }
-        let resolved = resolvedURL(for: observation)
-        let candidate = resolved ?? URL(fileURLWithPath: observation.localPath)
-
-        guard FileManager.default.fileExists(atPath: candidate.path) else { return }
-
-        let isFITS = FileHelper.isFITS(name: candidate.lastPathComponent)
-
-        // Path-only URL + sandbox refuses the read → ask the user to
-        // re-grant access via NSOpenPanel pre-targeted to the file.
-        if resolved == nil && !FileManager.default.isReadableFile(atPath: candidate.path) {
-            requestAccessRegrant(for: observation)
-            return
-        }
-
-        if isFITS {
-            // FITSViewerModel.open / .selectHDU each call
-            // `start/stopAccessingSecurityScopedResource()` around their own
-            // `Data(contentsOf:)` reads — they manage their own scope window.
-            onOpenFile?(candidate, viewer)
-        } else {
-            // For external apps via NSWorkspace, hold scope around the
-            // launch call so the kernel grant is active when AppKit hands
-            // the URL to the other process.
-            let didStart = candidate.startAccessingSecurityScopedResource()
-            NSWorkspace.shared.open(candidate)
-            if didStart { candidate.stopAccessingSecurityScopedResource() }
-        }
-    }
-
-    /// Resolve `observation.bookmarkData` to a fresh security-scoped URL.
-    /// Returns `nil` when:
-    ///  • the observation has no bookmark (legacy save), or
-    ///  • the bookmark was created on a different volume / removed file, or
-    ///  • the system refuses to start the security scope.
-    /// Stale bookmarks are silently re-created so the next save persists
-    /// the refreshed token.
-    ///
-    /// **Important — scope handoff contract:**
-    /// This function returns the resolved URL *without* an active scope.
-    /// Callers must call `startAccessingSecurityScopedResource()` (paired
-    /// with stop) around any actual file read. The internal scope pair here
-    /// is a *liveness probe* only: it confirms the bookmark resolves and
-    /// the kernel will accept a future start; it doesn't keep the URL
-    /// readable across the function boundary. Holding scope until the
-    /// async caller finishes would require a closure or a `ScopedAccess`
-    /// reference type — instead we let the FITS viewer / NSWorkspace
-    /// callers manage scope explicitly (see ``openFile``).
-    private func resolvedURL(for observation: DownloadedObservation) -> URL? {
-        guard let (url, stale) = observation.bookmarkedFile() else { return nil }
-
-        // Liveness probe: if start fails, the bookmark is unusable (volume
-        // missing, file removed, sandbox revoked the grant). Treat as no
-        // bookmark and let the legacy / re-grant fallback take over.
-        guard url.startAccessingSecurityScopedResource() else { return nil }
-        defer { url.stopAccessingSecurityScopedResource() }
-
-        if stale {
-            // Re-mint the bookmark off the resolved URL so persistence stays
-            // valid; no UI prompt — the user already granted access once.
-            if let fresh = try? url.bookmarkData(
-                options: .withSecurityScope,
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            ) {
-                var updated = observation
-                updated.bookmarkData = fresh
-                observationStore.save(updated)
-            }
-        }
-        return url
-    }
-
-    /// User-facing re-grant prompt for legacy observations whose bookmark
-    /// is missing. Pre-targets `NSOpenPanel` at the saved file so the user
-    /// sees the file pre-selected — they just confirm.
-    private func requestAccessRegrant(for observation: DownloadedObservation) {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Re-grant Access")
-        let filename = observation.filename
-        panel.message = String(
-            localized: "Verbinal needs your permission to re-open \(filename). Click Open to confirm."
-        )
-        panel.prompt = String(localized: "Open")
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        let url = URL(fileURLWithPath: observation.localPath)
-        panel.directoryURL = url.deletingLastPathComponent()
-        panel.nameFieldStringValue = url.lastPathComponent
-
-        guard UIPresentations.shared.runModal(panel, "Re-grant Access") == .OK, let pickedURL = panel.url else { return }
-
-        // Persist the freshly-granted bookmark so the next open works
-        // without prompting.
-        if let bookmark = try? pickedURL.bookmarkData(
-            options: .withSecurityScope,
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        ) {
-            var updated = observation
-            updated.bookmarkData = bookmark
-            updated.localPath = pickedURL.path
-            observationStore.save(updated)
-        }
-
-        if FileHelper.isFITS(name: pickedURL.lastPathComponent) {
-            onOpenFile?(pickedURL, nil)
-        } else {
-            NSWorkspace.shared.open(pickedURL)
-        }
-    }
-    #endif
 }

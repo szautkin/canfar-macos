@@ -100,4 +100,18 @@ final class DownloadedFileCheckTests: XCTestCase {
             fileProblem: record.fileProblem?.message, fileSize: 1024, downloadedAt: Date(), cutout: nil))
         XCTAssertFalse(entry.downloaded)
     }
+
+    /// A file that may not be looked at is not one that is gone.
+    func testAFileThatMayNotBeLookedAtIsUnreadableNotMissing() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("check-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("a.fits")
+        try Data("x".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        XCTAssertEqual(DownloadedFileCheck.problem(at: URL(fileURLWithPath: file.path)), .unreadable)
+    }
 }

@@ -421,4 +421,37 @@ final class ResearchFileTransferTests: XCTestCase {
         let left = await storage.files
         XCTAssertTrue(left.isEmpty, "storage's copy removed once this Mac has it")
     }
+
+    /// Both copies are asked to go at once: the second is refused while the
+    /// first is being looked at, so one copy stays.
+    func testBothCopiesAreNeverRemovedAtOnce() async throws {
+        let record = try onMac()
+        try await transfer.send(fitsName, of: record.id)
+        let transfer = self.transfer!, name = fitsName, id = record.id
+        async let mac: DownloadedObservation = transfer.removeFromMac(name, of: id)
+        async let cloud: DownloadedObservation = transfer.removeFromStorage(name, of: id)
+        var refused = 0
+        do { _ = try await mac } catch { refused += 1 }
+        do { _ = try await cloud } catch { refused += 1 }
+        XCTAssertEqual(refused, 1)
+        let kept = try XCTUnwrap(store.observation(id: id)?.anyFile(named: name))
+        XCTAssertTrue(kept.places.onMac || kept.places.inStorage)
+        let there = await storage.files[inStorage] != nil
+        XCTAssertTrue(there || kept.local.exists, "one copy is left")
+    }
+
+    func testAnEmptyCopyInStorageIsNotACopy() async throws {
+        var record = try onMac()
+        record.fileSize = nil
+        record.storagePath = inStorage
+        record = store.save(record)
+        await storage.put(inStorage, Data())
+        do {
+            try await transfer.removeFromMac(fitsName, of: record.id)
+            XCTFail("an empty copy")
+        } catch let failure as ResearchFileTransfer.Failure {
+            XCTAssertEqual(failure, .onlyCopy(fitsName))
+        }
+        XCTAssertTrue(store.observation(id: record.id)?.fileExists == true)
+    }
 }

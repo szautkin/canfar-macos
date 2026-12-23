@@ -147,6 +147,24 @@ final class ResearchFilesTests: XCTestCase {
         XCTAssertTrue(store.observations.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.localPath))
     }
+
+    /// The main file asked for by name is the record's own slot: never a
+    /// second entry of that name.
+    func testTheMainFileIsNeverKeptTwice() async throws {
+        let main = folder.appendingPathComponent("2388466p.fits.fz")
+        try Data("main".utf8).write(to: main)
+        store.save(details(localPath: main.path))
+
+        let there = try await files.download(.artifact(uri: "cadc:CFHT/2388466p.fits.fz"), for: details())
+        XCTAssertTrue(there.file.isMain)
+        XCTAssertEqual(there.record.allFiles.map(\.name), ["2388466p.fits.fz"])
+
+        try FileManager.default.removeItem(at: main)
+        let back = try await files.download(.artifact(uri: "cadc:CFHT/2388466p.fits.fz"), for: details())
+        XCTAssertTrue(back.file.isMain)
+        XCTAssertEqual(back.record.keptFiles, [])
+        XCTAssertTrue(back.record.fileExists)
+    }
 }
 
 /// Plan 34 F: the person sees and chooses the download folder; a folder

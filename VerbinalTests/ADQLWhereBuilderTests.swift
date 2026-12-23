@@ -169,4 +169,28 @@ final class ADQLWhereBuilderTests: XCTestCase {
         )
         XCTAssertTrue(clauses.isEmpty)
     }
+
+    // MARK: - The form's fields reach the query
+
+    func testEveryNamedFieldOfTheFormHasItsClause() {
+        let form = SearchFormState()
+        form.observationID = "qaid"
+        form.piName = "qapi"
+        form.proposalID = "qaproposal"
+        form.proposalTitle = "qatitle"
+        form.proposalKeywords = "qakeyword"
+        form.selectedBands = ["qaband"]
+        form.selectedCollections = ["qacollection"]
+        form.selectedInstruments = ["qainstrument"]
+        form.selectedFilters = ["qafilter"]
+        form.selectedCalLevels = ["2"]
+        form.selectedDataTypes = ["qadatatype"]
+        form.selectedObsTypes = ["qaobstype"]
+        let query = ADQLBuilder.buildQuery(formState: form, resolverCoords: nil)
+        let clauses = String(query[query.range(of: "\nWHERE ")!.upperBound...]).lowercased()
+        let columns = Array(ADQL.observationTAPColumns.values) + Array(ADQL.dataTrainObservationColumns.values)
+        for column in columns {
+            XCTAssertTrue(clauses.contains(column.lowercased()), "\(column) in \(clauses)")
+        }
+    }
 }

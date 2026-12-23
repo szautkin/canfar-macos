@@ -40,8 +40,8 @@ struct ResearchFilter {
 
     func keeps(_ record: some ResearchFilterable) -> Bool {
         guard !words.isEmpty else { return true }
-        return [record.targetName, record.collection, record.instrument, record.observationID]
-            .contains { $0.lowercased().contains(words) }
-            || noteMatches.contains(record.publisherID)
+        func holds(_ field: String) -> Bool { field.range(of: words, options: .caseInsensitive) != nil }
+        return holds(record.targetName) || holds(record.collection) || holds(record.instrument)
+            || holds(record.observationID) || noteMatches.contains(record.publisherID)
     }
 }

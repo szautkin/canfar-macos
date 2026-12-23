@@ -27,12 +27,10 @@ final class ResearchFilesOnScreenTests: XCTestCase {
                                            dec: "", startDate: "", calLevel: "", localPath: file.path)
         record.fileSize = 6
         record.storagePath = "Verbinal-Results/research/qa44-p7.fits"
-        let state = AppState()
-
         let window = NSWindow(contentRect: NSRect(x: 120, y: 200, width: 700, height: 240), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ResearchFilesSection(observation: record, model: state.researchModel)
+        window.contentView = NSHostingView(rootView: ResearchFilesSection(observation: record)
             .padding().frame(width: 700, height: 240).uiWindowPlace(.main))
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }

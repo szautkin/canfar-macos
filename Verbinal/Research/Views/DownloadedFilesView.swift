@@ -15,6 +15,8 @@ struct DownloadedFilesView: View {
     @State private var showExportDialog = false
     /// Why sending a file to storage, or getting it back, failed.
     @State private var transferFailure: String?
+    /// The record whose Delete waits for the person's yes.
+    @State private var deleting: DownloadedObservation?
 
     /// Persisted set of collapsed collection names (newline-separated).
     /// Default = empty, meaning everything is expanded on first launch.
@@ -28,17 +30,12 @@ struct DownloadedFilesView: View {
         !model.filterText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    /// Boundary discriminator for the empty↔content cross-fade.
-    private var downloadsState: DataState {
-        model.filteredObservations.isEmpty ? .empty : .content
-    }
-
     /// Binding that honors filter mode (force-expanded) and otherwise persists to AppStorage.
-    private func expandedBinding(for collection: String) -> Binding<Bool> {
+    private func expandedBinding(for collection: String, collapsed: Set<String>) -> Binding<Bool> {
         Binding(
             get: {
                 if isFiltering { return true }
-                return !collapsedSet.contains(collection)
+                return !collapsed.contains(collection)
             },
             set: { expanded in
                 if isFiltering { return } // don't persist state while filter forces open
@@ -54,7 +51,10 @@ struct DownloadedFilesView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        // Filtered and split once a redraw, not once a section.
+        let filtered = model.filteredObservations
+        let collapsed = collapsedSet
+        return VStack(spacing: 0) {
             // Header
             HStack {
                 Text("Downloads")
@@ -62,7 +62,7 @@ struct DownloadedFilesView: View {
                     .lineLimit(1)
                     .layoutPriority(1)
                 Spacer()
-                Text("\(model.filteredObservations.count) files")
+                Text("\(filtered.count) files")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ResearchDataMenu(store: model.observationStore)
@@ -138,7 +138,7 @@ struct DownloadedFilesView: View {
             // File list grouped by collection — cross-fade only the
             // empty↔content BOUNDARY. Narrowing the list with the filter
             // keeps the state at `.content`, so rows re-filter instantly.
-            DataStateContainer(state: downloadsState) {
+            DataStateContainer(state: filtered.isEmpty ? .empty : .content) {
                 EmptyView()
             } empty: {
                 if model.observationStore.observations.isEmpty {
@@ -162,9 +162,9 @@ struct DownloadedFilesView: View {
                         model.selectedObservation = model.observationStore.observations.first { $0.id == newID }
                     }
                 )) {
-                    let grouped = Dictionary(grouping: model.filteredObservations, by: \.collection)
+                    let grouped = Dictionary(grouping: filtered, by: \.collection)
                     ForEach(grouped.keys.sorted(), id: \.self) { collection in
-                        DisclosureGroup(isExpanded: expandedBinding(for: collection)) {
+                        DisclosureGroup(isExpanded: expandedBinding(for: collection, collapsed: collapsed)) {
                             ForEach(grouped[collection] ?? []) { obs in
                                 observationRow(obs)
                                     .tag(obs.id)
@@ -186,22 +186,18 @@ struct DownloadedFilesView: View {
                                         }
                                         Button("Copy Details") { PlatformClipboard.copy(obs.facts.detailsText) }
                                         Divider()
-                                        Button("Delete", role: .destructive) {
-                                            // User-initiated removal — animate the row out.
-                                            withAppAnimation(AppMotion.stateSwap, reduceMotion: reduceMotion) {
-                                                model.deleteObservation(obs)
-                                            }
-                                        }
+                                        Button("Delete", role: .destructive) { deleting = obs }
                                     }
                             }
                         } label: {
                             sectionHeader(
                                 collection: collection,
-                                count: grouped[collection]?.count ?? 0
+                                count: grouped[collection]?.count ?? 0,
+                                isCollapsed: !isFiltering && collapsed.contains(collection)
                             )
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                let binding = expandedBinding(for: collection)
+                                let binding = expandedBinding(for: collection, collapsed: collapsed)
                                 withAppAnimation(AppMotion.quick, reduceMotion: reduceMotion) {
                                     binding.wrappedValue.toggle()
                                 }
@@ -216,6 +212,25 @@ struct DownloadedFilesView: View {
         #if os(iOS)
         .searchable(text: Bindable(model).filterText, prompt: "Filter downloads")
         #endif
+        .uiPresented("Delete the Observation?", .confirmation, item: $deleting)
+        .confirmationDialog(
+            "Delete \"\(deleting.map { $0.targetName.isEmpty ? $0.observationID : $0.targetName } ?? "")\"?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            presenting: deleting
+        ) { obs in
+            Button("Delete", role: .destructive) {
+                // User-initiated removal — animate the row out.
+                model.deleteObservation(obs) { remove in
+                    withAppAnimation(AppMotion.stateSwap, reduceMotion: reduceMotion) { remove() }
+                }
+            }
+        } message: { obs in
+            if obs.places.onMac {
+                Text("This will remove its files from disk. This cannot be undone.")
+            } else {
+                Text("This removes the observation and its place in Research. Its notes are kept.")
+            }
+        }
         .uiPresented("Could Not Move the File", .alert, isPresented: Binding(get: { transferFailure != nil }, set: { if !$0 { transferFailure = nil } }))
         .alert("Could not move the file", isPresented: Binding(get: { transferFailure != nil }, set: { if !$0 { transferFailure = nil } })) {
             Button("OK", role: .cancel) { transferFailure = nil }
@@ -307,9 +322,7 @@ struct DownloadedFilesView: View {
     /// `DisclosureGroup` draws its own always-visible chevron, so this view
     /// only provides the title and badge.
     @ViewBuilder
-    private func sectionHeader(collection: String, count: Int) -> some View {
-        let isCollapsed = !isFiltering && collapsedSet.contains(collection)
-
+    private func sectionHeader(collection: String, count: Int, isCollapsed: Bool) -> some View {
         HStack(spacing: 6) {
             Text(collection)
                 .font(.caption.weight(.semibold))
@@ -339,7 +352,10 @@ struct DownloadedFilesView: View {
     }
 
     private func observationRow(_ obs: DownloadedObservation) -> some View {
-        HStack(spacing: 8) {
+        // Built once a row: the count, size, places and busy state all read it.
+        let files = obs.allFiles
+        let sizes = files.compactMap(\.size)
+        return HStack(spacing: 8) {
             // Thumbnail
             if let thumbStr = obs.thumbnailURL, let thumbURL = URL(string: thumbStr) {
                 AsyncImage(url: thumbURL) { phase in
@@ -395,22 +411,24 @@ struct DownloadedFilesView: View {
             }
             // All its files, not the main one alone (plan 57): a record whose
             // only file is its `_x1d` is kept, on the Mac and in storage.
-            if obs.hasFiles {
-                if let size = obs.filesSize {
+            if !files.isEmpty {
+                if !sizes.isEmpty {
+                    let size = sizes.reduce(0, +)
                     // How many files, where there is room; the size always.
                     ViewThatFits(in: .horizontal) {
-                        if obs.allFiles.count > 1 {
-                            Text(String(localized: "\(obs.allFiles.count) files · \(SharedFormatters.bytes(size))")).fixedSize()
+                        if files.count > 1 {
+                            Text(String(localized: "\(files.count) files · \(SharedFormatters.bytes(size))")).fixedSize()
                         }
                         Text(SharedFormatters.bytes(size)).fixedSize()
                     }
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 }
-                if obs.allFiles.contains(where: { model.transfer.isBusy($0.name, of: obs.id) }) {
+                if files.contains(where: { model.transfer.isBusy($0.name, of: obs.id) }) {
                     ProgressView().controlSize(.mini)
                 } else {
-                    FilePlacesBadge(places: obs.places)
+                    FilePlacesBadge(places: FilePlaces(onMac: files.contains { $0.places.onMac },
+                                                       inStorage: files.contains { $0.places.inStorage }))
                 }
             } else {
                 Image(systemName: "arrow.down.circle.dotted")
@@ -426,8 +444,7 @@ struct DownloadedFilesView: View {
     private func transfer(_ work: @escaping () async throws -> DownloadedObservation) {
         Task {
             do {
-                let updated = try await work()
-                if model.selectedObservation?.id == updated.id { model.selectedObservation = updated }
+                _ = try await work()
             } catch {
                 transferFailure = error.localizedDescription
             }

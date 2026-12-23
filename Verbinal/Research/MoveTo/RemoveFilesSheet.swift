@@ -31,7 +31,10 @@ struct RemoveFilesSheet: View {
         observation.allFiles.filter { $0.places.onMac }
     }
 
-    private var files: [KeptFile] { Self.files(of: observation) }
+    /// As the record is now: a file already removed is not offered again.
+    private var files: [KeptFile] {
+        Self.files(of: model.observationStore.observations.first { $0.id == observation.id } ?? observation)
+    }
     private var chosen: [KeptFile] { files.filter { !unchecked.contains($0.name) } }
 
     var body: some View {
@@ -40,7 +43,7 @@ struct RemoveFilesSheet: View {
                 Text("Remove Files from This Mac").font(.title3.bold())
                 Text(MoveToModel.title(of: observation)).foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading, spacing: 6) {
+            FileRows(count: files.count) {
                 ForEach(files) { file in
                     Toggle(isOn: Binding(get: { !unchecked.contains(file.name) }, set: { on in
                         if on { unchecked.remove(file.name) } else { unchecked.insert(file.name) }
@@ -67,6 +70,7 @@ struct RemoveFilesSheet: View {
                 Spacer()
                 Button("Cancel", action: close)
                     .keyboardShortcut(.cancelAction)
+                    .disabled(removing)
                 // Live, plan 46 L6: "Remove 0 Files" while nothing is chosen.
                 Button(chosen.count > 1 ? String(localized: "Remove \(chosen.count) Files")
                        : chosen.isEmpty ? String(localized: "Remove Files") : String(localized: "Remove File"),
@@ -84,6 +88,7 @@ struct RemoveFilesSheet: View {
 
     private func remove() async {
         removing = true
+        failure = nil
         defer { removing = false }
         for file in chosen {
             do {
@@ -94,6 +99,22 @@ struct RemoveFilesSheet: View {
             }
         }
         close()
+    }
+}
+
+/// The rows of a sheet's file list: as tall as they are while few, scrolled
+/// beyond that, so the sheet's buttons stay on the screen.
+struct FileRows<Rows: View>: View {
+    let count: Int
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        let list = VStack(alignment: .leading, spacing: 6) { rows }
+        if count > 8 {
+            ScrollView { list.frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 300)
+        } else {
+            list
+        }
     }
 }
 #endif

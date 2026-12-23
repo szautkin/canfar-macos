@@ -100,8 +100,9 @@ final class ResearchSyncAdapter: SyncCollection {
     }
 
     func items() async -> [ResearchItem] {
-        store.observations.map { record in
-            let note = notes.note(for: record.publisherID)
+        let carriers = noteCarriers()
+        return store.observations.map { record in
+            let note = carriers[record.publisherID] == record.recordKey ? notes.note(for: record.publisherID) : nil
             return ResearchItem(
                 recordKey: record.recordKey,
                 changedAt: max(record.downloadedAt, note?.modifiedAt ?? .distantPast),
@@ -114,9 +115,19 @@ final class ResearchSyncAdapter: SyncCollection {
         }
     }
 
+    /// The one record that carries each publisher ID's note: the whole
+    /// observation, or, without it, its first cutout. A note in every cutout's
+    /// item too would be uploaded with each, and an old one could come back.
+    private func noteCarriers() -> [String: String] {
+        Dictionary(grouping: store.observations, by: \.publisherID).compactMapValues { records in
+            (records.first { !$0.isCutout } ?? records.min { $0.recordKey < $1.recordKey })?.recordKey
+        }
+    }
+
     func apply(_ item: ResearchItem) async {
         let details = item.details
-        var record = store.observations.first { $0.recordKey == item.recordKey }
+        let existing = store.observations.first { $0.recordKey == item.recordKey }
+        var record = existing
             ?? DownloadedObservation(publisherID: details.publisherID, collection: details.collection,
                                      observationID: details.observationID, targetName: details.targetName,
                                      instrument: details.instrument, filter: details.filter, ra: details.ra,
@@ -134,13 +145,16 @@ final class ResearchSyncAdapter: SyncCollection {
         record.thumbnailURL = details.thumbnailURL
         record.previewURL = details.previewURL
         record.cutout = details.cutout
-        store.save(record)
+        if record != existing { store.save(record) }
 
+        // A cutout's item speaks for the note only while the whole observation is not here.
+        guard item.details.cutout == nil || noteCarriers()[details.publisherID] == item.recordKey else { return }
         let current = notes.note(for: details.publisherID)
         if let note = item.note {
             if current?.text != note.text || current?.rating != note.rating || current?.tags != note.tags {
                 notes.save(ObservationNote(publisherID: details.publisherID, text: note.text, rating: note.rating,
-                                           tags: note.tags, createdAt: current?.createdAt ?? item.changedAt))
+                                           tags: note.tags, createdAt: current?.createdAt ?? item.changedAt),
+                           changedAt: item.changedAt)
             }
         } else if current != nil, item.details.cutout == nil {
             notes.remove(publisherID: details.publisherID)

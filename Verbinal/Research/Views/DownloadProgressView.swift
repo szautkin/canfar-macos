@@ -54,9 +54,12 @@ struct DownloadProgressView: View {
                                         .progressViewStyle(.linear)
                                 }
 
-                                Text(download.formattedProgress)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                // Said once bytes are counted: not a standing "Zero KB".
+                                if download.bytesReceived > 0 {
+                                    Text(download.formattedProgress)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                             } else if case .failed(let msg) = download.state {
                                 Text(msg)
                                     .font(.caption2)

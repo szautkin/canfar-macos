@@ -14,6 +14,8 @@ struct ResearchDataMenu: View {
 
     /// The move the person asked for, until they confirm it.
     @State private var asked: ResearchRecords.Place?
+    /// What the dialog says, still there while it closes.
+    @State private var shown: ResearchRecords.Place = .database
     /// What the move came to.
     @State private var outcome: String?
 
@@ -23,9 +25,9 @@ struct ResearchDataMenu: View {
                     ? String(localized: "Research's records are kept in a file")
                     : String(localized: "Research's records are kept in the database")) {
                 if store.recordsPlace == .file {
-                    Button("Move into the Database…") { asked = .database }
+                    Button("Move into the Database…") { ask(.database) }
                 } else {
-                    Button("Move Back to a File…") { asked = .file }
+                    Button("Move Back to a File…") { ask(.file) }
                 }
             }
         } label: {
@@ -36,12 +38,12 @@ struct ResearchDataMenu: View {
         .help("Where Research's records are kept on this Mac")
         .accessibilityLabel("Research data")
         .uiPresented("Move Research?", .confirmation, item: $asked)
-        .confirmationDialog(asked == .database ? String(localized: "Move Research into the database?")
+        .confirmationDialog(shown == .database ? String(localized: "Move Research into the database?")
                                                : String(localized: "Move Research back to a file?"),
                             isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } })) {
             Button("Move") { move() }
         } message: {
-            if asked == .database {
+            if shown == .database {
                 Text("Verbinal copies Research's file to a dated backup, writes its \(store.observations.count) records into its database and checks each one. If any record does not match, nothing moves. Your files and notes are not touched, and you can move Research back to a file.")
             } else {
                 Text("Verbinal writes the \(store.observations.count) records into Research's file, reads them back and checks each one, then keeps them in the file again.")
@@ -55,8 +57,13 @@ struct ResearchDataMenu: View {
         }
     }
 
+    private func ask(_ place: ResearchRecords.Place) {
+        shown = place
+        asked = place
+    }
+
     private func move() {
-        guard let place = asked else { return }
+        let place = shown
         asked = nil
         do {
             if place == .database {

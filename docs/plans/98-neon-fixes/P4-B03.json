@@ -1,0 +1,362 @@
+{
+ "batch": "P4-B03",
+ "findings": [
+  {
+   "id": "NR-P4-002",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ObservationNoteStore.swift",
+   "title": "Non-atomic move(from:to:) can permanently delete a note when save fails",
+   "status": "fixed",
+   "note": "Moving a note is one transaction and leaves a tombstone for the old key.",
+   "tests": [
+    "ObservationNoteStoreTests.testANoteThatCannotBeMovedStaysWhereItIs"
+   ]
+  },
+  {
+   "id": "NR-P4-003",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchRecords.swift",
+   "title": "moveBackToFile() uses non-throwing fromDatabase(), risking silent archive wipe on DB error",
+   "status": "fixed",
+   "note": "A records file that cannot be read is never written over, and writes report failure.",
+   "tests": [
+    "ResearchRecordsTests.testMovingBackStopsAtARowThatCannotBeRead"
+   ]
+  },
+  {
+   "id": "NR-P4-019",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Research/Services/DownloadService.swift",
+   "title": "Concurrent downloads collide on deterministic temp path and leak temp files on HTTP errors",
+   "status": "fixed",
+   "note": "A response cut short is always refused and temporary files are removed.",
+   "tests": [
+    "DownloadServiceTests.testAPackageCutShortIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P4-020",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Research/Services/ResearchFileTransfer.swift",
+   "title": "TOCTOU race and missing per-file mutual exclusion can delete both local and cloud copies",
+   "status": "fixed",
+   "note": "Transfers and removals of one file share a lock; removing a whole record is not under it.",
+   "tests": [
+    "ResearchFileTransferTests.testBothCopiesAreNeverRemovedAtOnce"
+   ]
+  },
+  {
+   "id": "NR-P4-023",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/Research/Services/DownloadService.swift",
+   "title": "sanitizeFilename permits \".\" and \"..\" allowing temp-directory deletion/escape",
+   "status": "fixed",
+   "note": "A failed CAOM-2 fetch is reported instead of being read as no sibling file."
+  },
+  {
+   "id": "NR-P4-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MoveTo/RemoveFilesSheet.swift",
+   "title": "Stale observation snapshot and uncleared failure banner after partial file removal",
+   "status": "fixed",
+   "note": "A file that may not be looked at or read is unreadable, not missing.",
+   "tests": [
+    "DownloadedFileCheckTests.testAFileThatMayNotBeLookedAtIsUnreadableNotMissing"
+   ]
+  },
+  {
+   "id": "NR-P4-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/DownloadService.swift",
+   "title": "/pkg fallback skips expectedContentLength truncation check",
+   "status": "fixed",
+   "note": "'.' and '..' are never a filename.",
+   "tests": [
+    "DownloadServiceTests.testAFolderNameIsNeverAFilename"
+   ]
+  },
+  {
+   "id": "NR-P4-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/DownloadedFileCheck.swift",
+   "title": "Silent try? maps permission errors to .missing and read errors to valid file",
+   "status": "fixed",
+   "note": "A failed note reload keeps what was read.",
+   "tests": [
+    "ObservationNoteStoreTests.testAReadThatFailsKeepsWhatWasRead"
+   ]
+  },
+  {
+   "id": "NR-P4-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ObservationNoteStore.swift",
+   "title": "reload() wipes in-memory notes on transient DB errors and save() skips tag normalization",
+   "status": "partial",
+   "note": "Tags are cleaned before the emptiness check; the unused noteTag table stays, since removing it needs a migration."
+  },
+  {
+   "id": "NR-P4-058",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ObservationSpotlightIndexer.swift",
+   "title": "Broken contentURL on tilde/relative paths, unwired Spotlight deep-linking, and stale index entries",
+   "status": "partial",
+   "note": "contentURL and the comments are fixed; routing a Spotlight click would be a new feature and signing out keeps Research, so no de-index.",
+   "tests": [
+    "ObservationSpotlightIndexerTests.testATildePathIsIndexedAsTheFileItNames"
+   ]
+  },
+  {
+   "id": "NR-P4-059",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ObservationStore.swift",
+   "title": "portableIdentity misses sandbox container path mapping and both path matchers fail on tilde paths",
+   "status": "fixed",
+   "note": "Writes that fail are said in the change log, and an unreadable store keeps memory."
+  },
+  {
+   "id": "NR-P4-060",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ObservationStore.swift",
+   "title": "Static database cache leaks test DBs and silently falls back to production .shared DB",
+   "status": "partial",
+   "note": "No fallback to the shared database any more; the per-name cache is test-only by design."
+  },
+  {
+   "id": "NR-P4-061",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchExporter.swift",
+   "title": "notes.md export drops orphaned notes and duplicates notes across cutout records",
+   "status": "fixed",
+   "note": "Kept files' tilde paths are expanded."
+  },
+  {
+   "id": "NR-P4-062",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchExporter.swift",
+   "title": "Research export omits all keptFiles and uses raw localPath without bookmark/tilde resolution",
+   "status": "fixed",
+   "note": "Bookmarks are stripped, every file is attached and no note or record is lost in the export; the copy holds its security scope.",
+   "tests": [
+    "ExportServiceTests.testResearchExportKeepsEveryNoteAndFile"
+   ]
+  },
+  {
+   "id": "NR-P4-063",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchFileTransfer.swift",
+   "title": "removeFromMac accepts 0-byte remote files when local file.size is nil",
+   "status": "fixed",
+   "note": "Removing from this Mac needs a non-empty copy of the right size in storage.",
+   "tests": [
+    "ResearchFileTransferTests.testAnEmptyCopyInStorageIsNotACopy"
+   ]
+  },
+  {
+   "id": "NR-P4-064",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchFileTransfer.swift",
+   "title": "fetch() can orphan downloaded files on missing KeptFile and retry closures swallow guard errors",
+   "status": "fixed",
+   "note": "A file forgotten while it was fetched is kept again."
+  },
+  {
+   "id": "NR-P4-065",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchFiles.swift",
+   "title": "ResearchFiles.remove checks readableURL before security-scoped bookmark",
+   "status": "fixed",
+   "note": "Retry failures show on the activity bar."
+  },
+  {
+   "id": "NR-P4-066",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchFiles.swift",
+   "title": "ResearchFiles.download duplicates main file entries and lacks concurrent in-flight guard",
+   "status": "fixed",
+   "note": "A download of the main file fills the main slot, never a second entry.",
+   "tests": [
+    "ResearchFilesTests.testTheMainFileIsNeverKeptTwice"
+   ]
+  },
+  {
+   "id": "NR-P4-067",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchRecords.swift",
+   "title": "Temporal coupling leaves ResearchRecords.deviceID empty on first launch",
+   "status": "fixed",
+   "note": "Moving back reads every row or stops.",
+   "tests": [
+    "ResearchRecordsTests.testMovingBackStopsAtARowThatCannotBeRead"
+   ]
+  },
+  {
+   "id": "NR-P4-068",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchRecords.swift",
+   "title": "Same-second backup collision, swallowed persistence failures, and duplicated stamp/migration helpers",
+   "status": "partial",
+   "note": "Backup names, the stamp and logged write failures are fixed; the meta-flag helper stays duplicated (its shared home is AppDatabase)."
+  },
+  {
+   "id": "NR-P4-176",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Research/MoveTo/MoveToSheet.swift",
+   "title": "Unstructured transfer Task outlives Close and can dismiss a subsequent MoveToSheet",
+   "status": "fixed",
+   "note": "The detail view closes only its own record's Move To sheet; Close still leaves the transfer running, shown on the activity bar."
+  },
+  {
+   "id": "NR-P4-177",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Research/MoveTo/RemoveFilesSheet.swift",
+   "title": "Cancel remains enabled during deletion without cancelling unstructured Task",
+   "status": "fixed",
+   "note": "Each download stages in its own folder, so two of one name do not share a file.",
+   "tests": [
+    "DownloadServiceTests.testTwoDownloadsOfOneNameDoNotShareAFile"
+   ]
+  },
+  {
+   "id": "NR-P4-178",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Research/Services/ObservationNoteStore.swift",
+   "title": "Unsynchronized ISO8601DateFormatter shared across @MainActor and GRDB background writer queue",
+   "status": "fixed",
+   "note": "No actual race (every use is on the main actor); it now uses the shared ISO 8601 formatter."
+  },
+  {
+   "id": "NR-P4-204",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Research/Services/ResearchRecordRepair.swift",
+   "title": "Un-deduplicated CAOM-2 repair requests, uncancelled archiveDown tasks, and O(N²) JSON rewrites",
+   "status": "partial",
+   "note": "Asks are deduplicated by observation, refilled and cancellable; batching the whole-file rewrite per record was not done."
+  },
+  {
+   "id": "NR-P4-222",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Research/Services/ObservationSpotlightIndexer.swift",
+   "title": "Incomplete #if canImport(CoreSpotlight) guard and missing isIndexingAvailable() check",
+   "status": "fixed",
+   "note": "Indexing is skipped where CoreSpotlight is not available."
+  },
+  {
+   "id": "NR-P4-223",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Research/Services/ResearchExporter.swift",
+   "title": "Exported observations.json embeds non-portable binary bookmarkData blobs",
+   "status": "fixed",
+   "note": "The bundle's notes are one per publisher ID, with a section for notes of removed records."
+  },
+  {
+   "id": "NR-P4-224",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Research/Services/ResearchFiles.swift",
+   "title": "DownloadPlacement.place leaks ProposalApplyError and swallows cleanup/bookmark errors",
+   "status": "partial",
+   "note": "Cleanup and bookmark failures are logged; ProposalApplyError stays because the appliers depend on it, and nothing was injected."
+  },
+  {
+   "id": "NR-P4-248",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/MoveTo/MoveToSheet.swift",
+   "title": "Unbounded file list without ScrollView can push sheet buttons off-screen",
+   "status": "fixed",
+   "note": "Remove Files reads the live record, Cancel is disabled while removing and the last failure is cleared at the start."
+  },
+  {
+   "id": "NR-P4-249",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/DownloadService.swift",
+   "title": "Naive Content-Disposition parsing, case-sensitive Content-Type checks, and dead/redundant filename work",
+   "status": "fixed",
+   "note": "Content-Disposition is parsed by parameter, quoted ';' included.",
+   "tests": [
+    "DownloadServiceTests.testTheFilenameEndsWhereItsParameterDoes"
+   ]
+  },
+  {
+   "id": "NR-P4-250",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Services/ResearchRecordDetails.swift",
+   "title": "Plane matching ignores storagePath/keptFiles, picture lookup stops on unhosted artifact, and no isFinite guard",
+   "status": "fixed",
+   "note": "The plane's file name, non-finite numbers and a picture without a URL are handled."
+  },
+  {
+   "id": "NR-P4-319",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Research/Services/ObservationNoteStore.swift",
+   "title": "Synchronous SQLite I/O on @MainActor and per-row JSON codec allocations",
+   "status": "partial",
+   "note": "The @MainActor facade is by design (class doc); the coders are now reused."
+  },
+  {
+   "id": "NR-P4-359",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Research/Services/DownloadService.swift",
+   "title": "Duplicate CAOM-2 fetches and swallowed network errors in fetch(_:of:)",
+   "status": "fixed",
+   "note": "The plane's CAOM-2 is fetched once."
+  },
+  {
+   "id": "NR-P4-360",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Research/Services/ObservationStore.swift",
+   "title": "Unconditional reload() on hex prefix lookups triggers disk I/O and SwiftUI invalidations",
+   "status": "fixed",
+   "note": "A record is looked for in memory first, then reloaded."
+  },
+  {
+   "id": "NR-P4-411",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Research/MoveTo/MoveToSheet.swift",
+   "title": "MoveToSheet.summary recomputes plan.warnings per row and styles via localized string matching",
+   "status": "fixed",
+   "note": "File rows scroll above eight and the warnings are made once."
+  },
+  {
+   "id": "NR-P4-412",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Research/Services/ResearchFilter.swift",
+   "title": "Per-record array/lowercasing allocations and multi-word mismatch with FTS5 note search",
+   "status": "fixed",
+   "note": "The filter no longer lowercases per record; multi-word matching is as the list tool describes it."
+  }
+ ]
+}

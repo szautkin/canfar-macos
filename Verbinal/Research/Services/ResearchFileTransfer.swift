@@ -67,8 +67,6 @@ final class ResearchFileTransfer {
     /// The person's storage while they are signed in to CANFAR.
     var storage: (any ResearchStorage)?
     @ObservationIgnored var tasks: TaskRegistry = .shared
-    /// Files on their way, by record and name: the screen shows them busy.
-    private(set) var busy: Set<String> = []
 
     init(store: ObservationStore, files: ResearchFiles, downloads: DownloadService, changes: ChangeLog = .shared) {
         self.store = store
@@ -77,9 +75,8 @@ final class ResearchFileTransfer {
         self.changes = changes
     }
 
-    static func key(_ recordID: UUID, _ name: String) -> String { "\(recordID.uuidString)\n\(name)" }
-
-    func isBusy(_ name: String, of recordID: UUID) -> Bool { busy.contains(Self.key(recordID, name)) }
+    /// Files on their way: the screen shows them busy.
+    func isBusy(_ name: String, of recordID: UUID) -> Bool { files.isBusy(name, of: recordID) }
 
     // MARK: - Copies
 
@@ -90,8 +87,9 @@ final class ResearchFileTransfer {
         guard file.places.onMac, let url = file.local.bookmarked()?.url ?? file.local.readableURL else { throw Failure.notOnMac(name) }
         if file.places.inStorage { return record }
         guard let storage else { throw Failure.signedOut }
-        let path = try await working(name, recordID, String(localized: "Send \(name) to your storage"),
-                                     again: { [weak self] in Task { try? await self?.send(name, of: recordID) } }) {
+        let label = String(localized: "Send \(name) to your storage")
+        let path = try await working(file.name, recordID, label,
+                                     again: { [weak self] in self?.retry(label) { _ = try await self?.send(name, of: recordID) } }) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             return try await storage.send(url, toFolder: Self.folder)
@@ -109,8 +107,9 @@ final class ResearchFileTransfer {
         if file.places.onMac, file.local.exists { return record }
         guard let path = file.storagePath else { throw Failure.notInStorage(name) }
         guard let storage else { throw Failure.signedOut }
-        let placed = try await working(name, recordID, String(localized: "Get \(name) from your storage"),
-                                       again: { [weak self] in Task { try? await self?.fetch(name, of: recordID) } }) {
+        let label = String(localized: "Get \(name) from your storage")
+        let placed = try await working(file.name, recordID, label,
+                                       again: { [weak self] in self?.retry(label) { _ = try await self?.fetch(name, of: recordID) } }) {
             let temp = try await storage.fetch(path)
             // From storage, so not sent back to it as a new result.
             return try await DownloadPlacement.place(temp, named: name, downloads: self.downloads, asResult: false)
@@ -125,6 +124,13 @@ final class ResearchFileTransfer {
             list[index].bookmarkData = placed.bookmark
             list[index].size = placed.size ?? list[index].size
             updated.files = list
+        } else {
+            // Forgotten while it came down: kept again, not left unrecorded.
+            var kept = file
+            kept.localPath = placed.localPath
+            kept.bookmarkData = placed.bookmark
+            kept.size = placed.size ?? kept.size
+            updated = updated.keeping(kept)
         }
         let stored = store.save(updated)
         changes.done("get_research_file_from_storage", "\(name) of \(ObservationStore.describe(stored)) from your storage")
@@ -141,18 +147,25 @@ final class ResearchFileTransfer {
         // removed since, from another device or Storage, would leave this the
         // last (plan 44 F-8).
         guard let storage else { throw Failure.signedOut }
-        let there: Int64?
-        do {
-            there = try await storage.size(path)
-        } catch {
-            throw Failure.cannotCheck(name, error.localizedDescription)
+        return try await files.holding(file.name, of: recordID) {
+            let there: Int64?
+            do {
+                there = try await storage.size(path)
+            } catch {
+                throw Failure.cannotCheck(name, error.localizedDescription)
+            }
+            // An empty copy there is not one; without a size on record, the
+            // file here says what it should be.
+            let size = file.size ?? file.local.withReadable {
+                (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+            }.flatMap { $0 }
+            guard let there, there > 0, size.map({ $0 == there }) ?? true else {
+                if there == nil { _ = setStoragePath(nil, of: file, in: try current(recordID)) }
+                throw Failure.onlyCopy(name)
+            }
+            guard let kept = try await files.delete(fileNamed: file.name, of: recordID) else { throw Failure.noFile(name) }
+            return kept
         }
-        guard let there, file.size.map({ $0 == there }) ?? true else {
-            if there == nil { _ = setStoragePath(nil, of: file, in: try current(recordID)) }
-            throw Failure.onlyCopy(name)
-        }
-        guard let kept = try await files.remove(fileNamed: file.name, of: recordID) else { throw Failure.noFile(name) }
-        return kept
     }
 
     /// Removes the file's copy in the person's storage; it stays on this Mac.
@@ -162,8 +175,9 @@ final class ResearchFileTransfer {
         guard let path = file.storagePath else { return record }
         guard file.places.onMac, file.local.exists else { throw Failure.onlyCopy(name) }
         guard let storage else { throw Failure.signedOut }
-        try await working(name, recordID, String(localized: "Remove \(name) from your storage"),
-                          again: { [weak self] in Task { try? await self?.removeFromStorage(name, of: recordID) } }) {
+        let label = String(localized: "Remove \(name) from your storage")
+        try await working(file.name, recordID, label,
+                          again: { [weak self] in self?.retry(label) { _ = try await self?.removeFromStorage(name, of: recordID) } }) {
             try await storage.remove(path)
         }
         let updated = setStoragePath(nil, of: file, in: try current(recordID))
@@ -213,24 +227,38 @@ final class ResearchFileTransfer {
         return store.save(updated)
     }
 
-    /// Runs `work` as the file's, on the activity bar.
-    /// Runs a transfer as a task on the bar; should it fail, the bar's Retry
-    /// does `again` (plan 44 E4), the person's to press.
+    /// Runs a transfer as a task on the bar, the only thing being done to the
+    /// file; should it fail, the bar's Retry does `again` (plan 44 E4), the
+    /// person's to press.
     private func working<T>(_ name: String, _ recordID: UUID, _ label: String,
                             again: @escaping @MainActor () -> Void,
                             _ work: () async throws -> T) async throws -> T {
-        let key = Self.key(recordID, name)
-        busy.insert(key)
-        defer { busy.remove(key) }
-        let task = tasks.begin(.storage, label)
-        do {
-            let value = try await work()
-            task.succeed()
-            return value
-        } catch {
-            task.offerRetry { _ in again() }
-            task.fail(error.localizedDescription)
-            throw error
+        try await files.holding(name, of: recordID) {
+            let task = tasks.begin(.storage, label)
+            do {
+                let value = try await work()
+                task.succeed()
+                return value
+            } catch {
+                task.offerRetry { _ in again() }
+                task.fail(error.localizedDescription)
+                throw error
+            }
+        }
+    }
+
+    /// The bar's Retry. What stops it before it starts is said there too.
+    private func retry(_ label: String, _ action: @escaping @MainActor () async throws -> Void) {
+        Task {
+            do {
+                try await action()
+            } catch let failure as Failure {
+                tasks.begin(.storage, label).fail(failure.localizedDescription)
+            } catch let failure as ResearchFiles.Failure {
+                tasks.begin(.storage, label).fail(failure.localizedDescription)
+            } catch {
+                // The transfer's own task has said it.
+            }
         }
     }
 }

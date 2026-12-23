@@ -100,8 +100,11 @@ struct MoveToSheet: View {
                 Text("After").font(.caption).foregroundStyle(.secondary).frame(width: 44)
                 Color.clear.frame(width: 64, height: 1)
             }
-            ForEach(plan.rows) { row in
-                fileRow(row)
+            let rows = plan.rows
+            FileRows(count: rows.count) {
+                ForEach(rows) { row in
+                    fileRow(row)
+                }
             }
         }
     }
@@ -165,10 +168,11 @@ struct MoveToSheet: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 3) {
+            let warnings = Set(plan.warnings)
             ForEach(plan.summary, id: \.self) { line in
                 Text(line)
                     .font(.callout)
-                    .foregroundStyle(plan.warnings.contains(line) ? Color.orange : Color.secondary)
+                    .foregroundStyle(warnings.contains(line) ? Color.orange : Color.secondary)
             }
         }
     }

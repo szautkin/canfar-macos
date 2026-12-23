@@ -46,6 +46,15 @@ final class NoteEditingModel {
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
+    /// What the fields held when last read from the note or written to it: a
+    /// field that differs is one the person changed.
+    private struct Fields: Equatable {
+        var text = ""
+        var rating = 0
+        var tags: [String] = []
+    }
+    @ObservationIgnored private var read = Fields()
+
     init(store: ObservationNoteStore) {
         self.store = store
     }
@@ -61,16 +70,30 @@ final class NoteEditingModel {
     /// then replaces the in-memory fields with the requested note.
     func load(publisherID: String) {
         saveTask?.cancel()
-        if let loadedID, loadedID != publisherID {
+        if let loadedID {
             commit(for: loadedID)
         }
-        let existing = store.note(for: publisherID)
+        loadedID = publisherID
+        show(store.note(for: publisherID))
+    }
+
+    /// The note changed elsewhere — an assistant, the storage sync: shown,
+    /// unless the person is editing.
+    func refresh() {
+        guard let loadedID, !isEdited else { return }
+        show(store.note(for: loadedID))
+    }
+
+    private var fields: Fields { Fields(text: text, rating: rating, tags: parsedTags) }
+    private var isEdited: Bool { fields != read }
+
+    private func show(_ existing: ObservationNote?) {
         text = existing?.text ?? ""
         rating = existing?.rating ?? 0
         tagsInput = existing?.tags.joined(separator: ", ") ?? ""
         modifiedAt = existing?.modifiedAt
         agentAttribution = existing?.agentAttribution
-        loadedID = publisherID
+        read = fields
     }
 
     /// Debounced autosave (500ms) for the currently-loaded note. No-op before the
@@ -104,19 +127,25 @@ final class NoteEditingModel {
             store.remove(publisherID: loadedID)
         }
         modifiedAt = nil
+        agentAttribution = nil
+        read = Fields()
     }
 
     private func commit(for id: String) {
+        // Looking at a note is not writing it.
+        guard isEdited else { return }
         let existing = store.note(for: id)
+        // Only what the person changed: the rest stays as the note has it now.
         let note = ObservationNote(
             publisherID: id,
-            text: text,
-            rating: rating,
-            tags: parsedTags,
+            text: text == read.text ? existing?.text ?? "" : text,
+            rating: rating == read.rating ? existing?.rating ?? 0 : rating,
+            tags: parsedTags == read.tags ? existing?.tags ?? [] : parsedTags,
             createdAt: existing?.createdAt ?? Date(),
             modifiedAt: Date()
         )
         store.save(note)
+        read = fields
         // Only reflect the saved timestamp back into the UI when we just committed
         // the note the fields still represent (not an outgoing flush during a switch).
         if id == loadedID {

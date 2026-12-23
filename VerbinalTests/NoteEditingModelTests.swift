@@ -119,4 +119,33 @@ final class NoteEditingModelTests: XCTestCase {
         model.text = "x"
         XCTAssertFalse(model.isEmpty)
     }
+
+    // MARK: - Looking is not writing
+
+    func testAnUneditedNoteIsNotWrittenAgain() {
+        let store = makeStore()
+        store.save(ObservationNote(publisherID: "A", text: "from an assistant"))
+        let model = NoteEditingModel(store: store)
+        model.load(publisherID: "A")
+        // Changed elsewhere while the editor shows it, untouched.
+        store.save(ObservationNote(publisherID: "A", text: "changed since"))
+        model.load(publisherID: "B")
+        XCTAssertEqual(store.note(for: "A")?.text, "changed since")
+    }
+
+    func testRefreshShowsAChangeMadeElsewhereAndKeepsAnEdit() {
+        let store = makeStore()
+        let model = NoteEditingModel(store: store)
+        model.load(publisherID: "A")
+        store.save(ObservationNote(publisherID: "A", text: "theirs"))
+        model.refresh()
+        XCTAssertEqual(model.text, "theirs")
+        model.text = "mine"
+        store.save(ObservationNote(publisherID: "A", text: "theirs again", rating: 3))
+        model.refresh()
+        XCTAssertEqual(model.text, "mine")
+        model.flush()
+        XCTAssertEqual(store.note(for: "A")?.text, "mine")
+        XCTAssertEqual(store.note(for: "A")?.rating, 3, "what was not edited stays")
+    }
 }

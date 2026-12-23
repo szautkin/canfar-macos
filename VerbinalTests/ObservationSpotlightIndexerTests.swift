@@ -133,6 +133,15 @@ final class ObservationSpotlightIndexerTests: XCTestCase {
             downloadedAt: Date()
         )
     }
+
+    func testATildePathIsIndexedAsTheFileItNames() {
+        let indexer = ObservationSpotlightIndexer(index: SpyIndex())
+        var obs = makeObservation()
+        obs.localPath = "~/Downloads/spotlight-none.fits"
+        let path = indexer.makeItem(for: obs).attributeSet.contentURL?.path ?? ""
+        XCTAssertTrue(path.hasSuffix("/Downloads/spotlight-none.fits"), path)
+        XCTAssertFalse(path.contains("~"), path)
+    }
 }
 
 // MARK: - Spy

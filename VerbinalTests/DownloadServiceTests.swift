@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import VerbinalKit
 import XCTest
 @testable import Verbinal
 
@@ -135,5 +136,63 @@ final class DownloadServiceTests: XCTestCase {
                 publisherID: "ivo://cadc.nrc.ca/CFHT?1525350/1525350i",
                 suggested: "1525350i.fits"),
             "1525350i.fits")
+    }
+
+    // MARK: - Names that are not files, and headers with more than a name
+
+    func testAFolderNameIsNeverAFilename() {
+        for name in [".", "..", "a/..", "a/b/."] {
+            XCTAssertEqual(DownloadService.sanitizeFilename(name), "", name)
+        }
+        XCTAssertNotEqual(DownloadService.uniqueSuggestedFilename(publisherID: "ivo://cadc.nrc.ca/CFHT?1/1p", suggested: ".."), "..")
+    }
+
+    func testTheFilenameEndsWhereItsParameterDoes() async {
+        let service = DownloadService()
+        for (header, expected) in [(#"attachment; filename="a.fits"; size=100"#, "a.fits"),
+                                   (#"attachment; FileName=b;c.fits"#, "b"),
+                                   (#"attachment; filename="c;d.fits""#, "c;d.fits")] {
+            let response = HTTPURLResponse(url: URL(string: "https://example.org/data")!, statusCode: 200, httpVersion: nil,
+                                           headerFields: ["Content-Disposition": header])!
+            let name = await service.extractFilename(from: response, publisherID: "ivo://x?y/z")
+            XCTAssertEqual(name, expected, header)
+        }
+    }
+
+    func testTwoDownloadsOfOneNameDoNotShareAFile() async throws {
+        defer { MockURLProtocol.requestHandler = nil }
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+             Data(request.url!.path.utf8))
+        }
+        let service = DownloadService(session: MockURLProtocol.mockSession(), tasks: TaskRegistry(), changes: ChangeLog())
+        let first = try await service.downloadToTemp(url: URL(string: "https://example.org/one")!, suggestedFilename: "a.fits", publisherID: "p")
+        let second = try await service.downloadToTemp(url: URL(string: "https://example.org/two")!, suggestedFilename: "a.fits", publisherID: "p")
+        defer { for url in [first.tempURL, second.tempURL] { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
+        XCTAssertEqual(try String(contentsOf: first.tempURL, encoding: .utf8), "/one")
+        XCTAssertEqual(try String(contentsOf: second.tempURL, encoding: .utf8), "/two")
+        XCTAssertEqual(second.tempURL.lastPathComponent, "a.fits")
+    }
+
+    /// The package is asked for without requiring it to hold something, but
+    /// one cut short is still refused.
+    func testAPackageCutShortIsRefused() async throws {
+        defer { MockURLProtocol.requestHandler = nil }
+        MockURLProtocol.requestHandler = { request in
+            let url = request.url!
+            let package = url.path.contains("pkg")
+            let response = HTTPURLResponse(url: url, statusCode: package || url.path.contains("datalink") ? 200 : 404,
+                                           httpVersion: nil, headerFields: package ? ["Content-Length": "5000"] : nil)!
+            return (response, url.path.contains("datalink") ? Data("<VOTABLE/>".utf8) : Data("short".utf8))
+        }
+        let session = MockURLProtocol.mockSession()
+        let service = DownloadService(session: session, caom2: CAOM2Service(session: session), tasks: TaskRegistry(), changes: ChangeLog())
+        do {
+            let got = try await service.downloadToTemp(publisherID: "ivo://cadc.nrc.ca/CFHT?99999901/99999901p")
+            try? FileManager.default.removeItem(at: got.tempURL)
+            XCTFail("5 of 5000 bytes")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("stopped short"), error.localizedDescription)
+        }
     }
 }

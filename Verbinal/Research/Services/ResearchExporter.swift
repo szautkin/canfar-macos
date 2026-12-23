@@ -41,7 +41,18 @@ final class ResearchExporter: ExportableModule {
 
         let observations = observationStore.observations
         do {
-            let obsData = try encoder.encode(observations)
+            // Bookmarks open files on this Mac only: they are not part of an export.
+            let portable = observations.map { record in
+                var record = record
+                record.bookmarkData = nil
+                record.files = record.files?.map { file in
+                    var file = file
+                    file.bookmarkData = nil
+                    return file
+                }
+                return record
+            }
+            let obsData = try encoder.encode(portable)
             output.jsonFiles["observations.json"] = obsData
             output.itemCounts["observations"] = observations.count
         } catch {
@@ -68,9 +79,10 @@ final class ResearchExporter: ExportableModule {
         }
 
         if options.includeFileCopies {
-            output.attachedFiles = observations
-                .filter { $0.fileExists }
-                .map { URL(fileURLWithPath: $0.localPath) }
+            // Every file kept here, each where Research reads it.
+            output.attachedFiles = observations.flatMap { record in
+                record.openableFiles.filter(\.local.exists).compactMap { record.readableURL(of: $0) }
+            }
         }
 
         return output
@@ -84,11 +96,20 @@ final class ResearchExporter: ExportableModule {
         var md = "# Research Notes\n\n"
         md += "Exported \(Self.formatDate(Date())). "
 
-        let withNotes = observations.filter { notes[$0.publisherID] != nil }
-        md += "\(withNotes.count) of \(observations.count) observations have notes.\n\n"
+        // A note belongs to its publisher ID: once, whatever records share it
+        // (the whole observation speaks for its cutouts).
+        var seen: Set<String> = []
+        let each = (observations.filter { !$0.isCutout } + observations.filter(\.isCutout))
+            .filter { seen.insert($0.publisherID).inserted }
+        let kept = Set(each.map(\.recordKey))
+        let ordered = observations.filter { kept.contains($0.recordKey) }
+        let withNotes = ordered.filter { notes[$0.publisherID] != nil }
+        md += "\(withNotes.count) of \(ordered.count) observations have notes.\n\n"
+        // Notes outlive their observation in Research.
+        let others = notes.keys.filter { !seen.contains($0) }.sorted()
         md += "---\n\n"
 
-        if withNotes.isEmpty {
+        if withNotes.isEmpty, others.isEmpty {
             md += "_No notes have been written yet._\n"
             return md
         }
@@ -96,6 +117,14 @@ final class ResearchExporter: ExportableModule {
         for obs in withNotes {
             guard let note = notes[obs.publisherID] else { continue }
             md += renderObservationSection(obs: obs, note: note)
+        }
+
+        for publisherID in others {
+            guard let note = notes[publisherID] else { continue }
+            md += "## \(publisherID)\n\n"
+            md += "- **Publisher ID:** `\(publisherID)`\n"
+            md += "- Not in Research any more.\n"
+            md += renderNote(note)
         }
 
         return md
@@ -120,6 +149,12 @@ final class ResearchExporter: ExportableModule {
             md += "- **Start date:** \(obs.startDate)\n"
         }
         md += "- **Downloaded:** \(formatDate(obs.downloadedAt))\n"
+        md += renderNote(note)
+        return md
+    }
+
+    private static func renderNote(_ note: ObservationNote) -> String {
+        var md = ""
         if note.rating > 0 {
             md += "- **Quality:** \(starString(note.rating)) (\(qualityLabel(note.rating)))\n"
         }

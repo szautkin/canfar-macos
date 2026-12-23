@@ -17,12 +17,12 @@ struct ObservationDetailView: View {
     @State private var removingFiles = false
     /// The cutout editor, open on this observation.
     @State private var cutoutEditor: CutoutEditorModel?
-    /// Why removing the file failed.
-    @State private var removeFileError: String?
-    /// What is wrong with the kept file, checked when the record changes.
-    @State private var keptFileProblem: DownloadedFileCheck.Problem?
-    /// True when the downloaded FITS file is a spectral cube, so the Open
-    /// button can name the Cube Viewer the router will actually pick.
+    /// Why getting or removing a file failed.
+    @State private var actionError: String?
+    /// The files on disk, looked at when the record changes.
+    @State private var checks: ResearchFileChecks?
+    /// Bumped to look again: files may change while Verbinal is behind.
+    @State private var looked = 0
     /// What each FITS file here holds, from its headers, by name: names the
     /// viewer Open and Open In use (plans 56, 57).
     @State private var contents: [String: FITSContent] = [:]
@@ -97,13 +97,9 @@ struct ObservationDetailView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .disabled(!primary.local.exists)
+                        .disabled(checks?.missing.contains(primary.name) == true)
                         .keyboardShortcut("o")
                         .help(Text("Opens \(primary.name)"))
-                        .task(id: observation.openableFiles.map(\.localPath)) {
-                            // Name the viewer the router will pick for each file (the same header sniff).
-                            contents = await Self.contents(of: observation.openableFiles)
-                        }
                         if observation.openableFiles.contains(where: { FileHelper.isFITS(name: $0.name) }) {
                             openInMenu
                         }
@@ -117,8 +113,9 @@ struct ObservationDetailView: View {
                         .controlSize(.small)
                         .keyboardShortcut("r", modifiers: [.command, .shift])
 
-                        if keptFileProblem != nil, observation.hasMainFile {
+                        if checks?.problem != nil, observation.hasMainFile {
                             Button {
+                                actionError = nil
                                 Task { await model.download(observation) }
                             } label: {
                                 Label("Download Again", systemImage: "arrow.down.circle")
@@ -129,12 +126,12 @@ struct ObservationDetailView: View {
                         }
                     } else if let file = observation.allFiles.first(where: { $0.places.inStorage }) {
                         Button {
+                            actionError = nil
                             Task {
                                 do {
-                                    let fetched = try await model.transfer.fetch(file.name, of: observation.id)
-                                    if model.selectedObservation?.id == fetched.id { model.selectedObservation = fetched }
+                                    _ = try await model.transfer.fetch(file.name, of: observation.id)
                                 } catch {
-                                    removeFileError = String(localized: "Could not get the file: \(error.localizedDescription)")
+                                    actionError = String(localized: "Could not get the file: \(error.localizedDescription)")
                                 }
                             }
                         } label: {
@@ -148,6 +145,7 @@ struct ObservationDetailView: View {
                               : Text("Copy the file from your storage to this Mac; it stays in your storage"))
                     } else {
                         Button {
+                            actionError = nil
                             Task { await model.download(observation) }
                         } label: {
                             Label("Download", systemImage: "arrow.down.circle")
@@ -201,7 +199,7 @@ struct ObservationDetailView: View {
                     // Every file of this record on this Mac: the Files rows no
                     // longer have their own Remove (plan 46).
                     #if os(macOS)
-                    if localFiles.count > 1 {
+                    if observation.openableFiles.count > 1 {
                         Button {
                             removingFiles = true
                         } label: {
@@ -213,7 +211,7 @@ struct ObservationDetailView: View {
                         .pointable("research.removeFiles", opens: "Remove Files")
                     }
                     #endif
-                    if let only = localFiles.first, !severalOnMac {
+                    if let only = observation.openableFiles.first, !severalOnMac {
                         Button {
                             showRemoveFileConfirm = true
                         } label: {
@@ -225,9 +223,10 @@ struct ObservationDetailView: View {
                         .uiPresented("Remove the File?", .confirmation, isPresented: $showRemoveFileConfirm)
                         .confirmationDialog("Remove the file of \"\(title)\"?", isPresented: $showRemoveFileConfirm) {
                             Button("Remove File", role: .destructive) {
+                                actionError = nil
                                 Task {
                                     do { try await model.removeFile(named: only.name, of: observation) } catch {
-                                        removeFileError = String(localized: "Could not remove the file: \(error.localizedDescription)")
+                                        actionError = String(localized: "Could not remove the file: \(error.localizedDescription)")
                                     }
                                 }
                             }
@@ -265,12 +264,12 @@ struct ObservationDetailView: View {
                     }
                 }
 
-                if let removeFileError {
-                    Text(removeFileError).font(.caption).foregroundStyle(.red)
+                if let actionError {
+                    Text(actionError).font(.caption).foregroundStyle(.red)
                 }
 
                 if !observation.allFiles.isEmpty {
-                    ResearchFilesSection(observation: observation, model: model)
+                    ResearchFilesSection(observation: observation, checks: checks)
                 }
 
                 Divider()
@@ -307,10 +306,12 @@ struct ObservationDetailView: View {
                             metadataRow("Size", SharedFormatters.bytes(size))
                         }
                         metadataRow("Downloaded", formatDate(observation.downloadedAt))
-                        let missing = here.filter { !$0.local.exists }.map(\.name)
-                        metadataRow("Exists", missing.isEmpty ? String(localized: "Yes")
-                                    : String(localized: "Missing: \(missing.joined(separator: ", "))"))
-                        if let problem = keptFileProblem {
+                        if let checks {
+                            let missing = here.map(\.name).filter(checks.missing.contains)
+                            metadataRow("Exists", missing.isEmpty ? String(localized: "Yes")
+                                        : String(localized: "Missing: \(missing.joined(separator: ", "))"))
+                        }
+                        if let problem = checks?.problem {
                             Label(problem.message, systemImage: "exclamationmark.triangle")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
@@ -331,10 +332,23 @@ struct ObservationDetailView: View {
             }
             .padding()
         }
-        // The kept file looked at once per record and file, not on every redraw.
-        .task(id: "\(observation.id)|\(observation.localPath)|\(observation.downloadedAt.timeIntervalSince1970)") {
-            keptFileProblem = observation.fileProblem
+        // The files looked at once per record and its files, not on every redraw.
+        .task(id: filesKey) {
+            let record = observation
+            let found = await Task.detached { ResearchFileChecks.of(record) }.value
+            guard !Task.isCancelled else { return }
+            checks = found
+            #if os(macOS)
+            // Name the viewer the router will pick for each file (the same header sniff).
+            let read = await Self.contents(of: record.openableFiles)
+            if !Task.isCancelled { contents = read }
+            #endif
         }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            looked += 1
+        }
+        #endif
         .uiPresented("Cut Out", .sheet, item: $cutoutEditor)
         .sheet(item: $cutoutEditor) { editor in
             CutoutEditorView(model: editor) { spec in
@@ -348,18 +362,23 @@ struct ObservationDetailView: View {
         }
         .uiPresented("Move To", .sheet, item: moveToBinding)
         .sheet(item: moveToBinding) { sheet in
-            MoveToSheet(model: sheet) { model.moveTo = nil }
+            // A run that outlives its sheet closes that sheet, not the next one.
+            MoveToSheet(model: sheet) { if model.moveTo?.id == sheet.id { model.moveTo = nil } }
         }
         #endif
     }
 
-    /// This record's files on this Mac.
-    private var localFiles: [KeptFile] { observation.allFiles.filter { $0.places.onMac } }
+    /// Changes when the record's files do, or are to be looked at again.
+    private var filesKey: String {
+        let files = observation.allFiles.map { "\($0.localPath)|\($0.size ?? -1)|\($0.downloadedAt.timeIntervalSince1970)" }
+        return (["\(observation.id)", "\(observation.downloadedAt.timeIntervalSince1970)", "\(looked)"] + files)
+            .joined(separator: "\n")
+    }
 
     /// Several of them: Remove Files… asks which (macOS; one at a time elsewhere).
     private var severalOnMac: Bool {
         #if os(macOS)
-        localFiles.count > 1
+        observation.openableFiles.count > 1
         #else
         false
         #endif
@@ -387,7 +406,11 @@ struct ObservationDetailView: View {
 
     private var moveToBinding: Binding<MoveToModel?> {
         Binding(get: { model.moveTo.flatMap { $0.recordID == observation.id ? $0 : nil } },
-                set: { model.moveTo = $0 })
+                set: {
+                    // Closing this record's sheet never closes another's.
+                    if $0 == nil, model.moveTo?.recordID != observation.id { return }
+                    model.moveTo = $0
+                })
     }
     #endif
 
@@ -457,10 +480,10 @@ extension ObservationDetailView {
     }
 
     /// What each FITS file holds, read from its headers alone.
-    static func contents(of files: [KeptFile]) async -> [String: FITSContent] {
+    nonisolated static func contents(of files: [KeptFile]) async -> [String: FITSContent] {
         var found: [String: FITSContent] = [:]
         for file in files where file.local.exists && FileHelper.isFITS(name: file.name) {
-            let url = file.local.bookmarked()?.url ?? file.local.readableURL ?? URL(fileURLWithPath: file.localPath)
+            guard !Task.isCancelled, let url = file.local.grantedURL else { continue }
             found[file.name] = await AppState.fitsContent(url)
         }
         return found

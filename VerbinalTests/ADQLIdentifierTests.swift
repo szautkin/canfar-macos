@@ -166,4 +166,45 @@ final class ADQLIdentifierTests: XCTestCase {
         let checked = ensure("SELECT COORD1(CENTROID(p.position_bounds)) AS ra, p.time_bounds_lower FROM caom2.Plane AS p")
         XCTAssertEqual(checked.adql, "SELECT COORD1(CENTROID(p.position_bounds)) AS ra, p.time_bounds_lower, p.publisherID AS \"Publisher ID\" FROM caom2.Plane AS p")
     }
+
+    // MARK: - Reading the select list
+
+    func testDistinctAfterTopIsStillASummary() {
+        XCTAssertEqual(ensure("SELECT TOP 5 DISTINCT Plane.calibrationLevel FROM caom2.Plane AS Plane").gap, .summarized)
+    }
+
+    func testOnlyThisQuerysAggregatesSummarizeIt() {
+        let scalar = "SELECT Plane.planeID, (SELECT COUNT(*) FROM caom2.Artifact) FROM caom2.Plane AS Plane"
+        XCTAssertNotNil(ensure(scalar).added)
+        XCTAssertEqual(ensure("SELECT round(avg(Plane.position_sampleSize)) FROM caom2.Plane AS Plane").gap, .summarized)
+    }
+
+    func testAnOperandIsNotTheColumnsName() {
+        XCTAssertNotNil(ensure("SELECT 'x' || publisherID FROM caom2.Plane AS Plane").added)
+        for selected in ["Plane . publisherID", "\"Plane\".publisherID", "lower(x) publisherID"] {
+            XCTAssertNil(ensure("SELECT \(selected) FROM caom2.Plane AS Plane").added, selected)
+        }
+    }
+
+    func testTheJoinGoesBeforeWhatEndsTheQuery() {
+        let join = "JOIN caom2.Plane AS Plane ON Plane.obsID = o.obsID"
+        XCTAssertEqual(ADQLIdentifier.joining(join, into: "SELECT 1 FROM caom2.Observation AS o;"),
+                       "SELECT 1 FROM caom2.Observation AS o\n\(join);")
+        XCTAssertEqual(ADQLIdentifier.joining(join, into: "SELECT 1) FROM caom2.Observation AS o WHERE 1=1"),
+                       "SELECT 1) FROM caom2.Observation AS o \(join)\nWHERE 1=1")
+    }
+
+    func testTheJoinNamesAQuotedAliasAndABareTable() {
+        XCTAssertEqual(ensure("SELECT \"o\".collection FROM caom2.Observation AS \"o\"").gap?.join,
+                       "JOIN caom2.Plane AS Plane ON Plane.obsID = \"o\".obsID")
+        XCTAssertEqual(ensure("SELECT collection FROM Observation").gap?.join,
+                       "JOIN caom2.Plane AS Plane ON Plane.obsID = Observation.obsID")
+    }
+
+    func testAQuotedAliasGetsTheIdentifierToo() {
+        XCTAssertEqual(ensure("SELECT \"My p\".productID FROM caom2.Plane AS \"My p\"").adql,
+                       "SELECT \"My p\".productID, \"My p\".publisherID AS \"Publisher ID\" FROM caom2.Plane AS \"My p\"")
+        XCTAssertNil(ensure("SELECT \"My p\".* FROM caom2.Plane AS \"My p\"").added, "all its columns have it")
+        XCTAssertEqual(ensure("SELECT \"My p\".* FROM caom2.Plane AS \"My p\"").identifies, .product)
+    }
 }

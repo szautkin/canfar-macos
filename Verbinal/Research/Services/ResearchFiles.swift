@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import os.log
 import VerbinalKit
 
 /// A downloaded temporary file put in the download folder, ready to be
@@ -13,6 +14,8 @@ import VerbinalKit
 /// a later launch can open it again (plan 34 F). The temporary file is
 /// removed when the move fails. Every download Verbinal keeps lands here.
 enum DownloadPlacement {
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "DownloadPlacement")
+
     struct Placed: Sendable {
         let localPath: String
         let size: Int64?
@@ -27,12 +30,19 @@ enum DownloadPlacement {
         do {
             finalURL = try DownloadsFolder.move(tempURL, named: name)
         } catch {
-            try? await downloads.deleteFile(at: tempURL)
+            await downloads.deleteFileLoggingFailure(at: tempURL)
+            DownloadService.discardStaging(of: tempURL)
             throw ProposalApplyError.backendError("moving \(name) into \(DownloadsFolder.url.lastPathComponent) failed: \(error.localizedDescription)")
         }
+        DownloadService.discardStaging(of: tempURL)
         if asResult { await ResultDestination.shared.kept(finalURL, area: .research) }
         #if os(macOS)
-        let bookmark = try? finalURL.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        var bookmark: Data?
+        do {
+            bookmark = try finalURL.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        } catch {
+            logger.warning("No bookmark for \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
         let path = LocalFolderAccessStore.userFacingPath(for: finalURL)
         #else
         let bookmark: Data? = nil
@@ -71,10 +81,25 @@ final class ResearchFiles {
         case kept(KeptFile)
     }
 
+    enum Failure: LocalizedError, Equatable {
+        case downloading(String)
+        case busy(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .downloading(let name): String(localized: "\(name) is downloading already.")
+            case .busy(let name): String(localized: "\(name) is being transferred or removed already.")
+            }
+        }
+    }
+
     private let store: ObservationStore
     private let downloads: DownloadService
     /// Downloads under way, by record and file.
     private(set) var downloading: Set<String> = []
+    /// Files being transferred or removed, by record and name: nothing else
+    /// is done to one meanwhile, so two removals never take both its copies.
+    private(set) var busy: Set<String> = []
     /// Told when a download made a new record: the app completes it from
     /// the archive.
     var onNewRecord: ((DownloadedObservation) -> Void)?
@@ -85,6 +110,17 @@ final class ResearchFiles {
     }
 
     private static func key(_ publisherID: String, _ name: String) -> String { "\(publisherID)\n\(name)" }
+
+    func isBusy(_ name: String, of recordID: UUID) -> Bool { busy.contains(Self.key(recordID.uuidString, name)) }
+
+    /// Runs `work` as the only thing being done to the record's file `name`.
+    func holding<T>(_ name: String, of recordID: UUID, _ work: () async throws -> T) async throws -> T {
+        let key = Self.key(recordID.uuidString, name)
+        guard !busy.contains(key) else { throw Failure.busy(name) }
+        busy.insert(key)
+        defer { busy.remove(key) }
+        return try await work()
+    }
 
     /// The state of the observation's file `name`.
     func state(of name: String, publisherID: String) -> State {
@@ -101,6 +137,12 @@ final class ResearchFiles {
                   attribution: AgentAttribution? = nil) async throws -> (record: DownloadedObservation, file: KeptFile) {
         let name = source.name
         let key = Self.key(details.publisherID, name)
+        guard !downloading.contains(key) else { throw Failure.downloading(name) }
+        // The main file is the record's own slot, never a second entry of its name.
+        if let kept = store.whole(publisherID: details.publisherID), let main = kept.anyFile(named: name), main.isMain,
+           main.places.onMac, main.local.problem == nil {
+            return (kept, main)
+        }
         downloading.insert(key)
         defer { downloading.remove(key) }
 
@@ -117,6 +159,15 @@ final class ResearchFiles {
 
         let existing = store.whole(publisherID: details.publisherID)
         let base = existing ?? details.withoutFile()
+        if base.anyFile(named: name)?.isMain == true {
+            var updated = base
+            updated.localPath = file.localPath
+            updated.bookmarkData = file.bookmarkData
+            updated.fileSize = file.size ?? updated.fileSize
+            updated.agentAttribution = attribution
+            let stored = store.save(updated)
+            return (stored, stored.mainKeptFile ?? file)
+        }
         let stored = store.save(base.keeping(file))
         if existing == nil { onNewRecord?(stored) }
         return (stored, file)
@@ -127,8 +178,13 @@ final class ResearchFiles {
     /// notes stay. Nil when Research has no such record or file.
     @discardableResult
     func remove(fileNamed name: String, of id: UUID) async throws -> DownloadedObservation? {
+        try await holding(name, of: id) { try await delete(fileNamed: name, of: id) }
+    }
+
+    /// `remove`, for a caller already `holding` the file.
+    func delete(fileNamed name: String, of id: UUID) async throws -> DownloadedObservation? {
         guard let record = store.observation(id: id), let file = record.keptFile(named: name) else { return nil }
-        if let url = file.local.readableURL ?? file.local.bookmarked()?.url {
+        if let url = file.local.bookmarked()?.url ?? file.local.readableURL {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             if FileManager.default.fileExists(atPath: url.path) { try await downloads.deleteFile(at: url) }

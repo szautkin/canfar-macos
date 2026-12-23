@@ -54,6 +54,17 @@ struct LocalFile: Equatable, Sendable {
         #endif
     }
 
+    /// The file to hand to a reader that opens its own scope: through the
+    /// bookmark while it still grants access, else where the path finds it;
+    /// nil when neither does.
+    var grantedURL: URL? {
+        if let url = bookmarked()?.url, url.startAccessingSecurityScopedResource() {
+            url.stopAccessingSecurityScopedResource()
+            return url
+        }
+        return readableURL
+    }
+
     /// Runs `body` on the file, opened as Verbinal may open it: through its
     /// bookmark first (with the access that grants), else at its path. Nil
     /// when there is no file to open.

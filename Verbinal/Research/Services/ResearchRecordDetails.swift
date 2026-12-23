@@ -55,7 +55,8 @@ enum ResearchRecordDetails {
         let id = PublisherID(described.publisherID)
         var plane: CAOM2Observation.Plane?
         if let id, let observation {
-            let file = described.localPath.isEmpty ? "" : URL(fileURLWithPath: described.localPath).lastPathComponent
+            // Any file it keeps names its plane, the main one first: on this Mac or in storage.
+            let file = described.allFiles.first?.name ?? ""
             plane = Self.plane(of: id, in: observation, file: file)
         }
 
@@ -68,16 +69,18 @@ enum ResearchRecordDetails {
 
         record.filter = first(plane.energy?.bandpassName, described.filter) ?? ""
         record.calLevel = first(plane.calibrationLevel.map(String.init), described.calLevel) ?? ""
-        record.startDate = first(plane.time?.lowerMJD.map { "\($0)" }, described.startDate) ?? ""
+        record.startDate = first(plane.time?.lowerMJD.flatMap { $0.isFinite ? "\($0)" : nil }, described.startDate) ?? ""
         if let polygon = plane.position?.polygon, !polygon.isEmpty {
             let centre = SkyGeometry.centroid(polygon.map { SkyPoint(ra: $0.ra, dec: $0.dec) })
-            record.ra = "\(centre.ra)"
-            record.dec = "\(centre.dec)"
+            if centre.ra.isFinite, centre.dec.isFinite {
+                record.ra = "\(centre.ra)"
+                record.dec = "\(centre.dec)"
+            }
         }
         // The plane's own pictures, not a sibling's.
         func picture(_ type: String) -> String? {
-            plane.artifacts.first { $0.productType?.lowercased() == type }
-                .flatMap { endpoints.dataPubURL(forArtifactURI: $0.uri)?.absoluteString }
+            plane.artifacts.lazy.filter { $0.productType?.lowercased() == type }
+                .compactMap { endpoints.dataPubURL(forArtifactURI: $0.uri)?.absoluteString }.first
         }
         record.previewURL = picture("preview") ?? described.previewURL
         record.thumbnailURL = picture("thumbnail") ?? described.thumbnailURL

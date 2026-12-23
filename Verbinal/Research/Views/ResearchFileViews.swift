@@ -35,13 +35,15 @@ struct FilePlacesBadge: View {
 /// some state/info", the person said.
 struct ResearchFilesSection: View {
     let observation: DownloadedObservation
-    var model: ResearchModel
+    /// What was found looking at the files; nil until it was.
+    var checks: ResearchFileChecks? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Files")
                 .font(.subheadline.bold())
-            ForEach(observation.allFiles) { file in
+            // The main file and another may share a name.
+            ForEach(observation.allFiles, id: \.listID) { file in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(file.name)
@@ -49,9 +51,9 @@ struct ResearchFilesSection: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         if file.places.onMac {
-                            Text(DownloadsFolder.displayPath(file.localPath))
+                            Text(checks?.shownPaths[file.listID] ?? file.localPath)
                                 .font(.caption)
-                                .foregroundStyle(file.local.exists ? Color.secondary : Color.orange)
+                                .foregroundStyle(checks?.missing.contains(file.name) == true ? Color.orange : Color.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
@@ -77,5 +79,29 @@ struct ResearchFilesSection: View {
                 }
             }
         }
+    }
+}
+
+private extension KeptFile {
+    var listID: String { "\(isMain)/\(name)" }
+}
+
+/// What looking at a record's files on disk found: done once, off the main
+/// actor, since bookmarks and volumes can be slow to answer.
+struct ResearchFileChecks: Sendable {
+    /// The files on this Mac that are not there, by name.
+    var missing: Set<String>
+    /// Each file's path as the person knows it, by the row's id.
+    var shownPaths: [String: String]
+    /// What is wrong with the main file.
+    var problem: DownloadedFileCheck.Problem?
+
+    nonisolated static func of(_ record: DownloadedObservation) -> ResearchFileChecks {
+        let here = record.openableFiles
+        return ResearchFileChecks(
+            missing: Set(here.filter { !$0.local.exists }.map(\.name)),
+            shownPaths: Dictionary(here.map { ($0.listID, DownloadsFolder.displayPath($0.localPath)) },
+                                   uniquingKeysWith: { first, _ in first }),
+            problem: record.fileProblem)
     }
 }

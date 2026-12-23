@@ -183,4 +183,35 @@ final class ObservationNoteStoreTests: XCTestCase {
         let store2 = ObservationNoteStore(database: db, legacyNotesSource: legacy)
         XCTAssertEqual(store2.notes.count, 1)
     }
+
+    /// A record's corrected ID takes its note: kept under the new one first,
+    /// or not moved at all.
+    func testANoteThatCannotBeMovedStaysWhereItIs() throws {
+        let db = try AppDatabase.makeInMemory()
+        let store = ObservationNoteStore(database: db, legacyNotesSource: nil, changes: ChangeLog())
+        store.save(ObservationNote(publisherID: "ivo://old", text: "keep me"))
+        try db.writer.write { d in
+            try d.execute(sql: "CREATE TRIGGER refuse BEFORE INSERT ON note WHEN NEW.publisherID = 'ivo://new' BEGIN SELECT RAISE(ABORT, 'no'); END")
+        }
+        store.move(from: "ivo://old", to: "ivo://new")
+        store.reload()
+        XCTAssertEqual(store.note(for: "ivo://old")?.text, "keep me")
+        XCTAssertNil(store.note(for: "ivo://new"))
+
+        try db.writer.write { d in try d.execute(sql: "DROP TRIGGER refuse") }
+        store.move(from: "ivo://old", to: "ivo://new")
+        store.reload()
+        XCTAssertEqual(store.note(for: "ivo://new")?.text, "keep me")
+        XCTAssertNil(store.note(for: "ivo://old"))
+    }
+
+    func testAReadThatFailsKeepsWhatWasRead() throws {
+        let db = try AppDatabase.makeInMemory()
+        let store = ObservationNoteStore(database: db, legacyNotesSource: nil, changes: ChangeLog())
+        store.save(ObservationNote(publisherID: "ivo://a", text: "kept", tags: ["x, y", " "]))
+        XCTAssertEqual(store.note(for: "ivo://a")?.tags, ["x", "y"])
+        try db.writer.write { d in try d.execute(sql: "ALTER TABLE note RENAME TO gone") }
+        store.reload()
+        XCTAssertEqual(store.note(for: "ivo://a")?.text, "kept")
+    }
 }

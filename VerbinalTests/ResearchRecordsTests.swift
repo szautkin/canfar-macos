@@ -162,4 +162,19 @@ final class ResearchRecordsTests: XCTestCase {
         store.noteInStorage(container.appendingPathComponent(name), at: "Verbinal-Results/research/\(name)")
         XCTAssertEqual(store.observations.first?.storagePath, "Verbinal-Results/research/\(name)")
     }
+
+    /// A row that cannot be read stops the move back: a short file would
+    /// take the place of the records.
+    func testMovingBackStopsAtARowThatCannotBeRead() throws {
+        let db = try AppDatabase.makeInMemory()
+        XCTAssertTrue(legacy().write([record("1525350"), record("2388466")]))
+        let store = ObservationStore(fileName: fileName, spotlight: nil, database: db)
+        try store.moveIntoDatabase()
+        try db.writer.write { d in
+            try d.execute(sql: "UPDATE observation SET record = ? WHERE recordKey LIKE '%1525350%'", arguments: [Data("{".utf8)])
+        }
+        XCTAssertThrowsError(try store.moveBackToFile())
+        XCTAssertEqual(store.recordsPlace, .database)
+        XCTAssertNil(legacy().read(), "nothing written")
+    }
 }

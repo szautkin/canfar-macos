@@ -22,7 +22,8 @@ extension ResearchModel {
     /// into the record of the observation `details` describes — a new one
     /// when Research does not keep it yet.
     func openInSpecViewer(_ file: PlaneSpectra.File, of details: DownloadedObservation) async throws {
-        if case .kept(let kept) = files.state(of: file.name, publisherID: details.publisherID),
+        // One deleted since is fetched again; one on its way is refused by name.
+        if case .kept(let kept) = files.state(of: file.name, publisherID: details.publisherID), kept.local.exists,
            let record = observationStore.whole(publisherID: details.publisherID) {
             open(kept, of: record, in: .spec)
             return

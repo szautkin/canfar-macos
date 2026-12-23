@@ -111,7 +111,9 @@ actor DownloadService {
         if let link = await resolveDataLink(publisherID: publisherID).directFiles.first(where: { $0.filename == file }) {
             return try await fetchToTemp(url: link.url, publisherID: publisherID, suggested: file)
         }
-        let artifact = await planeArtifacts(publisherID: publisherID)
+        // Its failure is said as it is: a dead link is not a missing file.
+        let observation = try await caom2.fetch(publisherID: publisherID)
+        let artifact = Self.planeArtifacts(of: publisherID, in: observation)
             .first { ($0.uri as NSString).lastPathComponent == file }
         if let artifact, !ArtifactStore.keptAtCADC(artifact.uri) {
             throw SearchError.networkError(Self.notKept(file))
@@ -120,7 +122,7 @@ actor DownloadService {
             // Another plane of the observation may hold it: get_data_links lists
             // every plane's files. Said, with that plane's ID — never fetched
             // into this one's record (plan 30 D).
-            if let sibling = await siblingHolding(file, of: publisherID) {
+            if let sibling = Self.sibling(of: publisherID, holding: file, in: observation) {
                 throw SearchError.networkError("\(file) is in \(sibling), not \(publisherID): download it from that publisher ID.")
             }
             throw SearchError.networkError("\(publisherID) has no file named \(file) — get_data_links lists its files.")
@@ -152,7 +154,8 @@ actor DownloadService {
         }
         // An empty package (0 bytes, or an empty tar) — try artifacts once
         // more in case CAOM-2 was briefly unavailable on the first pass.
-        try? deleteFile(at: result.tempURL)
+        deleteFileLoggingFailure(at: result.tempURL)
+        Self.discardStaging(of: result.tempURL)
         if let artifact = await resolveScienceArtifact(publisherID: publisherID) {
             Self.logger.info("pkg was empty; retrying CAOM-2 science artifact: \(artifact.filename)")
             return try await fetchToTemp(url: artifact.url, publisherID: publisherID, suggested: artifact.filename)
@@ -194,6 +197,9 @@ actor DownloadService {
         let request = URLRequest(url: url)
         let (tempURL, response) = try await session.recordedDownload(for: request)
 
+        // Whatever is not moved on — a refused answer, a failed move — goes.
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             throw SearchError.networkError("Download failed (HTTP \(code))")
@@ -202,18 +208,24 @@ actor DownloadService {
         var name = suggested ?? extractFilename(from: httpResponse, publisherID: publisherID)
         name = Self.uniqueSuggestedFilename(publisherID: publisherID, suggested: name)
 
-        let stableTemp = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: stableTemp.path) {
-            try FileManager.default.removeItem(at: stableTemp)
-        }
+        // A folder of its own: two downloads of one name never share a file.
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(Self.stagingPrefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stableTemp = folder.appendingPathComponent(name)
         try FileManager.default.moveItem(at: tempURL, to: stableTemp)
 
         let size = fileSize(at: stableTemp) ?? 0
         // The announced length only counts when the body was not re-encoded on the way.
         let encoded = !(["", "identity"].contains(httpResponse.value(forHTTPHeaderField: "Content-Encoding")?.lowercased() ?? ""))
         let expected = encoded ? nil : httpResponse.expectedContentLength
-        if requireUsable, let problem = DownloadedFileCheck.problem(at: stableTemp, expectedBytes: expected) {
-            try? deleteFile(at: stableTemp)
+        // A body cut short is never kept; an empty one may be asked for again.
+        let problem = DownloadedFileCheck.problem(at: stableTemp, expectedBytes: expected)
+        var refused = requireUsable
+        if case .shortOf? = problem { refused = true }
+        if refused, let problem {
+            deleteFileLoggingFailure(at: stableTemp)
+            Self.discardStaging(of: stableTemp)
             throw SearchError.networkError("\(name): \(problem.message)")
         }
 
@@ -221,20 +233,20 @@ actor DownloadService {
         return (stableTemp, name)
     }
 
-    /// The artifacts of the plane `publisherID` names — only that plane's:
-    /// a MegaPipe tile's u-band ID must not fetch its g-band sibling. Every
-    /// plane's when the ID names no product.
     /// The publisher ID of the observation's other plane that holds `file`.
-    private func siblingHolding(_ file: String, of publisherID: String) async -> String? {
-        guard let observation = try? await caom2.fetch(publisherID: publisherID),
-              let plane = observation.planes.first(where: { plane in
-                  plane.artifacts.contains { ($0.uri as NSString).lastPathComponent == file }
-              }) else { return nil }
+    private static func sibling(of publisherID: String, holding file: String,
+                                in observation: CAOM2Observation) -> String? {
+        guard let plane = observation.planes.first(where: { plane in
+            plane.artifacts.contains { ($0.uri as NSString).lastPathComponent == file }
+        }) else { return nil }
         return PublisherID.sibling(of: publisherID, product: plane.productID).flatMap { $0 == publisherID ? nil : $0 }
     }
 
-    private func planeArtifacts(publisherID: String) async -> [CAOM2Observation.Artifact] {
-        guard let observation = try? await caom2.fetch(publisherID: publisherID) else { return [] }
+    /// The artifacts of the plane `publisherID` names — only that plane's:
+    /// a MegaPipe tile's u-band ID must not fetch its g-band sibling. Every
+    /// plane's when the ID names no product.
+    private static func planeArtifacts(of publisherID: String,
+                                       in observation: CAOM2Observation) -> [CAOM2Observation.Artifact] {
         guard let id = PublisherID(publisherID), !id.productID.isEmpty else {
             return observation.planes.flatMap(\.artifacts)
         }
@@ -244,7 +256,9 @@ actor DownloadService {
     /// Prefer uncompressed FITS science artifacts, then any science product.
     private func resolveScienceArtifact(publisherID: String) async -> (url: URL, filename: String)? {
         var science: [(url: URL, filename: String, length: Int64, uncompressed: Bool)] = []
-        for a in await planeArtifacts(publisherID: publisherID) {
+        // Without the archive's record, the package is the fallback.
+        guard let observation = try? await caom2.fetch(publisherID: publisherID) else { return nil }
+        for a in Self.planeArtifacts(of: publisherID, in: observation) {
             let type = (a.productType ?? "").lowercased()
             guard type == "science" else { continue }
             guard let url = endpoints.dataPubURL(forArtifactURI: a.uri) else { continue }
@@ -264,11 +278,21 @@ actor DownloadService {
         let generic = safe.isEmpty
             || safe.lowercased().hasPrefix("pkg")
             || safe.lowercased() == "unknown"
-        let derived = filename(fromPublisherID: publisherID, contentType: generic ? "application/fits" : "")
         if generic {
+            let derived = filename(fromPublisherID: publisherID, contentType: "application/fits")
             return derived.isEmpty ? "observation.fits" : derived
         }
         return safe
+    }
+
+    private static let stagingPrefix = "download-"
+
+    /// Removes the folder a download was held in, once nothing is left in it.
+    static func discardStaging(of file: URL) {
+        let folder = file.deletingLastPathComponent()
+        guard folder.lastPathComponent.hasPrefix(stagingPrefix),
+              (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true else { return }
+        try? FileManager.default.removeItem(at: folder)
     }
 
     /// Delete a file at a given URL.
@@ -344,9 +368,7 @@ actor DownloadService {
     func extractFilename(from response: HTTPURLResponse, publisherID: String) -> String {
         // Try Content-Disposition header
         if let disposition = response.value(forHTTPHeaderField: "Content-Disposition"),
-           let range = disposition.range(of: "filename=") {
-            let raw = String(disposition[range.upperBound...])
-                .trimmingCharacters(in: .init(charactersIn: "\"' "))
+           let raw = Self.dispositionFilename(disposition) {
             let safe = Self.sanitizeFilename(raw)
             if !safe.isEmpty { return safe }
         }
@@ -363,6 +385,21 @@ actor DownloadService {
         )
     }
 
+    /// The `filename` parameter of a `Content-Disposition` header, whatever
+    /// its case and whatever follows it; a quoted `;` is part of the name.
+    private static func dispositionFilename(_ header: String) -> String? {
+        var parameters = [""]
+        var quoted = false
+        for character in header {
+            if character == "\"" { quoted.toggle() }
+            if character == ";", !quoted { parameters.append("") } else { parameters[parameters.count - 1].append(character) }
+        }
+        let key = "filename="
+        guard let found = parameters.map({ $0.trimmingCharacters(in: .whitespaces) })
+            .first(where: { $0.lowercased().hasPrefix(key) }) else { return nil }
+        return String(found.dropFirst(key.count)).trimmingCharacters(in: .init(charactersIn: "\"' "))
+    }
+
     /// Derive a safe filename from a CADC publisher id
     /// (`ivo://cadc.nrc.ca/COLLECTION?OBSID/PRODUCTID`) and the response
     /// content type, for when the server gives us no usable Content-Disposition
@@ -377,18 +414,19 @@ actor DownloadService {
             productID = "observation"
         }
 
+        let type = contentType.lowercased()
         let ext: String
-        if contentType.contains("tar") {
+        if type.contains("tar") {
             ext = ".tar"
-        } else if contentType.contains("fits") {
+        } else if type.contains("fits") {
             ext = ".fits"
-        } else if contentType.contains("gzip") || contentType.contains("gz") {
+        } else if type.contains("gz") {
             ext = ".fits.gz"
         } else {
             ext = ""
         }
 
-        return sanitizeFilename(productID.replacingOccurrences(of: "/", with: "_") + ext)
+        return sanitizeFilename(productID + ext)
     }
 
     /// Strip any path separators and parent-directory traversal from a server-supplied
@@ -397,6 +435,8 @@ actor DownloadService {
         // Keep only the last path component, then strip illegal characters.
         let last = (name as NSString).lastPathComponent
         let disallowed = CharacterSet(charactersIn: "/\\:\u{0}")
-        return last.components(separatedBy: disallowed).joined()
+        let safe = last.components(separatedBy: disallowed).joined()
+        // "." and ".." name a folder, never a file in one.
+        return safe == "." || safe == ".." ? "" : safe
     }
 }

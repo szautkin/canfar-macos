@@ -90,4 +90,33 @@ enum ADQLBuilder {
 
         return "\(select)\n\(from)\nWHERE \(whereClause)"
     }
+
+    /// The first number typed that the query has no clause for, with its
+    /// field's name as the form writes it. Such an entry would be left out
+    /// unsaid, and the search would be wider than asked.
+    static func unreadEntry(in form: SearchFormState) -> (field: String, text: String)? {
+        func spectral(coverage: String = "", sampling: String = "", power: String = "",
+                      width: String = "", rest: String = "") -> [String] {
+            SpectralBuilder.buildWhere(coverage: coverage, sampling: sampling, resolvingPower: power,
+                                       bandpassWidth: width, restFrameEnergy: rest)
+        }
+        func temporal(exposure: String = "", span: String = "") -> [String] {
+            TemporalBuilder.buildWhere(date: "", preset: .none, exposure: exposure, timeSpan: span)
+        }
+        let entries: [(field: String, text: String, clauses: (String) -> [String])] = [
+            (String(localized: "Pixel Scale"), form.pixelScale, { [SpatialBuilder.buildPixelScaleClause($0)].compactMap { $0 } }),
+            (String(localized: "Integration Time"), form.integrationTime, { temporal(exposure: $0) }),
+            (String(localized: "Time Span"), form.timeSpan, { temporal(span: $0) }),
+            (String(localized: "Spectral Coverage"), form.spectralCoverage, { spectral(coverage: $0) }),
+            (String(localized: "Spectral Sampling"), form.spectralSampling, { spectral(sampling: $0) }),
+            (String(localized: "Resolving Power"), form.resolvingPower, { spectral(power: $0) }),
+            (String(localized: "Bandpass Width"), form.bandpassWidth, { spectral(width: $0) }),
+            (String(localized: "Rest-frame Energy"), form.restFrameEnergy, { spectral(rest: $0) }),
+        ]
+        for entry in entries {
+            let text = entry.text.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty, entry.clauses(text).isEmpty { return (entry.field, text) }
+        }
+        return nil
+    }
 }

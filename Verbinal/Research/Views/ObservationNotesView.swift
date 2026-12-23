@@ -6,9 +6,6 @@
 
 import Foundation
 import SwiftUI
-#if os(macOS)
-import AppKit
-#endif
 
 // MARK: - View
 
@@ -21,10 +18,12 @@ import AppKit
 /// for the cross-contamination bug this prevents).
 struct ObservationNotesView: View {
     let publisherID: String
+    let store: ObservationNoteStore
     @State private var editor: NoteEditingModel
 
     init(publisherID: String, store: ObservationNoteStore) {
         self.publisherID = publisherID
+        self.store = store
         _editor = State(initialValue: NoteEditingModel(store: store))
     }
 
@@ -80,6 +79,7 @@ struct ObservationNotesView: View {
         .task(id: publisherID) {
             editor.load(publisherID: publisherID)
         }
+        .onChange(of: store.note(for: publisherID)) { _, _ in editor.refresh() }
         .onDisappear {
             // Flush any pending save when the view is torn down (selection change, tab switch).
             // Commits under the loaded id, never a stale one.
@@ -104,9 +104,8 @@ struct ObservationNotesView: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
-            #if os(macOS)
             Button {
-                copyToClipboard()
+                PlatformClipboard.copy(editor.text)
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
             }
@@ -114,7 +113,6 @@ struct ObservationNotesView: View {
             .controlSize(.mini)
             .disabled(editor.text.isEmpty)
             .help("Copy notes to clipboard")
-            #endif
         }
     }
 
@@ -151,7 +149,8 @@ struct ObservationNotesView: View {
 
             Spacer()
         }
-        .accessibilityElement(children: .combine)
+        // Each star stays its own button to VoiceOver.
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Quality rating \(editor.rating) of 5")
     }
 
@@ -197,10 +196,4 @@ struct ObservationNotesView: View {
         default: return ""
         }
     }
-
-    #if os(macOS)
-    private func copyToClipboard() {
-        PlatformClipboard.copy(editor.text)
-    }
-    #endif
 }

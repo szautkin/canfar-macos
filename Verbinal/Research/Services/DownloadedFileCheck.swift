@@ -39,14 +39,23 @@ enum DownloadedFileCheck {
     /// What is wrong with the file at `url`, or nil when it holds something.
     /// `expectedBytes` is the length the server announced, when it did.
     static func problem(at url: URL, expectedBytes: Int64? = nil) -> Problem? {
-        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) else { return .missing }
+        let size: Int64
+        do {
+            guard let found = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return .missing }
+            size = Int64(found)
+        } catch CocoaError.fileReadNoSuchFile {
+            return .missing
+        } catch {
+            return .unreadable
+        }
         if size == 0 { return .empty }
         if let expectedBytes, expectedBytes > 0, size < expectedBytes { return .shortOf(expected: expectedBytes, got: size) }
         // A file that cannot be opened is not one known to hold something
         // (QA regression run, H2: an empty tar outside the sandbox passed).
         guard let handle = try? FileHandle(forReadingFrom: url) else { return .unreadable }
         defer { try? handle.close() }
-        let head = (try? handle.read(upToCount: 512)) ?? Data()
+        let head: Data
+        do { head = try handle.read(upToCount: 512) ?? Data() } catch { return .unreadable }
         return isEmptyArchive(head: head, size: size) ? .emptyArchive : nil
     }
 

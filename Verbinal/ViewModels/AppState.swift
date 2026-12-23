@@ -302,6 +302,7 @@ final class AppState {
         #if os(macOS)
         // Records added to Research get their details from the archive.
         researchModel.archive = caom2
+        researchModel.connectAppHooks()
         #endif
 
         // Wire controller callbacks now that `self` is fully initialised.

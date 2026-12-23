@@ -110,19 +110,30 @@ enum ADQLIdentifier {
         }
 
         let entries = ADQLValidator.fromEntries(top.filter { $0 >= from && !["(", ")"].contains(tokens[$0].text) }.map { tokens[$0] })
+        func name(of entry: ADQLValidator.FromEntry) -> String? { writtenName(of: entry, tokens: tokens, original: original) }
+        func plane(_ entry: ADQLValidator.FromEntry) -> String? { name(of: entry).flatMap { planeJoin(entry, named: $0) } }
         let archive = entries.contains { ["caom2", "ivoa"].contains($0.written.split(separator: ".").first?.lowercased() ?? "") }
         let identified = entries.compactMap { entry in
             ResultIdentifier.column(of: entry.written, schema: schema).map { (entry: entry, column: $0) }
         }
         let chosen = identified.first { $0.column.identifies == .product } ?? identified.first
         guard let chosen else {
-            return unchanged(nil, archive ? .noIdentifier(join: entries.lazy.compactMap(planeJoin).first) : nil)
+            return unchanged(nil, archive ? .noIdentifier(join: entries.lazy.compactMap(plane).first) : nil)
         }
 
         let items = selectItems(tokens, depths: depths, from: select + 1, to: from)
-        let distinct = word(select + 1) == "distinct"
-        let aggregate = ((select + 1)..<from).contains { i in
-            aggregates.contains(word(i)) && i + 1 < from && tokens[i + 1].text == "("
+        let distinct = top.contains { $0 > select && $0 < from && word($0) == "distinct" }
+        // An aggregate of a subquery summarizes that query's rows, not these.
+        var subqueries: [Bool] = []
+        var aggregate = false
+        for i in (select + 1)..<from {
+            if tokens[i].text == "(" {
+                subqueries.append(i + 1 < from && word(i + 1) == "select")
+            } else if tokens[i].text == ")" {
+                _ = subqueries.popLast()
+            } else if aggregates.contains(word(i)), i + 1 < from, tokens[i + 1].text == "(", !subqueries.contains(true) {
+                aggregate = true
+            }
         }
         let grouped = top.contains { i in
             guard i > from else { return false }
@@ -131,18 +142,21 @@ enum ADQLIdentifier {
         if distinct || aggregate || grouped { return unchanged(nil, .summarized) }
 
         let identifies = chosen.column.identifies
-        let gap: Gap? = identifies == .observation ? planeJoin(chosen.entry).map { .observations(join: $0) } : nil
-        let names = Set([chosen.entry.written, chosen.entry.bare, chosen.entry.alias].compactMap { $0?.lowercased() })
+        let gap: Gap? = identifies == .observation ? plane(chosen.entry).map { .observations(join: $0) } : nil
+        guard let qualifier = name(of: chosen.entry) else { return unchanged(nil, .notRead) }
+        let names = Set([chosen.entry.written, chosen.entry.bare, qualifier].map { $0.lowercased() })
         let selected = items.contains { item in
             let texts = item.map { tokens[$0].text }
             if texts == ["*"] { return true }
-            if texts.count == 3, texts[1] == ".", texts[2] == "*" { return names.contains(texts[0].lowercased()) }
+            if texts.suffix(2) == [".", "*"], let first = item.first {
+                let table = String(original[tokens[first].range.lowerBound..<tokens[item[item.count - 2]].range.lowerBound])
+                return names.contains(table.trimmingCharacters(in: .whitespaces).lowercased())
+            }
             return outputName(of: item, tokens: tokens, original: original).flatMap(ResultIdentifier.of(header:)) == identifies
         }
         if selected { return unchanged(identifies, gap) }
 
-        let qualifier = chosen.entry.alias ?? chosen.entry.written
-        guard qualifier.first.map({ $0.isLetter || $0 == "_" }) ?? false, let last = items.last?.last else {
+        guard qualifier.first.map({ $0.isLetter || $0 == "_" || $0 == "\"" }) ?? false, let last = items.last?.last else {
             return unchanged(nil, .notRead)
         }
         let added = "\(qualifier).\(chosen.column.name) AS \"\(identifies.header)\""
@@ -161,14 +175,16 @@ enum ADQLIdentifier {
         var from: Int?
         for (i, token) in tokens.enumerated() {
             if token.text == "(" { depth += 1 }
-            if token.text == ")" { depth -= 1 }
+            if token.text == ")" { depth = max(0, depth - 1) }
             guard depth == 0 else { continue }
             let word = token.text.lowercased()
             if from == nil {
                 if word == "from" { from = i }
-            } else if ["where", "group", "having", "order"].contains(word) {
+            } else if ["where", "group", "having", "order", "limit", "offset", "union", "intersect", "except", ";"].contains(word) {
                 let at = token.range.lowerBound
-                return String(original[..<at]) + join + "\n" + String(original[at...])
+                let head = String(original[..<at])
+                let gap = head.last?.isWhitespace == true ? "" : "\n"
+                return head + gap + join + (word == ";" ? "" : "\n") + String(original[at...])
             }
         }
         let trimmed = adql.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
@@ -179,10 +195,22 @@ enum ADQLIdentifier {
 
     /// The JOIN that gives a row of `entry` its product, for the archive's
     /// tables that have one.
-    private static func planeJoin(_ entry: ADQLValidator.FromEntry) -> String? {
-        let keys = ["caom2.observation": "obsID", "caom2.artifact": "planeID"]
-        guard let key = keys[entry.written.lowercased()] else { return nil }
-        return "JOIN caom2.Plane AS Plane ON Plane.\(key) = \(entry.alias ?? entry.written).\(key)"
+    private static func planeJoin(_ entry: ADQLValidator.FromEntry, named name: String) -> String? {
+        let keys = ["observation": "obsID", "artifact": "planeID"]
+        let written = entry.written.lowercased()
+        guard let key = keys[written.hasPrefix("caom2.") ? String(written.dropFirst(6)) : written] else { return nil }
+        return "JOIN caom2.Plane AS Plane ON Plane.\(key) = \(name).\(key)"
+    }
+
+    /// What the query calls `entry`: its alias, else the table's name. A quoted
+    /// alias is blanked in the tokens, so it is read, marks and all, as written.
+    private static func writtenName(of entry: ADQLValidator.FromEntry, tokens: [ADQLValidator.Token],
+                                    original: [Character]) -> String? {
+        let name = entry.alias ?? entry.written
+        guard name == "\"" else { return name }
+        let marks = Array(tokens.lazy.filter { $0.range.lowerBound >= entry.range.upperBound && $0.text == "\"" }.prefix(2))
+        guard marks.count == 2 else { return nil }
+        return String(original[marks[0].range.lowerBound..<marks[1].range.upperBound])
     }
 
     /// The select list's items, as token indices, split at its own commas.
@@ -207,12 +235,21 @@ enum ADQLIdentifier {
         func quoted(endingAt k: Int) -> String? {
             guard k >= 1, texts[k] == "\"", texts[k - 1] == "\"" else { return nil }
             return String(original[tokens[item[k - 1]].range.upperBound..<tokens[item[k]].range.lowerBound])
+                .replacingOccurrences(of: "\"\"", with: "\"")
         }
         guard let last = texts.indices.last else { return nil }
         if let name = quoted(endingAt: last) { return name }
         guard tokens[item[last]].isIdentifier else { return nil }
         // `col`, `t.col`, `expr AS name`, or `expr name`.
         if texts.count == 1 { return tokens[item[last]].parts.last }
-        return texts[last - 1] == "." ? nil : texts[last]
+        let before = texts[last - 1]
+        // `t . col` or `"t".col`: one column, qualified.
+        if before == "." {
+            let qualifier = texts[..<(last - 1)]
+            return qualifier.count == 1 || qualifier.elementsEqual(["\"", "\""]) ? texts[last] : nil
+        }
+        // A name after an expression's end; after an operator it is its operand.
+        let endsExpression = [")", "'", "\""].contains(before) || before.first.map { $0.isLetter || $0.isNumber || $0 == "_" } == true
+        return endsExpression ? texts[last] : nil
     }
 }
