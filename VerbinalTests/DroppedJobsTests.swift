@@ -41,6 +41,16 @@ final class DroppedJobsTests: XCTestCase {
         XCTAssertEqual(running.state, "ready", "a running job with no output yet")
     }
 
+    /// Polled for what is new, a dropped job is gone too, with events as with logs.
+    func testEmptyAnswersFromADroppedJobAreGoneWhenPolled() async throws {
+        let polled = try await logs(fetch: { _ in "" }, listed: false)
+            .handle(.init(id: "j1", since_bytes: 40), context: context)
+        XCTAssertEqual(polled.state, "gone")
+        let events = GetHeadlessJobEventsTool(fetch: { _ in "" }, isListed: { _ in false })
+        let out = try await events.handle(.init(id: "j1"), context: context)
+        XCTAssertEqual(out.state, "gone")
+    }
+
     func testEventsOfADroppedJobAreGone() async throws {
         let notFound = notFound
         let events = GetHeadlessJobEventsTool(fetch: { _ in throw notFound }, isListed: { _ in false })

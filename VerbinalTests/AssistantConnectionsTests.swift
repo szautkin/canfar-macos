@@ -51,6 +51,17 @@ final class AssistantConnectionsTests: XCTestCase {
         XCTAssertEqual(heard, ["end true", "disconnect true: \(AssistantConnections.closedReason)"])
     }
 
+    /// Close All ends every session before it waits on any connection.
+    func testCloseAllEndsEverySessionFirst() async {
+        let list = AssistantConnections()
+        var ended: [UUID] = [], endedWhenFirstClosed: Int?
+        list.endSession = { ended.append($0) }
+        list.disconnect = { _, _ in if endedWhenFirstClosed == nil { endedWhenFirstClosed = ended.count } }
+        for _ in 0..<3 { await list.recorder.opened(UUID(), client: "c/1", relay: relay) }
+        await list.closeAll()
+        XCTAssertEqual(endedWhenFirstClosed, 3)
+    }
+
     /// Plan 96 D4: what each assistant listens to, as its bridge tells it; a list that arrives late,
     /// after a newer one, is dropped.
     func testTheListShowsWhatEachListensTo() async {
@@ -140,7 +151,12 @@ final class AssistantConnectionsTests: XCTestCase {
         func canClose(_ connection: AssistantConnection, _ state: SessionApprovals.SessionState) -> Bool {
             AssistantConnectionSummary(connection, session: state, asking: nil, appVersion: "1.4.2", now: start).canClose
         }
-        XCTAssertTrue(canClose(older, .none), "it ends the session")
+        let request = SessionApprovals.Request(id: session, client: "c/1", mcpVersion: nil, agent: "Codex",
+                                               model: nil, purpose: nil, askedAt: start)
+        let allowed = SessionApprovals.SessionState.active(.init(request: request, instructions: "", allowedAt: start))
+        XCTAssertTrue(canClose(older, allowed), "it ends the session")
+        XCTAssertFalse(canClose(older, .none), "no session to end, and its bridge cannot be told to")
+        XCTAssertFalse(canClose(older, .asking))
         XCTAssertFalse(canClose(older, .ended(.closedByPerson)))
         XCTAssertTrue(canClose(newer, .ended(.idle)), "it ends the bridge")
         XCTAssertEqual(AssistantConnectionSummary.Mark.cannotBeClosed(app: older.clientName).text,

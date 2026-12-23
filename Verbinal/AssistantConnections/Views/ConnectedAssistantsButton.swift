@@ -23,6 +23,8 @@ struct ConnectedAssistantsButton: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Gone with the last assistant: the next one does not find the list open.
+            .onDisappear { showList = false }
             .help("The assistants connected now")
             .pointable("activity.assistants", opens: "Connected Assistants")
             .uiPresented("Connected Assistants", .popover, isPresented: $showList)

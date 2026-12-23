@@ -45,20 +45,29 @@ final class UIHintStore {
     /// never stacks. `replace` clears every hint first.
     func show(_ new: [UIHint], numbered: Bool, dim: Bool, seconds: Double?, replace: Bool,
               now: Date = Date()) -> String {
+        // One being read stays paused when another takes its place.
+        let read = Set(paused.keys)
         if replace { clearAll(.replaced) }
         serial += 1
         let id = "s\(serial)"
-        sets[id] = UIHintSet(id: id, numbered: numbered, dim: dim, seconds: seconds)
-        let ids = Set(new.map(\.id))
-        remove(where: { ids.contains($0.id) }, how: .replaced)
-        for (index, hint) in new.enumerated() {
-            let numbered = UIHint(id: hint.id, set: id, style: hint.style, title: hint.title, text: hint.text,
-                                  number: numbered ? index + 1 : nil, frame: hint.frame, kind: hint.kind,
-                                  screen: hint.screen, window: hint.window)
-            hints.append(numbered)
-            if let seconds {
-                let clamped = min(max(seconds, Self.secondsRange.lowerBound), Self.secondsRange.upperBound)
-                deadlines[hint.id] = now.addingTimeInterval(clamped)
+        // One hint per element: the last one given for it.
+        let last = Dictionary(new.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { _, later in later })
+        let fresh = new.enumerated().filter { last[$0.element.id] == $0.offset }.map(\.element)
+        guard !fresh.isEmpty else { return id }
+        let lasting = seconds.map(Self.clamped)
+        sets[id] = UIHintSet(id: id, numbered: numbered, dim: dim, seconds: lasting)
+        remove(where: { last[$0.id] != nil }, how: .replaced)
+        // Numbers go on from those still up, so no two badges say the same.
+        let from = hints.compactMap(\.number).max() ?? 0
+        for (index, hint) in fresh.enumerated() {
+            hints.append(UIHint(id: hint.id, set: id, style: hint.style, title: hint.title, text: hint.text,
+                                number: numbered ? from + index + 1 : nil, frame: hint.frame, kind: hint.kind,
+                                screen: hint.screen, window: hint.window, label: hint.label))
+            guard let lasting else { continue }
+            if read.contains(hint.id) {
+                paused[hint.id] = lasting
+            } else {
+                deadlines[hint.id] = now.addingTimeInterval(lasting)
             }
         }
         return id
@@ -67,8 +76,14 @@ final class UIHintStore {
     /// The seconds a hint stays when none were asked for.
     static func seconds(asked: Double?, untilClosed: Bool, bubbles: Bool) -> Double? {
         if untilClosed { return nil }
-        let wanted = asked ?? (bubbles ? defaultBubbleSeconds : defaultRingSeconds)
-        return min(max(wanted, secondsRange.lowerBound), secondsRange.upperBound)
+        return clamped(asked ?? (bubbles ? defaultBubbleSeconds : defaultRingSeconds))
+    }
+
+    /// Within `secondsRange`; the default for what is no number, which would
+    /// never time out.
+    private static func clamped(_ seconds: Double) -> Double {
+        guard !seconds.isNaN else { return defaultBubbleSeconds }
+        return min(max(seconds, secondsRange.lowerBound), secondsRange.upperBound)
     }
 
     // MARK: - Going
@@ -102,19 +117,22 @@ final class UIHintStore {
         deadlines[id] = now.addingTimeInterval(max(left, 1))
     }
 
-    /// Frames as they are now; hints whose element has gone go too.
-    func move(_ frames: [String: (frame: CGRect, window: Int)], gone: Set<String>) {
+    /// Frames as they are now; hints whose element has gone go too. Answers
+    /// whether any hint moved or went.
+    @discardableResult
+    func move(_ frames: [String: (frame: CGRect, window: Int)], gone: Set<String>) -> Bool {
+        var changed = false
         for index in hints.indices {
             if let moved = frames[hints[index].id], moved.frame != hints[index].frame || moved.window != hints[index].window {
                 hints[index].frame = moved.frame
                 hints[index].window = moved.window
+                changed = true
             }
         }
+        let count = hints.count
         if !gone.isEmpty { remove(where: { gone.contains($0.id) }, how: .elementGone) }
+        return changed || hints.count != count
     }
-
-    /// The earliest moment a hint is due, for the clock that calls `expire`.
-    var nextDeadline: Date? { deadlines.values.min() }
 
     private func remove(where match: (UIHint) -> Bool, how: UIHintDismissal) {
         let going = hints.filter(match)

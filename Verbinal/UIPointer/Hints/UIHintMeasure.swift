@@ -64,8 +64,7 @@ extension UIHintMeasure: UIHintMeasuring {
         let content = Self.listWidth - 2 * Self.padding - Self.numberSize - Self.spacing * 2
         let lineHeight = Self.textFont.boundingRectForFont.height
         let rows = entries.reduce(CGFloat(0)) { sum, entry in
-            let words = [entry.title, entry.text].compactMap { $0 }.joined(separator: " — ")
-            let height = min(Self.height(words, Self.textFont, content), lineHeight * CGFloat(Self.listLines))
+            let height = min(Self.height(entry.words, Self.textFont, content), lineHeight * CGFloat(Self.listLines))
             return sum + max(height, Self.numberSize) + Self.spacing * 2
         }
         return CGSize(width: Self.listWidth, height: min(maxHeight, Self.listHeader + rows + Self.padding))

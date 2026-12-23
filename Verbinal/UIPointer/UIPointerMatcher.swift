@@ -23,6 +23,8 @@ enum UIPointerMatcher {
         /// A control a person acts on — what a name means when a caption and
         /// its control share it.
         var control = true
+        /// Where it is in the caller's list, to find it again.
+        var index = 0
     }
 
     /// Case, spaces and punctuation (an ellipsis, a colon) are not part of
@@ -49,18 +51,19 @@ enum UIPointerMatcher {
     static func matches(_ targets: [Target], for query: String) -> [Target] {
         let wanted = normalise(query)
         guard !wanted.isEmpty else { return [] }
-        let tiers: [(Target) -> Bool] = [
-            { normalise($0.id) == wanted },
-            { normalise($0.label) == wanted },
-            { normalise(lead($0.label)) == wanted },
-            { normalise($0.label).contains(wanted) },
-            { normalise($0.id).contains(wanted) },
+        let known = targets.map { (target: $0, id: normalise($0.id), label: normalise($0.label)) }
+        let tiers: [((target: Target, id: String, label: String)) -> Bool] = [
+            { $0.id == wanted },
+            { $0.label == wanted },
+            { normalise(lead($0.target.label)) == wanted },
+            { $0.label.contains(wanted) },
+            { $0.id.contains(wanted) },
         ]
         for tier in tiers {
-            let hits = targets.filter(tier)
+            let hits = known.filter(tier).map(\.target)
             if hits.count == 1 { return hits }
             let controls = hits.filter(\.control)
-            if hits.count > 1, controls.count == 1, hits.count - controls.count >= 1 { return controls }
+            if hits.count > 1, controls.count == 1 { return controls }
             if hits.count > 1 { return hits }   // two is a question, not an answer
         }
         return []
@@ -77,9 +80,15 @@ enum UIPointerMatcher {
 
     /// What to offer after a miss: names sharing a word first, then the rest.
     static func candidates(_ targets: [Target], for query: String, limit: Int = 12) -> [Target] {
-        let words = Set(query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count >= 3 })
-        let near = targets.filter { t in words.contains { normalise(t.label).contains($0) || normalise(t.id).contains($0) } }
-        let rest = targets.filter { t in !near.contains(t) }
+        let all = query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        // Short words only when there is nothing longer: "RA", "OK".
+        let long = all.filter { $0.count >= 3 }
+        let words = Set(long.isEmpty ? all : long)
+        var near: [Target] = [], rest: [Target] = []
+        for target in targets {
+            let label = normalise(target.label), id = normalise(target.id)
+            if words.contains(where: { label.contains($0) || id.contains($0) }) { near.append(target) } else { rest.append(target) }
+        }
         return Array((near + rest.sorted { $0.id < $1.id }).prefix(limit))
     }
 }

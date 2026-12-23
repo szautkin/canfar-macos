@@ -19,8 +19,11 @@ extension AppState {
         agentsService.sessionGate = sessionGate
         agentsService.sessionContinuity = sessionGate
         sessionApprovals.onEnded = { [weak self] session, why, at in
-            Task { await sessionLog.note(session, SessionLogLine.ended(why, at: at)) }
-            Task { await self?.agentsService.sessionEnded(session) }
+            // The log says it before the session's streams end.
+            Task {
+                await sessionLog.note(session, SessionLogLine.ended(why, at: at))
+                await self?.agentsService.sessionEnded(session)
+            }
         }
         agentsService.onTurnedOff = { [weak self] in self?.sessionApprovals.endAll(.agentsTurnedOff) }
         assistantConnections.endSession = { [weak self] in self?.sessionApprovals.end($0, .closedByPerson) }

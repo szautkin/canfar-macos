@@ -236,6 +236,34 @@ final class PresentationsTests: XCTestCase {
         XCTAssertNil(UIPresentations.shared.shown(named: "Test Notes"))
     }
 
+    /// Batch Jobs has no monitor before sign-in: it answered done and showed nothing.
+    func testWhatCannotOpenNowSaysSo() async {
+        let state = AppState()
+        state.registerOpenablePresentations()
+        let opened = await state.setUIOpen(.init(target: "Batch Jobs"), open: true)
+        XCTAssertFalse(opened.done)
+        XCTAssertEqual(opened.message, "Batch Jobs needs the person signed in to CANFAR")
+    }
+
+    func testACancelledCallOpensNothing() async {
+        let state = AppState()
+        state.registerOpenablePresentations()
+        let call = Task { @MainActor in await state.setUIOpen(.init(target: "About Verbinal"), open: true) }
+        call.cancel()
+        let opened = await call.value
+        XCTAssertFalse(opened.done)
+        XCTAssertNil(state.activeSheet)
+    }
+
+    /// A hint placed by a control's words is cleared by them, whatever its id.
+    func testAHintIsClearedByWhatItsElementSays() {
+        let state = AppState()
+        _ = state.uiHints.show([UIHint(id: "search.runButton", set: "", style: .ring, title: nil, text: nil, number: nil,
+                                       frame: .zero, kind: .button, screen: "search", window: 1, label: "Search")],
+                               numbered: false, dim: false, seconds: nil, replace: true)
+        XCTAssertEqual(state.clearUIHints(.init(targets: ["Search"])).cleared, 1)
+    }
+
     func testTheToolsOpenAndCloseByName() async {
         // A window shows, as the person's would: nothing opens in sight without one.
         let window = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 200, height: 100), styleMask: [.titled],

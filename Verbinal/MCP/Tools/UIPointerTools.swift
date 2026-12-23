@@ -7,129 +7,6 @@
 import Foundation
 import VerbinalKit
 
-/// An element as the hint tools report it.
-struct UITargetView: Encodable, Sendable, Equatable {
-    let id: String
-    /// A hand tag: the same across runs, languages and redesigns.
-    let stable: Bool
-    let kind: String
-    let name: String?
-    var help: String?
-    let screen: String
-    var area: String?
-    /// The list item it belongs to, by name.
-    var item: String?
-    let enabled: Bool
-    /// A folded section or a menu, shut — or a control whose sheet or
-    /// popover is not shown: `open_ui` opens it.
-    var closed: Bool?
-    /// The sheet or popover it opens, by name (plan 30 T2).
-    var opens: String?
-    /// A menu's item ticked ✓: the one chosen.
-    var checked: Bool?
-    /// False when it is scrolled out of sight: a hint brings it into view.
-    var inSight: Bool?
-    /// x, y, width, height in its window's points — where it lies, for one
-    /// out of sight.
-    let at: [Int]
-
-    init(_ element: UIElement) {
-        id = element.id
-        stable = element.stable
-        kind = element.kind.rawValue
-        name = element.name
-        help = element.help
-        screen = element.screen
-        area = element.area
-        item = element.item
-        enabled = element.enabled
-        closed = element.closed ? true : nil
-        opens = element.presents
-        checked = element.checked ? true : nil
-        inSight = element.inSight ? nil : false
-        let v = element.inSight ? element.visible : element.frame
-        at = [v.minX, v.minY, v.width, v.height].map { Int($0.rounded()) }
-    }
-}
-
-/// Which elements an assistant names from, and which one a name means — one
-/// place for listing, pointing and hinting (plan 27).
-enum UITargetScope {
-    enum Kind: String, Codable, Sendable {
-        /// The controls a person acts on.
-        case interactive
-        case text
-        /// Everything the person can see.
-        case all
-    }
-
-    /// The window in front — a sheet over its window, Settings over the
-    /// app — or every window.
-    static func elements(_ snapshot: UISnapshot, window: String?) -> [UIElement] {
-        guard window != "all", let front = snapshot.front else { return snapshot.elements }
-        return snapshot.elements(in: front.index)
-    }
-
-    static func filter(_ elements: [UIElement], kind: Kind, screen: String?, contains: String?) -> [UIElement] {
-        let prefix = screen?.lowercased()
-        let words = contains.map(UIPointerMatcher.normalise).flatMap { $0.isEmpty ? nil : $0 }
-        return elements.filter { element in
-            let kindFits = switch kind {
-            case .interactive: element.kind.isControl
-            case .text: element.kind == .text
-            case .all: true
-            }
-            return kindFits
-                && prefix.map(element.screen.lowercased().hasPrefix) ?? true
-                && words.map { UIPointerMatcher.normalise(element.id + " " + (element.name ?? "")).contains($0) } ?? true
-        }
-    }
-
-    enum Match {
-        case found(UIElement)
-        /// None, or two equally (`several`): what there is, and the closed
-        /// things it may be behind.
-        case missing(candidates: [UIElement], closed: [UIElement], several: Bool)
-    }
-
-    /// The one element `target` names — by its id, its name, or words of
-    /// them — in the window in front, else anywhere on screen; one scrolled
-    /// out of sight counts as much as one in sight, and is brought into view.
-    /// Two equal matches is a question, not an answer — whichever of them
-    /// happens to be showing.
-    ///
-    /// `preferring`: what the call acts on — sections and menus to open, a
-    /// list's entries to select. Those are tried first, so "CFHT" opens the
-    /// CFHT collection though rows and texts say CFHT too.
-    static func match(_ target: String, in snapshot: UISnapshot, preferring kinds: Set<UIElementKind> = []) -> Match {
-        let front = elements(snapshot, window: nil)
-        let frontAway = snapshot.front.map { snapshot.outOfSight(in: $0.index) } ?? []
-        let everywhere = snapshot.elements + snapshot.outOfSight
-        let preferred = kinds.isEmpty ? nil
-            : best(target, in: (front + frontAway).filter { kinds.contains($0.kind) })
-                ?? best(target, in: everywhere.filter { kinds.contains($0.kind) })
-        if let found = preferred ?? best(target, in: front + frontAway) ?? best(target, in: everywhere) {
-            return .found(found)
-        }
-        let targets = front.map(Self.target)
-        let candidates = UIPointerMatcher.candidates(targets, for: target).compactMap { t in front.first { $0.id == t.id } }
-        // The candidates are offered after any miss; several is a tie.
-        let several = [front + frontAway, everywhere].contains { UIPointerMatcher.matches($0.map(Self.target), for: target).count > 1 }
-        return .missing(candidates: candidates, closed: Array(front.filter(\.closed).prefix(8)), several: several)
-    }
-
-    private static func best(_ target: String, in elements: [UIElement]) -> UIElement? {
-        UIPointerMatcher.best(elements.map(Self.target), for: target).flatMap { t in elements.first { $0.id == t.id } }
-    }
-
-    /// A control in a list item answers to its words with the item's:
-    /// "Relaunch notebook1".
-    private static func target(_ element: UIElement) -> UIPointerMatcher.Target {
-        let words = [element.name, element.item].compactMap { $0 }.joined(separator: " ")
-        return .init(id: element.id, label: words, screen: element.screen, control: element.kind.isControl)
-    }
-}
-
 // MARK: - list_ui_targets
 
 struct ListUITargetsTool: JSONReadTool {
@@ -137,7 +14,7 @@ struct ListUITargetsTool: JSONReadTool {
         var kind: UITargetScope.Kind?
         var screen: String?
         var contains: String?
-        var window: String?
+        var window: UITargetScope.WindowScope?
         var includeScrolled: Bool?
         var limit: Int?
         var cursor: String?
@@ -202,22 +79,27 @@ struct ListUITargetsTool: JSONReadTool {
 
     let snapshot: @Sendable () async -> UISnapshot
     let hiddenPanels: @Sendable () async -> [PanelView]
+    /// What is shown over the screen, and what opens by its name.
+    var presentations: @Sendable () async -> (shown: [PresentedView], opensByName: [String]) = {
+        await MainActor.run {
+            (UIPresentations.shared.shown.map { PresentedView(name: $0.name, kind: $0.kind.rawValue) },
+             UIPresentations.shared.openable.map(\.name))
+        }
+    }
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        try ToolPage.check(cursor: args.cursor)
         let snapshot = await snapshot()
         let panels = await hiddenPanels()
         var scoped = UITargetScope.elements(snapshot, window: args.window)
         if args.includeScrolled == true {
-            scoped += args.window == "all" ? snapshot.outOfSight
+            scoped += args.window == .all ? snapshot.outOfSight
                 : snapshot.front.map { snapshot.outOfSight(in: $0.index) } ?? []
         }
         let listed = UITargetScope.filter(scoped, kind: args.kind ?? .interactive, screen: args.screen, contains: args.contains)
         let page = ToolPage(total: listed.count, cursor: args.cursor, limit: args.limit)
-        let front = args.window == "all" ? nil : snapshot.front
-        let (presented, opensByName) = await MainActor.run {
-            (UIPresentations.shared.shown.map { PresentedView(name: $0.name, kind: $0.kind.rawValue) },
-             UIPresentations.shared.openable.map(\.name))
-        }
+        let front = args.window == .all ? nil : snapshot.front
+        let (presented, opensByName) = await presentations()
         return Output(
             window: front.map { WindowView(kind: $0.kind.rawValue, title: $0.title, screen: $0.screen) },
             count: listed.count,
@@ -250,10 +132,14 @@ struct ShowUIHintsTool: JSONReadTool {
         var contains: String?
     }
 
+    enum Mode: String, Decodable, Sendable {
+        case add, replace
+    }
+
     struct Args: Decodable, Sendable {
         var hints: [Hint]?
         var all: All?
-        var mode: String?
+        var mode: Mode?
         var numbered: Bool?
         var dim: Bool?
         var seconds: Double?
@@ -445,7 +331,7 @@ struct PointAtUITool: JSONReadTool {
         let shown = await show(.init(
             hints: [.init(target: args.target, text: args.message, title: args.title,
                           style: args.message == nil && args.title == nil ? .ring : .bubble)],
-            mode: "add", seconds: args.seconds, untilClosed: args.untilClosed))
+            mode: .add, seconds: args.seconds, untilClosed: args.untilClosed))
         if let first = shown.shown.first {
             return Output(pointed: true, target: first.target, id: first.id, set: shown.set, as: first.as)
         }

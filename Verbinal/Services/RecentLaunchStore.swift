@@ -33,14 +33,22 @@ final class RecentLaunchStore {
     }
 
     func save(_ launch: RecentLaunch) {
-        if let idx = launches.firstIndex(where: { $0.name == launch.name }) {
-            launches.remove(at: idx)
-        }
-        var updated = launch
-        updated.launchedAt = Date()
-        launches.insert(updated, at: 0)
-        if launches.count > maxEntries {
-            launches = Array(launches.prefix(maxEntries))
+        save([launch])
+    }
+
+    /// Saves each in turn, the last on top, written down once.
+    func save(_ found: [RecentLaunch]) {
+        guard !found.isEmpty else { return }
+        for launch in found {
+            if let idx = launches.firstIndex(where: { $0.name == launch.name }) {
+                launches.remove(at: idx)
+            }
+            var updated = launch
+            updated.launchedAt = Date()
+            launches.insert(updated, at: 0)
+            if launches.count > maxEntries {
+                launches = Array(launches.prefix(maxEntries))
+            }
         }
         persistence.write(launches)
     }

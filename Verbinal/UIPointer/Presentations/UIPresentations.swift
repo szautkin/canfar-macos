@@ -33,6 +33,8 @@ final class UIPresentations {
         let name: String
         /// The screen it opens on (`navigate_to`'s mode); nil for anywhere.
         let screen: String?
+        /// Why it cannot open now; nil when it can.
+        var unavailable: @MainActor @Sendable () -> String? = { nil }
         let open: @MainActor @Sendable () -> Void
     }
 
@@ -72,7 +74,7 @@ final class UIPresentations {
     }
 
     func register(openable: Openable) {
-        self.openable.removeAll { $0.name == openable.name }
+        self.openable.removeAll { $0.name.lowercased() == openable.name.lowercased() }
         self.openable.append(openable)
     }
 
@@ -91,6 +93,14 @@ private struct PresentedRegistration: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: isPresented.wrappedValue, initial: true) { _, shown in update(shown) }
+            // Back in sight while still presented, where no change says so.
+            .onAppear { update(isPresented.wrappedValue) }
+            // Known by the name it has now.
+            .onChange(of: name) {
+                guard token != nil else { return }
+                update(false)
+                update(true)
+            }
             .onDisappear {
                 if let token { UIPresentations.shared.end(token) }
                 token = nil

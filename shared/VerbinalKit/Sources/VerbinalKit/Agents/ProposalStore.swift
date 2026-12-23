@@ -42,6 +42,15 @@ public struct ProposalJournal: Codable, Sendable, Equatable {
     }
 }
 
+/// A proposal's state with what belongs to it, as at one moment.
+public struct ProposalStatus: Sendable, Equatable {
+    public let state: ProposalState
+    /// Why its last apply failed, when one did.
+    public let failureReason: String?
+    /// When the apply now running began, when one is.
+    public let applyingSince: Date?
+}
+
 /// Capability the bridge passes into tools so they can enqueue proposals
 /// without coupling to a concrete store.
 ///
@@ -89,6 +98,9 @@ public protocol ProposalStore: Sendable {
 
     /// When the apply now running began; nil when none is.
     func applyingSince(_ id: UUID) async -> Date?
+
+    /// The three above, read at one moment.
+    func status(_ id: UUID) async -> ProposalStatus
 
     /// Claim a pending proposal for applying. False when it is not pending
     /// or already being applied — so one change never applies twice.
@@ -199,6 +211,16 @@ public actor InMemoryProposalStore: ProposalStore {
     public func state(_ id: UUID) async -> ProposalState {
         await expireStale()
         gcTombstones()
+        return current(id)
+    }
+
+    public func status(_ id: UUID) async -> ProposalStatus {
+        await expireStale()
+        gcTombstones()
+        return ProposalStatus(state: current(id), failureReason: failureReason(id), applyingSince: applyingSince(id))
+    }
+
+    private func current(_ id: UUID) -> ProposalState {
         if pending[id] != nil {
             if applyingStarts[id] != nil { return .applying }
             return failedIDs.contains(id) ? .failed : .pending

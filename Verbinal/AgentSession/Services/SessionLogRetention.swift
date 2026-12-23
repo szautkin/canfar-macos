@@ -25,7 +25,9 @@ enum SessionLogRetention {
         let closed = logs.filter { !open.contains($0.header.session) }.sorted { $0.lastAt < $1.lastAt }
         var removed = closed.filter { now.timeIntervalSince($0.lastAt) > keepFor }
         var total = logs.map(\.bytes).reduce(0, +) - removed.map(\.bytes).reduce(0, +)
-        for log in closed where total > maxTotalBytes && !removed.contains(where: { $0.url == log.url }) {
+        let expired = Set(removed.map(\.url))
+        for log in closed where !expired.contains(log.url) {
+            guard total > maxTotalBytes else { break }
             removed.append(log)
             total -= log.bytes
         }

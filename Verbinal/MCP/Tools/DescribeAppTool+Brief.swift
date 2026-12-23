@@ -203,7 +203,7 @@ extension DescribeAppTool {
 
       * `navigate_to` — switch the user's window to a specific section
         (landing/search/research/portal/storage/fitsViewer/cubeViewer/
-        specViewer/aiGuide). Use this
+        specViewer/remoteAnalysis/aiGuide/workflows/remoteCompute). Use this
         deliberately to keep the user oriented: "I'll show you the
         search form now" → call `navigate_to(mode: 'search')` →
         actually do the next thing. Independent of the
@@ -271,7 +271,7 @@ extension DescribeAppTool {
         user sees (their live sort/filter/pagination applied);
         `set_results_view` sorts, filters, paginates, shows/hides
         columns, and switches display units; `open_observation_detail`
-        opens a row's detail sheet; `export_search_results` writes the
+        opens a row's detail sheet; `export_search_results` (write) puts the
         current table (omit `adql`) or a custom TAP query to Downloads.
       * **Recent searches**: `rename_recent_search`,
         `remove_recent_search`, `clear_recent_searches` (writes).

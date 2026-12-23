@@ -61,6 +61,22 @@ final class WindowCaptureTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(5), "not waited for")
     }
 
+    /// A capture given up on answers at once, though its time is not up.
+    func testAGivenUpCaptureIsNotWaitedFor() async {
+        let start = ContinuousClock.now
+        let asked = Task { @MainActor in
+            await WindowCapture.answered(within: .seconds(30)) {
+                await Task.detached { try? await Task.sleep(for: .seconds(30)) }.value
+                return 1
+            }
+        }
+        await Task.yield()
+        asked.cancel()
+        let answer = await asked.value
+        XCTAssertNil(answer)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
+    }
+
     /// Plan 30 C: the hints over a window are in its picture, as the person sees them.
     func testTheHintsOverAWindowAreInItsPicture() async throws {
         let window = window()

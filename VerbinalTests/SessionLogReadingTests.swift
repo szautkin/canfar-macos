@@ -181,6 +181,27 @@ final class SessionLogReadingTests: XCTestCase {
         XCTAssertFalse(out.entries.isEmpty, "a time with fractions of a second")
     }
 
+    /// A task's earlier entries led to its later ones, not the other way.
+    func testAFinishedTaskIsExplainedByWhereItBegan() throws {
+        let entries = [("Began", "running"), ("Paused", "paused"), ("Done", "succeeded")].enumerated().map { index, step in
+            SessionLogEntry(token: index + 1, at: Date(), kind: .task, line: step.0, outcome: step.1, ids: .init(task: 7))
+        }
+        let done = try XCTUnwrap(SessionLogQuery.explain(3, in: entries))
+        XCTAssertEqual(done.causes.map(\.token), [1, 2])
+        XCTAssertTrue(done.effects.isEmpty)
+        let began = try XCTUnwrap(SessionLogQuery.explain(1, in: entries))
+        XCTAssertEqual(began.effects.map(\.token), [2, 3])
+    }
+
+    /// A failed request outside the calls is waiting on its service too.
+    func testTheSummaryCountsARequestOfItsOwn() {
+        let request = SessionLogEntry(token: 1, at: Date(), kind: .request, line: "CANFAR sessions failed", outcome: "serverError",
+                                      seconds: 9, codes: .init(status: 500, tag: "skaha", serviceName: "CANFAR sessions"))
+        let summary = SessionLogQuery.summary([request])
+        XCTAssertEqual(summary.secondsByService, ["skaha": 9])
+        XCTAssertEqual(summary.slowestRequest?.service, "CANFAR sessions")
+    }
+
     func testAReopenedSessionHasNoEnding() async throws {
         let earlier = UUID()
         await hub.opened(earlier, client: "claude-code/2.0", relay: nil)

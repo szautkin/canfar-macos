@@ -50,7 +50,7 @@ final class AgentSounds {
     nonisolated static let quietAfter: Duration = .seconds(2.5)
 
     var isEnabled: Bool {
-        didSet { if persists { UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey) } }
+        didSet { if persists { defaults.set(isEnabled, forKey: Self.enabledKey) } }
     }
 
     @ObservationIgnored private var tracker = AgentCueTracker()
@@ -59,14 +59,17 @@ final class AgentSounds {
     /// stacking a second sound over the first.
     @ObservationIgnored private var players: [AgentCue: AVAudioPlayer] = [:]
     @ObservationIgnored private let persists: Bool
+    @ObservationIgnored private let defaults: UserDefaults
     /// Where a test hears the cues instead of the speaker.
     @ObservationIgnored private let heard: (@MainActor (AgentCue) -> Void)?
 
     /// `enabledOverride` and `heard` are for tests: in memory, and silent.
-    init(enabledOverride: Bool? = nil, heard: (@MainActor (AgentCue) -> Void)? = nil) {
-        UserDefaults.standard.register(defaults: [Self.enabledKey: true])
+    init(enabledOverride: Bool? = nil, defaults: UserDefaults = .standard,
+         heard: (@MainActor (AgentCue) -> Void)? = nil) {
+        self.defaults = defaults
         persists = enabledOverride == nil
-        isEnabled = enabledOverride ?? UserDefaults.standard.bool(forKey: Self.enabledKey)
+        if persists { defaults.register(defaults: [Self.enabledKey: true]) }
+        isEnabled = enabledOverride ?? defaults.bool(forKey: Self.enabledKey)
         self.heard = heard
     }
 

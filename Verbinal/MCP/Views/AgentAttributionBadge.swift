@@ -8,7 +8,7 @@ import SwiftUI
 import VerbinalKit
 
 /// Small robot icon (Windows E99A parity) shown next to entries that
-/// originated from an MCP-connected AI agent. Hover/click reveals a popover with the
+/// originated from an MCP-connected AI agent. A click reveals a popover with the
 /// fields stamped on the entity at apply time:
 ///
 ///   * Agent label    (e.g. `claude-ai/0.1.0`)
@@ -23,7 +23,6 @@ import VerbinalKit
 /// with badge → an AI proposed and the user accepted.
 struct AgentAttributionBadge: View {
     let attribution: AgentAttribution
-    @State private var isHovering = false
     @State private var isPresented = false
 
     var body: some View {
@@ -38,7 +37,6 @@ struct AgentAttributionBadge: View {
         .help("Created by \(attribution.originLabel)")
         .accessibilityLabel("Created by \(attribution.originLabel)")
         .opens("Assistant Attribution")
-        .onHover { isHovering = $0 }
         .uiPresented("Assistant Attribution", .popover, isPresented: $isPresented)
         .popover(isPresented: $isPresented, arrowEdge: .top) {
             AgentAttributionPopover(attribution: attribution)
@@ -88,9 +86,11 @@ private struct AgentAttributionPopover: View {
         }
     }
 
+    private static let relative = RelativeDateTimeFormatter()
+
     private func absoluteAndRelative(_ date: Date) -> String {
         let abs = DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
-        let rel = RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())
+        let rel = Self.relative.localizedString(for: date, relativeTo: Date())
         return "\(abs) (\(rel))"
     }
 }

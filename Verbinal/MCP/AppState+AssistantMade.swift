@@ -50,6 +50,8 @@ extension AppState {
     nonisolated static func node(at path: String, files: VOSpaceBrowserService, username: String) async -> VOSpaceNode?? {
         let parent = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
+        // Signed out, or no name (the home folder itself): nothing to look for.
+        guard !username.isEmpty, !name.isEmpty, name != "/" else { return nil }
         do {
             let nodes = try await files.listNodes(username: username, path: parent, limit: listingPage)
             if let node = nodes.first(where: { $0.name == name }) { return .some(node) }

@@ -7,18 +7,16 @@
 import Foundation
 import VerbinalKit
 
-/// Shell parity tools — the last uncovered UI surfaces: opening a
-/// VOSpace file straight into the viewer (Storage's "Open in FITS
-/// Viewer"), the local file-browser panel, and read-only views of the
-/// Endpoints / AI-Compute settings. Capability closures are injected at
-/// wiring time.
+/// Shell parity tools: the local file-browser panel (list, grant, open)
+/// and a read-only view of the Endpoints settings. Capability closures are
+/// injected at wiring time.
 
 // MARK: - list_local_folder
 
 /// List a local folder — the file-browser panel's directory view.
 struct ListLocalFolderTool: JSONReadTool {
     struct Args: Decodable, Sendable {
-        /// Absolute folder path; omit for the user's home directory.
+        /// Absolute folder path; omit for the person's Downloads.
         var path: String?
         /// Only FITS-openable files (the panel's "supported types" filter).
         var supportedOnly: Bool?
@@ -83,6 +81,8 @@ struct RequestFolderAccessTool: AITool {
     enum Result_: Sendable {
         case granted(String)
         case cancelled
+        /// The folder was picked and could not be kept.
+        case failed(String)
     }
 
     let definition = AIToolDefinition.withStaticSchema(
@@ -104,29 +104,25 @@ struct RequestFolderAccessTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
+        let body: Output
         if case .external = context.origin {
-            let body = Output(
+            body = Output(
                 granted: false,
                 path: nil,
                 note: "MCP clients cannot show the macOS folder picker. Ask the user to grant the folder in Storage (file browser ▸ Grant Access), then retry list_local_folder / open_local_file."
             )
-            do {
-                let bytes = try JSONEncoder().encode(body)
-                return .data(bytes)
-            } catch {
-                return .failed(.backendError(errorWords(error)))
+        } else {
+            switch await request(args.startingPath) {
+            case .granted(let path): body = Output(granted: true, path: path, note: nil)
+            case .cancelled: body = Output(
+                granted: false, path: nil,
+                note: "The user cancelled the folder picker.")
+            case .failed(let why): return .failed(.backendError(why))
             }
-        }
-        let body: Output
-        switch await request(args.startingPath) {
-        case .granted(let path): body = Output(granted: true, path: path, note: nil)
-        case .cancelled: body = Output(
-            granted: false, path: nil,
-            note: "The user cancelled the folder picker.")
         }
         do {
             let bytes = try JSONEncoder().encode(body)
@@ -189,9 +185,12 @@ struct OpenLocalFileTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
+        }
+        guard !args.path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .failed(.invalidArgument("path is empty"))
         }
         let viewer = args.viewer?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let viewer, !["fits", "cube"].contains(viewer) {
@@ -250,10 +249,9 @@ struct GetEndpointsTool: JSONReadTool {
                 sesame = mirror.sesame
                 enabled = mirror.enabled
                 builtIn = mirror.builtIn
-                let iso = ISO8601DateFormatter()
                 switch VizierClient.ledgerState(mirror) {
-                case .answering(let at): state = "answering"; since = iso.string(from: at)
-                case .failing(let at): state = "failing"; since = at == .distantPast ? nil : iso.string(from: at)
+                case .answering(let at): state = "answering"; since = at.formatted(.iso8601)
+                case .failing(let at): state = "failing"; since = at == .distantPast ? nil : at.formatted(.iso8601)
                 case .unknown: state = "unknown"; since = nil
                 }
             }

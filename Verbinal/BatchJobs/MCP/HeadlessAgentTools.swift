@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import CryptoKit
 import Foundation
 import VerbinalKit
 
@@ -107,6 +108,9 @@ struct LaunchHeadlessJobTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        guard !args.name.isEmpty, !args.image.isEmpty else {
+            throw ToolFailureReason.invalidArgument("`name` and `image` must not be empty")
+        }
         let replicas = max(1, args.replicas ?? 1)
         var env = args.env ?? []
         var cmd = args.cmd
@@ -141,10 +145,14 @@ struct LaunchHeadlessJobTool: JSONWriteTool {
                     "`script` is \(script.utf8.count) bytes; the inline-script auto-upload path caps at 1 MB. Use `upload_text_to_vospace` with an explicit filename, then launch with `cmd: \"python3\", args: \"/arc/home/.../your-script.py\"`."
                 )
             }
-            let hex = Self.hexEncode(script)
-            if hex.utf8.count <= 2048 {
+            let envKey = "VERBINAL_SCRIPT"
+            if env.contains(where: { $0.key == envKey }) {
+                throw ToolFailureReason.invalidArgument("env '\(envKey)' is the one `script` uses — pick another name")
+            }
+            // Hex is two bytes a byte: only what fits 2 KB is encoded.
+            if script.utf8.count <= 1024 {
+                let hex = Self.hexEncode(script)
                 // Fits in env — use the in-band path.
-                let envKey = "VERBINAL_SCRIPT"
                 cmd = "python3"
                 cliArgs = "-c exec(bytes.fromhex(__import__('os').environ['\(envKey)']).decode())"
                 env.append(AgentEnvVar(key: envKey, value: hex))
@@ -233,6 +241,11 @@ struct LaunchHeadlessJobTool: JSONWriteTool {
     static func validateEnv(_ env: [AgentEnvVar]) throws {
         let maxValueBytes = 2048
         for pair in env {
+            // Sent as `KEY=VALUE` in a form field: nothing in the name may split it.
+            if pair.key.isEmpty || pair.key.contains(where: { $0 == "=" || $0 == "&" || $0.isWhitespace }) {
+                throw ToolFailureReason.invalidArgument(
+                    "env key '\(pair.key)' must be a name without '=', '&' or white space")
+            }
             let valueBytes = pair.value.utf8.count
             if valueBytes > maxValueBytes {
                 throw ToolFailureReason.invalidArgument(
@@ -260,7 +273,7 @@ struct LaunchHeadlessJobTool: JSONWriteTool {
                     "env value for key '\(pair.key)' contains '='. Skaha silently drops env values containing '=' anywhere (not just trailing) — every real Python script trips this. Pass the source as the `script` parameter on this tool, which hex-encodes around the bug; or, for shorter values, substitute `=` with another delimiter and split inside the container."
                 )
             }
-            if pair.value.contains("\n") {
+            if pair.value.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) {
                 throw ToolFailureReason.invalidArgument(
                     "env value for key '\(pair.key)' contains a newline. Skaha's form parser terminates the value at the first newline. Use the `script` parameter for multi-line code, or join with `\\n` literals if the value is data."
                 )
@@ -275,7 +288,18 @@ struct LaunchHeadlessJobTool: JSONWriteTool {
     /// decodes back with `bytes.fromhex(...).decode()` — see the
     /// `script` parameter wiring on `launch_headless_job`.
     static func hexEncode(_ s: String) -> String {
-        s.utf8.map { String(format: "%02x", $0) }.joined()
+        hexEncode(bytes: s.utf8)
+    }
+
+    static func hexEncode(bytes: some Sequence<UInt8>) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        var hex: [UInt8] = []
+        hex.reserveCapacity(bytes.underestimatedCount * 2)
+        for byte in bytes {
+            hex.append(digits[Int(byte >> 4)])
+            hex.append(digits[Int(byte & 0x0F)])
+        }
+        return String(decoding: hex, as: UTF8.self)
     }
 }
 
@@ -393,8 +417,10 @@ struct LaunchHeadlessJobApplier: ProposalApplier, ResultReportingApplier {
         } catch let failure as HeadlessLaunchError {
             // Persist what DID land so the user / agent can reason about
             // the partial state.
-            if case .partialReplicaFailure(let launched, _, _) = failure {
-                await persist(ids: launched, payload: payload, proposal: proposal)
+            if case .partialReplicaFailure(let launched, let failedAt, _) = failure {
+                // Those this attempt made are the ones just before the one that failed.
+                await persist(ids: launched, firstReplica: max(0, failedAt - launched.count),
+                              payload: payload, proposal: proposal)
                 throw ProposalApplyError.backendError(
                     "\(failure.localizedDescription) (ids: \(launched.joined(separator: ", ")))")
             }
@@ -404,7 +430,7 @@ struct LaunchHeadlessJobApplier: ProposalApplier, ResultReportingApplier {
         }
 
         let launchedIDs = launched.ids
-        await persist(ids: launchedIDs, payload: payload, proposal: proposal)
+        await persist(ids: launchedIDs, firstReplica: 0, payload: payload, proposal: proposal)
         let extra = launched.alreadyMade
             ? AutoAppliedAck.Extra.unchanged(id: launchedIDs.first, succeeded: launchedIDs, "the last attempt failed, but CANFAR had made it all the same: \(launchedIDs.joined(separator: ", ")); nothing new was launched")
             : AutoAppliedAck.Extra(id: launchedIDs.first, succeeded: launchedIDs)
@@ -412,29 +438,26 @@ struct LaunchHeadlessJobApplier: ProposalApplier, ResultReportingApplier {
     }
 
     /// 12-hex-char content-address derived from the script
-    /// source. Stable per source string so retries / re-runs of
-    /// identical content reuse the staged file in VOSpace
-    /// (`.verbinal-scripts/<hash>.py`) rather than pile up
-    /// duplicates.
-    private static func shortHash(_ s: String) -> String {
-        var hasher = Hasher()
-        hasher.combine(s)
-        let value = UInt64(bitPattern: Int64(hasher.finalize()))
-        return String(format: "%012x", value & 0xFFFFFFFFFFFF)
+    /// source. Stable per source string, across launches of Verbinal
+    /// too, so retries / re-runs of identical content reuse the staged
+    /// file in VOSpace (`.verbinal-scripts/<hash>.py`) rather than pile
+    /// up duplicates.
+    static func shortHash(_ s: String) -> String {
+        LaunchHeadlessJobTool.hexEncode(bytes: SHA256.hash(data: Data(s.utf8)).prefix(6))
     }
 
     @MainActor
     private func persist(
         ids: [String],
+        firstReplica: Int,
         payload: LaunchHeadlessJobTool.Payload,
         proposal: PendingProposal
     ) async {
         let attribution = AgentAttribution.from(proposal: proposal)
         history?.noteLaunch(ids: ids, by: .agent)
-        for (idx, _) in ids.enumerated() {
-            let displayName = ids.count == 1 ? payload.name : "\(payload.name)-\(idx + 1)"
-            let launch = RecentLaunch(
-                name: displayName,
+        let launches = ids.indices.map { index in
+            RecentLaunch(
+                name: HeadlessService.replicaName(payload.name, firstReplica + index, of: payload.replicas),
                 type: "headless",
                 image: payload.image,
                 imageLabel: payload.image,
@@ -446,8 +469,8 @@ struct LaunchHeadlessJobApplier: ProposalApplier, ResultReportingApplier {
                 launchedAt: Date(),
                 agentAttribution: attribution
             )
-            recentLaunchStore.save(launch)
         }
+        recentLaunchStore.save(launches)
         activity.append(.applied(proposal: proposal, kind: kind))
     }
 }
@@ -512,6 +535,7 @@ struct ListHeadlessJobsTool: JSONReadTool {
     let fetch: @Sendable () async throws -> [HeadlessJob]
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        try ToolPage.check(cursor: args.cursor)
         let jobs: [HeadlessJob]
         do {
             jobs = try await fetch()

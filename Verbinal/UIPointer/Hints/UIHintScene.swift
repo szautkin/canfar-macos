@@ -42,7 +42,13 @@ struct UIHintScene: Equatable, Sendable {
         let number: Int
         let title: String?
         let text: String?
+
+        /// As the list says it.
+        var words: String { [title, text].compactMap { $0 }.joined(separator: " — ") }
     }
+
+    /// The most of its window's height the hint list takes.
+    static let listShare: CGFloat = 0.6
 
     var size: CGSize = .zero
     var dim = false
@@ -57,10 +63,6 @@ struct UIHintScene: Equatable, Sendable {
     var pillFrame: CGRect?
 
     var isEmpty: Bool { rings.isEmpty && bubbles.isEmpty && badges.isEmpty && entries.isEmpty }
-
-    /// What takes the mouse: the bubbles, the list, the pill. The rest clicks
-    /// through to the app.
-    var interactive: [CGRect] { bubbles.map(\.frame) + [listFrame, pillFrame].compactMap { $0 } }
 
     // MARK: - Building
 
@@ -78,9 +80,8 @@ struct UIHintScene: Equatable, Sendable {
         scene.dim = hints.contains { sets[$0.set]?.dim == true }
         scene.aboveMenus = hints.contains { $0.kind == .menuItem }
         scene.rings = hints.map { hint in
-            let others = hints.filter { $0.id != hint.id }
-            return Ring(id: hint.id, frame: hint.frame,
-                        dashed: hint.kind == .area && others.contains { hint.frame.contains($0.frame) })
+            Ring(id: hint.id, frame: hint.frame,
+                 dashed: hint.kind == .area && hints.contains { $0.id != hint.id && hint.frame.contains($0.frame) })
         }
         let layoutHints = hints.map { hint in
             UIHintLayout.Hint(id: hint.id, target: hint.frame.insetBy(dx: -UIHintMeasure.ringOutset, dy: -UIHintMeasure.ringOutset),
@@ -97,11 +98,15 @@ struct UIHintScene: Equatable, Sendable {
                        title: hint.title, text: hint.text, number: hint.number)
             }
         }
-        // Listed hints are numbered by their set's numbers, or in list order.
+        // Listed hints are numbered by their set's numbers, or in list order
+        // with numbers no set on this window has.
+        let taken = Set(hints.compactMap(\.number))
         var number = 0
         scene.entries = placement.listed.compactMap { id in
             guard let hint = byID[id] else { return nil }
-            number += 1
+            if hint.number == nil {
+                repeat { number += 1 } while taken.contains(number)
+            }
             return Entry(id: id, number: hint.number ?? number, title: hint.title, text: hint.text)
         }
         let numbers = Dictionary(scene.entries.map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
@@ -110,7 +115,7 @@ struct UIHintScene: Equatable, Sendable {
         }.sorted { $0.number < $1.number }
         if !scene.entries.isEmpty {
             let keepClear = hints.map(\.frame) + scene.bubbles.map(\.frame) + scene.badges.map(\.frame) + menus
-            let listSize = measure.list(scene.entries, maxHeight: size.height * 0.6)
+            let listSize = measure.list(scene.entries, maxHeight: size.height * Self.listShare)
             scene.listFrame = UIHintLayout.placeList(size: listSize, in: bounds, keepClear: keepClear)
             if scene.listFrame == nil {
                 scene.pillFrame = UIHintLayout.placeList(size: UIHintMeasure.pillSize, in: bounds, keepClear: keepClear)

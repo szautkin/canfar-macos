@@ -31,6 +31,8 @@ final class WorkflowStore {
     nonisolated static let localPrefix = "local:"
     private let directory: URL
     private let builtins: () -> [(String, String)]
+    /// The templates, parsed once: they are the app's own and do not change.
+    @ObservationIgnored private var templates: [WorkflowInfo]?
     var changeID = UUID()
 
     /// Where each change to the workflows is recorded — the screen's and an
@@ -56,7 +58,10 @@ final class WorkflowStore {
         }
     }
     func listBuiltIn() -> [WorkflowInfo] {
-        builtins().map { WorkflowInfo(id: Self.builtInPrefix + $0.0, source: .builtIn, document: WorkflowFormat.parse($0.1), rawText: $0.1) }.sorted { $0.document.title.localizedCaseInsensitiveCompare($1.document.title) == .orderedAscending }
+        if let templates { return templates }
+        let parsed = builtins().map { WorkflowInfo(id: Self.builtInPrefix + $0.0, source: .builtIn, document: WorkflowFormat.parse($0.1), rawText: $0.1) }.sorted { $0.document.title.localizedCaseInsensitiveCompare($1.document.title) == .orderedAscending }
+        templates = parsed
+        return parsed
     }
     func listLocal() -> [WorkflowInfo] {
         guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
@@ -68,7 +73,7 @@ final class WorkflowStore {
     }
     func get(_ id: String) -> WorkflowInfo? {
         if id.hasPrefix(Self.builtInPrefix) { return listBuiltIn().first { $0.id.caseInsensitiveCompare(id) == .orderedSame } }
-        guard id.hasPrefix(Self.localPrefix), let text = try? String(contentsOf: path(for: id), encoding: .utf8) else { return nil }
+        guard id.hasPrefix(Self.localPrefix), let url = path(for: id), let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return WorkflowInfo(id: id, source: .local, document: WorkflowFormat.parse(text), rawText: text, agentAttribution: loadAttributions()[String(id.dropFirst(Self.localPrefix.count))])
     }
     @discardableResult func saveNew(name: String, text: String, attribution: AgentAttribution? = nil) throws -> String {
@@ -78,18 +83,18 @@ final class WorkflowStore {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let base = Self.slugify(name); var candidate = base; var count = 2
         while FileManager.default.fileExists(atPath: directory.appendingPathComponent(candidate + WorkflowFormat.fileExtension).path) { candidate = "\(base)-\(count)"; count += 1 }
-        try text.data(using: .utf8)!.write(to: directory.appendingPathComponent(candidate + WorkflowFormat.fileExtension), options: .atomic)
+        try Data(text.utf8).write(to: directory.appendingPathComponent(candidate + WorkflowFormat.fileExtension), options: .atomic)
         if let attribution { var map = loadAttributions(); map[candidate] = attribution; saveAttributions(map) }
         changeID = UUID(); return Self.localPrefix + candidate
     }
     func updateText(_ id: String, text: String) throws {
         try recorded("update_workflow", "the workflow \(title(of: id))") {
-            let path = try localPath(id); try text.data(using: .utf8)!.write(to: path, options: .atomic); changeID = UUID()
+            let path = try localPath(id); try Data(text.utf8).write(to: path, options: .atomic); changeID = UUID()
         }
     }
     func setStepDone(_ id: String, index: Int, done: Bool) throws {
         try recorded("set_workflow_step", "step \(index + 1) of the workflow \(title(of: id)) \(done ? "done" : "not done")") {
-            let path = try localPath(id); let text = try String(contentsOf: path, encoding: .utf8); try WorkflowFormat.withStepDone(text, stepIndex: index, done: done).data(using: .utf8)!.write(to: path, options: .atomic); changeID = UUID()
+            let path = try localPath(id); let text = try String(contentsOf: path, encoding: .utf8); try Data(WorkflowFormat.withStepDone(text, stepIndex: index, done: done).utf8).write(to: path, options: .atomic); changeID = UUID()
         }
     }
     func delete(_ id: String) throws {
@@ -111,7 +116,7 @@ final class WorkflowStore {
     @discardableResult func useWorkflow(_ id: String, name: String? = nil, attribution: AgentAttribution? = nil) throws -> String {
         guard let item = get(id) else { throw WorkflowError.missing(id) }
         let copies = listLocal()
-        let title = Self.untakenTitle(name ?? item.document.title, taken: copies.map(\.document.title))
+        let title = Self.untakenTitle(name.map(WorkflowFormat.oneLine) ?? item.document.title, taken: copies.map(\.document.title))
         let text = title == item.document.title ? item.rawText : WorkflowFormat.withTitle(item.rawText, title)
         return try recorded("use_workflow", "a copy of the workflow \"\(item.document.title)\" as \"\(title)\"") {
             try write(name: title, text: text, attribution: attribution)
@@ -141,7 +146,10 @@ final class WorkflowStore {
 
     /// Writes `file` as another device has it: the same workflow, by its slug.
     func keep(_ file: WorkflowFile) {
-        let url = directory.appendingPathComponent(file.slug + WorkflowFormat.fileExtension)
+        guard let url = url(slug: file.slug) else {
+            changes.failed("save_workflow", "a workflow from another device", because: "\"\(file.slug)\" is no file name")
+            return
+        }
         let existed = FileManager.default.fileExists(atPath: url.path)
         _ = try? recorded(existed ? "update_workflow" : "save_workflow", "the workflow \"\(WorkflowFormat.parse(file.text).title)\"") {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -151,7 +159,7 @@ final class WorkflowStore {
     }
 
     func removeFile(slug: String) {
-        guard FileManager.default.fileExists(atPath: directory.appendingPathComponent(slug + WorkflowFormat.fileExtension).path) else { return }
+        guard let url = url(slug: slug), FileManager.default.fileExists(atPath: url.path) else { return }
         try? delete(Self.localPrefix + slug)
     }
 
@@ -175,8 +183,14 @@ final class WorkflowStore {
         let result = String(slug.prefix(60))
         return result.isEmpty ? "workflow" : result
     }
-    private func path(for id: String) -> URL { directory.appendingPathComponent(String(id.dropFirst(Self.localPrefix.count)) + WorkflowFormat.fileExtension) }
-    private func localPath(_ id: String) throws -> URL { guard id.hasPrefix(Self.localPrefix), FileManager.default.fileExists(atPath: path(for: id).path) else { throw id.hasPrefix(Self.builtInPrefix) ? WorkflowError.notLocal : WorkflowError.missing(id) }; return path(for: id) }
+    /// The file of `slug`, always in the workflows folder: nil for one that
+    /// names another place. An id and a slug both come from outside.
+    private func url(slug: String) -> URL? {
+        guard !slug.isEmpty, !slug.contains("/"), !slug.contains("\0") else { return nil }
+        return directory.appendingPathComponent(slug + WorkflowFormat.fileExtension)
+    }
+    private func path(for id: String) -> URL? { url(slug: String(id.dropFirst(Self.localPrefix.count))) }
+    private func localPath(_ id: String) throws -> URL { guard id.hasPrefix(Self.localPrefix), let url = path(for: id), FileManager.default.fileExists(atPath: url.path) else { throw id.hasPrefix(Self.builtInPrefix) ? WorkflowError.notLocal : WorkflowError.missing(id) }; return url }
     private func slug(of url: URL) -> String { String(url.lastPathComponent.dropLast(WorkflowFormat.fileExtension.count)) }
     private nonisolated static func loadTemplates() -> [(String, String)] {
         // Prefer the Workflows/ folder resource; fall back to the bundle root

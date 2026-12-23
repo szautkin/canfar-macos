@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -18,7 +17,7 @@ extension AppState {
                 let text: String
                 if let given = args.text {
                     text = given
-                } else if let pid = args.publisherId?.trimmingCharacters(in: .whitespaces) {
+                } else if let pid = args.publisherId {
                     let results = self.searchModel.resultsModel
                     guard let row = results.result(publisherID: pid) else {
                         throw ToolFailureReason.unknownTarget("\(pid) is not among the current search results")

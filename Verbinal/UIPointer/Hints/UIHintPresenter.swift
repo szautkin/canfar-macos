@@ -81,6 +81,8 @@ final class UIHintPresenter {
             _ = await source.scrollIntoView(entry.original)
         }
         try? await Task.sleep(for: .milliseconds(200))
+        // A call given up on reads and does nothing more.
+        guard !Task.isCancelled else { return [:] }
         let now = snapshot()
         let everything = now.elements + now.outOfSight
         var found: [String: UIElement] = [:]
@@ -97,6 +99,7 @@ final class UIHintPresenter {
     func select(_ element: UIElement) async -> (element: UIElement, selected: Bool) {
         var current = element
         if !element.inSight, let moved = await bringIntoView([element])[element.id] { current = moved }
+        guard !Task.isCancelled else { return (current, false) }
         return (current, await source.select(current))
     }
 
@@ -142,8 +145,9 @@ final class UIHintPresenter {
     /// renumber when rows move.
     private func appearing(after milliseconds: Int, _ act: () async -> Bool) async -> (done: Bool, appeared: [UIElement]) {
         let before = source.everything()
-        guard await act() else { return (false, []) }
+        guard !Task.isCancelled, await act() else { return (false, []) }
         try? await Task.sleep(for: .milliseconds(milliseconds))
+        guard !Task.isCancelled else { return (true, []) }
         let now = snapshot()
         return (true, now.elements.filter { source.element($0.handle).map { !before.contains($0) } ?? false })
     }
@@ -158,9 +162,11 @@ final class UIHintPresenter {
                                                          clips: request.element.clips.compactMap(source.element),
                                                          window: window.number))
             }
-            return UIHint(id: request.element.id, set: "", style: request.style, title: request.title, text: request.text,
+            return UIHint(id: request.element.id, set: "", style: request.style,
+                          title: request.title.flatMap { $0.isEmpty ? nil : $0 },
+                          text: request.text.flatMap { $0.isEmpty ? nil : $0 },
                           number: nil, frame: request.element.visible, kind: request.element.kind,
-                          screen: request.element.screen, window: window.number)
+                          screen: request.element.screen, window: window.number, label: request.element.name)
         }
         let set = store.show(hints, numbered: numbered, dim: dim, seconds: seconds, replace: replace)
         announce(hints)
@@ -186,8 +192,9 @@ final class UIHintPresenter {
 
     func render() {
         let hints = store.hints
-        tracker.keep(only: Set(hints.map(\.id)))
-        previous = previous.filter { id, _ in hints.contains { $0.id == id } }
+        let ids = Set(hints.map(\.id))
+        tracker.keep(only: ids)
+        previous = previous.filter { ids.contains($0.key) }
         var scenes: [Int: UIHintScene] = [:]
         for (number, onWindow) in Dictionary(grouping: hints, by: \.window) {
             guard let window = NSApp.window(withWindowNumber: number) else { continue }
@@ -203,8 +210,9 @@ final class UIHintPresenter {
                 images: others.filter { $0.kind == .canvas || ($0.kind == .image && $0.visible.width * $0.visible.height > 40_000) }
                     .map(\.visible),
                 menus: menus, previous: previous, measure: measure)
+            let byID = Dictionary(onWindow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for bubble in scene.bubbles {
-                guard let hint = onWindow.first(where: { $0.id == bubble.id }) else { continue }
+                guard let hint = byID[bubble.id] else { continue }
                 let target = hint.frame.insetBy(dx: -UIHintMeasure.ringOutset, dy: -UIHintMeasure.ringOutset)
                 previous[bubble.id] = bubble.frame.offsetBy(dx: -target.minX, dy: -target.minY)
             }
@@ -231,8 +239,13 @@ final class UIHintPresenter {
         }
         let center = NotificationCenter.default
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
-            notes.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.followSoon() }
+            notes.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    // A hinted window's only: the overlay's own panel moves too.
+                    guard let self, let window = note.object as? NSWindow,
+                          self.store.hints.contains(where: { $0.window == window.windowNumber }) else { return }
+                    self.followSoon()
+                }
             })
         }
         notes.append(center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: .main) { [weak self] note in
@@ -296,8 +309,9 @@ final class UIHintPresenter {
     private func follow() {
         guard !store.isEmpty else { return }
         let (frames, gone) = tracker.read()
-        store.move(frames, gone: gone)
-        render()
+        // A change in the store draws by itself (`watchStore`); a window resized
+        // round hints that stayed put does not.
+        if !store.move(frames, gone: gone), overlay.outOfStep { render() }
     }
 
     private func hover(_ id: String?) {
@@ -335,7 +349,7 @@ final class UIHintPresenter {
     // MARK: - VoiceOver
 
     private func announce(_ hints: [UIHint]) {
-        let words = hints.compactMap { [$0.title, $0.text].compactMap { $0 }.joined(separator: ": ") }
+        let words = hints.map { [$0.title, $0.text].compactMap { $0 }.joined(separator: ": ") }
             .filter { !$0.isEmpty }.prefix(3).joined(separator: ". ")
         guard !words.isEmpty else { return }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,

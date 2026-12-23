@@ -54,16 +54,15 @@ struct GetServiceHealthTool: JSONReadTool {
             }
 
             init(_ stats: RequestLedger.ServiceStats) {
-                let iso = ISO8601DateFormatter()
                 service = stats.service.id
                 name = stats.service.name
                 calls = stats.calls
                 failures = stats.failures
                 medianSeconds = stats.medianSeconds.map { ($0 * 10).rounded() / 10 }
                 failing = stats.isFailing
-                lastAnswerAt = stats.lastAnswer.map(iso.string(from:))
+                lastAnswerAt = stats.lastAnswer.map { $0.formatted(.iso8601) }
                 lastFailure = stats.lastFailure.map {
-                    Failure(at: iso.string(from: $0.finished ?? $0.started), outcome: $0.outcome?.rawValue ?? "failed",
+                    Failure(at: ($0.finished ?? $0.started).formatted(.iso8601), outcome: $0.outcome?.rawValue ?? "failed",
                             meaning: $0.outcome?.meaning ?? "", code: $0.code)
                 }
             }
@@ -116,8 +115,10 @@ struct GetServiceHealthTool: JSONReadTool {
     var seen: @Sendable () -> [RequestLedger.ServiceStats] = { RequestLedger.shared.stats() }
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
+        // Read first: the probe's own requests are not what the app saw.
+        let before = seen()
         var output = await probe()
-        output.seenByApp = seen().map(Output.Seen.init)
+        output.seenByApp = before.map(Output.Seen.init)
         return output
     }
 
@@ -142,47 +143,32 @@ struct GetServiceHealthTool: JSONReadTool {
     /// canonical IVOA `/availability` off each service root.
     static func deploymentEndpoints(for endpoints: APIEndpoints,
                                     mirrors: [CatalogueMirror] = CatalogueMirror.defaults) -> [Endpoint] {
-        func host(_ urlString: String) -> String {
-            URL(string: urlString)?.host ?? "?"
+        // The host is the probed URL's: the registry may name another than the base.
+        func endpoint(_ name: String, _ url: String) -> Endpoint {
+            Endpoint(name: name, host: URL(string: url)?.host ?? "?", url: url)
+        }
+        func trimmed(_ base: String) -> String {
+            var base = base
+            while base.hasSuffix("/") { base.removeLast() }
+            return base
         }
         // VOSpace service root = the storage URL minus its node-path suffix.
-        let vospaceRoot = endpoints.storageBaseURL
-            .replacingOccurrences(of: "/nodes/home", with: "")
+        let vospaceRoot = trimmed(trimmed(endpoints.storageBaseURL).replacingOccurrences(of: "/nodes/home", with: ""))
+        let archive = trimmed(endpoints.archiveBaseURL)
         return [
-            Endpoint(
-                name: "cadc-auth",
-                host: host(endpoints.loginBaseURL),
-                // Its VOSI availability, which says read-only mode; /whoami
-                // answers an anonymous probe 401 even then. Not the AC base
-                // URL, which always 404s (Windows 1.3.3 F3; plan 52 E4).
-                url: endpoints.availabilityURL(of: ServiceCapability.whoami.resourceID, else: endpoints.loginBaseURL)
-            ),
-            Endpoint(
-                name: "cadc-registry",
-                host: host(endpoints.registryBaseURL),
-                url: endpoints.registryAvailabilityURL
-            ),
-            Endpoint(
-                name: "cadc-tap",
-                host: host(endpoints.archiveBaseURL),
-                url: endpoints.availabilityURL(of: ServiceCapability.tap.resourceID, else: "\(endpoints.archiveBaseURL)/argus")
-            ),
-            Endpoint(
-                name: "cadc-resolver",
-                host: host(endpoints.archiveBaseURL),
-                url: endpoints.availabilityURL(of: ServiceCapability.resolver.resourceID,
-                                               else: "\(endpoints.archiveBaseURL)/cadc-target-resolver")
-            ),
-            Endpoint(
-                name: "vospace",
-                host: host(vospaceRoot),
-                url: endpoints.availabilityURL(of: ServiceCapability.nodes.resourceID, else: vospaceRoot)
-            ),
-            Endpoint(
-                name: "skaha",
-                host: host(endpoints.skahaBaseURL),
-                url: endpoints.availabilityURL(of: ServiceCapability.sessions.resourceID, else: endpoints.skahaBaseURL)
-            ),
+            // Its VOSI availability, which says read-only mode; /whoami
+            // answers an anonymous probe 401 even then. Not the AC base
+            // URL, which always 404s (Windows 1.3.3 F3; plan 52 E4).
+            endpoint("cadc-auth",
+                     endpoints.availabilityURL(of: ServiceCapability.whoami.resourceID, else: trimmed(endpoints.loginBaseURL))),
+            endpoint("cadc-registry", endpoints.registryAvailabilityURL),
+            endpoint("cadc-tap",
+                     endpoints.availabilityURL(of: ServiceCapability.tap.resourceID, else: "\(archive)/argus")),
+            endpoint("cadc-resolver",
+                     endpoints.availabilityURL(of: ServiceCapability.resolver.resourceID, else: "\(archive)/cadc-target-resolver")),
+            endpoint("vospace", endpoints.availabilityURL(of: ServiceCapability.nodes.resourceID, else: vospaceRoot)),
+            endpoint("skaha",
+                     endpoints.availabilityURL(of: ServiceCapability.sessions.resourceID, else: trimmed(endpoints.skahaBaseURL))),
         ] + vizierMirrors(mirrors)
     }
 
@@ -217,9 +203,7 @@ struct GetServiceHealthTool: JSONReadTool {
         session: URLSession = .shared,
         now: Date = Date()
     ) async -> Output {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-        let startISO = iso.string(from: now)
+        let startISO = now.formatted(.iso8601)
         let services = await withTaskGroup(of: Output.Service.self) { group in
             for endpoint in endpoints {
                 group.addTask {
@@ -343,11 +327,17 @@ struct GetServiceHealthTool: JSONReadTool {
                 status: "degraded", ok: false, latencyMs: latencyMs,
                 message: "HTTP \(statusCode)"
             )
-        default:
+        case 200...399:
             return Output.Service(
                 name: name, host: host,
                 status: "ok", ok: true, latencyMs: latencyMs,
                 message: nil
+            )
+        default:
+            return Output.Service(
+                name: name, host: host,
+                status: "degraded", ok: false, latencyMs: latencyMs,
+                message: "HTTP \(statusCode)"
             )
         }
     }

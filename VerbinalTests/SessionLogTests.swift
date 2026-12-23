@@ -98,6 +98,34 @@ final class SessionLogTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(store.list().first).bytes, 3_000)
     }
 
+    /// A trim rewrites the file; the open session's lock goes with it, and its close stays last.
+    func testATrimmedLogStaysHeldAndItsClosingStaysLast() async throws {
+        let store = SessionLogStore(directory: directory)
+        let journal = SessionJournal(header: header(), store: store, maxBytes: 3_000)
+        for _ in 0..<30 { await journal.record(SessionLogLine.signedIn("someone-with-a-long-name")) }
+        let url = try XCTUnwrap(store.list().first?.url)
+        XCTAssertNil(SessionLogStore.hold(url), "still held after the rewrite")
+        XCTAssertEqual(store.delete([try XCTUnwrap(store.list().first?.header.session)]), [], "one held is not deleted")
+        // Filled to just under its limit, so the closing entry is what passes it.
+        let full = SessionJournal(header: header(), store: store, maxBytes: 2_000)
+        for _ in 0..<12 { await full.record(SessionLogLine.signedOut()) }
+        await full.close(.disconnected)
+        let session = full.session
+        let closed = try XCTUnwrap(store.list().first { $0.header.session == session })
+        XCTAssertEqual(closed.ending, "disconnected")
+    }
+
+    /// When the file cannot be rewritten, what it holds is not forgotten.
+    func testATrimThatCannotBeWrittenDropsNothing() async throws {
+        let store = SessionLogStore(directory: directory)
+        let journal = SessionJournal(header: header(), store: store, maxBytes: 3_000)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
+        for _ in 0..<30 { await journal.record(SessionLogLine.signedIn("someone-with-a-long-name")) }
+        let entries = await journal.entries
+        XCTAssertEqual(entries.count, 30)
+    }
+
     // MARK: - The store
 
     func testAQuitLeavesTheSessionClosedAsVerbinalQuit() async throws {

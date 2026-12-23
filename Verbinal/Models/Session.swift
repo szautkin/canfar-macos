@@ -118,6 +118,15 @@ enum SessionLife {
     }
 }
 
+enum SessionTypeNames {
+    /// The sessions a person opens.
+    static let interactive = ["notebook", "desktop", "firefly", "carta", "contributed"]
+    /// Those, and batch jobs' images.
+    static let withHeadless = interactive + ["headless"]
+    /// As a tool's schema lists them.
+    static func schemaList(_ types: [String]) -> String { types.map { "\"\($0)\"" }.joined(separator: ", ") }
+}
+
 /// A session's name, checked before a launch is asked for. CANFAR answered a
 /// 100-character name with an HTTP 500 that did not say why (QA 79, 79-K-3):
 /// it keeps the name as a Kubernetes label, which holds 63 characters.

@@ -74,8 +74,8 @@ enum WindowCapture {
     /// pictured empty: the window server draws it into its window (macOS 27;
     /// live, 2026-11-14, Delete the Project? came out white).
     static func seen(_ front: NSWindow, maxSide: Int) async -> Seen? {
-        if let screen = await composited(front, maxSide: maxSide) {
-            return Seen(image: screen, window: front, byScreen: true, hints: !over(front).hints.isEmpty)
+        if let screen = await composite(front, maxSide: maxSide) {
+            return Seen(image: screen.image, window: front, byScreen: true, hints: screen.hints)
         }
         let shown = shown(front)
         guard let view = shown.contentView, let image = image(of: view, maxSide: maxSide) else { return nil }
@@ -87,30 +87,50 @@ enum WindowCapture {
     /// drawn where it lies, its longer side at most `maxSide` pixels; nil
     /// when it has no picture of it (off screen).
     static func composited(_ window: NSWindow, maxSide: Int) async -> CGImage? {
+        await composite(window, maxSide: maxSide)?.image
+    }
+
+    /// `composited`, and whether a hint panel is in the picture.
+    private static func composite(_ window: NSWindow, maxSide: Int) async -> (image: CGImage, hints: Bool)? {
         guard window.isVisible else { return nil }
         let lying = over(window), server = windowServer
         let above = lying.sheets + lying.hints
+        // Where each lay as it was asked for: a window may move while the server answers.
+        let frame = window.frame, frames = above.map(\.frame)
         guard let taken = await answered(within: patience, { Pictures(await server([window] + above)) })?.images,
               let image = taken.first ?? nil else { return nil }
-        let panels = zip(above, taken.dropFirst()).compactMap { panel, picture in
-            picture.map { (frame: panel.frame, image: $0) }
+        let pictures = Array(taken.dropFirst())
+        let hints = pictures.dropFirst(lying.sheets.count).contains { $0 != nil }
+        let panels = zip(frames, pictures).compactMap { where_, picture in
+            picture.map { (frame: where_, image: $0) }
         }
+        let drawn = await draw(Pictures([image]), over: frame,
+                               panels: panels.map(\.frame), Pictures(panels.map(\.image)), maxSide: maxSide)
+        return drawn?.images.first.flatMap { $0 }.map { (image: $0, hints: hints) }
+    }
+
+    /// The window's picture with each panel's where it lies, scaled to
+    /// `maxSide`: megapixels, so off the main actor.
+    nonisolated private static func draw(_ picture: Pictures, over window: CGRect,
+                                         panels frames: [CGRect], _ pictures: Pictures, maxSide: Int) async -> Pictures? {
+        guard let image = picture.images.first ?? nil else { return nil }
         let scale = min(1, CGFloat(maxSide) / CGFloat(max(image.width, image.height)))
-        guard scale < 1 || !panels.isEmpty else { return image }
+        guard scale < 1 || !frames.isEmpty else { return picture }
         let width = max(1, Int((CGFloat(image.width) * scale).rounded())), height = max(1, Int((CGFloat(image.height) * scale).rounded()))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        guard window.width > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         // Each where it lies over the window: screen points, bottom-up as the context is.
-        let perPoint = CGFloat(width) / window.frame.width
-        for panel in panels {
-            context.draw(panel.image, in: CGRect(x: (panel.frame.minX - window.frame.minX) * perPoint,
-                                                 y: (panel.frame.minY - window.frame.minY) * perPoint,
-                                                 width: panel.frame.width * perPoint, height: panel.frame.height * perPoint))
+        let perPoint = CGFloat(width) / window.width
+        for (frame, panel) in zip(frames, pictures.images) {
+            guard let panel else { continue }
+            context.draw(panel, in: CGRect(x: (frame.minX - window.minX) * perPoint, y: (frame.minY - window.minY) * perPoint,
+                                           width: frame.width * perPoint, height: frame.height * perPoint))
         }
-        return context.makeImage()
+        return context.makeImage().map { Pictures([$0]) }
     }
 
     /// How long the window server is waited for. With the screen locked it
@@ -124,8 +144,10 @@ enum WindowCapture {
 
     private static func pictures(of windows: [NSWindow]) async -> [CGImage?] {
         guard let own = try? await SCShareableContent.currentProcess else { return windows.map { _ in nil } }
+        // All asked at once, so they share the wait and show one moment; answered in order.
+        let asked = windows.map { window in Task { Pictures([await picture(of: window, among: own.windows)]) } }
         var taken: [CGImage?] = []
-        for window in windows { taken.append(await picture(of: window, among: own.windows)) }
+        for one in asked { taken += await one.value.images }
         return taken
     }
 
@@ -133,15 +155,19 @@ enum WindowCapture {
     /// never answers, and does not stop when given up on, is left, not waited for.
     static func answered<T: Sendable>(within limit: Duration, _ work: @escaping @MainActor () async -> T) async -> T? {
         let gate = AnswerGate<T>()
-        return await withCheckedContinuation { continuation in
-            gate.continuation = continuation
-            let working = Task { @MainActor in gate.open(await work()) }
-            gate.timer = Task { @MainActor in
-                try? await Task.sleep(for: limit)
-                guard !Task.isCancelled else { return }
-                working.cancel()
-                gate.open(nil)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                gate.continuation = continuation
+                gate.working = Task { @MainActor in gate.open(await work()) }
+                gate.timer = Task { @MainActor in
+                    try? await Task.sleep(for: limit)
+                    guard !Task.isCancelled else { return }
+                    gate.open(nil)
+                }
             }
+        } onCancel: {
+            // Runs on the main actor after the continuation is set, as this call holds it until then.
+            Task { @MainActor in gate.open(nil) }
         }
     }
 
@@ -170,8 +196,9 @@ enum WindowCapture {
         let backing = view.window?.backingScaleFactor ?? 2
         let scale = min(backing, CGFloat(maxSide) / max(size.width, size.height))
         let width = max(1, Int((size.width * scale).rounded())), height = max(1, Int((size.height * scale).rounded()))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         // A layer tree renders top-down into a bottom-up bitmap: turn it over.
         context.translateBy(x: 0, y: CGFloat(height))
@@ -191,12 +218,15 @@ private struct Pictures: @unchecked Sendable {
 @MainActor
 private final class AnswerGate<T: Sendable> {
     var continuation: CheckedContinuation<T?, Never>?
+    var working: Task<Void, Never>?
     var timer: Task<Void, Never>?
 
     func open(_ answer: T?) {
         guard let continuation else { return }
         self.continuation = nil
         timer?.cancel()
+        working?.cancel()
+        (timer, working) = (nil, nil)
         continuation.resume(returning: answer)
     }
 }

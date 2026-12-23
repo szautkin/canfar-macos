@@ -55,6 +55,48 @@ final class UIPointerTests: XCTestCase {
         XCTAssertEqual(Set(offered.prefix(2).map(\.id)), ["settings.agent.allowExternal", "settings.agent.autoApply"])
     }
 
+    func testAShortWordStillFindsTheNearest() {
+        let offered = UIPointerMatcher.candidates(targets + [.init(id: "z.ra", label: "RA", screen: "search")], for: "RA")
+        XCTAssertEqual(offered.first?.id, "z.ra")
+    }
+
+    /// A column scrolled off to the side is not in sight, and is paged to.
+    func testWhatIsScrolledAsideIsNotInSight() {
+        let area = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let right = CGRect(x: 300, y: 10, width: 50, height: 20), left = CGRect(x: -80, y: 10, width: 50, height: 20)
+        XCTAssertFalse(AXElementSource.shows(right, in: area))
+        XCTAssertEqual(AXElementSource.page(towards: right, in: area), "AXScrollRightByPage")
+        XCTAssertEqual(AXElementSource.page(towards: left, in: area), "AXScrollLeftByPage")
+        XCTAssertEqual(AXElementSource.page(towards: CGRect(x: 10, y: 300, width: 50, height: 20), in: area), "AXScrollDownByPage")
+        XCTAssertTrue(AXElementSource.shows(CGRect(x: -10, y: 10, width: 400, height: 20), in: area), "wider than the area: in part")
+    }
+
+    func testAToolRefusesWhatItsSchemaDoesNotTake() async {
+        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
+                                budget: ProposalBudget(limit: 9))
+        let state = AppState()
+        let calls: [(any AITool, String)] = [
+            (state.makeListUITargetsTool(), #"{"window":"main"}"#),
+            (state.makeListUITargetsTool(), #"{"cursor":"abc"}"#),
+            (state.makeShowUIHintsTool(), #"{"mode":"clear","hints":[{"target":"x"}]}"#),
+            (state.makeSetSearchFocusTool(), #"{"raDeg":360,"decDeg":0}"#),
+            (state.makeSetSearchFocusTool(), #"{"raDeg":10,"decDeg":120}"#),
+        ]
+        for (tool, arguments) in calls {
+            let result = await tool.invoke(arguments: Data(arguments.utf8), context: ctx)
+            guard case .failed(.invalidArgument) = result else {
+                XCTFail("\(arguments): \(result)")
+                continue
+            }
+        }
+        XCTAssertNil(state.pendingSearchCoordinate)
+    }
+
+    func testAPanelAnswersToItsToggle() {
+        XCTAssertEqual(UIPanel.named("Show file browser"), .fileBrowser)
+        XCTAssertEqual(UIPanel.named("panel.fileBrowser"), .fileBrowser)
+    }
+
     func testOpenSettingsGoesToTheSectionAndCloseClosesIt() async {
         let state = AppState()
         let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),

@@ -52,7 +52,7 @@ final class AXElementSource: UIElementSource {
     static let slowRead: Duration = .seconds(2)
     private let maxNodes: Int
     private let readTime: Duration
-    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "UIPointer")
+    nonisolated static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "UIPointer")
 
     init(places: UIWindowPlaces? = nil, maxNodes: Int = AXElementSource.maxNodes,
          readTime: Duration = AXElementSource.readTime, screenName: @escaping ScreenNamer) {
@@ -76,6 +76,8 @@ final class AXElementSource: UIElementSource {
     func ready() async {
         let app = AXUIElementCreateApplication(getpid())
         for _ in 0..<20 where !awake {
+            // A call given up on asks the screen no more.
+            guard !Task.isCancelled else { return }
             let windows = (Self.value(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
             if windows.contains(where: { Self.frame(of: $0).width > 0 }) {
                 awake = true
@@ -85,10 +87,13 @@ final class AXElementSource: UIElementSource {
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
-        let fresh = Set(NSApp.windows.filter { window in
-            window.isVisible && PointableID.Window(identifier: window.identifier?.rawValue) != .hints
-        }.map(\.windowNumber)).subtracting(warmed)
-        guard awake, !fresh.isEmpty else { return }
+        let showing = Set(NSApp.windows.filter { window in
+            window.isVisible && places.place(of: window)?.isExcluded != true
+        }.map(\.windowNumber))
+        // A window closed since is built anew when it shows again.
+        warmed.formIntersection(showing)
+        let fresh = showing.subtracting(warmed)
+        guard awake, !fresh.isEmpty, !Task.isCancelled else { return }
         _ = snapshot()
         warmed.formUnion(fresh)
         try? await Task.sleep(for: .milliseconds(250))
@@ -121,7 +126,9 @@ final class AXElementSource: UIElementSource {
             let frame = Self.frame(of: axWindow)
             // A window is read once: another at the same frame (an overlay)
             // must not read as it.
-            guard let window = Self.window(at: frame), seenWindows.insert(window.windowNumber).inserted else { continue }
+            let axTitle = Self.value(axWindow, kAXTitleAttribute) as? String
+            guard let window = Self.window(at: frame, titled: axTitle, excluding: seenWindows) else { continue }
+            seenWindows.insert(window.windowNumber)
             let place = places.place(of: window)
             if place?.isExcluded == true { continue }
             let kind: UIWindowRef.Kind = switch place {
@@ -196,183 +203,33 @@ final class AXElementSource: UIElementSource {
         handles.firstIndex { CFEqual($0, element) }
     }
 
-    /// Scrolls each scroll area round an element of the last snapshot —
-    /// innermost first — until the element is in sight in it, and answers
-    /// its accessibility object, to find again in the next snapshot.
-    /// SwiftUI's controls do not take the accessibility action for this, so
-    /// the scroll view behind each area is asked directly, as AppKit asks it;
-    /// when that does not bring it in, the area is paged towards it, as
-    /// VoiceOver pages, a page at a time.
-    func scrollIntoView(_ element: UIElement) async -> AXUIElement? {
-        guard let target = self.element(element.handle) else { return nil }
-        for clip in element.clips.reversed() {
-            guard let area = self.element(clip) else { continue }
-            if let areaFrame = Self.readFrame(area), let targetFrame = Self.readFrame(target),
-               !Self.shows(targetFrame, in: areaFrame), let scrollView = Self.scrollView(at: areaFrame) {
-                Self.reveal(targetFrame, in: scrollView)
-                try? await Task.sleep(for: .milliseconds(80))
-            }
-            var last: CGRect?
-            for _ in 0..<Self.maxPages {
-                guard let areaFrame = Self.readFrame(area), let targetFrame = Self.readFrame(target),
-                      !Self.shows(targetFrame, in: areaFrame), targetFrame != last else { break }
-                last = targetFrame
-                let page = targetFrame.minY < areaFrame.minY ? "AXScrollUpByPage" : "AXScrollDownByPage"
-                guard AXUIElementPerformAction(area, page as CFString) == .success else { break }
-                try? await Task.sleep(for: .milliseconds(80))
-            }
-        }
-        return target
-    }
-
-    /// Selects a list's row or item of the last snapshot, as a click selects
-    /// it: a row by its selected state — confirmed, since a list without a
-    /// selection keeps none — an item by its own action, which for an item
-    /// is its selection (`pointableItem(select:)`). Nothing else: a button is
-    /// never pressed by this. Answers whether it is selected.
-    func select(_ element: UIElement) async -> Bool {
-        guard let target = self.element(element.handle) else { return false }
-        switch element.kind {
-        case .row:
-            var settable: DarwinBoolean = false
-            guard AXUIElementIsAttributeSettable(target, kAXSelectedAttribute as CFString, &settable) == .success,
-                  settable.boolValue,
-                  AXUIElementSetAttributeValue(target, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success
-            else { return false }
-            try? await Task.sleep(for: .milliseconds(120))
-            return (Self.value(target, kAXSelectedAttribute) as? Bool) == true
-        case .item:
-            var names: CFArray?
-            guard AXUIElementCopyActionNames(target, &names) == .success,
-                  (names as? [String])?.contains(kAXPressAction) == true else { return false }
-            return AXUIElementPerformAction(target, kAXPressAction as CFString) == .success
-        case .tab, .segment, .radio:
-            // Selecting one is what the person's click does: view state, the
-            // others of its group let go (plan 30 T5).
-            guard AXUIElementPerformAction(target, kAXPressAction as CFString) == .success else { return false }
-            try? await Task.sleep(for: .milliseconds(150))
-            if let value = Self.value(target, kAXValueAttribute) as? NSNumber { return value.intValue == 1 }
-            return (Self.value(target, kAXSelectedAttribute) as? Bool) ?? true
-        default:
-            return false
-        }
-    }
-
-    /// Opens a closed section or menu of the last snapshot, as a click opens
-    /// it (plan 27 C). A section is confirmed open. A menu opens after this
-    /// returns: an open menu holds the app until the person chooses from it
-    /// or presses Esc, and the answer must not wait on them. Answers whether
-    /// it is open, or opening.
-    func open(_ element: UIElement) async -> Bool {
-        guard let target = self.element(element.handle), element.closed else { return false }
-        switch element.kind {
-        case .disclosure:
-            guard AXUIElementPerformAction(target, kAXPressAction as CFString) == .success else { return false }
-            try? await Task.sleep(for: .milliseconds(150))
-            return Self.expanded(target) == true
-        case .popUp, .menuButton, .menu:
-            Self.afterAnswering(target, kAXPressAction)
-            return true
-        default:
-            // A control that opens a sheet or popover — or a system file
-            // panel, which holds the app until the person answers it (plan 30 T2).
-            guard element.presents != nil else { return false }
-            Self.afterAnswering(target, kAXPressAction)
-            return true
-        }
-    }
-
-    /// Acts on it once the answer is on its way. What it opens — a menu, a
-    /// system file panel — may hold the app until the person answers it;
-    /// done from the run loop, not from the main queue, it leaves the main
-    /// queue free while it waits, so the tools still answer.
-    private static func afterAnswering(_ target: AXUIElement, _ action: String) {
-        RunLoop.main.perform { AXUIElementPerformAction(target, action as CFString) }
-    }
-
-    /// Closes an open section, or an open menu, as the person would.
-    func close(_ element: UIElement) async -> Bool {
-        guard let target = self.element(element.handle), !element.closed else { return false }
-        switch element.kind {
-        case .disclosure:
-            guard AXUIElementPerformAction(target, kAXPressAction as CFString) == .success else { return false }
-            try? await Task.sleep(for: .milliseconds(150))
-            return Self.expanded(target) == false
-        case .popUp, .menuButton, .menu:
-            let menus = ((Self.value(target, kAXChildrenAttribute) as? [AXUIElement]) ?? [])
-                .filter { (Self.value($0, kAXRoleAttribute) as? String) == "AXMenu" }
-            // A pop-up's panel (`SearchablePicker`) closes as it opened.
-            if menus.isEmpty { return AXUIElementPerformAction(target, kAXPressAction as CFString) == .success }
-            return menus.contains { AXUIElementPerformAction($0, kAXCancelAction as CFString) == .success }
-        default:
-            return false
-        }
-    }
-
-    /// Whether a disclosure is open: by `AXExpanded`, or by its 0-or-1 state.
-    private static func expanded(_ element: AXUIElement) -> Bool? {
-        if let expanded = value(element, kAXExpandedAttribute) as? Bool { return expanded }
-        return (value(element, kAXValueAttribute) as? NSNumber).map { $0.intValue != 0 }
-    }
-
-    /// Pages tried, at most, in one scroll area.
-    static let maxPages = 30
-
-    /// Whether `frame` shows in `area`: wholly, or — for one taller than the
-    /// area — in part.
-    private static func shows(_ frame: CGRect, in area: CGRect) -> Bool {
-        frame.height < area.height
-            ? frame.minY >= area.minY - 1 && frame.maxY <= area.maxY + 1
-            : frame.intersects(area)
-    }
-
-    private static func readFrame(_ element: AXUIElement) -> CGRect? {
-        let frame = frame(of: element)
-        return frame.width > 0 || frame.height > 0 ? frame : nil
-    }
-
-    /// The scroll view behind a scroll area whose frame on screen is `frame`
-    /// (accessibility coordinates, top-left origin): the one that overlaps
-    /// it most. Not the same frame: a form under a toolbar scrolls beneath
-    /// it, and its area starts below.
-    private static func scrollView(at frame: CGRect) -> NSScrollView? {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        func onScreen(_ view: NSView) -> CGRect? {
-            guard let window = view.window else { return nil }
-            let cocoa = window.convertToScreen(view.convert(view.bounds, to: nil))
-            return CGRect(x: cocoa.minX, y: top - cocoa.maxY, width: cocoa.width, height: cocoa.height)
-        }
-        func scrollViews(in view: NSView) -> [NSScrollView] {
-            ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
-        }
-        func overlap(_ a: CGRect) -> CGFloat {
-            let common = a.intersection(frame)
-            guard !common.isNull else { return 0 }
-            let shared = common.width * common.height
-            return shared / (a.width * a.height + frame.width * frame.height - shared)
-        }
-        let all = NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(scrollViews)
-        let scored = all.compactMap { view in onScreen(view).map { (view: view, score: overlap($0)) } }
-        return scored.filter { $0.score > 0.5 }.max { $0.score < $1.score }?.view
-    }
-
-    /// Scrolls `scrollView` so `rect` (accessibility coordinates) shows,
-    /// with a little room round it.
-    private static func reveal(_ rect: CGRect, in scrollView: NSScrollView) {
-        guard let window = scrollView.window, let document = scrollView.documentView else { return }
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let cocoa = CGRect(x: rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height)
-        let inDocument = document.convert(window.convertFromScreen(cocoa), from: nil)
-        document.scrollToVisible(inDocument.insetBy(dx: -8, dy: -8))
-    }
-
     // MARK: - Reading
 
-    private static let attributes = [
-        kAXRoleAttribute, kAXSubroleAttribute, "AXIdentifier", kAXDescriptionAttribute, kAXTitleAttribute,
-        kAXTitleUIElementAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute,
-        kAXPositionAttribute, kAXSizeAttribute, kAXEnabledAttribute, kAXExpandedAttribute, kAXChildrenAttribute,
-    ] as CFArray
+    /// What is asked of each element, at once; the answer is in this order.
+    enum Attribute: Int, CaseIterable {
+        case role, subrole, identifier, description, title, titleElement, placeholder, help
+        case position, size, enabled, expanded, children
+
+        var name: String {
+            switch self {
+            case .role: kAXRoleAttribute
+            case .subrole: kAXSubroleAttribute
+            case .identifier: "AXIdentifier"
+            case .description: kAXDescriptionAttribute
+            case .title: kAXTitleAttribute
+            case .titleElement: kAXTitleUIElementAttribute
+            case .placeholder: kAXPlaceholderValueAttribute
+            case .help: kAXHelpAttribute
+            case .position: kAXPositionAttribute
+            case .size: kAXSizeAttribute
+            case .enabled: kAXEnabledAttribute
+            case .expanded: kAXExpandedAttribute
+            case .children: kAXChildrenAttribute
+            }
+        }
+    }
+
+    private static let attributes = Attribute.allCases.map(\.name) as CFArray
 
     /// One read of the windows: what is left of its budget and its time,
     /// what was put off because it is scrolled away, and the element slowest
@@ -419,22 +276,23 @@ final class AXElementSource: UIElementSource {
         if took > reading.slowest?.took ?? .milliseconds(100) {
             reading.slowest = (took, Self.described(list, answer), window)
         }
-        guard let list, list.count == 13 else { return node }
-        func string(_ i: Int) -> String? { list[i] as? String }
-        node.role = string(0) ?? "AXUnknown"
-        node.subrole = string(1)
-        node.identifier = string(2)
-        node.label = string(3)
-        node.title = string(4)
-        if CFGetTypeID(list[5]) == AXUIElementGetTypeID() {
+        guard let list, list.count == Attribute.allCases.count else { return node }
+        func said(_ attribute: Attribute) -> AnyObject { list[attribute.rawValue] }
+        func string(_ attribute: Attribute) -> String? { said(attribute) as? String }
+        node.role = string(.role) ?? "AXUnknown"
+        node.subrole = string(.subrole)
+        node.identifier = string(.identifier)
+        node.label = string(.description)
+        node.title = string(.title)
+        if CFGetTypeID(said(.titleElement)) == AXUIElementGetTypeID() {
             // A caption is a static text: its words are its value.
-            node.titleText = Self.value(list[5] as! AXUIElement, kAXValueAttribute) as? String
+            node.titleText = Self.value(said(.titleElement) as! AXUIElement, kAXValueAttribute) as? String
         }
-        node.placeholder = string(6)
-        node.help = string(7)
-        node.frame = CGRect(origin: Self.point(list[8]) ?? .zero, size: Self.size(list[9]) ?? .zero)
-        node.enabled = (list[10] as? Bool) ?? true
-        node.expanded = list[11] as? Bool
+        node.placeholder = string(.placeholder)
+        node.help = string(.help)
+        node.frame = CGRect(origin: Self.point(said(.position)) ?? .zero, size: Self.size(said(.size)) ?? .zero)
+        node.enabled = (said(.enabled) as? Bool) ?? true
+        node.expanded = said(.expanded) as? Bool
         if node.expanded == nil, node.role == "AXDisclosureTriangle" {
             // A disclosure says whether it is open by its state, 0 or 1 — a
             // control's state, not anything typed.
@@ -450,14 +308,16 @@ final class AXElementSource: UIElementSource {
             // The one value read: the words a static text shows.
             node.text = Self.value(element, kAXValueAttribute) as? String
         }
-        guard depth < Self.maxDepth, let children = list[12] as? [AXUIElement], !children.isEmpty else { return node }
+        guard depth < Self.maxDepth, let children = said(.children) as? [AXUIElement], !children.isEmpty else { return node }
         guard let shown = clip else {
             for child in children where reading.goesOn() {
                 node.children.append(read(child, depth: depth + 1, clip: nil, at: [], in: window, &reading))
             }
             return node
         }
-        if node.frame.width > 0, node.frame.height > 0, !node.frame.intersects(shown) {
+        // A popover or an open menu may hang outside its window and show all the same.
+        if node.frame.width > 0, node.frame.height > 0, !node.frame.intersects(shown),
+           !UIElementRules.floatingRoles.contains(node.role) {
             reading.away.append(Away(window: window, path: path, depth: depth, children: children))
             return node
         }
@@ -521,24 +381,24 @@ final class AXElementSource: UIElementSource {
         }
     }
 
-    private static func value(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
+    static func value(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
     }
 
-    private static func point(_ value: AnyObject) -> CGPoint? {
+    static func point(_ value: AnyObject) -> CGPoint? {
         guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var point = CGPoint.zero
         return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
     }
 
-    private static func size(_ value: AnyObject) -> CGSize? {
+    static func size(_ value: AnyObject) -> CGSize? {
         guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var size = CGSize.zero
         return AXValueGetValue(value as! AXValue, .cgSize, &size) ? size : nil
     }
 
-    private static func frame(of element: AXUIElement) -> CGRect {
+    static func frame(of element: AXUIElement) -> CGRect {
         CGRect(origin: value(element, kAXPositionAttribute).flatMap(point) ?? .zero,
                size: value(element, kAXSizeAttribute).flatMap(size) ?? .zero)
     }
@@ -559,16 +419,19 @@ final class AXElementSource: UIElementSource {
 
     /// The app's window at an accessibility frame (top-left origin), by its
     /// AppKit frame (bottom-left origin).
-    private static func window(at frame: CGRect) -> NSWindow? {
+    private static func window(at frame: CGRect, titled title: String? = nil,
+                               excluding read: Set<Int> = []) -> NSWindow? {
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         let cocoa = CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
         // A closed window can linger in the list, at the same frame: only one
         // showing counts. Verbinal's own overlays are never it.
-        return NSApp.windows.first { window in
-            window.isVisible && PointableID.Window(identifier: window.identifier?.rawValue) != .hints
+        let there = NSApp.windows.filter { window in
+            window.isVisible && !read.contains(window.windowNumber) && PointableID.Window(identifier: window.identifier?.rawValue) != .hints
                 && abs(window.frame.minX - cocoa.minX) < 1 && abs(window.frame.minY - cocoa.minY) < 1
                 && abs(window.frame.width - cocoa.width) < 1 && abs(window.frame.height - cocoa.height) < 1
         }
+        // Two at one frame are told apart by their titles.
+        return there.first { $0.title == title } ?? there.first
     }
 }
 

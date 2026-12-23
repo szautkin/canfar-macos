@@ -33,6 +33,13 @@ final class OtherVerbinalsTests: XCTestCase {
                      "a helper with no windows is not another Verbinal")
     }
 
+    func testAStartMacOSDoesNotKnowIsNotMadeUp() throws {
+        let others = try XCTUnwrap(OtherVerbinals.others([.init(pid: 9, launched: nil, path: nil, regular: true)], me: 500))
+        XCTAssertNil(others.first?.since)
+        let words = OtherVerbinals.warning(others)
+        XCTAssertTrue(words.hasPrefix("Another Verbinal is running, since —"), words)
+    }
+
     func testTheWarningSaysWhatToDo() {
         let words = OtherVerbinals.warning([OtherVerbinal(pid: 21810, since: yesterday.ISO8601Format(), path: "")])
         XCTAssertTrue(words.hasPrefix("Another Verbinal is running, since "), words)

@@ -7,6 +7,7 @@
 import AppKit
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 /// The person's Session Logs: the list, one session's lines, export and
 /// delete (plan 23 L4) — over the same reader, store and writer as the
@@ -34,11 +35,20 @@ final class SessionLogsModel: Identifiable {
     private(set) var logs: [StoredSessionLog] = []
     private(set) var open: Set<UUID> = []
     var selection: Set<UUID> = [] {
-        didSet { Task { await loadSelected() } }
+        didSet {
+            guard selection != oldValue else { return }
+            Task { await loadSelected() }
+        }
     }
     private(set) var header: SessionLogHeader?
-    private(set) var entries: [SessionLogEntry] = []
-    var show: Show = .all
+    private(set) var entries: [SessionLogEntry] = [] {
+        didSet { refold() }
+    }
+    var show: Show = .all {
+        didSet { refold() }
+    }
+    /// The lines, as the tools fold and filter them.
+    private(set) var shown: [SessionLogEntry] = []
     /// What the last export or delete came to.
     private(set) var message: String?
 
@@ -66,11 +76,9 @@ final class SessionLogsModel: Identifiable {
 
     var totalBytes: Int { logs.map(\.bytes).reduce(0, +) }
 
-    /// The lines, as the tools fold and filter them.
-    var shown: [SessionLogEntry] {
+    private func refold() {
         let folded = SessionLogQuery.folded(entries)
-        guard show != .all else { return folded }
-        return SessionLogQuery.filter(folded, .init(only: show.rawValue))
+        shown = show == .all ? folded : SessionLogQuery.filter(folded, .init(only: show.rawValue))
     }
 
     /// Only closed sessions can be deleted.
@@ -79,19 +87,36 @@ final class SessionLogsModel: Identifiable {
 
     func reload() async {
         open = await query.hub.openSessions
-        logs = query.store.list()
+        logs = await Self.list(query.store)
         selection = selection.filter { id in logs.contains { $0.header.session == id } }
         await loadSelected()
     }
 
     private func loadSelected() async {
-        guard selection.count == 1, let id = selection.first, let log = await query.log(of: id) else {
+        guard selection.count == 1, let id = selection.first else {
             header = nil
             entries = []
             return
         }
-        header = log.header
-        entries = log.entries
+        let log = await query.log(of: id)
+        // Another session may be selected by now: its own load shows it.
+        guard selection == [id] else { return }
+        header = log?.header
+        entries = log?.entries ?? []
+    }
+
+    // The files are read, written and removed off the main actor.
+
+    nonisolated private static func list(_ store: SessionLogStore) async -> [StoredSessionLog] {
+        store.list()
+    }
+
+    nonisolated private static func remove(_ ids: Set<UUID>, open: Set<UUID>, from store: SessionLogStore) async -> [UUID] {
+        store.delete(ids, open: open)
+    }
+
+    nonisolated private static func write(_ logs: [SessionLogExport.Log], as format: SessionLogExport.Format, to url: URL) async throws {
+        try SessionLogExport.write(logs, as: format, to: url)
     }
 
     // MARK: - Export
@@ -102,14 +127,14 @@ final class SessionLogsModel: Identifiable {
         guard !ids.isEmpty else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(SessionLogExport.name(for: ids.count)).\(format.fileExtension)"
-        panel.allowedContentTypes = [format == .text ? .plainText : .json]
+        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .plainText]
         guard await UIPresentations.shared.runModal(panel, "Export Session Logs") == .OK, let url = panel.url else { return }
         var picked: [SessionLogExport.Log] = []
         for id in ids {
             if let log = await query.log(of: id) { picked.append((log.header, log.entries)) }
         }
         do {
-            try SessionLogExport.write(picked, as: format, to: url)
+            try await Self.write(picked, as: format, to: url)
             message = String(localized: "Exported \(picked.count) session logs to \(url.lastPathComponent).")
         } catch {
             message = String(localized: "Could not export: \(error.localizedDescription)")
@@ -128,13 +153,14 @@ final class SessionLogsModel: Identifiable {
 
     private func delete(_ ids: Set<UUID>) async {
         let open = await query.hub.openSessions
-        let deleted = query.store.delete(ids, open: open)
+        let deleted = await Self.remove(ids, open: open, from: query.store)
         message = String(localized: "Deleted \(deleted.count) session logs.")
         selection = []
         await reload()
     }
 
     func showInFinder() {
-        NSWorkspace.shared.activateFileViewerSelecting([logs.first?.url ?? query.store.directory])
+        let selected = logs.filter { selection.contains($0.header.session) }.map(\.url)
+        NSWorkspace.shared.activateFileViewerSelecting(selected.isEmpty ? [logs.first?.url ?? query.store.directory] : selected)
     }
 }

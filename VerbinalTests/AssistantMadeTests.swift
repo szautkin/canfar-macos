@@ -151,6 +151,16 @@ final class AssistantMadeTests: XCTestCase {
         XCTAssertNil(unknown.map { $0 == nil }, "storage did not say: cannot say")
     }
 
+    /// Signed out, or the home folder itself named by nothing: cannot say, never "not there".
+    func testNoNameToLookForIsCannotSay() async {
+        defer { MockURLProtocol.requestHandler = nil }
+        let missing = storage { _ in (404, "NodeNotFound") }
+        let signedOut = await AppState.node(at: "a.txt", files: missing, username: "")
+        XCTAssertNil(signedOut.map { $0 == nil })
+        let home = await AppState.node(at: "", files: missing, username: "qa")
+        XCTAssertNil(home.map { $0 == nil })
+    }
+
     func testTheFolderAnUploadWritesInto() async {
         defer { MockURLProtocol.requestHandler = nil }
         let missing = await AppState.uploadFolder(of: "/home/qa/qa80-fb5/text.fits",

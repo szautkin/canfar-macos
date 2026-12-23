@@ -22,9 +22,6 @@ struct GetCurrentViewTool: JSONReadTool {
     typealias Args = EmptyArgs
 
     struct Output: Encodable, Sendable {
-        /// The person's standing rules — their guide tools — so an agent
-        /// that only looks here still meets them; the tool's description
-        /// names them first.
         /// What the person allows without asking, kind by kind (plan 30 A):
         /// `allowed` applies at once, the rest waits in Pending. Re-read it; the
         /// person can change it between turns.
@@ -32,6 +29,9 @@ struct GetCurrentViewTool: JSONReadTool {
         /// What is shown over the screen, the front one last: close_ui
         /// closes one by its name (plan 30 T).
         var presented: [String] = []
+        /// The person's standing rules — their guide tools — so an agent
+        /// that only looks here still meets them; the tool's description
+        /// names them first.
         var standingRules: [AIGuideSnapshot.StandingRule] = []
         /// (Search) The observation whose detail sheet is open.
         var openSearchDetail: Record? = nil
@@ -53,7 +53,7 @@ struct GetCurrentViewTool: JSONReadTool {
             let publisherID: String
             let observationID: String
         }
-        /// One of: "landing", "search", "research", "portal", "storage", "fitsViewer".
+        /// An `AppMode` key.
         let mode: String
         /// Human-readable: "FITS Viewer", "Search", "Research", etc.
         let modeTitle: String
@@ -103,11 +103,8 @@ struct GetCurrentViewTool: JSONReadTool {
         let pendingProposalsCount: Int
         /// True when the user has enabled the MCP listener.
         let agentsEnabled: Bool
-        /// True when write proposals auto-apply (default). False when
-        /// the user has switched to strip-confirm mode — your writes
-        /// will queue and wait for an Apply click. Re-read this if
-        /// you've been running for a while; the user can flip it
-        /// between turns.
+        /// True while the person allows any kind of change without asking;
+        /// `permissions` says which. A kind not allowed waits in Pending.
         let autoApplyEnabled: Bool
         /// True when the app navigates the user to the relevant view
         /// after each auto-applied write (saved-query → Search,

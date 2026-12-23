@@ -18,7 +18,7 @@ enum AddonTools {
                    "list_open_notebooks", "open_notebook", "run_all_cells", "run_cell", "save_notebook"],
     ]
 
-    static var all: Set<String> { Set(byAddon.values.joined()) }
+    static let all = Set(byAddon.values.joined())
 
     /// Whether every one of `tools` comes with an add-on installed here.
     static func available(_ tools: [String], installed: Set<String>) -> Bool {

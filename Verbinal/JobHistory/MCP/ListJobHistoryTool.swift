@@ -44,7 +44,7 @@ struct ListJobHistoryTool: JSONReadTool {
             outcome = job.outcome.rawValue
             status = job.status
             startedAt = job.startedAt.isEmpty ? nil : job.startedAt
-            finishedAt = ISO8601DateFormatter().string(from: job.finishedAt)
+            finishedAt = job.finishedAt.ISO8601Format()
             failureReason = job.failureReason
             targetImage = job.targetImage
         }

@@ -36,7 +36,8 @@ struct SessionIdleSection: View {
         case 60: String(localized: "1 hour")
         case 240: String(localized: "4 hours")
         case 720: String(localized: "12 hours")
-        default: String(localized: "1 day")
+        case 1440: String(localized: "1 day")
+        default: Duration.seconds(minutes * 60).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide))
         }
     }
 }

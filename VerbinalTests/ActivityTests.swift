@@ -295,12 +295,15 @@ final class ActivityTests: XCTestCase {
         let paused = SessionLogLine.task(sync, seen: seen)
         XCTAssertEqual(paused.line, "Paused: Syncing with your storage at 120 of 288 — by the assistant, because: slow network.")
         XCTAssertEqual(paused.at, pausedAt)
+        XCTAssertEqual(paused.who, .assistant)
+        XCTAssertEqual(paused.why, "slow network")
         sync.progress = .running
         let resumedAt = sync.started.addingTimeInterval(70)
         sync.pause = PauseMark(by: .person, cause: Cause(), at: resumedAt, resumed: true)
         let resumed = SessionLogLine.task(sync, seen: seen)
         XCTAssertEqual(resumed.line, "Resumed: Syncing with your storage — by the person.")
         XCTAssertEqual(resumed.at, resumedAt)
+        XCTAssertEqual(resumed.who, .person, "who resumed it, not who began it")
     }
 
     // MARK: - Cancel, retry, clamps

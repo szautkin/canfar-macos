@@ -109,10 +109,11 @@ struct SessionApprovalView: View {
 final class SessionApprovalWindow {
     private let approvals: SessionApprovals
     private var window: NSWindow?
-    private var showing: UUID?
+    private var showing: SessionApprovals.Request?
 
     init(approvals: SessionApprovals) {
         self.approvals = approvals
+        refresh()
         watch()
     }
 
@@ -135,21 +136,31 @@ final class SessionApprovalWindow {
             showing = nil
             return
         }
-        guard request.id != showing else { return }
-        showing = request.id
+        guard request != showing else { return }
+        showing = request
         let approvals = approvals
         let view = SessionApprovalView(
             request: request, defaultInstructions: approvals.defaultInstructions,
             onAllow: { approvals.allow(request.id, instructions: $0) },
             onDeny: { approvals.decline(request.id) })
-        let window = self.window ?? NSWindow(
+        // What was typed stays while the same session asks again.
+        let root = AnyView(view.id(request.id))
+        if let window, let host = window.contentViewController as? NSHostingController<AnyView> {
+            host.rootView = root
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = NSWindow(
             contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         window.title = String(localized: "Assistant Session")
         // The person's decision: never a target an assistant can point at (plan 27).
         window.identifier = NSUserInterfaceItemIdentifier(PointableID.Window.sessionApproval.identifier)
-        window.contentViewController = NSHostingController(rootView: view)
+        window.contentViewController = NSHostingController(rootView: root)
         window.level = .floating
         window.isReleasedWhenClosed = false
+        // Sized to the request before it is centred.
+        window.layoutIfNeeded()
         window.center()
         self.window = window
         NSApp.activate(ignoringOtherApps: true)

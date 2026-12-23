@@ -15,4 +15,6 @@ struct WorkflowFile: Codable, Equatable, Sendable {
     var modified: Date = .distantPast
 
     enum CodingKeys: String, CodingKey { case slug, text }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.slug == rhs.slug && lhs.text == rhs.text }
 }

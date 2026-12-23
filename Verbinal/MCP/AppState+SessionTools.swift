@@ -25,20 +25,20 @@ extension AppState {
 
     func makeListSessionsTool() -> ListSessionsTool {
         let service = sessionService
-        return ListSessionsTool(fetchAll: { [weak self] in
-            guard let self else { throw ToolFailureReason.backendError("appState gone") }
-            let raw = try await self.sessionService.getSessions()
-            return raw.map(Self.flatten)
-        }, fetchApps: { try await service.desktopApps() })
+        return ListSessionsTool(fetch: {
+            let listed = try await service.sessionsAndApps()
+            return (listed.sessions.map(Self.flatten), listed.apps)
+        })
     }
 
     func makeGetSessionTool() -> GetSessionTool {
         let service = sessionService
-        return GetSessionTool(fetchAll: { [weak self] in
-            guard let self else { throw ToolFailureReason.backendError("appState gone") }
-            let raw = try await self.sessionService.getSessions()
-            return raw.map(Self.flatten)
-        }, events: { id in try await service.getSessionEvents(id: id) })
+        return GetSessionTool(fetchAll: flattenedSessions, events: { id in try await service.getSessionEvents(id: id) })
+    }
+
+    private var flattenedSessions: @Sendable () async throws -> [SessionOut] {
+        let service = sessionService
+        return { try await service.getSessions().map(Self.flatten) }
     }
 
     /// The session `id` as CANFAR lists it now, of any type — a headless job
@@ -87,19 +87,21 @@ extension AppState {
             do {
                 sessions = try await service.getSessions()
             } catch {
-                return .rejected("Could not list sessions: \(error.localizedDescription)")
+                return .failed(SessionFailure.reason(error, doing: "Could not list sessions"))
             }
             guard let session = sessions.first(where: { $0.id == id }) else {
-                return .rejected("No session with id '\(id)'")
+                return .failed(.unknownTarget("No session with id '\(id)'"))
             }
             guard session.isRunning else {
                 return .rejected("Session '\(id)' is \(session.status), not Running")
             }
-            guard let url = URL(string: session.connectUrl) else {
-                return .rejected("Session '\(id)' has no valid connect URL")
+            guard let url = Self.browserURL(session.connectUrl) else {
+                return .failed(.backendError("Session '\(id)' has no valid connect URL"))
             }
             return await MainActor.run {
-                NSWorkspace.shared.open(url)
+                guard NSWorkspace.shared.open(url) else {
+                    return .failed(.backendError("The browser did not open session '\(id)'"))
+                }
                 activity.append(.live(
                     kind: "open_session",
                     summary: "Opened session '\(session.sessionName)' in the browser",
@@ -107,6 +109,14 @@ extension AppState {
                 return .opened(url.absoluteString)
             }
         })
+    }
+
+    /// A connect address the browser may be given: a web one. Any other
+    /// scheme would open a file or another app.
+    nonisolated static func browserURL(_ address: String) -> URL? {
+        guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", url.host()?.isEmpty == false else { return nil }
+        return url
     }
 
     /// Whether CANFAR lists the job now; nil when it cannot say (plan 30 J1).
@@ -177,7 +187,9 @@ extension AppState {
                 let resources = LaunchResources(type: args.resources?.lowercased(), cores: args.cores, ram: args.ram, gpus: args.gpus)
                 // The tab it shows judges the GPUs: Standard one, Advanced the options (plan 42).
                 let shows = tab ?? byImage ?? self.launchFormTab
-                if let refusal = self.sessionLaunchModelForTools?.refusal(resources, tab: shows == .standard ? .standard : .advanced) {
+                // What the Portal offers is known once its form is; what contradicts itself, always.
+                if let refusal = SessionLaunchModel.contradiction(resources)
+                    ?? self.sessionLaunchModelForTools?.refusal(resources, tab: shows == .standard ? .standard : .advanced) {
                     throw ToolFailureReason.invalidArgument(refusal)
                 }
                 self.navigateTo(.portal)

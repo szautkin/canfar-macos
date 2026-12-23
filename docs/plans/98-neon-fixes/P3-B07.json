@@ -1,0 +1,333 @@
+{
+ "batch": "P3-B07",
+ "findings": [
+  {
+   "id": "NR-P3-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/UIPointerTools.swift",
+   "title": "Schema enums for `window` and `mode` are unvalidated raw strings that silently fall back",
+   "status": "fixed",
+   "note": "window and mode are String enums, so an unknown value is invalidArgument.",
+   "tests": [
+    "UIPointerTests.testAToolRefusesWhatItsSchemaDoesNotTake"
+   ]
+  },
+  {
+   "id": "NR-P3-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/UIPointerTools.swift",
+   "title": "Unchecked CGFloat-to-Int conversion in UITargetView can crash on non-finite AX geometry",
+   "status": "fixed",
+   "note": "UIElementRules zeroes a frame that is not finite or screen-sized, so no such node becomes an element and Int() cannot trap.",
+   "tests": [
+    "UIElementRulesTests.testAFrameNoScreenHoldsIsNeverATarget"
+   ]
+  },
+  {
+   "id": "NR-P3-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ViewStateTools.swift",
+   "title": "SetSearchFocusTool does not validate RA/Dec coordinate ranges or finiteness",
+   "status": "fixed",
+   "note": "set_search_focus refuses RA outside [0,360) and Dec outside [-90,90].",
+   "tests": [
+    "UIPointerTests.testAToolRefusesWhatItsSchemaDoesNotTake"
+   ]
+  },
+  {
+   "id": "NR-P3-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Views/ProposalStripSheet.swift",
+   "title": "#endif placed before private extension ApplyActor breaks non-macOS compilation",
+   "status": "already-ok",
+   "note": "The iOS target excludes Verbinal/MCP/** (project.yml:153), so this file never compiles for iOS."
+  },
+  {
+   "id": "NR-P3-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/AXElementSource.swift",
+   "title": "Snapshot deadline and node budget are not enforced across windows or broken out of in child loops",
+   "status": "already-ok",
+   "note": "Each later window costs one root read, which is what keeps it listed in the snapshot; `where reading.goesOn()` costs a Bool check per entry, no AX call. A budget below zero counts roots that really were read."
+  },
+  {
+   "id": "NR-P3-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/AXElementSource.swift",
+   "title": "scrollIntoView ignores horizontal clipping/scrolling and ignores task cancellation",
+   "status": "fixed",
+   "note": "shows() checks both axes, paging goes left/right when the element is aside, and a cancelled call stops paging.",
+   "tests": [
+    "UIPointerTests.testWhatIsScrolledAsideIsNotInSight"
+   ]
+  },
+  {
+   "id": "NR-P3-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/AXElementSource.swift",
+   "title": "AXElementSource defers floating AXPopover/AXMenu children to reading.away before updating clip",
+   "status": "fixed",
+   "note": "A popover or menu is no longer put off as scrolled away when it hangs outside what holds it (AX read path, no unit test)."
+  },
+  {
+   "id": "NR-P3-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/UIElementRules.swift",
+   "title": "Open AXMenu items are clipped to parent scroll-area/window bounds and floating popovers inherit scroll clips",
+   "status": "fixed",
+   "note": "An open AXMenu shows all of itself, and a menu or popover drops the scroll areas behind it from its clips.",
+   "tests": [
+    "UIElementRulesTests.testAnOpenMenuIsNotClippedByWhatScrollsBehindIt"
+   ]
+  },
+  {
+   "id": "NR-P3-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/UIElementRules.swift",
+   "title": "UIElementRules admits non-finite frames that break readingOrder strict weak ordering",
+   "status": "fixed",
+   "note": "Same frame check as NR-P3-046: non-finite frames never reach the sort.",
+   "tests": [
+    "UIElementRulesTests.testAFrameNoScreenHoldsIsNeverATarget"
+   ]
+  },
+  {
+   "id": "NR-P3-084",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/UIPointer/UIPointerMatcher.swift",
+   "title": "O(N²) candidate filtering and repeated string normalisation in UIPointerMatcher",
+   "status": "fixed",
+   "note": "One pass partitions near/rest; matches normalises each id and label once."
+  },
+  {
+   "id": "NR-P3-098",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/MCP/Tools/UIPointerTools.swift",
+   "title": "ListUITargetsTool bypasses dependency injection by reading global UIPresentations.shared",
+   "status": "fixed",
+   "note": "ListUITargetsTool takes the presentations as a closure, defaulting to UIPresentations.shared."
+  },
+  {
+   "id": "NR-P3-143",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/UIPointerTools.swift",
+   "title": "UITargetScope.match omits tied off-screen/background candidates and resolves IDs without window identity",
+   "status": "fixed",
+   "note": "Targets carry their index, so a match maps back to its own element; candidates lead with what tied, from whichever scope it tied in.",
+   "tests": [
+    "UIElementRulesTests.testATieIsOfferedFirst"
+   ]
+  },
+  {
+   "id": "NR-P3-144",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/UIPointerTools.swift",
+   "title": "UITargetScope.filter glues id and name together during normalisation and omits element.item",
+   "status": "fixed",
+   "note": "contains tests the id and the name+item words apart.",
+   "tests": [
+    "UIElementRulesTests.testContainsKeepsTheIdAndTheWordsApart"
+   ]
+  },
+  {
+   "id": "NR-P3-145",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Views/ProposalStripSheet.swift",
+   "title": "ProposalStripSheet displays raw NSError bridge text for ProposalApplyError and can show stale applyFailures",
+   "status": "fixed",
+   "note": "ProposalApplyError is a LocalizedError (ProposalApplier.swift:88), so no opaque codes. The real parts: a stored applyFailures shadowed this press's error, and the press's words were not localized. Both fixed."
+  },
+  {
+   "id": "NR-P3-146",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/AXElementSource.swift",
+   "title": "window(at:) drops a second visible window that shares the exact same frame",
+   "status": "fixed",
+   "note": "window(at:) skips windows already read and prefers the one with the AX title."
+  },
+  {
+   "id": "NR-P3-147",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/AXElementSource.swift",
+   "title": "AXElementSource.open reports success for disabled pop-up/menu controls and ignores AXError",
+   "status": "fixed",
+   "note": "open() refuses a disabled control, open_ui says it is disabled, and a failed late press is logged. No test: needs a live AX menu."
+  },
+  {
+   "id": "NR-P3-148",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/UIElement.swift",
+   "title": "PointableID.decode accepts empty IDs and encode emits dangling #opens= for empty names",
+   "status": "fixed",
+   "note": "decode returns nil for an empty id; an empty opens adds no marker.",
+   "tests": [
+    "UIElementRulesTests.testAnEmptyHandTagIsNoId"
+   ]
+  },
+  {
+   "id": "NR-P3-149",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/UIElementRules.swift",
+   "title": "Invisible nodes steal hand-tagged stable IDs before visibility filtering in UIElementRules.walk",
+   "status": "fixed",
+   "note": "A hand tag is claimed only by a node that is listed (in sight or scrolled away).",
+   "tests": [
+    "UIElementRulesTests.testWhatIsNotShownClaimsNoHandTag"
+   ]
+  },
+  {
+   "id": "NR-P3-157",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/TextEditorName.swift",
+   "title": "textEditorName silently drops the pointable identifier on non-macOS platforms",
+   "status": "fixed",
+   "note": "The iOS branch sets the accessibility identifier too."
+  },
+  {
+   "id": "NR-P3-158",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/TextEditorName.swift",
+   "title": "TextViewNamer can target hidden or detached NSTextViews and never clears stale pointableIDs",
+   "status": "fixed",
+   "note": "Hidden subtrees are skipped, a kept text view must be in the same window, and an identifier no longer wanted is taken back."
+  },
+  {
+   "id": "NR-P3-159",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/UIPointerMatcher.swift",
+   "title": "UIPointerMatcher.candidates drops short (1–2 char) query tokens and omits tied matches",
+   "status": "fixed",
+   "note": "Short words are used when there is no longer one; tied matches lead the candidates (NR-P3-143).",
+   "tests": [
+    "UIPointerTests.testAShortWordStillFindsTheNearest",
+    "UIElementRulesTests.testATieIsOfferedFirst"
+   ]
+  },
+  {
+   "id": "NR-P3-172",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/UIPointer/Elements/AXElementSource.swift",
+   "title": "AXElementSource.ready() has re-entrancy, cancellation-swallowing, stale warmed set, and incomplete window exclusion",
+   "status": "fixed",
+   "note": "ready() stops when cancelled, prunes warmed to showing windows and leaves out excluded ones. Not coalesced: snapshot() is synchronous on the main actor, so two warmings cannot interleave inside it."
+  },
+  {
+   "id": "NR-P3-183",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/MCP/Tools/ViewStateTools.swift",
+   "title": "SetSearchFocusTool hand-rolls AITool.invoke instead of using LiveViewTool",
+   "status": "fixed",
+   "note": "SetSearchFocusTool is a JSONReadTool with verbClass viewState: shared decode, empty body, timeout and encode. Name and apply closure unchanged."
+  },
+  {
+   "id": "NR-P3-184",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/UIPointer/Elements/AXElementSource+SlowRead.swift",
+   "title": "Duplicated magic AX attribute count (13) and positional indices across AXElementSource files",
+   "status": "fixed",
+   "note": "One AXElementSource.Attribute enum builds the attribute list and indexes the answer in both files."
+  },
+  {
+   "id": "NR-P3-203",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/Tools/UIPointerTools.swift",
+   "title": "Repeated array allocations and Target mappings in UITargetScope.match on MainActor",
+   "status": "fixed",
+   "note": "match maps each scope to targets once, builds `everywhere` only when needed, and maps back by index."
+  },
+  {
+   "id": "NR-P3-204",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/Views/AgentAttributionBadge.swift",
+   "title": "Per-render RelativeDateTimeFormatter allocation in AgentAttributionPopover",
+   "status": "fixed",
+   "note": "The popover uses a static RelativeDateTimeFormatter."
+  },
+  {
+   "id": "NR-P3-205",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/UIPointer/Elements/UIElementRules.swift",
+   "title": "O(C×T) allocating caption scans and duplicate/inconsistent rowWords walks in UIElementRules",
+   "status": "fixed",
+   "note": "caption filters lazily, a row's words are read once. .item cannot lack a label (marked items and named groups have one), so the name mismatch does not occur."
+  },
+  {
+   "id": "NR-P3-208",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/UIPointer/TextEditorName.swift",
+   "title": "Uncoalesced main-queue dispatch storm and allocating view-tree walks in TextViewNamer",
+   "status": "fixed",
+   "note": "nameSoon is coalesced, text views are collected into one buffer and each rect computed once."
+  },
+  {
+   "id": "NR-P3-210",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/MCP/Views/AgentAttributionBadge.swift",
+   "title": "Unused isHovering @State and .onHover modifier trigger needless SwiftUI invalidations",
+   "status": "fixed",
+   "note": "Removed the unused isHovering and onHover; the comment says click."
+  },
+  {
+   "id": "NR-P3-218",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ToolPage.swift",
+   "title": "Malformed pagination cursor silently resets to page 0 and negative total is unclamped",
+   "status": "fixed",
+   "note": "A cursor that is not a number answered page 0; ToolPage.check refuses it in both tools that page. A negative total cannot happen (totals are array counts), so no clamp.",
+   "tests": [
+    "UIPointerTests.testAToolRefusesWhatItsSchemaDoesNotTake"
+   ]
+  },
+  {
+   "id": "NR-P3-219",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/UIPanel.swift",
+   "title": "UIPanel.named mixes hardcoded English Show/Hide prefixes with localized panel names",
+   "status": "fixed",
+   "note": "The panel answers to the toggle's localized words and the English ones.",
+   "tests": [
+    "UIPointerTests.testAPanelAnswersToItsToggle"
+   ]
+  },
+  {
+   "id": "NR-P3-245",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/UIPointer/UIPointerMatcher.swift",
+   "title": "Tautological guard condition in UIPointerMatcher.matches",
+   "status": "fixed",
+   "note": "Removed the always-true condition."
+  }
+ ]
+}

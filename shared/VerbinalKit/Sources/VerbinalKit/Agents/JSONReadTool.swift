@@ -94,7 +94,7 @@ public struct EmptyArgs: Codable, Sendable {
 /// A call's arguments as `Args`, for a read and a write alike. Agents may pass
 /// null or omit `arguments` for a tool whose arguments are all optional; that
 /// is the empty object.
-func decodedArguments<Args: Decodable>(_ type: Args.Type, from arguments: Data) throws -> Args {
+public func decodedArguments<Args: Decodable>(_ type: Args.Type, from arguments: Data) throws -> Args {
     try JSONDecoder().decode(type, from: arguments.isNullOrEmpty ? Data("{}".utf8) : arguments)
 }
 

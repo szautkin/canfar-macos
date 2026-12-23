@@ -1,0 +1,269 @@
+{
+ "batch": "P3-B05",
+ "findings": [
+  {
+   "id": "NR-P3-005",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/MCP/MCPStdioBridge.swift",
+   "title": "Unsound nonisolated(unsafe) shared ISO8601DateFormatter data race in BridgeLog",
+   "status": "fixed",
+   "note": "Date.ISO8601FormatStyle (a value) replaces the shared formatter; each line is one write, so no lock."
+  },
+  {
+   "id": "NR-P3-006",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/MCP/AppState+FileOpenTools.swift",
+   "title": "Fail-open folder-access authorization bypass when AppState is nil in makeListLocalFolderTool",
+   "status": "fixed",
+   "note": "list_local_folder treated every candidate as allowed once AppState was gone; it now refuses first. Not tested: a released AppState cannot be forced deterministically."
+  },
+  {
+   "id": "NR-P3-008",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "Verbinal/MCP/Tools/DescribeAppTool.swift",
+   "title": "Live AppKit process query hidden in DescribeAppTool.Output stored-property default",
+   "status": "fixed",
+   "note": "Output is plain data with nil defaults; the tool reads buildCommit and otherVerbinals (injectable closure)."
+  },
+  {
+   "id": "NR-P3-038",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+UIPointerTools.swift",
+   "title": "clearUIHints passes element ID as label to UIPointerMatcher, breaking clear-by-name",
+   "status": "fixed",
+   "note": "UIHint keeps the element's name; clear_ui_hints matches it.",
+   "tests": [
+    "PresentationsTests.testAHintIsClearedByWhatItsElementSays"
+   ]
+  },
+  {
+   "id": "NR-P3-039",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+UIPointerTools.swift",
+   "title": "Stale `before` snapshot across screen navigation pollutes `inside` and swallowed sleep cancellation in setUIOpen",
+   "status": "fixed",
+   "note": "'before' is retaken after navigating; a cancelled call opens nothing.",
+   "tests": [
+    "PresentationsTests.testACancelledCallOpensNothing"
+   ]
+  },
+  {
+   "id": "NR-P3-040",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/CaptureViewTool.swift",
+   "title": "Division-by-zero, NaN/negative-scale hazards, and force-unwrapped CGColorSpace in WindowCapture",
+   "status": "fixed",
+   "note": "Frames are read with the request, not after it; zero window width and missing colour space refuse. maxSide was already clamped to 256…2048 (ViewerImageTools.swift:53)."
+  },
+  {
+   "id": "NR-P3-076",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/MCP/Tools/CaptureViewTool.swift",
+   "title": "WindowCapture.answered ignores caller task cancellation and stalls up to timeout",
+   "status": "fixed",
+   "note": "Cancellation cancels the work and timer and answers at once.",
+   "tests": [
+    "WindowCaptureTests.testAGivenUpCaptureIsNotWaitedFor"
+   ]
+  },
+  {
+   "id": "NR-P3-089",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/MCP/AppState+FileOpenTools.swift",
+   "title": "fileExists and extension checks run before sandbox authorization in makeOpenLocalFileTool",
+   "status": "fixed",
+   "note": "Access is checked before the file is asked for.",
+   "tests": [
+    "FileOpenToolsTests.testAPathOutsideTheSandboxSaysNothingOfWhatIsThere"
+   ]
+  },
+  {
+   "id": "NR-P3-090",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/MCP/AppState+SessionTools.swift",
+   "title": "Unvalidated URL scheme passed to NSWorkspace.shared.open and ignored return value",
+   "status": "fixed",
+   "note": "Only http/https with a host reaches NSWorkspace, and a refused open is said.",
+   "tests": [
+    "FileOpenToolsTests.testOnlyAWebAddressReachesTheBrowser"
+   ]
+  },
+  {
+   "id": "NR-P3-097",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/MCP/AppState+ProposalAppliers.swift",
+   "title": "256-line monolithic registerWriteAppliers with duplicated auth-guard boilerplate",
+   "status": "fixed",
+   "note": "Signed-in check is one helper; compute, image, storage-file and figure appliers are make…Appliers; unused import removed."
+  },
+  {
+   "id": "NR-P3-122",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+FileOpenTools.swift",
+   "title": "Premature `truncated = true` before `supportedOnly` filter in makeListLocalFolderTool",
+   "status": "fixed",
+   "note": "The 500 cap is applied after the supportedOnly filter. Untested: needs a granted folder of 500 files."
+  },
+  {
+   "id": "NR-P3-123",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+FileOpenTools.swift",
+   "title": "makeRequestFolderAccessTool skips tilde expansion in startingPath and swallows errors as cancelled",
+   "status": "fixed",
+   "note": "startingPath is tilde-expanded; a grant error other than cancel is answered as backendError (new Result_.failed)."
+  },
+  {
+   "id": "NR-P3-124",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+FileOpenTools.swift",
+   "title": "makeChooseViewerTool clears pendingViewerChoiceURL before validating viewer argument",
+   "status": "already-ok",
+   "note": "ChooseViewerTool.invoke refuses any other viewer before calling choose (ChooseViewerTool.swift:62-65), its only caller."
+  },
+  {
+   "id": "NR-P3-125",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+Presentations.swift",
+   "title": "Silent no-op presentations (\"Batch Jobs\", \"Analysis Code\") falsely report done: true",
+   "status": "fixed",
+   "note": "Openable.unavailable says why Batch Jobs (no monitor) or Analysis Code (no analysis) cannot open; open_ui answers done:false.",
+   "tests": [
+    "PresentationsTests.testWhatCannotOpenNowSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P3-126",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+ProposalAppliers.swift",
+   "title": "export_cube_figure navigates before checking cube state and performs blocking export I/O on MainActor",
+   "status": "partial",
+   "note": "export_cube_figure no longer moves the window with no cube. Rendering and writing stay on the main actor: FigureExport.toDownloads would have to be split, outside this batch."
+  },
+  {
+   "id": "NR-P3-127",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+SessionTools.swift",
+   "title": "show_launch_form silently skips resource/GPU validation when sessionLaunchModelForTools is nil",
+   "status": "partial",
+   "note": "'flexible' with a size is now refused without the Portal model. Offered cores/RAM/GPUs are only known once that model loads the platform context; checking them earlier means moving that fetch off the view-owned model.",
+   "tests": [
+    "FileOpenToolsTests.testAFlexibleSessionTakesNoSize"
+   ]
+  },
+  {
+   "id": "NR-P3-128",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+UIPointerTools.swift",
+   "title": "showUIHints fallback re-match after bringIntoView can target the wrong derived-ID element",
+   "status": "fixed",
+   "note": "A target matched before the scroll and not found again is reported missing, not re-matched by name. Needs the accessibility tree; no test."
+  },
+  {
+   "id": "NR-P3-129",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/MCPStdioBridge.swift",
+   "title": "Orphaned MCP bridge when parent exits before startup (PID 1) and force-subscript on CommandLine.arguments[0]",
+   "status": "fixed",
+   "note": "Parent pid <= 1 counts as a gone client; argv[0] is no longer force-subscripted."
+  },
+  {
+   "id": "NR-P3-130",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/OtherVerbinals.swift",
+   "title": "OtherVerbinals fabricates year 0001 (.distantPast) timestamp when launchDate is nil",
+   "status": "fixed",
+   "note": "since is optional, nil when macOS gives no launch date.",
+   "tests": [
+    "OtherVerbinalsTests.testAStartMacOSDoesNotKnowIsNotMadeUp"
+   ]
+  },
+  {
+   "id": "NR-P3-131",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/CaptureViewTool.swift",
+   "title": "WindowCapture.seen recomputes `hints` flag after async capture instead of tracking drawn hint panels",
+   "status": "fixed",
+   "note": "hints says whether a hint panel's picture was drawn."
+  },
+  {
+   "id": "NR-P3-179",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/MCP/Tools/CopyToClipboardTool.swift",
+   "title": "CopyToClipboardTool duplicates JSONReadTool boilerplate and mishandles null/whitespace-newline IDs",
+   "status": "fixed",
+   "note": "CopyToClipboardTool is a JSONReadTool; IDs are trimmed (newlines too) and blank ones refused.",
+   "tests": [
+    "CopyTextTests.testCopyToClipboardTrimsAnIDAndRefusesABlankOne"
+   ]
+  },
+  {
+   "id": "NR-P3-180",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/MCP/Tools/DescribeAppTool+Brief.swift",
+   "title": "Hardcoded 563-line app brief duplicates mode/tool catalog and contains concrete drift",
+   "status": "fixed",
+   "note": "The brief lists every AppMode and marks export_search_results (write).",
+   "tests": [
+    "FileOpenToolsTests.testTheBriefNamesEveryScreen"
+   ]
+  },
+  {
+   "id": "NR-P3-198",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/AssistantMade.swift",
+   "title": "Unbounded AssistantMadeStore growth and synchronous full-file writes on MainActor",
+   "status": "by-design",
+   "note": "The keys are ids never reused (session ids, record UUIDs), so a stale entry grants nothing; bulk removals are everythingAtOnce, never resolved from these keys (ChangeKindResolver guard). File is owned by oracle O2; unchanged."
+  },
+  {
+   "id": "NR-P3-199",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/Tools/CaptureViewTool.swift",
+   "title": "Serial ScreenCaptureKit captures, MainActor bitmap resampling, and global mutable test hooks in WindowCapture",
+   "status": "partial",
+   "note": "Windows are pictured concurrently and composited off the main actor. patience/windowServer stay static test hooks, restored by their test."
+  },
+  {
+   "id": "NR-P3-217",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+UIPointerTools.swift",
+   "title": "Blank activity summary for unnamed hinted control and missing activity log for UIPanel toggle",
+   "status": "fixed",
+   "note": "Unnamed controls are named by id; panel show/hide is recorded in activity."
+  },
+  {
+   "id": "NR-P3-223",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/MCP/AppState+SessionTools.swift",
+   "title": "Duplicated fetchAll closures with unnecessary MainActor hops in session tools",
+   "status": "fixed",
+   "note": "One flattened-sessions closure, no weak self or main-actor hop."
+  }
+ ]
+}

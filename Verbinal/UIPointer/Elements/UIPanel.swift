@@ -21,12 +21,22 @@ enum UIPanel: String, CaseIterable, Sendable {
         }
     }
 
+    /// The words on the button that shows and hides it, as the person reads
+    /// them and in English.
+    private var toggleWords: [String] {
+        switch self {
+        case .fileBrowser:
+            [String(localized: "Show file browser"), String(localized: "Hide file browser"),
+             "File browser", "Show file browser", "Hide file browser"]
+        }
+    }
+
     /// The panel `target` names — by its id, its name, or its toggle's words.
     static func named(_ target: String) -> UIPanel? {
         let wanted = UIPointerMatcher.normalise(target)
         guard !wanted.isEmpty else { return nil }
         return allCases.first { panel in
-            [panel.id, panel.rawValue, panel.name, "Show \(panel.name)", "Hide \(panel.name)"]
+            ([panel.id, panel.rawValue, panel.name] + panel.toggleWords)
                 .map(UIPointerMatcher.normalise).contains(wanted)
         }
     }

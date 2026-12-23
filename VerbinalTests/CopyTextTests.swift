@@ -18,7 +18,7 @@ final class CopyTextTests: XCTestCase {
                        "M31\twith tab", "WFC3", "F814W", "2", "12345", "idj1"]
 
     private func model() -> SearchResultsModel {
-        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         model.loadResults(headers: headers, rows: [row], query: "SELECT *", maxRec: 100)
         return model
     }
@@ -61,6 +61,21 @@ final class CopyTextTests: XCTestCase {
         XCTAssertNil(SpatialBuilder.parseCoordinatePair("NGC 224"))
         XCTAssertNotNil(SpatialBuilder.parseCoordinatePair("10.68 41.27 2arcmin"))
         XCTAssertNotNil(SpatialBuilder.parseCoordinatePair("10,68 41,27"))
+    }
+
+    /// A row's ID pasted with its newline is that row; a blank one is no source; JSON null is nothing.
+    func testCopyToClipboardTrimsAnIDAndRefusesABlankOne() async throws {
+        let tool = CopyToClipboardTool(copy: { args in (args.publisherId ?? args.text ?? "", true) })
+        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
+                                budget: ProposalBudget(limit: 9))
+        for arguments in [#"{"publisherId":"  "}"#, #"{"downloadedObservationId":""}"#, #"{"text":"a","publisherId":""}"#, "null"] {
+            let refused = await tool.invoke(arguments: Data(arguments.utf8), context: ctx)
+            guard case .failed(.invalidArgument) = refused else { return XCTFail("\(arguments): \(refused)") }
+        }
+        let trimmed = await tool.invoke(arguments: Data(#"{"publisherId":"ivo://p\n"}"#.utf8), context: ctx)
+        guard case .data(let bytes) = trimmed else { return XCTFail("\(trimmed)") }
+        let answer = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+        XCTAssertEqual(answer?["text"] as? String, "ivo://p")
     }
 
     func testCopyToClipboardTakesExactlyOneSource() async throws {

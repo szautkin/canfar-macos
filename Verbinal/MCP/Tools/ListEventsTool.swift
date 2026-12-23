@@ -77,7 +77,7 @@ struct ListEventsTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }

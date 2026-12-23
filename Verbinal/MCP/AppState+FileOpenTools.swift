@@ -106,19 +106,16 @@ extension AppState {
             let candidates = LocalFolderAccessStore.candidateURLs(for: requested, isDirectory: true)
             let displayPath = LocalFolderAccessStore.userFacingPath(
                 for: candidates.first ?? URL(fileURLWithPath: LocalFolderAccessStore.expandedPath(requested), isDirectory: true))
+            guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             var allowed: [URL] = []
-            if let self {
-                for url in candidates {
-                    if await self.localFolderAccess.hasAccess(to: url) {
-                        allowed.append(url)
-                    }
+            for url in candidates {
+                if await self.localFolderAccess.hasAccess(to: url) {
+                    allowed.append(url)
                 }
-                if allowed.isEmpty {
-                    throw ToolFailureReason.notReadable(
-                        "'\(displayPath)' is outside the app sandbox. Only ~/Downloads and folders the user has granted are readable. Ask the user to grant this folder in Storage, then retry — `request_folder_access` cannot show a picker from an MCP client.")
-                }
-            } else {
-                allowed = candidates
+            }
+            if allowed.isEmpty {
+                throw ToolFailureReason.notReadable(
+                    "'\(displayPath)' is outside the app sandbox. Only ~/Downloads and folders the user has granted are readable. Ask the user to grant this folder in Storage, then retry — `request_folder_access` cannot show a picker from an MCP client.")
             }
             var listedURL: URL?
             var byName: [String: URL] = [:]
@@ -162,11 +159,12 @@ extension AppState {
             var entries: [ListLocalFolderTool.Output.Entry] = []
             var truncated = false
             for item in sorted {
-                if entries.count >= 500 { truncated = true; break }
                 let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 let isDirectory = values?.isDirectory ?? false
                 let fits = !isDirectory && FileHelper.isFITS(name: item.lastPathComponent)
                 if args.supportedOnly == true && !isDirectory && !fits { continue }
+                // Cut only when an entry that would be listed is left out.
+                if entries.count >= 500 { truncated = true; break }
                 entries.append(.init(
                     name: item.lastPathComponent,
                     isDirectory: isDirectory,
@@ -188,16 +186,17 @@ extension AppState {
                 ?? LocalFolderAccessStore.resolveSandboxPath(
                     URL(fileURLWithPath: LocalFolderAccessStore.expandedPath(path)))
             let displayPath = LocalFolderAccessStore.userFacingPath(for: url)
+            // Access first: the sandbox hides what it refuses, and the answer must not say what is outside.
+            if await !self.localFolderAccess.hasAccess(to: url) {
+                throw ToolFailureReason.notReadable(
+                    "'\(displayPath)' is outside the app sandbox — ask the user to grant its folder in Storage, or move it to ~/Downloads.")
+            }
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw ToolFailureReason.unknownTarget("No file at '\(displayPath)'")
             }
             // A .fits.gz is FITS, read uncompressed (QA 76 V2).
             guard FileHelper.isFITS(name: url.lastPathComponent) else {
                 throw ToolFailureReason.invalidArgument("'\(url.lastPathComponent)' is not a FITS file")
-            }
-            if await !self.localFolderAccess.hasAccess(to: url) {
-                throw ToolFailureReason.notReadable(
-                    "'\(displayPath)' is outside the app sandbox — ask the user to grant its folder in Storage, or move it to ~/Downloads.")
             }
             let choice = viewer.flatMap { AppState.AstronomyViewerChoice(rawValue: $0) }
             let outcome: AppState.AstronomyOpenOutcome
@@ -240,9 +239,14 @@ extension AppState {
         let activity = agentsService.activityStore
         return RequestFolderAccessTool(request: { [weak self] startingPath in
             guard let self else { return .cancelled }
-            let start = startingPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
-            guard let granted = try? await self.localFolderAccess.grantAccess(startingAt: start) else {
+            let start = startingPath.map { URL(fileURLWithPath: LocalFolderAccessStore.expandedPath($0), isDirectory: true) }
+            let granted: URL
+            do {
+                granted = try await self.localFolderAccess.grantAccess(startingAt: start)
+            } catch is CancellationError {
                 return .cancelled
+            } catch {
+                return .failed(errorWords(error))
             }
             return await MainActor.run {
                 activity.append(.live(

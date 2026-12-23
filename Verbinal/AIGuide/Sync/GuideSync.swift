@@ -21,7 +21,11 @@ extension AIGuideService {
                 key: { $0.key },
                 changedAt: { $0.modified },
                 keep: { [weak self] entry in
-                    if entry.kind == .sessionInstructions { instructions.defaultInstructions = entry.text } else { self?.keep(entry) }
+                    if entry.kind == .sessionInstructions {
+                        instructions.keepInstructions(entry.text, changedAt: entry.modified)
+                    } else {
+                        self?.keep(entry)
+                    }
                 },
                 remove: { [weak self] key in
                     guard let (kind, name) = GuideEntry.parse(key: key) else { return }

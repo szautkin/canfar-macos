@@ -21,8 +21,6 @@ final class UIHintTracker {
 
     private var followed: [String: Followed] = [:]
 
-    var isEmpty: Bool { followed.isEmpty }
-
     func follow(_ id: String, _ what: Followed) { followed[id] = what }
 
     /// Forgets what is no longer hinted.
@@ -68,11 +66,8 @@ final class UIHintTracker {
         var size: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
               AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
-              let position, let size else { return nil }
-        var point = CGPoint.zero
-        var extent = CGSize.zero
-        guard AXValueGetValue(position as! AXValue, .cgPoint, &point),
-              AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
+              let position, let size,
+              let point = AXElementSource.point(position), let extent = AXElementSource.size(size) else { return nil }
         return CGRect(origin: point, size: extent)
     }
 }

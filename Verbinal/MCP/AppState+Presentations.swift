@@ -19,7 +19,9 @@ extension AppState {
         presentations.register(openable: .init(name: "Image Content Discovery", screen: AppMode.portal.rawValue) { [weak self] in
             self?.showImageDiscoverySheet = true
         })
-        presentations.register(openable: .init(name: "Batch Jobs", screen: AppMode.portal.rawValue) { [weak self] in
+        presentations.register(openable: .init(name: "Batch Jobs", screen: AppMode.portal.rawValue, unavailable: { [weak self] in
+            self?.headlessMonitor == nil ? "Batch Jobs needs the person signed in to CANFAR" : nil
+        }) { [weak self] in
             self?.headlessMonitor?.detailPresented = true
         })
         presentations.register(openable: .init(name: "New Project", screen: AppMode.remoteAnalysis.rawValue) { [weak self] in
@@ -29,10 +31,14 @@ extension AppState {
             self?.remoteAnalysis.getReadyPresented = true
         })
         // Show Code: the analysis chosen in the Inspector, else the first; the run shown with it.
-        presentations.register(openable: .init(name: "Analysis Code", screen: AppMode.remoteAnalysis.rawValue) { [weak self] in
-            guard let self, let analysis = self.analyses.inspector.chosen ?? self.analyses.runner.catalog.analyses(.canfar).first?.id
-            else { return }
-            self.analyses.inspector.showCode(analysis)
+        let shownAnalysis: @MainActor @Sendable () -> String? = { [weak self] in
+            self?.analyses.inspector.chosen ?? self?.analyses.runner.catalog.analyses(.canfar).first?.id
+        }
+        presentations.register(openable: .init(name: "Analysis Code", screen: AppMode.remoteAnalysis.rawValue, unavailable: {
+            shownAnalysis() == nil ? "there is no analysis whose code to show" : nil
+        }) { [weak self] in
+            guard let analysis = shownAnalysis() else { return }
+            self?.analyses.inspector.showCode(analysis)
         })
         // The main window, when none shows: closed, minimized or hidden (plan 30 T2).
         presentations.register(openable: .init(name: "Main Window", screen: nil) { [weak self] in

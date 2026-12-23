@@ -13,8 +13,8 @@ import AppKit
 /// the old copy. Settings ▸ AI Agent ▸ Diagnostics and describe_app say so.
 struct OtherVerbinal: Encodable, Sendable, Equatable {
     let pid: Int32
-    /// When it started, ISO 8601.
-    let since: String
+    /// When it started, ISO 8601; nil when macOS does not say.
+    let since: String?
     /// The app it runs from.
     let path: String
 }
@@ -43,13 +43,13 @@ enum OtherVerbinals {
     static func others(_ running: [Running], me: pid_t) -> [OtherVerbinal]? {
         let others = running.filter { $0.pid != me && $0.regular }
             .sorted { ($0.launched ?? .distantPast) < ($1.launched ?? .distantPast) }
-            .map { OtherVerbinal(pid: $0.pid, since: ($0.launched ?? .distantPast).ISO8601Format(), path: $0.path ?? "") }
+            .map { OtherVerbinal(pid: $0.pid, since: $0.launched?.ISO8601Format(), path: $0.path ?? "") }
         return others.isEmpty ? nil : others
     }
 
     /// Settings ▸ AI Agent ▸ Diagnostics, in words.
     static func warning(_ others: [OtherVerbinal]) -> String {
-        let since = others.compactMap { try? Date($0.since, strategy: .iso8601) }.first
+        let since = others.compactMap { $0.since.flatMap { try? Date($0, strategy: .iso8601) } }.first
             .map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "—"
         return String(localized: "Another Verbinal is running, since \(since): an assistant may reach it instead of this one. Quit it (⌘Q in its window), then reconnect the assistant.")
     }

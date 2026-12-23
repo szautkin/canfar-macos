@@ -1,0 +1,372 @@
+{
+ "batch": "P3-B08",
+ "findings": [
+  {
+   "id": "NR-P3-007",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/Workflows/Services/WorkflowStore.swift",
+   "title": "Path traversal via unvalidated workflow IDs and synced VOSpace slugs",
+   "status": "fixed",
+   "note": "One url(slug:) refuses an empty slug, a slash or NUL, so no id or synced slug leaves the folder. A backslash and '..' without a slash are plain file-name characters.",
+   "tests": [
+    "WorkflowFormatTests.testAnIdCannotLeaveTheWorkflowsFolder"
+   ]
+  },
+  {
+   "id": "NR-P3-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/UIWindowPlaces.swift",
+   "title": "ObjectIdentifier ABA bug in `UIWindowPlaces.place(of:)` returns stale window place",
+   "status": "fixed",
+   "note": "place(of:) checks the entry's window is this window before believing it."
+  },
+  {
+   "id": "NR-P3-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintOverlay.swift",
+   "title": "`trackMouse()` ignores window z-order/occlusion and iterates panels nondeterministically",
+   "status": "fixed",
+   "note": "trackMouse asks which window is under the mouse and ignores a panel with another window in front.",
+   "tests": [
+    "UIHintStoreTests.testAHintUnderAnotherWindowIsNotHovered"
+   ]
+  },
+  {
+   "id": "NR-P3-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintOverlay.swift",
+   "title": "6 pt hover gap between pill and expanded hint list collapses list on cursor transit",
+   "status": "fixed",
+   "note": "The list stays open over list, pill and the gap between.",
+   "tests": [
+    "UIHintStoreTests.testTheOpenListStaysOpenAcrossTheGapFromItsPill"
+   ]
+  },
+  {
+   "id": "NR-P3-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintStore.swift",
+   "title": "`UIHintStore.show` leaks orphan sets on empty input and allows duplicate hint IDs",
+   "status": "fixed",
+   "note": "An empty show adds no set, and the last hint for an element wins within one call.",
+   "tests": [
+    "UIHintStoreTests.testOneHintPerElementAndNoEmptySetAndNoEndlessNaN"
+   ]
+  },
+  {
+   "id": "NR-P3-058",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintStore.swift",
+   "title": "`Double.nan` timeout bypasses clamping in `UIHintStore` and creates immortal hints",
+   "status": "fixed",
+   "note": "One clamp; NaN becomes the default, and the set keeps the clamped value. No tool can send NaN (JSON has none).",
+   "tests": [
+    "UIHintStoreTests.testOneHintPerElementAndNoEmptySetAndNoEndlessNaN"
+   ]
+  },
+  {
+   "id": "NR-P3-059",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintTracker.swift",
+   "title": "Unchecked CoreFoundation `as! AXValue` force-cast duplicating AXElementSource",
+   "status": "fixed",
+   "note": "The tracker uses AXElementSource.point/size, which check the CF type."
+  },
+  {
+   "id": "NR-P3-060",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Models/WorkflowFormat.swift",
+   "title": "`WorkflowFormat.withTitle` corrupts CRLF line endings and allows newline/Markdown injection",
+   "status": "fixed",
+   "note": "withTitle keeps CRLF and writes one line; use_workflow joins a name's lines.",
+   "tests": [
+    "WorkflowFormatTests.testANewTitleIsOneLineAndKeepsTheLineEndings"
+   ]
+  },
+  {
+   "id": "NR-P3-061",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Models/WorkflowFormat.swift",
+   "title": "Broken, divergent checkbox parsing between `parse` and `withStepDone` corrupts Markdown lines",
+   "status": "fixed",
+   "note": "One anchored checkbox matcher for parse and withStepDone. Also fixes a found bug: withStepDone treated a CRLF file as one line, so step 2 on could not be ticked.",
+   "tests": [
+    "WorkflowFormatTests.testOnlyAStepsOwnBoxIsAStep",
+    "WorkflowFormatTests.testALaterStepOfACRLFFileIsTicked"
+   ]
+  },
+  {
+   "id": "NR-P3-077",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/UIPointer/Hints/UIHintPresenter.swift",
+   "title": "Missing `deinit` in `UIHintPresenter` leaks timer, event monitor, observers, and child panels",
+   "status": "already-ok",
+   "note": "The one presenter is AppState's lazy property (AppState.swift:557) and lives as long as the app; its timer and monitors stop when the last hint goes. Only tests make others, and isolated deinit needs Swift 6.2 (CI is 6.1)."
+  },
+  {
+   "id": "NR-P3-083",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/UIPointer/Hints/UIHintPresenter.swift",
+   "title": "`follow()` re-layouts every 500 ms while idle and double-renders on every move",
+   "status": "fixed",
+   "note": "move() answers whether anything changed; follow draws only when nothing changed but a window was resized round its panel (watchStore draws the rest)."
+  },
+  {
+   "id": "NR-P3-085",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Workflows/Services/WorkflowStore.swift",
+   "title": "Uncached synchronous disk I/O and redundant file/template parsing on `@MainActor`",
+   "status": "partial",
+   "note": "Templates are parsed once. The second read of a small local file and sidecar per mutation is left: it is per click, not per redraw."
+  },
+  {
+   "id": "NR-P3-150",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Elements/UIWindowPlaces.swift",
+   "title": "`WindowPlaceReader.updateNSView` does not re-register changed window place",
+   "status": "fixed",
+   "note": "updateNSView records a changed place."
+  },
+  {
+   "id": "NR-P3-151",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintOverlay.swift",
+   "title": "Magic string `\"list\"` collides with `bubble.id` namespace in `UIHintOverlay`",
+   "status": "fixed",
+   "note": "hovering is an enum (.bubble(id) / .list)."
+  },
+  {
+   "id": "NR-P3-152",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintOverlay.swift",
+   "title": "`addChildWindow` runs after setting `panel.level`, resetting `aboveMenus` window level",
+   "status": "fixed",
+   "note": "The child is attached before its level is set."
+  },
+  {
+   "id": "NR-P3-153",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintPresenter.swift",
+   "title": "Stale `hovered` ID prevents pausing a replacement hint under the cursor",
+   "status": "fixed",
+   "note": "A hint replaced while paused stays paused.",
+   "tests": [
+    "UIHintStoreTests.testAHintReplacedWhileReadStaysUpAndNumbersGoOn"
+   ]
+  },
+  {
+   "id": "NR-P3-154",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Hints/UIHintScene.swift",
+   "title": "Duplicate badge/list numbers when combining multiple hint sets on one window",
+   "status": "fixed",
+   "note": "Numbered sets go on from the highest number up; unnumbered list entries skip numbers in use.",
+   "tests": [
+    "UIHintStoreTests.testAHintReplacedWhileReadStaysUpAndNumbersGoOn"
+   ]
+  },
+  {
+   "id": "NR-P3-155",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Presentations/UIPresentations.swift",
+   "title": "Case-sensitivity mismatch between `register(openable:)` and `openable(named:)`",
+   "status": "fixed",
+   "note": "register replaces an openable of the same name in any case."
+  },
+  {
+   "id": "NR-P3-156",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/UIPointer/Presentations/UIPresentations.swift",
+   "title": "`PresentedRegistration` drops registration on reappear and keeps stale name on item swap",
+   "status": "fixed",
+   "note": "Registers again on appear and when the name changes."
+  },
+  {
+   "id": "NR-P3-160",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/MCP/WorkflowTools.swift",
+   "title": "Inconsistent input validation across workflow MCP write tool `plan()` methods",
+   "status": "fixed",
+   "note": "set_workflow_step refuses a non-local id, update_workflow a text with no step, use_workflow a blank name. Traversal ids are refused by the store (NR-P3-007).",
+   "tests": [
+    "WorkflowFormatTests.testAChangeThatCannotApplyIsRefusedBeforeItIsProposed"
+   ]
+  },
+  {
+   "id": "NR-P3-161",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Models/WorkflowFile.swift",
+   "title": "`WorkflowFile` synthesized `Equatable` compares excluded `modified` timestamp",
+   "status": "fixed",
+   "note": "== compares slug and text, as the doc comment says."
+  },
+  {
+   "id": "NR-P3-162",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Models/WorkflowFormat.swift",
+   "title": "Edge-case parsing bugs in `WorkflowFormat.parse` and `WorkflowDocument.tags`",
+   "status": "fixed",
+   "note": "A blank # title is no title, tags pick deterministically, only the leading dash is trimmed, no force unwrap."
+  },
+  {
+   "id": "NR-P3-163",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Services/WorkflowStore.swift",
+   "title": "Force-unwrapped UTF-8 encoding, swallowed sync I/O errors, and case-sensitive attribution keys",
+   "status": "partial",
+   "note": "Force unwraps gone. keep/removeFile failures are not silent: recorded() logs them in the change log; telling the sync would need RecordCollection.keep/remove to throw, across every collection. Attribution keys come from the file names, so case does not differ in practice."
+  },
+  {
+   "id": "NR-P3-173",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/UIPointer/Hints/UIHintPresenter.swift",
+   "title": "Swallowed `CancellationError` in `UIHintPresenter` sleep waits continues cancelled AX work",
+   "status": "fixed",
+   "note": "bringIntoView, select, setOpen/appearing stop after a cancelled sleep."
+  },
+  {
+   "id": "NR-P3-174",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/UIPointer/Presentations/UIPresentations.swift",
+   "title": "Async `UIPresentations.runModal` ignores Swift Task cancellation",
+   "status": "by-design",
+   "note": "The panel waits for the person by design (runModal's doc, plan 30 T2); every async caller is the person's own button task, which nothing cancels. close_ui cancels it on purpose."
+  },
+  {
+   "id": "NR-P3-185",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/UIPointer/Hints/UIHintMeasure.swift",
+   "title": "Empty-string spacing mismatch and duplicated entry text formatting in `UIHintMeasure`",
+   "status": "fixed",
+   "note": "The presenter turns empty title/text into nil, and Entry.words is the one join for measure and drawing."
+  },
+  {
+   "id": "NR-P3-186",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/UIPointer/Hints/UIHintOverlay.swift",
+   "title": "`openList(_:)` duplicates/diverges from `UIHintMeasure.list` and yields negative `x` on narrow windows",
+   "status": "fixed",
+   "note": "openList measures with UIHintMeasure.list, shares the 0.6 share, and clamps x to stay on screen.",
+   "tests": [
+    "UIHintStoreTests.testTheOpenListStaysOpenAcrossTheGapFromItsPill"
+   ]
+  },
+  {
+   "id": "NR-P3-187",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Workflows/Models/AddonTools.swift",
+   "title": "Hardcoded add-on tool registry and duplicated bundle ID in `AddonTools`",
+   "status": "partial",
+   "note": "AppState uses AddonTools.notebook; all is a let. The tool list stays in the app: the add-on manifest names no tools (plan 30 G)."
+  },
+  {
+   "id": "NR-P3-206",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/UIPointer/Hints/UIHintPresenter.swift",
+   "title": "Unfiltered window move/resize observers trigger feedback loops and spurious AX snapshots",
+   "status": "fixed",
+   "note": "Resize and move notices of windows without hints are ignored."
+  },
+  {
+   "id": "NR-P3-207",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/UIPointer/Hints/UIHintScene.swift",
+   "title": "Unnecessary O(N²) array allocation in `UIHintScene.build` ring calculation",
+   "status": "fixed",
+   "note": "The area test short-circuits without building an array."
+  },
+  {
+   "id": "NR-P3-214",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Workflows/MCP/WorkflowTools.swift",
+   "title": "Multi-container `Encoder` reliance in `StepWire` and swallowed ack encode error",
+   "status": "partial",
+   "note": "try replaces try?, and the now-redundant apply wrapper is gone. The two keyed containers on one encoder are allowed by Codable (same keyed storage), so left."
+  },
+  {
+   "id": "NR-P3-232",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/UIPointer/Hints/UIHintPresenter.swift",
+   "title": "Redundant O(N²) lookups in `render()` and empty-string VoiceOver formatting in `announce(_:)`",
+   "status": "fixed",
+   "note": "One id set, a dictionary for the bubble lookup; announce no longer sees empty strings."
+  },
+  {
+   "id": "NR-P3-241",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/UIPointer/Hints/UIHintOverlay.swift",
+   "title": "Unused `windows` and `removeAll()` members on `UIHintOverlay`",
+   "status": "fixed",
+   "note": "Removed windows and removeAll (no callers)."
+  },
+  {
+   "id": "NR-P3-242",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/UIPointer/Hints/UIHintScene.swift",
+   "title": "Unused `UIHintScene.interactive` property and empty-string bubble check",
+   "status": "fixed",
+   "note": "Removed interactive; empty words are nil from the presenter."
+  },
+  {
+   "id": "NR-P3-243",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/UIPointer/Hints/UIHintStore.swift",
+   "title": "Unused `UIHintStore.nextDeadline` property",
+   "status": "fixed",
+   "note": "Removed nextDeadline."
+  },
+  {
+   "id": "NR-P3-244",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/UIPointer/Hints/UIHintTracker.swift",
+   "title": "Unused `UIHintTracker.isEmpty` property",
+   "status": "fixed",
+   "note": "Removed isEmpty."
+  },
+  {
+   "id": "NR-P3-246",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Workflows/MCP/AppState+WorkflowTools.swift",
+   "title": "Unused `import AppKit` in `AppState+WorkflowTools.swift`",
+   "status": "fixed",
+   "note": "Removed import AppKit."
+  }
+ ]
+}

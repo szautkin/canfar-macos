@@ -29,10 +29,6 @@ struct ResultApplier<Request: Decodable & Sendable>: ProposalApplier, ResultRepo
         self.activity = activity
     }
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let request = try JSONDecoder().decode(Request.self, from: proposal.payload)
         let extra: AutoAppliedAck.Extra
@@ -41,7 +37,9 @@ struct ResultApplier<Request: Decodable & Sendable>: ProposalApplier, ResultRepo
         } catch let pa as ProposalApplyError {
             throw pa
         } catch let f as ToolFailureReason {
-            throw ProposalApplyError.backendError("\(f)")
+            // A refusal of what was asked is one, not a failure of ours.
+            if case .invalidArgument(let why) = f { throw ProposalApplyError.refused(argument: kind, why: why) }
+            throw ProposalApplyError.backendError(f.message)
         } catch {
             throw ProposalApplyError.backendError("\(kind) failed: \(Problem(error).message)")
         }

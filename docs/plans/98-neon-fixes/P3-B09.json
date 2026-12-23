@@ -1,0 +1,107 @@
+{
+ "batch": "P3-B09",
+ "findings": [
+  {
+   "id": "NR-P3-062",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Views/WorkflowsView.swift",
+   "title": "Silent try? swallows all persistence errors and unconditionally closes the editor, losing unsaved edits",
+   "status": "fixed",
+   "note": "try? replaced: a failed save, delete, tick or copy shows an alert; the editor stays with its text and the selection stays. No test: a view path."
+  },
+  {
+   "id": "NR-P3-063",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "helpers/canfar-mcp/CanfarMCPHelper.swift",
+   "title": "drainAndFail violates JSON-RPC 2.0 by replying with errors to notifications and swallows transport errors",
+   "status": "fixed",
+   "note": "The file was compiled by no target; it is deleted (NR-P3-087), so this goes with it."
+  },
+  {
+   "id": "NR-P3-078",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "helpers/canfar-mcp/CanfarMCPHelper.swift",
+   "title": "Data race on unsynchronized nonisolated(unsafe) ISO8601DateFormatter across concurrent forwarding tasks",
+   "status": "fixed",
+   "note": "The file was compiled by no target; it is deleted (NR-P3-087), so this goes with it. The app's BridgeLog already uses a Sendable format style (MCPStdioBridge.swift:168)."
+  },
+  {
+   "id": "NR-P3-086",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Workflows/Views/WorkflowsView.swift",
+   "title": "Synchronous disk I/O and full markdown re-parsing on @MainActor on every keystroke and body pass",
+   "status": "fixed",
+   "note": "The editor is its own view holding the text, so a keystroke no longer redraws the list or reads disk; templates are cached (NR-P3-085) and warnings computed once a draw. Local files are still read when the list draws."
+  },
+  {
+   "id": "NR-P3-087",
+   "severity": "S2",
+   "category": "REDUND",
+   "file": "helpers/canfar-mcp/CanfarMCPHelper.swift",
+   "title": "Orphaned uncompiled canfar-mcp helper superseded by Verbinal/MCP/MCPStdioBridge.swift",
+   "status": "fixed",
+   "note": "Deleted helpers/canfar-mcp/CanfarMCPHelper.swift (no CanfarMCP.entitlements there any more) and the helper's mentions in Package.swift, StdioTransport and SocketSidecar headers. The app group comment in SocketSidecar still names the helper's registered id."
+  },
+  {
+   "id": "NR-P3-164",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Views/WorkflowsView.swift",
+   "title": "workflowDetail ignores add-on tool resolution, drops step View/Note attachments, and miswires step card buttons",
+   "status": "fixed",
+   "note": "Steps show toolsHere and the note; a template's steps are not buttons; the whole card is clickable. The view id is for assistants and is not shown."
+  },
+  {
+   "id": "NR-P3-165",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Workflows/Views/WorkflowsView.swift",
+   "title": "Editor state machine lets + button wipe unsaved edits and sidebar clicks desync from editorPane",
+   "status": "fixed",
+   "note": "+ is disabled and the list keeps its selection while editing; a selected workflow deleted elsewhere is deselected."
+  },
+  {
+   "id": "NR-P3-175",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "helpers/canfar-mcp/CanfarMCPHelper.swift",
+   "title": "splice drops in-flight responses on stdin half-close EOF and Forwarder actor has no state to isolate",
+   "status": "fixed",
+   "note": "The file was compiled by no target; it is deleted (NR-P3-087), so this goes with it."
+  },
+  {
+   "id": "NR-P3-188",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Workflows/Views/WorkflowsView.swift",
+   "title": "editorWarnings duplicates WorkflowFormat title detection with divergent parsing rules",
+   "status": "fixed",
+   "note": "WorkflowDocument.hasTitle: the editor warns by the parser's own rule.",
+   "tests": [
+    "WorkflowFormatTests.testTheEditorsTitleWarningIsTheParsersOwn"
+   ]
+  },
+  {
+   "id": "NR-P3-209",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "helpers/canfar-mcp/CanfarMCPHelper.swift",
+   "title": "Per-frame full JSONSerialization parse for unconditional debug logging plus dead Int64 branch",
+   "status": "fixed",
+   "note": "The file was compiled by no target; it is deleted (NR-P3-087), so this goes with it."
+  },
+  {
+   "id": "NR-P3-247",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Workflows/Views/WorkflowsView.swift",
+   "title": "Dead #if os(macOS)/#else cross-platform scaffolding in a macOS-only excluded module",
+   "status": "fixed",
+   "note": "Removed the dead platform branches."
+  }
+ ]
+}

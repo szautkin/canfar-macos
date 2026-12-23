@@ -1,0 +1,296 @@
+{
+ "batch": "P3-B03",
+ "findings": [
+  {
+   "id": "NR-P3-003",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/SessionJournal.swift",
+   "title": "SessionJournal.trim() breaks flock advisory lock via atomic file replacement",
+   "status": "fixed",
+   "note": "The lock is taken again on the new file after a trim rewrites it.",
+   "tests": [
+    "SessionLogTests.testATrimmedLogStaysHeldAndItsClosingStaysLast"
+   ]
+  },
+  {
+   "id": "NR-P3-004",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/SessionLogStore.swift",
+   "title": "Unsound @unchecked Sendable: unsynchronized shared JSONEncoder, JSONDecoder, and DateFormatter",
+   "status": "already-ok",
+   "note": "JSONEncoder, JSONDecoder and DateFormatter are thread-safe and Sendable in the SDK (the static lets compile without nonisolated(unsafe)); none is mutated after set-up."
+  },
+  {
+   "id": "NR-P3-026",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionApprovals.swift",
+   "title": "Idle-expired sessions remain in allowedSessions indefinitely after load() and during periodic sweeps",
+   "status": "fixed",
+   "note": "The idle-end look (endingSoon, every 30 s) now ends sessions past their idle time, so they are logged .idle and leave \"Allowed\"; after a restart this happens at the first look.",
+   "tests": [
+    "SessionApprovalTests.testTheLookEndsASessionPastItsIdleTime"
+   ]
+  },
+  {
+   "id": "NR-P3-027",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionJournal.swift",
+   "title": "trim() triggered during close() appends .trimmed after .closed, breaking session-closed detection",
+   "status": "fixed",
+   "note": "A closing entry never triggers a trim, so it stays last.",
+   "tests": [
+    "SessionLogTests.testATrimmedLogStaysHeldAndItsClosingStaysLast"
+   ]
+  },
+  {
+   "id": "NR-P3-028",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionJournal.swift",
+   "title": "SessionJournal.trim() has O(N²) removals and silent rewrite/append failure desync",
+   "status": "fixed",
+   "note": "Trim is one pass, counts the header, commits memory only after the rewrite, and failures of append and rewrite are logged.",
+   "tests": [
+    "SessionLogTests.testATrimThatCannotBeWrittenDropsNothing"
+   ]
+  },
+  {
+   "id": "NR-P3-029",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionLogLine.swift",
+   "title": "SessionLogLine.task records starter's who/client/why instead of pauser/resumer and collides outcome \"running\"",
+   "status": "fixed",
+   "note": "A pause or resume entry carries who, client and why of whoever did it; no force unwrap. Outcome left as is: with the explain change a resume is rightly a cause.",
+   "tests": [
+    "ActivityTests.testTheSessionLogSaysWhoPausedAndResumed"
+   ]
+  },
+  {
+   "id": "NR-P3-030",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionLogQuery.swift",
+   "title": "SessionLogQuery.explain inverts cause and effect for finished task entries",
+   "status": "fixed",
+   "note": "A task's earlier entries are causes of its later ones; effects exclude causes through a set.",
+   "tests": [
+    "SessionLogReadingTests.testAFinishedTaskIsExplainedByWhereItBegan"
+   ]
+  },
+  {
+   "id": "NR-P3-031",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionLogStore.swift",
+   "title": "SessionLogStore.line(_:) silently swallows JSON encoding failures and emits blank lines",
+   "status": "fixed",
+   "note": "Encoding does not fail with the finite values these carry; if it ever did it is now logged and writes no blank line."
+  },
+  {
+   "id": "NR-P3-032",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/ViewModels/SessionLogsModel.swift",
+   "title": "NSSavePanel sets allowedContentTypes = [.json] for .jsonl exports, causing macOS extension rejection/mangling",
+   "status": "fixed",
+   "note": "The save panel takes the type of the format's extension."
+  },
+  {
+   "id": "NR-P3-033",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Views/SessionApprovalView.swift",
+   "title": "SessionApprovalWindow misses initial pending requests, lacks window cleanup on deinit, and centers zero-sized window",
+   "status": "partial",
+   "note": "init refreshes and the window is laid out before centring, once. No deinit close: AppState keeps the object for the app's life. activate(ignoringOtherApps:) kept: the prompt must come forward over the assistant's app."
+  },
+  {
+   "id": "NR-P3-034",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Views/SessionInstructionsSection.swift",
+   "title": "Opening Settings ▸ AI Agent unconditionally writes defaultInstructions and corrupts instructionsChangedAt sync timestamp",
+   "status": "fixed",
+   "note": "The setter dates only a real change; GuideSync keeps a remote text with its own date (keepInstructions); Settings shows an external change without undoing typing.",
+   "tests": [
+    "SessionApprovalTests.testTheSameInstructionsAreNotDatedAgain"
+   ]
+  },
+  {
+   "id": "NR-P3-066",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/SessionApprovals.swift",
+   "title": "Delayed onCancel task in SessionApprovals.ask() can spuriously abandon a subsequent ask for the same session",
+   "status": "fixed",
+   "note": "Each ask has its own id, so a late withdrawal ends only its own wait; an already cancelled ask shows nothing; a re-ask replaces the pending request (the window updates in place, typed words kept).",
+   "tests": [
+    "SessionApprovalTests.testAGivenUpAskDoesNotWithdrawTheNextOne"
+   ]
+  },
+  {
+   "id": "NR-P3-067",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/SessionLogExport.swift",
+   "title": "Unsynchronized shared DateFormatter in SessionLogExport.text and per-call DateFormatter in name(for:at:)",
+   "status": "already-ok",
+   "note": "DateFormatter is thread-safe (macOS 10.9+, Sendable) and never mutated after set-up; name(for:) runs once per export."
+  },
+  {
+   "id": "NR-P3-068",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/SessionLogLine.swift",
+   "title": "Unsynchronized shared DateFormatter (without en_US_POSIX) in SessionLogLine.timed(_:)",
+   "status": "fixed",
+   "note": "No race (DateFormatter is thread-safe); the fixed HH:mm:ss format now has en_US_POSIX."
+  },
+  {
+   "id": "NR-P3-069",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/SessionLogStore.swift",
+   "title": "delete() and applyRetention() ignore flock advisory locks held by other processes",
+   "status": "fixed",
+   "note": "delete (and so retention) takes each file's lock first and leaves one another process holds.",
+   "tests": [
+    "SessionLogTests.testATrimmedLogStaysHeldAndItsClosingStaysLast"
+   ]
+  },
+  {
+   "id": "NR-P3-070",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/SessionLogStore.swift",
+   "title": "TOCTOU race in closeAbandoned appends duplicate closing entries without re-checking closed state",
+   "status": "fixed",
+   "note": "closeAbandoned re-checks for a closing entry under the lock, uses the re-read time and logs a failed append."
+  },
+  {
+   "id": "NR-P3-071",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/WindowWatch.swift",
+   "title": "WindowWatch leaks NotificationCenter observers on deinit and fails to coalesce/cancel lookSoon() tasks on stop()",
+   "status": "fixed",
+   "note": "Observer removal at deinit was already in the tree; a burst now queues one look and stop() cancels it."
+  },
+  {
+   "id": "NR-P3-072",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/ViewModels/SessionLogsModel.swift",
+   "title": "Uncancelled selection-loading Tasks race and overwrite SessionLogsModel detail state",
+   "status": "fixed",
+   "note": "A load applies only if its session is still selected; an unchanged selection starts no load."
+  },
+  {
+   "id": "NR-P3-081",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/AgentSession/Services/SessionLogStore.swift",
+   "title": "SessionLogStore.url(of:) parses every entry of every log file on disk, causing O(K × N) I/O on export",
+   "status": "fixed",
+   "note": "url(of:) reads only files named for the session (already changed by another batch in the tree)."
+  },
+  {
+   "id": "NR-P3-082",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/AgentSession/ViewModels/SessionLogsModel.swift",
+   "title": "Synchronous MainActor disk I/O & JSONL parsing and uncached shown filtering in SessionLogsModel",
+   "status": "fixed",
+   "note": "log(of:) already ran off the main actor; list, delete and export write now do too, and shown is stored, refolded on change."
+  },
+  {
+   "id": "NR-P3-095",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/AgentSounds/AgentSounds.swift",
+   "title": "AgentSounds hardcodes UserDefaults.standard, mutates global defaults in test mode, and lacks timer deinit cleanup",
+   "status": "fixed",
+   "note": "UserDefaults is injected and registered only when persisting. The quiet timer holds self weakly and lasts 2.5 s; left."
+  },
+  {
+   "id": "NR-P3-113",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionLogLine.swift",
+   "title": "Double evaluation of record.seconds() and missing session/client metadata on declined/abandoned entries",
+   "status": "fixed",
+   "note": "Seconds read once; declined and abandoned entries carry the session, abandoned the client."
+  },
+  {
+   "id": "NR-P3-114",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/SessionLogQuery.swift",
+   "title": "summary() omits standalone .request entries and matches(_:only:) silently accepts invalid filter values",
+   "status": "fixed",
+   "note": "Standalone failed requests now carry their service (codes.tag, new optional codes.serviceName) and are counted in the summary. only/who are already validated by the tool; prefix matching was rewritten by another batch.",
+   "tests": [
+    "SessionLogReadingTests.testTheSummaryCountsARequestOfItsOwn"
+   ]
+  },
+  {
+   "id": "NR-P3-115",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/ViewModels/SessionLogsModel.swift",
+   "title": "showInFinder() ignores the user's selected session logs",
+   "status": "fixed",
+   "note": "Show in Finder reveals the selected logs."
+  },
+  {
+   "id": "NR-P3-116",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Views/SessionLogsView.swift",
+   "title": "@State used for externally injected @Observable model and row expanded state leaks across sessions",
+   "status": "fixed",
+   "note": "The list is keyed by session so row expansion does not carry over; @Bindable instead of @State (the sheet already gave a new view per model)."
+  },
+  {
+   "id": "NR-P3-177",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/AgentSession/Views/SessionIdleSection.swift",
+   "title": "SessionIdleSection.title(_:) duplicates idleChoices and silently mislabels unknown durations as \"1 day\"",
+   "status": "fixed",
+   "note": "1 day is its own case; an unlisted choice is formatted from its minutes."
+  },
+  {
+   "id": "NR-P3-178",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/AgentSession/Views/SessionLogsView.swift",
+   "title": "Duplicated request and failure-code formatting between SessionLogsView and SessionLogExport",
+   "status": "fixed",
+   "note": "SessionLogLine.requestSummary and codeParts used by the view and the text export."
+  },
+  {
+   "id": "NR-P3-193",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/AgentSession/Services/SessionApprovals.swift",
+   "title": "Unpruned in-memory kept/warned/relays maps and N synchronous MainActor disk writes in endAll()",
+   "status": "partial",
+   "note": "warned is cleared when a session ends and endAll saves once. kept and relays stay: a relay keeps its session after an end or a decline by design (class comment), and they are bounded by the relays launched."
+  },
+  {
+   "id": "NR-P3-228",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/AgentSession/Services/SessionLogRetention.swift",
+   "title": "O(N²) linear lookup and missing early break in SessionLogRetention.toRemove",
+   "status": "fixed",
+   "note": "Set lookup and early break."
+  }
+ ]
+}

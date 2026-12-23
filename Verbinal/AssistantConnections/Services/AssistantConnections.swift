@@ -78,7 +78,15 @@ final class AssistantConnections {
     }
 
     func closeAll() async {
-        for connection in connections { await close(connection.session) }
+        let sessions = connections.map(\.session)
+        // Every session ends before any connection's close is waited for.
+        for session in sessions { endSession?(session) }
+        let reason = Self.closedReason
+        await withTaskGroup(of: Void.self) { group in
+            for session in sessions {
+                group.addTask { await self.disconnect?(session, reason) }
+            }
+        }
     }
 
     /// Stops one of `session`'s streams of events: it ends, and its assistant is told why.

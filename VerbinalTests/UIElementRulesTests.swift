@@ -129,6 +129,69 @@ final class UIElementRulesTests: XCTestCase {
         XCTAssertEqual(away.first?.frame.minY, 100 + 3 * 24, "where it lies, in window points")
     }
 
+    /// An open menu floats: neither the window's edge nor the form that
+    /// scrolls behind it cuts its items off.
+    func testAnOpenMenuIsNotClippedByWhatScrollsBehindIt() {
+        let menu = node("AXMenu", rect(10, 90, 200, 80), children: [node("AXMenuItem", rect(10, 140, 200, 20), label: "Degrees")])
+        let form = node("AXScrollArea", rect(0, 0, 400, 100), children: [
+            node("AXPopUpButton", rect(10, 70), label: "Unit", children: [menu]),
+        ])
+        let item = elements([form]).elements.first { $0.name == "Degrees" }
+        XCTAssertNotNil(item, "below the scroll area, and in sight")
+        XCTAssertEqual(item?.clips, [], "the form does not scroll it")
+    }
+
+    func testAFrameNoScreenHoldsIsNeverATarget() {
+        let result = elements([
+            node("AXButton", CGRect(x: 110, y: 60, width: CGFloat.infinity, height: 24), label: "Endless"),
+            node("AXButton", CGRect(x: CGFloat.nan, y: 60, width: 80, height: 24), label: "Nowhere"),
+            node("AXButton", rect(10, 100), label: "Run"),
+        ])
+        XCTAssertEqual(result.elements.map(\.name), ["Run"])
+    }
+
+    func testWhatIsNotShownClaimsNoHandTag() {
+        let result = elements([
+            node("AXButton", rect(10, 10, 0, 0), identifier: "vb:search.run"),
+            node("AXButton", rect(10, 40), label: "Run", identifier: "vb:search.run"),
+        ])
+        XCTAssertEqual(result.elements.map(\.id), ["search.run"])
+        XCTAssertEqual(result.duplicateIDs, [])
+    }
+
+    func testAnEmptyHandTagIsNoId() {
+        XCTAssertNil(PointableID.decode("vb:"))
+        XCTAssertNil(PointableID.decode("vbc:"))
+        XCTAssertNil(PointableID.decode("vb:#opens=Upload"))
+        XCTAssertEqual(PointableID.encode(opens: ""), "")
+    }
+
+    /// What tied is offered, however short the words.
+    func testATieIsOfferedFirst() {
+        let result = elements([
+            node("AXButton", rect(10, 10), label: "Abort"),
+            node("AXButton", rect(10, 40), label: "OK"),
+            node("AXButton", rect(10, 70), label: "OK"),
+        ])
+        let snapshot = UISnapshot(windows: [window], elements: result.elements, duplicateIDs: [])
+        guard case .missing(let candidates, _, let several) = UITargetScope.match("OK", in: snapshot) else {
+            return XCTFail("two called OK")
+        }
+        XCTAssertTrue(several)
+        XCTAssertEqual(candidates.prefix(2).map(\.name), ["OK", "OK"])
+        XCTAssertEqual(candidates.count, 3, "each once")
+    }
+
+    func testContainsKeepsTheIdAndTheWordsApart() {
+        let result = elements([node("AXButton", rect(10, 10), label: "Query", identifier: "vb:adql.run")])
+        func filtered(_ words: String) -> Int {
+            UITargetScope.filter(result.elements, kind: .all, screen: nil, contains: words).count
+        }
+        XCTAssertEqual(filtered("adql.run"), 1)
+        XCTAssertEqual(filtered("query"), 1)
+        XCTAssertEqual(filtered("run query"), 0, "the end of the id and the start of the name are not one word")
+    }
+
     /// A caption and the control it names share the name: the name means the control.
     func testACaptionAndItsControlAreOneAnswer() {
         let targets: [UIPointerMatcher.Target] = [

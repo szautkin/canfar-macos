@@ -73,7 +73,8 @@ enum MCPStdioBridge {
             let client = ProcessExitWatch(pid: identity.parentPID) {
                 Task { await bridge.stop(clientQuit) }
             }
-            if getppid() != identity.parentPID { await bridge.stop(clientQuit) }
+            // A parent of 1 is launchd: the client had gone before it was asked.
+            if identity.parentPID <= 1 || getppid() != identity.parentPID { await bridge.stop(clientQuit) }
             // …and looks for Verbinal as soon as it announces itself (A2).
             let announcements = SocketSidecar.groupContainerDirectory().flatMap { folder in
                 FolderWatch(directory: folder) { Task { await bridge.appMayBeBack() } }
@@ -150,7 +151,7 @@ extension RelayIdentity {
                              parentName: length > 0 ? String(cString: name) : nil,
                              version: info?["CFBundleShortVersionString"] as? String ?? "1.0.0",
                              build: info?["CFBundleVersion"] as? String,
-                             executable: Bundle.main.executablePath ?? CommandLine.arguments[0])
+                             executable: Bundle.main.executablePath ?? CommandLine.arguments.first ?? "")
     }
 }
 
@@ -163,14 +164,11 @@ extension RelayIdentity {
 private enum BridgeLog {
     static func info(_ message: @autoclosure () -> String) { emit("info", message()) }
 
-    nonisolated(unsafe) private static let formatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
+    /// A value, so lines logged from several tasks at once share nothing.
+    private static let stamp = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     private static func emit(_ level: String, _ message: String) {
-        let line = "\(formatter.string(from: Date())) [verbinal-mcp] [\(level)] \(message)\n"
+        let line = "\(Date().formatted(stamp)) [verbinal-mcp] [\(level)] \(message)\n"
         guard let data = line.data(using: .utf8) else { return }
         try? FileHandle.standardError.write(contentsOf: data)
     }

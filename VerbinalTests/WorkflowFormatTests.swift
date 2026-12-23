@@ -33,6 +33,68 @@ final class WorkflowFormatTests: XCTestCase {
         XCTAssertEqual(changed, "# Plan\r\n- [x] **One**\r\n- [x] **Two**\r\n")
     }
 
+    func testALaterStepOfACRLFFileIsTicked() throws {
+        let original = "# Plan\r\n- [ ] **One**\r\n- [ ] **Two**\r\n"
+        XCTAssertEqual(try WorkflowFormat.withStepDone(original, stepIndex: 1, done: true),
+                       "# Plan\r\n- [ ] **One**\r\n- [x] **Two**\r\n")
+    }
+
+    func testOnlyAStepsOwnBoxIsAStep() throws {
+        let original = "# Plan\n- Check [x] marks\n> Write - [ ] before each\n[tag] - [ ] no\n- [ ] **One**\n"
+        XCTAssertEqual(WorkflowFormat.parse(original).steps.map(\.title), ["One"])
+        XCTAssertEqual(try WorkflowFormat.withStepDone(original, stepIndex: 0, done: true),
+                       original.replacingOccurrences(of: "- [ ] **One**", with: "- [x] **One**"))
+    }
+
+    func testANewTitleIsOneLineAndKeepsTheLineEndings() {
+        XCTAssertEqual(WorkflowFormat.withTitle("# Old\r\n- [ ] a\r\n", "New\n- [ ] extra"),
+                       "# New - [ ] extra\r\n- [ ] a\r\n")
+        XCTAssertEqual(WorkflowFormat.withTitle("- [ ] a\r\n", "New"), "# New\r\n- [ ] a\r\n")
+    }
+
+    func testTheEditorsTitleWarningIsTheParsersOwn() {
+        XCTAssertFalse(WorkflowFormat.parse("  # Indented\n- [ ] a\n").hasTitle)
+        XCTAssertFalse(WorkflowFormat.parse("#   \n- [ ] a\n").hasTitle)
+        XCTAssertTrue(WorkflowFormat.parse("# Plan\n- [ ] a\n").hasTitle)
+    }
+
+    /// An id or a slug from outside never reaches past the workflows folder.
+    @MainActor func testAnIdCannotLeaveTheWorkflowsFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("Workflows")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let outside = root.appendingPathComponent("outside" + WorkflowFormat.fileExtension)
+        let text = "# Outside\n- [ ] a\n"
+        try Data(text.utf8).write(to: outside)
+        let store = WorkflowStore(directory: directory, builtins: { [] })
+        XCTAssertNil(store.get("local:../outside"))
+        XCTAssertThrowsError(try store.updateText("local:../outside", text: "# Changed\n- [ ] a\n"))
+        XCTAssertThrowsError(try store.setStepDone("local:../outside", index: 0, done: true))
+        XCTAssertThrowsError(try store.delete("local:../outside"))
+        store.removeFile(slug: "../outside")
+        store.keep(WorkflowFile(slug: "../written", text: text))
+        XCTAssertEqual(try String(contentsOf: outside, encoding: .utf8), text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("written" + WorkflowFormat.fileExtension).path))
+    }
+
+    func testAChangeThatCannotApplyIsRefusedBeforeItIsProposed() async {
+        let ctx = AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(),
+                                budget: ProposalBudget(limit: 8))
+        let calls: [(any AITool, String)] = [
+            (SetWorkflowStepTool(), #"{"id":"builtin:cfht","index":0}"#),
+            (UpdateWorkflowTool(), #"{"id":"local:mine","text":"no steps"}"#),
+            (UseWorkflowTool(), #"{"id":"builtin:cfht","name":"  "}"#),
+        ]
+        for (tool, arguments) in calls {
+            let result = await tool.invoke(arguments: Data(arguments.utf8), context: ctx)
+            guard case .failed(.invalidArgument) = result else {
+                XCTFail("\(arguments): \(result)")
+                continue
+            }
+        }
+    }
+
     @MainActor func testStoreCopiesTemplateAndTracksStep() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

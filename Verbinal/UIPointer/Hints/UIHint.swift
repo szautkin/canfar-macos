@@ -28,6 +28,8 @@ struct UIHint: Identifiable, Equatable, Sendable {
     let screen: String
     /// The `NSWindow` it is on.
     var window: Int
+    /// What the element says to a person, so the hint is cleared by that name too.
+    var label: String? = nil
 }
 
 /// Hints shown together, by one call.

@@ -50,19 +50,19 @@ struct UpdateWorkflowTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
     struct Args: Decodable, Sendable { let id, text: String }; struct Payload: Codable, Sendable { let id, text: String }
     let definition = AIToolDefinition.withStaticSchema(name: "update_workflow", description: "Replace the raw text of a LOCAL workflow.", schema: #"{"type":"object","required":["id","text"],"properties":{"id":{"type":"string"},"text":{"type":"string","minLength":1}},"additionalProperties":false}"#)
-    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan { guard args.id.hasPrefix(WorkflowStore.localPrefix), !args.text.isEmpty else { throw ToolFailureReason.invalidArgument("id must be local:… and text is required") }; return try ProposalPlan.encoding(kind: "update_workflow", summary: "Update workflow \(args.id)", payload: Payload(id: args.id, text: args.text)) }
+    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan { guard args.id.hasPrefix(WorkflowStore.localPrefix), !args.text.isEmpty else { throw ToolFailureReason.invalidArgument("id must be local:… and text is required") }; guard !WorkflowFormat.parse(args.text).steps.isEmpty else { throw ToolFailureReason.invalidArgument("text needs at least one `- [ ]` / `- [x]` checklist step") }; return try ProposalPlan.encoding(kind: "update_workflow", summary: "Update workflow \(args.id)", payload: Payload(id: args.id, text: args.text)) }
 }
 struct SetWorkflowStepTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
     struct Args: Decodable, Sendable { let id: String; let index: Int; let done: Bool? }; struct Payload: Codable, Sendable { let id: String; let index: Int; let done: Bool }
     let definition = AIToolDefinition.withStaticSchema(name: "set_workflow_step", description: "Mark a LOCAL workflow step done or not done by 0-based index.", schema: #"{"type":"object","required":["id","index"],"properties":{"id":{"type":"string"},"index":{"type":"integer","minimum":0},"done":{"type":"boolean"}},"additionalProperties":false}"#)
-    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan { guard args.index >= 0 else { throw ToolFailureReason.invalidArgument("index must be >= 0") }; return try ProposalPlan.encoding(kind: "set_workflow_step", summary: "Update workflow step \(args.index + 1)", payload: Payload(id: args.id, index: args.index, done: args.done ?? true)) }
+    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan { guard args.index >= 0 else { throw ToolFailureReason.invalidArgument("index must be >= 0") }; guard args.id.hasPrefix(WorkflowStore.localPrefix) else { throw ToolFailureReason.invalidArgument("id must be a local:… workflow; use_workflow copies a template first") }; return try ProposalPlan.encoding(kind: "set_workflow_step", summary: "Update workflow step \(args.index + 1)", payload: Payload(id: args.id, index: args.index, done: args.done ?? true)) }
 }
 struct UseWorkflowTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
     struct Args: Decodable, Sendable { let id: String; let name: String? }; struct Payload: Codable, Sendable { let id: String; let name: String? }
     let definition = AIToolDefinition.withStaticSchema(name: "use_workflow", description: "Copy a template or workflow into a new LOCAL working copy that can track progress — a new copy every time, titled `name` or the original's title, numbered when that title is taken (\"… (2)\"); the answer's `id` is the copy's.", schema: #"{"type":"object","required":["id"],"properties":{"id":{"type":"string"},"name":{"type":"string","minLength":1,"description":"The copy's title (default: the original's)."}},"additionalProperties":false}"#)
-    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan { try ProposalPlan.encoding(kind: "use_workflow", summary: "Use workflow \(args.id)", payload: Payload(id: args.id, name: args.name)) }
+    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan { if let name = args.name, name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ToolFailureReason.invalidArgument("name is blank: give a title, or leave it out to keep the original's") }; return try ProposalPlan.encoding(kind: "use_workflow", summary: "Use workflow \(args.id)", payload: Payload(id: args.id, name: args.name)) }
 }
 struct DeleteWorkflowTool: JSONWriteTool {
     static let verbClass: VerbClass = .destructive
@@ -73,11 +73,8 @@ struct DeleteWorkflowTool: JSONWriteTool {
 
 /// A workflow's changes; a new copy's id comes back in the answer — the
 /// copy `use_workflow` or `save_workflow` made (plan 19 S2, QA N17).
-struct WorkflowApplier: ProposalApplier, ResultReportingApplier {
+struct WorkflowApplier: ResultReportingApplier {
     let kind: String; let store: WorkflowStore; let activity: AgentActivityStore
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let made: String? = try await MainActor.run {
             // Robot-badge provenance: agent-created working copies carry the
@@ -98,6 +95,6 @@ struct WorkflowApplier: ProposalApplier, ResultReportingApplier {
             activity.append(.applied(proposal: proposal, kind: kind))
             return made
         }
-        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(id: made))) ?? Data()
+        return try JSONEncoder().encode(AutoAppliedAck.Extra(id: made))
     }
 }

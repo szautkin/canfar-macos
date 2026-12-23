@@ -114,6 +114,9 @@ final class JobHistoryStore {
     /// Keeps `job` as another device has it, merged with this Mac's record
     /// of it, in its place by when it finished.
     func keep(_ job: JobRecord) {
+        guard !job.id.isEmpty else { return }
+        // Launched here by an assistant, it stays the assistant's.
+        let job = attributed(job)
         let earlier = jobs.first { $0.id == job.id }
         jobs.removeAll { $0.id == job.id }
         jobs = Array((jobs + [earlier.map(job.keeping) ?? job]).sorted { $0.finishedAt > $1.finishedAt }.prefix(Self.maxJobs))

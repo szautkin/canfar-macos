@@ -41,13 +41,13 @@ struct LaunchSessionTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "launch_session",
-        description: "Launch a new Skaha science-platform session. Type ∈ {notebook, desktop, firefly, carta, contributed}. The `image` MUST be a value returned by `list_session_images` for this user — hand-typed strings (e.g. 'images.canfar.net/skaha/notebook:latest') WILL fail with HTTP 400 'unknown or private image'. BEFORE picking an image when the user has tooling needs, call `find_images_with_packages(...)` — most catalogue images have a cached package manifest, and choosing the right pre-baked image up-front beats `pip install --user`-ing inside the running session. SCHEDULING: cores/ram/gpus default to 2/8/0 if omitted, which can sit in Pending for many minutes under cluster load; pass `cores: 1, ram: 1` for fastest start (typically <60s on a warm node) when you're iterating or smoke-testing. Pass cores=0 (or rely on default after rejection retry) to request the shared/flexible resource pool. GPUS: `gpus` is 0, or one of the counts the platform offers (its context's options; get_platform_load's `gpu` says how many are free and the most per session), as on the launch form's Advanced tab.",
+        description: "Launch a new Skaha science-platform session. Type ∈ {notebook, desktop, firefly, carta, contributed}. The `image` MUST be a value returned by `list_session_images` for this user — hand-typed strings (e.g. 'images.canfar.net/skaha/notebook:latest') WILL fail with HTTP 400 'unknown or private image'. BEFORE picking an image when the user has tooling needs, call `find_images_with_packages(...)` — most catalogue images have a cached package manifest, and choosing the right pre-baked image up-front beats `pip install --user`-ing inside the running session. SCHEDULING: cores/ram/gpus default to 2/8/0 if omitted, which can sit in Pending for many minutes under cluster load; pass `cores: 1, ram: 1` for fastest start (typically <60s on a warm node) when you're iterating or smoke-testing. GPUS: `gpus` is 0, or one of the counts the platform offers (its context's options; get_platform_load's `gpu` says how many are free and the most per session), as on the launch form's Advanced tab.",
         schema: #"""
         {
           "type": "object",
           "required": ["type", "name", "image"],
           "properties": {
-            "type":  { "type": "string", "enum": ["notebook", "desktop", "firefly", "carta", "contributed"] },
+            "type":  { "type": "string", "enum": [\#(SessionTypeNames.schemaList(SessionTypeNames.interactive))] },
             "name":  { "type": "string", "minLength": 1, "maxLength": 63, "description": "Letters, digits and '-', at most 63 characters." },
             "image": { "type": "string", "minLength": 1 },
             "cores": { "type": "integer", "minimum": 1 },
@@ -61,7 +61,13 @@ struct LaunchSessionTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        guard SessionTypeNames.interactive.contains(args.type) else {
+            throw ToolFailureReason.invalidArgument("type must be one of \(SessionTypeNames.interactive.joined(separator: ", "))")
+        }
         if let problem = SessionNameRule.problem(args.name) { throw ToolFailureReason.invalidArgument(problem) }
+        if args.image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            throw ToolFailureReason.invalidArgument("image is empty: list_session_images lists them")
+        }
         let cores = args.cores ?? 2
         let ram = args.ram ?? 8
         let gpus = args.gpus ?? 0
@@ -96,10 +102,6 @@ struct LaunchSessionApplier: ResultReportingApplier {
 
     /// What a failed launch leaves to check: it may have been made all the same.
     static let checkAdvice = "it may have been made all the same: list_sessions shows whether it was, and applying it again looks first and launches nothing if it was"
-
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
 
     /// Launches it, and answers the session's id: what the assistant made
     /// (plan 30 A6). Tried again after it failed, it looks first (W4).
@@ -136,7 +138,7 @@ struct LaunchSessionApplier: ResultReportingApplier {
             type: payload.type,
             image: payload.image,
             imageLabel: payload.image,
-            project: "",
+            project: ImageParser.parse(RawImage(id: payload.image, types: [])).project,
             resourceType: "fixed",
             cores: payload.cores,
             ram: payload.ram,
@@ -206,26 +208,26 @@ struct DeleteSessionTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard !args.id.isEmpty else {
-            throw ToolFailureReason.invalidArgument("id is empty")
-        }
-        let app = (args.app?.trimmingCharacters(in: .whitespaces)).flatMap { $0.isEmpty ? nil : $0 }
-        if let app {
-            return try ProposalPlan.encoding(kind: "delete_session", summary: "Stop desktop app \(app) of session \(args.id)",
-                                             payload: Payload(id: args.id, app: app))
-        }
-        switch await lookup(args.id) {
-        case .notListed:
+        let id = try sessionID(args.id)
+        let app = (args.app?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+        let found = await lookup(id)
+        if found == .notListed {
             // It waited in Pending to be refused there (QA 79, 79-K-4).
-            throw ToolFailureReason.unknownTarget("No session \(args.id) on the account: list_sessions lists them")
+            throw ToolFailureReason.unknownTarget("No session \(id) on the account: list_sessions lists them")
+        }
+        if let app {
+            return try ProposalPlan.encoding(kind: "delete_session", summary: "Stop desktop app \(app) of session \(id)",
+                                             payload: Payload(id: id, app: app))
+        }
+        switch found {
+        case .notListed, .live, .unknown:
+            return try ProposalPlan.encoding(kind: "delete_session", summary: "Terminate session \(id)",
+                                             payload: Payload(id: id))
         case .ended(let status, let expired):
             return try ProposalPlan.encoding(
                 kind: "delete_session",
-                summary: "Delete session \(args.id), \(expired ? "expired" : status.lowercased()): it holds no work",
-                payload: Payload(id: args.id, ended: true))
-        case .live, .unknown:
-            return try ProposalPlan.encoding(kind: "delete_session", summary: "Terminate session \(args.id)",
-                                             payload: Payload(id: args.id))
+                summary: "Delete session \(id), \(expired ? "expired" : status.lowercased()): it holds no work",
+                payload: Payload(id: id, ended: true))
         }
     }
 }
@@ -245,6 +247,10 @@ struct DeleteSessionApplier: ProposalApplier {
             // Tried again after it failed, and gone: the first one took (plan
             // 30 W4). A first delete of an id the platform does not list is
             // still refused — a typo or a stale id (QA N20).
+        } catch is NoSuchDesktopApp where ApplyAttempt.isRetry && payload.app != nil {
+            // The same, of one app.
+        } catch let failure as ProposalApplyError {
+            throw failure
         } catch {
             throw ProposalApplyError.backendError("delete failed: \(error.localizedDescription)")
         }
@@ -307,7 +313,8 @@ struct DeleteSessionsBulkTool: JSONWriteTool {
         let cleaned = args.ids
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        let unique = Array(Set(cleaned))
+        var seen = Set<String>()
+        let unique = cleaned.filter { seen.insert($0).inserted }
         guard !unique.isEmpty else {
             throw ToolFailureReason.invalidArgument("ids is empty after deduplication / dropping blanks")
         }
@@ -325,23 +332,31 @@ struct DeleteSessionsBulkTool: JSONWriteTool {
 /// Deletes through `SessionActions` — in parallel, every id attempted
 /// whatever the others do, as one task on the activity bar that names the
 /// ones that failed.
-struct DeleteSessionsBulkApplier: ProposalApplier {
+struct DeleteSessionsBulkApplier: ResultReportingApplier {
     let kind = "delete_sessions_bulk"
     /// The reason for each id that failed.
     let deleteAll: @Sendable (_ ids: [String]) async -> [String: String]
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
+    /// Answers which ids went and why each other did not; all failing fails the apply.
+    func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(DeleteSessionsBulkTool.Payload.self, from: proposal.payload)
         // Wrapped in `withApplierTimeout` so the bulk never silently hangs
         // (F-2026-05-13-A protection).
         let deleteAll = deleteAll
         let ids = payload.ids
-        try await withApplierTimeout(seconds: 180, label: "delete_sessions_bulk") {
-            _ = await deleteAll(ids)
+        let reasons = try await withApplierTimeout(seconds: 180, label: "delete_sessions_bulk") {
+            await deleteAll(ids)
+        }
+        let succeeded = ids.filter { reasons[$0] == nil }
+        let failed = ids.compactMap { id in reasons[id].map { AutoAppliedAck.FailedItem(id: id, error: $0) } }
+        if succeeded.isEmpty, let first = failed.first {
+            throw ProposalApplyError.backendError("none of \(ids.count) sessions was deleted: \(first.error)")
         }
         await MainActor.run {
             activity.append(.applied(proposal: proposal, kind: kind))
         }
+        let extra = AutoAppliedAck.Extra(succeeded: succeeded, failed: failed.isEmpty ? nil : failed)
+        return (try? JSONEncoder().encode(extra)) ?? Data()
     }
 }

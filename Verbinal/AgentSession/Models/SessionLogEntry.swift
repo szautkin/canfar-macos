@@ -59,8 +59,10 @@ struct SessionLogEntry: Codable, Sendable, Equatable, Identifiable {
         var status: Int?
         /// `URLError` code.
         var error: Int?
-        /// A tool failure's tag, or a decision's rule.
+        /// A tool failure's tag, a decision's rule, or a request's service.
         var tag: String?
+        /// A request's service in words.
+        var serviceName: String?
     }
 
     /// Its place in the session; the assistant reads what is new with `since`.

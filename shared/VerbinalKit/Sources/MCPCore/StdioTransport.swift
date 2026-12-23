@@ -8,8 +8,8 @@ import Foundation
 
 /// MCP transport over standard input / standard output, ndjson framing.
 ///
-/// Used by the `canfar-mcp` helper executable when spawned as a subprocess
-/// by an MCP client (Claude Desktop, etc.).
+/// Used by `Verbinal mcp`, the bridge an MCP client (Claude Desktop, etc.)
+/// spawns as a subprocess.
 ///
 /// **Read path:** direct `Darwin.read` on a thread of its own.
 /// We do **not** use `FileHandle.readabilityHandler` / `availableData`

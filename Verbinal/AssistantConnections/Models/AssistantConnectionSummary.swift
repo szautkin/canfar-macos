@@ -34,6 +34,14 @@ struct AssistantConnectionSummary: Equatable {
     /// app quits.
     let canClose: Bool
 
+    /// One formatter for every row and redraw.
+    @MainActor private static let relative: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named   // "now", not "in 0 seconds"
+        return formatter
+    }()
+
+    @MainActor
     init(_ connection: AssistantConnection, session state: SessionApprovals.SessionState,
          asking: SessionApprovals.Request?, appVersion: String, now: Date) {
         let request: SessionApprovals.Request? = switch state {
@@ -47,9 +55,7 @@ struct AssistantConnectionSummary: Equatable {
             return String(localized: "Bridge \(String(relay.pid)), launched by \(parent), from Verbinal \(relay.version)")
         }
         calls = connection.lastCall.map { last in
-            let relative = RelativeDateTimeFormatter()
-            relative.dateTimeStyle = .named   // "now", not "in 0 seconds"
-            let ago = relative.localizedString(for: last, relativeTo: now)
+            let ago = Self.relative.localizedString(for: last, relativeTo: now)
             return String(localized: "Calls: \(connection.calls), the last \(ago)")
         } ?? String(localized: "No call yet")
         listening = connection.listening.map { stream in
@@ -58,6 +64,8 @@ struct AssistantConnectionSummary: Equatable {
                              text: String(localized: "Listening to \(stream.name) since \(since)"))
         }
         let ended = if case .ended = state { true } else { false }
+        // Only an allowed session can be ended.
+        let allowed = if case .active = state { true } else { false }
         var marks: [Mark] = []
         if let relay = connection.relay {
             if relay.version != appVersion { marks.append(.anotherVerbinal(relay.version)) }
@@ -66,7 +74,7 @@ struct AssistantConnectionSummary: Equatable {
             marks.append(.cannotBeClosed(app: connection.clientName))
         }
         self.marks = marks
-        canClose = connection.relay != nil || !ended
+        canClose = connection.relay != nil || allowed
     }
 
     /// "Claude Code (claude-opus-5-5)", as the assistant presents itself.

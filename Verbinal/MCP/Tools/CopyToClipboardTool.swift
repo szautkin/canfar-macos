@@ -9,9 +9,8 @@ import VerbinalKit
 
 /// Put text — or an observation's details, exactly as Copy Details writes
 /// them — on the user's clipboard.
-struct CopyToClipboardTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct CopyToClipboardTool: JSONReadTool {
+    static var verbClass: VerbClass { .viewState }
 
     struct Args: Decodable, Sendable {
         var text: String?
@@ -44,24 +43,15 @@ struct CopyToClipboardTool: AITool {
     /// returns the text and whether the clipboard took it.
     let copy: @Sendable (Args) async throws -> (text: String, copied: Bool)
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments.isEmpty ? Data("{}".utf8) : arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        var args = args
+        args.publisherId = args.publisherId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        args.downloadedObservationId = args.downloadedObservationId?.trimmingCharacters(in: .whitespacesAndNewlines)
         let given = [args.text, args.publisherId, args.downloadedObservationId].compactMap { $0 }
-        guard given.count == 1 else {
-            return .failed(.invalidArgument("pass exactly one of text, publisherId, downloadedObservationId"))
+        guard given.count == 1, args.publisherId != "", args.downloadedObservationId != "" else {
+            throw ToolFailureReason.invalidArgument("pass exactly one of text, publisherId, downloadedObservationId")
         }
-        do {
-            let result = try await copy(args)
-            return .data(try JSONEncoder().encode(Output(copied: result.copied, text: result.text)))
-        } catch let failure as ToolFailureReason {
-            return .failed(failure)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        let result = try await copy(args)
+        return Output(copied: result.copied, text: result.text)
     }
 }

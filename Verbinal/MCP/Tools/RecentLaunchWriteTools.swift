@@ -88,8 +88,9 @@ struct RemoveRecentLaunchApplier: ProposalApplier {
 
     func apply(_ proposal: PendingProposal) async throws {
         let payload = try JSONDecoder().decode(RemoveRecentLaunchTool.Payload.self, from: proposal.payload)
+        let id = UUID(uuidString: payload.id)
         try await MainActor.run {
-            guard let launch = store.launches.first(where: { $0.id == UUID(uuidString: payload.id) }) else {
+            guard let launch = store.launches.first(where: { $0.id == id }) else {
                 throw ProposalApplyError.backendError("That launch is no longer in Recent Launches")
             }
             store.remove(launch)

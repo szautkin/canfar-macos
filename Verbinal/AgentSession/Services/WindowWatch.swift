@@ -32,6 +32,8 @@ final class WindowWatch {
     /// Where the windows were at the last look.
     private(set) var told: State?
     private var observers: [Observation] = []
+    /// The look coming, one for a burst of notifications.
+    private var pendingLook: Task<Void, Never>?
 
     /// One notification heard, until it is let go of — with its watch, at the latest.
     private final class Observation {
@@ -69,11 +71,18 @@ final class WindowWatch {
 
     func stop() {
         observers = []
+        pendingLook?.cancel()
+        pendingLook = nil
     }
 
     /// A window about to close still shows: look once AppKit is done with it.
     private func lookSoon() {
-        Task { @MainActor [weak self] in self?.look() }
+        guard pendingLook == nil else { return }
+        pendingLook = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            self?.pendingLook = nil
+            self?.look()
+        }
     }
 
     /// Tells where the windows are, when they moved since the last look.

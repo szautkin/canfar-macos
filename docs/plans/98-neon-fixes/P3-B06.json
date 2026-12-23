@@ -1,0 +1,305 @@
+{
+ "batch": "P3-B06",
+ "findings": [
+  {
+   "id": "NR-P3-001",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/SessionsWriteTools.swift",
+   "title": "DeleteSessionsBulkApplier discards failure results and never reports succeeded/failed",
+   "status": "fixed",
+   "note": "The bulk delete answers succeeded/failed and fails when nothing was deleted.",
+   "tests": [
+    "ToolBoundaryTests.testABulkDeleteSaysWhatWentAndWhatDidNot"
+   ]
+  },
+  {
+   "id": "NR-P3-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/GetServiceHealthTool.swift",
+   "title": "GetServiceHealthTool pollutes RequestLedger before reading seenByApp",
+   "status": "partial",
+   "note": "seen() is read before the probe. The probe's /availability answers still enter RequestLedger and can clear a failing streak: excluding them is a ledger change (kit) and a product call."
+  },
+  {
+   "id": "NR-P3-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/GetServiceHealthTool.swift",
+   "title": "GetServiceHealthTool reports fallback hostname instead of registry-resolved probe host",
+   "status": "fixed",
+   "note": "host comes from the probed URL; trailing slashes are trimmed.",
+   "tests": [
+    "ToolBoundaryTests.testEachProbesHostIsItsURLs"
+   ]
+  },
+  {
+   "id": "NR-P3-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ListEventsTool.swift",
+   "title": "ListEventsTool and RequestFolderAccessTool fail on empty or null arguments",
+   "status": "fixed",
+   "note": "Both decode with decodedArguments (now public in the kit).",
+   "tests": [
+    "ToolBoundaryTests.testNoArgumentsAreAnEmptyObject"
+   ]
+  },
+  {
+   "id": "NR-P3-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/SessionsWriteTools.swift",
+   "title": "LaunchSessionTool contradicts itself on cores=0 and omits input validation in plan",
+   "status": "fixed",
+   "note": "The cores=0 sentence is gone from launch_session; type and blank image are refused. Blank names and negative numbers were already refused (SessionNameRule, schema minimum); cores is always >0, so 'fixed' is right."
+  },
+  {
+   "id": "NR-P3-091",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/MCP/Tools/ProposalLifecycleTools.swift",
+   "title": "WithdrawProposalTool allows cross-origin withdrawal and corrupts applying/budget state",
+   "status": "fixed",
+   "note": "A proposal of another client or session is refused. The applying and budget parts were already safe: InMemoryProposalStore.take keeps an applying one (ProposalStore.swift:261-265), so no slot is released.",
+   "tests": [
+    "ToolBoundaryTests.testAnotherSessionsProposalIsNotWithdrawn"
+   ]
+  },
+  {
+   "id": "NR-P3-092",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/MCP/Tools/RenewSessionTool.swift",
+   "title": "Unsanitized session id allows URL path/query injection on authenticated Skaha calls",
+   "status": "fixed",
+   "note": "Injection part was already-ok: APIEndpoints.segment encodes the id as one path segment. Ids are now trimmed and empty ones refused.",
+   "tests": [
+    "ToolBoundaryTests.testASessionIDIsTrimmedAndNotEmpty"
+   ]
+  },
+  {
+   "id": "NR-P3-132",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/GetServiceHealthTool.swift",
+   "title": "GetServiceHealthTool.classify treats unexpected status codes as ok via default case",
+   "status": "fixed",
+   "note": "Only 200…399 is ok.",
+   "tests": [
+    "ToolBoundaryTests.testAnUnexpectedStatusIsNotHealthy"
+   ]
+  },
+  {
+   "id": "NR-P3-133",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/LaunchFormTools.swift",
+   "title": "ShowLaunchFormTool omits enum validation for resources argument",
+   "status": "fixed",
+   "note": "resources must be flexible or fixed.",
+   "tests": [
+    "ToolBoundaryTests.testAnUnknownLaunchResourceAndAnUnknownImageTypeAreRefused"
+   ]
+  },
+  {
+   "id": "NR-P3-134",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ListSessionImagesTool.swift",
+   "title": "ListSessionImagesTool skips type validation and swallows typed ToolFailureReason errors",
+   "status": "fixed",
+   "note": "type is trimmed, lowercased and checked; a typed failure passes through.",
+   "tests": [
+    "ToolBoundaryTests.testAnUnknownLaunchResourceAndAnUnknownImageTypeAreRefused"
+   ]
+  },
+  {
+   "id": "NR-P3-135",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ResultApplier.swift",
+   "title": "ResultApplier flattens ToolFailureReason refusals into ProposalApplyError.backendError",
+   "status": "fixed",
+   "note": "invalidArgument becomes .refused; other failures keep their words without a second tag.",
+   "tests": [
+    "ToolBoundaryTests.testAnApplierPassesOnARefusalAsOne"
+   ]
+  },
+  {
+   "id": "NR-P3-136",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/SessionParityTools.swift",
+   "title": "GetSessionLogsTool truncates UTF-8 mid-codepoint and copies up to 1 MiB into Array",
+   "status": "fixed",
+   "note": "The tail starts at a whole scalar, without the byte-array copy.",
+   "tests": [
+    "ToolBoundaryTests.testALogsTailStartsAtAWholeCharacter"
+   ]
+  },
+  {
+   "id": "NR-P3-137",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/SessionParityTools.swift",
+   "title": "OpenSessionTool misclassifies backend/auth/not-found errors as invalidArgument",
+   "status": "fixed",
+   "note": "open_session answers backendError/authRequired/unknownTarget where it said invalidArgument (new Result_.failed)."
+  },
+  {
+   "id": "NR-P3-138",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/SessionsReadTools.swift",
+   "title": "ListSessionsTool uses fragile string matching for auth errors and GetSessionTool omits it",
+   "status": "fixed",
+   "note": "SessionFailure maps by status for list_sessions and get_session.",
+   "tests": [
+    "ToolBoundaryTests.testARefusedSignInIsToldByItsStatus"
+   ]
+  },
+  {
+   "id": "NR-P3-139",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/SessionsWriteTools.swift",
+   "title": "DeleteSessionTool skips validation/lookup for desktop apps and DeleteSessionApplier misses NoSuchDesktopApp on retry",
+   "status": "fixed",
+   "note": "ids are trimmed, an unlisted id is refused with app too, a retried app stop is idempotent, ProposalApplyError passes through."
+  },
+  {
+   "id": "NR-P3-140",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ShellParityTools.swift",
+   "title": "OpenLocalFileTool omits non-empty path check and RequestFolderAccessTool duplicates encode path",
+   "status": "fixed",
+   "note": "Blank path refused; one encode path."
+  },
+  {
+   "id": "NR-P3-141",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ToolMapTools.swift",
+   "title": "ManTool omits empty-input guard and performs case-sensitive fuzzy matching against tool names",
+   "status": "fixed",
+   "note": "Blank tool refused; suggestions compare lowercased.",
+   "tests": [
+    "ToolBoundaryTests.testAnEmptyToolNameIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P3-142",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/Tools/ToolMapTools.swift",
+   "title": "ToolMap.summary truncates tool descriptions mid-sentence on abbreviations like \"e.g. \"",
+   "status": "fixed",
+   "note": "e.g./i.e./vs./etc. no longer end a summary.",
+   "tests": [
+    "ToolBoundaryTests.testAnAbbreviationDoesNotEndASummary"
+   ]
+  },
+  {
+   "id": "NR-P3-171",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/MCP/Tools/ProposalLifecycleTools.swift",
+   "title": "ProposalLifecycleTools performs non-atomic multi-hop reads against ProposalStore",
+   "status": "fixed",
+   "note": "ProposalStore.status reads state, reason and applyingSince in one hop; get_proposal_state accepts null. The list remains one hop per proposal."
+  },
+  {
+   "id": "NR-P3-181",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/MCP/Tools/LiveActionTool.swift",
+   "title": "Duplicated AITool.invoke decode/encode boilerplate causes inconsistent null and date handling",
+   "status": "fixed",
+   "note": "LiveActionTool delegates to LiveViewTool; the hand-rolled tools share decodedArguments; LiveViewTool writes dates ISO 8601."
+  },
+  {
+   "id": "NR-P3-182",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/MCP/Tools/SessionsReadTools.swift",
+   "title": "Session type and AppMode enum lists are hardcoded across multiple tool schemas",
+   "status": "fixed",
+   "note": "SessionTypeNames holds the lists used by the schemas and checks."
+  },
+  {
+   "id": "NR-P3-200",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/Tools/GetServiceHealthTool.swift",
+   "title": "Per-item and per-call ISO8601DateFormatter allocations across MCP tool outputs",
+   "status": "fixed",
+   "note": "Date.formatted(.iso8601) replaces the per-call formatters; same text."
+  },
+  {
+   "id": "NR-P3-201",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/Tools/SessionsReadTools.swift",
+   "title": "ListSessionsTool performs two sequential fetches of the same Skaha session listing",
+   "status": "fixed",
+   "note": "list_sessions reads sessions and desktop apps from one listing (SessionService.sessionsAndApps)."
+  },
+  {
+   "id": "NR-P3-202",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/Tools/ToolMapTools.swift",
+   "title": "ToolMap.search does description work before area filtering and linearly rescans categories",
+   "status": "fixed",
+   "note": "Area filtered first, category and separators cached, search_tools refuses an unknown area."
+  },
+  {
+   "id": "NR-P3-213",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/MCP/Tools/SessionsWriteTools.swift",
+   "title": "Non-deterministic Set deduplication in DeleteSessionsBulkTool and blank project in LaunchSessionApplier",
+   "status": "fixed",
+   "note": "Order-preserving dedup; Recent Launches gets the image's project."
+  },
+  {
+   "id": "NR-P3-231",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/MCP/Tools/RecentLaunchWriteTools.swift",
+   "title": "RemoveRecentLaunchApplier re-parses UUID on every iteration of first(where:)",
+   "status": "fixed",
+   "note": "The UUID is parsed once."
+  },
+  {
+   "id": "NR-P3-238",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/MCP/Tools/GetCurrentViewTool.swift",
+   "title": "Misplaced and outdated doc comments in GetCurrentViewTool.Output",
+   "status": "fixed",
+   "note": "Doc comments moved and corrected."
+  },
+  {
+   "id": "NR-P3-239",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/MCP/Tools/NavigateToTool.swift",
+   "title": "Redundant private wrappers and outdated mode list comment in NavigateToTool",
+   "status": "fixed",
+   "note": "Wrappers inlined; schema enum built from AppMode.allCases (order now the enum's)."
+  },
+  {
+   "id": "NR-P3-240",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/MCP/Tools/ShellParityTools.swift",
+   "title": "Contradictory default-path and stale file-header comments in ShellParityTools",
+   "status": "fixed",
+   "note": "Comments corrected."
+  }
+ ]
+}

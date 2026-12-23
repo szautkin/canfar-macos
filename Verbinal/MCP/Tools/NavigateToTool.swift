@@ -22,9 +22,7 @@ struct NavigateToTool: AITool {
     static let agentSafe: Bool = true
 
     struct Args: Decodable, Sendable {
-        /// One of: "landing", "search", "research", "portal",
-        /// "storage", "fitsViewer". Same set the rest of the surface
-        /// uses (matches `get_current_view.mode`).
+        /// An `AppMode` key, as `get_current_view.mode` says it.
         let mode: String
     }
 
@@ -48,7 +46,7 @@ struct NavigateToTool: AITool {
           "properties": {
             "mode": {
               "type": "string",
-              "enum": ["landing", "search", "research", "portal", "storage", "fitsViewer", "cubeViewer", "specViewer", "remoteAnalysis", "aiGuide", "workflows", "remoteCompute"]
+              "enum": [\#(AppMode.allCases.map { "\"\($0.key)\"" }.joined(separator: ", "))]
             }
           },
           "additionalProperties": false
@@ -62,18 +60,18 @@ struct NavigateToTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
-        guard let mode = Self.mode(from: args.mode) else {
+        guard let mode = AppMode(key: args.mode) else {
             return .failed(.invalidArgument("unknown mode '\(args.mode)'"))
         }
         let unseen = await navigate(mode)
         let body = Output(
             navigated: true,
             mode: args.mode,
-            modeTitle: Self.title(for: mode),
+            modeTitle: mode.title,
             showing: unseen == nil ? nil : false,
             note: unseen
         )
@@ -84,8 +82,4 @@ struct NavigateToTool: AITool {
             return .failed(.backendError(errorWords(error)))
         }
     }
-
-    private static func mode(from key: String) -> AppMode? { AppMode(key: key) }
-
-    private static func title(for mode: AppMode) -> String { mode.title }
 }

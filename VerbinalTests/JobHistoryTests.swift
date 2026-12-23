@@ -76,6 +76,34 @@ final class JobHistoryTests: XCTestCase {
         XCTAssertEqual(history.jobs.first?.origin, .agent)
     }
 
+    /// Synced from another device first, a job launched here by an assistant stays its.
+    func testASyncedRecordKeepsWhoLaunchedItHere() {
+        let history = JobHistoryStore(persistence: nil)
+        history.noteLaunch(ids: ["j9"], by: .agent)
+        history.keep(job("j9", .succeeded))
+        history.keep(job(""))
+        XCTAssertEqual(history.jobs.map(\.origin), [.agent])
+    }
+
+    /// The second of three failing leaves the first under the name it was launched with.
+    func testAPartialLaunchRemembersTheReplicaByItsName() async throws {
+        let recent = RecentLaunchStore(fileName: "test-launches-\(UUID().uuidString).json")
+        let applier = LaunchHeadlessJobApplier(
+            launch: { _, _ in
+                throw HeadlessLaunchError.partialReplicaFailure(launchedIDs: ["a1"], failedAtIndex: 1, underlyingMessage: "busy")
+            },
+            recentLaunchStore: recent,
+            activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"),
+            history: nil, vospace: nil, username: nil)
+        let payload = LaunchHeadlessJobTool.Payload(name: "fit", image: "images.canfar.net/p/x:1", cmd: "echo", args: nil,
+                                                    env: [], cores: 1, ram: 1, gpus: nil, replicas: 3,
+                                                    pendingScriptUpload: nil)
+        let proposal = PendingProposal(toolName: "launch_headless_job", kind: "launch_headless_job", summary: "Launch fit",
+                                       payload: try JSONEncoder().encode(payload), origin: .external(clientID: "t"))
+        _ = try? await applier.applyReturningResult(proposal)
+        XCTAssertEqual(recent.launches.map(\.name), ["fit-1"])
+    }
+
     func testTheNewestIsFirstAndEachJobIsThereOnce() {
         let history = JobHistoryStore(persistence: nil)
         history.record(job("a", .succeeded))

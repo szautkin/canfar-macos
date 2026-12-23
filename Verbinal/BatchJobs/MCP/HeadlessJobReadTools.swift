@@ -63,7 +63,7 @@ struct GetHeadlessJobTool: JSONReadTool {
             memoryAllocated: "", cpuAllocated: "", gpuAllocated: "",
             phase: record.outcome == .succeeded ? "completed" : "failed",
             source: "history",
-            finishedAt: ISO8601DateFormatter().string(from: record.finishedAt),
+            finishedAt: record.finishedAt.ISO8601Format(),
             failureReason: record.failureReason
         )
     }
@@ -140,12 +140,12 @@ struct GetHeadlessJobLogsTool: JSONReadTool {
         do {
             let logs = try await fetch(args.id)
             // No logs from a job CANFAR has dropped: gone, not "ready" and empty.
-            if logs.isEmpty, since == 0, await isListed(args.id) == false {
+            if logs.isEmpty, await isListed(args.id) == false {
                 return Output(id: args.id, logs: "", state: "gone", nextOffset: 0, returnedBytes: 0, upToDate: true,
                               note: HeadlessJobPresence.goneNote)
             }
             return Self.makeOutput(id: args.id, fullLogs: logs, since: since, state: "ready")
-        } catch let net as NetworkError where Self.isPendingPodSignal(net) {
+        } catch let net as NetworkError where HeadlessJobPresence.hasNoPod(net) {
             // Pending: no log content yet. nextOffset stays at
             // 0 so the caller's next poll starts from the
             // beginning when the pod materialises. Or gone.
@@ -176,11 +176,9 @@ struct GetHeadlessJobLogsTool: JSONReadTool {
     static func makeOutput(
         id: String, fullLogs: String, since: Int, state: String
     ) -> Output {
-        let bytes = Array(fullLogs.utf8)
-        let total = bytes.count
+        let total = fullLogs.utf8.count
         let clampedSince = min(max(since, 0), total)
-        let suffixBytes = bytes[clampedSince..<total]
-        let suffix = String(decoding: suffixBytes, as: UTF8.self)
+        let suffix = clampedSince == total ? "" : String(decoding: fullLogs.utf8.dropFirst(clampedSince), as: UTF8.self)
         return Output(
             id: id,
             logs: suffix,
@@ -189,11 +187,6 @@ struct GetHeadlessJobLogsTool: JSONReadTool {
             returnedBytes: total - clampedSince,
             upToDate: since >= total
         )
-    }
-
-    private static func isPendingPodSignal(_ error: NetworkError) -> Bool {
-        guard case .httpError(let code, _) = error, code == 404 else { return false }
-        return true
     }
 }
 
@@ -205,6 +198,12 @@ struct GetHeadlessJobLogsTool: JSONReadTool {
 /// never ends.
 enum HeadlessJobPresence {
     static let goneNote = "CANFAR no longer lists this job: stop polling — list_job_history keeps what is known of it"
+
+    /// Skaha answers 404 for a job with no pod, whatever its words.
+    static func hasNoPod(_ error: NetworkError) -> Bool {
+        if case .httpError(404, _) = error { return true }
+        return false
+    }
 
     /// "gone" when the platform does not list it; else "pending" — listed,
     /// or it cannot say.
@@ -262,8 +261,13 @@ struct GetHeadlessJobEventsTool: JSONReadTool {
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         do {
             let events = KubernetesEvents.text(try await fetch(args.id))
+            // No events from a job CANFAR has dropped: gone, as with its logs.
+            if events.isEmpty, await isListed(args.id) == false {
+                return Output(id: args.id, events: "", hasEvents: false, state: "gone",
+                              note: HeadlessJobPresence.goneNote)
+            }
             return Output(id: args.id, events: events, hasEvents: !events.isEmpty, state: "ready")
-        } catch let net as NetworkError where Self.isPendingPodSignal(net) {
+        } catch let net as NetworkError where HeadlessJobPresence.hasNoPod(net) {
             // Pod not yet created — job is still Pending at
             // Skaha. Surface a structured status instead of
             // bubbling the 404 up as a generic backend error. Or
@@ -274,13 +278,5 @@ struct GetHeadlessJobEventsTool: JSONReadTool {
         } catch {
             throw ToolFailureReason.backendError(error.localizedDescription)
         }
-    }
-
-    /// 404 + a body mentioning "not found" is Skaha's signal
-    /// that no K8s pod exists yet. Any other 404 (or status) is
-    /// a real error we should propagate.
-    private static func isPendingPodSignal(_ error: NetworkError) -> Bool {
-        guard case .httpError(let code, _) = error, code == 404 else { return false }
-        return true
     }
 }

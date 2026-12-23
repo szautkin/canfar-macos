@@ -66,7 +66,10 @@ extension AppState {
                                  activity: activity),
             DeleteSessionsBulkApplier(deleteAll: { [sessionActions] ids in await sessionActions.delete(ids: ids) },
                                       activity: activity),
-            ClearResearchArchiveApplier(store: observationStore, activity: activity),
+            ClearResearchArchiveApplier(store: observationStore, activity: activity, cleared: { [weak self] in
+                self?.researchModel.selectedObservation = nil
+                self?.researchModel.moveTo = nil
+            }),
             // Recent Launches' Remove and Clear, and the image list's Clear Cache (QA 80).
             RemoveRecentLaunchApplier(store: recentLaunchStore, activity: activity),
             ClearRecentLaunchesApplier(store: recentLaunchStore, activity: activity),

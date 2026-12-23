@@ -74,8 +74,13 @@ actor SessionJournal {
         nextToken += 1
         entries.append(entry)
         if let url {
-            bytes = (try? store.append(entry, to: url)) ?? bytes
-            if bytes > maxBytes { trim() }
+            do {
+                bytes = try store.append(entry, to: url)
+            } catch {
+                Self.logger.error("session log entry not written: \(error.localizedDescription, privacy: .public)")
+            }
+            // Not at the close: the closing entry stays the last, which says how it ended.
+            if bytes > maxBytes, entry.kind != .closed { trim() }
         }
         return entry
     }
@@ -97,31 +102,39 @@ actor SessionJournal {
     private func trim() {
         guard let url else { return }
         let target = maxBytes * 3 / 4
-        var sizes = entries.map { SessionLogStore.line(SessionLogRecord(entry: $0)).count }
-        var total = sizes.reduce(0, +)
-        var dropped = 0
+        let sizes = entries.map { SessionLogStore.line(SessionLogRecord(entry: $0)).count }
+        var total = SessionLogStore.line(SessionLogRecord(header: header)).count + sizes.reduce(0, +)
+        var gone = [Bool](repeating: false, count: entries.count)
         for keepChanges in [true, false] {
-            var index = 0
-            while total > target, index < entries.count {
+            for index in entries.indices where total > target && !gone[index] {
                 let kind = entries[index].kind
                 // The session's opening, and its terms (plan 25), always stay.
                 let lesser = kind != .opened && kind != .started
                     && (!keepChanges || (kind != .action && kind != .decision))
                 if lesser {
-                    total -= sizes.remove(at: index)
-                    entries.remove(at: index)
-                    dropped += 1
-                } else {
-                    index += 1
+                    gone[index] = true
+                    total -= sizes[index]
                 }
             }
         }
+        var kept = zip(entries, gone).filter { !$0.1 }.map(\.0)
+        let dropped = entries.count - kept.count
         guard dropped > 0 else { return }
         var note = SessionLogLine.trimmed(dropped)
         note.token = nextToken
+        kept.append(note)
+        do {
+            // The file first: what it still holds is not forgotten here.
+            bytes = try store.rewrite(url, header: header, entries: kept)
+        } catch {
+            Self.logger.error("session log not trimmed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        entries = kept
         nextToken += 1
-        entries.append(note)
-        bytes = (try? store.rewrite(url, header: header, entries: entries)) ?? bytes
+        // Rewritten is another file: the lock moves to it.
+        try? held?.close()
+        held = SessionLogStore.hold(url)
     }
 
     // MARK: - Reading

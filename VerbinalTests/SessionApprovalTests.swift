@@ -295,6 +295,50 @@ final class SessionApprovalTests: XCTestCase {
         XCTAssertTrue(approvals.endingSoon().isEmpty, "no time left: it has ended")
     }
 
+    /// The look for an idle end coming also ends the ones already past it: they are not left "Allowed".
+    func testTheLookEndsASessionPastItsIdleTime() async {
+        let clock = Clock()
+        let approvals = SessionApprovals(defaults: defaults, now: { clock.now })
+        var endings: [SessionApprovals.Ending] = []
+        approvals.onEnded = { _, why, _ in endings.append(why) }
+        let session = await allow(approvals, relay: "relay-p")
+        clock.pass(minutes: 61)
+        XCTAssertTrue(approvals.endingSoon().isEmpty)
+        XCTAssertEqual(endings, [.idle])
+        XCTAssertEqual(approvals.keptState(of: session), .ended(.idle))
+        XCTAssertTrue(approvals.allowedSessions.isEmpty)
+    }
+
+    /// Given up and asked again at once: the first ask's withdrawal does not take the second.
+    func testAGivenUpAskDoesNotWithdrawTheNextOne() async throws {
+        let approvals = SessionApprovals(defaults: defaults)
+        let asked = request()
+        let first = Task { await approvals.ask(asked) }
+        for _ in 0..<200 where approvals.pending.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        first.cancel()
+        let second = Task { await approvals.ask(asked) }
+        _ = await first.value
+        for _ in 0..<200 where approvals.pending.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        approvals.allow(asked.id, instructions: "Go.")
+        guard case .allowed = await second.value else { return XCTFail("withdrawn by the first ask") }
+    }
+
+    /// Opening Settings writes the same words back: that is not a change of them.
+    func testTheSameInstructionsAreNotDatedAgain() {
+        let clock = Clock()
+        let approvals = SessionApprovals(defaults: defaults, now: { clock.now })
+        approvals.defaultInstructions = SessionApprovals.builtInInstructions
+        XCTAssertNil(approvals.instructionsChangedAt)
+        approvals.defaultInstructions = "Stay in Verbinal."
+        let dated = approvals.instructionsChangedAt
+        clock.pass(minutes: 5)
+        approvals.defaultInstructions = " Stay in Verbinal. "
+        XCTAssertEqual(approvals.instructionsChangedAt, dated)
+        let theirs = Date(timeIntervalSince1970: 1_000)
+        approvals.keepInstructions("Ask first.", changedAt: theirs)
+        XCTAssertEqual(approvals.instructionsChangedAt, theirs, "another device's keeps its date")
+    }
+
     func testThePersonSetsTheIdleTime() async {
         let clock = Clock()
         let approvals = SessionApprovals(defaults: defaults, now: { clock.now })

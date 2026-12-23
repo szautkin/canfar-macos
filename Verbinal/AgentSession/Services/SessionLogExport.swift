@@ -46,8 +46,7 @@ enum SessionLogExport {
             for entry in log.entries {
                 lines.append("[\(entry.token)] \(SessionLogLine.timed(entry))" + codes(entry))
                 for request in entry.requests ?? [] {
-                    let code = request.code.map { ", \($0)" } ?? ""
-                    lines.append("      · \(request.name): \(request.meaning), \(CallTiming.duration(request.seconds)) of \(Int(request.timeout)) s\(code)")
+                    lines.append("      \(SessionLogLine.requestSummary(request))")
                 }
             }
             return lines.joined(separator: "\n")
@@ -57,7 +56,7 @@ enum SessionLogExport {
 
     private static func codes(_ entry: SessionLogEntry) -> String {
         guard let codes = entry.codes, entry.isFailure || entry.kind == .request else { return "" }
-        let parts = [codes.status.map { "HTTP \($0)" }, codes.error.map { "URLError \($0)" }, codes.tag].compactMap { $0 }
+        let parts = SessionLogLine.codeParts(codes)
         return parts.isEmpty ? "" : " [\(parts.joined(separator: ", "))]"
     }
 

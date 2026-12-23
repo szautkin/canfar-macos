@@ -13,9 +13,10 @@ extension AXElementSource {
     /// An element by what it is and says — `AXGroup storage.list "Home"` —
     /// for the note on a slow read; or how it failed to answer.
     static func described(_ list: [AnyObject]?, _ answer: AXError) -> String {
-        guard let list, list.count == 13 else { return "an element that answered \(answer.rawValue)" }
-        let words = [list[2], list[3], list[4]].compactMap { $0 as? String }.filter { !$0.isEmpty }
-        return ([(list[0] as? String) ?? "AXUnknown"] + words.prefix(2).map { "\"\($0)\"" }).joined(separator: " ")
+        guard let list, list.count == Attribute.allCases.count else { return "an element that answered \(answer.rawValue)" }
+        func said(_ attribute: Attribute) -> String? { list[attribute.rawValue] as? String }
+        let words = [said(.identifier), said(.description), said(.title)].compactMap { $0 }.filter { !$0.isEmpty }
+        return ([said(.role) ?? "AXUnknown"] + words.prefix(2).map { "\"\($0)\"" }).joined(separator: " ")
     }
 
     /// A duration in seconds.

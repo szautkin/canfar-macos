@@ -60,22 +60,28 @@ struct ListSessionsTool: JSONReadTool {
         """#
     )
 
-    let fetchAll: @Sendable () async throws -> [SessionOut]
-    /// The desktops' apps.
-    var fetchApps: @Sendable () async throws -> [ListedSession] = { [] }
+    /// The sessions and the desktops' apps, as at one moment.
+    let fetch: @Sendable () async throws -> ([SessionOut], [ListedSession])
+
+    init(fetch: @escaping @Sendable () async throws -> ([SessionOut], [ListedSession])) {
+        self.fetch = fetch
+    }
+
+    init(fetchAll: @escaping @Sendable () async throws -> [SessionOut],
+         fetchApps: @escaping @Sendable () async throws -> [ListedSession] = { [] }) {
+        fetch = { (try await fetchAll(), try await fetchApps()) }
+    }
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
         do {
-            let raw = try await fetchAll()
-            let apps = try await fetchApps().compactMap { listed -> Output.App? in
+            let (raw, listed) = try await fetch()
+            let apps = listed.compactMap { listed -> Output.App? in
                 guard let app = listed.appid else { return nil }
                 return .init(session: listed.id, app: app, name: listed.name, image: listed.image, status: listed.status)
             }
             return Output(sessions: raw.map { Self.item($0) }, desktopApps: apps)
         } catch {
-            let msg = "\(error)"
-            if msg.lowercased().contains("auth") { throw ToolFailureReason.authRequired }
-            throw ToolFailureReason.backendError(errorWords(error))
+            throw SessionFailure.reason(error)
         }
     }
 
@@ -127,7 +133,12 @@ struct GetSessionTool: JSONReadTool {
     var events: (@Sendable (_ id: String) async throws -> String)?
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        let all = try await fetchAll()
+        let all: [SessionOut]
+        do {
+            all = try await fetchAll()
+        } catch {
+            throw SessionFailure.reason(error)
+        }
         guard let match = all.first(where: { $0.id == args.id }) else {
             throw ToolFailureReason.unknownTarget("session \(args.id)")
         }
@@ -162,7 +173,7 @@ struct ListSessionTypesTool: JSONReadTool {
     )
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
-        Output(types: ["notebook", "desktop", "firefly", "carta", "contributed"])
+        Output(types: SessionTypeNames.interactive)
     }
 }
 
@@ -206,8 +217,6 @@ struct ListRecentLaunchesTool: JSONReadTool {
     let snapshot: @Sendable () async -> [RecentLaunchOut]
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
         let entries = await snapshot().map { launch -> Output.Entry in
             let isFixed = launch.resourceType == "fixed"
             return Output.Entry(
@@ -217,7 +226,7 @@ struct ListRecentLaunchesTool: JSONReadTool {
                 cores: isFixed ? launch.cores : nil,
                 ram:   isFixed ? launch.ram   : nil,
                 gpus:  isFixed ? launch.gpus  : nil,
-                launchedAtISO: iso.string(from: launch.launchedAt)
+                launchedAtISO: launch.launchedAt.formatted(.iso8601)
             )
         }
         return Output(entries: entries)
@@ -253,4 +262,17 @@ struct RecentLaunchOut: Sendable {
     let ram: Int
     let gpus: Int
     let launchedAt: Date
+}
+
+/// Why a session listing failed, as a tool says it: a refused sign-in is
+/// told from any other failure by its status, not by its words.
+enum SessionFailure {
+    static func reason(_ error: any Error, doing what: String? = nil) -> ToolFailureReason {
+        switch error {
+        case let failure as ToolFailureReason: return failure
+        case NetworkError.unauthorized, NetworkError.httpError(401, _), NetworkError.httpError(403, _): return .authRequired
+        case NetworkError.httpError(let code, let body) where NetworkError.isAnonymousRefusal(code, body): return .authRequired
+        default: return .backendError([what, errorWords(error)].compactMap { $0 }.joined(separator: ": "))
+        }
+    }
 }

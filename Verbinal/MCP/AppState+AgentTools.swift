@@ -116,7 +116,8 @@ extension AppState {
         tools.append(makeListRecentLaunchesTool(store: recentLaunchStore))
         // Recent Launches' Remove and Clear; Settings ▸ Portal's Clear Cache (QA 80).
         tools.append(RemoveRecentLaunchTool(launch: { @MainActor [recentLaunchStore] id in
-            recentLaunchStore.launches.first { $0.id == UUID(uuidString: id) }?.name
+            guard let uuid = UUID(uuidString: id) else { return nil }
+            return recentLaunchStore.launches.first { $0.id == uuid }?.name
         }))
         tools.append(ClearRecentLaunchesTool())
         tools.append(ClearImageCacheTool())
@@ -363,7 +364,7 @@ extension AppState {
         tools.append(makeAnnotateCubeTool())
         tools.append(makeListCubeAnnotationsTool())
         tools.append(SaveObservationToResearchTool())
-        tools.append(RemoveDownloadedFileTool())
+        tools.append(RemoveDownloadedFileTool(check: removeDownloadedFileCheck()))
         let researchFileCheck = researchFileCheck()
         tools.append(SendResearchFileToStorageTool(check: researchFileCheck))
         tools.append(GetResearchFileFromStorageTool(check: researchFileCheck))
@@ -421,9 +422,13 @@ extension AppState {
         tools.append(ListPendingProposalsTool())
         tools.append(GetProposalStateTool())
         tools.append(WithdrawProposalTool())
-        let service = agentsService
-        tools.append(StartBackgroundApplyTool(start: { id in await service.startBackgroundApply(id) }))
-        tools.append(GetJobStatusTool(status: { id in await service.jobStatus(id) }))
+        // Weakly: the service keeps these tools.
+        tools.append(StartBackgroundApplyTool(start: { [weak service = agentsService] id in
+            await service?.startBackgroundApply(id)
+                ?? AgentsService.BackgroundStart(started: false, jobId: nil, kind: nil, summary: nil, status: "notStarted",
+                                   message: "Verbinal is closing.")
+        }))
+        tools.append(GetJobStatusTool(status: { [weak service = agentsService] id in await service?.jobStatus(id) }))
         tools.append(ListEventsTool())
         tools.append(contentsOf: makeSessionLogTools())
 
@@ -453,8 +458,8 @@ extension AppState {
     func snapshotCurrentView() -> GetCurrentViewTool.Output {
         let hasResults = !searchModel.resultsModel.results.isEmpty
         var view = GetCurrentViewTool.Output(
-            mode: Self.modeKey(currentMode),
-            modeTitle: Self.modeTitle(currentMode),
+            mode: currentMode.key,
+            modeTitle: currentMode.title,
             isAuthenticated: isAuthenticated,
             username: username,
             searchFocusRA: pendingSearchCoordinate?.ra,
@@ -515,9 +520,6 @@ extension AppState {
         followAgentActivityEnabled: false
     )
 
-    private static func modeKey(_ mode: AppMode) -> String { mode.key }
-
-    static func modeTitle(_ mode: AppMode) -> String { mode.title }
 
     private func makeGetAuthStateTool() -> GetAuthStateTool {
         // Same extract-to-method pattern as `makeGetCurrentViewTool`.
@@ -557,7 +559,7 @@ extension AppState {
                 self.navigateTo(mode)
                 activity.append(.live(
                     kind: "navigate_to",
-                    summary: "Navigated to \(AppState.modeTitle(mode))",
+                    summary: "Navigated to \(mode.title)",
                     origin: .external(clientID: "navigate_to")
                 ))
                 return AXElementSource.anyShowing ? nil : UISnapshot.notShowing

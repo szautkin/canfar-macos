@@ -25,7 +25,9 @@ struct WorkflowDocument: Codable, Sendable, Equatable {
     let metadata: [String: String]
     let steps: [WorkflowStep]
     let warnings: [String]
-    var tags: [String] { metadata.first { $0.key.caseInsensitiveCompare("Tags") == .orderedSame }?.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } ?? [] }
+    /// False when `title` stands in for a `# Title` line it does not have.
+    var hasTitle = true
+    var tags: [String] { metadata.sorted { $0.key < $1.key }.first { $0.key.caseInsensitiveCompare("Tags") == .orderedSame }?.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } ?? [] }
     var doneCount: Int { steps.filter(\.done).count }
 }
 
@@ -56,13 +58,13 @@ enum WorkflowFormat {
         }
         for raw in lines {
             let line = raw.trimmingCharacters(in: .newlines)
-            if let marker = checkbox(in: line) {
+            if let marker = checkbox(in: line[...]) {
                 flush(); inStep = true; done = marker.done
                 let content = marker.content.trimmingCharacters(in: .whitespaces)
                 if content.hasPrefix("**"), let close = content.dropFirst(2).range(of: "**") {
                     stepTitle = String(content[content.index(content.startIndex, offsetBy: 2)..<close.lowerBound])
-                    let rest = content[close.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "—–- "))
-                    if !rest.isEmpty { body.append(rest) }
+                    let rest = content[close.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines).drop { "—–- ".contains($0) }
+                    if !rest.isEmpty { body.append(String(rest)) }
                 } else { stepTitle = content }
             } else if inStep {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -74,7 +76,7 @@ enum WorkflowFormat {
                 else if let value = attachment(trimmed, keys: ["Note"]) { note = value.trimmingCharacters(in: .whitespaces) }
                 else { body.append(trimmed) }
             } else if line.hasPrefix("# "), !line.hasPrefix("##"), title == nil {
-                title = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+                title = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces).nilIfEmpty
             } else if line.hasPrefix("> "), description.isEmpty {
                 description = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
             } else if !line.hasPrefix("#"), let colon = line.firstIndex(of: ":"), line[..<colon].range(of: #"^[A-Za-z][A-Za-z ]{0,30}$"#, options: .regularExpression) != nil {
@@ -82,51 +84,58 @@ enum WorkflowFormat {
             }
         }
         flush()
-        if title == nil { title = "Untitled workflow"; warnings.append("No `# Title` line found — using \"Untitled workflow\".") }
+        let hasTitle = title != nil
+        if !hasTitle { warnings.append("No `# Title` line found — using \"Untitled workflow\".") }
         if steps.isEmpty { warnings.append("No steps found — add lines like `- [ ] **Step title** — description`.") }
-        return WorkflowDocument(title: title!, description: description, metadata: metadata, steps: steps, warnings: warnings)
+        return WorkflowDocument(title: title ?? "Untitled workflow", description: description, metadata: metadata, steps: steps, warnings: warnings, hasTitle: hasTitle)
     }
 
     static func withStepDone(_ text: String, stepIndex: Int, done: Bool) throws -> String {
         var occurrence = 0, index = text.startIndex
         while index < text.endIndex {
-            let end = text[index...].firstIndex(where: { $0 == "\r" || $0 == "\n" }) ?? text.endIndex
-            let line = String(text[index..<end])
-            if line.trimmingCharacters(in: .whitespaces).range(of: #"-\s*\[[ xX]\]"#, options: .regularExpression) != nil {
+            // A CRLF is one character, and a newline.
+            let end = text[index...].firstIndex(where: \.isNewline) ?? text.endIndex
+            if let box = checkbox(in: text[index..<end]) {
                 if occurrence == stepIndex {
-                    guard let open = text[index..<end].firstIndex(of: "[") else { break }
-                    let box = text.index(after: open)
-                    return String(text[..<box]) + (done ? "x" : " ") + String(text[text.index(after: box)...])
+                    return String(text[..<box.mark]) + (done ? "x" : " ") + String(text[text.index(after: box.mark)...])
                 }
                 occurrence += 1
             }
-            index = end
-            if index < text.endIndex, text[index] == "\r" { index = text.index(after: index) }
-            if index < text.endIndex, text[index] == "\n" { index = text.index(after: index) }
+            index = end < text.endIndex ? text.index(after: end) : end
         }
         throw WorkflowError.invalidStep(stepIndex, count: occurrence)
     }
 
-    /// `text` with its `# Title` line saying `title` (one added when it has none).
+    /// `text` with its `# Title` line saying `title` (one added when it has
+    /// none), its line endings as they were.
     static func withTitle(_ text: String, _ title: String) -> String {
+        let heading = "# \(oneLine(title))"
         var lines = text.components(separatedBy: "\n")
         if let index = lines.firstIndex(where: { $0.hasPrefix("# ") && !$0.hasPrefix("##") }) {
-            lines[index] = "# \(title)"
+            lines[index] = lines[index].hasSuffix("\r") ? heading + "\r" : heading
             return lines.joined(separator: "\n")
         }
-        return "# \(title)\n" + text
+        return heading + (text.contains("\r\n") ? "\r\n" : "\n") + text
+    }
+
+    /// A title is one line: a break in it would write lines of their own.
+    static func oneLine(_ title: String) -> String {
+        title.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 
     static func skeleton(_ title: String) -> String { "# \(title)\n> One-line description of what this protocol achieves.\nTags: \nTime: ~1 h\n\n## Steps\n\n- [ ] **First step** — What to do and why.\n      Tool: search_observations\n      View: search\n- [ ] **Second step** — ...\n" }
 
-    private static func checkbox(in line: String) -> (done: Bool, content: String)? {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasPrefix("-"), let open = trimmed.firstIndex(of: "[") else { return nil }
-        let marker = trimmed.index(after: open)
-        guard marker < trimmed.endIndex, trimmed[marker] == " " || trimmed[marker] == "x" || trimmed[marker] == "X" else { return nil }
-        let close = trimmed.index(after: marker)
-        guard close < trimmed.endIndex, trimmed[close] == "]" else { return nil }
-        return (trimmed[marker].lowercased() == "x", String(trimmed[trimmed.index(after: close)...]).trimmingCharacters(in: .whitespaces))
+    /// A step's line: `-`, only spaces, then `[ ]` or `[x]`. `mark` is the
+    /// character inside the brackets.
+    private static func checkbox(in line: Substring) -> (done: Bool, mark: String.Index, content: String)? {
+        var rest = line.drop(while: \.isWhitespace)
+        guard rest.popFirst() == "-" else { return nil }
+        rest = rest.drop(while: \.isWhitespace)
+        guard rest.popFirst() == "[" else { return nil }
+        let mark = rest.startIndex
+        guard let inside = rest.popFirst(), inside == " " || inside == "x" || inside == "X",
+              rest.popFirst() == "]" else { return nil }
+        return (inside != " ", mark, String(rest).trimmingCharacters(in: .whitespaces))
     }
     private static func attachment(_ line: String, keys: [String]) -> String? {
         keys.first(where: { line.lowercased().hasPrefix($0.lowercased() + ":") }).map { String(line.dropFirst($0.count + 1)) }

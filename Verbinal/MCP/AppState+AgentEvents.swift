@@ -26,7 +26,7 @@ extension AppState {
         surfaceWatch.ending?.cancel()
         surfaceWatch.ending = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.endingLook)
+                do { try await Task.sleep(for: Self.endingLook) } catch { return }
                 guard let self else { return }
                 for (session, left) in self.sessionApprovals.endingSoon() {
                     AppHappenings.shared.notify(.sessionEnding(session: session, secondsLeft: left))
@@ -41,7 +41,8 @@ extension AppState {
                    tabs: [.fits: fitsTabHost.tabs.map(\.id), .cube: cubeTabHost.tabs.map(\.id)],
                    online: networkPath.connectivity == .unknown ? nil : networkPath.connectivity == .satisfied,
                    interface: "\(networkPath.interface)",
-                   settings: [.aiAgent: "\(agentsService.permissions) \(sessionApprovals.idleMinutes)",
+                   // Kind by kind, in one order: a dictionary's own words differ between equal ones.
+                   settings: [.aiAgent: "\(ChangeKind.allCases.map(agentsService.permissions.allows)) \(sessionApprovals.idleMinutes)",
                               .aiCompute: "\(remoteCompute.current)"])
     }
 

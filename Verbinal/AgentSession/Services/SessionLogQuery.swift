@@ -174,12 +174,19 @@ struct SessionLogQuery: Sendable {
         let calls = entries.filter { $0.kind == .call }
         var seconds: [String: Double] = [:]
         var slowest: Summary.Slowest?
+        func waited(_ id: String, _ name: String, _ time: Double, _ outcome: String, _ token: Int) {
+            seconds[id, default: 0] += time
+            if time > (slowest?.seconds ?? -1) {
+                slowest = .init(service: name, seconds: time, outcome: outcome, token: token)
+            }
+        }
         for entry in entries {
             for request in entry.requests ?? [] {
-                seconds[request.service, default: 0] += request.seconds
-                if request.seconds > (slowest?.seconds ?? -1) {
-                    slowest = .init(service: request.name, seconds: request.seconds, outcome: request.outcome, token: entry.token)
-                }
+                waited(request.service, request.name, request.seconds, request.outcome, entry.token)
+            }
+            // A request outside this session's calls is an entry of its own.
+            if entry.kind == .request, let service = entry.codes?.tag, let time = entry.seconds {
+                waited(service, entry.codes?.serviceName ?? service, time, entry.outcome ?? "failed", entry.token)
             }
         }
         return Summary(
@@ -211,6 +218,10 @@ struct SessionLogQuery: Sendable {
         // The call that started it; the call that proposed it; the decision
         // about its proposal; the task it ran in.
         let causes = others.filter { other in
+            // Of one task's own entries, the earlier led to the later.
+            if entry.kind == .task, other.kind == .task, let task = entry.ids.task, other.ids.task == task {
+                return other.token < entry.token
+            }
             if other.kind == .call, let call = entry.ids.call, other.ids.call == call, entry.kind != .call { return true }
             if other.kind == .call, let proposal = entry.ids.proposal, other.ids.proposal == proposal, entry.kind != .call { return true }
             if other.kind == .decision, let proposal = entry.ids.proposal, other.ids.proposal == proposal,
@@ -222,8 +233,9 @@ struct SessionLogQuery: Sendable {
         // What it set going: all that shares its call, its proposal, its task —
         // by link, not by place: a call's entry is written when it ends,
         // after the decisions it led to.
+        let causeTokens = Set(causes.map(\.token))
         let effects = others.filter { other in
-            guard !causes.contains(other), other.kind != .opened else { return false }
+            guard !causeTokens.contains(other.token), other.kind != .opened else { return false }
             if let call = entry.ids.call, entry.kind == .call, other.ids.call == call { return true }
             if let proposal = entry.ids.proposal, other.ids.proposal == proposal { return true }
             if let task = entry.ids.task, other.ids.task == task { return true }

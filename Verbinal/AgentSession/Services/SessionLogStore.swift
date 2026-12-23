@@ -68,9 +68,14 @@ final class SessionLogStore: @unchecked Sendable {
         return formatter
     }()
 
-    /// One line of JSON.
+    /// One line of JSON; nothing when it cannot be written as one.
     static func line(_ record: SessionLogRecord) -> Data {
-        ((try? encoder.encode(record)) ?? Data()) + Data("\n".utf8)
+        do {
+            return try encoder.encode(record) + Data("\n".utf8)
+        } catch {
+            logger.error("session log record not encoded: \(error.localizedDescription, privacy: .public)")
+            return Data()
+        }
     }
 
     // MARK: - Writing
@@ -156,7 +161,12 @@ final class SessionLogStore: @unchecked Sendable {
     /// ones deleted. Recorded as a change.
     @discardableResult
     func delete(_ sessions: Set<UUID>, open: Set<UUID> = []) -> [UUID] {
-        let doomed = list().filter { sessions.contains($0.header.session) && !open.contains($0.header.session) }
+        // Each held while it goes: one another Verbinal holds is open there.
+        let claimed = list()
+            .filter { sessions.contains($0.header.session) && !open.contains($0.header.session) }
+            .compactMap { log in Self.hold(log.url).map { (log: log, lock: $0) } }
+        defer { for claim in claimed { try? claim.lock.close() } }
+        let doomed = claimed.map(\.log)
         guard !doomed.isEmpty else { return [] }
         var failures: [String] = []
         let deleted = doomed.compactMap { log -> UUID? in
@@ -197,10 +207,15 @@ final class SessionLogStore: @unchecked Sendable {
         for log in list() where log.ending == nil && !open.contains(log.header.session) {
             guard let held = Self.hold(log.url) else { continue }
             defer { try? held.close() }
-            guard let (_, entries) = read(log.url) else { continue }
-            var closing = SessionLogLine.closed(.verbinalQuit, at: log.lastAt)
+            // Read again under the lock: it may have closed since it was listed.
+            guard let (header, entries) = read(log.url), entries.last?.kind != .closed else { continue }
+            var closing = SessionLogLine.closed(.verbinalQuit, at: entries.last?.at ?? header.opened)
             closing.token = (entries.last?.token ?? 0) + 1
-            _ = try? append(closing, to: log.url)
+            do {
+                try append(closing, to: log.url)
+            } catch {
+                Self.logger.error("\(log.url.lastPathComponent, privacy: .public) not closed: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 

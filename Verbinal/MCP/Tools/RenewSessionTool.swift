@@ -37,10 +37,7 @@ struct RenewSessionTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let id = args.id.trimmingCharacters(in: .whitespaces)
-        guard !id.isEmpty else {
-            throw ToolFailureReason.invalidArgument("id is empty")
-        }
+        let id = try sessionID(args.id)
         return try ProposalPlan.encoding(
             kind: "renew_session",
             summary: "Renew (extend) session \(id)",
@@ -67,4 +64,12 @@ struct RenewSessionApplier: ProposalApplier {
         }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
     }
+}
+
+/// A session id as a tool takes it: without the blanks around it, and not empty.
+/// What it holds cannot change the request: `APIEndpoints` encodes it as one segment.
+func sessionID(_ given: String) throws -> String {
+    let id = given.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !id.isEmpty else { throw ToolFailureReason.invalidArgument("id is empty") }
+    return id
 }

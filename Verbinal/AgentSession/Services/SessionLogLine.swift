@@ -122,30 +122,37 @@ enum SessionLogLine {
     /// "Began: Inspect x — by the assistant." / "Inspect x succeeded in 3 min."
     static func task(_ task: TrackedTask, seen: SessionViewpoint) -> SessionLogEntry {
         let (who, client) = seen.who(task.startedBy, task.cause)
+        // Who did what the line says: whoever paused or resumed it, then.
+        var actor = (who: who, client: client, why: task.cause.why)
         let line: String
         // A pause or a resume is told when it happened, not when the task began.
         var at = task.finished ?? task.started
         switch task.progress {
-        case .running where task.pause?.resumed == true:
-            let mark = task.pause!
-            let (resumer, resumerClient) = seen.who(mark.by, mark.cause)
-            line = "Resumed: \(task.label) — \(by(resumer, client: resumerClient))\(because(mark.cause.why))."
-            at = mark.at
-        case .running: line = "Began: \(task.label) — \(by(who, client: client))\(because(task.cause.why))."
+        case .running:
+            if let mark = task.pause, mark.resumed {
+                let resumer = seen.who(mark.by, mark.cause)
+                actor = (resumer.who, resumer.client, mark.cause.why)
+                line = "Resumed: \(task.label) — \(by(actor.who, client: actor.client))\(because(actor.why))."
+                at = mark.at
+            } else {
+                line = "Began: \(task.label) — \(by(who, client: client))\(because(task.cause.why))."
+            }
         case .paused:
-            let mark = task.pause
-            let (pauser, pauserClient) = mark.map { seen.who($0.by, $0.cause) } ?? (who, client)
-            line = "Paused: \(task.label)\(task.countText.map { " at \($0)" } ?? "") — \(by(pauser, client: pauserClient))\(because(mark?.cause.why))."
-            at = mark?.at ?? at
+            if let mark = task.pause {
+                let pauser = seen.who(mark.by, mark.cause)
+                actor = (pauser.who, pauser.client, mark.cause.why)
+                at = mark.at
+            }
+            line = "Paused: \(task.label)\(task.countText.map { " at \($0)" } ?? "") — \(by(actor.who, client: actor.client))\(because(task.pause?.cause.why))."
         case .succeeded: line = "\(task.label) succeeded in \(time(task.elapsed()))\(task.message.map { ": \($0)" } ?? "")."
         case .failed: line = "\(task.label) failed after \(time(task.elapsed())): \(task.message ?? "no reason given")."
         case .cancelled: line = "\(task.label) was abandoned after \(time(task.elapsed()))."
         case .refused: line = "\(task.label) was refused after \(time(task.elapsed())): \(task.message ?? "no reason given")."
         }
         var entry = Self.entry(.task, at: at, line)
-        entry.who = who
-        entry.client = client
-        entry.why = task.cause.why
+        entry.who = actor.who
+        entry.client = actor.client
+        entry.why = actor.why
         entry.outcome = task.progress.rawValue
         entry.seconds = task.isFinished ? task.elapsed() : nil
         entry.ids = .init(session: task.cause.session, call: task.cause.call, proposal: task.cause.proposal, task: task.id)
@@ -207,16 +214,18 @@ enum SessionLogLine {
         let (who, client) = seen.who(record.startedBy, record.cause)
         let outcome = record.outcome ?? .cancelled
         let code = record.code.map { " (\($0))" } ?? ""
+        let seconds = record.seconds()
         var entry = Self.entry(.request, at: record.finished ?? Date(),
-                               "\(capitalized(record.service.name)) \(outcome.meaning): a request \(by(who, client: client)), after \(time(record.seconds())) of its \(Int(record.timeout)) s\(code).")
+                               "\(capitalized(record.service.name)) \(outcome.meaning): a request \(by(who, client: client)), after \(time(seconds)) of its \(Int(record.timeout)) s\(code).")
         entry.who = who
         entry.client = client
         entry.outcome = outcome.rawValue
-        entry.seconds = record.seconds()
+        entry.seconds = seconds
         entry.retry = outcome.retry?.rawValue
         entry.ids = .init(session: record.cause.session, call: record.cause.call, proposal: record.cause.proposal,
                           task: record.cause.task, request: record.id)
-        entry.codes = .init(status: record.status, error: record.errorCode)
+        entry.codes = .init(status: record.status, error: record.errorCode, tag: record.service.id,
+                            serviceName: record.service.name)
         return entry
     }
 
@@ -293,13 +302,16 @@ enum SessionLogLine {
         entry.who = .person
         entry.client = request.client
         entry.outcome = "declined"
+        entry.ids.session = request.id
         return entry
     }
 
     static func abandoned(_ request: SessionApprovals.Request) -> SessionLogEntry {
         var entry = Self.entry(.app, "\(request.agent) stopped waiting before the person answered its session.")
         entry.who = .assistant
+        entry.client = request.client
         entry.outcome = "abandoned"
+        entry.ids.session = request.id
         return entry
     }
 
@@ -376,6 +388,8 @@ enum SessionLogLine {
 
     private static let clock: DateFormatter = {
         let formatter = DateFormatter()
+        // A fixed format: the person's 12-hour setting would rewrite it otherwise.
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "HH:mm:ss"
         return formatter
     }()
@@ -383,6 +397,17 @@ enum SessionLogLine {
     /// "14:02:07 Deleted session x — …": the view's and the text export's line.
     static func timed(_ entry: SessionLogEntry) -> String {
         "\(clock.string(from: entry.at)) \(entry.line)"
+    }
+
+    /// "· the CADC archive search: answered, 2 s of 120 s, HTTP 200" — a call's request.
+    static func requestSummary(_ request: CallTiming.Request) -> String {
+        let code = request.code.map { ", \($0)" } ?? ""
+        return "· \(request.name): \(request.meaning), \(CallTiming.duration(request.seconds)) of \(Int(request.timeout)) s\(code)"
+    }
+
+    /// An entry's codes, each in words: "HTTP 503", "URLError -1001", a tag.
+    static func codeParts(_ codes: SessionLogEntry.Codes) -> [String] {
+        [codes.status.map { "HTTP \($0)" }, codes.error.map { "URLError \($0)" }, codes.tag].compactMap { $0 }
     }
 
     static func capitalized(_ text: String) -> String {

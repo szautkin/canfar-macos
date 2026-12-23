@@ -193,17 +193,27 @@ enum UIElementRules {
                              drafts: inout [Draft], texts: inout [Text],
                              seen: inout Set<String>, duplicates: inout [String]) {
         if machineryRoles.contains(node.role) || node.subrole.map(machinerySubroles.contains) == true { return }
+        // A frame no screen could hold would break the reading order and the
+        // points an answer gives.
+        var node = node
+        if !isSane(node.frame) { node.frame = .zero }
 
+        // A popover or an open menu floats: what scrolls behind it does not clip it.
+        let clips = floatingRoles.contains(node.role) ? [] : clips
         let clip = Self.clip(inside: node.role, frame: node.frame, clip)
-        let clips = node.role == "AXScrollArea" ? clips + [node.handle] : clips
+        let inside = node.role == "AXScrollArea" ? clips + [node.handle] : clips
         // A text editor takes the name of what holds it: SwiftUI keeps a
         // `TextEditor`'s label off its text view.
         let holderName = (node.role == "AXGroup" || node.role == "AXScrollArea") ? clean(node.label) ?? holderName : holderName
         let visible = node.frame.intersection(clip)
         let shows = !visible.isNull && visible.width >= minimumSide && visible.height >= minimumSide
 
+        // Scrolled away inside a scroll area: kept apart, to bring into view.
+        let scrolledAway = !shows && !inside.isEmpty
+            && node.frame.width >= minimumSide && node.frame.height >= minimumSide
         var tagged = PointableID.decode(node.identifier)
-        if let id = tagged?.id {
+        // Only what is listed claims its hand tag.
+        if let id = tagged?.id, shows || scrolledAway {
             if seen.contains(id) {
                 duplicates.append(id)
                 tagged = nil
@@ -223,9 +233,9 @@ enum UIElementRules {
         let kind: UIElementKind? = tagged.map { $0.canvas ? .canvas : (roleKind ?? .area) }
             ?? (marked ? .item : popUp ? .popUp : tab ? .tab : roleKind ?? itemKind)
 
-        // Scrolled away inside a scroll area: kept apart, to bring into view.
-        let scrolledAway = !shows && !clips.isEmpty
-            && node.frame.width >= minimumSide && node.frame.height >= minimumSide
+
+        // A row's words, read once: its own name and the one it lends.
+        let held = kind?.holds == true ? rowWords(node) : nil
         if let kind, shows || scrolledAway {
             let name = ownName(node, kind: kind)
             if kind == .text, let words = name { texts.append(Text(frame: shows ? visible : node.frame, words: words, inSight: shows)) }
@@ -235,38 +245,47 @@ enum UIElementRules {
             let closed = kind == .disclosure ? node.expanded == false
                 : presents.map { !shown.contains($0.lowercased()) } ?? (kind.opens && !open)
             let lent = node.role == "AXTextArea" ? holderName : nil
-            drafts.append(Draft(kind: kind, stableID: tagged?.id, name: name ?? rowWords(node, kind: kind) ?? lent,
+            drafts.append(Draft(kind: kind, stableID: tagged?.id, name: name ?? (kind == .row ? held : nil) ?? lent,
                                 help: clean(node.help), enabled: node.enabled, closed: closed, checked: node.checked,
                                 presents: presents,
                                 area: area, item: item, frame: node.frame, visible: shows ? visible : .null, handle: node.handle,
-                                clips: clips, inSight: shows))
+                                clips: inside, inSight: shows))
         }
         guard walksInside(kind) else {
             // A popover hangs from the control that opened it — the activity
             // bar's list from the bar's button: read all the same (plan 44,
             // live: its tasks and their Retry were never listed).
             for child in node.children where child.role == "AXPopover" {
-                walk(child, clip: clip, clips: clips, area: area, item: item, holderName: holderName, window: window,
+                walk(child, clip: clip, clips: inside, area: area, item: item, holderName: holderName, window: window,
                      shown: shown, drafts: &drafts, texts: &texts, seen: &seen, duplicates: &duplicates)
             }
             return
         }
         let inner = kind == .area ? tagged?.id ?? area : area
         // An item or a row lends its name to the controls in it.
-        let innerItem = kind?.holds == true ? clean(node.label) ?? rowWords(node, kind: .row) ?? item : item
+        let innerItem = kind?.holds == true ? clean(node.label) ?? held ?? item : item
         for child in node.children where !ownWindowRoles.contains(child.role) {
-            walk(child, clip: clip, clips: clips, area: inner, item: innerItem, holderName: holderName, window: window,
+            walk(child, clip: clip, clips: inside, area: inner, item: innerItem, holderName: holderName, window: window,
                  shown: shown, drafts: &drafts, texts: &texts, seen: &seen, duplicates: &duplicates)
         }
     }
 
+    /// Shown over the window, wherever they hang.
+    static let floatingRoles: Set<String> = ["AXPopover", "AXMenu"]
+
+    /// Finite, and of a size a screen could hold.
+    static func isSane(_ frame: CGRect) -> Bool {
+        [frame.origin.x, frame.origin.y, frame.width, frame.height].allSatisfy { abs($0) < 1e7 }
+    }
+
     /// What an element's insides show within: a scroll area, only what is in
-    /// it; a popover, all of itself, wherever it hangs; anything else, what
-    /// shows of what holds it.
+    /// it; a popover or an open menu, all of itself, wherever it hangs;
+    /// anything else, what shows of what holds it.
     static func clip(inside role: String, frame: CGRect, _ clip: CGRect) -> CGRect {
         switch role {
         case "AXScrollArea": clip.intersection(frame)
         case "AXPopover": frame
+        case "AXMenu": frame.width > 0 && frame.height > 0 ? frame : clip
         default: clip
         }
     }
@@ -285,8 +304,7 @@ enum UIElementRules {
     /// A row with no words of its own reads as its first text — or, with
     /// none, as the first thing in it that says what it is: a filter's
     /// checkbox ("☐ centos"), or an entry read as one ("qa-run, Failed").
-    private static func rowWords(_ node: UIRawNode, kind: UIElementKind) -> String? {
-        guard kind == .row else { return nil }
+    private static func rowWords(_ node: UIRawNode) -> String? {
         func first(_ node: UIRawNode) -> String? {
             if node.role == "AXStaticText", let words = clean(node.text) ?? clean(node.label) { return words }
             return node.children.lazy.compactMap(first).first
@@ -308,20 +326,20 @@ enum UIElementRules {
     static func caption(for control: CGRect, among texts: [(frame: CGRect, words: String)],
                         after: Bool = false) -> String? {
         if after {
-            let following = texts.filter { text in
+            let following = texts.lazy.filter { text in
                 text.frame.minX >= control.maxX - 4 && text.frame.minX - control.maxX <= 40
                     && text.frame.midY >= control.minY && text.frame.midY <= control.maxY
             }
             if let nearest = following.min(by: { $0.frame.minX < $1.frame.minX }) { return nearest.words }
         }
-        let sameRow = texts.filter { text in
+        let sameRow = texts.lazy.filter { text in
             text.frame.maxX <= control.minX + 4 && control.minX - text.frame.maxX <= 200
                 && text.frame.midY >= control.minY && text.frame.midY <= control.maxY
         }
         if let nearest = sameRow.min(by: { control.minX - $0.frame.maxX < control.minX - $1.frame.maxX }) {
             return nearest.words
         }
-        let above = texts.filter { text in
+        let above = texts.lazy.filter { text in
             text.frame.maxY <= control.minY + 2 && control.minY - text.frame.maxY <= 32
                 && text.frame.minX < control.maxX && text.frame.maxX > control.minX
         }

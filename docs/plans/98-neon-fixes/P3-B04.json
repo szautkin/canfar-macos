@@ -1,0 +1,257 @@
+{
+ "batch": "P3-B04",
+ "findings": [
+  {
+   "id": "NR-P3-035",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AssistantConnections/Models/AssistantConnectionSummary.swift",
+   "title": "canClose is true for unclosable legacy bridges in .none or .asking session states",
+   "status": "fixed",
+   "note": "Close without a bridge is offered only for an allowed session. The test line asserting true for .none was wrong (no session to end, old bridge cannot be told): corrected, and the allowed case added.",
+   "tests": [
+    "AssistantConnectionsTests.testCloseIsOfferedWhileItStillDoesSomething"
+   ]
+  },
+  {
+   "id": "NR-P3-036",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessAgentTools.swift",
+   "title": "shortHash uses random-seeded Swift.Hasher and truncates UInt64 to 32 bits via %012x",
+   "status": "fixed",
+   "note": "The staged script name is now SHA-256 (CryptoKit), 12 hex chars, stable across launches.",
+   "tests": [
+    "LaunchHeadlessJobValidationTests.testAScriptsStagedNameComesFromItsWords"
+   ]
+  },
+  {
+   "id": "NR-P3-037",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessJobReadTools.swift",
+   "title": "GetHeadlessJobLogsTool skips 'gone' detection on empty 200 responses during incremental polling (since_bytes > 0)",
+   "status": "fixed",
+   "note": "An empty log of an unlisted job is gone whatever since_bytes.",
+   "tests": [
+    "DroppedJobsTests.testEmptyAnswersFromADroppedJobAreGoneWhenPolled"
+   ]
+  },
+  {
+   "id": "NR-P3-073",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/MCP/AppState+AgentEvents.swift",
+   "title": "watchSurface() observation loop cannot be cancelled and duplicates chains if watchForAgentEvents() is called again",
+   "status": "already-ok",
+   "note": "watchForAgentEvents has one caller, connectAgentSessions, run once at launch."
+  },
+  {
+   "id": "NR-P3-074",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/MCP/AppState+AgentEvents.swift",
+   "title": "surfaceWatch.ending swallows CancellationError on Task.sleep and runs an extra pass on cancel",
+   "status": "fixed",
+   "note": "A cancelled sleep returns."
+  },
+  {
+   "id": "NR-P3-075",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/MCP/AppState+AgentTools.swift",
+   "title": "Strong retain cycle between AgentsService and StartBackgroundApplyTool / GetJobStatusTool closures",
+   "status": "fixed",
+   "note": "Both closures hold the service weakly."
+  },
+  {
+   "id": "NR-P3-088",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/MCP/AppState+AssistantMade.swift",
+   "title": "node(at:) and subtree(of:) fail open on empty username or empty path in the VOSpace safety gate",
+   "status": "fixed",
+   "note": "node(at:) answers \"cannot say\" with no username or name, so subtree does too.",
+   "tests": [
+    "AssistantMadeTests.testNoNameToLookForIsCannotSay"
+   ]
+  },
+  {
+   "id": "NR-P3-096",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/MCP/AppState+AgentTools.swift",
+   "title": "405-line God factory makeAgentTools() has hidden registerWriteAppliers side effect and duplicate VOSpaceBrowserService creation",
+   "status": "needs-lead",
+   "note": "Split makeAgentTools into per-domain builders (new AppState+AgentTools+<Domain>.swift files), call registerWriteAppliers from AppState.initialize (tests that call makeAgentTools for appliers, e.g. ChangeRecordingTests, need it too), and keep one VOSpaceBrowserService on AppState."
+  },
+  {
+   "id": "NR-P3-117",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AssistantConnections/Views/ConnectedAssistantsButton.swift",
+   "title": "Stale popover binding re-opens Connected Assistants popover automatically on next connection",
+   "status": "fixed",
+   "note": "The list state is reset when the button goes away."
+  },
+  {
+   "id": "NR-P3-118",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessAgentTools.swift",
+   "title": "validateEnv and plan() omit key/CR/empty-string validation and VERBINAL_SCRIPT collision checks",
+   "status": "fixed",
+   "note": "Empty name/image, bad env keys, CR, and a caller VERBINAL_SCRIPT with script are refused.",
+   "tests": [
+    "LaunchHeadlessJobValidationTests.testABadNameOrACarriageReturnIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P3-119",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessJobReadTools.swift",
+   "title": "GetHeadlessJobEventsTool omits 'gone' check when Skaha returns an empty 200 response",
+   "status": "fixed",
+   "note": "Empty events check isListed as logs do.",
+   "tests": [
+    "DroppedJobsTests.testEmptyAnswersFromADroppedJobAreGoneWhenPolled"
+   ]
+  },
+  {
+   "id": "NR-P3-120",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/JobHistory/Services/JobHistoryStore.swift",
+   "title": "record(_:) breaks newest-first ordering invariant and keep(_:) omits empty-id validation and launch attribution",
+   "status": "partial",
+   "note": "keep() now drops empty ids and applies this Mac's attribution. record() order left: its documented contract is latest sighting on top, and live records are dated when seen.",
+   "tests": [
+    "JobHistoryTests.testASyncedRecordKeepsWhoLaunchedItHere"
+   ]
+  },
+  {
+   "id": "NR-P3-121",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/MCP/AppState+AgentEvents.swift",
+   "title": "AppSurface settings diffing relies on reflection-based Dictionary.description of ChangePermissions",
+   "status": "fixed",
+   "note": "Permissions are written kind by kind in ChangeKind order."
+  },
+  {
+   "id": "NR-P3-169",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/AssistantConnections/Services/AssistantConnections.swift",
+   "title": "closeAll() revokes and disconnects sessions sequentially, leaving later sessions active across awaits",
+   "status": "fixed",
+   "note": "Close All ends every session first, then closes connections concurrently.",
+   "tests": [
+    "AssistantConnectionsTests.testCloseAllEndsEverySessionFirst"
+   ]
+  },
+  {
+   "id": "NR-P3-170",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/MCP/AppState+AgentSessions.swift",
+   "title": "sessionApprovals.onEnded fires two unordered concurrent Tasks that race session logging against stream teardown",
+   "status": "fixed",
+   "note": "One task: the log note, then the streams end."
+  },
+  {
+   "id": "NR-P3-194",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessAgentTools.swift",
+   "title": "hexEncode eagerly encodes up to 1 MB scripts using per-byte String(format:) before checking the 1 KB cap",
+   "status": "fixed",
+   "note": "Only scripts of 1 KB or less are hex-encoded; hexEncode uses a table."
+  },
+  {
+   "id": "NR-P3-195",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessJobReadTools.swift",
+   "title": "GetHeadlessJobLogsTool.makeOutput copies entire log into [UInt8] on every poll even when upToDate",
+   "status": "fixed",
+   "note": "Slices the UTF-8 view without copying the log."
+  },
+  {
+   "id": "NR-P3-196",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/JobHistory/MCP/ListJobHistoryTool.swift",
+   "title": "Per-entry ISO8601DateFormatter() allocation inside map loop (and duplicated in GetHeadlessJobTool)",
+   "status": "fixed",
+   "note": "Date.ISO8601Format() in both."
+  },
+  {
+   "id": "NR-P3-197",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/MCP/AppState+AssistantMade.swift",
+   "title": "node(at:) downloads up to 500 parent siblings with detail=max instead of querying the target node directly",
+   "status": "needs-lead",
+   "note": "files.node() would be cheaper and decide folders of 500+, but oracle O2 holds the listing behaviour (GateOracleTests storage model answers listings only; plan 95 P12). Owner decides: teach the oracle world node queries, then use node(username:path:) in AppState.node."
+  },
+  {
+   "id": "NR-P3-212",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/JobHistory/Services/JobHistoryStore.swift",
+   "title": "Asymmetric default arguments in JobHistoryStore.init disable launchPersistence by default",
+   "status": "already-ok",
+   "note": "The only production caller passes launchPersistence (AppState.swift:527); every other caller is a test passing persistence nil, and a production default would have tests read and write that file."
+  },
+  {
+   "id": "NR-P3-216",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessAgentTools.swift",
+   "title": "persist() misnames replica 1 on partial failure and writes RecentLaunchStore N times in a loop",
+   "status": "fixed",
+   "note": "Recent Launches names each replica by HeadlessService.replicaName; a partial launch counts back from the failed replica (exact unless a middle job was removed between a failure and its retry). One write via save([...]).",
+   "tests": [
+    "JobHistoryTests.testAPartialLaunchRemembersTheReplicaByItsName"
+   ]
+  },
+  {
+   "id": "NR-P3-222",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/BatchJobs/MCP/HeadlessJobReadTools.swift",
+   "title": "Duplicated isPendingPodSignal helper whose doc comment contradicts its implementation",
+   "status": "fixed",
+   "note": "One HeadlessJobPresence.hasNoPod, its comment matching the behaviour (every 404)."
+  },
+  {
+   "id": "NR-P3-229",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/AssistantConnections/Models/AssistantConnectionSummary.swift",
+   "title": "Per-init RelativeDateTimeFormatter allocation inside AssistantConnectionSummary",
+   "status": "fixed",
+   "note": "One formatter, on the main actor."
+  },
+  {
+   "id": "NR-P3-230",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/MCP/AppState+AgentTools.swift",
+   "title": "UUID(uuidString:) parsed repeatedly inside .first predicate in RemoveRecentLaunchTool",
+   "status": "fixed",
+   "note": "The id is parsed once."
+  },
+  {
+   "id": "NR-P3-237",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/MCP/AppState+AgentTools.swift",
+   "title": "Redundant pass-through wrappers modeKey(_:) and modeTitle(_:)",
+   "status": "fixed",
+   "note": "Wrappers removed."
+  }
+ ]
+}

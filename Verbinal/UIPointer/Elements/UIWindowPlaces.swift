@@ -33,7 +33,9 @@ final class UIWindowPlaces {
     /// The window's place: as its root said, or as Verbinal named the
     /// windows it makes itself.
     func place(of window: NSWindow) -> PointableID.Window? {
-        places[ObjectIdentifier(window)]?.place ?? PointableID.Window(identifier: window.identifier?.rawValue)
+        // The key is an address: a window gone leaves it to the next one made there.
+        let said = places[ObjectIdentifier(window)].flatMap { $0.window.window === window ? $0.place : nil }
+        return said ?? PointableID.Window(identifier: window.identifier?.rawValue)
     }
 }
 
@@ -54,7 +56,11 @@ private struct WindowPlaceReader: NSViewRepresentable {
         return probe
     }
 
-    func updateNSView(_ probe: Probe, context: Context) { probe.place = place }
+    func updateNSView(_ probe: Probe, context: Context) {
+        guard probe.place != place else { return }
+        probe.place = place
+        if let window = probe.window { UIWindowPlaces.shared.set(place, for: window) }
+    }
 }
 #endif
 

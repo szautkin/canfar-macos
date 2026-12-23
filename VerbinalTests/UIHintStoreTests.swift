@@ -53,6 +53,54 @@ final class UIHintStoreTests: XCTestCase {
         XCTAssertTrue(store.isEmpty)
     }
 
+    func testAHintReplacedWhileReadStaysUpAndNumbersGoOn() {
+        let store = UIHintStore()
+        let t0 = Date()
+        _ = store.show([hint("a")], numbered: true, dim: false, seconds: 5, replace: false, now: t0)
+        store.pause("a", now: t0)
+        _ = store.show([hint("a"), hint("b")], numbered: true, dim: false, seconds: 5, replace: false, now: t0)
+        _ = store.show([hint("c")], numbered: true, dim: false, seconds: 5, replace: false, now: t0)
+        XCTAssertEqual(store.hints.map(\.number), [1, 2, 3])
+        store.expire(now: t0.addingTimeInterval(60))
+        XCTAssertEqual(store.hints.map(\.id), ["a"], "still being read")
+    }
+
+    func testOneHintPerElementAndNoEmptySetAndNoEndlessNaN() {
+        let store = UIHintStore()
+        let t0 = Date()
+        _ = store.show([], numbered: false, dim: false, seconds: 5, replace: false, now: t0)
+        XCTAssertTrue(store.sets.isEmpty)
+        let set = store.show([hint("a"), hint("a")], numbered: false, dim: false, seconds: .nan, replace: false, now: t0)
+        XCTAssertEqual(store.hints.map(\.id), ["a"])
+        XCTAssertEqual(store.sets[set]?.seconds, UIHintStore.defaultBubbleSeconds)
+        store.expire(now: t0.addingTimeInterval(60))
+        XCTAssertTrue(store.isEmpty)
+    }
+
+    func testTheOpenListStaysOpenAcrossTheGapFromItsPill() {
+        var scene = UIHintScene(size: CGSize(width: 800, height: 600))
+        scene.entries = [.init(id: "a", number: 1, title: nil, text: "Press a")]
+        scene.pillFrame = CGRect(origin: CGPoint(x: 600, y: 500), size: UIHintMeasure.pillSize)
+        let list = UIHintOverlay.openList(scene)!
+        XCTAssertTrue(UIHintOverlay.keepsListOpen(scene, at: CGPoint(x: list.maxX - 4, y: list.maxY + 3)))
+        XCTAssertFalse(UIHintOverlay.keepsListOpen(scene, at: CGPoint(x: 10, y: 10)))
+    }
+
+    /// A window in front of a hinted one takes the mouse, not the hint beneath.
+    func testAHintUnderAnotherWindowIsNotHovered() {
+        func window() -> NSWindow {
+            let made = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless],
+                                backing: .buffered, defer: true)
+            made.isReleasedWhenClosed = false
+            return made
+        }
+        let parent = window(), panel = window(), other = window()
+        XCTAssertTrue(UIHintOverlay.reaches(panel, panel: panel, parent: parent, aboveMenus: false))
+        XCTAssertTrue(UIHintOverlay.reaches(parent, panel: panel, parent: parent, aboveMenus: false))
+        XCTAssertFalse(UIHintOverlay.reaches(other, panel: panel, parent: parent, aboveMenus: false))
+        XCTAssertFalse(UIHintOverlay.reaches(nil, panel: panel, parent: parent, aboveMenus: true))
+    }
+
     func testUntilClosedWaitsForThePerson() {
         let store = UIHintStore()
         let t0 = Date()

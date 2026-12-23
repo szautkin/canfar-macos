@@ -7,7 +7,7 @@
 import Foundation
 import Darwin
 
-/// Discovery contract between the host app and the `canfar-mcp` helper.
+/// Discovery contract between the host app and its bridge, `Verbinal mcp`.
 ///
 /// On listener-open the app writes its current unix-socket path into a
 /// well-known sidecar file; on launch the helper reads the same file and

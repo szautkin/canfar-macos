@@ -64,8 +64,9 @@ struct GetSessionEventsTool: JSONReadTool {
     let fetch: @Sendable (String) async throws -> String
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        let events = KubernetesEvents.text(try await fetch(args.id))
-        return Output(id: args.id, events: events, hasEvents: !events.isEmpty)
+        let id = try sessionID(args.id)
+        let events = KubernetesEvents.text(try await fetch(id))
+        return Output(id: id, events: events, hasEvents: !events.isEmpty)
     }
 }
 
@@ -105,13 +106,16 @@ struct GetSessionLogsTool: JSONReadTool {
     let fetch: @Sendable (String) async throws -> String
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        let logs = try await fetch(args.id)
+        let id = try sessionID(args.id)
+        let logs = try await fetch(id)
         let cap = min(max(args.tailBytes ?? 65536, 1024), 1_048_576)
         if logs.utf8.count > cap {
-            let tail = String(decoding: Array(logs.utf8.suffix(cap)), as: UTF8.self)
-            return Output(id: args.id, logs: tail, truncated: true)
+            // From the first whole character inside the cap.
+            var start = logs.utf8.index(logs.utf8.endIndex, offsetBy: -cap)
+            while start < logs.utf8.endIndex, logs.utf8[start] & 0xC0 == 0x80 { logs.utf8.formIndex(after: &start) }
+            return Output(id: id, logs: String(Substring(logs.unicodeScalars[start...])), truncated: true)
         }
-        return Output(id: args.id, logs: logs, truncated: false)
+        return Output(id: id, logs: logs, truncated: false)
     }
 }
 
@@ -134,7 +138,10 @@ struct OpenSessionTool: AITool {
 
     enum Result_: Sendable {
         case opened(String)
+        /// The session asked for is not one to open.
         case rejected(String)
+        /// Anything else: the platform, the sign-in, an unknown id.
+        case failed(ToolFailureReason)
     }
 
     let definition = AIToolDefinition.withStaticSchema(
@@ -155,13 +162,15 @@ struct OpenSessionTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         switch await open(args.id) {
         case .rejected(let message):
             return .failed(.invalidArgument(message))
+        case .failed(let reason):
+            return .failed(reason)
         case .opened(let url):
             do {
                 let bytes = try JSONEncoder().encode(Output(applied: true, connectURL: url))

@@ -18,9 +18,8 @@ import VerbinalKit
 /// Pre-position the search form on a sky coordinate. The next time the
 /// user navigates to Search, the form's RA/Dec inputs are pre-filled.
 /// Live-applied.
-struct SetSearchFocusTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SetSearchFocusTool: JSONReadTool {
+    static var verbClass: VerbClass { .viewState }
 
     struct Args: Decodable, Sendable {
         let raDeg: Double
@@ -51,20 +50,15 @@ struct SetSearchFocusTool: AITool {
 
     let apply: @Sendable (_ ra: Double, _ dec: Double) async -> Void
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        // The schema's ranges: the router checks only whole numbers'.
+        guard args.raDeg >= 0, args.raDeg < 360 else {
+            throw ToolFailureReason.invalidArgument("`raDeg` is from 0 up to 360, not \(args.raDeg)")
+        }
+        guard args.decDeg >= -90, args.decDeg <= 90 else {
+            throw ToolFailureReason.invalidArgument("`decDeg` is from -90 to 90, not \(args.decDeg)")
         }
         await apply(args.raDeg, args.decDeg)
-        do {
-            let body = Output(applied: true, raDeg: args.raDeg, decDeg: args.decDeg)
-            let bytes = try JSONEncoder().encode(body)
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        return Output(applied: true, raDeg: args.raDeg, decDeg: args.decDeg)
     }
 }

@@ -58,11 +58,11 @@ enum ToolMap {
         let words = queryWords(query)
         let needed = words.count - words.count / 3
         let scored: [(tool: ToolDefinitionWire, found: Int, inName: Int)] = tools.compactMap { tool in
+            if let area, category(of: tool.name).id.caseInsensitiveCompare(area) != .orderedSame { return nil }
             let name = tool.name.lowercased()
             let text = tool.description.lowercased()
             let found = words.filter { name.contains($0) || text.contains($0) }.count
             guard found >= needed else { return nil }
-            if let area, category(of: tool.name).id.caseInsensitiveCompare(area) != .orderedSame { return nil }
             return (tool, found, words.filter { name.contains($0) }.count)
         }
         return scored
@@ -72,14 +72,26 @@ enum ToolMap {
 
     /// A description's first sentence — enough to choose by; `man` has the rest.
     static func summary(of description: String) -> String {
-        let first = description.range(of: ". ").map { String(description[..<$0.lowerBound]) + "." } ?? description
+        var first = description
+        var from = description.startIndex
+        while let stop = description.range(of: ". ", range: from..<description.endIndex) {
+            let before = description[..<stop.lowerBound]
+            // The full stop of an abbreviation ends no sentence.
+            if ["e.g", "i.e", "vs", "etc"].contains(where: { before.hasSuffix($0) }) {
+                from = stop.upperBound
+                continue
+            }
+            first = before + "."
+            break
+        }
         return first.count <= 200 ? first : String(first.prefix(200)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
     static func category(of name: String) -> AIGuideCatalog.Category {
-        let id = AIGuideCatalog.categoryID(forTool: name)
-        return AIGuideCatalog.categories.first { $0.id == id } ?? AIGuideCatalog.guides
+        byID[AIGuideCatalog.categoryID(forTool: name)] ?? AIGuideCatalog.guides
     }
+
+    private static let byID = Dictionary(AIGuideCatalog.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
     private static func entry(_ tool: ToolDefinitionWire) -> Entry {
         let area = category(of: tool.name)
@@ -92,13 +104,15 @@ enum ToolMap {
         "is", "are", "be", "it", "its", "my", "me", "how", "do", "can", "what", "this", "that", "some", "please",
     ]
 
+    private static let separators = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_")).inverted
+
     /// Letters, digits and underscores, so a tool's name is one word. A
     /// query of nothing but filler is taken as written.
     static func queryWords(_ query: String) -> [String] {
         let lowered = query.lowercased()
         var seen = Set<String>()
         let words = lowered
-            .components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_")).inverted)
+            .components(separatedBy: separators)
             .filter { $0.count > 1 && !filler.contains($0) && seen.insert($0).inserted }
         return words.isEmpty ? [lowered.trimmingCharacters(in: .whitespaces)] : words
     }
@@ -169,7 +183,13 @@ struct SearchToolsTool: JSONReadTool {
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let query = args.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { throw ToolFailureReason.invalidArgument("query is required") }
-        let matches = ToolMap.search(query, area: args.app, in: await published())
+        let tools = await published()
+        let area = (args.app?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+        if let area, !ToolMap.areas(tools).contains(where: { $0.id.caseInsensitiveCompare(area) == .orderedSame }) {
+            throw ToolFailureReason.invalidArgument(
+                "no area \"\(area)\"; list_apps gives them: \(ToolMap.areas(tools).map(\.id).joined(separator: ", "))")
+        }
+        let matches = ToolMap.search(query, area: area, in: tools)
         let message: String? = matches.isEmpty
             ? "nothing matched — try list_apps for the areas, or a plainer word"
             : matches.count > Self.maxMatches ? "showing the first \(Self.maxMatches)" : nil
@@ -214,6 +234,7 @@ struct ManTool: JSONReadTool {
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let wanted = args.tool.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !wanted.isEmpty else { throw ToolFailureReason.invalidArgument("tool is required") }
         let tools = await published()
         if let hit = tools.first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) {
             return Output(found: true, tool: hit.name, app: ToolMap.category(of: hit.name).id,
@@ -225,8 +246,9 @@ struct ManTool: JSONReadTool {
         let wantedWords = Set(lowered.split(separator: "_").filter { $0.count >= 3 })
         // Names holding the whole guess first, then ones sharing a word.
         let near = tools.map(\.name).compactMap { name -> (name: String, whole: Bool)? in
-            let whole = name.contains(lowered) || lowered.contains(name)
-            guard whole || !wantedWords.isDisjoint(with: name.split(separator: "_")) else { return nil }
+            let own = name.lowercased()
+            let whole = own.contains(lowered) || lowered.contains(own)
+            guard whole || !wantedWords.isDisjoint(with: own.split(separator: "_")) else { return nil }
             return (name, whole)
         }
         .sorted { ($0.whole ? 0 : 1, $0.name) < ($1.whole ? 0 : 1, $1.name) }

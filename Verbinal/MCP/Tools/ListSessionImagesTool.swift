@@ -116,7 +116,7 @@ struct ListSessionImagesTool: JSONReadTool {
         {
           "type": "object",
           "properties": {
-            "type": { "type": "string", "enum": ["notebook", "desktop", "firefly", "carta", "contributed", "headless"] },
+            "type": { "type": "string", "enum": [\#(SessionTypeNames.schemaList(SessionTypeNames.withHeadless))] },
             "project": { "type": "string", "description": "Only this project's images — the second part of an id, e.g. skaha in images.canfar.net/skaha/astroml:24.07." }
           },
           "additionalProperties": false
@@ -127,13 +127,18 @@ struct ListSessionImagesTool: JSONReadTool {
     let fetch: @Sendable () async throws -> [(id: String, types: [String])]
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        let filter = (args.type?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()).flatMap { $0.isEmpty ? nil : $0 }
+        if let filter, !SessionTypeNames.withHeadless.contains(filter) {
+            throw ToolFailureReason.invalidArgument("type must be one of \(SessionTypeNames.withHeadless.joined(separator: ", "))")
+        }
         let raw: [(id: String, types: [String])]
         do {
             raw = try await fetch()
+        } catch let failure as ToolFailureReason {
+            throw failure
         } catch {
-            throw ToolFailureReason.backendError("Skaha image catalogue: \(error.localizedDescription)")
+            throw ToolFailureReason.backendError("Skaha image catalogue: \(errorWords(error))")
         }
-        let filter = args.type
         let project = args.project?.trimmingCharacters(in: .whitespaces).lowercased()
         let entries: [Output.Entry] = raw.compactMap { entry in
             if let filter, !entry.types.contains(filter) { return nil }

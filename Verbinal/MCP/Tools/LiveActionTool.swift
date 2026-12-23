@@ -23,28 +23,14 @@ struct LiveActionTool<Args: Decodable & Sendable>: AITool {
     let perform: @Sendable (Args) async -> String?
 
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            let object = arguments.isEmpty || String(decoding: arguments, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? Data("{}".utf8) : arguments
-            args = try JSONDecoder().decode(Args.self, from: object)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
-        if let reason = await perform(args) {
-            return .failed(.invalidArgument(reason))
-        }
-        do {
-            return .data(try JSONEncoder().encode(Output(applied: true)))
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        let perform = perform
+        return await LiveViewTool<Args, Output>(definition: definition) { args in
+            if let reason = await perform(args) { return .failure(.invalidArgument(reason)) }
+            return .success(Output(applied: true))
+        }.invoke(arguments: arguments, context: context)
     }
 }
 
-/// A live change that answers what it came to — the view after it — rather
-/// than only `applied` (plan 55: `open_spectrum`, `set_spec_view`). Like
-/// `LiveActionTool`: decode, perform, answer; no proposal.
 struct LiveViewTool<Args: Decodable & Sendable, Output: Encodable & Sendable>: AITool {
     static var verbClass: VerbClass { .viewState }
     static var agentSafe: Bool { true }
@@ -56,16 +42,17 @@ struct LiveViewTool<Args: Decodable & Sendable, Output: Encodable & Sendable>: A
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            let object = arguments.isEmpty || String(decoding: arguments, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? Data("{}".utf8) : arguments
-            args = try JSONDecoder().decode(Args.self, from: object)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         switch await perform(args) {
         case .failure(let reason): return .failed(reason)
         case .success(let output):
-            do { return .data(try JSONEncoder().encode(output)) } catch { return .failed(.backendError(errorWords(error))) }
+            // Dates as every other tool's answer writes them.
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            do { return .data(try encoder.encode(output)) } catch { return .failed(.backendError(errorWords(error))) }
         }
     }
 }

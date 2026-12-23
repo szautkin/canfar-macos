@@ -41,5 +41,11 @@ struct SessionInstructionsSection: View {
                 .foregroundStyle(.secondary)
         }
         .onAppear { text = appState.sessionApprovals.defaultInstructions }
+        // Another device's, arriving while this is open. What was typed here
+        // and already kept is left as typed.
+        .onChange(of: appState.sessionApprovals.instructionsChangedAt) {
+            let kept = appState.sessionApprovals.defaultInstructions
+            if SessionApprovals.normalized(text) != kept { text = kept }
+        }
     }
 }

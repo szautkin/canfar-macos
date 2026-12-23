@@ -265,8 +265,9 @@ struct ProposalStripSheet: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             }
-            if let error = appState.agentsService.applyFailures[proposal.id]
-                .map({ String(localized: "Couldn't apply this proposal: \($0)") }) ?? perRowError[proposal.id] {
+            // This press's own error is newer than what the proposal keeps.
+            if let error = perRowError[proposal.id] ?? appState.agentsService.applyFailures[proposal.id]
+                .map({ String(localized: "Couldn't apply this proposal: \($0)") }) {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.caption2)
                     .foregroundStyle(.red)
@@ -314,10 +315,8 @@ struct ProposalStripSheet: View {
         defer { inFlight.remove(proposal.id) }
         do {
             try await appState.agentsService.applyProposal(proposal.id, by: .person)
-        } catch ProposalApplyError.noApplierForKind(let kind) {
-            perRowError[proposal.id] = "Couldn't apply this proposal: no handler for kind '\(kind)'."
         } catch {
-            perRowError[proposal.id] = "Couldn't apply this proposal: \(error.localizedDescription)"
+            perRowError[proposal.id] = String(localized: "Couldn't apply this proposal: \(error.localizedDescription)")
         }
     }
 

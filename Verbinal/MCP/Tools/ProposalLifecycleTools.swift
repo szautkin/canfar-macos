@@ -53,21 +53,20 @@ struct ListPendingProposalsTool: AITool {
 
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let pending = await context.proposals.list(origin: nil)
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
         var items: [Output.Item] = []
         for p in pending {
+            let status = await context.proposals.status(p.id)
             items.append(Output.Item(
                 id: p.id.uuidString,
                 toolName: p.toolName,
                 kind: p.kind,
                 summary: p.summary,
                 why: p.why,
-                createdAtISO: iso.string(from: p.createdAt),
-                expiresAtISO: iso.string(from: p.expiresAt),
+                createdAtISO: p.createdAt.formatted(.iso8601),
+                expiresAtISO: p.expiresAt.formatted(.iso8601),
                 originTag: AuditOrigin.from(p.origin).tag,
-                failureReason: await context.proposals.failureReason(p.id),
-                applyingSince: await context.proposals.applyingSince(p.id).map(iso.string(from:))
+                failureReason: status.failureReason,
+                applyingSince: status.applyingSince?.formatted(.iso8601)
             ))
         }
         do {
@@ -123,7 +122,7 @@ struct GetProposalStateTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -133,12 +132,11 @@ struct GetProposalStateTool: AITool {
         guard let uuid = UUID(uuidString: raw) else {
             return .failed(.invalidArgument("id is not a UUID"))
         }
-        let state = await context.proposals.state(uuid)
-        let reason = state == .failed ? await context.proposals.failureReason(uuid) : nil
-        let since = state == .applying ? await context.proposals.applyingSince(uuid) : nil
+        let status = await context.proposals.status(uuid)
         do {
-            let bytes = try JSONEncoder().encode(Output(id: raw, state: state.rawValue, failureReason: reason,
-                                                        applyingSince: since.map { ISO8601DateFormatter().string(from: $0) }))
+            let bytes = try JSONEncoder().encode(Output(id: raw, state: status.state.rawValue,
+                                                        failureReason: status.failureReason,
+                                                        applyingSince: status.applyingSince?.formatted(.iso8601)))
             return .data(bytes)
         } catch {
             return .failed(.backendError(errorWords(error)))
@@ -186,16 +184,21 @@ struct WithdrawProposalTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
         guard let uuid = UUID(uuidString: args.id) else {
             return .failed(.invalidArgument("id is not a UUID"))
         }
-        let origin = await context.proposals.list(origin: nil).first { $0.id == uuid }?.origin
+        let pending = await context.proposals.list(origin: nil).first { $0.id == uuid }
+        // One's own: this client's, and of this session where both say which.
+        if let pending, pending.origin != context.origin
+            || (pending.session != nil && context.session != nil && pending.session != context.session) {
+            return .failed(.invalidArgument("That proposal is not yours to withdraw: the person can reject it in Pending."))
+        }
         let didWithdraw = await context.proposals.withdraw(uuid)
-        if didWithdraw, let origin { await context.budget.release(origin: origin) }
+        if didWithdraw, let pending { await context.budget.release(origin: pending.origin) }
         do {
             let bytes = try JSONEncoder().encode(Output(id: args.id, withdrew: didWithdraw,
                                                         budgetRemaining: await context.budget.remaining(for: context.origin),

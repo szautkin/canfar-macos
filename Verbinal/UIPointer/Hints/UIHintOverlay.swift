@@ -36,7 +36,11 @@ final class UIHintOverlay {
     final class Model {
         var scene = UIHintScene()
         /// The bubble or list under the mouse.
-        var hovering: String?
+        var hovering: Hovered?
+    }
+
+    enum Hovered: Equatable {
+        case bubble(String), list
     }
 
     private var panels: [Int: (panel: NSPanel, model: Model)] = [:]
@@ -46,10 +50,13 @@ final class UIHintOverlay {
         self.actions = actions
     }
 
-    /// The windows drawn over now.
-    var windows: [Int] { Array(panels.keys) }
-
     func scene(on window: Int) -> UIHintScene? { panels[window]?.model.scene }
+
+    /// Whether a window has changed size round its panel, which does not
+    /// follow by itself.
+    var outOfStep: Bool {
+        panels.values.contains { $0.panel.parent?.frame != $0.panel.frame }
+    }
 
     /// Shows each window's scene; takes down the panels of windows with none.
     func render(_ scenes: [Int: UIHintScene]) {
@@ -65,9 +72,10 @@ final class UIHintOverlay {
             if entry.panel.frame != parent.frame { entry.panel.setFrame(parent.frame, display: false) }
             // Over an open menu, the hints draw above it.
             let level: NSWindow.Level = scene.aboveMenus ? NSWindow.Level(NSWindow.Level.popUpMenu.rawValue + 1) : parent.level
-            if entry.panel.level != level { entry.panel.level = level }
             if entry.model.scene != scene { entry.model.scene = scene }
+            // Attached first: adding a child gives it its parent's level.
             if entry.panel.parent !== parent { parent.addChildWindow(entry.panel, ordered: .above) }
+            if entry.panel.level != level { entry.panel.level = level }
         }
     }
 
@@ -75,31 +83,46 @@ final class UIHintOverlay {
     /// over; everything else clicks through.
     func trackMouse() {
         let mouse = NSEvent.mouseLocation
+        // Nil over another app's window.
+        let hit = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: mouse, belowWindowWithWindowNumber: 0))
         var over: String?
         for (_, entry) in panels {
             let frame = entry.panel.frame
             let point = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
             let scene = entry.model.scene
-            let bubble = scene.bubbles.first { $0.frame.contains(point) }?.id
-            let list = (scene.listFrame?.contains(point) == true || scene.pillFrame?.contains(point) == true) ? "list" : nil
-            let here = bubble ?? list
-            let takes = here != nil || (entry.model.hovering == "list" && Self.openList(scene)?.contains(point) == true)
+            let reached = Self.reaches(hit, panel: entry.panel, parent: entry.panel.parent, aboveMenus: scene.aboveMenus)
+            let bubble = reached ? scene.bubbles.first { $0.frame.contains(point) }?.id : nil
+            let onList = reached && (scene.listFrame?.contains(point) == true || scene.pillFrame?.contains(point) == true)
+            let here: Hovered? = bubble.map(Hovered.bubble) ?? (onList ? .list : nil)
+            let takes = here != nil || (reached && entry.model.hovering == .list && Self.keepsListOpen(scene, at: point))
             if entry.panel.ignoresMouseEvents == takes { entry.panel.ignoresMouseEvents = !takes }
             let hovering = here ?? (takes ? entry.model.hovering : nil)
             if entry.model.hovering != hovering { entry.model.hovering = hovering }
-            if let here { over = here }
+            if let bubble { over = bubble }
         }
-        actions.hover(over == "list" ? nil : over)
+        actions.hover(over)
     }
 
-    func removeAll() { render([:]) }
+    /// Whether the window under the mouse is the panel or what it is over,
+    /// rather than one in front of them.
+    static func reaches(_ hit: NSWindow?, panel: NSWindow, parent: NSWindow?, aboveMenus: Bool) -> Bool {
+        guard let hit else { return false }
+        return aboveMenus || hit === panel || hit === parent || (parent != nil && hit.parent === parent)
+    }
 
     /// Where the list opens from its pill: above it, as tall as it needs.
     static func openList(_ scene: UIHintScene) -> CGRect? {
         guard let pill = scene.pillFrame else { return nil }
-        let height = min(scene.size.height * 0.6, UIHintMeasure.listHeader + CGFloat(scene.entries.count) * 40)
-        let x = min(max(8, pill.maxX - UIHintMeasure.listWidth), scene.size.width - UIHintMeasure.listWidth - 8)
-        return CGRect(x: x, y: max(8, pill.minY - height - 6), width: UIHintMeasure.listWidth, height: height)
+        let size = UIHintMeasure().list(scene.entries, maxHeight: scene.size.height * UIHintScene.listShare)
+        let x = max(8, min(pill.maxX - size.width, scene.size.width - size.width - 8))
+        return CGRect(x: x, y: max(8, pill.minY - size.height - 6), width: size.width, height: size.height)
+    }
+
+    /// The open list, its pill and the gap between them: where the pointer
+    /// keeps the list open.
+    static func keepsListOpen(_ scene: UIHintScene, at point: CGPoint) -> Bool {
+        guard let list = openList(scene), let pill = scene.pillFrame else { return false }
+        return list.union(pill).contains(point)
     }
 
     private func makePanel(over parent: NSWindow, number: Int) -> (panel: NSPanel, model: Model) {
@@ -159,7 +182,7 @@ private struct UIHintCanvas: View {
                     .frame(width: badge.frame.width, height: badge.frame.height)
                     .offset(x: badge.frame.minX, y: badge.frame.minY)
             }
-            if let frame = scene.listFrame ?? (model.hovering == "list" ? UIHintOverlay.openList(scene) : nil) {
+            if let frame = scene.listFrame ?? (model.hovering == .list ? UIHintOverlay.openList(scene) : nil) {
                 UIHintList(entries: scene.entries, closeAll: closeAll)
                     .frame(width: frame.width, height: frame.height, alignment: .topLeading)
                     .offset(x: frame.minX, y: frame.minY)
@@ -306,7 +329,7 @@ private struct UIHintList: View {
                     ForEach(entries) { entry in
                         HStack(alignment: .top, spacing: UIHintMeasure.spacing * 2) {
                             UIHintNumber(number: entry.number)
-                            Text([entry.title, entry.text].compactMap { $0 }.joined(separator: " — "))
+                            Text(entry.words)
                                 .font(.system(size: UIHintMeasure.textSize))
                                 .lineLimit(UIHintMeasure.listLines)
                                 .frame(maxWidth: .infinity, alignment: .leading)

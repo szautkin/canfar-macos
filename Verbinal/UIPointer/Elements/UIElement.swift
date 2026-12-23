@@ -129,16 +129,17 @@ enum PointableID {
 
     /// The marker of what a control opens, for one with no hand tag.
     static func encode(opens: String?) -> String {
-        opens.map { opensMarker + $0 } ?? ""
+        opens.flatMap { $0.isEmpty ? nil : opensMarker + $0 } ?? ""
     }
 
     /// The id, and whether it is a canvas; nil for an identifier that is not one.
     static func decode(_ identifier: String?) -> (id: String, canvas: Bool)? {
         guard var identifier else { return nil }
         if let marker = identifier.range(of: opensMarker) { identifier = String(identifier[..<marker.lowerBound]) }
-        if identifier.hasPrefix(canvasPrefix) { return (String(identifier.dropFirst(canvasPrefix.count)), true) }
-        if identifier.hasPrefix(prefix) { return (String(identifier.dropFirst(prefix.count)), false) }
-        return nil
+        let canvas = identifier.hasPrefix(canvasPrefix)
+        guard canvas || identifier.hasPrefix(prefix) else { return nil }
+        let id = identifier.dropFirst((canvas ? canvasPrefix : prefix).count)
+        return id.isEmpty ? nil : (String(id), canvas)
     }
 
     /// The name of what a control opens; nil for one that opens nothing.

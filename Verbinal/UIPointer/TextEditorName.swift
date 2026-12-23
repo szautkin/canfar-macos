@@ -23,6 +23,9 @@ private struct TextViewNamer: NSViewRepresentable {
         var label = ""
         var pointableID: String?
         private weak var named: NSTextView?
+        /// The identifier given to `named`, to take back when the editor has none.
+        private var given: String?
+        private var pending = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -34,41 +37,57 @@ private struct TextViewNamer: NSViewRepresentable {
             nameSoon()
         }
 
+        /// Once for however many layouts ask in one turn of the run loop.
         func nameSoon() {
-            DispatchQueue.main.async { [weak self] in self?.name() }
+            guard !pending else { return }
+            pending = true
+            DispatchQueue.main.async { [weak self] in
+                self?.pending = false
+                self?.name()
+            }
         }
 
         private func name() {
             guard let root = window?.contentView else { return }
             let mine = convert(bounds, to: nil)
             guard mine.width > 0, mine.height > 0 else { return }
-            let textView = named.flatMap { Self.covers($0, mine) ? $0 : nil }
-                ?? Self.textViews(in: root).max { Self.overlap($0, mine) < Self.overlap($1, mine) }
+            let kept = named.flatMap { $0.window === window && Self.covers($0, mine) ? $0 : nil }
+            var all: [NSTextView] = []
+            if kept == nil { Self.collect(root, into: &all) }
+            let textView = kept ?? all.map { (view: $0, shared: Self.overlap($0, mine)) }.max { $0.shared < $1.shared }?.view
             guard let textView, Self.covers(textView, mine) else { return }
             named = textView
             if textView.accessibilityLabel() != label { textView.setAccessibilityLabel(label) }
-            if let pointableID, textView.accessibilityIdentifier() != pointableID {
-                textView.setAccessibilityIdentifier(pointableID)
+            if let pointableID {
+                if textView.accessibilityIdentifier() != pointableID { textView.setAccessibilityIdentifier(pointableID) }
+            } else if let given, textView.accessibilityIdentifier() == given {
+                textView.setAccessibilityIdentifier("")
             }
+            given = pointableID
         }
 
-        private static func textViews(in view: NSView) -> [NSTextView] {
-            if let textView = view as? NSTextView { return [textView] }
-            return view.subviews.flatMap(textViews)
+        private static func collect(_ view: NSView, into found: inout [NSTextView]) {
+            guard !view.isHidden else { return }
+            if let textView = view as? NSTextView { return found.append(textView) }
+            for subview in view.subviews { collect(subview, into: &found) }
+        }
+
+        /// The text view's scroll view, in its window.
+        private static func shownFrame(_ textView: NSTextView) -> CGRect {
+            let shown = textView.enclosingScrollView ?? textView
+            return shown.convert(shown.bounds, to: nil)
         }
 
         /// How much of the probe the text view's scroll view covers.
         private static func overlap(_ textView: NSTextView, _ frame: CGRect) -> CGFloat {
-            let shown = textView.enclosingScrollView ?? textView
-            let common = shown.convert(shown.bounds, to: nil).intersection(frame)
+            let common = shownFrame(textView).intersection(frame)
             return common.isNull ? 0 : common.width * common.height
         }
 
         /// Most of the probe, and most of the text view: the editor itself,
         /// not a neighbour that touches it.
         private static func covers(_ textView: NSTextView, _ frame: CGRect) -> Bool {
-            let shown = textView.enclosingScrollView ?? textView
-            let its = shown.convert(shown.bounds, to: nil)
+            let its = shownFrame(textView)
             let common = overlap(textView, frame)
             return common > 0.6 * frame.width * frame.height && common > 0.6 * its.width * its.height
         }
@@ -103,6 +122,7 @@ extension View {
             .accessibilityHidden(true))
         #else
         accessibilityLabel(Text(label))
+            .accessibilityIdentifier(pointable.map { PointableID.encode($0) } ?? "")
         #endif
     }
 }

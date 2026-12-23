@@ -20,6 +20,18 @@ final class LaunchHeadlessJobValidationTests: XCTestCase {
         pairs.map { AgentEnvVar(key: $0.0, value: $0.1) }
     }
 
+    /// A name that would split the `KEY=VALUE` field, and a carriage return, are refused.
+    func testABadNameOrACarriageReturnIsRefused() {
+        for (key, value) in [("", "x"), ("A=B", "x"), ("A B", "x"), ("A&B", "x"), ("A", "x\r\ny"), ("A", "x\ry")] {
+            XCTAssertThrowsError(try LaunchHeadlessJobTool.validateEnv(env([(key, value)])), "\(key)=\(value)")
+        }
+    }
+
+    /// The staged script's name is the same at every launch of Verbinal.
+    func testAScriptsStagedNameComesFromItsWords() {
+        XCTAssertEqual(LaunchHeadlessJobApplier.shortHash("abc"), "ba7816bf8f01")
+    }
+
     // MARK: - Size limit
 
     func testEnvValueUnderThresholdPasses() throws {

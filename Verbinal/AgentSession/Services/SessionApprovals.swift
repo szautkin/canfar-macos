@@ -82,7 +82,8 @@ final class SessionApprovals {
     /// Told when an allowed session ends, with when: the session's log says so.
     var onEnded: ((_ session: UUID, _ why: Ending, _ at: Date) -> Void)?
 
-    private var waiting: [UUID: CheckedContinuation<Decision, Never>] = [:]
+    /// Each request's answer awaited, with which ask it is.
+    private var waiting: [UUID: (ask: UUID, continuation: CheckedContinuation<Decision, Never>)] = [:]
     private var kept: [UUID: Kept] = [:]
     /// Relays whose session has not been allowed yet: forgotten at quit.
     private var relays: [String: UUID] = [:]
@@ -133,15 +134,29 @@ final class SessionApprovals {
     var defaultInstructions: String {
         get { defaults.string(forKey: Self.instructionsKey) ?? Self.builtInInstructions }
         set {
-            let text = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.isEmpty || text == Self.builtInInstructions {
-                defaults.removeObject(forKey: Self.instructionsKey)
-            } else {
-                defaults.set(text, forKey: Self.instructionsKey)
-            }
-            instructionsChangedAt = now()
-            defaults.set(instructionsChangedAt, forKey: Self.instructionsChangedKey)
+            // Only a change is dated: the newer of two devices' instructions wins.
+            guard Self.normalized(newValue) != defaultInstructions else { return }
+            keepInstructions(newValue, changedAt: now())
         }
+    }
+
+    /// Keeps `text` as the default instructions, dated `changedAt` — another
+    /// device's keeps its own date.
+    func keepInstructions(_ text: String, changedAt: Date) {
+        let text = Self.normalized(text)
+        if text == Self.builtInInstructions {
+            defaults.removeObject(forKey: Self.instructionsKey)
+        } else {
+            defaults.set(text, forKey: Self.instructionsKey)
+        }
+        instructionsChangedAt = changedAt
+        defaults.set(changedAt, forKey: Self.instructionsChangedKey)
+    }
+
+    /// `text` as it is kept: trimmed, and the built-in ones for none.
+    static func normalized(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? builtInInstructions : trimmed
     }
 
     static func words(_ text: String) -> Int {
@@ -225,15 +240,25 @@ final class SessionApprovals {
     /// `.abandoned`. An allowed session is answered at once.
     func ask(_ request: Request) async -> Decision {
         if use(request.id), let approval = kept[request.id]?.approval { return .allowed(approval) }
+        let ask = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                // A second ask for the same session waits on the same answer.
-                if let earlier = waiting[request.id] { earlier.resume(returning: .abandoned) }
-                waiting[request.id] = continuation
-                if !pending.contains(where: { $0.id == request.id }) { pending.append(request) }
+                // Already given up: nothing to show the person.
+                if Task.isCancelled { return continuation.resume(returning: .abandoned) }
+                // A second ask for the same session takes the first one's place.
+                waiting[request.id]?.continuation.resume(returning: .abandoned)
+                waiting[request.id] = (ask, continuation)
+                if let shown = pending.firstIndex(where: { $0.id == request.id }) {
+                    pending[shown] = request
+                } else {
+                    pending.append(request)
+                }
             }
         } onCancel: {
-            Task { @MainActor in self.resolve(request.id, .abandoned) }
+            // Only its own: a later ask of the session's is not withdrawn by it.
+            Task { @MainActor in
+                if self.waiting[request.id]?.ask == ask { self.resolve(request.id, .abandoned) }
+            }
         }
     }
 
@@ -264,7 +289,7 @@ final class SessionApprovals {
 
     private func resolve(_ session: UUID, _ decision: Decision) {
         pending.removeAll { $0.id == session }
-        waiting.removeValue(forKey: session)?.resume(returning: decision)
+        waiting.removeValue(forKey: session)?.continuation.resume(returning: decision)
     }
 
     // MARK: - An idle end coming (plan 96 tier 4)
@@ -277,13 +302,13 @@ final class SessionApprovals {
     @ObservationIgnored private var warned: [UUID: Date] = [:]
 
     /// The allowed sessions whose idle end is at most `endingWarning` away, with the seconds left: each
-    /// once a quiet stretch, as a call starts another.
+    /// once a quiet stretch, as a call starts another. One already past it ends here.
     func endingSoon() -> [(session: UUID, secondsLeft: Int)] {
         let time = now()
         var soon: [(session: UUID, secondsLeft: Int)] = []
         // In no order: each is told only to its own session.
         for session in allowedSessions {
-            guard let entry = kept[session], entry.approval != nil, warned[session] != entry.lastUsed else { continue }
+            guard approval(for: session) != nil, let entry = kept[session], warned[session] != entry.lastUsed else { continue }
             let left = entry.lastUsed.addingTimeInterval(TimeInterval(idleMinutes * 60)).timeIntervalSince(time)
             guard left > 0, left <= Self.endingWarning else { continue }
             warned[session] = entry.lastUsed
@@ -297,19 +322,30 @@ final class SessionApprovals {
     /// Ends an allowed session: its next call is refused, saying why, and
     /// `start_session` asks the person again.
     func end(_ session: UUID, _ why: Ending, at time: Date? = nil) {
-        guard SessionMachine.next(keptState(of: session), on: .ended(why)) != nil else { return }
         let at = time ?? now()
-        kept[session]?.approval = nil
-        kept[session]?.ended = why
-        kept[session]?.endedAt = at
-        allowedSessions.remove(session)
+        guard markEnded(session, why, at: at) else { return }
         save()
         onEnded?(session, why, at)
     }
 
     /// Ends every allowed session.
     func endAll(_ why: Ending) {
-        for session in allowedSessions { end(session, why) }
+        let at = now()
+        let ended = allowedSessions.filter { markEnded($0, why, at: at) }
+        guard !ended.isEmpty else { return }
+        save()
+        for session in ended { onEnded?(session, why, at) }
+    }
+
+    /// Whether `session` was active and is now ended, not yet saved or told.
+    private func markEnded(_ session: UUID, _ why: Ending, at: Date) -> Bool {
+        guard SessionMachine.next(keptState(of: session), on: .ended(why)) != nil else { return false }
+        kept[session]?.approval = nil
+        kept[session]?.ended = why
+        kept[session]?.endedAt = at
+        allowedSessions.remove(session)
+        warned[session] = nil
+        return true
     }
 
     // MARK: - Its state (plan 38)

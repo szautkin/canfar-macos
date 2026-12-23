@@ -10,7 +10,7 @@ import VerbinalKit
 /// Settings ▸ AI Agent ▸ Session Logs: every assistant session kept, what
 /// happened in each and why, to read, export or delete (plan 23 L4).
 struct SessionLogsView: View {
-    @State var model: SessionLogsModel
+    @Bindable var model: SessionLogsModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingDelete = false
     @State private var confirmingDeleteAll = false
@@ -121,6 +121,8 @@ struct SessionLogsView: View {
                 List(model.shown) { entry in
                     SessionLogEntryRow(entry: entry)
                 }
+                // Tokens start at 1 in every session: a row's state is its own.
+                .id(header.session)
             }
             .padding(12)
         } else {
@@ -153,7 +155,7 @@ private struct SessionLogEntryRow: View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array((entry.requests ?? []).enumerated()), id: \.offset) { _, request in
-                    Text("· \(request.name): \(request.meaning), \(CallTiming.duration(request.seconds)) of \(Int(request.timeout)) s\(request.code.map { ", \($0)" } ?? "")")
+                    Text(SessionLogLine.requestSummary(request))
                 }
                 Text(details)
                     .foregroundStyle(.secondary)
@@ -175,9 +177,7 @@ private struct SessionLogEntryRow: View {
         if let call = entry.ids.call { parts.append("call \(call.uuidString.prefix(8))") }
         if let proposal = entry.ids.proposal { parts.append("proposal \(proposal.uuidString.prefix(8))") }
         if let task = entry.ids.task { parts.append("task \(task)") }
-        if let status = entry.codes?.status { parts.append("HTTP \(status)") }
-        if let error = entry.codes?.error { parts.append("URLError \(error)") }
-        if let tag = entry.codes?.tag { parts.append(tag) }
+        parts += entry.codes.map(SessionLogLine.codeParts) ?? []
         return parts.joined(separator: " · ")
     }
 }
