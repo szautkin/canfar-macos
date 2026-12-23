@@ -7,6 +7,23 @@
 import Foundation
 import VerbinalKit
 
+/// A path a change may act on: something in the home folder, never the home
+/// folder itself nor out of it.
+private enum VOSpaceWritePath {
+    static func belowHome(_ path: String, username: String = "", argument: String) throws -> String {
+        let relative: String
+        do {
+            relative = try VOSpaceRelativePath.normalize(path, username: username)
+        } catch {
+            throw ToolFailureReason.invalidArgument("\(argument) must not contain '..' segments")
+        }
+        guard !relative.isEmpty else {
+            throw ToolFailureReason.invalidArgument("\(argument) is empty or the home folder itself")
+        }
+        return relative
+    }
+}
+
 // MARK: - download_from_vospace
 
 /// Download a VOSpace file to the user's Downloads directory.
@@ -37,9 +54,7 @@ struct DownloadFromVOSpaceTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard !args.vospace_path.isEmpty else {
-            throw ToolFailureReason.invalidArgument("vospace_path is empty")
-        }
+        _ = try VOSpaceWritePath.belowHome(args.vospace_path, argument: "vospace_path")
         return try ProposalPlan.encoding(
             kind: "download_from_vospace",
             summary: "Download from VOSpace: \(args.vospace_path)",
@@ -83,9 +98,17 @@ struct VOSpaceMkdirTool: JSONWriteTool {
         guard !args.folder_name.isEmpty else {
             throw ToolFailureReason.invalidArgument("folder_name is empty")
         }
+        guard !args.folder_name.contains("/"), args.folder_name != ".", args.folder_name != ".." else {
+            throw ToolFailureReason.invalidArgument("folder_name is one folder's name, without '/', '.' or '..'")
+        }
+        if let why = StorageName.problem(args.folder_name) { throw ToolFailureReason.invalidArgument(why) }
+        guard !args.parent_path.split(separator: "/").contains("..") else {
+            throw ToolFailureReason.invalidArgument("parent_path must not contain '..' segments")
+        }
+        let shown = args.parent_path.isEmpty ? args.folder_name : "\(args.parent_path)/\(args.folder_name)"
         return try ProposalPlan.encoding(
             kind: "vospace_mkdir",
-            summary: "Create VOSpace folder: \(args.parent_path)/\(args.folder_name)",
+            summary: "Create VOSpace folder: \(shown)",
             payload: Payload(parentPath: args.parent_path, folderName: args.folder_name)
         )
     }
@@ -105,6 +128,9 @@ struct DeleteVOSpaceNodeTool: JSONWriteTool {
         let path: String
         let recursive: Bool
     }
+
+    /// Who is signed in, to know `home/<user>` for the root it is.
+    var username: @Sendable () async -> String = { "" }
 
     /// Cap shared with `VOSpaceBrowserService.recursiveDeleteCap`.
     static var recursiveDeleteCap: Int { VOSpaceBrowserService.recursiveDeleteCap }
@@ -126,9 +152,7 @@ struct DeleteVOSpaceNodeTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard !args.path.isEmpty else {
-            throw ToolFailureReason.invalidArgument("path is empty")
-        }
+        _ = try VOSpaceWritePath.belowHome(args.path, username: await username(), argument: "path")
         let recursive = args.recursive ?? false
         let summary = recursive
             ? "Delete from VOSpace, with all it holds: \(args.path)/ (up to \(VOSpaceBrowserService.recursiveDeleteCap) nodes)"
@@ -189,47 +213,27 @@ struct ClearUserSiteApplier: ProposalApplier {
 
     func apply(_ proposal: PendingProposal) async throws {
         let service = context.service
-        let username = await context.username()
-        guard !username.isEmpty else {
-            throw ProposalApplyError.backendError("not authenticated")
-        }
-
-        // Two VOSpace round-trips: enumerate the python3.X dirs
-        // under .local/lib, then drop site-packages for each.
-        // VOSpace deletes are recursive by default, so a single
-        // DELETE per python version cleans the whole subtree.
-        // Wrapped in withApplierTimeout to bound the rare case
-        // where the recursive delete walks a multi-thousand-
-        // file tree under load.
-        try await withApplierTimeout(seconds: 300, label: "clear_user_site") {
+        // Enumerate the python3.X folders under .local/lib, then delete each
+        // one's site-packages, all it holds first. A delete that stops (the
+        // cap, the network) says so: a half-cleared folder is not a success.
+        try await context.runAuthenticated(
+            proposal,
+            kind: kind,
+            payloadType: ClearUserSiteTool.Payload.self,
+            operationLabel: "clear_user_site",
+            timeout: 300
+        ) { username, _ in
             let pythonDirs: [VOSpaceNode]
             do {
-                pythonDirs = try await service.listNodes(
-                    username: username,
-                    path: ".local/lib"
-                )
-            } catch {
-                // No `.local/lib` at all is the success case —
-                // there's nothing to clear and the user's
-                // problem (if any) is somewhere else.
-                return
+                pythonDirs = try await service.listNodes(username: username, path: ".local/lib")
+            } catch NetworkError.httpError(404, _) {
+                return  // No `.local/lib`: nothing to clear.
             }
-            for dir in pythonDirs where dir.name.hasPrefix("python") {
+            for dir in pythonDirs where dir.isContainer && dir.name.hasPrefix("python3.") {
                 let target = ".local/lib/\(dir.name)/site-packages"
-                // Best-effort: a missing site-packages under a
-                // given python version is fine, just skip it.
-                // site-packages trees are never empty — must walk children.
-                _ = try? await service.deleteNode(
-                    username: username,
-                    path: target,
-                    recursive: true
-                )
+                guard try await service.node(username: username, path: target) != nil else { continue }
+                try await service.deleteNode(username: username, path: target, recursive: true)
             }
-        }
-
-        let activity = context.activity
-        await MainActor.run {
-            activity.append(.applied(proposal: proposal, kind: "clear_user_site"))
         }
     }
 }
@@ -259,26 +263,28 @@ extension VOSpaceAppliers {
     /// `withApplierTimeout(...)` so a hang inside the service
     /// always surfaces as `proposalRejected` instead of an
     /// invisible silent stall (F-2026-05-13-A).
-    func runAuthenticated<P: Decodable & Sendable>(
+    @discardableResult
+    func runAuthenticated<P: Decodable & Sendable, R: Sendable>(
         _ proposal: PendingProposal,
         kind: String,
         payloadType: P.Type,
         operationLabel: String,
         timeout: TimeInterval? = nil,
-        _ work: @escaping @Sendable (String, P) async throws -> Void
-    ) async throws {
+        _ work: @escaping @Sendable (String, P) async throws -> R
+    ) async throws -> R {
         let payload = try JSONDecoder().decode(P.self, from: proposal.payload)
         let username = await self.username()
         guard !username.isEmpty else {
             throw ProposalApplyError.backendError("not authenticated")
         }
+        let result: R
         do {
             if let timeout {
-                try await withApplierTimeout(seconds: timeout, label: kind) {
+                result = try await withApplierTimeout(seconds: timeout, label: kind) {
                     try await work(username, payload)
                 }
             } else {
-                try await work(username, payload)
+                result = try await work(username, payload)
             }
         } catch let pa as ProposalApplyError {
             throw pa
@@ -289,6 +295,7 @@ extension VOSpaceAppliers {
         await MainActor.run {
             activity.append(.applied(proposal: proposal, kind: kind))
         }
+        return result
     }
 }
 
@@ -297,52 +304,43 @@ struct UploadToVOSpaceApplier: ProposalApplier {
     fileprivate let context: VOSpaceAppliers
 
     func apply(_ proposal: PendingProposal) async throws {
-        let payload = try JSONDecoder().decode(UploadToVOSpaceTool.Payload.self, from: proposal.payload)
-        guard let id = UUID(uuidString: payload.downloadedObservationID) else {
-            throw ProposalApplyError.backendError("invalid downloaded_observation_id")
-        }
-        let username = await context.username()
-        guard !username.isEmpty else { throw ProposalApplyError.backendError("not authenticated") }
-        guard let obs = await MainActor.run(body: { context.observationStore.observations.first(where: { $0.id == id }) }) else {
-            throw ProposalApplyError.backendError("downloaded_observation not found")
-        }
-        // Resolve the local URL via the security-scoped bookmark when present.
-        let url: URL
-        var didStart = false
-        if let bookmark = obs.bookmarkData {
-            var stale = false
-            do {
-                url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
-                didStart = url.startAccessingSecurityScopedResource()
-            } catch {
-                throw ProposalApplyError.backendError("bookmark resolution: \(error.localizedDescription)")
+        let service = context.service
+        let store = context.observationStore
+        // 10-minute wall-clock deadline. Bounds the worst-case hang
+        // (URLSession stuck after body without a server response, sandbox
+        // file-coordination deadlock) so the applier always emits a terminal
+        // lifecycle event — closes F-2026-05-13-A from the QA log.
+        try await context.runAuthenticated(
+            proposal,
+            kind: kind,
+            payloadType: UploadToVOSpaceTool.Payload.self,
+            operationLabel: "upload",
+            timeout: 600
+        ) { username, payload in
+            guard let id = UUID(uuidString: payload.downloadedObservationID) else {
+                throw ProposalApplyError.backendError("invalid downloaded_observation_id")
             }
-        } else if let fileURL = obs.localURL {
-            url = fileURL
-        } else {
-            throw ProposalApplyError.backendError("observation \(obs.id) has no file on this computer — download it first")
-        }
-        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
-        do {
-            // 10-minute wall-clock deadline. Bounds the worst-case
-            // hang (URLSession stuck after body without a server
-            // response, sandbox file-coordination deadlock) so the
-            // applier always emits a terminal lifecycle event —
-            // closes F-2026-05-13-A from the QA log.
-            let service = context.service
-            let remotePath = payload.vospacePath
-            try await withApplierTimeout(seconds: 600, label: "upload_to_vospace") {
-                try await service.uploadFile(username: username, remotePath: remotePath, fileURL: url)
+            guard let obs = await MainActor.run(body: { store.observations.first(where: { $0.id == id }) }) else {
+                throw ProposalApplyError.backendError("downloaded_observation not found")
             }
-        } catch let pa as ProposalApplyError {
-            // Preserve the timeout's typed message; only wrap
-            // genuinely-foreign errors below.
-            throw pa
-        } catch {
-            throw ProposalApplyError.backendError("upload failed: \(error.localizedDescription)")
-        }
-        await MainActor.run {
-            context.activity.append(.applied(proposal: proposal, kind: kind))
+            // Resolve the local URL via the security-scoped bookmark when present.
+            let url: URL
+            var didStart = false
+            if let bookmark = obs.bookmarkData {
+                var stale = false
+                do {
+                    url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+                    didStart = url.startAccessingSecurityScopedResource()
+                } catch {
+                    throw ProposalApplyError.backendError("bookmark resolution: \(error.localizedDescription)")
+                }
+            } else if let fileURL = obs.localURL {
+                url = fileURL
+            } else {
+                throw ProposalApplyError.backendError("observation \(obs.id) has no file on this computer — download it first")
+            }
+            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+            try await service.uploadFile(username: username, remotePath: payload.vospacePath, fileURL: url)
         }
     }
 }
@@ -351,43 +349,31 @@ struct DownloadFromVOSpaceApplier: ResultReportingApplier {
     let kind = "download_from_vospace"
     fileprivate let context: VOSpaceAppliers
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     /// Answers where the file went (handout 31: it said nowhere).
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
-        let payload = try JSONDecoder().decode(DownloadFromVOSpaceTool.Payload.self, from: proposal.payload)
-        let username = await context.username()
-        guard !username.isEmpty else { throw ProposalApplyError.backendError("not authenticated") }
-
-        let result: (tempURL: URL, filename: String)
-        do {
+        let service = context.service
+        let downloads = context.downloadsDirectory
+        return try await context.runAuthenticated(
+            proposal,
+            kind: kind,
+            payloadType: DownloadFromVOSpaceTool.Payload.self,
+            operationLabel: "download",
             // 10-minute deadline — same rationale as upload above.
-            let service = context.service
-            let path = payload.vospacePath
-            result = try await withApplierTimeout(seconds: 600, label: "download_from_vospace") {
-                try await service.downloadFile(username: username, path: path)
+            timeout: 600
+        ) { username, payload in
+            let result = try await service.downloadFile(username: username, path: payload.vospacePath)
+            // A file of that name already in Downloads is the person's: kept,
+            // and this one takes a timestamp — "new files, never over one"
+            // (handout 31: it was deleted and replaced).
+            let target: URL
+            do {
+                target = try DownloadsFolder.move(result.tempURL, named: result.filename, into: downloads())
+            } catch {
+                VOSpaceBrowserService.discard(result.tempURL)
+                throw ProposalApplyError.backendError("move into Downloads: \(error.localizedDescription)")
             }
-        } catch let pa as ProposalApplyError {
-            throw pa
-        } catch {
-            throw ProposalApplyError.backendError("download failed: \(error.localizedDescription)")
+            return try JSONEncoder().encode(AutoAppliedAck.Extra(file: DownloadsFolder.displayPath(target.path)))
         }
-        // A file of that name already in Downloads is the person's: kept,
-        // and this one takes a timestamp — "new files, never over one"
-        // (handout 31: it was deleted and replaced).
-        let target: URL
-        do {
-            target = try DownloadsFolder.move(result.tempURL, named: result.filename, into: context.downloadsDirectory())
-        } catch {
-            VOSpaceBrowserService.discard(result.tempURL)
-            throw ProposalApplyError.backendError("move into Downloads: \(error.localizedDescription)")
-        }
-        await MainActor.run {
-            context.activity.append(.applied(proposal: proposal, kind: kind))
-        }
-        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(file: DownloadsFolder.displayPath(target.path)))) ?? Data()
     }
 }
 
@@ -496,7 +482,7 @@ struct DeleteVOSpaceNodeApplier: ProposalApplier {
     }
 }
 
-/// Build all four VOSpace appliers in one call. Lives next to the tools
+/// Build the VOSpace appliers in one call. Lives next to the tools
 /// so the contract between them stays visible.
 @MainActor
 func makeVOSpaceAppliers(

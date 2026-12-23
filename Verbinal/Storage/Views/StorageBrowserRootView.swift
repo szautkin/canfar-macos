@@ -11,6 +11,8 @@ struct StorageBrowserRootView: View {
 
     @State private var showNewFolder = false
     @State private var showDeleteConfirm = false
+    /// What the confirmation names: deleted, whatever is selected by then.
+    @State private var nodeToDelete: VOSpaceNode?
     @State private var isDragTargeted = false
 
     /// Boundary discriminator for the loading/error/empty/content cross-fade.
@@ -87,6 +89,8 @@ struct StorageBrowserRootView: View {
         }
         #if os(macOS)
         .onDrop(of: [.fileURL], isTargeted: $isDragTargeted) { providers in
+            // Refused while busy: a new upload would stop the one under way.
+            guard !model.isBusy else { return false }
             Task {
                 for provider in providers {
                     if let url = try? await provider.loadItem(forTypeIdentifier: "public.file-url") as? Data,
@@ -177,7 +181,10 @@ struct StorageBrowserRootView: View {
                 .pointable("storage.download", opens: "Save File")
                 #endif
 
-                Button { showDeleteConfirm = true } label: {
+                Button {
+                    nodeToDelete = model.selectedNode
+                    showDeleteConfirm = true
+                } label: {
                     Label("Delete", systemImage: "trash")
                         .font(.caption)
                 }
@@ -192,14 +199,16 @@ struct StorageBrowserRootView: View {
                 .pointable("storage.delete")
                 .uiPresented("Delete the Selected?", .confirmation, isPresented: $showDeleteConfirm)
                 .confirmationDialog(
-                    "Delete \(model.selectedNode?.name ?? "")?",
+                    "Delete \(nodeToDelete?.name ?? "")?",
                     isPresented: $showDeleteConfirm
                 ) {
                     Button("Delete", role: .destructive) {
+                        guard let node = nodeToDelete else { return }
+                        model.selectedNode = node
                         Task { await model.deleteSelected() }
                     }
                 } message: {
-                    Text(model.selectedNode?.isContainer == true
+                    Text(nodeToDelete?.isContainer == true
                          ? "This folder and its contents will be permanently deleted."
                          : "This cannot be undone.")
                 }

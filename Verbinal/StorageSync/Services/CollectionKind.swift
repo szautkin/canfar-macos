@@ -41,7 +41,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
     var now: @Sendable () -> Date = { Date() }
 
     /// One sync of the collection: what it knows, and what it did.
-    private struct Pass {
+    struct Pass {
         let context: StorageKindContext
         var bases: [String: SyncBase]
         var imported = 0
@@ -57,6 +57,10 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         /// Writes a write of the item holds beyond what is there: those this
         /// device took in whole from a line storage no longer has (plan 95).
         var holds: [String: [String: Int]] = [:]
+        /// What the store here was asked to keep.
+        var applied = SyncApplied()
+        /// Each item's content here when the pass began.
+        var here: [String: String] = [:]
 
         /// The item's fields waiting for the person, if any.
         func fieldsWaiting(_ name: String, of kind: String) -> SyncConflict? {
@@ -85,14 +89,15 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
 
     func sync(_ context: StorageKindContext) async throws -> StorageKindOutcome {
         // The person's words and work: never into a folder anyone can read.
-        if try await context.remote.isPublic(".verbinal") {
-            return StorageKindOutcome(note: CollectionSync.publicNote)
-        }
+        if let note = try await CollectionSync.publicRefusal(context) { return StorageKindOutcome(note: note) }
         var pass = Pass(context: context, bases: CollectionSync.bases(from: context.memory),
                         waiting: Dictionary(context.waiting.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
         let local = Dictionary(await collection.items().map { ($0.fileName, $0) }, uniquingKeysWith: { first, _ in first })
+        pass.here = local.mapValues(\.content)
         let present = Set(context.items.map(\.name).filter { $0.hasSuffix(".json") })
-        let changed = Set(context.changed.map(\.name).filter { $0.hasSuffix(".json") })
+        // With those the store refused before: asked again.
+        let held = SyncApplied.held(in: context.memory)
+        let changed = Set(context.changed.map(\.name).filter { $0.hasSuffix(".json") }).union(held)
 
         // What needs a look: changed there, changed or removed here, new on either side.
         let work = Set(local.keys).union(changed).union(pass.bases.keys).sorted().filter { name in
@@ -132,6 +137,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                     : CollectionSync.carried(row, typed: typed, base: before, now: pass.bases[name]?.content)
             }
         }
+        let refused = await putBackRefused(&pass, context)
         // One per item: a decision taken again after another device's write says it once.
         let found = Dictionary(pass.conflicts.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         // An item the person removed here since: nothing of it is left to
@@ -147,7 +153,9 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                 conflicts[conflict.id] = conflict
             }
         }
-        return StorageKindOutcome(imported: pass.imported, sent: pass.sent, memory: CollectionSync.memory(of: pass.bases),
+        return StorageKindOutcome(imported: pass.imported, sent: pass.sent,
+                                  memory: CollectionSync.memory(of: pass.bases)
+                                      .merging(SyncApplied.memory(of: refused, kind: id, held: held)) { base, _ in base },
                                   conflicts: conflicts.values.sorted { $0.id < $1.id }, found: found.count)
     }
 
@@ -158,7 +166,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         if inStorage {
             if changedThere || pass.bases[name]?.rev == nil {
                 // Unreadable now, or a newer build's format: left as it is, for the next sync.
-                guard let item = await read(name, pass.context), item.format <= Item.format else { return }
+                guard let item = try await read(name, pass.context), item.format <= Item.format else { return }
                 there = .item(item)
             } else {
                 there = .asBase
@@ -287,7 +295,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                         if whole, let writes = had?.writes { pass.holds[name] = writes }
                         if content != CollectionSync.content(of: typed),
                            let rebased = CollectionSync.item(Item.self, from: typed, content: content, changedAt: typed.changedAt) {
-                            await fromAnotherDevice { await collection.apply(rebased) }
+                            await keep(rebased, name, &pass)
                             mine = rebased
                         }
                     }
@@ -320,15 +328,16 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                     pass.conflicts.append(conflict(.bothChanged, name: name, item: kept, revision: revision, theirs: theirs,
                                                    fields: told))
                 }
-                if kept.content != mine.content { await fromAnotherDevice { await collection.apply(kept) } }
+                if kept.content != mine.content { await keep(kept, name, &pass) }
                 return try await write(kept, name: name, after: Expected(revision), &pass)
             }
             guard let mine else {
                 // Removed here: known by the base this device had, even when
                 // what is there cannot be told from it (plan 95).
                 if let base = base ?? had, !base.removed {
-                    if revision.hash == base.hash, let removal = removal(from: base, name: name) ?? removal(of: theirs) {
+                    if revision.hash == base.hash {
                         // Removed here, unchanged there: the removal goes.
+                        let removal = removal(from: base, name: name) ?? marked(theirs)
                         return try await write(removal, name: name, after: Expected(revision), &pass)
                     }
                     // Removed here, changed there: the change wins (decided 3), and the person is told.
@@ -344,7 +353,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                     }
                     pass.conflicts.append(conflict(.removedHere, name: name, item: theirs, revision: revision, theirs: theirs))
                 }
-                await fromAnotherDevice { await collection.apply(theirs) }
+                await keep(theirs, name, &pass)
                 pass.imported += 1
                 pass.bases[name] = CollectionSync.base(of: theirs)
                 return .done
@@ -357,7 +366,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                 let mineChanged = mine.content != base.hash
                 let theirsChanged = revision.hash != base.hash || (base.rev.map { $0 != revision.rev } ?? false)
                 if !mineChanged {
-                    await fromAnotherDevice { await collection.apply(theirs) }
+                    await keep(theirs, name, &pass)
                     pass.imported += 1
                     pass.bases[name] = CollectionSync.base(of: theirs)
                     return .done
@@ -387,13 +396,13 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         }
         if result.merged == theirContent {
             // All of this device's changes are there already, or wait for the person.
-            await fromAnotherDevice { await collection.apply(theirs) }
+            await keep(theirs, name, &pass)
             pass.imported += 1
             pass.bases[name] = CollectionSync.base(of: theirs)
             return .done
         }
         guard let merged else { return .done }
-        await fromAnotherDevice { await collection.apply(merged) }
+        await keep(merged, name, &pass)
         pass.imported += 1
         return try await write(merged, name: name, after: Expected(revision), &pass)
     }
@@ -407,9 +416,10 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                              titles: items.map(collection.title(of:)))
     }
 
-    private func read(_ name: String, _ context: StorageKindContext) async -> Item? {
-        guard let data = try? await context.remote.read("\(context.folder)/\(name)") else { return nil }
-        return try? Item.decode(data)
+    /// Nil: not there, or not an item this build can decode. A read that
+    /// failed is thrown, so nothing is written over what was not seen.
+    private func read(_ name: String, _ context: StorageKindContext) async throws -> Item? {
+        try await context.remote.readIfThere("\(context.folder)/\(name)").flatMap { try? Item.decode($0) }
     }
 
     /// The revision a decision was made from: its number and what it says.
@@ -431,7 +441,10 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
     /// moves its base.
     private func write(_ item: Item, name: String, after expected: Expected?, _ pass: inout Pass) async throws -> Decided {
         let context = pass.context
-        let current = await read(name, context)
+        let data = try await context.remote.readIfThere("\(context.folder)/\(name)")
+        let current = data.flatMap { try? Item.decode($0) }
+        // A file this build cannot read, or a newer one's: left as it is.
+        if data != nil, current.map({ $0.format > Item.format }) ?? true { return .done }
         // What the decision was made from, still there: the same revision,
         // saying the same. Another device's write of that number is not it
         // (plan 95 F2).
@@ -469,7 +482,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         // The write's own stamp, listed before it is read back: a write of
         // another device after it then differs, of any size (plan 95 D9).
         let stamp = ((try? await context.remote.list(context.folder)) ?? nil)?.first { $0.name == name }?.stamp
-        let back = await read(name, context)
+        let back = try await read(name, context)
         // What was there before, still: the write is not to be read yet
         // (plan 44 F — it was a cached copy). Not another device's: its base
         // stays, and the next sync settles it.
@@ -510,11 +523,9 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
     private func removal(from base: SyncBase, name: String) -> Item? {
         guard let content = base.content,
               let item = CollectionSync.item(Item.self, from: nil, content: content, changedAt: now(),
-                                             key: nil, fileName: name) else { return nil }
+                                             fileName: name) else { return nil }
         return marked(item)
     }
-
-    private func removal(of item: Item) -> Item? { marked(item) }
 
     private func marked(_ item: Item) -> Item {
         var removed = item
@@ -524,19 +535,6 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
     }
 
     // MARK: - The person's say
-
-    func gone(of conflicts: [SyncConflict]) async -> Set<String> {
-        guard !conflicts.isEmpty else { return [] }
-        let here = Set(await collection.items().map(\.fileName))
-        return Set(conflicts.filter { !here.contains($0.fileName) }.map(\.id))
-    }
-
-    func titles(of conflicts: [SyncConflict]) async -> [String: String] {
-        guard !conflicts.isEmpty else { return [:] }
-        let here = Dictionary(await collection.items().map { ($0.fileName, $0) }, uniquingKeysWith: { first, _ in first })
-        return Dictionary(conflicts.compactMap { conflict in here[conflict.fileName].map { (conflict.id, collection.title(of: $0)) } },
-                          uniquingKeysWith: { first, _ in first })
-    }
 
     private func conflict(_ reason: SyncConflict.Reason, name: String, item: Item, revision: SyncRevision,
                           theirs: Item, fields: [SyncMerge.Conflict] = []) -> SyncConflict {
@@ -590,7 +588,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
     }
 
     /// A change another device made, kept here as the app's.
-    private func fromAnotherDevice(_ change: () async -> Void) async {
+    func fromAnotherDevice(_ change: () async -> Void) async {
         await Initiator.$current.withValue(.app) {
             await Cause.$current.withValue(Cause(why: "a change from another device")) { await change() }
         }

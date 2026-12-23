@@ -1,0 +1,176 @@
+{
+ "batch": "P4-B13",
+ "findings": [
+  {
+   "id": "NR-P4-016",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/CollectionKind.swift",
+   "title": "CollectionKind.read swallows remote/decode errors as nil, breaking CAS overwrite protection and permanently skipping unread items",
+   "status": "fixed",
+   "note": "Only a missing file reads as nil; other read failures are thrown, and a file this build cannot decode or a newer format is not written over.",
+   "tests": [
+    "StorageSyncReadFailureTests.testAPassingFailureIsAskedAgainAndAMissingFileIsNotThere"
+   ]
+  },
+  {
+   "id": "NR-P4-017",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/StorageRemote.swift",
+   "title": "RetryingStorageRemote never retries read, write, or delete on VOSpaceStorageRemote due to VOSpaceError wrapping",
+   "status": "fixed",
+   "note": "Storage transfers keep the underlying error, so a passing failure is asked again.",
+   "tests": [
+    "StorageSyncReadFailureTests.testAPassingFailureIsAskedAgainAndAMissingFileIsNotThere"
+   ]
+  },
+  {
+   "id": "NR-P4-159",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Views/StorageBrowserRootView.swift",
+   "title": "Drag-and-drop handler silently drops non-Data file URLs/errors, accepts directories, and cancels active transfers",
+   "status": "fixed",
+   "note": "A drop is refused while a transfer runs and a dropped folder is said, not uploaded.",
+   "tests": [
+    "StorageSyncReadFailureTests.testADroppedFolderIsNotUploaded"
+   ]
+  },
+  {
+   "id": "NR-P4-160",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Views/StorageNewFolderSheet.swift",
+   "title": "StorageNewFolderSheet allows double submission, leaks uncancellable task on Cancel, and dismisses on failure",
+   "status": "fixed",
+   "note": "No double submit, Cancel stops waiting, the sheet stays open with the reason when creation fails."
+  },
+  {
+   "id": "NR-P4-161",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Kinds/FeatureKinds.swift",
+   "title": "ImagePackagesKind.sync swallows remote.read errors with try?, permanently marking failed manifests as synced",
+   "status": "fixed",
+   "note": "A package list that could not be read fails the kind after the others are taken, so it is read again.",
+   "tests": [
+    "StorageSyncReadFailureTests.testAPackageListNotReadIsReadAgain"
+   ]
+  },
+  {
+   "id": "NR-P4-162",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Kinds/FeatureKinds.swift",
+   "title": "ComputeRunsKind.sync unconditionally reports context.changed.count as imported regardless of resume() outcome",
+   "status": "fixed",
+   "note": "Compute runs report the results actually taken."
+  },
+  {
+   "id": "NR-P4-163",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/MCP/AppState+StorageSyncTools.swift",
+   "title": "StorageSync MCP bridge has pause-check/noteLive race and silently succeeds when conflict resolve returns nil",
+   "status": "fixed",
+   "note": "The pause is checked before and after the sync, the change is noted only if it ran, and resolve takes one main-actor hop."
+  },
+  {
+   "id": "NR-P4-164",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Models/StorageManifest.swift",
+   "title": "StorageManifest drops non-standard foreign kinds, ignores non-integer versions, and falls back to empty Data() on encode failure",
+   "status": "fixed",
+   "note": "Unreadable kind entries are kept when the manifest is rewritten and a non-integer version is refused.",
+   "tests": [
+    "StorageSyncReadFailureTests.testAManifestKeepsWhatItCannotReadAndRefusesAVersionThatIsNoNumber"
+   ]
+  },
+  {
+   "id": "NR-P4-165",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Models/StorageSyncState.swift",
+   "title": "StorageSyncState filename sanitization collides across punctuation, and load/save silently swallow all errors",
+   "status": "partial",
+   "note": "Load and save failures are logged and an unreadable state file is copied aside. The file name is unchanged: renaming it for the punctuation collision would be a data migration."
+  },
+  {
+   "id": "NR-P4-166",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/CollectionSync.swift",
+   "title": "CollectionSync.set(nil, ...) materializes empty parent objects, and encoded/content silently degrade on JSON errors",
+   "status": "already-ok",
+   "note": "set(nil,...) is only reached for a value that exists (CollectionKind.swift callers compare against the current value or guard the parent), so no empty parent is made; items come from JSON-persisted stores, which cannot hold what JSONEncoder refuses."
+  },
+  {
+   "id": "NR-P4-198",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/StorageSync/MCP/StorageSyncTools.swift",
+   "title": "Concurrent use of nonisolated(unsafe) SharedFormatters.iso8601 from MCP tools and per-call ISO8601DateFormatter in StorageDates",
+   "status": "fixed",
+   "note": "SharedFormatters.iso8601 is lock-wrapped (that part was wrong); StorageDates now uses it instead of allocating per call."
+  },
+  {
+   "id": "NR-P4-214",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/StorageSync/Services/CollectionKind.swift",
+   "title": "O(N²) post-write folder listings, per-write ensureFolder probes, and repeated item JSON/SHA256 recomputation during sync",
+   "status": "partial",
+   "note": "One decoder for the bases and delete asks for the node instead of listing. Listing after a write is needed for stamps (plan 95 D9); ensureFolder per write and repeated hashing stay."
+  },
+  {
+   "id": "NR-P4-219",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/StorageSync/Services/CollectionKind.swift",
+   "title": "Privacy guard checks only .verbinal ACL, not context.folder, allowing uploads to public collection folders",
+   "status": "fixed",
+   "note": "A collection folder readable by anyone stops that collection too.",
+   "tests": [
+    "StorageSyncReadFailureTests.testAPublicFolderOfACollectionStopsIt"
+   ]
+  },
+  {
+   "id": "NR-P4-234",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/StorageSync/MCP/SyncConflictTools.swift",
+   "title": "MCP tools couple directly to SwiftUI Views (including non-nonisolated reasonLine) and duplicate stringly-typed kind metadata",
+   "status": "partial",
+   "note": "The kind list in the tool description is complete. The MCP files still read two view statics for wording and there are three stateless service instances; moving the wording is a refactor across files outside the batch."
+  },
+  {
+   "id": "NR-P4-350",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Storage/Views/FileListView.swift",
+   "title": "Duplicated delete confirmation dialogs with mutable-selection coupling and unguarded context-menu actions",
+   "status": "fixed",
+   "note": "The toolbar's delete confirmation names and deletes the node captured when asked; menu actions that transfer or change are disabled while busy."
+  },
+  {
+   "id": "NR-P4-384",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Storage/Views/FileListView.swift",
+   "title": "FileListView.body sorts the node list twice and formats size/date twice per row on every selection change",
+   "status": "fixed",
+   "note": "The list uses the model's cached sortedNodes and the static date formatter (P4-B12)."
+  },
+  {
+   "id": "NR-P4-431",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/StorageSync/Services/CollectionSync.swift",
+   "title": "Unused `key` parameter in CollectionSync.item, duplicated local fields helper, and redundant optional return in removal(of:)",
+   "status": "fixed",
+   "note": "Unused key parameter, duplicate helper and needless optional removed."
+  }
+ ]
+}

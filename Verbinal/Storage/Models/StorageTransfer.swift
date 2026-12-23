@@ -86,21 +86,20 @@ struct StorageTransfer: Equatable {
 /// transfers don't flood MainActor with status-bar redraws.
 final class TransferProgressThrottle: @unchecked Sendable {
     private let lock = NSLock()
-    private var lastPublish = Date.distantPast
+    private var lastPublish: ContinuousClock.Instant?
     private var lastFraction: Double = -1
 
     private var lastTransferred: Int64 = -1
 
-    func shouldPublish(transferred: Int64, total: Int64) -> Bool {
+    func shouldPublish(transferred: Int64, total: Int64, at now: ContinuousClock.Instant = .now) -> Bool {
         let fraction = total > 0 ? Double(transferred) / Double(total) : 0
         lock.lock()
         defer { lock.unlock() }
-        let now = Date()
-        let dueByTime = now.timeIntervalSince(lastPublish) >= 0.1
+        let dueByTime = lastPublish.map { now - $0 >= .milliseconds(100) } ?? true
         let dueByStep = fraction - lastFraction >= 0.01 || (total > 0 && transferred >= total)
-        // Unknown totals never move `fraction` — publish on byte growth too.
-        let dueByBytes = total <= 0 && transferred != lastTransferred
-        guard dueByTime || dueByStep || dueByBytes else { return false }
+        // With no total there are no steps: only the time, and only for more bytes.
+        let due = total > 0 ? dueByTime || dueByStep : dueByTime && transferred != lastTransferred
+        guard due else { return false }
         lastPublish = now
         lastFraction = fraction
         lastTransferred = transferred

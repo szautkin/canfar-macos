@@ -25,7 +25,7 @@ extension AppState {
     }
 
     func makeGetVOSpaceNodeTool(service: VOSpaceBrowserService) -> GetVOSpaceNodeTool {
-        GetVOSpaceNodeTool(listNodes: { [weak self] path, limit in
+        GetVOSpaceNodeTool(node: { [weak self] path in
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
             // `self.username` is a @MainActor property; direct
             // `await` does the actor hop without the redundant
@@ -33,8 +33,7 @@ extension AppState {
             // tripped the strict-concurrency check.
             let username = await self.username
             guard !username.isEmpty else { throw ToolFailureReason.authRequired }
-            let nodes = try await service.listNodes(username: username, path: path, limit: limit)
-            return nodes.map(Self.flatten)
+            return try await service.node(username: username, path: path).map(Self.flatten)
         })
     }
 

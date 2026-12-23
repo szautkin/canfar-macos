@@ -20,15 +20,26 @@ struct ImagePackagesKind: StorageKind {
         let lists = context.changed.filter { $0.name.hasSuffix(".json") }
         var imported = 0, done = 0
         if !lists.isEmpty { await context.progress(0, lists.count) }
+        // A list that could not be read fails the kind after the others are
+        // taken, so it is not marked as seen and is read again.
+        var unread: (any Error)?
         for item in lists {
             guard !Task.isCancelled else { break }
-            guard let data = try? await context.remote.read("\(context.folder)/\(item.name)") else { continue }
+            let data: Data?
+            do {
+                data = try await context.remote.readIfThere("\(context.folder)/\(item.name)")
+            } catch {
+                unread = unread ?? error
+                continue
+            }
+            guard let data else { continue }
             if await importManifest(data) { imported += 1 }
             done += 1
             // Kept at once: a pause or a quit goes on from the next list.
             await context.took(item)
             await context.progress(done, lists.count)
         }
+        if let unread { throw unread }
         return StorageKindOutcome(imported: imported)
     }
 }
@@ -40,13 +51,24 @@ struct ComputeRunsKind: StorageKind {
     let id = "computeRuns"
     let defaultFolder = ".verbinal/exec"
     let itemsSubfolder: String? = "out"
-    /// Remote Compute reads the results its runs are waiting for.
-    let resume: @Sendable () async -> Void
+    /// Remote Compute reads the results its runs are waiting for; how many came.
+    let resume: @Sendable () async -> Int
 
     func sync(_ context: StorageKindContext) async throws -> StorageKindOutcome {
         guard !context.changed.isEmpty else { return StorageKindOutcome() }
-        await resume()
-        return StorageKindOutcome(imported: context.changed.count)
+        return StorageKindOutcome(imported: await resume())
+    }
+}
+
+extension RemoteComputeService {
+    /// `resumeWatching`, and how many results it took for runs waiting for one.
+    func takeWaitingResults() async -> Int {
+        func answered() -> Set<String> {
+            Set(runs.runs.filter { $0.isFinished && $0.status != ComputeRun.noResult }.map(\.id))
+        }
+        let before = answered()
+        await resumeWatching()
+        return answered().subtracting(before).count
     }
 }
 

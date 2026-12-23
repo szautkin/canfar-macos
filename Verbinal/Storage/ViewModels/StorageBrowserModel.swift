@@ -22,7 +22,7 @@ final class StorageBrowserModel {
     /// for (the app's router, plan 56).
     var onOpenFile: ((URL, AppState.FileViewer?) -> Void)?
 
-    var nodes: [VOSpaceNode] = []
+    var nodes: [VOSpaceNode] = [] { didSet { resort() } }
     var currentPath = ""
     /// The folder `nodes` list, as a path from the home; nil before the first
     /// listing. `currentPath` can be ahead of it while a folder opens.
@@ -43,6 +43,10 @@ final class StorageBrowserModel {
     var activeTransfer: StorageTransfer?
     /// In-flight transfer work — cancelled by the status-bar × control.
     @ObservationIgnored private var transferWork: Task<Void, Never>?
+    /// The newest transfer's number: a cancelled one, unwinding, touches nothing of it.
+    @ObservationIgnored private var transferRound = 0
+    /// The same for a delete's progress, which may arrive after it is done.
+    @ObservationIgnored private var deleteRound = 0
     var statusMessage = ""
 
     /// True while any byte-streaming transfer is running (upload or download).
@@ -58,8 +62,8 @@ final class StorageBrowserModel {
 
     enum SortKey: String, CaseIterable { case name, size, date }
     enum SortOrder { case ascending, descending }
-    var sortKey: SortKey = .name
-    var sortOrder: SortOrder = .ascending
+    var sortKey: SortKey = .name { didSet { resort() } }
+    var sortOrder: SortOrder = .ascending { didSet { resort() } }
 
     /// The public files and folders here that usually hold secrets.
     var exposedSecrets: [VOSpaceNode] { sortedNodes.filter(\.isExposedSecret) }
@@ -68,7 +72,10 @@ final class StorageBrowserModel {
         BreadcrumbSegment.fromPath(currentPath)
     }
 
-    var sortedNodes: [VOSpaceNode] {
+    /// `nodes` in the order shown, sorted when they or the sort change.
+    private(set) var sortedNodes: [VOSpaceNode] = []
+
+    private func resort() {
         // Single stable pass: folders sort ahead of files, ties broken by the
         // active sort key. `sorted(by:)` is stable, so equal-priority nodes keep
         // their key order. Descending reverses the whole folders-then-files list
@@ -85,7 +92,7 @@ final class StorageBrowserModel {
                 return (lhs.lastModified ?? .distantPast) < (rhs.lastModified ?? .distantPast)
             }
         }
-        return sortOrder == .ascending ? ascending : ascending.reversed()
+        sortedNodes = sortOrder == .ascending ? ascending : ascending.reversed()
     }
 
     private let tasks: TaskRegistry
@@ -140,8 +147,7 @@ final class StorageBrowserModel {
 
     func openNode(_ node: VOSpaceNode) async {
         if node.isContainer {
-            let newPath = currentPath.isEmpty ? node.name : "\(currentPath)/\(node.name)"
-            await navigateTo(newPath)
+            await navigateTo(homePath(of: node))
         }
     }
 
@@ -185,9 +191,12 @@ final class StorageBrowserModel {
         }
     }
 
-    /// A node here, as a path from the home folder.
+    /// A listed node, as a path from the home folder. By its own path: while
+    /// another folder opens, `currentPath` is not where the node is.
     private func homePath(of node: VOSpaceNode) -> String {
-        currentPath.isEmpty ? node.name : "\(currentPath)/\(node.name)"
+        guard node.path.isEmpty else { return node.path }
+        let folder = listedPath ?? currentPath
+        return folder.isEmpty ? node.name : "\(folder)/\(node.name)"
     }
 
     /// "1 item", "12 items" — the catalogue's plural rule (plan 30 N8).
@@ -227,6 +236,8 @@ final class StorageBrowserModel {
         statusMessage = recursive
             ? String(format: String(localized: "Deleting folder %@…"), node.name)
             : String(format: String(localized: "Deleting %@…"), node.name)
+        deleteRound += 1
+        let round = deleteRound
         defer { isDeleting = false }
         do {
             let count = try await service.deleteNode(
@@ -235,10 +246,11 @@ final class StorageBrowserModel {
                 recursive: recursive
             ) { [weak self] deleted, _ in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
+                    guard let self, round == self.deleteRound else { return }
                     self.statusMessage = String(localized: "Deleting… \(deleted) items")
                 }
             }
+            deleteRound += 1
             selectedNode = nil
             let doneMessage = count == 1
                 ? String(localized: "Deleted \(node.name)")
@@ -252,31 +264,38 @@ final class StorageBrowserModel {
             statusMessage = doneMessage
             task.succeed(doneMessage)
         } catch is CancellationError {
+            deleteRound += 1
             listing.dismiss()
             task.abandon()
             await loadCurrentFolder()
             statusMessage = String(localized: "Delete cancelled")
         } catch {
+            deleteRound += 1
             task.fail(error.localizedDescription)
             await loadCurrentFolder()
             reportError(error.localizedDescription)
         }
     }
 
-    func createFolder(name: String) async {
+    /// Makes the folder `name` here; answers why it could not, nil when it did.
+    @discardableResult
+    func createFolder(name: String) async -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !trimmed.contains("/") else {
-            reportError(String(localized: "Invalid folder name"))
-            return
+            let why = String(localized: "Invalid folder name")
+            reportError(why)
+            return why
         }
         do {
             try await tasks.track(.storage, String(localized: "New folder \(trimmed)")) { [service, username, currentPath] _ in
                 try await service.createFolder(username: username, parentPath: currentPath, folderName: trimmed)
             }
-            statusMessage = String(localized: "Created folder \(trimmed)")
             await loadCurrentFolder()
+            if listing.problem == nil { statusMessage = String(localized: "Created folder \(trimmed)") }
+            return nil
         } catch {
             reportError(error.localizedDescription)
+            return error.localizedDescription
         }
     }
 
@@ -303,7 +322,7 @@ final class StorageBrowserModel {
 
     func downloadSelected() async {
         guard let node = selectedNode, !node.isContainer else { return }
-        let path = currentPath.isEmpty ? node.name : "\(currentPath)/\(node.name)"
+        let path = homePath(of: node)
         let filename = node.name
 
         // Destination first — Mac convention. Progress/cancel only start
@@ -324,22 +343,25 @@ final class StorageBrowserModel {
         let didStart = saveURL.startAccessingSecurityScopedResource()
         defer { if didStart { saveURL.stopAccessingSecurityScopedResource() } }
         do {
-            if FileManager.default.fileExists(atPath: saveURL.path) {
-                try FileManager.default.removeItem(at: saveURL)
-            }
-            try FileManager.default.moveItem(at: tempURL, to: saveURL)
+            try Self.save(tempURL, to: saveURL)
             statusMessage = String(localized: "Saved \(filename)")
         } catch {
-            try? FileManager.default.removeItem(at: tempURL)
             reportError(error.localizedDescription)
         }
+    }
+
+    /// Puts a download where the person chose. A file already there is let go
+    /// only once the new one takes its place; the download's folder goes too.
+    static func save(_ tempURL: URL, to saveURL: URL) throws {
+        defer { VOSpaceBrowserService.discard(tempURL) }
+        try FileHelper.moveReplacing(from: tempURL, to: saveURL)
     }
 
     /// Downloads `node` to a temporary file and opens it in `viewer`, else in
     /// the viewer its content is for (plan 55 1.5): a spectrum in Spec
     /// Viewer, an image in the FITS Viewer; a cube asks.
     func open(_ node: VOSpaceNode, in viewer: AppState.FileViewer? = nil) async {
-        let path = currentPath.isEmpty ? node.name : "\(currentPath)/\(node.name)"
+        let path = homePath(of: node)
         let outcome = await performDownload(
             remotePath: path,
             fileName: node.name,
@@ -353,6 +375,12 @@ final class StorageBrowserModel {
 
     /// Upload a file dropped from Finder.
     func uploadDroppedFile(_ fileURL: URL) async {
+        let scoped = fileURL.startAccessingSecurityScopedResource()
+        defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
+        if (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            reportError(String(localized: "\(fileURL.lastPathComponent) is a folder: drop the files in it instead"))
+            return
+        }
         await performUpload(fileURL: fileURL)
     }
 
@@ -372,7 +400,7 @@ final class StorageBrowserModel {
         let remotePath = currentPath.isEmpty ? fileName : "\(currentPath)/\(fileName)"
         // Open-panel / drag-drop URLs need the security scope before
         // `resourceValues` will return a size.
-        let fileSize = Self.securedFileByteCount(at: fileURL)
+        let fileSize = VOSpaceBrowserService.fileByteCount(at: fileURL)
 
         await runTransfer(
             StorageTransfer(
@@ -416,6 +444,8 @@ final class StorageBrowserModel {
                 expectedTotal: expectedTotal,
                 onProgress: onProgress
             )
+        } discard: { pair in
+            VOSpaceBrowserService.discard(pair.tempURL)
         } onSuccess: { pair in
             result = .success(tempURL: pair.tempURL, filename: pair.filename)
         } onCancelled: {
@@ -428,16 +458,21 @@ final class StorageBrowserModel {
 
     /// Single pipeline for upload and download: one active transfer, one
     /// cancel handle, one throttled progress updater, one status-bar contract.
-    private func runTransfer<Result>(
+    /// `discard` drops the result of work cancelled as it finished; without
+    /// it, what finished stands (an upload is in storage by then).
+    func runTransfer<Result>(
         _ seed: StorageTransfer,
         work: @escaping @Sendable (
             _ onProgress: @escaping NetworkClient.TransferProgressHandler
         ) async throws -> Result,
+        discard: (@MainActor (Result) -> Void)? = nil,
         onSuccess: @escaping @MainActor (Result) async -> Void,
         onCancelled: (@MainActor () -> Void)? = nil,
         onFailed: (@MainActor () -> Void)? = nil
     ) async {
         transferWork?.cancel()
+        transferRound += 1
+        let round = transferRound
 
         listing.dismiss()
         activeTransfer = seed
@@ -451,8 +486,10 @@ final class StorageBrowserModel {
         let workTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
-                self.activeTransfer = nil
-                self.transferWork = nil
+                if round == self.transferRound {
+                    self.activeTransfer = nil
+                    self.transferWork = nil
+                }
             }
             do {
                 let result = try await work { [weak self] transferred, total in
@@ -460,14 +497,15 @@ final class StorageBrowserModel {
                     // Progress arrives off-main (URLSession / KVO). Hop once;
                     // don't touch `self` on the callback queue.
                     Task { @MainActor [weak self] in
-                        self?.applyTransferProgress(transferred: transferred, total: total)
+                        guard let self, round == self.transferRound else { return }
+                        self.applyTransferProgress(transferred: transferred, total: total)
                     }
                 }
-                if Task.isCancelled {
-                    onCancelled?()
-                    return
+                if Task.isCancelled, let discard {
+                    discard(result)
+                    throw CancellationError()
                 }
-                if var transfer = self.activeTransfer {
+                if round == self.transferRound, var transfer = self.activeTransfer {
                     transfer.fraction = 1
                     transfer.bytesTransferred = max(transfer.bytesTotal, transfer.bytesTransferred)
                     self.activeTransfer = transfer
@@ -476,12 +514,14 @@ final class StorageBrowserModel {
                 task.succeed()
                 await onSuccess(result)
             } catch is CancellationError {
-                self.statusMessage = seed.cancelledStatus
-                self.listing.dismiss()
+                if round == self.transferRound {
+                    self.statusMessage = seed.cancelledStatus
+                    self.listing.dismiss()
+                }
                 task.abandon()
                 onCancelled?()
             } catch {
-                self.reportError(error.localizedDescription)
+                if round == self.transferRound { self.reportError(error.localizedDescription) }
                 task.fail(error.localizedDescription)
                 onFailed?()
             }
@@ -523,25 +563,6 @@ final class StorageBrowserModel {
 
     /// Full VOSpace URI for clipboard.
     func vospaceURI(for node: VOSpaceNode) -> String {
-        let path = currentPath.isEmpty ? "\(username)/\(node.name)" : "\(username)/\(currentPath)/\(node.name)"
-        return "vos://cadc.nrc.ca~arc/home/\(path)"
+        VOSpaceBrowserService.nodeURI(for: "\(username)/\(homePath(of: node))")
     }
 }
-
-#if os(macOS)
-extension StorageBrowserModel {
-    /// Byte count for a user-picked file, taking the security-scoped
-    /// bookmark briefly so sandbox-restricted URLs still resolve a size.
-    fileprivate static func securedFileByteCount(at url: URL) -> Int64 {
-        let didStart = url.startAccessingSecurityScopedResource()
-        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
-        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-            return Int64(size)
-        }
-        if let n = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber {
-            return n.int64Value
-        }
-        return 0
-    }
-}
-#endif

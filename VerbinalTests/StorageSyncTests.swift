@@ -161,7 +161,7 @@ final class StorageSyncTests: XCTestCase {
         let catalog = StorageKindCatalog(kinds: [
             CollectionKind(id: "research", defaultFolder: ".verbinal/research", collection: research),
             ImagePackagesKind(importManifest: importing ?? { imports.add($0); return true }),
-            ComputeRunsKind(resume: {}),
+            ComputeRunsKind(resume: { 0 }),
             CountedKind.stagedScripts,
             CountedKind.exports,
         ])
@@ -770,7 +770,7 @@ final class StorageSyncTests: XCTestCase {
         XCTAssertEqual(work.map(\.kind.id), StorageKindCatalog.work, "every collection, in the order the person reads them")
         let catalog = StorageSyncModel.catalog(.init(
             vospace: VOSpaceBrowserService(network: NetworkClient()), work: work,
-            importManifest: { _ in false }, resumeRuns: {}))
+            importManifest: { _ in false }, resumeRuns: { 0 }))
         XCTAssertEqual(catalog.kinds.map(\.id).sorted(), StorageKindCatalog.order.sorted())
         for id in StorageKindCatalog.order {
             XCTAssertNotEqual(StorageSettingsTab.title(id), id, "\(id) has a title")

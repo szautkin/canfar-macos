@@ -11,9 +11,12 @@ struct StorageNewFolderSheet: View {
     @Binding var isPresented: Bool
     @State private var folderName = ""
     @FocusState private var nameFieldFocused: Bool
+    /// The sheet's wait for the folder being made; Cancel stops waiting.
+    @State private var creating: Task<Void, Never>?
+    @State private var problem: String?
 
     private var isNameEmpty: Bool {
-        folderName.trimmingCharacters(in: .whitespaces).isEmpty
+        folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -24,8 +27,16 @@ struct StorageNewFolderSheet: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($nameFieldFocused)
                 .onSubmit { createFolder() }
+                .disabled(creating != nil)
+            if let problem {
+                Text(problem)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Button("Cancel") {
+                    creating?.cancel()
                     folderName = ""
                     isPresented = false
                 }
@@ -37,7 +48,7 @@ struct StorageNewFolderSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(isNameEmpty)
+                .disabled(isNameEmpty || creating != nil)
             }
         }
         .padding()
@@ -46,11 +57,20 @@ struct StorageNewFolderSheet: View {
     }
 
     private func createFolder() {
-        guard !isNameEmpty else { return }
-        Task {
-            await model.createFolder(name: folderName)
-            folderName = ""
-            isPresented = false
+        guard !isNameEmpty, creating == nil else { return }
+        problem = nil
+        // The folder is made whether or not the sheet is still waited on.
+        let made = Task { [model, folderName] in await model.createFolder(name: folderName) }
+        creating = Task {
+            let why = await made.value
+            guard !Task.isCancelled else { return }
+            creating = nil
+            if let why {
+                problem = why
+            } else {
+                folderName = ""
+                isPresented = false
+            }
         }
     }
 }

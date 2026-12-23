@@ -7,9 +7,10 @@
 import Foundation
 
 struct BreadcrumbSegment: Identifiable, Equatable {
-    let id = UUID()
     let name: String
     let path: String
+    /// By path: a new one on every read rebuilt every row.
+    var id: String { path }
 
     /// Build breadcrumb segments from a relative path.
     /// e.g. "folder/sub/deep" → [("Home", ""), ("folder", "folder"), ("sub", "folder/sub"), ("deep", "folder/sub/deep")]

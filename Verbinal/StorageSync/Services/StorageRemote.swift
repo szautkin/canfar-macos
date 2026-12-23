@@ -99,6 +99,22 @@ protocol StorageRemote: Sendable {
     func delete(_ path: String) async throws
 }
 
+extension StorageRemote {
+    /// The file's bytes; nil only when there is none there. Any other failure
+    /// is thrown: a file not read is not a file that is not there.
+    func readIfThere(_ path: String) async throws -> Data? {
+        do {
+            return try await read(path)
+        } catch {
+            switch (error as? VOSpaceRequestFailure)?.underlying ?? error {
+            case NetworkError.httpError(404, _): return nil
+            case let url as URLError where url.code == .fileDoesNotExist: return nil
+            default: throw error
+            }
+        }
+    }
+}
+
 /// The sizes a sync wrote, by path (plan 44 A2).
 actor WrittenSizes {
     private(set) var sizes: [String: Int64] = [:]
@@ -188,6 +204,7 @@ struct RetryingStorageRemote: StorageRemote {
 
     /// Worth asking again: slow, or out of service for a moment.
     static func isPassing(_ error: Error) -> Bool {
+        let error = (error as? VOSpaceRequestFailure)?.underlying ?? error
         if let url = error as? URLError {
             return [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed, .cannotFindHost].contains(url.code)
         }
@@ -242,7 +259,7 @@ struct VOSpaceStorageRemote: StorageRemote {
 
     func delete(_ path: String) async throws {
         // VOSpace answers a folder that is not there with an error: asked first, it is nothing to do.
-        guard try await list(path) != nil else { return }
+        guard try await vospace.node(username: username, path: path) != nil else { return }
         try await vospace.deleteNode(username: username, path: path, recursive: true)
     }
 }

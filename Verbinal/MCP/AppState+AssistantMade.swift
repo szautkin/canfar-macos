@@ -70,6 +70,7 @@ extension AppState {
         guard !username.isEmpty, let relative = try? VOSpaceRelativePath.normalize(path, username: username) else {
             return .unknown
         }
+        guard !relative.isEmpty else { return .home }
         let parent = (relative as NSString).deletingLastPathComponent
         guard !parent.isEmpty else { return .there }
         do {

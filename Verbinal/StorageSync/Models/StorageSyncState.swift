@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 import VerbinalKit
 
 /// What this device knows of the person's VOSpace between syncs (plan 34
@@ -62,18 +63,33 @@ struct StorageSyncState: Codable, Equatable, Sendable {
         AppSupport.directory.appendingPathComponent("Verbinal/StorageSync", isDirectory: true)
     }
 
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "StorageSync")
+
     static func load(from file: URL) -> StorageSyncState {
-        guard let data = try? Data(contentsOf: file) else { return StorageSyncState() }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(StorageSyncState.self, from: data)) ?? StorageSyncState()
+        guard FileManager.default.fileExists(atPath: file.path) else { return StorageSyncState() }
+        do {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return try decoder.decode(StorageSyncState.self, from: Data(contentsOf: file))
+        } catch {
+            // The next save writes over it: a copy is kept beside it.
+            logger.error("The sync's state could not be read, so it starts afresh: \(String(describing: error), privacy: .public)")
+            let aside = file.appendingPathExtension("unreadable")
+            try? FileManager.default.removeItem(at: aside)
+            try? FileManager.default.copyItem(at: file, to: aside)
+            return StorageSyncState()
+        }
     }
 
     func save(to file: URL) {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(self).write(to: file, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try encoder.encode(self).write(to: file, options: .atomic)
+        } catch {
+            Self.logger.error("The sync's state could not be saved: \(String(describing: error), privacy: .public)")
+        }
     }
 }

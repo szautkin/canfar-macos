@@ -45,10 +45,13 @@ struct UploadFileToVOSpaceTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let fileURL = Self.resolveLocalFileURL(args.localPath)
-        guard fileURL.path.hasPrefix("/") else {
+        // Asked of what was given: resolved, a bare name became a file of
+        // that name in Downloads.
+        let given = args.localPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard given.hasPrefix("/") || given == "~" || given.hasPrefix("~/") else {
             throw ToolFailureReason.invalidArgument("localPath must be an absolute path")
         }
+        let fileURL = Self.resolveLocalFileURL(args.localPath)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDirectory) else {
             throw ToolFailureReason.unknownTarget("local file \(args.localPath)")
@@ -58,13 +61,7 @@ struct UploadFileToVOSpaceTool: JSONWriteTool {
         }
         guard Self.canRead(fileURL) else { throw ToolFailureReason.notReadable(Self.outsideSandbox(args.localPath)) }
         let remotePath = args.remotePath.trimmingCharacters(in: .whitespaces)
-        guard !remotePath.isEmpty else {
-            throw ToolFailureReason.invalidArgument("remotePath is empty")
-        }
-        guard !remotePath.split(separator: "/").contains("..") else {
-            throw ToolFailureReason.invalidArgument("remotePath must not contain '..' segments")
-        }
-        try await UploadCheck.check(remotePath, folder: folder)
+        try await UploadCheck.check(remotePath, argument: "remotePath", folder: folder)
         let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
         let sizeBytes = (attributes?[.size] as? Int64) ?? 0
         let sizeText = ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)
@@ -106,13 +103,30 @@ struct UploadFileToVOSpaceTool: JSONWriteTool {
         #endif
     }
 
+    private static let stagedPrefix = "verbinal-vospace-put-"
+
+    /// Staged copies a quit left behind, removed once, before this run's first.
+    private static let sweptLeftovers: Void = {
+        let temporary = FileManager.default.temporaryDirectory
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? []
+        for name in names where name.hasPrefix(stagedPrefix) {
+            try? FileManager.default.removeItem(at: temporary.appendingPathComponent(name))
+        }
+    }()
+
     /// Copy into the app temp directory so the PUT reads a file the
     /// sandbox always owns. `URLSession.upload(fromFile:)` on a
     /// user-facing Downloads path from a detached task was sending an
     /// empty body — CADC creates the node at 0 bytes (2026-08-28 QA).
     static func stageCopyForUpload(_ source: URL) throws -> URL {
+        _ = sweptLeftovers
+        if VOSpaceBrowserService.fileByteCount(at: source) == 0,
+           FileManager.default.fileExists(atPath: source.path) {
+            throw ProposalApplyError.backendError(
+                "\(source.path) is empty (0 bytes): upload_file_to_vospace does not upload an empty file")
+        }
         let staged = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "verbinal-vospace-put-\(UUID().uuidString)-\(source.lastPathComponent)")
+            "\(stagedPrefix)\(UUID().uuidString)-\(source.lastPathComponent)")
         if FileManager.default.fileExists(atPath: staged.path) {
             try FileManager.default.removeItem(at: staged)
         }
@@ -138,10 +152,6 @@ struct UploadFileToVOSpaceApplier: ProposalApplier, ResultReportingApplier {
     let kind = "upload_file_to_vospace"
     let upload: @Sendable (_ fileURL: URL, _ remotePath: String) async throws -> Void
     let activity: AgentActivityStore
-
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
 
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(UploadFileToVOSpaceTool.Payload.self, from: proposal.payload)
@@ -175,8 +185,11 @@ struct UploadFileToVOSpaceApplier: ProposalApplier, ResultReportingApplier {
             defer { try? FileManager.default.removeItem(at: staged) }
             do {
                 try await context.run {
-                    try await withApplierTimeout(seconds: 600, label: "upload_file_to_vospace") {
-                        try await upload(staged, remotePath)
+                    // On the activity bar while it runs: the call has answered.
+                    try await TaskRegistry.shared.track(.storage, String(localized: "Upload \(fileURL.lastPathComponent)")) { _ in
+                        try await withApplierTimeout(seconds: 600, label: "upload_file_to_vospace") {
+                            try await upload(staged, remotePath)
+                        }
                     }
                 }
                 await MainActor.run {

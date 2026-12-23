@@ -66,8 +66,6 @@ struct ListVOSpacePathTool: JSONReadTool {
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let path = args.path ?? ""
         let limit = min(args.limit ?? 200, 500)
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
         do {
             // One more than asked, to know whether there are more. The
             // endpoint doesn't always honour `?limit=` (observed: ~1100
@@ -76,38 +74,30 @@ struct ListVOSpacePathTool: JSONReadTool {
             let capped = Array(nodes.prefix(limit))
             return Output(
                 path: path,
-                nodes: capped.map {
-                    Output.Node(
-                        name: $0.name,
-                        path: $0.path,
-                        type: $0.type,
-                        sizeBytes: $0.sizeBytes,
-                        contentType: $0.contentType,
-                        lastModifiedISO: $0.lastModified.map { iso.string(from: $0) },
-                        isPublic: $0.isPublic,
-                        exposedSecret: $0.exposedSecret ? true : nil
-                    )
-                },
+                nodes: capped.map(Output.Node.init),
                 truncated: nodes.count > limit,
                 warning: Self.warning(capped)
             )
         } catch {
-            if error is VOSpaceError, (error as? VOSpaceError) == .invalidPath {
-                throw ToolFailureReason.invalidArgument("path must not contain '..' segments")
-            }
-            let message = "\(error)"
-            if message.lowercased().contains("auth") {
-                throw ToolFailureReason.authRequired
-            }
-            throw ToolFailureReason.backendError(errorWords(error))
+            throw Self.failure(error)
+        }
+    }
+
+    /// A read's error as the assistant is told it, for both reads here.
+    static func failure(_ error: any Error) -> ToolFailureReason {
+        switch error {
+        case let reason as ToolFailureReason: return reason
+        case VOSpaceError.invalidPath: return .invalidArgument("path must not contain '..' segments")
+        case NetworkError.unauthorized, NetworkError.httpError(401, _): return .authRequired
+        default: return .backendError(errorWords(error))
         }
     }
 }
 
 // MARK: - get_vospace_node
 
-/// Fetch one node's metadata. Implemented as a list-of-parent + filter so
-/// we don't add a service method just for one tool.
+/// Fetch one node's metadata: the node itself is asked for, so a folder of
+/// any size answers.
 struct GetVOSpaceNodeTool: JSONReadTool {
     struct Args: Decodable, Sendable {
         let path: String
@@ -128,40 +118,41 @@ struct GetVOSpaceNodeTool: JSONReadTool {
         """#
     )
 
-    let listNodes: @Sendable (_ path: String, _ limit: Int) async throws -> [VOSpaceNodeOut]
+    /// The node at `path`; nil when nothing is there.
+    let node: @Sendable (_ path: String) async throws -> VOSpaceNodeOut?
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let trimmed = args.path.trimmingCharacters(in: .init(charactersIn: "/"))
         guard !trimmed.isEmpty else {
             throw ToolFailureReason.invalidArgument("path cannot be root for get_vospace_node")
         }
-        let lastSlash = trimmed.lastIndex(of: "/")
-        let parent = lastSlash.map { String(trimmed[trimmed.startIndex..<$0]) } ?? ""
-        let leaf = lastSlash.map { String(trimmed[trimmed.index(after: $0)...]) } ?? trimmed
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
         do {
-            let nodes = try await listNodes(parent, 500)
-            guard let match = nodes.first(where: { $0.name == leaf }) else {
+            guard let match = try await node(trimmed) else {
                 throw ToolFailureReason.unknownTarget("vospace_node \(args.path)")
             }
-            return Output(
-                name: match.name,
-                path: match.path,
-                type: match.type,
-                sizeBytes: match.sizeBytes,
-                contentType: match.contentType,
-                lastModifiedISO: match.lastModified.map { iso.string(from: $0) },
-                isPublic: match.isPublic,
-                exposedSecret: match.exposedSecret ? true : nil
-            )
-        } catch let f as ToolFailureReason {
-            throw f
-        } catch VOSpaceError.invalidPath {
-            throw ToolFailureReason.invalidArgument("path must not contain '..' segments")
+            // `home/<user>` is the root too.
+            guard !match.path.isEmpty else {
+                throw ToolFailureReason.invalidArgument("path cannot be root for get_vospace_node")
+            }
+            return Output(match)
         } catch {
-            throw ToolFailureReason.backendError(errorWords(error))
+            throw ListVOSpacePathTool.failure(error)
         }
+    }
+}
+
+extension ListVOSpacePathTool.Output.Node {
+    init(_ node: VOSpaceNodeOut) {
+        self.init(
+            name: node.name,
+            path: node.path,
+            type: node.type,
+            sizeBytes: node.sizeBytes,
+            contentType: node.contentType,
+            lastModifiedISO: node.lastModified.map { SharedFormatters.iso8601.string(from: $0) },
+            isPublic: node.isPublic,
+            exposedSecret: node.exposedSecret ? true : nil
+        )
     }
 }
 

@@ -330,10 +330,10 @@ enum SyncCases {
 
     /// F2: B read before A wrote, and B's write of the same size lands
     /// after A read its own back, before A's sync ends. A sync makes these
-    /// storage calls: list `.verbinal`, ask whether it is public, list the
-    /// folder, read before writing, write, list the folder for the write's
-    /// stamp, read back, list the folder again.
-    static let raceOrder = [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0]
+    /// storage calls: list `.verbinal`, ask whether it is public, ask whether
+    /// the collection's folder is, list the folder, read before writing, write,
+    /// list the folder for the write's stamp, read back, list the folder again.
+    static let raceOrder = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0]
     static let afterTheReadBack = OracleCase(
         "F2a: a same-size write after this Mac's read-back", SyncHistory(macs: 2, items: 1, writeGap: 1001, steps: [
             .edit(mac: 0, item: 0, field: .rating), .edit(mac: 1, item: 0, field: .rating),
@@ -341,11 +341,12 @@ enum SyncCases {
         ]), reaches: ["a race", "a checked write overwritten"])
 
     /// F2 in the order of calls that found it, before a write listed the
-    /// folder for its own stamp (tier 1's probes): kept for that sync.
+    /// folder for its own stamp (tier 1's probes): kept for that sync, with
+    /// the question each sync asks of the collection's folder since.
     static let afterTheReadBackAsFound = OracleCase(
         "F2c: F2a in the order of calls before tier 1", SyncHistory(macs: 2, items: 1, writeGap: 1001, steps: [
             .edit(mac: 0, item: 0, field: .rating), .edit(mac: 1, item: 0, field: .rating),
-            .race(first: 0, second: 1, order: [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0]),
+            .race(first: 0, second: 1, order: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0]),
             .edit(mac: 0, item: 0, field: .text), .sync(mac: 0),
         ]), reaches: ["a race"])
 
@@ -621,7 +622,7 @@ enum SyncCases {
         "G18: a copy written back over 1.4.3's write", SyncHistory(macs: 2, items: 1, writeGap: 1001, steps: [
             .sync(mac: 0), .sync(mac: 0), .edit(mac: 1, item: 0, field: .rating), .sync(mac: 1),
             .edit(mac: 0, item: 0, field: .text), .edit(mac: 0, item: 0, field: .text), .deleteInStorage(item: 0),
-            .edit(mac: 0, item: 0, field: .text), .race(first: 1, second: 0, order: [1, 1, 1, 1, 1]),
+            .edit(mac: 0, item: 0, field: .text), .race(first: 1, second: 0, order: [1, 1, 1, 1, 1, 1]),
         ], from143: true, updatedAfter: 8),
         reaches: ["a file deleted in storage", "a race", "a conflict past a revision 1.4.3 wrote"])
 
@@ -700,6 +701,16 @@ enum SyncCases {
             .clear(mac: 1, item: 0), .sync(mac: 1), .edit(mac: 1, item: 0, field: .text), .edit(mac: 0, item: 0, field: .text),
             .clear(mac: 0, item: 0),
         ]), reaches: ["a clear", "an edit after a clear"])
+
+    /// G29 (plan 98's run of the campaign, S3; D21): A's text comes to B,
+    /// whose note was cleared and typed again, so its rating and tags are
+    /// empty; A clears the note with its own text in hand. Both cleared the
+    /// rating and the tags: nothing was changed apart from the clear.
+    static let clearOverFieldsEmptied = OracleCase(
+        "G29: a clear of a note whose other fields were cleared there", SyncHistory(macs: 2, items: 1, writeGap: 1001, steps: [
+            .clear(mac: 1, item: 0), .edit(mac: 1, item: 0, field: .text), .edit(mac: 0, item: 0, field: .text),
+            .race(first: 0, second: 1, order: []), .clear(mac: 0, item: 0),
+        ]), reaches: ["a clear", "an edit after a clear", "a race"])
 
     /// G23 (campaign 0x95b2, S1 and S3): A's rating waits in a conflict with
     /// B's; B's clear of the note comes. A's rating must not go.
@@ -786,7 +797,8 @@ enum SyncCases {
                       keepThisClearAfterTyping, keepThisChangeAfterTyping, writtenBackOver143Write,
                       recordFieldClearedAndTyped, recordClearsOfTwoFields, writtenBackOverAnUncountedWrite,
                       clearOverAWaitingRating, recordTextTypedAfterItsClear, recordClearBroughtBack,
-                      keepTheOthersAfterAClear, neitherTypedHere, madeFromA143WriteUnnamed, typedThenClearedHere]
+                      keepTheOthersAfterAClear, neitherTypedHere, madeFromA143WriteUnnamed, typedThenClearedHere,
+                      clearOverFieldsEmptied]
 }
 
 // MARK: - The model

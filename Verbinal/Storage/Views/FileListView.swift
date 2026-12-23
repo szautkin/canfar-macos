@@ -64,21 +64,27 @@ struct FileListView: View {
                                 } else {
                                     // Open first, as for a folder. Its content is known once
                                     // it is read: Open is the router's choice, Open In the person's.
+                                    // Each of these transfers: one started now would stop
+                                    // the one under way.
                                     if node.isFITS {
                                         Button("Open") { open(node) }
+                                            .disabled(model.isBusy)
                                             .help(Text("In the viewer its content is for: a spectrum in Spec Viewer, an image in the FITS Viewer; a cube asks"))
                                         Menu("Open In") {
                                             Button("FITS Viewer") { open(node, in: .astronomy(.fits)) }
                                             Button("Cube Viewer") { open(node, in: .astronomy(.cube)) }
                                             Button("Spec Viewer") { open(node, in: .spec) }
                                         }
+                                        .disabled(model.isBusy)
                                     } else if node.isSpectrumTable {
                                         Button("Open in Spec Viewer") { open(node, in: .spec) }
+                                            .disabled(model.isBusy)
                                     }
                                     Button("Download") {
                                         model.selectedNode = node
                                         Task { await model.downloadSelected() }
                                     }
+                                    .disabled(model.isBusy)
                                 }
                                 Button("Copy Path") {
                                     PlatformClipboard.copy(model.vospaceURI(for: node))
@@ -87,12 +93,14 @@ struct FileListView: View {
                                     Button("Make Private") {
                                         Task { await model.makePrivate([node]) }
                                     }
+                                    .disabled(model.isBusy)
                                 }
                                 Divider()
                                 Button("Delete", role: .destructive) {
                                     model.selectedNode = node
                                     nodeToDelete = node
                                 }
+                                .disabled(model.isBusy)
                             }
                             #endif
                             // One element per row — an item named by the file, its kind,

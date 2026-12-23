@@ -1621,6 +1621,34 @@ collections. 0x95b2 found one, the oracle's:
 widens what S1 accepts of clears; the app is the same). Cases G1–G28 in `SyncCases.all`. The sync,
 storage, Spec project and Research suites: 234 tests, 0 failures, 1 skipped by design. Next: U4 (tier 2b).
 
+- **G29 (S3), fixed (2026-12-22, plan 98).** B clears a note and types a new text, so its rating and tags
+  are left empty; A, with a text of its own, clears the note once it has read B's. A was asked: its clear
+  against B's text, though the text was cleared with B's in hand. The merge took "the whole note cleared
+  here" and "the rating and tags emptied there" for two different changes. Fix (`SyncMerge.field`): where
+  one side cleared a whole structure and the other, field by field, only emptied some of it, the clear
+  stands and nobody is asked; a field typed there is still asked about, as D21 says. The same history
+  fails on the code before plan 98. Case G29 in `SyncCases.all`; unit test in `SyncMergeTests`.
+- **G30 (S3), the oracle's: open, D29 (2026-12-22, plan 98).** B types a text and syncs; A types one, so
+  A's waits against B's. A clears the note, then chooses Keep the Other's on what waited: B's text again.
+  B, which has not synced since, types another text over its own. B is asked: its text, or A's clear. That
+  question is a true one: B never saw the clear. S3 calls it false: in the model A's choice puts B's text
+  in place of the clear for everyone at once, so what B typed over its text counts as typed "with the
+  clear in hand". The code before plan 98 gives the same answer to the same history. Plan 98 only changed
+  how many storage calls a sync makes, and with it the histories the seed gives.
+  The law's own seed reaches it, so `testS3NoFalseConflict` fails until D29 is decided.
+- Since plan 98 each sync also asks whether the collection's own folder is public (a public one is not
+  synced), so the hand-made race orders of `raceOrder`, F2c and G18 name that call too. The laws and what
+  the cases reach are as they were.
+
+- **D29 — A choice another Mac has not heard of** (O1's model, from G30). **Open, for the person.**
+  - (a) The model notes which choices each Mac may have heard of: its own, and those of the Macs that synced
+    before it did. S3 follows a choice only from a value typed where it had been heard of. S3's words, its
+    limits, and what S1 accepts stay as they are. Calibrated both ways: B's question is accepted when B had
+    not heard of the choice, and rejected when it had. Tried in a copy: all seven laws pass, G30 with them.
+  - (b) Keep the model, and give S3 a limit: a conflict after a choice made on another Mac is not judged.
+    Shorter, but S3 would then miss false questions the app could really ask.
+  - *Recommended: (a).* The app does what plan 45 says, and the law keeps all it catches today.
+
 - **D24 — U4's reach: which sections it knows** (tier 2b).
   - Today U4 knows the sections the manual names under a heading that carries them. There are two,
     Recent Searches and Saved Queries. It catches the gap the person found. Whether it catches the next

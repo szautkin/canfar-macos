@@ -83,8 +83,22 @@ enum SyncMerge {
         }
         if mine == base { return theirs }
         if theirs == base { return mine }
+        // A whole structure one side cleared, and all the other changed in it
+        // was to empty fields: both cleared those, and the clear stands (plan
+        // 95 D21, G29).
+        if path.count == 1, case .object(let was)? = base {
+            if isCleared(mine), case .object(let now)? = theirs, onlyEmptied(now, since: was) { return mine }
+            if isCleared(theirs), case .object(let now)? = mine, onlyEmptied(now, since: was) { return theirs }
+        }
         conflicts.append(Conflict(path: path, mine: mine, theirs: theirs))
         return theirs
+    }
+
+    private static func isCleared(_ value: JSONValue?) -> Bool { value == nil || value == .null }
+
+    /// Whether every field of `now` that is not as it `was` is empty.
+    private static func onlyEmptied(_ now: [String: JSONValue], since was: [String: JSONValue]) -> Bool {
+        Set(was.keys).union(now.keys).allSatisfy { now[$0] == was[$0] || now[$0].map(isEmpty) ?? true }
     }
 
     /// A value a new one starts with, not one typed: "", 0, false, nothing.

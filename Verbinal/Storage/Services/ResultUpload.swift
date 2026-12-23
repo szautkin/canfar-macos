@@ -47,8 +47,14 @@ struct ResultUpload {
     @discardableResult
     func upload(_ file: URL, to path: String? = nil) async throws -> String {
         let remote = try Self.remotePath(for: file, in: path, username: username)
+        try await upload(file, at: remote)
+        return remote
+    }
+
+    /// Uploads `file` as the file `remote`, a path from the home already
+    /// settled: read again as a folder, `notes/README` became `…/README/README`.
+    func upload(_ file: URL, at remote: String) async throws {
         try await vospace.ensureFolder(username: username, path: remote.split(separator: "/").dropLast().joined(separator: "/"))
         try await vospace.uploadFile(username: username, remotePath: remote, fileURL: file)
-        return remote
     }
 }

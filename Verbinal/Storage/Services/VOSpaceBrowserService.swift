@@ -9,7 +9,7 @@ import VerbinalKit
 
 /// Actor for browsing and managing VOSpace files via the ARC REST API.
 actor VOSpaceBrowserService {
-    private let network: NetworkClient
+    let network: NetworkClient
 
     /// VOSpace base URLs. Defaults match `APIEndpoints.storageBaseURL` (the
     /// `nodes/home` form) plus the parallel `files/home` form for binary
@@ -18,14 +18,14 @@ actor VOSpaceBrowserService {
     /// URLs follow because they're derived from `nodesBase` not hand-typed.
     /// Where the services are, read on each request (plan 53 A2).
     private let endpointsSource: any EndpointsSource
-    nonisolated private var nodesBase: String { endpointsSource.current.storageBaseURL }
+    nonisolated var nodesBase: String { endpointsSource.current.storageBaseURL }
     // The files base mirrors the nodes base — they're symmetric paths.
     nonisolated private var filesBase: String { nodesBase.replacingOccurrences(of: "/nodes/home", with: "/files/home") }
     private static let vosPrefix = "vos://cadc.nrc.ca~arc/home"
 
     /// Where each change to storage is recorded — here, where the Storage
     /// screen's and an assistant's are both made (plan 23 C).
-    private let changes: ChangeLog
+    let changes: ChangeLog
 
     init(network: NetworkClient, endpoints: any EndpointsSource = APIEndpoints(), changes: ChangeLog = .shared) {
         self.network = network
@@ -34,16 +34,31 @@ actor VOSpaceBrowserService {
     }
 
     /// Percent-encode a single path segment (slashes are preserved in input by the caller
-    /// splitting on `/` first). VOSpace filenames legally include `#`, `?`, `%`, spaces.
-    private static func encodeSegment(_ segment: String) -> String {
+    /// splitting on `/` first). Verbinal writes no name with `#`, `?`, `%` or a space
+    /// (`StorageName`), but a file made elsewhere may have one, and is read and shared.
+    static func encodeSegment(_ segment: String) -> String {
         segment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? segment
     }
 
     /// Encode a `/`-separated path, preserving separators but encoding each segment.
-    private static func encodePath(_ path: String) -> String {
+    static func encodePath(_ path: String) -> String {
         path.split(separator: "/", omittingEmptySubsequences: false)
             .map { encodeSegment(String($0)) }
             .joined(separator: "/")
+    }
+
+    /// A node's `vos://` URI from `<user>/<path>`, each name encoded as in a URL.
+    static func nodeURI(for fullPath: String) -> String {
+        "\(vosPrefix)/\(encodePath(fullPath))"
+    }
+
+    /// A local file's size, its security scope held while asked; 0 when unknown.
+    static func fileByteCount(at url: URL) -> Int64 {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+        return (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+            ?? (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+            ?? 0
     }
 
     /// Refuses a write to a path with a name storage cannot take, before
@@ -59,7 +74,7 @@ actor VOSpaceBrowserService {
 
     /// Strip `/home/<user>` (and `..`) so MCP and the Storage UI share one
     /// path contract: relative-from-home, absolute home prefixes accepted.
-    private func relativePath(_ path: String, username: String) throws -> String {
+    func relativePath(_ path: String, username: String) throws -> String {
         do {
             return try VOSpaceRelativePath.normalize(path, username: username)
         } catch VOSpaceRelativePath.Error.traversal {
@@ -136,6 +151,7 @@ actor VOSpaceBrowserService {
         onProgress: NetworkClient.TransferProgressHandler?
     ) async throws -> (tempURL: URL, filename: String) {
         let relative = try relativePath(path, username: username)
+        guard !relative.isEmpty else { throw VOSpaceError.invalidPath }
         let urlString = "\(filesBase)/\(Self.encodeSegment(username))/\(Self.encodePath(relative))"
         let filename = URL(fileURLWithPath: (relative as NSString).lastPathComponent).lastPathComponent
         do {
@@ -155,14 +171,19 @@ actor VOSpaceBrowserService {
                 .appendingPathComponent("\(Self.downloadFolderPrefix)\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let tempURL = folder.appendingPathComponent(filename)
-            try FileManager.default.moveItem(at: location, to: tempURL)
+            do {
+                try FileManager.default.moveItem(at: location, to: tempURL)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                throw error
+            }
             return (tempURL, filename)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch {
-            throw VOSpaceError.operationFailed("Download failed: \(error.localizedDescription)")
+            throw VOSpaceRequestFailure("Download failed", error)
         }
     }
 
@@ -205,7 +226,10 @@ actor VOSpaceBrowserService {
         }
         let relative = try relativePath(path, username: username)
         let urlString = "\(filesBase)/\(Self.encodeSegment(username))/\(Self.encodePath(relative))"
-        let rangeEnd = offset + maxBytes - 1
+        let (rangeEnd, overflow) = offset.addingReportingOverflow(maxBytes - 1)
+        guard !overflow else {
+            throw VOSpaceError.operationFailed("fetchBytes offset is too large; got \(offset)")
+        }
         let headers = ["Range": "bytes=\(offset)-\(rangeEnd)"]
         do {
             let (data, response) = try await network.get(urlString, additionalHeaders: headers, fresh: true)
@@ -300,9 +324,7 @@ actor VOSpaceBrowserService {
         let didStart = fileURL.startAccessingSecurityScopedResource()
         defer { if didStart { fileURL.stopAccessingSecurityScopedResource() } }
 
-        let fileSize = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
-            ?? (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value
-            ?? 0
+        let fileSize = Self.fileByteCount(at: fileURL)
 
         do {
             // Small files: in-memory PUT so CADC gets a real Content-Length
@@ -334,7 +356,7 @@ actor VOSpaceBrowserService {
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch {
-            throw VOSpaceError.operationFailed("Upload failed: \(error.localizedDescription)")
+            throw VOSpaceRequestFailure("Upload failed", error)
         }
         Self.made(relative)
     }
@@ -354,12 +376,16 @@ actor VOSpaceBrowserService {
     func ensureFolder(username: String, path: String) async throws {
         var parent = ""
         var missing = false
-        for folder in path.split(separator: "/").map(String.init) {
+        for folder in try relativePath(path, username: username).split(separator: "/").map(String.init) {
             let here = parent.isEmpty ? folder : "\(parent)/\(folder)"
             // Below a folder just made, nothing is there yet.
             if missing {
                 try await createFolder(username: username, parentPath: parent, folderName: folder)
-            } else if try await node(username: username, path: here) == nil {
+            } else if let there = try await node(username: username, path: here) {
+                guard there.type != .dataNode else {
+                    throw VOSpaceError.operationFailed(String(localized: "\(here) is a file in your storage, not a folder"))
+                }
+            } else {
                 try await createFolder(username: username, parentPath: parent, folderName: folder)
                 missing = true
             }
@@ -371,8 +397,7 @@ actor VOSpaceBrowserService {
         let parent = try relativePath(parentPath, username: username)
         try Self.checkNames(parent.isEmpty ? folderName : "\(parent)/\(folderName)")
         let fullPath = parent.isEmpty ? "\(username)/\(folderName)" : "\(username)/\(parent)/\(folderName)"
-        // A URI: each name in it encoded, as in the URL.
-        let nodeURI = "\(Self.vosPrefix)/\(Self.encodePath(fullPath))"
+        let nodeURI = Self.nodeURI(for: fullPath)
         let xml = VOSpaceXMLParser.buildContainerNodeXml(nodeURI: nodeURI)
 
         let urlString = "\(nodesBase)/\(Self.encodePath(fullPath))"
@@ -381,8 +406,12 @@ actor VOSpaceBrowserService {
         }
         do {
             _ = try await network.put(urlString, body: body, contentType: "text/xml")
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
-            throw VOSpaceError.operationFailed("Create folder failed: \(error.localizedDescription)")
+            throw VOSpaceRequestFailure("Create folder failed", error)
         }
         Self.made(parent.isEmpty ? folderName : "\(parent)/\(folderName)")
     }
@@ -426,7 +455,7 @@ actor VOSpaceBrowserService {
         let nodeType = VOSpaceXMLParser.parseRootNodeType(currentXML)
 
         let xml = VOSpaceXMLParser.buildSetACLNodeXml(
-            nodeURI: "\(Self.vosPrefix)/\(fullPath)",
+            nodeURI: Self.nodeURI(for: fullPath),
             nodeType: nodeType,
             groupRead: groupRead,
             groupWrite: groupWrite,
@@ -437,134 +466,36 @@ actor VOSpaceBrowserService {
         }
         do {
             _ = try await network.post(urlString, body: body, contentType: "text/xml")
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
             throw VOSpaceError.operationFailed("Set ACL failed: \(error.localizedDescription)")
-        }
-    }
-
-    // MARK: - Delete
-
-    /// Hard cap on nodes touched in one recursive delete (UI + MCP).
-    /// Bounds catastrophic misclicks while covering typical cleanups
-    /// (`__pycache__`, small project trees). Retry the same path to continue.
-    static let recursiveDeleteCap: Int = 100
-
-    /// Progress for recursive deletes: `deletedCount` so far, `path` just removed.
-    typealias DeleteProgressHandler = @Sendable (_ deletedCount: Int, _ path: String) -> Void
-
-    /// Delete a single node. For non-empty folders use `recursive: true`
-    /// (VOSpace refuses DELETE on containers that still have children).
-    @discardableResult
-    func deleteNode(
-        username: String,
-        path: String,
-        recursive: Bool = false,
-        onProgress: DeleteProgressHandler? = nil
-    ) async throws -> Int {
-        try await changes.run("delete_vospace_node",
-                              recursive ? "folder \(path) and what it holds, in storage" : "\(path) in storage") {
-            try await delete(username: username, path: path, recursive: recursive, onProgress: onProgress)
-        }
-    }
-
-    private func delete(
-        username: String,
-        path: String,
-        recursive: Bool,
-        onProgress: DeleteProgressHandler?
-    ) async throws -> Int {
-        if recursive {
-            return try await deleteRecursive(
-                username: username,
-                path: path,
-                runningCount: 0,
-                onProgress: onProgress
-            )
-        }
-        try await deleteNodeOnce(username: username, path: path)
-        onProgress?(1, path)
-        return 1
-    }
-
-    /// One-shot HTTP DELETE — used by the recursive walker and by file deletes.
-    private func deleteNodeOnce(username: String, path: String) async throws {
-        let relative = try relativePath(path, username: username)
-        let urlString = "\(nodesBase)/\(Self.encodeSegment(username))/\(Self.encodePath(relative))"
-        do {
-            let response = try await network.delete(urlString)
-            guard (200...299).contains(response.statusCode) else {
-                throw Self.mapDeleteHTTPError(status: response.statusCode, path: path)
-            }
-        } catch let error as VOSpaceError {
-            throw error
-        } catch let error as NetworkError {
-            if case .httpError(let code, _) = error {
-                throw Self.mapDeleteHTTPError(status: code, path: path)
-            }
-            throw VOSpaceError.operationFailed("Delete failed: \(error.localizedDescription)")
-        } catch {
-            throw VOSpaceError.operationFailed("Delete failed: \(error.localizedDescription)")
-        }
-    }
-
-    /// Post-order walk: empty each container, then delete it. Listing failure
-    /// is treated as “leaf” (file or empty) so we don't add a type probe per node.
-    private func deleteRecursive(
-        username: String,
-        path: String,
-        runningCount: Int,
-        onProgress: DeleteProgressHandler?
-    ) async throws -> Int {
-        try Task.checkCancellation()
-        var count = runningCount
-        let children: [VOSpaceNode] = (try? await listNodes(
-            username: username, path: path, limit: 500
-        )) ?? []
-        for child in children {
-            count = try await deleteRecursive(
-                username: username,
-                path: child.path,
-                runningCount: count,
-                onProgress: onProgress
-            )
-        }
-        if count >= Self.recursiveDeleteCap {
-            throw VOSpaceError.recursiveDeleteCapExceeded(
-                deleted: count,
-                path: path
-            )
-        }
-        try await deleteNodeOnce(username: username, path: path)
-        count += 1
-        onProgress?(count, path)
-        return count
-    }
-
-    private static func mapDeleteHTTPError(status: Int, path: String) -> VOSpaceError {
-        switch status {
-        case 403:
-            return .operationFailed(
-                String(format: String(localized: "Permission denied deleting %@"), path)
-            )
-        case 404:
-            return .operationFailed(
-                String(format: String(localized: "Not found: %@"), path)
-            )
-        case 409, 412:
-            // ARC commonly refuses DELETE on non-empty containers.
-            return .operationFailed(
-                String(
-                    format: String(localized: "Folder is not empty: %@. Try deleting again to remove contents first."),
-                    path
-                )
-            )
-        default:
-            return .operationFailed("Delete failed (HTTP \(status))")
         }
     }
 }
 
 // MARK: - Errors
+
+/// A request to storage that failed, in words, keeping what it failed with:
+/// the sync asks again after a passing one, and knows a 404 for "not there".
+struct VOSpaceRequestFailure: LocalizedError {
+    let message: String
+    let underlying: any Error
+
+    init(_ what: String, _ underlying: any Error) {
+        message = "\(what): \(underlying.localizedDescription)"
+        self.underlying = underlying
+    }
+
+    init(message: String, underlying: any Error) {
+        self.message = message
+        self.underlying = underlying
+    }
+
+    var errorDescription: String? { message }
+}
 
 enum VOSpaceError: LocalizedError, Equatable {
     case invalidResponse

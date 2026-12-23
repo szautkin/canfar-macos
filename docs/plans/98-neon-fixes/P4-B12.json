@@ -1,0 +1,403 @@
+{
+ "batch": "P4-B12",
+ "findings": [
+  {
+   "id": "NR-P4-012",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/VOSpaceReadTools.swift",
+   "title": "Unclamped lower bound on limit causes fatal crash in Array.prefix(_:)",
+   "status": "already-ok",
+   "note": "The schema's minimum of 1 is enforced before handle runs: AIToolRouter.swift:349, ToolInputSchema.outOfRange."
+  },
+  {
+   "id": "NR-P4-013",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/VOSpaceWriteTools.swift",
+   "title": "ClearUserSiteApplier silently truncates deletion at 100 nodes and swallows all errors as success",
+   "status": "fixed",
+   "note": "clear_user_site reports delete errors, including the cap of 100 (kept; a retry goes on).",
+   "tests": [
+    "VOSpaceBoundsTests.testClearUserSiteSaysWhenItCouldNotClear"
+   ]
+  },
+  {
+   "id": "NR-P4-014",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "setACL omits percent-encoding on nodeURI, breaking ACL updates on paths with spaces or special characters",
+   "status": "fixed",
+   "note": "Node URIs are percent-encoded from one helper.",
+   "tests": [
+    "VOSpaceBoundsTests.testSharingNamesTheNodeByItsEncodedURI"
+   ]
+  },
+  {
+   "id": "NR-P4-015",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceResearchStorage.swift",
+   "title": "VOSpaceResearchStorage.send double-resolves remotePath, corrupting extensionless uploads into name/name",
+   "status": "fixed",
+   "note": "Research storage no longer takes a folder of the same name for the file, and sends to the file's own path.",
+   "tests": [
+    "VOSpaceBoundsTests.testAFolderOfTheSameNameIsNotTakenForTheFile",
+    "VOSpaceBoundsTests.testAFileWithNoExtensionIsSentToItsOwnName"
+   ]
+  },
+  {
+   "id": "NR-P4-021",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "Overlapping runTransfer calls clobber activeTransfer, transferWork, and statusMessage",
+   "status": "fixed",
+   "note": "Throttle uses a monotonic clock and also throttles unknown totals.",
+   "tests": [
+    "VOSpaceBoundsTests.testUnknownTotalsAreThrottledByTime"
+   ]
+  },
+  {
+   "id": "NR-P4-027",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/Storage/MCP/VOSpaceWriteTools.swift",
+   "title": "DeleteVOSpaceNodeTool permits deleting VOSpace home root and mkdir/download skip path validation",
+   "status": "fixed",
+   "note": "Upload paths refuse '..', empty segments and the home folder.",
+   "tests": [
+    "VOSpaceBoundsTests.testAChangeToTheHomeFolderOrOutOfItIsNotProposed"
+   ]
+  },
+  {
+   "id": "NR-P4-145",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/UploadFileToVOSpaceTool.swift",
+   "title": "stageCopyForUpload rejects legitimate 0-byte files and omits security-scoped access",
+   "status": "partial",
+   "note": "The empty-file refusal stays (pinned by testStageCopyForUploadPreservesBytesAndRejectsEmpty) but its message now says so, and the size is read under security scope. Allowing empty uploads is the owner's call."
+  },
+  {
+   "id": "NR-P4-146",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/UploadFileToVOSpaceTool.swift",
+   "title": "Absolute-path guard runs after URL(fileURLWithPath:) and is unreachable",
+   "status": "fixed",
+   "note": "The plan checks the raw localPath is absolute or ~ before resolving it; remotePath goes through the shared UploadCheck."
+  },
+  {
+   "id": "NR-P4-147",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/VOSpaceReadTools.swift",
+   "title": "GetVOSpaceNodeTool fetches 500 siblings instead of single node and mishandles /home/<user> and .. leaves",
+   "status": "fixed",
+   "note": "One shared failure mapping for list and node reads."
+  },
+  {
+   "id": "NR-P4-148",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/VOSpaceReadTools.swift",
+   "title": "Fragile substring auth detection and inconsistent error mapping in VOSpace read tools",
+   "status": "fixed",
+   "note": "401/unauthorized is authRequired; 404 and 403 are backend errors, not a sign-in."
+  },
+  {
+   "id": "NR-P4-149",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/VOSpaceUploadTools.swift",
+   "title": "UploadCheck misses .. traversal, whitespace-only, and root-path validation",
+   "status": "fixed",
+   "note": "get_vospace_node asks the node itself and refuses the home root."
+  },
+  {
+   "id": "NR-P4-150",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Models/BreadcrumbSegment.swift",
+   "title": "Random UUID identity in BreadcrumbSegment breaks SwiftUI diffing and Equatable",
+   "status": "fixed",
+   "note": "The delete plan refuses the home root and the service does too.",
+   "tests": [
+    "VOSpaceBoundsTests.testTheHomeFolderIsNeverDeleted"
+   ]
+  },
+  {
+   "id": "NR-P4-151",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "download accepts empty relative path and leaks temp folder if moveItem fails",
+   "status": "fixed",
+   "note": "An empty download path is refused and a failed move removes the temporary folder."
+  },
+  {
+   "id": "NR-P4-152",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "ensureFolder skips path normalization and ignores existing non-container files",
+   "status": "fixed",
+   "note": "A huge offset is refused instead of overflowing.",
+   "tests": [
+    "VOSpaceBoundsTests.testAHugeOffsetIsRefusedNotTrapped"
+   ]
+  },
+  {
+   "id": "NR-P4-153",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "deleteRecursive performs N+1 listNodes requests on leaf files and swallows listing errors via try?",
+   "status": "fixed",
+   "note": "ensureFolder says when a file is in the way.",
+   "tests": [
+    "VOSpaceBoundsTests.testAFileInTheWayOfAFolderIsSaid"
+   ]
+  },
+  {
+   "id": "NR-P4-154",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceResearchStorage.swift",
+   "title": "Size-only deduplication in VOSpaceResearchStorage.send silently drops distinct equal-sized files",
+   "status": "partial",
+   "note": "Folders are refused. 'Same size is the same file' is ResearchStorage's recorded contract (Research/Services/ResearchFileTransfer.swift); comparing bytes by downloading first is an owner decision, since a different same-size file could be lost if the Mac copy is then removed."
+  },
+  {
+   "id": "NR-P4-155",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/ViewModels/AppState+StorageFolder.swift",
+   "title": "storageFolderExists returns true for regular files instead of only containers",
+   "status": "fixed",
+   "note": "A folder node counts as openable only when it is not a data node."
+  },
+  {
+   "id": "NR-P4-156",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "Node actions build paths from currentPath instead of listedPath/node.path during show(_:) loading and duplicate homePath(of:)",
+   "status": "fixed",
+   "note": "Nodes are acted on at the path they were listed under.",
+   "tests": [
+    "VOSpaceBoundsTests.testANodeIsActedOnWhereItWasListedWhileAnotherFolderOpens"
+   ]
+  },
+  {
+   "id": "NR-P4-157",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "downloadSelected uses non-atomic remove-then-move (data loss risk) and leaks temp download folders",
+   "status": "fixed",
+   "note": "A superseded or late-cancelled transfer touches nothing of the next one.",
+   "tests": [
+    "VOSpaceBoundsTests.testACancelledTransferLeavesTheNextOneAlone",
+    "VOSpaceBoundsTests.testADownloadCancelledAsItEndsIsDroppedAndItsTaskClosed"
+   ]
+  },
+  {
+   "id": "NR-P4-158",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "runTransfer leaks TaskRegistry entry and downloaded temp file when cancelled right after work returns",
+   "status": "fixed",
+   "note": "A download that cannot be saved leaves the existing file; a finished upload stands.",
+   "tests": [
+    "VOSpaceBoundsTests.testADownloadThatCannotBeSavedKeepsTheFileThere"
+   ]
+  },
+  {
+   "id": "NR-P4-197",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "makeFolder, setACL, and deleteNodeOnce wrap CancellationError into VOSpaceError.operationFailed",
+   "status": "fixed",
+   "note": "Folder creation, sharing and delete rethrow cancellation."
+  },
+  {
+   "id": "NR-P4-211",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Storage/MCP/UploadFileToVOSpaceTool.swift",
+   "title": "Synchronous full-file copy blocks MCP apply and detached upload leaks temp files on exit",
+   "status": "partial",
+   "note": "Upload now shows on the activity bar and leftover staged copies are swept. Staging stays synchronous (same-volume clone; a detached upload of the original sent empty bodies, per the comment) and is not cancelled on quit."
+  },
+  {
+   "id": "NR-P4-212",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Storage/Models/StorageTransfer.swift",
+   "title": "dueByBytes bypasses 10 Hz TransferProgressThrottle when total size is unknown",
+   "status": "fixed",
+   "note": "Appliers go through runAuthenticated; redundant wrapper removed."
+  },
+  {
+   "id": "NR-P4-213",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Storage/Models/VOSpaceNode.swift",
+   "title": "VOSpaceNode.formattedDate allocates DateFormatter per render without POSIX locale",
+   "status": "fixed",
+   "note": "site-packages is checked by asking for the node; only python3.* folders are considered."
+  },
+  {
+   "id": "NR-P4-218",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "VOSpaceBrowserService.deleteNode permits targeting the empty home root path",
+   "status": "fixed",
+   "note": "Recursive delete lists only folders and stops on auth/server failures.",
+   "tests": [
+    "VOSpaceBoundsTests.testOnlyFoldersAreListedAndAFailedListingStopsTheDelete"
+   ]
+  },
+  {
+   "id": "NR-P4-233",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "Tangled #if os(macOS) coupling leaves dead iOS transfer state and duplicates file-size helper",
+   "status": "partial",
+   "note": "The duplicate size helper is gone. Transfer code stays macOS-only (iOS has its own files screen)."
+  },
+  {
+   "id": "NR-P4-308",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/ResultUpload.swift",
+   "title": "ResultUpload.stamped appends trailing dot for extensionless files and drops .fits from .fits.gz",
+   "status": "already-ok",
+   "note": "The only caller (SearchResultsView.swift:551) always writes csv/tsv/vot names with an extension."
+  },
+  {
+   "id": "NR-P4-309",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "Unchecked integer addition in fetchBytes can trap on large offsets",
+   "status": "fixed",
+   "note": "Path normalisation is shared by ensureFolder."
+  },
+  {
+   "id": "NR-P4-310",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Services/VOSpaceResearchStorage.swift",
+   "title": "VOSpaceResearchStorage.size coalesces missing sizeBytes metadata to 0",
+   "status": "fixed",
+   "note": "size is nil for a folder; an unknown size stays 0 on purpose, as nil would clear storagePath."
+  },
+  {
+   "id": "NR-P4-311",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "createFolder statusMessage is immediately overwritten by loadCurrentFolder()",
+   "status": "fixed",
+   "note": "Breadcrumb id is its path."
+  },
+  {
+   "id": "NR-P4-312",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "open(_:in:) lacks !node.isContainer guard and leaks tempURL if onOpenFile is nil",
+   "status": "already-ok",
+   "note": "Open is offered only from FileListView's menu and onOpenFile is always set (ContentView.swift:609)."
+  },
+  {
+   "id": "NR-P4-313",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "vospaceURI(for:) duplicates vosPrefix and omits percent-encoding",
+   "status": "fixed",
+   "note": "Node dates parse with an en_US_POSIX formatter."
+  },
+  {
+   "id": "NR-P4-325",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "Unordered onProgress MainActor tasks in deleteSelected can overwrite final statusMessage",
+   "status": "fixed",
+   "note": "A newer delete is not overwritten by an older one's result."
+  },
+  {
+   "id": "NR-P4-348",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Storage/MCP/VOSpaceReadTools.swift",
+   "title": "Per-call ISO8601DateFormatter allocation and duplicated node DTO mapping",
+   "status": "fixed",
+   "note": "Shared node-output initializer and date formatter."
+  },
+  {
+   "id": "NR-P4-349",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Storage/MCP/VOSpaceWriteTools.swift",
+   "title": "Three VOSpace appliers bypass runAuthenticated and duplicate boilerplate",
+   "status": "fixed",
+   "note": "Download and delete plans share one below-home path check."
+  },
+  {
+   "id": "NR-P4-382",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "upload drops onProgress callback for all files <= 32 MB",
+   "status": "by-design",
+   "note": "Comment in upload(): files up to 32 MB are PUT from memory because upload(fromFile:) on a sandbox-invisible URL made 0-byte nodes, so there is no progress."
+  },
+  {
+   "id": "NR-P4-383",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Storage/ViewModels/StorageBrowserModel.swift",
+   "title": "sortedNodes and exposedSecrets double-sort the entire node list on every view evaluation",
+   "status": "fixed",
+   "note": "sortedNodes is cached and re-sorted only when nodes or the order change."
+  },
+  {
+   "id": "NR-P4-393",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Storage/Services/VOSpaceBrowserService.swift",
+   "title": "VOSpaceBrowserService is a stateless actor with a stale filename-rules comment",
+   "status": "partial",
+   "note": "The wrong comment is corrected; the service stays an actor (no gain in changing it)."
+  },
+  {
+   "id": "NR-P4-394",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Storage/ViewModels/AppState+StorageFolder.swift",
+   "title": "storageLookup constructs a fresh VOSpaceBrowserService on every call",
+   "status": "already-ok",
+   "note": "The service is stateless and built this way app-wide; ChangeLog.shared is the default."
+  },
+  {
+   "id": "NR-P4-404",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/VOSpaceWriteTools.swift",
+   "title": "DownloadFromVOSpaceApplier silently swallows JSONEncoder errors",
+   "status": "fixed",
+   "note": "mkdir validates folder_name and parent_path at plan time."
+  }
+ ]
+}

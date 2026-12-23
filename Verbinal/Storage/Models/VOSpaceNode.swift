@@ -60,10 +60,15 @@ struct VOSpaceNode: Identifiable, Equatable, Hashable {
 
     var formattedDate: String {
         guard let date = lastModified else { return "" }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter.string(from: date)
+        return Self.dateFormatter.string(from: date)
     }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
 
     var icon: String {
         if isContainer { return "folder.fill" }

@@ -34,7 +34,7 @@ final class StorageSyncModel {
         /// The person's work, each collection from its area.
         let work: [WorkCollection]
         let importManifest: @Sendable (Data) async -> Bool
-        let resumeRuns: @Sendable () async -> Void
+        let resumeRuns: @Sendable () async -> Int
     }
 
     /// As the sync last said it. Set here; a test sets it to show a state.

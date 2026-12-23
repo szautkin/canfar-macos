@@ -36,6 +36,8 @@ struct StorageManifest: Equatable, Sendable {
     var kinds: [String: Kind]
     /// Top-level fields this build does not know.
     var other: [String: JSONValue] = [:]
+    /// Kind entries this build cannot read (no folder), kept as they came.
+    private var unread: [String: JSONValue] = [:]
 
     init(kinds: [String: Kind] = [:]) {
         self.kinds = kinds
@@ -54,11 +56,17 @@ struct StorageManifest: Equatable, Sendable {
     static func decode(_ data: Data) throws -> StorageManifest {
         guard case .object(let root)? = try? JSONDecoder().decode(JSONValue.self, from: data),
               case .string(formatName)? = root["format"] else { throw Problem.notAManifest }
-        if let v = root["version"]?.integer, v > version { throw Problem.newer(v) }
+        if let written = root["version"] {
+            guard let v = written.integer else { throw Problem.notAManifest }
+            if v > version { throw Problem.newer(v) }
+        }
         var manifest = StorageManifest()
         if case .object(let kinds)? = root["kinds"] {
             for (id, value) in kinds {
-                guard case .object(var fields) = value, case .string(let folder)? = fields["folder"] else { continue }
+                guard case .object(var fields) = value, case .string(let folder)? = fields["folder"] else {
+                    manifest.unread[id] = value
+                    continue
+                }
                 let format = fields["format"]?.integer ?? 1
                 var since = Date(timeIntervalSince1970: 0)
                 if case .string(let text)? = fields["since"], let date = StorageDates.parse(text) { since = date }
@@ -71,7 +79,7 @@ struct StorageManifest: Equatable, Sendable {
     }
 
     func encoded() -> Data {
-        var kindsObject: [String: JSONValue] = [:]
+        var kindsObject = unread
         for (id, kind) in kinds {
             var fields = kind.other
             fields["folder"] = .string(kind.folder)
@@ -92,17 +100,11 @@ struct StorageManifest: Equatable, Sendable {
 /// Dates as the manifest and the items write them: ISO 8601, UTC, seconds.
 enum StorageDates {
     static func format(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
+        SharedFormatters.iso8601.string(from: date)
     }
 
     static func parse(_ text: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        if let date = formatter.date(from: text) { return date }
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: text)
+        SharedFormatters.isoDate(text)
     }
 }
 

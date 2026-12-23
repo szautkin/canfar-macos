@@ -19,6 +19,8 @@ enum UploadFolder: Sendable, Equatable {
     case missing(String)
     /// A file, not a folder, at the folder's path.
     case file(String)
+    /// The path is the home folder itself: no file is named.
+    case home
     /// Not asked: signed out, or no answer. The apply finds out.
     case unknown
 }
@@ -28,8 +30,13 @@ enum UploadFolder: Sendable, Equatable {
 enum UploadCheck {
     typealias Lookup = @Sendable (_ vospacePath: String) async -> UploadFolder
 
-    static func check(_ path: String, folder: Lookup) async throws {
-        for name in path.split(separator: "/").map(String.init) {
+    static func check(_ path: String, argument: String, folder: Lookup) async throws {
+        let names = path.split(separator: "/").map(String.init)
+        guard !names.isEmpty else { throw ToolFailureReason.invalidArgument("\(argument) is empty") }
+        guard !names.contains("..") else {
+            throw ToolFailureReason.invalidArgument("\(argument) must not contain '..' segments")
+        }
+        for name in names {
             if let why = StorageName.problem(name) { throw ToolFailureReason.invalidArgument(why) }
         }
         switch await folder(path) {
@@ -38,6 +45,8 @@ enum UploadCheck {
                 "No folder \(parent) in your storage: make it first with vospace_mkdir, then upload")
         case .file(let parent):
             throw ToolFailureReason.invalidArgument("\(parent) is a file in your storage, not a folder: upload into a folder")
+        case .home:
+            throw ToolFailureReason.invalidArgument("\(argument) is your home folder: name the file in it")
         case .there, .unknown:
             return
         }
@@ -86,10 +95,7 @@ struct UploadToVOSpaceTool: JSONWriteTool {
         guard UUID(uuidString: args.downloaded_observation_id) != nil else {
             throw ToolFailureReason.invalidArgument("downloaded_observation_id is not a UUID")
         }
-        guard !args.vospace_path.isEmpty else {
-            throw ToolFailureReason.invalidArgument("vospace_path is empty")
-        }
-        try await UploadCheck.check(args.vospace_path, folder: folder)
+        try await UploadCheck.check(args.vospace_path, argument: "vospace_path", folder: folder)
         return try ProposalPlan.encoding(
             kind: "upload_to_vospace",
             summary: "Upload to VOSpace: \(args.vospace_path)",
@@ -148,9 +154,6 @@ struct UploadTextToVOSpaceTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard !args.vospace_path.isEmpty else {
-            throw ToolFailureReason.invalidArgument("vospace_path is empty")
-        }
         let byteSize = args.content.utf8.count
         let cap = 1024 * 1024
         guard byteSize <= cap else {
@@ -159,7 +162,7 @@ struct UploadTextToVOSpaceTool: JSONWriteTool {
                 message: "upload_text_to_vospace caps at \(cap) bytes (1 MB). For larger payloads, write a local file and use upload_file_to_vospace (streaming PUT)."
             )
         }
-        try await UploadCheck.check(args.vospace_path, folder: folder)
+        try await UploadCheck.check(args.vospace_path, argument: "vospace_path", folder: folder)
         return try ProposalPlan.encoding(
             kind: "upload_text_to_vospace",
             summary: "Upload \(byteSize)-byte text to VOSpace: \(args.vospace_path)",

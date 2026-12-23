@@ -30,7 +30,7 @@ extension AppState {
     /// not there yet (the person, 2026-11-12).
     func storageFolderExists(_ path: String) async -> Bool? {
         switch await storageLookup(path) {
-        case .node: return true
+        case .node(let node): return node.type != .dataNode
         case .nothing: return false
         case .unknown: return nil
         }

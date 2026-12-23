@@ -24,11 +24,12 @@ struct VOSpaceResearchStorage: ResearchStorage {
         let path = try ResultUpload.remotePath(for: file, in: folder, username: username)
         if let there = try await vospace.node(username: username, path: path) {
             // The same file, sent before (by Results, or another Mac): taken as this one.
-            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(Int64.init)
-            guard let size, there.sizeBytes == size else { throw Taken(path: path) }
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+            guard !there.isContainer, let size, there.sizeBytes == size else { throw Taken(path: path) }
             return path
         }
-        return try await ResultUpload(vospace: vospace, username: username).upload(file, to: path)
+        try await ResultUpload(vospace: vospace, username: username).upload(file, at: path)
+        return path
     }
 
     func fetch(_ path: String) async throws -> URL {
@@ -40,7 +41,7 @@ struct VOSpaceResearchStorage: ResearchStorage {
     }
 
     func size(_ path: String) async throws -> Int64? {
-        guard let node = try await vospace.node(username: username, path: path) else { return nil }
+        guard let node = try await vospace.node(username: username, path: path), !node.isContainer else { return nil }
         return node.sizeBytes ?? 0
     }
 }

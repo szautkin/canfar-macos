@@ -95,6 +95,24 @@ final class SyncMergeTests: XCTestCase {
                        [["note", "rating"], ["note", "text"]])
     }
 
+    /// Plan 95 D21, G29: a note cleared on one Mac, while the other only
+    /// emptied fields of it, is cleared on both; nothing is asked.
+    func testAClearOverFieldsOnlyEmptiedThereIsNotAsked() {
+        let base: [String: JSONValue] = ["note": .object(["text": .string("a"), "rating": .int(3), "tags": .array([.string("x")])])]
+        let cleared: [String: JSONValue] = [:]
+        let emptied: [String: JSONValue] = ["note": .object(["text": .string("a"), "rating": .int(0), "tags": .array([])])]
+        for (mine, theirs) in [(cleared, emptied), (emptied, cleared)] {
+            let result = SyncMerge.merge(base: base, mine: mine, theirs: theirs)
+            XCTAssertNil(result.merged["note"])
+            XCTAssertTrue(result.conflicts.isEmpty, "\(result.conflicts)")
+        }
+
+        // A field changed to a value of its own is a change apart from the clear: asked.
+        let rated: [String: JSONValue] = ["note": .object(["text": .string("a"), "rating": .int(5), "tags": .array([])])]
+        XCTAssertEqual(SyncMerge.merge(base: base, mine: cleared, theirs: rated).conflicts.map(\.path), [["note"]])
+        XCTAssertEqual(SyncMerge.merge(base: base, mine: rated, theirs: cleared).conflicts.map(\.path), [["note"]])
+    }
+
     func testAnObjectReplacedByAValueIsOneField() {
         let result = SyncMerge.merge(base: ["cutout": .object(["r": .int(1)])], mine: ["cutout": .null],
                                      theirs: ["cutout": .object(["r": .int(2)])])

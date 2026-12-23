@@ -13,7 +13,18 @@ import VerbinalKit
 /// What every collection shares.
 enum CollectionSync {
     /// Said when `.verbinal` is readable by anyone: nothing moves until it is not.
-    static let publicNote = "Your work is not synced while .verbinal is readable by anyone; make it private in Storage"
+    static let publicNote = publicNote(".verbinal")
+    private static func publicNote(_ folder: String) -> String {
+        "Your work is not synced while \(folder) is readable by anyone; make it private in Storage"
+    }
+
+    /// Why nothing of a collection moves: `.verbinal`, or its own folder —
+    /// which has its own sharing, and may be anywhere — is readable by anyone.
+    static func publicRefusal(_ context: StorageKindContext) async throws -> String? {
+        if try await context.remote.isPublic(".verbinal") { return publicNote }
+        if try await context.remote.isPublic(context.folder) { return publicNote(context.folder) }
+        return nil
+    }
     private static let basePrefix = "base:"
 
     /// Fields that only say when something changed: storage's stays, and the
@@ -28,10 +39,11 @@ enum CollectionSync {
     /// item's content hash under its name — is a base whose revision is not known.
     static func bases(from memory: [String: String]) -> [String: SyncBase] {
         var bases: [String: SyncBase] = [:]
+        let decoder = JSONDecoder()
         for (key, value) in memory {
             if key.hasPrefix(basePrefix) {
                 let name = String(key.dropFirst(basePrefix.count))
-                if let base = try? JSONDecoder().decode(SyncBase.self, from: Data(value.utf8)) { bases[name] = base }
+                if let base = try? decoder.decode(SyncBase.self, from: Data(value.utf8)) { bases[name] = base }
             } else if !key.contains(":"), bases[key] == nil {
                 bases[key] = SyncBase(rev: nil, hash: value, content: nil)
             }
@@ -75,7 +87,7 @@ enum CollectionSync {
     /// An item saying `content`, with `from`'s envelope and the fields it
     /// keeps that this build does not know; nil when it does not decode.
     static func item<Item: SyncItem>(_ type: Item.Type, from: Item?, content: [String: JSONValue], changedAt: Date,
-                                     key: String? = nil, fileName: String? = nil) -> Item? {
+                                     fileName: String? = nil) -> Item? {
         var object: [String: JSONValue] = [:]
         if let from, case .object(let whole)? = try? JSONDecoder().decode(JSONValue.self, from: from.encoded()) {
             object = whole.filter { SyncRevision.envelope.contains($0.key) && !SyncRevision.fields.contains($0.key) }
@@ -167,8 +179,7 @@ enum CollectionSync {
     /// one the clear took emptied. Nil: every field empty, a clear.
     static func carried(whole waited: JSONValue?, typed: JSONValue, base was: JSONValue?) -> JSONValue? {
         guard case .object(let now) = typed else { return typed }
-        func fields(_ value: JSONValue?) -> [String: JSONValue] { if case .object(let object)? = value { object } else { [:] } }
-        let waitedFields = fields(waited), wasFields = fields(was)
+        let waitedFields = fields(of: waited), wasFields = fields(of: was)
         var out: [String: JSONValue] = [:]
         for key in Set(now.keys).union(waitedFields.keys) {
             let typedHere = now[key], before = wasFields[key]
