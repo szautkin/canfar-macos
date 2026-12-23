@@ -111,10 +111,12 @@ final class DownloadsFolderTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: incoming.path), "the download is still there")
     }
 
-    /// A download no longer there is an error, not a file said to have landed.
+    /// A download no longer there is an error that says so, not a file said to have landed.
     func testAFileThatIsGoneIsAnError() {
         let gone = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        XCTAssertThrowsError(try DownloadsFolder.move(gone, named: gone.lastPathComponent, into: FileManager.default.temporaryDirectory))
+        XCTAssertThrowsError(try DownloadsFolder.move(gone, named: gone.lastPathComponent, into: FileManager.default.temporaryDirectory)) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileNoSuchFile, "said as it is, not as a name taken: \($0)")
+        }
     }
 
     /// A number goes before both extensions of a compressed file.

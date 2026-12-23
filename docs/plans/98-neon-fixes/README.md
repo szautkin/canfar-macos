@@ -36,6 +36,7 @@ and 23.
 | `SyncOracleTests`, three race orders | written for one storage call fewer: a sync now also asks whether the collection's folder is public |
 | `EventLogEntriesTests` | removed with the unused buffer it tested |
 | `EventSubscriptionsTests`, a stream that cannot be written | cancelled the stream itself, so it passed whether or not the stream stopped |
+| `SpecProjectConcurrencyTests`, two saves at once | asked for the second before the first had begun to write, so both went as one; it holds the write open now |
 
 ## What a person or an assistant will notice
 
@@ -145,23 +146,46 @@ Each was left as it is. The finding's own record says more.
 
 ## Checked at the end
 
-On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
+On 2026-12-23, on macOS 27.2.1, on the last code of this branch:
 
 | Tests | Passed | Skipped | Failed |
 |---|---:|---:|---:|
-| Kit (three targets) | 1,046 | 1 | 0 |
-| Mac app | 3,537 | 1 | 0 |
+| Kit (three targets) | 1,056 | 1 | 0 |
+| Mac app, screen locked | 3,461 | 96 | 0 |
 | iPhone and iPad | 79 | 0 | 0 |
 | Recipes, Python | 64 | 156 | 0 |
 
-- In the Mac app's complete run one test failed: the build's commit, which the copy it was built in did not have.
-  With it there, the test passes.
+- 95 of the Mac app's skipped tests need a window on an unlocked screen. They last passed with the screen unlocked
+  before the audit's fixes, in a complete run of 3,537, and are still to run on the last code.
+- In the Mac app's complete run one test failed: compiled Python files, left in this folder by a check of this work,
+  had gone into the app. They are deleted; the test passes, and the Release build has none.
 - `testS3NoFalseConflict` passes since D29 (a), with all seven laws of the sync.
-- The Release build worked for Apple silicon and Intel, with Xcode 27.3, before the audit's four fixes. CI builds with 16.4: it has not run on this
-  branch, which is not pushed.
+- The Release build works for Apple silicon and Intel, unsigned, with Xcode 27.3 and no warnings. CI builds with 16.4:
+  it has not run on this branch, which is not pushed.
 - Errors older than this plan were fixed on the way, each with a test that failed before: Copy to Storage, Claude
   Desktop's configuration, the order of what an assistant reads, downloads of one name, an item counted twice by a
   sync, and a failed link left open by the bridge (above). The gap check found the last three.
+
+## The gap check
+
+`scripts/oracle-gaps` puts one fault at a time into code an oracle holds and sees whether a test notices. It was run
+on every line of that code this branch had changed: 328 faults. Four of its thirteen lists (o2, o6e, o6w, o7) pointed
+at code this work had moved, and could not start; they are right since the audit.
+
+- **It found four errors**, fixed above: downloads of one name written over each other, a link to Verbinal the bridge
+  left open, a sync's count of what arrived, which could be -1, and an item it counted twice. The -1 was this
+  branch's own.
+- **It found code no test held**, right as it was, and tested since: Verbinal lost again while its streams are asked
+  for, streams ended together, the frame decoder's large messages, an item a store refuses, a cleared note, overlapping
+  saves of a project, one opened while another still is, hours and degrees told apart, right ascension within one turn,
+  a download that is gone told from a name taken.
+- **What still gets through cannot matter**: a boundary no value meets exactly, an order nothing depends on, memory or
+  time, a line of the log. Those of a whole line are written in the lists' `except`, with why. The rest: a stream
+  already ended told so once more (`EventSubscriptions` 209 and 218), the fifth try of a download's name, a revision
+  taken from itself (`SpecProjectStore` 436), a folder listed though nothing was sent (`StorageSync` 353), and the
+  limits in `Doppler`, `SIPDistortion`, `FITSWCSTransform` and `FrameCodec`.
+- The tool itself left a test running when its time was up, and one filled the memory. It ends all it started now, and
+  stops a test that takes over 4 GB.
 
 ## Not checked here
 
@@ -169,8 +193,6 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
   before a release (package 1.7.0). The changed probe and inspector scripts have not run on CANFAR.
 - **A signed build**: one sign-in and sign-out (the Keychain), saving Search results over a file, Verbinal Pi in its
   sandbox, "Open With" in Finder.
-- **`scripts/oracle-gaps`**: four of its thirteen lists (o2, o6e, o6w, o7) pointed at code this work had moved, and
-  could not start. They are right since the audit. No full gap run was made.
 - **To look at**: the volume at rest (one jitter pattern, NR-P5-108), the export sheet, the Workflows editor,
   Settings ▸ Storage, renaming in Search's side panel, the Spec overview, the setup wizard, iPhone plot gestures.
 

@@ -150,6 +150,8 @@ ORACLES = {
                 (r'^        pendingAdd = nil$', r'// Its own runs, none yet'),
                 # Ids kept from the project before: each is its own, so none is ever met in the new one.
                 (r'^        heldSourceIDs = \[\]$', r'assistantNote = nil'),
+                # Whether the projects are listed once more before one is made: a request, not where edits land.
+                (r'try await projects\.create\(made, in: place, preflighted', r'\} catch \{'),
             ],
             # Another Mac's revision, merged, a project gone from storage, and the revision a save takes so
             # the other Macs see it: O3 has one Mac. SpecProjectTests holds them
@@ -162,6 +164,8 @@ ORACLES = {
                 (r'^\s*if inStorage \{$', r'try await place\.write\(try file\.data\(\)'),
                 # A save is asked for with the project it is of: the same, twice.
                 (r'^            current\.project = snapshot$', r'^        \}'),
+                # What is said of a project that is gone, and whether to try again.
+                (r'guard let data else \{ throw Problem\(\.notFound', r'// Outside the reading.s catch'),
             ],
         },
         'reports': [r'\bstatus\b', r'saveActivity', r'\bChangeLog\b', r'\bchanges\.', r'\blogger\b', r'\btell\('],
